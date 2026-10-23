@@ -209,6 +209,12 @@
         sessiondKept: [CONMON[0] as KeptProcess, SLEEP],
       }),
     }),
+    machine("r14", "Robin-MacBook-Pro", "darwin", {
+      binaryUpdate: update({ phase: "waiting-for-hub", hubWait: "behind" }),
+    }),
+    machine("r14-unanswered", "buildpc-example1", "linux", {
+      binaryUpdate: update({ phase: "waiting-for-hub", hubWait: "unanswered" }),
+    }),
   ];
 
   const OFF: BinaryUpdatePolicy = { autoUpdate: false, channel: "stable" };
