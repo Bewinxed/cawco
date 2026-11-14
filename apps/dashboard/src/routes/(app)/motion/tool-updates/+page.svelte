@@ -89,7 +89,12 @@
           machine: "buildpc-example1",
           spec: harnessSpec("opencode"),
           why: "OpenCode 2.0.29 on buildpc-example1 isn't one CawCo runs: it runs 2.3.0.",
-          fix: { phase: "running", byCawco: true, to: "2.3.0" },
+          fix: {
+            phase: "running",
+            byCawco: true,
+            byPerson: false,
+            to: "2.3.0",
+          },
           auto: true,
         }}
         machineId="m-buildpc"
