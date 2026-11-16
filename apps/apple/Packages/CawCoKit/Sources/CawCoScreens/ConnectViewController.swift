@@ -103,7 +103,7 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
         title.accessibilityTraits = .header
         body.text = Self.hint(false)
 
-        field.placeholder = "http://cawco.local:3456"
+        field.placeholder = "cawco.local:3456"
         field.text = hub.address?.absoluteString
         field.font = TypeScale.typeBody.font
         field.adjustsFontForContentSizeCategory = true
@@ -382,7 +382,7 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
     /// there is no local path. The example address is one word: a line breaks
     /// before it, never inside it (word joiners between its characters).
     private static func hint(_ tailnet: Bool) -> String {
-        let example = tailnet ? "http://<machine>.<tailnet>.ts.net:3456" : "http://cawco.local:3456"
+        let example = tailnet ? "<machine>.<tailnet>.ts.net:3456" : "cawco.local:3456"
         let joined = example.map(String.init).joined(separator: "\u{2060}")
         return tailnet ? "The hub's Tailscale address, like \(joined)." : "The hub's address on your network, like \(joined)."
     }
@@ -396,7 +396,7 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
         let noLocalPath = discovery.localNetworkAvailable == false
         noWifi.isHidden = !noLocalPath
         body.text = Self.hint(noLocalPath)
-        field.placeholder = noLocalPath ? "http://<machine>.<tailnet>.ts.net:3456" : "http://cawco.local:3456"
+        field.placeholder = noLocalPath ? "<machine>.<tailnet>.ts.net:3456" : "cawco.local:3456"
         let hubs = discovery.found
         searching.isHidden = !discovery.browsing || !hubs.isEmpty
         found.isHidden = hubs.isEmpty && searching.isHidden
@@ -442,25 +442,36 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
 
     private func connect() {
         // The address typed without a scheme is asked which one it answers
-        // on: a tap while that runs replaces it.
+        // on: Return or a found hub while that runs replaces it.
         resolving?.cancel()
         let text = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if Self.isTailscaleNumber(URLComponents(string: text.contains("://") ? text : "//\(text)")?.host) {
             // Plain HTTP is allowed to the .ts.net name, never to the number.
-            problem.text = "A Tailscale machine is reached by its name, which ends in .ts.net, like http://<machine>.<tailnet>.ts.net:3456."
+            problem.text = "A Tailscale machine is reached by its name, which ends in .ts.net, like <machine>.<tailnet>.ts.net:3456."
             problem.isHidden = false
             return
         }
+        problem.isHidden = true
+        asking(true)
         resolving = Task { [weak self] in
             let address = await HubConnection.address(typed: text)
             guard !Task.isCancelled else { return }
-            self?.connect(to: address)
+            self?.asking(false)
+            self?.connect(to: address, typed: text)
         }
     }
 
-    private func connect(to address: URL?) {
+    /// The Connect button spins while the typed host is asked, and takes no tap.
+    private func asking(_ on: Bool) {
+        connectButton.configuration?.showsActivityIndicator = on
+        connectButton.isUserInteractionEnabled = !on
+    }
+
+    private func connect(to address: URL?, typed text: String) {
         guard let address else {
-            problem.text = "That isn't an address the app can reach. Enter it as http://host:port."
+            problem.text = text.contains("://")
+                ? "\(text) isn't an http or https address. Enter it like https://hub.example.com or http://cawco.local:3456."
+                : "No hub answered at \(text) over https or http. Check that the hub is running and the address is right, then connect again."
             problem.isHidden = false
             return
         }
