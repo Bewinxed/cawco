@@ -58,6 +58,8 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
     /// Caw on this screen; when the screen goes, Root lets him fade out over the next one.
     private(set) var caw: CawView?
     private var shownFound: [HubDiscovery.Found] = []
+    /// What the operator typed, being resolved to the hub's address.
+    private var resolving: Task<Void, Never>?
 
     init(hub: HubConnection, mode: Mode, done: @escaping () -> Void = {}) {
         self.hub = hub
@@ -439,14 +441,26 @@ final class ConnectViewController: ObservedViewController, UITextFieldDelegate {
     }
 
     private func connect() {
-        guard let address = HubConnection.address(from: field.text ?? "") else {
-            problem.text = "That isn't an address the app can reach. Enter it as http://host:port."
+        // The address typed without a scheme is asked which one it answers
+        // on: a tap while that runs replaces it.
+        resolving?.cancel()
+        let text = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.isTailscaleNumber(URLComponents(string: text.contains("://") ? text : "//\(text)")?.host) {
+            // Plain HTTP is allowed to the .ts.net name, never to the number.
+            problem.text = "A Tailscale machine is reached by its name, which ends in .ts.net, like http://<machine>.<tailnet>.ts.net:3456."
             problem.isHidden = false
             return
         }
-        if Self.isTailscaleNumber(address.host) {
-            // Plain HTTP is allowed to the .ts.net name, never to the number.
-            problem.text = "A Tailscale machine is reached by its name, which ends in .ts.net, like http://<machine>.<tailnet>.ts.net:3456."
+        resolving = Task { [weak self] in
+            let address = await HubConnection.address(typed: text)
+            guard !Task.isCancelled else { return }
+            self?.connect(to: address)
+        }
+    }
+
+    private func connect(to address: URL?) {
+        guard let address else {
+            problem.text = "That isn't an address the app can reach. Enter it as http://host:port."
             problem.isHidden = false
             return
         }

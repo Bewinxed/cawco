@@ -359,16 +359,12 @@ public final class HubConnection {
         start()
     }
 
-    /// Normalises what the operator typed into the hub's http address.
+    /// An address that names its scheme (http or https), down to the hub's
+    /// origin; nil for anything else. What the operator typed goes through
+    /// `address(typed:)`.
     public static func address(from text: String) -> URL? {
-        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return nil
-        }
-        if !trimmed.contains("://") {
-            trimmed = "http://\(trimmed)"
-        }
-        guard var parts = URLComponents(string: trimmed), let scheme = parts.scheme?.lowercased(),
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.contains("://"), var parts = URLComponents(string: trimmed), let scheme = parts.scheme?.lowercased(),
               scheme == "http" || scheme == "https", parts.host?.isEmpty == false
         else {
             return nil
@@ -377,6 +373,52 @@ public final class HubConnection {
         parts.query = nil
         parts.fragment = nil
         return parts.url
+    }
+
+    /// The hub at what the operator typed. With a scheme it is used as typed.
+    /// Without one, no scheme is right for every host: a hub serves plain
+    /// http on its LAN address and `cawco.local` (mdns.ts) and on a tailnet
+    /// name with no HTTPS certificates, https on a tailnet name that has them
+    /// (tailnet-https.ts, its plain http a 308 to https) and behind a name of
+    /// the person's own, where ATS allows nothing else. So the host is asked
+    /// `/health` on both at once, and the scheme that answers as a hub (its
+    /// `hubId`) is the address, https when both do: on a host serving both
+    /// the http answer is that redirect. Nil when neither answers.
+    public static func address(typed text: String) async -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return nil
+        }
+        if trimmed.contains("://") {
+            return address(from: trimmed)
+        }
+        guard let secure = address(from: "https://\(trimmed)"), let plain = address(from: "http://\(trimmed)") else {
+            return nil
+        }
+        async let secureAnswers = answersAsHub(secure)
+        async let plainAnswers = answersAsHub(plain)
+        if await secureAnswers {
+            return secure
+        }
+        return await plainAnswers ? plain : nil
+    }
+
+    /// How long a typed address has to answer as a hub on one scheme: a name
+    /// on the internet can take its DNS and TLS before it answers.
+    private static let typedProbeTimeout: TimeInterval = 5
+
+    /// Whether `address` answers `/health` with a hub id, as every CawCo hub
+    /// does to anyone (hub-auth.ts).
+    private static func answersAsHub(_ address: URL) async -> Bool {
+        var request = URLRequest.hub(address.appending(path: "health"))
+        request.timeoutInterval = typedProbeTimeout
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else {
+            return false
+        }
+        return body["hubId"] is String
     }
 
     /// Keeps `address` as the hub and connects to it.
