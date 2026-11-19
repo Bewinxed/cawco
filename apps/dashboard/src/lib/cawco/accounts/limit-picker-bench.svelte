@@ -173,6 +173,7 @@
     neverBackup: false,
     provider: CLAUDE_PROVIDER,
     reservePct: null,
+    sessionReservePct: null,
   });
   const ACCOUNTS: Account[] = [
     account("jude", "kira@example.com", "amber", null, 0),
