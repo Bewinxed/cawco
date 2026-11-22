@@ -50,12 +50,12 @@
   bind:this={card}
   aria-labelledby="member-{member.id}"
   class={[
-    "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-surface-raised p-space-3 text-ink-strong shadow-tile transition-control",
+    "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-surface-raised p-space-3 text-ink-strong shadow-sm transition-control",
     editing && "inset-ring-2 inset-ring-brand-solid",
   ]}
   data-editing={editing || undefined}
   data-member={member.id}
-  style:--stand-in="calc(var(--spacing-c-roster-face) + var(--spacing-space-3))"
+  style:--stand-in="calc(var(--roster-face) + var(--spacing-space-3))"
 >
   <div class="flex items-start gap-x-space-3">
     <MemberFace {member} size={48} />
@@ -92,7 +92,7 @@
       {@render tiles()}
     {:else}
       <p
-        class="rounded-well border border-dashed border-border-control px-space-3 py-space-4 text-center type-meta text-ink-muted text-pretty"
+        class="rounded-sm border border-dashed border-border-control px-space-3 py-space-4 text-center type-meta text-ink-muted text-pretty"
       >
         {project === null
           ? decidesWords.holdsNothingFleet

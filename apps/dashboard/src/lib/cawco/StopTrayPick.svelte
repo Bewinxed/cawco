@@ -319,7 +319,7 @@
   const glyphInk = (tone: string) =>
     ({
       failed: "text-status-fail-glyph",
-      quiet: "text-status-idle-glyph",
+      quiet: "text-ink-muted",
     })[tone] ?? "text-ink-muted";
 </script>
 
@@ -343,7 +343,7 @@
         for={step === "pick" ? `${uid}-${row.id}` : undefined}
         data-slot="row"
         class={cn(
-          "flex items-start gap-(--row-compact-gap) rounded-sm py-space-1 ps-(--row-compact-gap) pe-(--row-compact-pad-end) type-label text-ink-strong",
+          "flex items-start gap-space-2 rounded-sm py-space-1 ps-space-2 pe-space-2 type-label text-ink-strong",
           step === "pick" && "hover:bg-surface-hover"
         )}
       >
@@ -420,8 +420,8 @@
       </svelte:element>
       <RowFault
         again={onagain ? () => onagain(row.id) : undefined}
-        end={"var(--row-compact-pad-end)"}
-        indent={"calc(var(--row-compact-gap) * 2 + var(--mark-size, var(--spacing-space-5)))"}
+        end={"var(--spacing-space-2)"}
+        indent={"calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-5)))"}
         reason={row.stop === "failed" ? row.error : null}
       />
     </li>
@@ -485,7 +485,7 @@
     {#if step !== "off" && total > 0}
       <div
         data-slot="list"
-        class="-mx-(--row-compact-gap) grid min-w-0 grid-cols-1 gap-space-1"
+        class="-mx-space-2 grid min-w-0 grid-cols-1 gap-space-1"
         transition:unfold
       >
         {#if step === "pick" && total > 1}
@@ -493,7 +493,7 @@
           <label
             for="{uid}-all"
             data-slot="all"
-            class="mark-line flex min-h-(--row-compact-h) items-center gap-(--row-compact-gap) rounded-sm ps-(--row-compact-gap) pe-(--row-compact-pad-end) hover:bg-surface-hover"
+            class="mark-line flex min-h-row-compact items-center gap-space-2 rounded-sm ps-space-2 pe-space-2 hover:bg-surface-hover"
             transition:unfold
           >
             <span data-box class="min-w-0 flex-auto type-label text-ink-strong"

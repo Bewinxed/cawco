@@ -54,7 +54,7 @@
 </script>
 
 <div
-  class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+  class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
   data-detail="decides"
   data-slot="row"
 >
@@ -73,7 +73,7 @@
       <a
         class={[
           "self-start rounded-xs type-label underline-offset-2 wrap-anywhere can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid",
-          read.problems ? "text-status-fail-ink" : "text-link-ink",
+          read.problems ? "text-status-fail-ink" : "text-brand-ink",
         ]}
         href="/project/{encodeURIComponent(projectId)}/decides">{line}</a
       >

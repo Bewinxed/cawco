@@ -31,7 +31,7 @@
         "loops text-status-live-glyph motion-safe:animate-breath",
       status.tone === "attention" && "text-status-attn-glyph",
       status.tone === "failed" && "text-status-fail-glyph",
-      status.tone === "quiet" && "text-status-idle-glyph",
+      status.tone === "quiet" && "text-ink-muted",
     ]}
     data-box
   >

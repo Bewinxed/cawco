@@ -1,7 +1,7 @@
 /**
  * The person's comments on a page, as their pins (Projects spec §5.7,
  * §5.10; core comments.ts; the artifact panel's surface brief, A pin's pill). A pin is a pill with a
- * tail corner: `--spacing-c-pin` tall, as wide as its number needs, three corners
+ * tail corner: `--spacing-row-compact` tall, as wide as its number needs, three corners
  * round and the fourth, the tail, a 2px corner standing on the point the
  * person pressed; a point in the middle of a line of words stands at that
  * line's end instead, at its foot (before its first word where the line
@@ -781,20 +781,17 @@ export function startPins(deps: PinsDeps): Pins {
       action: ["--color-action-solid"],
       onAction: ["--color-on-action"],
       raised: ["--color-surface-raised"],
-      recessed: ["--color-surface-fill-strong"],
+      recessed: ["--color-surface-pressed"],
       strong: ["--color-ink-strong"],
       focus: ["--color-focus-ring"],
       shadow: ["--color-shadow-tint"],
       dot: ["--color-status-live-glyph"],
       attn: ["--color-status-attn-glyph"],
       font: ["--type-label", "font"],
-      height: ["--spacing-c-pin", "width"],
-      pad: ["--spacing-c-pin-pad", "width"],
-      deck: ["--deck-step", "width"],
+      height: ["--spacing-row-compact", "width"],
+      pad: ["--spacing-space-2", "width"],
       gap: ["--spacing-space-1", "width"],
       inset: ["--spacing-space-2", "width"],
-      dotSize: ["--status-dot-size", "width"],
-      dotCut: ["--status-dot-cut", "width"],
       loop: ["--duration-loop", "transition-duration"],
       breath: ["--duration-breath", "transition-duration"],
       breathFloor: ["--breath-floor", "opacity"],
@@ -802,6 +799,7 @@ export function startPins(deps: PinsDeps): Pins {
       control: ["--duration-control", "transition-duration"],
       ease: ["--ease-out", "transition-timing-function"],
     });
+    const gap = Number.parseFloat(read.gap) || 4;
     return {
       action: read.action,
       onAction: read.onAction,
@@ -815,11 +813,11 @@ export function startPins(deps: PinsDeps): Pins {
       font: read.font,
       height: Number.parseFloat(read.height) || 28,
       pad: Number.parseFloat(read.pad) || 8,
-      deck: Number.parseFloat(read.deck) || 1.25,
-      gap: Number.parseFloat(read.gap) || 4,
+      deck: gap * 0.3125,
+      gap,
       inset: Number.parseFloat(read.inset) || 8,
-      dotSize: Number.parseFloat(read.dotSize) || 6,
-      dotCut: Number.parseFloat(read.dotCut) || 1.5,
+      dotSize: gap * 1.5,
+      dotCut: gap * 0.375,
       loop: durationMs(read.loop),
       breath: durationMs(read.breath),
       breathFloor: Number.parseFloat(read.breathFloor),
@@ -834,7 +832,7 @@ export function startPins(deps: PinsDeps): Pins {
   let measure: CanvasRenderingContext2D | null = null;
   /**
    * A pill's width for `label`, as PinMark lays it out: its figures with
-   * `--spacing-c-pin-pad` each side, never narrower than `--spacing-c-pin`, in every state
+   * `--spacing-space-2` each side, never narrower than `--spacing-row-compact`, in every state
    * (a hollow pill's edge is drawn inside its box).
    */
   const pillWidth = (label: string, paint: Paint) => {

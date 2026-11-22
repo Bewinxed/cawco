@@ -82,7 +82,7 @@
   aria-labelledby={headId}
   data-outcome={outcome.id}
   data-waits={waiting ? "" : undefined}
-  class="flex flex-col gap-space-3 rounded-lg border border-transparent bg-surface-raised p-space-4 shadow-tile data-waits:border-status-attn-glyph/40 data-waits:bg-needs-ground @max-phone/view:gap-space-2 @max-phone/view:rounded-none @max-phone/view:border-x-0 @max-phone/view:border-t-0 @max-phone/view:border-b-border-hairline @max-phone/view:bg-transparent @max-phone/view:px-0 @max-phone/view:py-space-2 @max-phone/view:shadow-none @max-phone/view:data-waits:my-space-1 @max-phone/view:data-waits:rounded-md @max-phone/view:data-waits:border @max-phone/view:data-waits:px-space-3"
+  class="flex flex-col gap-space-3 rounded-lg border border-transparent bg-surface-raised p-space-4 shadow-sm data-waits:border-status-attn-glyph/40 data-waits:bg-status-attn-bg/45 @max-phone/view:gap-space-2 @max-phone/view:rounded-none @max-phone/view:border-x-0 @max-phone/view:border-t-0 @max-phone/view:border-b-border-hairline @max-phone/view:bg-transparent @max-phone/view:px-0 @max-phone/view:py-space-2 @max-phone/view:shadow-none @max-phone/view:data-waits:my-space-1 @max-phone/view:data-waits:rounded-md @max-phone/view:data-waits:border @max-phone/view:data-waits:px-space-3"
 >
   <header class="flex items-start gap-space-2">
     <h3
@@ -107,8 +107,8 @@
     </p>
     <ul
       class="m-0 grid list-none grid-cols-(--line-cols) gap-x-space-3 p-0 @max-phone/view:grid-cols-(--line-cols-narrow) @max-phone/view:gap-x-space-2"
-      style:--line-cols={"minmax(0, 1fr) var(--spacing-c-line-answer-w)"}
-      style:--line-cols-narrow={"minmax(0, 1fr) var(--spacing-c-line-answer-w-narrow)"}
+      style:--line-cols={"minmax(0, 1fr) var(--line-answer-w)"}
+      style:--line-cols-narrow={"minmax(0, 1fr) var(--line-answer-w-narrow)"}
     >
       {#each shown.lines as line (line.id)}
         <OutcomeLine

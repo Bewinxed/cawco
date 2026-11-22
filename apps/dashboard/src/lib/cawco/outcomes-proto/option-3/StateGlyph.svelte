@@ -47,7 +47,7 @@
       ]}
     />
   {:else if state === "unknown"}
-    <IconNotYet class="size-icon-sm text-status-idle-glyph" />
+    <IconNotYet class="size-icon-sm text-ink-muted" />
   {:else}
     <IconHistory class="size-icon-sm text-ink-subtle" />
   {/if}

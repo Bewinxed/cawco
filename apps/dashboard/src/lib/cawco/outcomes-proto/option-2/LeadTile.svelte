@@ -83,7 +83,7 @@
 
 <article
   aria-label={outcome.sentence}
-  class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-5 shadow-tile max-phone:gap-space-3 max-phone:p-space-3"
+  class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-5 shadow-sm max-phone:gap-space-3 max-phone:p-space-3"
   data-slot="lead"
 >
   <LeadHead

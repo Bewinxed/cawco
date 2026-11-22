@@ -34,7 +34,7 @@
   data-slot="suggestion-open"
 >
   <div
-    class="mx-auto flex w-full max-w-task-frame min-w-0 flex-col gap-space-5"
+    class="mx-auto flex w-full max-w-desk min-w-0 flex-col gap-space-5"
   >
     <div class="flex min-w-0">
       <BackButton {onback} />

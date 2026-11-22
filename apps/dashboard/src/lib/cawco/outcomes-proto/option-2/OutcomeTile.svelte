@@ -78,7 +78,7 @@
 {#if form === "line"}
   <article
     aria-label={outcome.sentence}
-    class="mark-line flex min-w-0 items-center gap-space-2 rounded-lg bg-surface-raised py-space-1 ps-space-3 pe-space-2 shadow-tile"
+    class="mark-line flex min-w-0 items-center gap-space-2 rounded-lg bg-surface-raised py-space-1 ps-space-3 pe-space-2 shadow-sm"
     data-slot="tile"
   >
     {#if ask}
@@ -94,7 +94,7 @@
     <span
       class={[
         "type-meta whitespace-nowrap",
-        isMet ? "text-ink-muted" : "text-ink-row",
+        isMet ? "text-ink-muted" : "text-ink-strong",
       ]}>{summaryOf(outcome)}</span
     >
     <span data-box
@@ -104,7 +104,7 @@
 {:else}
   <article
     aria-label={outcome.sentence}
-    class="flex min-w-0 flex-col gap-space-3 rounded-lg bg-surface-raised p-space-4 shadow-tile"
+    class="flex min-w-0 flex-col gap-space-3 rounded-lg bg-surface-raised p-space-4 shadow-sm"
     data-slot="tile"
   >
     {#if ask}
@@ -159,9 +159,9 @@
             {#each spelled as line (line.id)}
               <li
                 class="grid grid-cols-(--line-cols) items-start gap-x-space-3"
-                style:--line-cols={"minmax(0, 1fr) var(--spacing-c-answer-w)"}
+                style:--line-cols={"minmax(0, 1fr) var(--answer-w)"}
               >
-                <span class="min-w-0 type-meta text-ink-row"
+                <span class="min-w-0 type-meta text-ink-strong"
                   >{line.sentence}</span
                 >
                 <AnswerWord answer={line.answer} />

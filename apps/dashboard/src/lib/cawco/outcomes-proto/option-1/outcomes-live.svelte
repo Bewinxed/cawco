@@ -116,7 +116,7 @@
   <div
     data-safe-bottom
     class="relative flex h-dvh min-h-0 flex-col bg-surface-page"
-    style:--bar-reach={"calc(var(--spacing-c-composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
+    style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
   >
     <ProjectHead
       {lead}
@@ -130,7 +130,7 @@
     />
     <div
       data-slot="strip"
-      class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-7 max-desk:px-space-5 max-phone:hidden"
+      class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-5 max-phone:hidden"
     >
       <ViewTabs
         current="view:outcomes"
@@ -140,7 +140,7 @@
       />
       <span
         aria-hidden="true"
-        class="h-c-btn-h-sm w-px flex-none bg-border-hairline"
+        class="h-control-sm w-px flex-none bg-border-hairline"
       ></span>
       <div data-form="compact" class="flex flex-none items-center gap-space-2">
         {#if waiting > 0}

@@ -658,7 +658,7 @@
     {:else if chosenProject}
       {@const options = chosenProject.options}
       <fieldset
-        class="col-span-full grid min-w-0 grid-cols-(--status-cols) items-center gap-x-space-2 gap-y-space-1 @max-details/details:grid-cols-1"
+        class="col-span-full grid min-w-0 grid-cols-(--status-cols) items-center gap-x-space-2 gap-y-space-1 @max-sm/details:grid-cols-1"
         data-status-map
         style:--status-cols="minmax(0, max-content) minmax(0, 1fr)"
       >
@@ -706,21 +706,21 @@
 
 <section
   aria-label="Project details"
-  class="@container/details max-w-(--details-max) min-w-0 pt-space-1 pe-space-6 pb-space-3 ps-space-7 max-desk:max-w-none max-desk:pe-space-5 max-desk:ps-space-5"
+  class="@container/details max-w-(--details-max) min-w-0 pt-space-1 pe-space-6 pb-space-3 ps-space-6 max-desk:max-w-none max-desk:pe-space-5 max-desk:ps-space-5"
   data-project-details={project.id}
-  style:--details-max={"calc(calc(var(--spacing) * 128) + var(--spacing-space-7) + var(--spacing-space-6))"}
+  style:--details-max={"calc(calc(var(--spacing) * 128) + var(--spacing-space-6) + var(--spacing-space-6))"}
   transition:unfold
   {@attach escapes}
 >
   <div
     data-slot="tile"
-    class="grid gap-space-4 rounded-md border border-border-hairline bg-surface-raised px-space-4 py-space-3 shadow-raised"
+    class="grid gap-space-4 rounded-md border border-border-hairline bg-surface-raised px-space-4 py-space-3 shadow-sm"
     style:--row-cols="calc(var(--spacing) * 26) minmax(0, 1fr)"
   >
     <!-- Place: where it lives, its places, and adding one. -->
     <div
       data-slot="row"
-      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
       data-detail="place"
     >
       <p
@@ -842,7 +842,7 @@
         {#if adding}
           <form
             data-slot="add"
-            class="grid grid-cols-(--add-cols) gap-space-2 pt-space-2 @max-details/details:grid-cols-1"
+            class="grid grid-cols-(--add-cols) gap-space-2 pt-space-2 @max-sm/details:grid-cols-1"
             data-add-place-form
             style:--add-cols={"minmax(0, calc(var(--spacing) * 40)) minmax(0, 1fr)"}
             onsubmit={(event) => {
@@ -897,7 +897,7 @@
       <!-- Repository: a fact, with where it comes from. -->
       <div
         data-slot="row"
-        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
         data-detail="repository"
       >
         <p
@@ -931,7 +931,7 @@
          they live, bound to a connection with a key. -->
       <div
         data-slot="row"
-        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
         data-detail="lfs"
       >
         <p
@@ -963,7 +963,7 @@
           {#if lfsEditing}
             <form
               data-slot="add"
-              class="grid grid-cols-(--add-cols) gap-space-2 pt-space-2 @max-details/details:grid-cols-1"
+              class="grid grid-cols-(--add-cols) gap-space-2 pt-space-2 @max-sm/details:grid-cols-1"
               data-lfs-form
               style:--add-cols={"minmax(0, calc(var(--spacing) * 40)) minmax(0, 1fr)"}
               onsubmit={(event) => {
@@ -999,7 +999,7 @@
                   class="col-span-full type-meta text-ink-muted"
                 >
                   {lfsWords.noConnections}
-                  <a class="text-link-ink" href="/config/connections"
+                  <a class="text-brand-ink" href="/config/connections"
                     >{lfsWords.connectionsLink}</a
                   >.
                 </p>
@@ -1056,7 +1056,7 @@
       <!-- Work lands: the segment asked breathes until the hub answers. -->
       <div
         data-slot="row"
-        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
         data-detail="lands"
       >
         <p
@@ -1111,7 +1111,7 @@
     <!-- Tasks: where they live; a tracker is picked, then bound with Use. -->
     <div
       data-slot="row"
-      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
       data-detail="tracker"
     >
       <p
@@ -1150,7 +1150,7 @@
           {@const service = picking === "github" ? "GitHub" : "Linear"}
           <form
             data-slot="bind"
-            class="grid grid-cols-2 gap-space-2 pt-space-2 @max-details/details:grid-cols-1"
+            class="grid grid-cols-2 gap-space-2 pt-space-2 @max-sm/details:grid-cols-1"
             data-bind-form={picking}
             onsubmit={(event) => {
               event.preventDefault();
@@ -1191,7 +1191,7 @@
                 "github"
                   ? "a GitHub App or a token"
                   : "a Linear app or an API key"}.
-                <a class="text-link-ink" href="/config/connections"
+                <a class="text-brand-ink" href="/config/connections"
                   >Add one in Connections</a
                 >.
               </p>
@@ -1332,7 +1332,7 @@
               >
               <a
                 data-slot="bound-target"
-                class="min-w-0 text-link-ink no-underline wrap-anywhere hover:underline hover:underline-offset-(--underline-offset)"
+                class="min-w-0 text-brand-ink no-underline wrap-anywhere hover:underline hover:underline-offset-3"
                 href={bound.targetUrl}
                 rel="noreferrer"
                 target="_blank">{bound.targetName}</a
@@ -1367,7 +1367,7 @@
               data-github-project
             >
               Stages show on <a
-                class="text-link-ink"
+                class="text-brand-ink"
                 href={bound.githubProject.url}
                 rel="noreferrer"
                 target="_blank">{bound.githubProject.title}</a
@@ -1402,7 +1402,7 @@
     <!-- Caw: his own switch, its ways off with it. -->
     <div
       data-slot="row"
-      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
       data-detail="caw"
     >
       <p
@@ -1426,7 +1426,7 @@
     <!-- Account: where its sessions start, with that account's connectors. -->
     <div
       data-slot="row"
-      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
       data-detail="account"
     >
       <p
@@ -1483,7 +1483,7 @@
       <!-- At its limit: what its sessions on the account do when it runs out. -->
       <div
         data-slot="row"
-        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+        class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
         data-detail="account-at-limit"
       >
         <p
@@ -1533,7 +1533,7 @@
     <!-- Review before done. -->
     <div
       data-slot="row"
-      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-details/details:grid-cols-1"
+      class="grid grid-cols-(--row-cols) items-box-start gap-x-space-3 gap-y-space-1 @max-sm/details:grid-cols-1"
       data-detail="review"
     >
       <p

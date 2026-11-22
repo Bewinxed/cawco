@@ -80,7 +80,7 @@
       <ul class="m-0 flex list-none flex-col p-0">
         {#each suggestion.lines as line (line)}
           <li
-            class="py-space-1 type-body text-pretty text-ink-row @max-phone/view:type-label"
+            class="py-space-1 type-body text-pretty text-ink-strong @max-phone/view:type-label"
           >
             {line}
           </li>

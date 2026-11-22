@@ -112,7 +112,7 @@
     steps = {
       s5: numberOf("--spacing-space-5"),
       s6: numberOf("--spacing-space-6"),
-      s7: numberOf("--spacing-space-7"),
+      s7: numberOf("--spacing-space-6"),
     };
   });
 
@@ -373,7 +373,7 @@
   <div
     bind:this={box}
     data-step={step}
-    class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-space-5 @max-phone/view:pb-0 data-sheet:pb-c-line-sheet-h data-sheet:scroll-pb-c-line-sheet-h {PANE_INSET}"
+    class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-space-5 @max-phone/view:pb-0 data-sheet:pb-dvh-70 data-sheet:scroll-pb-dvh-70 {PANE_INSET}"
     data-sheet={(narrow && opened !== null) || undefined}
     {@attach frameSize(
       (node: HTMLElement) => ({ height: node.clientHeight }),
@@ -519,7 +519,7 @@
       pad="none"
       {side}
       sideOffset={steps.s5}
-      style="--pop-w: min(var(--container-details), calc(100vw - 2 * var(--spacing-space-5)))"
+      style="--pop-w: min(var(--container-sm), calc(100vw - 2 * var(--spacing-space-5)))"
       width="room"
     >
       {#snippet child({ props, wrapperProps })}
@@ -547,7 +547,7 @@
       height="cap"
       modal={false}
       pad="sheet-safe-bottom"
-      style="--drawer-max-height: var(--spacing-c-line-sheet-h)"
+      style="--drawer-max-height: var(--line-sheet-h)"
       title={opened?.line.sentence ?? ""}
     >
       <div

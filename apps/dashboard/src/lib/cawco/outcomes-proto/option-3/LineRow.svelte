@@ -52,7 +52,7 @@
       <StateGlyph state={waiting ? "needsYou" : line.state.kind} />
       <div class="flex min-w-0 flex-1 flex-col">
         <h3 class="type-label text-ink-strong">{line.sentence}</h3>
-        <p class="type-meta text-ink-row">
+        <p class="type-meta text-ink-strong">
           {#if waiting && line.ask}
             <span class="text-status-attn-ink"
               >{words.needsYou}. {words.asked(
@@ -79,8 +79,8 @@
             {#if checker.kind === "routine"}
               <div class="flex min-w-0 items-start gap-space-3">
                 <div class="flex min-w-0 flex-1 flex-col gap-space-1">
-                  <p class="type-meta text-ink-row">{checker.does}</p>
-                  <p class="type-meta text-ink-row">{checker.when}</p>
+                  <p class="type-meta text-ink-strong">{checker.does}</p>
+                  <p class="type-meta text-ink-strong">{checker.when}</p>
                   {#if !waiting}
                     <div class="pt-space-1">
                       <Button
@@ -103,7 +103,7 @@
                 </span>
               </div>
             {:else if checker.kind === "ended"}
-              <p class="type-meta text-ink-row">{checker.why}</p>
+              <p class="type-meta text-ink-strong">{checker.why}</p>
             {:else if checker.kind === "suggested"}
               <div class="flex min-w-0 flex-col items-start gap-space-2">
                 <Badge><span>{words.suggests}</span></Badge>
