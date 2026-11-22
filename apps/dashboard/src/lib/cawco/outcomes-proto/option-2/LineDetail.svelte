@@ -65,9 +65,9 @@
         <div class="flex min-w-0 flex-1 flex-col gap-space-1">
           <p class="type-label text-ink-strong">{checker.name}</p>
           <p class="type-meta text-ink-muted">{checker.does}</p>
-          <p class="type-meta text-ink-row">{checker.when}</p>
+          <p class="type-meta text-ink-strong">{checker.when}</p>
           {#if checker.state && answer.kind !== "answered"}
-            <p class="type-meta text-ink-row">{checker.state}</p>
+            <p class="type-meta text-ink-strong">{checker.state}</p>
           {/if}
         </div>
         <OpenControl
@@ -129,7 +129,7 @@
   {#if line.run}
     <section class="flex min-w-0 flex-col gap-space-2">
       {@render head("The newest run")}
-      <p class="type-meta text-ink-row">
+      <p class="type-meta text-ink-strong">
         <span
           >{line.run.when} · started by {line.run.startedBy.toLowerCase()} ·
           {line.run.ended.toLowerCase()} · took {line.run.took}</span

@@ -64,8 +64,8 @@
       class="inline-grid place-items-center data-dot:mask-(--hole-mask) rtl:data-dot:mask-(--hole-mask-rtl)"
       data-dot={unseen ? "" : undefined}
       style:--hole="calc(var(--status-dot-size) / 2 + var(--status-dot-cut))"
-      style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - var(--spacing-c-tree-mark-hole-edge)), var(--color-mask-opaque) calc(var(--hole) + var(--spacing-c-tree-mark-hole-edge)))"}
-      style:--hole-mask-rtl={"radial-gradient(circle at 0 0, transparent calc(var(--hole) - var(--spacing-c-tree-mark-hole-edge)), var(--color-mask-opaque) calc(var(--hole) + var(--spacing-c-tree-mark-hole-edge)))"}
+      style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - var(--tree-mark-hole-edge)), var(--color-ink-strong) calc(var(--hole) + var(--tree-mark-hole-edge)))"}
+      style:--hole-mask-rtl={"radial-gradient(circle at 0 0, transparent calc(var(--hole) - var(--tree-mark-hole-edge)), var(--color-ink-strong) calc(var(--hole) + var(--tree-mark-hole-edge)))"}
     >
       {#if total > 0}
         <TaskRing {done} size="md" {total} />
@@ -83,7 +83,7 @@
       >
         <!-- The needs-you dot's echo: three loops, then still. -->
         <span
-          class="absolute inset-0 rounded-pill bg-status-attn-glyph opacity-0 motion-safe:opacity-100 motion-safe:animate-attn-echo"
+          class="absolute inset-0 rounded-pill bg-status-attn-glyph opacity-0 motion-safe:opacity-100 motion-safe:animate-ping"
           data-echo
         ></span>
       </span>

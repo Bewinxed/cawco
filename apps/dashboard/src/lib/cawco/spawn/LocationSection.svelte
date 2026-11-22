@@ -426,7 +426,7 @@
     },
   };
   /** The mark cell every field and row of the popover leads with: one column, so marks and words start on shared edges. */
-  const LEAD = "grid w-c-row-lead flex-none place-items-center self-stretch";
+  const LEAD = "grid w-row-compact flex-none place-items-center self-stretch";
 </script>
 
 <section class="grid min-w-0 gap-space-4 p-space-1">
@@ -481,7 +481,7 @@
     >
       <div
         data-slot="row"
-        class="flex h-c-row-h items-center gap-space-3 pe-space-2"
+        class="flex h-control-lg items-center gap-space-3 pe-space-2"
       >
         <span class={LEAD}
           ><FolderOpen
@@ -493,7 +493,7 @@
           aria-invalid={reading && !informational ? true : undefined}
           aria-labelledby={`${uid}-path`}
           autocapitalize="off"
-          class="min-h-c-btn-h-sm max-phone:min-h-c-row-h min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-size-label leading-label font-normal text-ink-strong placeholder:text-ink-muted"
+          class="min-h-control-sm max-phone:min-h-control-lg min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-size-label leading-label font-normal text-ink-strong placeholder:text-ink-muted"
           id="session-dir"
           oninput={(event) => ondir(event.currentTarget.value)}
           onkeydown={commitOnEnter}
@@ -504,7 +504,7 @@
         />
         {#if locked}
           <span
-            class="ns-in mark-line inline-flex h-c-pill-h items-center gap-space-1 rounded-sm bg-status-live-bg px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-status-live-ink"
+            class="ns-in mark-line inline-flex h-control-xs items-center gap-space-1 rounded-sm bg-status-live-bg px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-status-live-ink"
             ><span>{spawnWords.location.fromProject}</span></span
           >
           <span class="ns-in flex flex-none" style:--delay={staggered(1)}>
@@ -548,7 +548,7 @@
             >
               <span
                 data-slot="machine"
-                class="mark-line inline-flex h-c-pill-h flex-none items-center gap-space-2 rounded-sm bg-surface-lift px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-ink-strong"
+                class="mark-line inline-flex h-control-xs flex-none items-center gap-space-2 rounded-sm bg-surface-raised px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-ink-strong"
                 ><span
                   data-slot="dot"
                   class="size-space-2 rounded-pill bg-mark-4"
@@ -571,7 +571,7 @@
                       {#each crumbs.slice(0, -1) as crumb (crumb.to)}
                         <button
                           data-slot="crumb"
-                          class="select-none press-tint transition-control min-h-c-row-h min-w-c-row-h flex-none rounded-xs border-none border-current bg-transparent px-space-2 text-inherit hover:bg-surface-hover"
+                          class="select-none press-tint transition-control min-h-control-lg min-w-control-lg flex-none rounded-xs border-none border-current bg-transparent px-space-2 text-inherit hover:bg-surface-hover"
                           onclick={() => list(crumb.to)}
                           type="button"
                         >
@@ -585,7 +585,7 @@
                 <button
                   data-slot="crumb"
                   aria-current="location"
-                  class="select-none press-tint transition-control min-h-c-row-h min-w-c-row-h max-w-full shrink-0 rounded-xs border-none border-current bg-surface-lift px-space-2 text-start font-medium text-ink-strong"
+                  class="select-none press-tint transition-control min-h-control-lg min-w-control-lg max-w-full shrink-0 rounded-xs border-none border-current bg-surface-raised px-space-2 text-start font-medium text-ink-strong"
                   onclick={() => list(path)}
                   type="button"
                 >
@@ -598,7 +598,7 @@
             >
               {#if canGoUp}
                 <button
-                  class="select-none press-tint transition-control flex h-c-btn-h max-phone:h-c-row-h min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-muted hover:bg-surface-hover"
+                  class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-muted hover:bg-surface-hover"
                   onclick={goUp}
                   type="button"
                 >
@@ -610,7 +610,7 @@
               {#if listingFolders}
                 <div
                   data-slot="location-section-empty"
-                  class="type-meta px-space-2 py-space-7 text-center wrap-anywhere text-ink-subtle"
+                  class="type-meta px-space-2 py-space-6 text-center wrap-anywhere text-ink-subtle"
                   role="status"
                 >
                   {spawnWords.location.loadingFolders}
@@ -618,7 +618,7 @@
               {:else if listError}
                 <div
                   data-slot="location-section-empty"
-                  class="type-meta px-space-2 py-space-7 text-center wrap-anywhere text-status-fail-ink"
+                  class="type-meta px-space-2 py-space-6 text-center wrap-anywhere text-status-fail-ink"
                   role="alert"
                 >
                   {listError}
@@ -626,7 +626,7 @@
               {:else}
                 {#each folders as folder (`${path}/${folder.name}`)}
                   <button
-                    class="select-none press-tint transition-control flex h-c-btn-h max-phone:h-c-row-h min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-strong hover:bg-surface-hover"
+                    class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-strong hover:bg-surface-hover"
                     onclick={() => enter(folder.name)}
                     title={folder.name}
                     type="button"
@@ -651,7 +651,7 @@
                 {#if !folders.length}
                   <div
                     data-slot="location-section-empty"
-                    class="type-meta px-space-2 py-space-7 text-center wrap-anywhere text-ink-subtle"
+                    class="type-meta px-space-2 py-space-6 text-center wrap-anywhere text-ink-subtle"
                     role="status"
                   >
                     {spawnWords.location.noSubfolders}
@@ -665,7 +665,7 @@
                  scroller round it (the field clips, it does not scroll). -->
             <div
               data-slot="browse-foot"
-              class="sticky bottom-0 flex max-phone:flex-wrap items-center justify-between gap-space-2 border-t border-t-border-hairline bg-surface-lift p-space-2"
+              class="sticky bottom-0 flex max-phone:flex-wrap items-center justify-between gap-space-2 border-t border-t-border-hairline bg-surface-raised p-space-2"
             >
               <span
                 data-slot="path"

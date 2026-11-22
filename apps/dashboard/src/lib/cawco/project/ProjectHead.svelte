@@ -311,7 +311,7 @@
 
 <header
   data-slot="project-head"
-  class="flex flex-none flex-nowrap items-center gap-x-space-4 min-h-12 pt-space-6 pe-space-6 pb-space-4 ps-space-7 max-desk:pt-space-5 max-desk:pe-space-5 max-desk:pb-space-3 max-desk:ps-space-5"
+  class="flex flex-none flex-nowrap items-center gap-x-space-4 min-h-12 pt-space-6 pe-space-6 pb-space-4 ps-space-6 max-desk:pt-space-5 max-desk:pe-space-5 max-desk:pb-space-3 max-desk:ps-space-5"
 >
   <!-- Leading: the name, then the place. The pair is as wide as it holds
        and gives way first: the name ends in its ellipsis before anything
@@ -556,7 +556,7 @@
      words: a rename. -->
 <div
   data-slot="head-faults"
-  class="ps-space-7 pe-space-6 max-desk:ps-space-5 max-desk:pe-space-5"
+  class="ps-space-6 pe-space-6 max-desk:ps-space-5 max-desk:pe-space-5"
 >
   <RowFault again={commitName} reason={renameFault} />
 </div>
@@ -580,7 +580,7 @@
       aria-label="Caw, {project.name}"
       class="w-(--settings-w) max-desk:w-(--settings-w-narrow)"
       pad="inset"
-      style="--settings-w: min(var(--spacing-c-panel-w), calc(100vw - var(--spacing-space-7))); --settings-w-narrow: min(var(--spacing-c-panel-w), calc(100vw - var(--spacing-space-3) - env(safe-area-inset-right, 0px)))"
+      style="--settings-w: min(var(--panel-w), calc(100vw - var(--spacing-space-6))); --settings-w-narrow: min(var(--panel-w), calc(100vw - var(--spacing-space-3) - env(safe-area-inset-right, 0px)))"
       collisionPadding={12}
       customAnchor={more}
       side="bottom"
@@ -613,6 +613,6 @@
     at={endAt}
     opener={() => more}
     projectId={project.id}
-    class="tray-indent-space-7 max-w-128 max-desk:tray-indent-space-5"
+    class="tray-indent-space-6 max-w-128 max-desk:tray-indent-space-5"
   />
 </div>

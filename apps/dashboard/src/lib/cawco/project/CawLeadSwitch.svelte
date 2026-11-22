@@ -92,7 +92,7 @@
   {/if}
 {/if}
 {#if lead.refused}
-  <p data-slot="refused" class="type-meta text-error-11" role="alert">
+  <p data-slot="refused" class="type-meta text-status-fail-ink" role="alert">
     {lead.refused}
   </p>
 {/if}

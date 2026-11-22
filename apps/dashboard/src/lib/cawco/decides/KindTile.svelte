@@ -73,7 +73,7 @@
       return "bg-surface-raised inset-ring-2 inset-ring-brand-solid";
     }
     return own
-      ? "bg-(--wash,var(--color-surface-recess-deep))"
+      ? "bg-(--wash,var(--color-surface-sunk))"
       : "bg-surface-recess";
   });
   const scopeTip = $derived.by(() => {
@@ -94,7 +94,7 @@
   <div
     bind:this={tile}
     class={[
-      "relative flex min-w-0 items-start gap-x-space-2 rounded-well p-space-2 transition-control",
+      "relative flex min-w-0 items-start gap-x-space-2 rounded-sm p-space-2 transition-control",
       surface,
     ]}
     data-handing={handing || undefined}
@@ -104,7 +104,7 @@
       : undefined}
   >
     <span
-      class="grid size-8 flex-none place-items-center rounded-xs bg-surface-raised text-ink-strong shadow-tile"
+      class="grid size-8 flex-none place-items-center rounded-xs bg-surface-raised text-ink-strong shadow-sm"
     >
       <Glyph aria-hidden="true" class="size-icon-sm" />
     </span>
@@ -147,7 +147,7 @@
                   aria-label={scopeTip
                     ? `${decidesWords.handOverKind(kind.name)}. ${scopeTip}`
                     : decidesWords.handOverKind(kind.name)}
-                  class="absolute inset-0 rounded-well can-hover:hover:bg-ink-strong/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid"
+                  class="absolute inset-0 rounded-sm can-hover:hover:bg-ink-strong/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid"
                   aria-disabled={asking !== null || undefined}
                   data-kind-press={kind.id}
                   type="button"
@@ -184,7 +184,7 @@
   </div>
   {#if own}
     <button
-      class="self-center type-meta text-brand-ink underline underline-offset-2 can-hover:hover:not-aria-disabled:text-brand-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid aria-disabled:text-ink-muted"
+      class="self-center type-meta text-brand-ink underline underline-offset-2 can-hover:hover:not-aria-disabled:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid aria-disabled:text-ink-muted"
       aria-disabled={asking !== null || undefined}
       onclick={() => {
         if (asking === null) {

@@ -61,7 +61,7 @@
         {#each ask.evidence as one (one.at)}
           <li class="flex min-w-0 gap-space-3 type-meta">
             <span class="flex-none text-ink-muted tabular-nums">{one.at}</span>
-            <span class="min-w-0 text-ink-row">{one.saw}</span>
+            <span class="min-w-0 text-ink-strong">{one.saw}</span>
           </li>
         {/each}
       </ul>

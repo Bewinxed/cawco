@@ -40,7 +40,7 @@
 {#if form === "tile"}
   <article
     aria-label="Not under an outcome"
-    class="mark-line flex min-w-0 items-center gap-space-2 rounded-lg bg-surface-raised py-space-1 ps-space-4 pe-space-2 shadow-tile max-phone:ps-space-3"
+    class="mark-line flex min-w-0 items-center gap-space-2 rounded-lg bg-surface-raised py-space-1 ps-space-4 pe-space-2 shadow-sm max-phone:ps-space-3"
     data-slot="unplaced"
   >
     <h2
@@ -59,7 +59,7 @@
 {:else}
   <article
     aria-label="Not under an outcome"
-    class="flex min-h-0 min-w-0 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-5 shadow-tile max-phone:p-space-3"
+    class="flex min-h-0 min-w-0 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-5 shadow-sm max-phone:p-space-3"
     data-slot="lead"
   >
     <LeadHead {onclose} title="Not under an outcome" />

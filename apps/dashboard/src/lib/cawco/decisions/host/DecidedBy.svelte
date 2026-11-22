@@ -21,7 +21,7 @@
 
 {#if settled}
   <div class="flex min-w-0 flex-col gap-space-1" data-slot="decided-by">
-    <p class="type-meta max-w-c-measure text-pretty text-ink-muted">
+    <p class="type-meta max-w-measure text-pretty text-ink-muted">
       {decidedByLine(settled)}
     </p>
     {#if settled.sources.length > 0}
@@ -37,7 +37,7 @@
           <li class="min-w-0">
             {#if shown.href}
               <a
-                class="type-meta wrap-anywhere text-link-ink"
+                class="type-meta wrap-anywhere text-brand-ink"
                 href={shown.href}
                 rel="noreferrer"
                 target="_blank">{shown.label}</a
@@ -54,7 +54,7 @@
   </div>
 {:else if takenBack}
   <p
-    class="type-meta max-w-c-measure text-pretty text-ink-muted"
+    class="type-meta max-w-measure text-pretty text-ink-muted"
     data-slot="decided-by"
   >
     Your decision now. {takenBack.name} had picked {takenBack.option}.

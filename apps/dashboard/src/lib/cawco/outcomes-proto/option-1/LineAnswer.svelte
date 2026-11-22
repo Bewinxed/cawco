@@ -18,7 +18,7 @@
   export const TONE = {
     holds: "text-status-done-glyph",
     fails: "text-status-fail-glyph",
-    unknown: "text-status-idle-glyph",
+    unknown: "text-ink-muted",
     held: "text-ink-subtle",
     failed: "text-status-fail-glyph",
   } as const;
@@ -27,7 +27,7 @@
     if (answer.kind === "fails" || answer.kind === "failed") {
       return "text-status-fail-ink";
     }
-    return answer.kind === "holds" ? "text-ink-muted" : "text-ink-row";
+    return answer.kind === "holds" ? "text-ink-muted" : "text-ink-strong";
   };
 </script>
 

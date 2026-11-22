@@ -90,8 +90,8 @@
     <ul
       id={linesId}
       class="m-0 grid list-none grid-cols-(--line-cols) gap-x-space-3 p-0 ps-space-6 @max-phone/view:grid-cols-(--line-cols-narrow) @max-phone/view:gap-x-space-2"
-      style:--line-cols={"minmax(0, 1fr) var(--spacing-c-line-answer-w)"}
-      style:--line-cols-narrow={"minmax(0, 1fr) var(--spacing-c-line-answer-w-narrow)"}
+      style:--line-cols={"minmax(0, 1fr) var(--line-answer-w)"}
+      style:--line-cols-narrow={"minmax(0, 1fr) var(--line-answer-w-narrow)"}
     >
       {#each outcome.lines as line (line.id)}
         <OutcomeLine

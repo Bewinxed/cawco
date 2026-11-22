@@ -18,7 +18,7 @@
 </script>
 
 <span
-  class="mark-line inline-flex min-w-0 items-center gap-space-1 type-label text-ink-row"
+  class="mark-line inline-flex min-w-0 items-center gap-space-1 type-label text-ink-strong"
   data-answer={answer.kind}
 >
   {#if answer.kind === "holds"}
@@ -34,7 +34,7 @@
   {:else if answer.kind === "unknown"}
     <IconNotYet
       aria-hidden="true"
-      class="size-icon-sm flex-none text-status-idle-glyph"
+      class="size-icon-sm flex-none text-ink-muted"
     />
   {:else}
     <IconHistory

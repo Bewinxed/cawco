@@ -107,9 +107,9 @@
           style:inset-inline-start={index === 0 ? "0" : HALF}
           in:fade={{
             duration: dur("--duration-fade"),
-            delay: dur("--duration-exit"),
+            delay: dur("--duration-fade"),
           }}
-          out:fade={{ duration: dur("--duration-exit") }}
+          out:fade={{ duration: dur("--duration-fade") }}
         ></span>
       {/key}
     {/if}
@@ -117,7 +117,7 @@
     {#each CARDS as card (card.channel)}
       {@const found = release(card.channel)}
       <RadioGroup.Item
-        class="relative flex flex-col rounded-md border border-border-control bg-transparent px-space-4 pt-space-7 pb-space-4 type-meta text-start text-ink-strong transition-control hover:bg-surface-hover no-hover:active:bg-surface-fill unhovered:active:bg-surface-fill focus-visible:-outline-offset-2 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-focus-ring"
+        class="relative flex flex-col rounded-md border border-border-control bg-transparent px-space-4 pt-space-6 pb-space-4 type-meta text-start text-ink-strong transition-control hover:bg-surface-hover no-hover:active:bg-surface-hover unhovered:active:bg-surface-hover focus-visible:-outline-offset-2 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-focus-ring"
         value={card.channel}
       >
         <span data-slot="name" class="relative z-2 type-label text-ink-strong"
@@ -146,7 +146,7 @@
               amount: 2,
             }}
             out:blur={{
-              duration: dur("--duration-exit"),
+              duration: dur("--duration-fade"),
               easing: easeOut,
               amount: 2,
             }}
@@ -167,7 +167,7 @@
               ></circle>
               <path
                 d="M6.2 10.4l2.5 2.5 5.1-5.6"
-                class="stroke-selected-icon dash-unit motion-safe:animate-check-draw motion-safe:anim-delay-ghost"
+                class="stroke-brand-ink dash-unit motion-safe:animate-check-draw motion-safe:anim-delay-control"
                 pathLength="1"
                 stroke-width="1.8"
               ></path>
@@ -185,9 +185,9 @@
         class="pointer-events-none absolute top-(--caw-top) z-3 size-(--caw-peek)"
         in:fade={{
           duration: dur("--duration-fade"),
-          delay: dur("--duration-exit"),
+          delay: dur("--duration-fade"),
         }}
-        out:fade={{ duration: dur("--duration-exit") }}
+        out:fade={{ duration: dur("--duration-fade") }}
         style:--caw-top="calc(var(--caw-peek-rise) * -1)"
         style:inset-inline-start={index === 0
           ? "calc((100% - var(--spacing-space-3)) / 4 - var(--caw-peek) / 2)"

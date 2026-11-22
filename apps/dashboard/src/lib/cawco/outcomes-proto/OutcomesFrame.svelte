@@ -114,7 +114,7 @@
           />
           {#if !phone.current}
             <div
-              class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-7 max-desk:px-space-5"
+              class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-5"
               data-slot="strip"
             >
               <ViewTabs
@@ -125,7 +125,7 @@
               />
               <span
                 aria-hidden="true"
-                class="h-c-btn-h-sm w-px flex-none bg-border-hairline"
+                class="h-control-sm w-px flex-none bg-border-hairline"
               ></span>
               <div
                 class="flex flex-none items-center gap-space-2"
@@ -156,7 +156,7 @@
             ]}
             data-safe-bottom
             data-slot="pane"
-            style:--bar-reach={"calc(var(--spacing-c-composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
+            style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
           >
             {@render pane(askCaw)}
           </div>

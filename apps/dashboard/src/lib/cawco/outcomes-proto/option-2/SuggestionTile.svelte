@@ -93,7 +93,7 @@
         <p class="type-meta text-ink-muted">Done when:</p>
         <ul class="flex min-w-0 flex-col gap-space-1">
           {#each suggestion.lines as line (line)}
-            <li class="type-meta text-ink-row">{line}</li>
+            <li class="type-meta text-ink-strong">{line}</li>
           {/each}
         </ul>
       </div>

@@ -45,7 +45,7 @@
   aria-current={selected || undefined}
   class="grid grid-cols-(--line-cols) items-start gap-x-space-2 gap-y-space-1 rounded-md border border-transparent px-space-2 py-space-2 transition-[background-color,border-color] duration-(--duration-control) ease-out aria-current:border-brand-solid aria-current:bg-surface-recess"
   data-line={line.id}
-  style:--line-cols={"var(--spacing-icon-sm) minmax(0, 1fr) var(--spacing-c-answer-w) auto"}
+  style:--line-cols={"var(--spacing-icon-sm) minmax(0, 1fr) var(--answer-w) auto"}
 >
   <span class="grid h-lh place-items-center type-label">
     {#if waiting}
@@ -64,7 +64,7 @@
     <span class="col-start-2 col-end-4 flex min-w-0 flex-col">
       <span
         class={[
-          "type-meta text-ink-row",
+          "type-meta text-ink-strong",
           brief ? "line-clamp-1" : "line-clamp-2",
         ]}>{reason.said}</span
       >

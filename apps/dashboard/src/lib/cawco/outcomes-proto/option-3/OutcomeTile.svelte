@@ -47,8 +47,8 @@
 <article
   aria-label={outcome.sentence}
   class={[
-    "flex h-full min-w-0 flex-col gap-space-2 rounded-lg p-space-4 shadow-tile transition-colors duration-(--duration-control) ease-out @max-phone:gap-space-1 @max-phone:px-space-3 @max-phone:py-space-2",
-    waiting ? "bg-needs-ground" : "bg-surface-raised",
+    "flex h-full min-w-0 flex-col gap-space-2 rounded-lg p-space-4 shadow-sm transition-colors duration-(--duration-control) ease-out @max-phone:gap-space-1 @max-phone:px-space-3 @max-phone:py-space-2",
+    waiting ? "bg-status-attn-bg/45" : "bg-surface-raised",
   ]}
   data-slot="outcome"
   data-waiting={waiting || undefined}
@@ -75,7 +75,7 @@
     <!-- mark-line: the glyph stands at the first of its sentence's lines, in a box a line tall -->
     <div class="flex min-w-0 gap-space-2">
       <StateGlyph quiet {state} />
-      <p class="min-w-0 flex-1 type-body text-ink-row">
+      <p class="min-w-0 flex-1 type-body text-ink-strong">
         <span class="font-medium text-ink-strong"
           >{outcomeStateWord(state)}.</span
         >

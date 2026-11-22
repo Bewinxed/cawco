@@ -6,7 +6,7 @@
    * for the owner's call on calls-1031-evening. It plays the flow without a
    * hub, as stop-work.svelte.ts times it: the confirm stops the checked rows
    * one machine at a time, an away machine's stop is recorded, he is off,
-   * the landing holds for --duration-hold and the section folds away. The switch
+   * the landing holds for --duration-loop and the section folds away. The switch
    * on and off again asks again.
    */
   import { conversationWords } from "@cawco/core/words/project-conversation";
@@ -95,11 +95,11 @@
         );
       });
     });
-    const off = BEAT * (landing.length + 1) + dur("--duration-morph");
+    const off = BEAT * (landing.length + 1) + dur("--duration-fade");
     after(off, () => {
       step = "off";
     });
-    after(off + dur("--duration-hold"), () => {
+    after(off + dur("--duration-loop"), () => {
       open = false;
     });
   }
@@ -141,7 +141,7 @@
       floatingSurface({ motion: "hang" }),
       "h-fit",
       form === "desk"
-        ? "w-c-panel-w max-w-full p-space-2"
+        ? "w-95 max-w-full p-space-2"
         : "w-full rounded-b-none border-x-0 border-b-0 p-space-4 pt-space-2 pb-space-5"
     )}
   >

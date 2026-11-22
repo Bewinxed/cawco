@@ -320,7 +320,7 @@
   {:else if one.kind === "met"}
     <article
       aria-label="Met, still watched"
-      class="flex min-w-0 flex-col gap-space-2 rounded-lg bg-surface-raised p-space-4 shadow-tile max-phone:p-space-3"
+      class="flex min-w-0 flex-col gap-space-2 rounded-lg bg-surface-raised p-space-4 shadow-sm max-phone:p-space-3"
     >
       <h2 class="type-label text-ink-muted">Met, still watched</h2>
       <ul class="flex min-w-0 flex-col gap-space-1">
