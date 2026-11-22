@@ -9,7 +9,11 @@
    * line, or The agents' plan. The kit's segmented control, its thumb under
    * the chosen face.
    */
-  import * as Tabs from "#lib/components/ui/tabs/index.js";
+  import {
+    TabItem,
+    Tabs,
+    TabsList,
+  } from "#lib/components/ui/fluid-tabs/index.js";
 
   let {
     face,
@@ -20,12 +24,13 @@
   } = $props();
 </script>
 
-<Tabs.Root
+<Tabs
   onValueChange={(value) => onface(value === "plan" ? "plan" : "line")}
   value={face}
+  values={["line", "plan"]}
 >
-  <Tabs.List aria-label="What to show">
-    <Tabs.Trigger value="line">This line</Tabs.Trigger>
-    <Tabs.Trigger value="plan">The agents' plan</Tabs.Trigger>
-  </Tabs.List>
-</Tabs.Root>
+  <TabsList aria-label="What to show">
+    <TabItem label="This line" value="line" />
+    <TabItem label="The agents' plan" value="plan" />
+  </TabsList>
+</Tabs>
