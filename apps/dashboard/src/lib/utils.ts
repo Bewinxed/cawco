@@ -71,7 +71,12 @@ const twMergeConfig = {
       transition: [
         { transition: [...utilities("transition"), "off", "control-grow"] },
       ],
-      animate: ["sheet-fade", "animate-fade-out", "animate-rise-in", "animate-rise-out"],
+      animate: [
+        "sheet-fade",
+        "animate-fade-out",
+        "animate-rise-in",
+        "animate-rise-out",
+      ],
       content: [{ content: ["data-n", "placeholder"] }],
       "grid-rows": [{ "grid-rows": ["shut", "open"] }],
       "grid-cols": [{ "grid-cols": ["fluid-auto"] }, "rows-grid", "row-cells"],

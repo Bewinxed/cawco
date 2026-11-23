@@ -86,10 +86,7 @@
     {#if offline ?? (answer.kind === "refused" ? answer.why : null)}
       <p
         aria-live="assertive"
-        class={[
-          "type-meta",
-          offline ? "text-ink-muted" : "text-status-fail",
-        ]}
+        class={["type-meta", offline ? "text-ink-muted" : "text-status-fail"]}
       >
         {offline ?? (answer.kind === "refused" ? answer.why : "")}
       </p>

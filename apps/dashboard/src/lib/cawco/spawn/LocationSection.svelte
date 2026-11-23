@@ -577,7 +577,9 @@
                         >
                           {crumb.label}
                         </button>
-                        <span aria-hidden="true" class="text-border-strong">/</span>
+                        <span aria-hidden="true" class="text-border-strong"
+                          >/</span
+                        >
                       {/each}
                     </div>
                   </div>

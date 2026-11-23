@@ -53,10 +53,7 @@
       class="m-0 flex min-w-0 flex-1 items-start gap-x-space-2 type-body @max-phone/view:type-label"
     >
       <span class="mark-cell">
-        <IconSuccess
-          aria-hidden="true"
-          class="size-icon-md text-status-done"
-        />
+        <IconSuccess aria-hidden="true" class="size-icon-md text-status-done" />
       </span>
       <!-- Its words follow the sentence where they fit and start on its
            edge where they wrap. -->
