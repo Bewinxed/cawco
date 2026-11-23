@@ -63,8 +63,7 @@
       data-slot="plan-glyph"
       class="inline-grid place-items-center data-dot:mask-(--hole-mask) rtl:data-dot:mask-(--hole-mask-rtl)"
       data-dot={unseen ? "" : undefined}
-      style:--hole="calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) *
-      0.375))"
+      style:--hole={"calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"}
       style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-ink-strong) calc(var(--hole) + calc(1px / 4)))"}
       style:--hole-mask-rtl={"radial-gradient(circle at 0 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-ink-strong) calc(var(--hole) + calc(1px / 4)))"}
     >
