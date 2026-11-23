@@ -20,7 +20,8 @@
     aria-label={label}
     class="@container/rows rows-grid gap-y-space-1 p-0 my-0 list-none"
     style:--row-col-gap="0px"
-    style:--row-cols="var(--spacing-space-2) var(--spacing-row-compact) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"
+    style:--row-cols="var(--spacing-space-2) var(--spacing-row-compact)
+    var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"
     {@attach reflow()}
   >
     {@render children()}

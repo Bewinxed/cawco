@@ -34,10 +34,7 @@
 >
   <p class="m-0 mark-line flex min-w-0 items-start gap-space-2 type-body">
     <span class="mark-cell">
-      <IconNeedsYou
-        aria-hidden="true"
-        class="size-icon-md text-status-attn"
-      />
+      <IconNeedsYou aria-hidden="true" class="size-icon-md text-status-attn" />
     </span>
     <span data-box class="line-clamp-3 min-w-0 text-pretty">
       <span class="font-medium text-status-attn"

@@ -56,10 +56,7 @@
     class="m-0 mark-line flex items-start gap-space-2 type-body text-ink-strong"
   >
     <span class="mark-cell">
-      <IconSuccess
-        aria-hidden="true"
-        class="size-icon-md text-status-done"
-      />
+      <IconSuccess aria-hidden="true" class="size-icon-md text-status-done" />
     </span>
     <span>{outcomesWords.answered(state.choice, ask.from)}</span>
   </p>
