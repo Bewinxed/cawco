@@ -43,15 +43,15 @@
      line box tall, so it centres on the sentence's first line. -->
 <li
   aria-current={selected || undefined}
-  class="grid grid-cols-(--line-cols) items-start gap-x-space-2 gap-y-space-1 rounded-md border border-transparent px-space-2 py-space-2 transition-[background-color,border-color] duration-(--duration-control) ease-out aria-current:border-brand-solid aria-current:bg-surface-recess"
+  class="grid grid-cols-(--line-cols) items-start gap-x-space-2 gap-y-space-1 rounded-sm border border-transparent px-space-2 py-space-2 transition-[background-color,border-color] duration-(--duration-fast) ease-out aria-current:border-accent aria-current:bg-surface-recess"
   data-line={line.id}
-  style:--line-cols={"var(--spacing-icon-sm) minmax(0, 1fr) var(--answer-w) auto"}
+  style:--line-cols={"var(--spacing-icon-sm) minmax(0, 1fr) calc(var(--spacing) * 28) auto"}
 >
   <span class="grid h-lh place-items-center type-label">
     {#if waiting}
       <IconNeedsYou
         aria-label="Needs you"
-        class="size-icon-sm text-status-attn-glyph"
+        class="size-icon-sm text-status-attn"
       />
     {/if}
   </span>

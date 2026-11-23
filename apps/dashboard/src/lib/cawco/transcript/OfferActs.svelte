@@ -29,11 +29,11 @@
   {...rest}
 >
   {#if said}
-    <span class="text-size-meta font-normal text-ink-muted">{said}</span>
+    <span class="text-sm font-normal text-ink-muted">{said}</span>
   {/if}
   {@render children?.()}
   {#if problem}
-    <p class="basis-full text-size-meta font-normal text-status-fail-ink">
+    <p class="basis-full text-sm font-normal text-status-fail">
       {problem}
     </p>
   {/if}

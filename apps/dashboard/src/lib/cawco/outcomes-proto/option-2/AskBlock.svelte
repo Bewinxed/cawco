@@ -70,9 +70,9 @@
       <p class="mark-line flex min-w-0 items-center gap-space-2 type-label">
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-sm flex-none text-status-attn-glyph"
+          class="size-icon-sm flex-none text-status-attn"
         />
-        <span class="min-w-0 text-status-attn-ink">{ask.who} asks</span>
+        <span class="min-w-0 text-status-attn">{ask.who} asks</span>
         <span class="ms-auto flex-none type-meta text-ink-muted tabular-nums"
           >since {ask.since}</span
         >
@@ -138,7 +138,7 @@
     {#if offline !== null}
       <p class="type-meta text-ink-muted">{offline}</p>
     {:else if answer.kind === "refused"}
-      <p class="type-meta text-status-fail-ink" role="alert">{answer.why}</p>
+      <p class="type-meta text-status-fail" role="alert">{answer.why}</p>
     {/if}
   </section>
 {/if}

@@ -47,12 +47,12 @@
         inline: {
           box: "min-w-0",
           field:
-            "h-control-sm text-ellipsis border-transparent bg-transparent px-(--field-inline-inset) text-ink-strong shadow-none not-focus-visible:hover:bg-surface-hover focus-visible:bg-surface-raised",
+            "h-control-sm text-ellipsis border-transparent bg-transparent px-space-3 text-ink-strong shadow-none not-focus-visible:hover:bg-surface-hover focus-visible:bg-surface-raised",
         },
       },
       /** A value the person changed from what it was: the edit's ink, as
           the design graph marks a changed timing on itself. */
-      tone: { edited: { field: "text-brand-ink" } },
+      tone: { edited: { field: "text-accent-ink" } },
     },
   });
 
@@ -112,16 +112,16 @@
   /** The field's own look, the same for a file picker and a text field.
       Typed in, its edge steps up (`field-edge`): the caret is its focus. */
   const own = [
-    "field-edge rounded-md shadow-xs transition-control",
+    "field-edge rounded-sm shadow-sm transition-control",
     "h-control-md w-full min-w-0 border",
     "bg-surface-raised px-3 text-ink-strong",
     "type-body file:inline-flex file:h-7",
     "file:border-0 file:bg-transparent file:font-medium",
-    "file:text-ink-strong file:text-label",
+    "file:text-ink-strong file:type-label",
     "placeholder:text-ink-muted",
     "disabled:pointer-events-none disabled:cursor-not-allowed",
-    "disabled:opacity-50 aria-invalid:border-status-fail-glyph",
-    "dark:aria-invalid:border-status-fail-glyph/50",
+    "disabled:opacity-50 aria-invalid:border-status-fail",
+    "dark:aria-invalid:border-status-fail/50",
   ];
   /**
    * A field with suggestions (a `list`, its datalist) shows the house's

@@ -410,14 +410,14 @@
   /** The browser under the path box folds open and shut; read when a fold plays, the duration a root token. */
   const PANEL = {
     get ms() {
-      return dur("--duration-panel");
+      return dur("--duration-slow");
     },
     easing: CURVE.inOut,
   };
   /** The repository part, giving its column's gap back as it folds shut. */
   const REPO_PART = {
     get ms() {
-      return dur("--duration-panel");
+      return dur("--duration-slow");
     },
     easing: CURVE.inOut,
     fade: true,
@@ -476,7 +476,7 @@
          popover past a phone's edge. -->
     <div
       data-slot="location-section-field"
-      class="field-edge min-w-0 overflow-clip rounded-md border bg-surface-raised shadow-xs transition-control data-locked:bg-surface-recess"
+      class="field-edge min-w-0 overflow-clip rounded-sm border bg-surface-raised shadow-sm transition-control data-locked:bg-surface-recess"
       data-locked={locked || undefined}
     >
       <div
@@ -486,14 +486,14 @@
         <span class={LEAD}
           ><FolderOpen
             data-location-section-lead
-            class="size-icon-md text-mark-3"
+            class="size-icon-md text-mark-1"
           /></span
         >
         <input
           aria-invalid={reading && !informational ? true : undefined}
           aria-labelledby={`${uid}-path`}
           autocapitalize="off"
-          class="min-h-control-sm max-phone:min-h-control-lg min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-size-label leading-label font-normal text-ink-strong placeholder:text-ink-muted"
+          class="min-h-control-sm max-phone:min-h-control-lg min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) text-base leading-base font-normal text-ink-strong placeholder:text-ink-muted"
           id="session-dir"
           oninput={(event) => ondir(event.currentTarget.value)}
           onkeydown={commitOnEnter}
@@ -504,7 +504,7 @@
         />
         {#if locked}
           <span
-            class="ns-in mark-line inline-flex h-control-xs items-center gap-space-1 rounded-sm bg-status-live-bg px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-status-live-ink"
+            class="ns-in mark-line inline-flex h-space-6 items-center gap-space-1 rounded-sm bg-status-live-bg px-space-2 font-sans text-base leading-none font-medium whitespace-nowrap text-status-live"
             ><span>{spawnWords.location.fromProject}</span></span
           >
           <span class="ns-in flex flex-none" style:--delay={staggered(1)}>
@@ -548,16 +548,16 @@
             >
               <span
                 data-slot="machine"
-                class="mark-line inline-flex h-control-xs flex-none items-center gap-space-2 rounded-sm bg-surface-raised px-space-2 font-sans text-size-label leading-none font-medium whitespace-nowrap text-ink-strong"
+                class="mark-line inline-flex h-space-6 flex-none items-center gap-space-2 rounded-sm bg-surface-raised px-space-2 font-sans text-base leading-none font-medium whitespace-nowrap text-ink-strong"
                 ><span
                   data-slot="dot"
-                  class="size-space-2 rounded-pill bg-mark-4"
+                  class="size-space-2 rounded-pill bg-mark-2"
                   data-box
                 ></span><span>{machineName}</span></span
               >
               <div
                 data-slot="crumbs"
-                class="flex min-w-0 flex-1 items-center gap-space-row whitespace-nowrap font-(family-name:--font-mono) text-size-label leading-label font-normal text-ink-muted"
+                class="flex min-w-0 flex-1 items-center gap-space-1 whitespace-nowrap font-(family-name:--font-mono) text-base leading-base font-normal text-ink-muted"
               >
                 {#if crumbs.length > 1}
                   <div
@@ -565,7 +565,7 @@
                     class="fai-scroll dir-rtl min-w-0 overflow-x-auto overscroll-x-contain"
                   >
                     <div
-                      class="inline-flex items-center gap-space-row align-middle"
+                      class="inline-flex items-center gap-space-1 align-middle"
                       dir="ltr"
                     >
                       {#each crumbs.slice(0, -1) as crumb (crumb.to)}
@@ -577,7 +577,7 @@
                         >
                           {crumb.label}
                         </button>
-                        <span aria-hidden="true" class="text-neutral-8">/</span>
+                        <span aria-hidden="true" class="text-border-strong">/</span>
                       {/each}
                     </div>
                   </div>
@@ -594,11 +594,11 @@
               </div>
             </div>
             <div
-              class="fai-scroll grid max-h-49 content-box-start gap-space-row overflow-auto overscroll-contain p-space-2"
+              class="fai-scroll grid max-h-49 content-box-start gap-space-1 overflow-auto overscroll-contain p-space-2"
             >
               {#if canGoUp}
                 <button
-                  class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-muted hover:bg-surface-hover"
+                  class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-base leading-none font-normal text-ink-muted hover:bg-surface-hover"
                   onclick={goUp}
                   type="button"
                 >
@@ -618,7 +618,7 @@
               {:else if listError}
                 <div
                   data-slot="location-section-empty"
-                  class="type-meta px-space-2 py-space-6 text-center wrap-anywhere text-status-fail-ink"
+                  class="type-meta px-space-2 py-space-6 text-center wrap-anywhere text-status-fail"
                   role="alert"
                 >
                   {listError}
@@ -626,14 +626,14 @@
               {:else}
                 {#each folders as folder (`${path}/${folder.name}`)}
                   <button
-                    class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-size-label leading-none font-normal text-ink-strong hover:bg-surface-hover"
+                    class="select-none press-tint transition-control flex h-control-md max-phone:h-control-lg min-w-0 items-center justify-start gap-space-3 rounded-sm border-none border-current bg-transparent px-space-2 text-start font-(family-name:--font-mono) text-base leading-none font-normal text-ink-strong hover:bg-surface-hover"
                     onclick={() => enter(folder.name)}
                     title={folder.name}
                     type="button"
                   >
                     <Folder
                       class="size-icon-md flex-none"
-                      style={`color:${folder.name.startsWith(".") ? "var(--color-neutral-8)" : "var(--color-mark-3)"}`}
+                      style={`color:${folder.name.startsWith(".") ? "var(--color-border-strong)" : "var(--color-mark-1)"}`}
                     />
                     <span data-slot="name" class="min-w-0 flex-1 truncate"
                       >{folder.name}</span
@@ -645,7 +645,7 @@
                         >{spawnWords.location.gitRepository}</span
                       >
                     {/if}
-                    <Right class="size-icon-md flex-none text-neutral-8" />
+                    <Right class="size-icon-md flex-none text-border-strong" />
                   </button>
                 {/each}
                 {#if !folders.length}

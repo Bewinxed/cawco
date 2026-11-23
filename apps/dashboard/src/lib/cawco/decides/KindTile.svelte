@@ -70,7 +70,7 @@
   /** Its surface: raised while its list is open, deeper when this project set it. */
   const surface = $derived.by(() => {
     if (handing) {
-      return "bg-surface-raised inset-ring-2 inset-ring-brand-solid";
+      return "bg-surface-raised inset-ring-2 inset-ring-accent";
     }
     return own ? "bg-(--wash,var(--color-surface-sunk))" : "bg-surface-recess";
   });
@@ -145,7 +145,7 @@
                   aria-label={scopeTip
                     ? `${decidesWords.handOverKind(kind.name)}. ${scopeTip}`
                     : decidesWords.handOverKind(kind.name)}
-                  class="absolute inset-0 rounded-sm can-hover:hover:bg-ink-strong/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid"
+                  class="absolute inset-0 rounded-sm can-hover:hover:bg-ink-strong/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink focus-visible:outline-solid"
                   aria-disabled={asking !== null || undefined}
                   data-kind-press={kind.id}
                   type="button"
@@ -182,7 +182,7 @@
   </div>
   {#if own}
     <button
-      class="self-center type-meta text-brand-ink underline underline-offset-2 can-hover:hover:not-aria-disabled:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid aria-disabled:text-ink-muted"
+      class="self-center type-meta text-accent-ink underline underline-offset-2 can-hover:hover:not-aria-disabled:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink focus-visible:outline-solid aria-disabled:text-ink-muted"
       aria-disabled={asking !== null || undefined}
       onclick={() => {
         if (asking === null) {

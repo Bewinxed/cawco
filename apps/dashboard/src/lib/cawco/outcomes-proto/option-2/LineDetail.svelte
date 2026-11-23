@@ -43,7 +43,7 @@
 {/snippet}
 
 <div
-  class={["flex min-w-0 flex-col", tight ? "gap-space-5" : "gap-space-6"]}
+  class={["flex min-w-0 flex-col", tight ? "gap-space-4" : "gap-space-6"]}
   data-slot="line-detail"
 >
   {#if line.ask}

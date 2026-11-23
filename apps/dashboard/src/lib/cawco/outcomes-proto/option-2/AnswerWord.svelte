@@ -24,12 +24,12 @@
   {#if answer.kind === "holds"}
     <IconSuccess
       aria-hidden="true"
-      class="size-icon-sm flex-none text-status-done-glyph"
+      class="size-icon-sm flex-none text-status-done"
     />
   {:else if answer.kind === "fails"}
     <IconError
       aria-hidden="true"
-      class="size-icon-sm flex-none text-status-fail-glyph"
+      class="size-icon-sm flex-none text-status-fail"
     />
   {:else if answer.kind === "unknown"}
     <IconNotYet

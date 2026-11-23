@@ -706,7 +706,7 @@
 
 <section
   aria-label="Project details"
-  class="@container/details max-w-(--details-max) min-w-0 pt-space-1 pe-space-6 pb-space-3 ps-space-6 max-desk:max-w-none max-desk:pe-space-5 max-desk:ps-space-5"
+  class="@container/details max-w-(--details-max) min-w-0 pt-space-1 pe-space-6 pb-space-3 ps-space-6 max-desk:max-w-none max-desk:pe-space-4 max-desk:ps-space-4"
   data-project-details={project.id}
   style:--details-max={"calc(calc(var(--spacing) * 128) + var(--spacing-space-6) + var(--spacing-space-6))"}
   transition:unfold
@@ -714,7 +714,7 @@
 >
   <div
     data-slot="tile"
-    class="grid gap-space-4 rounded-md border border-border-hairline bg-surface-raised px-space-4 py-space-3 shadow-sm"
+    class="grid gap-space-4 rounded-sm border border-border-hairline bg-surface-raised px-space-4 py-space-3 shadow-sm"
     style:--row-cols="calc(var(--spacing) * 26) minmax(0, 1fr)"
   >
     <!-- Place: where it lives, its places, and adding one. -->
@@ -752,7 +752,7 @@
         >
           <button
             aria-expanded={listOpen}
-            class="select-none group press-tint mark-line type-label -mx-space-1 inline-flex items-center gap-space-1 rounded-xs border-none border-current bg-transparent px-space-1 py-space-row text-ink-strong transition-[background-color] duration-(--duration-control) ease-out hover:bg-surface-hover"
+            class="select-none group press-tint mark-line type-label -mx-space-1 inline-flex items-center gap-space-1 rounded-xs border-none border-current bg-transparent px-space-1 py-space-1 text-ink-strong transition-[background-color] duration-(--duration-fast) ease-out hover:bg-surface-hover"
             data-places-toggle
             onclick={() => {
               listOpen = !listOpen;
@@ -764,7 +764,7 @@
             >
             <IconChevronDown
               data-chev
-              class="size-icon-sm text-ink-muted transition-[rotate] duration-(--duration-control) ease-out group-aria-expanded:rotate-180"
+              class="size-icon-sm text-ink-muted transition-[rotate] duration-(--duration-fast) ease-out group-aria-expanded:rotate-180"
             />
           </button>
           {#if !adding}
@@ -786,10 +786,10 @@
             {#each project.places as each (each.id)}
               <li
                 data-place={each.id}
-                class="flex min-w-0 flex-col gap-space-row"
+                class="flex min-w-0 flex-col gap-space-1"
               >
                 <div class="flex min-w-0 items-center gap-space-2">
-                  <div class="flex min-w-0 flex-auto flex-col gap-space-row">
+                  <div class="flex min-w-0 flex-auto flex-col gap-space-1">
                     <span data-slot="host" class="type-label text-ink-strong"
                       >{each.kind === "hub"
                         ? "The hub"
@@ -999,7 +999,7 @@
                   class="col-span-full type-meta text-ink-muted"
                 >
                   {lfsWords.noConnections}
-                  <a class="text-brand-ink" href="/config/connections"
+                  <a class="text-accent-ink" href="/config/connections"
                     >{lfsWords.connectionsLink}</a
                   >.
                 </p>
@@ -1191,7 +1191,7 @@
                 "github"
                   ? "a GitHub App or a token"
                   : "a Linear app or an API key"}.
-                <a class="text-brand-ink" href="/config/connections"
+                <a class="text-accent-ink" href="/config/connections"
                   >Add one in Connections</a
                 >.
               </p>
@@ -1332,7 +1332,7 @@
               >
               <a
                 data-slot="bound-target"
-                class="min-w-0 text-brand-ink no-underline wrap-anywhere hover:underline hover:underline-offset-3"
+                class="min-w-0 text-accent-ink no-underline wrap-anywhere hover:underline hover:underline-offset-3"
                 href={bound.targetUrl}
                 rel="noreferrer"
                 target="_blank">{bound.targetName}</a
@@ -1367,7 +1367,7 @@
               data-github-project
             >
               Stages show on <a
-                class="text-brand-ink"
+                class="text-accent-ink"
                 href={bound.githubProject.url}
                 rel="noreferrer"
                 target="_blank">{bound.githubProject.title}</a

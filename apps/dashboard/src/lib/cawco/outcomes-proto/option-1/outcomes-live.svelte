@@ -130,7 +130,7 @@
     />
     <div
       data-slot="strip"
-      class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-5 max-phone:hidden"
+      class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-4 max-phone:hidden"
     >
       <ViewTabs
         current="view:outcomes"

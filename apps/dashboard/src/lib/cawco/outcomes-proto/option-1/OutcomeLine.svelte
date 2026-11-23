@@ -41,7 +41,7 @@
   data-line={line.id}
   data-open={open || undefined}
   style:--line-cols={"auto minmax(0, 1fr)"}
-  class="relative grid grid-cols-(--line-cols) items-start gap-x-space-2 rounded-sm py-space-1 before:pointer-events-none before:absolute before:-inset-x-space-2 before:inset-y-0 before:rounded-sm before:bg-transparent before:transition-[background-color] before:duration-(--duration-control) before:ease-out data-open:before:bg-selected-bg @max-phone/view:py-0.5"
+  class="relative grid grid-cols-(--line-cols) items-start gap-x-space-2 rounded-sm py-space-1 before:pointer-events-none before:absolute before:-inset-x-space-2 before:inset-y-0 before:rounded-sm before:bg-transparent before:transition-[background-color] before:duration-(--duration-fast) before:ease-out data-open:before:bg-accent-wash @max-phone/view:py-0.5"
 >
   <span
     class="relative mark-cell type-body @max-phone/view:type-label"

@@ -54,7 +54,7 @@
         <h3 class="type-label text-ink-strong">{line.sentence}</h3>
         <p class="type-meta text-ink-strong">
           {#if waiting && line.ask}
-            <span class="text-status-attn-ink"
+            <span class="text-status-attn"
               >{words.needsYou}. {words.asked(
                 line.ask.who,
                 line.ask.since

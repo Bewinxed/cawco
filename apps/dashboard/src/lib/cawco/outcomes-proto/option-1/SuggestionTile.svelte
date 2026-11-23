@@ -59,7 +59,7 @@
           "m-0 min-w-0 font-medium text-pretty text-ink-strong",
           folded
             ? "overflow-clip text-ellipsis whitespace-nowrap type-label"
-            : "type-row @max-phone/view:type-body",
+            : "type-title @max-phone/view:type-body",
         ]}
       >
         {suggestion.sentence}

@@ -312,13 +312,13 @@
   /** A status word's ink: only what asks something of him takes a hue. */
   const toneInk = (tone: string) =>
     ({
-      attention: "text-status-attn-ink",
-      failed: "text-status-fail-ink",
+      attention: "text-status-attn",
+      failed: "text-status-fail",
     })[tone] ?? "";
   /** A stop's glyph's ink, in the trailing column. */
   const glyphInk = (tone: string) =>
     ({
-      failed: "text-status-fail-glyph",
+      failed: "text-status-fail",
       quiet: "text-ink-muted",
     })[tone] ?? "text-ink-muted";
 </script>
@@ -421,7 +421,7 @@
       <RowFault
         again={onagain ? () => onagain(row.id) : undefined}
         end={"var(--spacing-space-2)"}
-        indent={"calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-5)))"}
+        indent={"calc(var(--spacing-space-2) * 2 + var(--mark-size, var(--spacing-space-4)))"}
         reason={row.stop === "failed" ? row.error : null}
       />
     </li>
@@ -521,8 +521,8 @@
           data-slot="sessions"
           aria-label={words.list}
           class="kit-tree kit-edge-fade-block flex flex-col max-h-(--list-cap) overflow-x-clip overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-border-control scrollbar-track-transparent"
-          style:--list-cap={"calc(10.5 * (2lh + 2 * var(--spacing-space-1) + var(--tree-gap)))"}
-          style:--tree-y={"calc(var(--spacing-space-1) + var(--text-label) * var(--leading-label) / 2)"}
+          style:--list-cap={"calc(10.5 * (2lh + 2 * var(--spacing-space-1) + var(--spacing-space-1)))"}
+          style:--tree-y={"calc(var(--spacing-space-1) + var(--leading-base) / 2)"}
         >
           {@render branch()}
         </ul>

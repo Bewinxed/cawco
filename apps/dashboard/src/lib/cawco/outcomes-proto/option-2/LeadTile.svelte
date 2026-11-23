@@ -83,7 +83,7 @@
 
 <article
   aria-label={outcome.sentence}
-  class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-5 shadow-sm max-phone:gap-space-3 max-phone:p-space-3"
+  class="flex min-h-0 min-w-0 flex-1 flex-col gap-space-4 rounded-lg bg-surface-raised p-space-4 shadow-sm max-phone:gap-space-3 max-phone:p-space-3"
   data-slot="lead"
 >
   <LeadHead
@@ -98,7 +98,7 @@
   />
 
   {#if form === "split"}
-    <div class="grid min-h-0 grid-cols-2 gap-space-6 max-desk:gap-space-5">
+    <div class="grid min-h-0 grid-cols-2 gap-space-6 max-desk:gap-space-4">
       {@render lines(false)}
       <section
         aria-label="For the selected line"

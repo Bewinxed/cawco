@@ -58,7 +58,7 @@
     <span class="mark-cell">
       <IconSuccess
         aria-hidden="true"
-        class="size-icon-md text-status-done-glyph"
+        class="size-icon-md text-status-done"
       />
     </span>
     <span>{outcomesWords.answered(state.choice, ask.from)}</span>
@@ -66,7 +66,7 @@
 {:else}
   <div data-slot="ask" class="flex flex-col gap-space-3">
     <p class="m-0 flex flex-wrap gap-x-space-2 type-meta text-ink-muted">
-      <span class="font-medium text-status-attn-ink">{ask.from}</span>
+      <span class="font-medium text-status-attn">{ask.from}</span>
       {#if about}<span>About: {about}</span>{/if}
       <span>{ask.since}</span>
     </p>
@@ -123,12 +123,12 @@
     {#if state.kind === "refused"}
       <p
         role="alert"
-        class="m-0 mark-line flex items-start gap-space-2 type-label text-status-fail-ink"
+        class="m-0 mark-line flex items-start gap-space-2 type-label text-status-fail"
       >
         <span class="mark-cell">
           <IconWarningTriangle
             aria-hidden="true"
-            class="size-icon-md text-status-fail-glyph"
+            class="size-icon-md text-status-fail"
           />
         </span>
         <span>{outcomesWords.refused(state.sentence)}</span>

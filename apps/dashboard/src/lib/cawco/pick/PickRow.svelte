@@ -109,7 +109,7 @@
     >
     <span
       data-slot="detail"
-      class="min-w-0 truncate type-meta text-ink-muted tabular-nums group-data-limited:text-status-attn-ink data-mono:font-(family-name:--font-mono)"
+      class="min-w-0 truncate type-meta text-ink-muted tabular-nums group-data-limited:text-status-attn data-mono:font-(family-name:--font-mono)"
       data-mono={mono || undefined}>{detail}</span
     >
   </span>
@@ -123,7 +123,7 @@
     {:else}
       <IconCheck
         aria-hidden="true"
-        class="size-icon-md text-brand-ink opacity-0 group-aria-checked:opacity-100 group-aria-selected:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-control) motion-safe:ease-out"
+        class="size-icon-md text-accent-ink opacity-0 group-aria-checked:opacity-100 group-aria-selected:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       />
     {/if}
   </span>

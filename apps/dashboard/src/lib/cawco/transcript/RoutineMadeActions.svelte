@@ -82,7 +82,7 @@
   data-routine-made={routine.routineId}
 >
   {#if now}
-    <span data-slot="lasts" class="text-size-meta font-normal text-ink-muted"
+    <span data-slot="lasts" class="text-sm font-normal text-ink-muted"
       >{lasts}</span
     >
     {#if now.enabled && !now.keep && routine.expiresAt !== null}
@@ -110,7 +110,7 @@
     {/if}
   {/if}
   {#if problem}
-    <p class="basis-full m-0 text-size-meta font-normal text-status-fail-ink">
+    <p class="basis-full m-0 text-sm font-normal text-status-fail">
       {problem}
     </p>
   {/if}

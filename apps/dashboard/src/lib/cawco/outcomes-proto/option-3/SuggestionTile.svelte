@@ -39,7 +39,7 @@
       class="flex min-w-0 flex-1 flex-col items-start gap-space-2 @max-phone:flex-row @max-phone:flex-wrap @max-phone:items-baseline"
     >
       <Badge variant="raised"><span>{words.suggests}</span></Badge>
-      <h2 class="min-w-0 type-row font-medium text-ink-strong">
+      <h2 class="min-w-0 type-title font-medium text-ink-strong">
         {suggestion.sentence}
       </h2>
     </div>

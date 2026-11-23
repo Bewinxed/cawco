@@ -47,14 +47,14 @@
 <article
   aria-label={outcome.sentence}
   class={[
-    "flex h-full min-w-0 flex-col gap-space-2 rounded-lg p-space-4 shadow-sm transition-colors duration-(--duration-control) ease-out @max-phone:gap-space-1 @max-phone:px-space-3 @max-phone:py-space-2",
+    "flex h-full min-w-0 flex-col gap-space-2 rounded-lg p-space-4 shadow-sm transition-colors duration-(--duration-fast) ease-out @max-phone:gap-space-1 @max-phone:px-space-3 @max-phone:py-space-2",
     waiting ? "bg-status-attn-bg/45" : "bg-surface-raised",
   ]}
   data-slot="outcome"
   data-waiting={waiting || undefined}
 >
   <div class="flex min-w-0 items-start gap-space-3">
-    <h2 class="min-w-0 flex-1 pt-px type-row font-medium text-ink-strong">
+    <h2 class="min-w-0 flex-1 pt-px type-title font-medium text-ink-strong">
       {outcome.sentence}
     </h2>
     <span class="-my-px flex-none">

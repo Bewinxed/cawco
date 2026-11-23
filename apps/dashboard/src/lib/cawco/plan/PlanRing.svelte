@@ -63,9 +63,9 @@
       data-slot="plan-glyph"
       class="inline-grid place-items-center data-dot:mask-(--hole-mask) rtl:data-dot:mask-(--hole-mask-rtl)"
       data-dot={unseen ? "" : undefined}
-      style:--hole="calc(var(--status-dot-size) / 2 + var(--status-dot-cut))"
-      style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - var(--tree-mark-hole-edge)), var(--color-ink-strong) calc(var(--hole) + var(--tree-mark-hole-edge)))"}
-      style:--hole-mask-rtl={"radial-gradient(circle at 0 0, transparent calc(var(--hole) - var(--tree-mark-hole-edge)), var(--color-ink-strong) calc(var(--hole) + var(--tree-mark-hole-edge)))"}
+      style:--hole="calc(calc(var(--spacing) * 1.5) / 2 + calc(var(--spacing) * 0.375))"
+      style:--hole-mask={"radial-gradient(circle at 100% 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-ink-strong) calc(var(--hole) + calc(1px / 4)))"}
+      style:--hole-mask-rtl={"radial-gradient(circle at 0 0, transparent calc(var(--hole) - calc(1px / 4)), var(--color-ink-strong) calc(var(--hole) + calc(1px / 4)))"}
     >
       {#if total > 0}
         <TaskRing {done} size="md" {total} />
@@ -77,13 +77,13 @@
       <!-- mark-line: the dot stands on the glyph's top-end corner, absolutely, not beside the words -->
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute -top-(--dot-off) -end-(--dot-off) size-(--status-dot-size) rounded-pill bg-status-attn-glyph"
+        class="pointer-events-none absolute -top-(--dot-off) -end-(--dot-off) size-1.5 rounded-pill bg-status-attn"
         data-dot="unseen"
-        style:--dot-off="calc(var(--status-dot-size) / 2)"
+        style:--dot-off="calc(calc(var(--spacing) * 1.5) / 2)"
       >
         <!-- The needs-you dot's echo: three loops, then still. -->
         <span
-          class="absolute inset-0 rounded-pill bg-status-attn-glyph opacity-0 motion-safe:opacity-100 motion-safe:animate-ping"
+          class="absolute inset-0 rounded-pill bg-status-attn opacity-0 motion-safe:opacity-100 motion-safe:animate-ping"
           data-echo
         ></span>
       </span>

@@ -72,8 +72,8 @@
     {:else}
       <a
         class={[
-          "self-start rounded-xs type-label underline-offset-2 wrap-anywhere can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid",
-          read.problems ? "text-status-fail-ink" : "text-brand-ink",
+          "self-start rounded-xs type-label underline-offset-2 wrap-anywhere can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink focus-visible:outline-solid",
+          read.problems ? "text-status-fail" : "text-accent-ink",
         ]}
         href="/project/{encodeURIComponent(projectId)}/decides">{line}</a
       >

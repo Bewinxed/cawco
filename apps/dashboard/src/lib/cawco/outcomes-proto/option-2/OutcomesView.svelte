@@ -104,7 +104,7 @@
   /**
    * Which form the view's own width asks for, read off two probes whose
    * `order` the house's container breakpoints set (one turns 1 from
-   * --container-phone, the other from --container-wide; their sum is the
+   * --container-phone, the other from --container-desk; their sum is the
    * form), so the breakpoints stay the tokens'.
    */
   const FORMS = ["narrow", "middle", "wide"] as const;
@@ -376,7 +376,7 @@
 >
   <span aria-hidden="true" class="hidden order-0 @phone:order-1" data-form-probe
   ></span>
-  <span aria-hidden="true" class="hidden order-0 @wide:order-1" data-form-probe
+  <span aria-hidden="true" class="hidden order-0 @desk:order-1" data-form-probe
   ></span>
   {#if offline}
     <p
