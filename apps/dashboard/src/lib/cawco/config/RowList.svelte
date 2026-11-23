@@ -12,11 +12,15 @@
   let { label, children }: { label: string; children: Snippet } = $props();
 </script>
 
-<!-- The ghost's host: the list is a `ul`, which holds no layers of its own. -->
+<!-- The ghost's host: the list is a `ul` owning the subgrid columns once
+     (`rows-grid`: inset | lead | gutter | body | controls | inset), so every
+     SectionRow's lead, text, controls, and `below` note align by construction. -->
 <div class="-mx-space-2" {@attach highlight({ rows: '[data-slot="row"]' })}>
   <ul
     aria-label={label}
-    class="flex list-none flex-col gap-space-1 p-0 my-0"
+    class="@container/rows rows-grid gap-y-space-1 p-0 my-0 list-none"
+    style:--row-col-gap="0px"
+    style:--row-cols="var(--spacing-space-2) var(--spacing-row-compact) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"
     {@attach reflow()}
   >
     {@render children()}

@@ -58,7 +58,7 @@
     group.layout === "tiles" &&
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
-        : "h-full min-w-0 flex-col items-start justify-start gap-0 rounded-sm px-space-3 py-space-2 disabled:border-dashed disabled:bg-transparent disabled:text-ink-muted"),
+        : "grid row-span-2 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 h-full min-w-0 rounded-sm px-space-3 py-space-2 text-start disabled:border-dashed disabled:bg-transparent disabled:text-ink-muted"),
     className
   )}
   aria-checked={chosen}
