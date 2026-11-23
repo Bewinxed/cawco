@@ -38,3 +38,4 @@
 <div style:--hang="calc(-1 * var(--icon-sm))" style:--far="-12px"></div>
 <div style:--delay="60ms" style:--curve="var(--dur-fade) ease-in"></div>
 <div class="duration-(--dur-control) ease-out" title="in 30s"></div>
+<div class="pt-[calc(--spacing(2)+1px)]"></div>
