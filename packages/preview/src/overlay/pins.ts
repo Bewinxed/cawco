@@ -114,7 +114,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 /** The ring round a pill, then the focus ring round that, px. */
 const RING = 2;
-/** The radius of a pill's tail corner: `--radius-hair`. */
+/** The radius of a pill's tail corner: `--radius-xs`. */
 const TAIL_R = 2;
 /** The longest text whose lines a pin's point is read against (`lineAt`), characters. Our call: a paragraph's, never a page's. */
 const LINE_READ_MOST = 4000;
@@ -382,7 +382,7 @@ const lays = new WeakMap<SVGGElement, (fan: boolean) => void>();
  * One stack of pills that meet, in its `holder`: the newest in front, at
  * most {@link BEHIND} behind it a `--deck-step` ×2 further down-right each,
  * the rest left out until it fans; resting on it fans every pill into a row
- * `--spacing-space-1` apart, over `--duration-control` where motion is welcome. Drawn
+ * `--spacing-space-1` apart, over `--duration-fast` where motion is welcome. Drawn
  * again while the pointer rests on it, it stays fanned.
  */
 function drawStack(
@@ -778,28 +778,28 @@ export function startPins(deps: PinsDeps): Pins {
   /** The tokens a pill is painted with, read once per draw in one style pass: a token is the page's style, read there and then. */
   const paintOf = () => {
     const read = chrome.tokens({
-      action: ["--color-action-solid"],
-      onAction: ["--color-on-action"],
+      action: ["--color-accent"],
+      onAction: ["--color-on-accent"],
       raised: ["--color-surface-raised"],
       recessed: ["--color-surface-pressed"],
       strong: ["--color-ink-strong"],
-      focus: ["--color-focus-ring"],
-      shadow: ["--color-shadow-tint"],
-      dot: ["--color-status-live-glyph"],
-      attn: ["--color-status-attn-glyph"],
-      font: ["--type-label", "font"],
+      focus: ["--color-accent-ink"],
+      dot: ["--color-status-live"],
+      attn: ["--color-status-attn"],
+      fontFamily: ["--font-sans", "font-family"],
+      fontSize: ["--text-base", "font-size"],
       height: ["--spacing-row-compact", "width"],
       pad: ["--spacing-space-2", "width"],
       gap: ["--spacing-space-1", "width"],
       inset: ["--spacing-space-2", "width"],
       loop: ["--duration-loop", "transition-duration"],
-      breath: ["--duration-breath", "transition-duration"],
       breathFloor: ["--breath-floor", "opacity"],
       breathEase: ["--ease-in-out", "transition-timing-function"],
-      control: ["--duration-control", "transition-duration"],
+      control: ["--duration-fast", "transition-duration"],
       ease: ["--ease-out", "transition-timing-function"],
     });
     const gap = Number.parseFloat(read.gap) || 4;
+    const loop = durationMs(read.loop);
     return {
       action: read.action,
       onAction: read.onAction,
@@ -807,10 +807,10 @@ export function startPins(deps: PinsDeps): Pins {
       recessed: read.recessed,
       strong: read.strong,
       focus: read.focus,
-      shadow: read.shadow,
+      shadow: "color-mix(in srgb, currentColor 18%, transparent)",
       dot: read.dot,
       attn: read.attn,
-      font: read.font,
+      font: `500 ${read.fontSize || "14px"} ${read.fontFamily || "sans-serif"}`,
       height: Number.parseFloat(read.height) || 28,
       pad: Number.parseFloat(read.pad) || 8,
       deck: gap * 0.3125,
@@ -818,8 +818,8 @@ export function startPins(deps: PinsDeps): Pins {
       inset: Number.parseFloat(read.inset) || 8,
       dotSize: gap * 1.5,
       dotCut: gap * 0.375,
-      loop: durationMs(read.loop),
-      breath: durationMs(read.breath),
+      loop,
+      breath: loop * 2,
       breathFloor: Number.parseFloat(read.breathFloor),
       breathEase: read.breathEase,
       control: durationMs(read.control),

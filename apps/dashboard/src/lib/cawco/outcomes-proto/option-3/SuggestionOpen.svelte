@@ -30,10 +30,10 @@
 
 <section
   aria-label="{words.suggests}: {suggestion.sentence}"
-  class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-lg border border-dashed border-border-control p-space-5 @max-phone:p-space-4"
+  class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-lg border border-dashed border-border-control p-space-4 @max-phone:p-space-4"
   data-slot="suggestion-open"
 >
-  <div class="mx-auto flex w-full max-w-desk min-w-0 flex-col gap-space-5">
+  <div class="mx-auto flex w-full max-w-desk min-w-0 flex-col gap-space-4">
     <div class="flex min-w-0">
       <BackButton {onback} />
     </div>

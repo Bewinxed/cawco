@@ -42,7 +42,7 @@
   <div class="flex min-w-0 flex-col gap-space-3" data-slot="ask">
     <div class="flex min-w-0 flex-col gap-space-1">
       {#if lead}
-        <p class="type-label text-status-attn-ink">
+        <p class="type-label text-status-attn">
           {words.asked(ask.who, ask.since)}
         </p>
       {/if}
@@ -88,7 +88,7 @@
         aria-live="assertive"
         class={[
           "type-meta",
-          offline ? "text-ink-muted" : "text-status-fail-ink",
+          offline ? "text-ink-muted" : "text-status-fail",
         ]}
       >
         {offline ?? (answer.kind === "refused" ? answer.why : "")}

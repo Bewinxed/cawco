@@ -55,7 +55,7 @@
       <span class="mark-cell">
         <IconSuccess
           aria-hidden="true"
-          class="size-icon-md text-status-done-glyph"
+          class="size-icon-md text-status-done"
         />
       </span>
       <!-- Its words follow the sentence where they fit and start on its
@@ -90,8 +90,8 @@
     <ul
       id={linesId}
       class="m-0 grid list-none grid-cols-(--line-cols) gap-x-space-3 p-0 ps-space-6 @max-phone/view:grid-cols-(--line-cols-narrow) @max-phone/view:gap-x-space-2"
-      style:--line-cols={"minmax(0, 1fr) var(--line-answer-w)"}
-      style:--line-cols-narrow={"minmax(0, 1fr) var(--line-answer-w-narrow)"}
+      style:--line-cols={"minmax(0, 1fr) calc(var(--spacing) * 33)"}
+      style:--line-cols-narrow={"minmax(0, 1fr) calc(var(--spacing) * 32)"}
     >
       {#each outcome.lines as line (line.id)}
         <OutcomeLine

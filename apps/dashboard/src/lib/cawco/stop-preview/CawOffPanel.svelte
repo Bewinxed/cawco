@@ -95,7 +95,7 @@
         );
       });
     });
-    const off = BEAT * (landing.length + 1) + dur("--duration-fade");
+    const off = BEAT * (landing.length + 1) + dur("--duration-base");
     after(off, () => {
       step = "off";
     });
@@ -142,7 +142,7 @@
       "h-fit",
       form === "desk"
         ? "w-95 max-w-full p-space-2"
-        : "w-full rounded-b-none border-x-0 border-b-0 p-space-4 pt-space-2 pb-space-5"
+        : "w-full rounded-b-none border-x-0 border-b-0 p-space-4 pt-space-2 pb-space-4"
     )}
   >
     {#if form === "phone"}

@@ -80,10 +80,10 @@
           class="flex flex-wrap items-baseline gap-x-space-2 min-w-0"
           data-lfs-pattern={row.pattern}
         >
-          <code class="min-w-0 text-size-meta text-ink-strong wrap-anywhere"
+          <code class="min-w-0 text-sm text-ink-strong wrap-anywhere"
             >{row.pattern}</code
           >
-          <span class="num text-size-meta font-normal text-ink-muted"
+          <span class="num text-sm font-normal text-ink-muted"
             >{lfsWords.row(row.count, size(row.bytes))}</span
           >
         </li>

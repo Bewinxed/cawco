@@ -110,7 +110,7 @@
   let steps = $state({ s5: 18, s6: 21, s7: 25 });
   $effect(() => {
     steps = {
-      s5: numberOf("--spacing-space-5"),
+      s5: numberOf("--spacing-space-4"),
       s6: numberOf("--spacing-space-6"),
       s7: numberOf("--spacing-space-6"),
     };
@@ -373,7 +373,7 @@
   <div
     bind:this={box}
     data-step={step}
-    class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-space-5 @max-phone/view:pb-0 data-sheet:pb-dvh-70 data-sheet:scroll-pb-dvh-70 {PANE_INSET}"
+    class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-space-4 @max-phone/view:pb-0 data-sheet:pb-dvh-70 data-sheet:scroll-pb-dvh-70 {PANE_INSET}"
     data-sheet={(narrow && opened !== null) || undefined}
     {@attach frameSize(
       (node: HTMLElement) => ({ height: node.clientHeight }),
@@ -384,16 +384,16 @@
   >
     <div
       bind:this={bento}
-      class="flex flex-col gap-space-5 @max-phone/view:gap-space-2"
+      class="flex flex-col gap-space-4 @max-phone/view:gap-space-2"
     >
       {#if tiles.length > 0}
         <div
-          class="grid grid-cols-(--cols) items-start gap-space-5 @max-phone/view:gap-0"
+          class="grid grid-cols-(--cols) items-start gap-space-4 @max-phone/view:gap-0"
           style:--cols="repeat({columns}, minmax(0, 1fr))"
         >
           {#each placed as column, index (index)}
             <div
-              class="flex min-w-0 flex-col gap-space-5 @max-phone/view:gap-0"
+              class="flex min-w-0 flex-col gap-space-4 @max-phone/view:gap-0"
             >
               {#each column as tile (tile.id)}
                 {#if tile.kind === "outcome"}
@@ -437,7 +437,7 @@
         <div
           data-slot="foot"
           data-under={tiles.length > 0 || undefined}
-          class="grid grid-cols-(--cols) items-start gap-x-space-5 gap-y-space-2 data-under:border-t data-under:border-border-hairline data-under:pt-space-4 @max-phone/view:gap-y-space-3 @max-phone/view:data-under:pt-space-3"
+          class="grid grid-cols-(--cols) items-start gap-x-space-4 gap-y-space-2 data-under:border-t data-under:border-border-hairline data-under:pt-space-4 @max-phone/view:gap-y-space-3 @max-phone/view:data-under:pt-space-3"
           style:--cols="repeat({columns}, minmax(0, 1fr))"
         >
           {#each metOnes as outcome (outcome.id)}
@@ -519,13 +519,13 @@
       pad="none"
       {side}
       sideOffset={steps.s5}
-      style="--pop-w: min(var(--container-sm), calc(100vw - 2 * var(--spacing-space-5)))"
+      style="--pop-w: min(var(--container-sm), calc(100vw - 2 * var(--spacing-space-4)))"
       width="room"
     >
       {#snippet child({ props, wrapperProps })}
         <div {...wrapperProps} {@attach glides}>
           <div {...own(props)} data-for={uid}>
-            <div class="p-space-5">{@render card(false)}</div>
+            <div class="p-space-4">{@render card(false)}</div>
           </div>
         </div>
       {/snippet}
@@ -547,11 +547,11 @@
       height="cap"
       modal={false}
       pad="sheet-safe-bottom"
-      style="--drawer-max-height: var(--line-sheet-h)"
+      style="--drawer-max-height: 70dvh"
       title={opened?.line.sentence ?? ""}
     >
       <div
-        class="min-h-0 flex-auto overflow-y-auto overscroll-contain px-space-5 pb-space-5 {Drawer.scroller}"
+        class="min-h-0 flex-auto overflow-y-auto overscroll-contain px-space-4 pb-space-4 {Drawer.scroller}"
         data-for={uid}
       >
         {@render card(true)}

@@ -36,11 +36,11 @@
     <span class="mark-cell">
       <IconNeedsYou
         aria-hidden="true"
-        class="size-icon-md text-status-attn-glyph"
+        class="size-icon-md text-status-attn"
       />
     </span>
     <span data-box class="line-clamp-3 min-w-0 text-pretty">
-      <span class="font-medium text-status-attn-ink"
+      <span class="font-medium text-status-attn"
         >{outcomesWords.asks(ask.from)}</span
       >
       <span class="text-ink-strong">{ask.ask}</span>

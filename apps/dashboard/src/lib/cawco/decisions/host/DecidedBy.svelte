@@ -37,7 +37,7 @@
           <li class="min-w-0">
             {#if shown.href}
               <a
-                class="type-meta wrap-anywhere text-brand-ink"
+                class="type-meta wrap-anywhere text-accent-ink"
                 href={shown.href}
                 rel="noreferrer"
                 target="_blank">{shown.label}</a

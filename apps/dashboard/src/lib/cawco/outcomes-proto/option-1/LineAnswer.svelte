@@ -16,16 +16,16 @@
     failed: IconHistory,
   } as const;
   export const TONE = {
-    holds: "text-status-done-glyph",
-    fails: "text-status-fail-glyph",
+    holds: "text-status-done",
+    fails: "text-status-fail",
     unknown: "text-ink-muted",
     held: "text-ink-subtle",
-    failed: "text-status-fail-glyph",
+    failed: "text-status-fail",
   } as const;
   /** The finding's ink: a line that is not done reads in the failure's ink; one done, quiet. */
   export const inkOf = (answer: Answer): string => {
     if (answer.kind === "fails" || answer.kind === "failed") {
-      return "text-status-fail-ink";
+      return "text-status-fail";
     }
     return answer.kind === "holds" ? "text-ink-muted" : "text-ink-strong";
   };

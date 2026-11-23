@@ -66,7 +66,7 @@
     aria-label="Caw suggests: {suggestion.sentence}"
     class={[
       "flex min-w-0 flex-col gap-space-3 rounded-lg border border-dashed border-border-control max-phone:p-space-3",
-      form === "lead" ? "p-space-5" : "p-space-4",
+      form === "lead" ? "p-space-4" : "p-space-4",
     ]}
     data-slot="suggestion"
   >

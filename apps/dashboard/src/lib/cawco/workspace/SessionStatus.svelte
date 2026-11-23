@@ -16,7 +16,7 @@
 
 <span
   aria-label={status.label}
-  class="mark-line inline-flex items-center gap-space-1 text-ink-muted text-size-label font-medium whitespace-nowrap"
+  class="mark-line inline-flex items-center gap-space-1 text-ink-muted text-base font-medium whitespace-nowrap"
   data-slot="session-status"
   data-session-status-tone={status.tone}
   role="img"
@@ -28,9 +28,9 @@
     class={[
       "inline-grid flex-none",
       status.tone === "working" &&
-        "loops text-status-live-glyph motion-safe:animate-breath",
-      status.tone === "attention" && "text-status-attn-glyph",
-      status.tone === "failed" && "text-status-fail-glyph",
+        "loops text-status-live motion-safe:animate-breath",
+      status.tone === "attention" && "text-status-attn",
+      status.tone === "failed" && "text-status-fail",
       status.tone === "quiet" && "text-ink-muted",
     ]}
     data-box

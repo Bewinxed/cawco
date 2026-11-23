@@ -53,14 +53,14 @@
 <div
   data-slot="line-card"
   data-line={line.id}
-  class="flex flex-col gap-space-5"
+  class="flex flex-col gap-space-4"
 >
   {#if sheet}
     <LineAnswer answer={line.answer} found={line.found} />
   {:else}
     <header class="flex items-start gap-space-3">
       <div class="flex min-w-0 flex-1 flex-col gap-space-1">
-        <h2 class="m-0 type-row font-medium text-pretty text-ink-strong">
+        <h2 class="m-0 type-title font-medium text-pretty text-ink-strong">
           {line.sentence}
         </h2>
         <LineAnswer answer={line.answer} found={line.found} />
@@ -128,7 +128,7 @@
             <span class="font-medium text-ink-strong">{checker.name}</span>
             {#if checker.running}
               <span
-                class="mark-line inline-flex items-center gap-space-1 text-status-live-ink"
+                class="mark-line inline-flex items-center gap-space-1 text-status-live"
                 ><LiveDot /><span>A run is going</span></span
               >
             {:else if checker.state}

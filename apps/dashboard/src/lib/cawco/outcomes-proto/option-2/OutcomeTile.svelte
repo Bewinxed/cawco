@@ -84,7 +84,7 @@
     {#if ask}
       <IconNeedsYou
         aria-label="Needs you"
-        class="size-icon-sm flex-none text-status-attn-glyph"
+        class="size-icon-sm flex-none text-status-attn"
       />
     {/if}
     <span
@@ -113,14 +113,14 @@
         <p class="flex min-w-0 gap-space-2 type-label">
           <IconNeedsYou
             aria-hidden="true"
-            class="mt-px size-icon-sm flex-none text-status-attn-glyph"
+            class="mt-px size-icon-sm flex-none text-status-attn"
           />
           <span class="line-clamp-2 min-w-0">
-            <span class="text-status-attn-ink">{ask.who} asks:</span>
+            <span class="text-status-attn">{ask.who} asks:</span>
             <span class="text-ink-strong">{ask.quote}</span>
           </span>
         </p>
-        <span class="ps-space-5">
+        <span class="ps-space-4">
           <Button
             label="Answer the question"
             onclick={onlead}
@@ -159,7 +159,7 @@
             {#each spelled as line (line.id)}
               <li
                 class="grid grid-cols-(--line-cols) items-start gap-x-space-3"
-                style:--line-cols={"minmax(0, 1fr) var(--answer-w)"}
+                style:--line-cols={"minmax(0, 1fr) calc(var(--spacing) * 28)"}
               >
                 <span class="min-w-0 type-meta text-ink-strong"
                   >{line.sentence}</span

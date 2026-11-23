@@ -38,8 +38,8 @@
             stand a boxed row's inset in (`c-field-inline-inset`, space-3
             less its edge), on the text column of the rows beside it. */
         prose:
-          "min-h-0 border-transparent bg-transparent px-(--field-inline-inset) py-space-1 shadow-none hover:bg-surface-hover",
-        note: "max-h-50 min-h-control-md min-w-0 border-transparent bg-transparent px-0 py-space-2 leading-ui shadow-none placeholder-shown:truncate",
+          "min-h-0 border-transparent bg-transparent px-space-3 py-space-1 shadow-none hover:bg-surface-hover",
+        note: "max-h-50 min-h-control-md min-w-0 border-transparent bg-transparent px-0 py-space-2 leading-lg shadow-none placeholder-shown:truncate",
       },
     },
   });
@@ -86,7 +86,7 @@
 {#snippet control(placement?: ClassValue | null)}
   <textarea
     class={cn(
-      "rounded-md shadow-xs transition-control motion-safe:transition-control-grow",
+      "rounded-sm shadow-sm transition-control motion-safe:transition-control-grow",
       "flex min-h-16 w-full resize-none py-2",
       "border border-border-strong",
       // Typed in, its edge steps up: the caret is its focus. A note has no
@@ -95,8 +95,8 @@
       "bg-surface-raised px-3 text-ink-strong",
       "type-body placeholder:text-ink-muted",
       "disabled:cursor-not-allowed disabled:opacity-50",
-      "aria-invalid:border-status-fail-glyph",
-      "dark:aria-invalid:border-status-fail-glyph/50",
+      "aria-invalid:border-status-fail",
+      "dark:aria-invalid:border-status-fail/50",
       textareaVariants({ face, text, height, resize, fill, look, measure }),
       placement
     )}

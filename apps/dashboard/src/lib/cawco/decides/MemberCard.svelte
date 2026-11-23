@@ -51,11 +51,11 @@
   aria-labelledby="member-{member.id}"
   class={[
     "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-surface-raised p-space-3 text-ink-strong shadow-sm transition-control",
-    editing && "inset-ring-2 inset-ring-brand-solid",
+    editing && "inset-ring-2 inset-ring-accent",
   ]}
   data-editing={editing || undefined}
   data-member={member.id}
-  style:--stand-in="calc(var(--roster-face) + var(--spacing-space-3))"
+  style:--stand-in="calc(calc(var(--spacing) * 12) + var(--spacing-space-3))"
 >
   <div class="flex items-start gap-x-space-3">
     <MemberFace {member} size={48} />
@@ -77,7 +77,7 @@
   <p
     class={[
       "ps-(--stand-in) type-meta text-pretty wrap-anywhere",
-      facts?.attention ? "text-status-attn-ink" : "text-ink-muted",
+      facts?.attention ? "text-status-attn" : "text-ink-muted",
     ]}
   >
     {#if parked && facts?.text}

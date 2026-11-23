@@ -31,19 +31,19 @@
   data-state={state}
 >
   {#if state === "needsYou"}
-    <IconNeedsYou class="size-icon-sm text-status-attn-glyph" />
+    <IconNeedsYou class="size-icon-sm text-status-attn" />
   {:else if state === "done"}
     <IconSuccess
       class={[
         "size-icon-sm",
-        quiet ? "text-ink-muted" : "text-status-done-glyph",
+        quiet ? "text-ink-muted" : "text-status-done",
       ]}
     />
   {:else if state === "notYet"}
     <IconError
       class={[
         "size-icon-sm",
-        quiet ? "text-ink-muted" : "text-status-fail-glyph",
+        quiet ? "text-ink-muted" : "text-status-fail",
       ]}
     />
   {:else if state === "unknown"}

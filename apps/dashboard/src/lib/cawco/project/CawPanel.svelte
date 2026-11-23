@@ -48,10 +48,10 @@
     "type-label flex flex-col gap-space-2 text-ink-strong",
     sheet
       ? ["w-full min-h-0 overflow-y-auto", sheetScroller]
-      : "w-(--panel-w) pt-space-3 pr-space-4 pb-space-4 pl-space-4",
+      : "w-95 pt-space-3 pr-space-4 pb-space-4 pl-space-4",
   ]}
   data-sheet={sheet || undefined}
-  style:--panel-w={"min(var(--panel-w), calc(100vw - 2 * var(--spacing-space-5)))"}
+  style:--panel-w={"min(calc(var(--spacing) * 95), calc(100vw - 2 * var(--spacing-space-4)))"}
 >
   <div
     data-slot="row"
@@ -61,7 +61,7 @@
     <span data-slot="sentence" class="min-w-0">{lead.sentence}</span>
   </div>
   {#if lead.capLine}
-    <p class="type-meta text-status-attn-ink">{lead.capLine}</p>
+    <p class="type-meta text-status-attn">{lead.capLine}</p>
   {/if}
   <CawLeadSwitch {lead} {projectId} {projectName} />
   {#if connectionStore.hub === "unreachable"}

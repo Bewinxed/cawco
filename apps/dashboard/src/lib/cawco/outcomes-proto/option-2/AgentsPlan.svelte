@@ -18,7 +18,7 @@
   } = $props();
 </script>
 
-<div class="flex min-w-0 flex-col gap-space-5" data-slot="plan">
+<div class="flex min-w-0 flex-col gap-space-4" data-slot="plan">
   <p class="type-meta text-ink-muted">
     The agents add to this plan, reshape it and drop from it as the facts
     change.

@@ -114,7 +114,7 @@
           />
           {#if !phone.current}
             <div
-              class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-5"
+              class="flex min-w-0 items-center gap-space-3 pt-0 pe-space-6 pb-space-4 ps-space-6 max-desk:px-space-4"
               data-slot="strip"
             >
               <ViewTabs
@@ -151,7 +151,7 @@
           {/if}
           <div
             class={[
-              "flex min-h-0 flex-1 flex-col pb-space-5 max-phone:pb-(--bar-reach)",
+              "flex min-h-0 flex-1 flex-col pb-space-4 max-phone:pb-(--bar-reach)",
               PANE_INSET,
             ]}
             data-safe-bottom
