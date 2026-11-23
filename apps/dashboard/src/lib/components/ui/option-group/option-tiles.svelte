@@ -51,12 +51,11 @@
       disabled={option.disabled}
       value={option.id}
     >
-      <span class="type-label font-medium wrap-anywhere">{option.name}</span>
-      {#if option.note}
-        <span class="type-meta text-ink-muted text-pretty wrap-anywhere"
-          >{option.note}</span
-        >
-      {/if}
+      <span class="type-label wrap-anywhere">{option.name}</span>
+      <span
+        class="type-meta text-ink-muted text-pretty wrap-anywhere empty:hidden"
+        >{option.note ?? ""}</span
+      >
     </OptionGroupItem>
   {/each}
 </OptionGroup>
