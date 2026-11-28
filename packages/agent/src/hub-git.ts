@@ -54,6 +54,7 @@ import { chmod, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { keepBothConfig } from "@cawco/core/kept-both";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { listenOrEnd } from "@cawco/core/listeners";
 import { recordedPool } from "@cawco/core/object-pool";
@@ -1733,9 +1734,10 @@ const originOf = (id: string, clone: string): string =>
  * runner appends to `GIT_CONFIG_PARAMETERS` (git reads it as `-c` options)
  * after it has set srt's own over the request, which carries a
  * `GIT_CONFIG_PARAMETERS` of its own: every push across the network sent
- * through the door ({@link DOOR_PUSH}), the `cawco::` transport allowed, and
- * no maintenance left running ({@link QUIET_GIT}). While the agent knows a
- * hub, also the door, git's ssh as {@link SSH_REFUSAL}, and in those words
+ * through the door ({@link DOOR_PUSH}), the `cawco::` transport allowed,
+ * no maintenance left running ({@link QUIET_GIT}), and the merge driver
+ * that keeps both copies of a binary file (core kept-both.ts). While the
+ * agent knows a hub, also the door, git's ssh as {@link SSH_REFUSAL}, and in those words
  * the hub's `/git/` URLs and the clone's own origin across the network, on
  * any host and over any transport ({@link isNetworkRemote}), rewritten to
  * the `cawco::` helper. A workspace holds no credential of any host, so its
@@ -1755,6 +1757,10 @@ export const gitDoorEnv = (
     ...DOOR_PUSH,
     ["protocol.cawco.allow", "always"],
     ...QUIET_GIT,
+    // Both copies of a binary file two sides changed kept, in a merge or
+    // rebase the session runs (core kept-both.ts): the clone's config may
+    // not define the driver (git/keep-both.ts).
+    ...keepBothConfig(),
   ];
   const origins = hubOrigins();
   if (origins.length === 0) {

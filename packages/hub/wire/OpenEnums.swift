@@ -6183,6 +6183,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/NeedsRowTaskWaits`.
     public enum NeedsRowTaskWaits: OpenEnum {
+        case clash
         case failed
         case review
         /// A value this app does not know: a newer hub's.
@@ -6190,6 +6191,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "clash": self = .clash
             case "failed": self = .failed
             case "review": self = .review
             default: self = .unrecognized(rawValue)
@@ -6198,6 +6200,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .clash: "clash"
             case .failed: "failed"
             case .review: "review"
             case let .unrecognized(rawValue): rawValue
@@ -6208,7 +6211,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.failed, .review]
+        public static let allCases: [Self] = [.clash, .failed, .review]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

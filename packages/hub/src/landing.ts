@@ -51,6 +51,11 @@
  */
 
 import type { CommandResult } from "@cawco/core/commands/controls";
+import {
+  keepBothAttributesCommand,
+  keepBothConfig,
+  keptBothCommand,
+} from "@cawco/core/kept-both";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -517,6 +522,18 @@ const ROOT_FILES_ONLY = "/*\\n!/*/\\n";
 const SPARSE = "-c core.sparseCheckout=true -c core.sparseCheckoutCone=true";
 
 /**
+ * The rebase's merge driver that keeps both copies of a binary file both
+ * sides changed (core kept-both.ts), as `-c` options: defined for this
+ * rebase whatever the clone's own config holds, its attributes written into
+ * the clone's `info/attributes` first ({@link stampedRebase}). Each pair it
+ * keeps is committed with the commit it was picked for, before the stamp
+ * (core `keptBothCommand`).
+ */
+const KEEP_BOTH = keepBothConfig()
+  .map(([key, value]) => `-c ${shellQuote(`${key}=${value}`)}`)
+  .join(" ");
+
+/**
  * HEAD's own commits rebased onto `upstream` and stamped with `url`
  * ({@link stampCommand}), in a worktree of their own, so the workspace's
  * working tree is never written: its output ends with {@link HEAD_MARK} and
@@ -545,6 +562,11 @@ const SPARSE = "-c core.sparseCheckout=true -c core.sparseCheckoutCone=true";
  * (`GIT_LFS_SKIP_SMUDGE`): nothing reads its files. The worktree goes when
  * the command ends, whatever it ends with.
  *
+ * A binary file both sides changed is no conflict: both copies are kept
+ * ({@link KEEP_BOTH}), the agent's commit at the path and what the branch
+ * held there beside it, named on the commit that kept them (core
+ * kept-both.ts `KEPT_BOTH_TRAILER`).
+ *
  * A rebase that stops (a conflict, a stamp that failed) is undone there,
  * and its output ends with {@link CONFLICT_MARK} and the conflicted files
  * when there are any.
@@ -558,7 +580,7 @@ const stampedRebase = (
     `w=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-rebase.XXXXXX") || exit 1`,
     `trap 'git worktree remove --force "$w" >/dev/null 2>&1 || { rm -rf "$w"; git worktree prune; }' EXIT`,
     `git worktree add --quiet --no-checkout --detach "$w" HEAD || exit 1`,
-    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && { git ${SPARSE} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(stampCommand(url))} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
+    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${stampCommand(url)}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
   ].join("\n");
 
 /** The commit {@link stampedRebase}'s output names, after its {@link HEAD_MARK}; undefined when it names none. */

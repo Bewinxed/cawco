@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
 import { alternatesText, poolAt } from "@cawco/core/object-pool";
 import { writeStateFile } from "@cawco/core/state-file";
+import { keepBothIn } from "./git/keep-both";
 import type { Git } from "./git/run";
 import { formatFlag, type PoolSource, readyPool } from "./object-pool";
 
@@ -86,6 +87,9 @@ export const prepareClone = async (
       { inPlace: true }
     );
     await run(dir, "remote", "add", "origin", source.origin);
+    // Both copies kept on a clash (git/keep-both.ts): its attributes alone,
+    // the driver comes from its commands' environment.
+    await keepBothIn(dir, { config: false });
     await run(dir, "update-ref", `refs/remotes/origin/${base}`, tip);
     await run(
       dir,

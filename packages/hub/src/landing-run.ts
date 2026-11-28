@@ -25,6 +25,11 @@ import type {
   WorkLanding,
 } from "./db/stored-types";
 import {
+  type KeptOnCommit,
+  keptBothLog,
+  keptOnCommits,
+} from "./kept-both-tasks";
+import {
   type BranchOutcome,
   branchPushCheck,
   failedWith,
@@ -459,6 +464,12 @@ export const LANDING_ENDED = { landingSince: null, submission: null } as const;
  */
 export interface LandingsHub {
   /**
+   * A landing on the base kept both copies of binary files both sides
+   * changed (core kept-both.ts): each commit that kept pairs, read off the
+   * branch, for the person to pick which copy goes on (kept-both-tasks.ts).
+   */
+  readonly keptBoth: (item: WorkItemRow, kept: KeptOnCommit[]) => void;
+  /**
    * Where a reader opens a session in the dashboard: the link a pull request
    * carries back, and each landed commit's `Agent-Logs-Url` trailer.
    */
@@ -508,6 +519,7 @@ export const createLandingRun = ({
   db,
   finish,
   heldForGroup,
+  keptBoth,
   lifetime,
   published,
   report,
@@ -649,6 +661,34 @@ export const createLandingRun = ({
           ...(lands ? {} : { stop: landingStops.get(item.id)?.signal }),
         }
       );
+  /**
+   * The pairs a landing's rebase kept both copies of (core kept-both.ts),
+   * read off the commits it put on the branch, told to the hub
+   * ({@link LandingsHub.keptBoth}). A read git turns down tells nothing:
+   * the commits stand landed, and the trailers stay on them.
+   */
+  const tellKeptBoth = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow,
+    landed: { onto: string; sha: string }
+  ): Promise<void> => {
+    const read = await runIn(workspace, item)(
+      keptBothLog({ from: landed.onto, to: landed.sha }),
+      undefined,
+      false,
+      true
+    );
+    if (read.exitCode !== 0) {
+      console.warn(
+        `[landing] ${shortId(item.id)}: its kept copies could not be read: ${read.stderr.trim()}`
+      );
+      return;
+    }
+    const kept = keptOnCommits(read.stdout);
+    if (kept.length > 0) {
+      keptBoth(item, kept);
+    }
+  };
   /** HEAD of the workspace's checkout and the tree it holds, read whatever stops the item's landing; nothing when git cannot say. */
   const headOf = async (
     workspace: WorkspaceRow,
@@ -741,6 +781,7 @@ export const createLandingRun = ({
       case "stopped":
         return stoppedLanding(item);
       case "landed":
+        await tellKeptBoth(workspace, item, outcome);
         return {
           kind: "done",
           landed: { sha: outcome.sha, onto: outcome.onto },

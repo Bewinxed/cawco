@@ -19,6 +19,7 @@ import type {
   PlacePush,
 } from "@cawco/core/workspace/controls";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
+import { keepBothIn } from "./git/keep-both";
 import { gitLive } from "./git/run";
 import { useHubCredentialHelper } from "./git-credential";
 import { publishCheck } from "./place-repo";
@@ -103,6 +104,7 @@ export const placePush = async (
     );
   }
   useHubCredentialHelper(root);
+  await keepBothIn(root, { config: true });
   await gitLive(hubGitEnv(remote))(
     root,
     "push",

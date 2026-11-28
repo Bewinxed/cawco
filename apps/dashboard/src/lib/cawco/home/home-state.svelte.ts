@@ -25,7 +25,7 @@ import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { PairingRequest, WaitingMachine } from "@cawco/core/hub-auth";
 import type { Install } from "@cawco/core/install";
 import { machineLabel } from "@cawco/core/machine-names";
-import type { NeedsRow } from "@cawco/core/needs-rows";
+import type { NeedsRow, NeedsRowTask } from "@cawco/core/needs-rows";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import {
   projectAt as projectHolding,
@@ -579,8 +579,8 @@ interface TaskItem {
   project: ProjectMarking | null;
   /** When the task last changed, ms epoch: how long it has waited. */
   raisedAt: number;
-  /** Why it waits on you: its review, or a failed attempt. */
-  reason: "review" | "failed";
+  /** Why it waits on you: its review, a failed attempt, or two kept copies of a file. */
+  reason: NeedsRowTask["waits"];
   /** Its stage, as the board names it. */
   stage: string;
   taskId: string;

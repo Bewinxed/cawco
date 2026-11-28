@@ -429,6 +429,7 @@ import {
   ingressRoutes,
 } from "./event-routes";
 import { faviconRoutes } from "./favicon";
+import { createFileHistory } from "./file-history";
 import { createFind } from "./find";
 import { createFindTool } from "./find-tool";
 import { FleetMcp } from "./fleet-mcp";
@@ -477,6 +478,7 @@ import {
   type TurnReading,
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
+import { createKeptBothTasks } from "./kept-both-tasks";
 import { boardTitle, sessionLabel } from "./labels";
 import { landedDiff } from "./landed";
 import { landingBranch } from "./landing-run";
@@ -688,6 +690,7 @@ import { modelWindowRoutes } from "./routes/model-windows";
 import { moveRoutes } from "./routes/moves";
 import { ownToolRoutes } from "./routes/own-tools";
 import { pendingRoutes } from "./routes/pending";
+import { projectFileRoutes } from "./routes/project-files";
 import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
@@ -8539,6 +8542,24 @@ export const createServer = (
         `${dashboardUrl(registry)}/session/${instanceId}`,
       taskTitle: (projectId, taskId) =>
         db.taskIndex(projectId).find((row) => row.id === taskId)?.title,
+      // Both copies a landing kept go to the person as tasks (kept-both-tasks.ts).
+      keptBoth: (item, kept) => {
+        const { projectId } = item;
+        if (!projectId) {
+          return;
+        }
+        lifetime.fork(
+          "kept-both tasks",
+          Effect.promise(() =>
+            keptBothTasks.file(
+              projectId,
+              kept,
+              `${dashboardUrl(registry)}/session/${item.instanceId}`,
+              item.taskId
+            )
+          )
+        );
+      },
     },
     startHeld: startHeldWords,
     // The design check (design-verify.ts), made further down; nothing
@@ -8946,6 +8967,17 @@ export const createServer = (
         );
       }
     },
+  });
+  // Both copies a landing kept, filed for the person (kept-both-tasks.ts).
+  const keptBothTasks = createKeptBothTasks({ tasks });
+  // A project file's older copies, read where it is checked out (file-history.ts).
+  const fileHistory = createFileHistory({
+    db,
+    lifetime,
+    machineName,
+    online: (machineId) => Boolean(registry.agent(machineId)),
+    runOnMachine: (machineId, cwd, cmd, timeoutMs) =>
+      runOnMachine(machineId, cwd, cmd, timeoutMs),
   });
   // A broken law opens a defect task in the project whose repository is
   // CawCo's (law-tasks.ts), the breaks caught at boot before this first.
@@ -12782,6 +12814,11 @@ export const createServer = (
     moveRoutes(ctx),
     folderMoveRoutes(ctx),
   ]);
+  // A project and its files' copies, a statement of their own for its depth allowance.
+  const projectFamilies = new Elysia().use([
+    projectRoutes(ctx),
+    projectFileRoutes(fileHistory),
+  ]);
   const hubRoutesPart1 = new Elysia().use([
     mcpRoutes(ctx, delegationMcp),
     delegationRoutes(ctx, delegationMcp),
@@ -12836,7 +12873,7 @@ export const createServer = (
     fleetHookRoutes(ctx),
     fleetHarnessConfigRoutes(ctx),
     fleetSyncRoutes(ctx),
-    projectRoutes(ctx),
+    projectFamilies,
     workspaceRoutes(ctx),
     new Elysia().use([
       accountRoutes(ctx),
