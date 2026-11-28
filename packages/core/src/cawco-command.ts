@@ -1,12 +1,13 @@
 /**
- * This build's own `cawco <verb>`, for what the agent runs in a process of
- * its own: git's credential helper (git-credential.ts), a read of Claude
- * Code's settings (tools.ts `SETTINGS_ENGINES`).
+ * This build's own `cawco <verb>`, for what runs in a process of its own:
+ * git's credential helper (agent git-credential.ts), a read of Claude
+ * Code's settings (agent tools.ts `SETTINGS_ENGINES`), a workbook's
+ * calculation (office-calculated.ts), from the daemon and the hub alike.
  */
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { standalone } from "@cawco/core/runtime";
+import { standalone } from "./runtime";
 
 /**
  * Defined only in the published package's bundle (scripts/build-binary.ts),

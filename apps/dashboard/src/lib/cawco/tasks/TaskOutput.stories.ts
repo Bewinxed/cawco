@@ -31,12 +31,9 @@ export const Picture = {};
 /** The same picture small, as the project's Made list draws it. */
 export const PictureCompact = { args: { compact: true } };
 
-/** Bare, as the file card draws it under its own path: no file row. */
-export const PictureBare = { args: { bare: true } };
-
-/** A plain file: its row and Open, even bare. */
+/** A plain file: its row, and Open, which shows it in the one file view. */
 export const File = {
-  args: { path: LOG, source: folderRawFile(PROJECT, LOG), bare: true },
+  args: { path: LOG, source: folderRawFile(PROJECT, LOG) },
 };
 
 /** A picture the hub does not hold: the hub's words where it would be. */

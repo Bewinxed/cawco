@@ -1,11 +1,13 @@
 /**
- * The overlay in CawCo's file viewer (core file-viewer.ts): the page a
- * preview answers a frame's load of a PDF, an image, plain text or any
- * other file that is no HTML page with. Its marks stand on the viewer's
- * spots (core file-spot.ts `SPOT_ATTR`: the image, each PDF page, each
- * text line, the file as a whole), never on what is drawn inside one (a
- * PDF's text layer is drawn again as its page scrolls into view), and each
- * anchor carries where in the file it stands (`PageAnchor.file`).
+ * The overlay in CawCo's one file view standing alone (core
+ * file-viewer.ts): the page a preview answers a frame's load of a file
+ * that is no HTML page with. Its marks stand on the view's spots (core
+ * file-spot-marks.ts `SPOT_ATTR`: the image, each PDF page, each line of
+ * code, the file as a whole), never on what is drawn inside one (a PDF's
+ * text layer is drawn again as its page scrolls into view), and each
+ * anchor carries where in the file it stands (`PageAnchor.file`). A line
+ * of code is read out of the rows @pierre/diffs draws in its own shadow
+ * root, by the number each carries.
  */
 import { type FileSpot, spotElementId } from "@cawco/core/file-spot";
 import {
@@ -36,14 +38,46 @@ export const spotOf = (el: Element | null): Element | null =>
 export const markable = <E extends Element | null>(el: E): E | Element =>
   spotOf(el) ?? el;
 
+/**
+ * The shadow root the code view's lines are drawn in (@pierre/diffs keeps
+ * its rows in one of its own, under the view's `code` spot); null in a
+ * viewer that shows no code.
+ */
+function codeRoot(doc: Document): ShadowRoot | null {
+  const code = doc.querySelector(`[${SPOT_ATTR}="code"]`);
+  if (!code) {
+    return null;
+  }
+  for (const el of code.querySelectorAll("*")) {
+    if (el.shadowRoot) {
+      return el.shadowRoot;
+    }
+  }
+  return null;
+}
+
+/** The code view's line `line`, as @pierre/diffs draws it; null when it draws none (past the file's end, or not yet drawn). */
+const codeLine = (doc: Document, line: number): Element | null =>
+  codeRoot(doc)?.querySelector(`[${SPOT_LINE_ATTR}="${line}"]`) ?? null;
+
 /** The element `spot` stands on in this document now; null when it has none (a line past the file's end). */
 export const spotElement = (
   spot: FileSpot,
   doc: Document = document
 ): Element | null => {
   const el = doc.getElementById(spotElementId(spot));
-  return el?.hasAttribute(SPOT_ATTR) ? el : null;
+  if (el?.hasAttribute(SPOT_ATTR)) {
+    return el;
+  }
+  return spot.kind === "text" ? codeLine(doc, spot.line) : null;
 };
+
+/** The code view's line under the viewport's `x`, `y`, by its number; null off every line. */
+function codeLineAt(spot: Element, x: number, y: number): number | null {
+  const hit = codeRoot(spot.ownerDocument)?.elementFromPoint(x, y);
+  const line = hit?.closest(`[${SPOT_LINE_ATTR}]`);
+  return line ? numberOn(line, SPOT_LINE_ATTR) : null;
+}
 
 /** `point` (fractions of `el`'s box) as fractions of `spot`'s, which holds `el`; its middle when no point is given. */
 function pointIn(
@@ -100,6 +134,16 @@ export function fileSpotAt(
     case "text": {
       const line = numberOn(spot, SPOT_LINE_ATTR);
       return line === null ? null : { kind: "text", line };
+    }
+    case "code": {
+      const box = el.getBoundingClientRect();
+      const at = point ?? { x: 0.5, y: 0.5 };
+      const line = codeLineAt(
+        spot,
+        box.left + at.x * box.width,
+        box.top + at.y * box.height
+      );
+      return line === null ? { kind: "file" } : { kind: "text", line };
     }
     case "file":
       return { kind: "file" };

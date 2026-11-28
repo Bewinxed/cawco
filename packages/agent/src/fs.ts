@@ -6,7 +6,8 @@
 
 import { lstat, readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { extensionOf, knownFileType, mediaOf } from "@cawco/core/file-kinds";
 import {
   claudeHome,
   fleetAgentsDir,
@@ -108,42 +109,38 @@ const read = async (path: string): Promise<string> => {
 };
 
 /**
- * By extension, not by sniffing — a `.png` that is not one just fails to
+ * The media type `path` is served as, by its kind in the one table (core
+ * file-kinds.ts), by extension, not by sniffing — a `.png` that is not one just fails to
  * render. No SVG: opened as a document it is script on the dashboard's origin.
  * A picture, a video or a sound is the one file the tunnel does carry whole:
  * a screenshot, a screen recording or a narration an agent made is worth
  * nothing as a path. A video's captions travel the same way: the `.vtt`
  * beside it.
  */
-const MEDIA_TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".avif": "image/avif",
-  ".bmp": "image/bmp",
-  ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
-  ".webm": "video/webm",
-  ".mp3": "audio/mpeg",
-  ".m4a": "audio/mp4",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".oga": "audio/ogg",
-  ".flac": "audio/flac",
-  ".aac": "audio/aac",
-  ".vtt": "text/vtt",
+const mediaTypeOf = (path: string): string | undefined => {
+  const type = knownFileType(path);
+  if (!type) {
+    return;
+  }
+  const { kind, media } = type;
+  if (
+    kind === "image"
+      ? media !== "image/svg+xml"
+      : kind === "video" || kind === "audio"
+  ) {
+    return media;
+  }
+  return extensionOf(path) === "vtt" ? mediaOf(media) : undefined;
 };
 
 const megabytes = (bytes: number): string =>
   `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 const media = async (path: string): Promise<FsMedia> => {
-  const mediaType = MEDIA_TYPES[extname(path).toLowerCase()];
+  const mediaType = mediaTypeOf(path);
   if (!mediaType) {
     throw new Error(
-      `${path} is not an image, video, sound or captions file (${Object.keys(MEDIA_TYPES).join(", ")})`
+      `${path} is not an image (but SVG), video, sound or captions (.vtt) file`
     );
   }
   const file = Bun.file(path);

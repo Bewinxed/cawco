@@ -42,9 +42,15 @@ import { devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import {
+  asksCalculated,
+  CALCULATED_VARY,
+  calculatedFile,
+} from "@cawco/core/office-calculated";
 import { hubAreasDir, hubProjectsDir } from "@cawco/core/paths/hub";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { runLive } from "@cawco/core/run-captured";
@@ -956,8 +962,8 @@ const fileToRead = async (projectId: string, rawPath: string) => {
 /**
  * One text file, whole: up to {@link FOLDER_FILE_LIMIT}; a binary file is
  * refused. For the hub's own readers of a file they parse or write back
- * whole, and the dashboard's file view; `folder_read` reads any size by page
- * ({@link readFolderPage}).
+ * whole; the dashboard shows any file from its bytes (the raw route), and
+ * `folder_read` reads any size by page ({@link readFolderPage}).
  */
 export const readFolderFile = async (projectId: string, rawPath: string) => {
   const found = await fileToRead(projectId, rawPath);
@@ -1149,39 +1155,6 @@ export const readFolderPage = async (
   return page;
 };
 
-/** The pictures the hub serves a folder file as, by extension. */
-export const IMAGE_TYPES: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  avif: "image/avif",
-  gif: "image/gif",
-  svg: "image/svg+xml",
-};
-
-/** The videos and sounds the hub serves a task's output as, by extension. */
-export const MEDIA_TYPES: Record<string, string> = {
-  mp4: "video/mp4",
-  m4v: "video/x-m4v",
-  webm: "video/webm",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  m4a: "audio/mp4",
-  aac: "audio/aac",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  oga: "audio/ogg",
-  flac: "audio/flac",
-};
-
-/** A path's extension, lowercase, without its dot (`png`); empty when none. */
-export const fileExtension = (path: string): string => {
-  const name = basename(path);
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-};
-
 /**
  * A folder file's bytes as served to a page: as `type`, never sniffed as
  * anything else, read again every time, and an SVG opened on its own runs
@@ -1191,6 +1164,7 @@ export const servedFile = (bytes: Blob, type: string) =>
   new ElysiaStatus(200, bytes, {
     "content-type": type,
     "cache-control": "no-cache",
+    vary: CALCULATED_VARY,
     "x-content-type-options": "nosniff",
     "content-security-policy":
       "default-src 'none'; style-src 'unsafe-inline'; sandbox",
@@ -2822,15 +2796,9 @@ export const projectFolderRoutes = (
         ))
     )
     .get(
-      "/api/projects/:id/folder/file",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query }) =>
-        unknown(params.id) ?? (await readFolderFile(params.id, query.path))
-    )
-    .get(
       "/api/projects/:id/folder/raw",
       { query: t.Object({ path: t.String() }) },
-      async ({ params, query, set }) => {
+      async ({ params, query, request, set }) => {
         const missing = unknown(params.id);
         if (missing) {
           return missing;
@@ -2840,14 +2808,24 @@ export const projectFolderRoutes = (
           return file;
         }
         const body = Bun.file(file.real);
+        // A workbook's view gets its calculated copy (core office-calculated.ts).
+        if (asksCalculated(request, file.path)) {
+          const copy = await calculatedFile(
+            await body.bytes(),
+            servedTypeOf(file.path)
+          );
+          Object.assign(set.headers, copy.headers);
+          return copy.body;
+        }
         // Served on the dashboard's own origin: a page or a drawing in the
         // folder is shown, never run (no script, no frame, no form).
-        set.headers["Content-Type"] = body.type || "application/octet-stream";
+        set.headers["Content-Type"] = servedTypeOf(file.path);
         set.headers["Content-Length"] = String(file.size);
         set.headers["Content-Disposition"] = "inline";
         set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         set.headers["X-Content-Type-Options"] = "nosniff";
         set.headers["Cache-Control"] = "no-cache";
+        set.headers.Vary = CALCULATED_VARY;
         return body;
       }
     )

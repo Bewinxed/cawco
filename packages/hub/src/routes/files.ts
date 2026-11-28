@@ -2,6 +2,12 @@
  * The hub's media and file stores.
  */
 
+import { fileViewerFile } from "@cawco/core/file-viewer";
+import {
+  asksCalculated,
+  CALCULATED_VARY,
+  calculatedFile,
+} from "@cawco/core/office-calculated";
 import { Elysia, problem, t } from "elysia";
 import {
   mediaContentType,
@@ -13,6 +19,26 @@ import {
 
 export const fileRoutes = () =>
   new Elysia()
+    // The one file view's readers, PDF.js and Silurus, as published, at
+    // their versions, and `libraries.json` naming their folders (core
+    // file-viewer.ts): the dashboard loads them from here, a preview's
+    // origin from `/__cawco/file/`. Static files a browser loads by
+    // address, no client's API: left out of the OpenAPI document.
+    .get(
+      "/api/file-viewer/*",
+      { detail: { hide: true } },
+      async ({ params, set }) => {
+        const file = await fileViewerFile(params["*"]);
+        if (!file) {
+          return problem(404, {
+            code: "no-such-viewer-file",
+            detail: `The file view has no file ${params["*"]}.`,
+          });
+        }
+        Object.assign(set.headers, file.headers);
+        return file.body;
+      }
+    )
     // An image a transcript referenced, by the hash of its bytes: the same
     // name can only ever mean the same picture, so the browser keeps it.
     .get("/api/media/:name", async ({ params, set }) => {
@@ -60,14 +86,25 @@ export const fileRoutes = () =>
         };
       }
     )
-    // An attached file's bytes, by the hash a send's reference names.
-    .get("/api/files/:hash", async ({ params, set }) => {
+    // An attached file's bytes, by the hash a send's reference names; a
+    // workbook's view asks for its calculated copy (core
+    // office-calculated.ts).
+    .get("/api/files/:hash", async ({ params, request, set }) => {
       const path = storedFilePath(params.hash);
       const file = path ? Bun.file(path) : undefined;
       if (!(file && (await file.exists()))) {
         return problem(404, { code: "no-such-file", detail: "no such file" });
       }
+      if (asksCalculated(request)) {
+        const copy = await calculatedFile(
+          await file.bytes(),
+          "application/octet-stream"
+        );
+        Object.assign(set.headers, copy.headers);
+        return copy.body;
+      }
       set.headers["Content-Type"] = "application/octet-stream";
       set.headers["Cache-Control"] = "public, max-age=31536000, immutable";
+      set.headers.Vary = CALCULATED_VARY;
       return file;
     });

@@ -69,6 +69,8 @@ const OWN: Record<string, string> = {
     "reads the hub paths the shell scripts send, against the route table",
   "scripts/tool-answer-check.ts":
     "names the tool door's path to find the code that calls it",
+  "apps/dashboard/src/lib/cawco/files/viewer/libraries.ts":
+    "the base the one file view's readers (PDF.js, Silurus) are loaded from by `import()`, each then loading its chunks, workers and WebAssembly by their own relative addresses: static files under one wildcard route, which no Eden call reads",
 };
 
 /**

@@ -1,0 +1,44 @@
+language js
+
+// What a file is lives in one table, core file-kinds.ts (tsk-587 R2): its
+// kind (document, sheet, deck, pdf, image, video, audio, code, markdown,
+// other), the media type its bytes are served as, its word in a list and
+// the language its code is highlighted in. Every place that tells a file by
+// its name reads that table (`fileKindOf`, `fileTypeOf`, `servedTypeOf`,
+// `fileKindWord`, `codeLanguageOf`), so no second list drifts from it.
+// Across every package's and the dashboard's source, this refuses:
+//
+// - an object member that serves an extension as a media type, with or
+//   without its dot (`png: "image/png"`, `".mp4": "video/mp4"`): a table of
+//   what files are;
+// - a regex that tells a file's kind by the extension its name ends in
+//   (`/\.(png|jpe?g|gif)$/`).
+//
+// Allowed by file, each with its reason, never by an inline suppression:
+// - packages/core/src/file-kinds.ts: the table itself.
+// - packages/core/src/attachments.ts: the line a harness writes for a
+//   picture it was sent (`Attached picture: picture-<hash>.png`), a wire
+//   format matched whole, which names no file's kind.
+// - apps/dashboard/serve.js: the dashboard's server, plain JavaScript run
+//   by Node, which loads no TypeScript: the types of its build's own few
+//   files.
+// - packages/hub/src/media.ts: the media store's own file names, a hash
+//   and one of the four picture types a turn carries, which it writes and
+//   alone resolves.
+or {
+  JsPropertyObjectMember() as $member where {
+    $filename <: or { includes "packages/", includes "apps/dashboard/" },
+    $filename <: not includes "packages/core/src/file-kinds.ts",
+    $filename <: not includes "apps/dashboard/serve.js",
+    $member <: r"(?s)^[\"']?\.?(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|mp4|webm|mov|m4v|mp3|m4a|wav|ogg|oga|flac|aac|opus|pdf|docx|xlsx|pptx|md|markdown|vtt|csv)[\"']?\s*:\s*[\"'`](?:image|video|audio|text|application)/.*",
+    register_diagnostic(span=$member, message="A file told by its extension in a table of its own: read what it is from the one table, core file-kinds.ts (`fileKindOf`, `fileTypeOf`, `servedTypeOf`, `fileKindWord`, `codeLanguageOf`), and add a kind there (scripts/lint/file-kinds.grit).")
+  },
+  JsRegexLiteralExpression() as $regex where {
+    $filename <: or { includes "packages/", includes "apps/dashboard/" },
+    $filename <: not includes "packages/core/src/file-kinds.ts",
+    $filename <: not includes "packages/core/src/attachments.ts",
+    $filename <: not includes "packages/hub/src/media.ts",
+    $regex <: r"(?s)^/.*\\\.\((?:\?:)?[^)]*\b(?:png|jpe?g|gif|webp|svg|mp4|webm|mov|mp3|wav|m4a|ogg|flac|pdf|docx|xlsx|pptx|md|markdown)\b[^)]*\)\$.*",
+    register_diagnostic(span=$regex, message="A file's kind told by a regex of its extensions: read what it is from the one table, core file-kinds.ts (`fileKindOf`, `fileTypeOf`), and add a kind there (scripts/lint/file-kinds.grit).")
+  }
+}

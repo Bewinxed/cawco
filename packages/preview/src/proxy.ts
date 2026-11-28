@@ -3,7 +3,7 @@ import { STATUS_CODES } from "node:http";
 import { join } from "node:path";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
-import { fileViewerPage, fileViewOf } from "@cawco/core/file-viewer";
+import { fileViewerPage } from "@cawco/core/file-viewer";
 import type { ControlRefusal } from "@cawco/core/frames";
 import { HOP_BY_HOP_HEADERS } from "@cawco/core/preview/hop-headers";
 import {
@@ -754,11 +754,12 @@ const FILE_ONLY_HEADERS = [
 ] as const;
 
 /**
- * The viewer page (core file-viewer.ts) for the file at `url` answered with
- * `headers` and `body`, `size` bytes when its folder said (else its
- * answer's length): what a frame's load of a file that is no HTML page
- * gets, a machine's server's (agent preview.ts) or a folder preview's
- * (hub preview-server/serve.ts). `headers` become the page's: HTML, never
+ * The one file view's page (core file-viewer.ts) for the file at `url`
+ * answered with `headers` and `body`, `size` bytes when its folder said
+ * (else its answer's length): what a frame's load of a file that is no HTML
+ * page gets, a machine's server's (agent preview.ts) or a folder preview's
+ * (hub preview-server/serve.ts). The view reads the file's bytes itself,
+ * so `body` is let go unread. `headers` become the page's: HTML, never
  * kept.
  */
 export async function fileViewerOf(
@@ -767,6 +768,7 @@ export async function fileViewerOf(
   body: ReadableStream<Uint8Array> | null,
   size: number | null
 ): Promise<string> {
+  await body?.cancel().catch(() => undefined);
   const type = headers.get("content-type");
   const length = Number(headers.get("content-length"));
   const name = decodeURIComponent(url.pathname.split("/").at(-1) ?? "");
@@ -775,7 +777,6 @@ export async function fileViewerOf(
     src: `${url.pathname}${url.search}`,
     type,
     size: size ?? (Number.isFinite(length) && length > 0 ? length : null),
-    view: await fileViewOf(type, body),
   });
   for (const header of FILE_ONLY_HEADERS) {
     headers.delete(header);

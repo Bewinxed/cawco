@@ -26,6 +26,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
+import { fileKindOf } from "@cawco/core/file-kinds";
 import type { DesignOfferState } from "@cawco/core/project-conversation";
 import type { StagesTemplate } from "@cawco/core/views";
 import { Elysia, ElysiaStatus, problem } from "elysia";
@@ -44,7 +45,6 @@ const DESIGN_TEMPLATES: ReadonlySet<StagesTemplate> = new Set([
   "social",
 ]);
 const DESIGN_LABELS: ReadonlySet<string> = new Set(["ui", "design"]);
-const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/iu;
 const SCREEN = /screen/iu;
 
 export const BUILD_TITLE = "Build the design system";
@@ -75,7 +75,9 @@ export const designShaped = (
 ): boolean =>
   (template !== null && DESIGN_TEMPLATES.has(template)) ||
   task.labels.some((label) => DESIGN_LABELS.has(label.toLowerCase())) ||
-  task.outputs.some((path) => PICTURE.test(path) || SCREEN.test(path));
+  task.outputs.some(
+    (path) => fileKindOf(path) === "image" || SCREEN.test(path)
+  );
 
 /**
  * The skills that are design work, as a task names one in its own words:

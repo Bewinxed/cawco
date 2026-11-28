@@ -9,14 +9,13 @@
    * - markdown: the file drawn as a turn's words are (MessageBody);
    * - an image: the image, which opens in the house Lightbox;
    * - video or audio: CawCo's one player (MediaPlayer);
-   * - anything else: its file row, and Open shows the file itself (the
-   *   output's own route, in a tab of its own).
+   * - anything else (a Word, Excel or PowerPoint file, a PDF, code): its
+   *   file row, and Open shows it in the one file view (the lightbox's,
+   *   files/viewer/FileView.svelte), from the same source.
    * Its file row heads it, so every output is one press from the task. A
    * file the hub does not hold yet says so in the hub's words, a picture,
    * video or audio too (its element's error asks the hub why).
-   * `compact` draws it small, for the project's Made list. `bare` leaves the
-   * file row out where the surface already heads it with the path (the file
-   * card, FolderFile); a plain file keeps its row, Open being all it has.
+   * `compact` draws it small, for the project's Made list.
    */
   import {
     deliverableKind,
@@ -46,7 +45,6 @@
     source,
     version = 0,
     compact = false,
-    bare = false,
   }: {
     projectId: string;
     /** Its path, as the task's `outputs` or the folder names it. */
@@ -56,8 +54,6 @@
     /** Changes when the task was written again: the file is read again. */
     version?: number;
     compact?: boolean;
-    /** No file row: the surface it sits in is headed with its path already. */
-    bare?: boolean;
   } = $props();
 
   /** Its address: a source made again for the same file is the same file. */
@@ -162,32 +158,29 @@
   data-kind={kind}
   data-compact={compact || undefined}
 >
-  {#if !bare || kind === "file"}
-    <figcaption
-      data-slot="row"
-      data-with-body={kind !== "file" || undefined}
-      class="flex items-center gap-space-2 min-h-c-btn-h-sm ps-space-3 pe-space-1 text-ink-muted data-with-body:border-b data-with-body:border-b-border-well mark-line"
+  <figcaption
+    data-slot="row"
+    data-with-body={kind !== "file" || undefined}
+    class="flex items-center gap-space-2 min-h-c-btn-h-sm ps-space-3 pe-space-1 text-ink-muted data-with-body:border-b data-with-body:border-b-border-well mark-line"
+  >
+    <IconDocument class="flex-none size-icon-md" />
+    <bdi
+      data-slot="path"
+      class="flex-auto min-w-0 overflow-clip type-meta text-ellipsis whitespace-nowrap"
+      title={path}>{compact ? name : path}</bdi
     >
-      <IconDocument class="flex-none size-icon-md" />
-      <bdi
-        data-slot="path"
-        class="flex-auto min-w-0 overflow-clip type-meta text-ellipsis whitespace-nowrap"
-        title={path}>{compact ? name : path}</bdi
+    {#if kind === "file"}
+      <button
+        class="inline-flex flex-none items-center gap-space-1 h-c-btn-h-xs px-space-2 rounded-sm type-label text-ink-strong hover:bg-surface-hover mark-line press-tint focus-inset"
+        data-box
+        onclick={() => lightbox.open({ kind: "file", file: { name, source } })}
+        type="button"
       >
-      {#if kind === "file"}
-        <a
-          class="inline-flex flex-none items-center gap-space-1 h-c-btn-h-xs px-space-2 rounded-sm type-label text-ink-strong no-underline hover:bg-surface-hover mark-line press-tint focus-inset"
-          data-box
-          {href}
-          rel="noopener"
-          target="_blank"
-        >
-          <span>{madeWords.open}</span>
-          <IconArrowUpRight data-task-output-glyph class="size-icon-sm" />
-        </a>
-      {/if}
-    </figcaption>
-  {/if}
+        <span>{madeWords.open}</span>
+        <IconArrowUpRight data-task-output-glyph class="size-icon-sm" />
+      </button>
+    {/if}
+  </figcaption>
   {#if kind !== "file"}
     <!-- mark-line: the body stacks the output itself; no mark sits beside words in it -->
     <div

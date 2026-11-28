@@ -330,7 +330,6 @@
 :where(.edge-right\:before\:top-\(--dot-out\)[data-edge="right"])::before,
 :where(.edge-top\:before\:start-\(--dot-out\)[data-edge="top"])::before,
 :where(.edge-top\:before\:top-\(--dot-mid\)[data-edge="top"])::before,
-:where(.file-meta span + span)::before,
 :where(.focus-visible\:before\:-outline-offset-2:focus-visible)::before,
 :where(
   .focus-visible\:before\:outline-\(length\:--focus-ring-width\):focus-visible
@@ -346,7 +345,6 @@
 :where(.katex .eqn-num)::before,
 :where(.katex .katex-stretchy)::before,
 :where(.katex .mml-eqn-num)::before,
-:where(.line)::before,
 :where(.marked-off\:before\:opacity-0[data-marked="off"])::before,
 :where(.max-phone\:before\:h-c-edge-fade-len-phone)::before,
 :where(.milkdown .crepe-placeholder)::before,

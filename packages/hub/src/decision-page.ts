@@ -23,6 +23,7 @@
  *
  * A built page stops at {@link PAGE_LIMIT}.
  */
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { ElysiaStatus } from "elysia";
 import { bundledSkills } from "./bundled-skills";
 import {
@@ -55,16 +56,6 @@ const DRAWN = "data-dp-img";
 const BLANK =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const KNOWN = new Set(["KIT_CSS", "KIT_JS", "DIALS"]);
-
-const MEDIA: Record<string, string> = {
-  webp: "image/webp",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  svg: "image/svg+xml",
-  avif: "image/avif",
-};
 
 /** The kit's files, by path under `kit/`, read once per process. */
 let kitFiles: Map<string, Buffer> | undefined;
@@ -182,8 +173,7 @@ export const buildDecisionPage = async (
   const imageOf = async (path: string): Promise<string | undefined> => {
     if (path.startsWith("caw/")) {
       const still = kit().get(path);
-      const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
-      return still && dataUri(still, MEDIA[extension] ?? "image/webp");
+      return still && dataUri(still, servedTypeOf(path));
     }
     const image = await sources.image(path);
     return image && dataUri(image.bytes, image.mediaType);

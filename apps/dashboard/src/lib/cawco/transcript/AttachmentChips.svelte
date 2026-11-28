@@ -20,6 +20,7 @@
   import { IconArtifactCanvas, IconClose } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import { wordsFile } from "../files/viewer/viewed-file";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import type { ComposerDraft } from "./composer-draft.svelte";
   import { glyphOf, linesLine, nameParts } from "./doc-face";
@@ -81,9 +82,8 @@
         label: `Open ${t.name}`,
         run: () =>
           lightbox.open({
-            kind: "text",
-            name: t.name,
-            content: t.content,
+            kind: "file",
+            file: wordsFile(t.name, t.content),
             share: `${share}:${i}`,
           }),
       },

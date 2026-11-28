@@ -29,6 +29,14 @@
 @source "../../views/openui/BlockSlides.svelte";
 @source "../../views/openui/BlockVideo.svelte";
 @source "../../tasks/MediaPlayer.svelte";
+/* The one file view, standing alone on a preview's origin (its `file.js`
+   entry, files/viewer/host.ts), and what it draws with: the app's markdown
+   and the fluid tabs. */
+@source "../../files/viewer/";
+@source "../../Markdown.svelte";
+@source "../../../components/ui/markdown/";
+@source "../../../components/ui/fluid-tabs/";
+@source "../../../components/ui/skeleton/";
 @source "../../tasks/MediaButton.svelte";
 @source "../../StatTile.svelte";
 @source "../../graph/Dials.svelte";

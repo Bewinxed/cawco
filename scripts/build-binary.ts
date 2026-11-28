@@ -268,8 +268,8 @@ export async function prepareAssets(options: {
     canvasHostAssets(join(WORK, "canvas"), filesUnder),
     // A decision page's host bundle, its HTML pages' dials entry with it (hub decision-host.ts).
     decisionHostAssets(join(WORK, "decision"), filesUnder),
-    // The file viewer's script and sheet, and PDF.js as published (core file-viewer.ts).
-    fileViewerAssets(join(WORK, "file"), filesUnder),
+    // The file view's readers, PDF.js and Silurus, as published (core file-viewer.ts).
+    fileViewerAssets(filesUnder),
     writeWorkFiles(copies),
     dashboard.then(writeDashboardHandler),
   ]);
