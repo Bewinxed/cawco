@@ -123,6 +123,7 @@ import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
+import { keepBothIn } from "./git/keep-both";
 import {
   type DeclaredLfs,
   declaredPins,
@@ -409,6 +410,12 @@ const readySource = (
       console.info(
         `[workspace] ${repoRoot} had no origin: ${origin}, the hub's remote of it in project ${projectId}, is its origin now`
       );
+    }
+    // The person's own checkout keeps both copies of a binary file two
+    // sides changed (git/keep-both.ts); another workspace's clone is that
+    // workspace's own.
+    if (!fromClone) {
+      await keepBothIn(repoRoot, { config: true });
     }
     // A clone of a workspace's clone reaches the hub as that workspace does.
     const hub = isHubRemote(origin) ? origin : undefined;

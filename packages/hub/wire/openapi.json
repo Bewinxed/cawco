@@ -22896,6 +22896,229 @@
         }
       }
     },
+    "/api/projects/{id}/file-history": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "operationId": "getApiProjectsByIdFileHistory",
+        "responses": {
+          "200": {
+            "description": "getApiProjectsByIdFileHistory 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "getApiProjectsByIdFileHistory 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory400"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiProjectsByIdFileHistory 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "getApiProjectsByIdFileHistory 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiProjectsByIdFileHistory 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory422"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "getApiProjectsByIdFileHistory 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "getApiProjectsByIdFileHistory 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiProjectsByIdFileHistory503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/file-restore": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sha": {
+                    "minLength": 4,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiProjectsByIdFileRestore",
+        "responses": {
+          "200": {
+            "description": "postApiProjectsByIdFileRestore 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRestored"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "postApiProjectsByIdFileRestore 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore400"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiProjectsByIdFileRestore 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiProjectsByIdFileRestore 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiProjectsByIdFileRestore 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore422"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "postApiProjectsByIdFileRestore 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "postApiProjectsByIdFileRestore 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiProjectsByIdFileRestore503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/folder": {
       "get": {
         "parameters": [
@@ -42976,6 +43199,183 @@
           "size"
         ]
       },
+      "FileCopy": {
+        "description": "One older copy: the commit that made it.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "The commit's author date, ISO 8601.",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/FileToucher"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "description": "The commit's subject line.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "sha",
+          "subject"
+        ]
+      },
+      "FileHistory": {
+        "description": "`GET /api/projects/:id/file-history`.",
+        "type": "object",
+        "properties": {
+          "branch": {
+            "description": "The branch read: the project's landed one, as its origin names it.",
+            "type": "string"
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileCopy"
+            }
+          },
+          "fresh": {
+            "description": "The branch was fetched from origin for this read. False: origin could\nnot be reached, and the copies are those the checkout last fetched.",
+            "type": "boolean"
+          },
+          "machineId": {
+            "description": "The machine whose checkout was read.",
+            "type": "string"
+          },
+          "more": {
+            "description": "Older copies past `copies`.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "copies",
+          "fresh",
+          "machineId",
+          "more",
+          "path"
+        ]
+      },
+      "FileRestored": {
+        "description": "`POST /api/projects/:id/file-restore`.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "restored"
+                ]
+              }
+            },
+            "required": [
+              "branch",
+              "commit",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unchanged"
+                ]
+              }
+            },
+            "required": [
+              "branch",
+              "commit",
+              "kind"
+            ]
+          }
+        ]
+      },
+      "FileToucher": {
+        "description": "Who made a copy.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "other"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "title": {
+                "description": "Its title as the hub has it; null for a session the hub no longer holds.",
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "kind",
+              "url"
+            ]
+          }
+        ]
+      },
       "FindAnswer": {
         "description": "`GET /api/find`'s answer.",
         "type": "object",
@@ -51470,7 +51870,7 @@
           },
           "waits": {
             "$ref": "#/components/schemas/NeedsRowTaskWaits",
-            "description": "Why it waits on the person: in review, or its routine failed."
+            "description": "Why it waits on the person: in review, its routine failed, or it asks\nwhich of two kept copies of a file goes on (hub kept-both-tasks.ts)."
           }
         },
         "required": [
@@ -51484,6 +51884,7 @@
       "NeedsRowTaskWaits": {
         "type": "string",
         "enum": [
+          "clash",
           "failed",
           "review"
         ]
@@ -103605,6 +104006,291 @@
             "enum": [
               504
             ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdFileHistory400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdFileHistory404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdFileHistory409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdFileHistory422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "getApiProjectsByIdFileHistory502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiProjectsByIdFileHistory503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
           },
           "title": {
             "type": "string"
@@ -172538,6 +173224,291 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiProjectsByIdFileRestore400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiProjectsByIdFileRestore404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiProjectsByIdFileRestore409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiProjectsByIdFileRestore422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiProjectsByIdFileRestore502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiProjectsByIdFileRestore503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              404,
+              409,
+              502,
+              503
+            ],
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiProjectsByIdHeldDiscard200": {

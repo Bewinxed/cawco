@@ -1,8 +1,9 @@
 /**
  * The tasks waiting on the person by themselves (core needs-rows.ts):
- * each in a stage of kind `you` (its review) or whose routine failed,
- * newest first. A session's question or an artifact's pick is no task's:
- * the dashboard gathers each under the conversation that holds it.
+ * each in a stage of kind `you` (its review), whose routine failed, or that
+ * asks which of two kept copies of a file goes on, newest first. A
+ * session's question or an artifact's pick is no task's: the dashboard
+ * gathers each under the conversation that holds it.
  */
 
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "@cawco/core/needs-rows";
 import { ElysiaStatus } from "elysia";
 import type { DbShape } from "./db";
+import { KEPT_BOTH_FIELD } from "./kept-both-tasks";
 import type { Tasks } from "./tasks";
 
 type TaskSummary = Extract<
@@ -83,11 +85,24 @@ const rowTask = (
   waits,
 });
 
-/** Why a task waits on the person by itself: in review (a stage of kind `you`), or its routine failed; null when it does not. */
+/**
+ * Why a task waits on the person by itself: it asks which of two kept
+ * copies goes on (kept-both-tasks.ts) until it is done or dropped, whatever
+ * stage it stands in; in review (a stage of kind `you`); or its routine
+ * failed. Null when it does not.
+ */
 const waitsOf = (task: {
+  fields: Record<string, string>;
   kind: string | null;
   needsYou: boolean;
 }): NeedsRowTask["waits"] | null => {
+  if (
+    KEPT_BOTH_FIELD in task.fields &&
+    task.kind !== "done" &&
+    task.kind !== "dropped"
+  ) {
+    return "clash";
+  }
   if (!task.needsYou) {
     return null;
   }

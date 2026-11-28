@@ -55,6 +55,7 @@ import type { AgentPorts } from "./agent-ports";
 import { runFork, runPromise } from "./daemon-runtime";
 import { holdingRemote, withoutCredential } from "./git/hub-credential";
 import { hubGitEnv, hubRepo, hubRepoOf } from "./git/hub-remote";
+import { keepBothIn } from "./git/keep-both";
 import { LFS_FILTERS } from "./git/lfs";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
 import { madeStanding, recordMade } from "./made-folders";
@@ -1365,6 +1366,8 @@ const cloneStep = (
         // Its origin is the hub: a plain `git pull` there authenticates.
         useHubCredentialHelper(scratch);
       }
+      // The person's checkout from here: both copies kept on a clash.
+      await keepBothIn(scratch, { config: true });
       const lfs = await lfsOf(scratch, snapshot.commit);
       await writeStateFile(join(scratch, ".git", MARKER), `${jobId}\n`);
       const made = await placeClone(scratch, path, info !== undefined);

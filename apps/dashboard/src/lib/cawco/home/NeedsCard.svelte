@@ -36,6 +36,7 @@
    * browser blocked and where to change it; once allowed, the row's tick.
 
    */
+  import type { NeedsRowTask } from "@cawco/core/needs-rows";
   import type { WaitingOffer } from "@cawco/core/project-conversation";
   import type {
     TailnetHttps,
@@ -45,6 +46,7 @@
   import { connectWords } from "@cawco/core/words/connect";
   import { contactWords } from "@cawco/core/words/contact";
   import { causeLine } from "@cawco/core/words/install";
+  import { keptBothWords } from "@cawco/core/words/kept-both";
   import { lfsWords } from "@cawco/core/words/lfs";
   import { mcpWords } from "@cawco/core/words/mcp";
   import { offerWords } from "@cawco/core/words/offers";
@@ -139,11 +141,17 @@
       ? undefined
       : item.href
   );
-  /** A task's line: its review in `stage`, or its failed attempt. */
-  const taskWant = (reason: "review" | "failed", stage: string): string =>
-    reason === "review"
-      ? `Review the draft: it waits on you in ${stage}`
-      : "Its session failed: read why, then try again";
+  /** A task's line: its review in `stage`, its failed attempt, or the two copies it asks about. */
+  const taskWant = (reason: NeedsRowTask["waits"], stage: string): string => {
+    switch (reason) {
+      case "review":
+        return `Review the draft: it waits on you in ${stage}`;
+      case "failed":
+        return "Its session failed: read why, then try again";
+      case "clash":
+        return keptBothWords.needsWant;
+    }
+  };
 
   /** What it asks for, in the words it is asked: its second line. */
   const want = $derived.by(() => {

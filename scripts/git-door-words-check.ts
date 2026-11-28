@@ -25,6 +25,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keepBothConfig } from "../packages/core/src/kept-both";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["packages/agent/src/", "packages/core/src/"];
@@ -48,6 +49,8 @@ const ALWAYS = [
   "protocol.cawco.allow=always",
   "maintenance.auto=false",
   "gc.auto=0",
+  // The merge driver that keeps both copies of a binary file (core kept-both.ts).
+  ...keepBothConfig().map(([key, value]) => `${key.toLowerCase()}=${value}`),
 ];
 const HUB_REWRITE = `url.cawco::${HUB_GIT}.insteadof=${HUB_GIT}`;
 const LFS = [

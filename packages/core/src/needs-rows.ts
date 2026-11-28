@@ -13,8 +13,11 @@ export interface NeedsRowTask {
   /** Its stage, as the board names it. */
   stage: string;
   title: string;
-  /** Why it waits on the person: in review, or its routine failed. */
-  waits: "review" | "failed";
+  /**
+   * Why it waits on the person: in review, its routine failed, or it asks
+   * which of two kept copies of a file goes on (hub kept-both-tasks.ts).
+   */
+  waits: "review" | "failed" | "clash";
 }
 
 /** One task of Needs you. */
