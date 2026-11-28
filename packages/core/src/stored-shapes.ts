@@ -3458,6 +3458,7 @@ const MachineCapabilityShape = declared(
       HarnessToolShape,
       z.literal("node"),
       z.literal("browser"),
+      z.literal("office-tools"),
       z.literal("container-runtime"),
       z.literal("passkey-relay"),
       z.literal("public-address"),

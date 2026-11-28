@@ -363,6 +363,7 @@ import {
   moveRemoteCredential,
   moveSnapshot,
 } from "./move";
+import { keepOfficeTools } from "./office/tools";
 import { placePush } from "./place-push";
 import { placeRepo } from "./place-repo";
 import { listenBrowsers, previewNetworks, servingPreviews } from "./preview";
@@ -3455,6 +3456,9 @@ const startDaemon = (rediscover = false) =>
     // machine's, so a reconnect picks up where the last scan stopped.
     const scanner = yield* Effect.sync(() => new UsageScans());
     supervisor.declareControl(PROBE_CAPABILITIES, probeMachineCapabilities);
+    // CawCo's Office tools: set up now, on the house backoff until ready,
+    // then upgraded to Paper's newest releases each day (office/tools.ts).
+    yield* Effect.forkScoped(keepOfficeTools);
 
     // The updater's controls (binary-update.ts `BinaryUpdatesLayer`).
     supervisor.declareControl(UPDATE_CAWCO, (command) =>

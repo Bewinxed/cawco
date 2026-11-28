@@ -88,26 +88,43 @@ export const darwinUserDirs = async (): Promise<string[]> =>
       )
     : [];
 
+/** The host's cache dir: `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` (default `~/.cache`) elsewhere. */
+const hostCacheDir = (): string =>
+  process.platform === "darwin"
+    ? join(homedir(), "Library", "Caches")
+    : (process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"));
+
 /**
  * The host's tool caches that skills and their commands run binaries from,
  * which every workspace reads at the same path, read-only (workspace-policy.ts
- * `workspacePolicy`): Playwright's browsers. The home dir stays hidden around
+ * `workspacePolicy`): Playwright's browsers, and CawCo's Office tools
+ * ({@link officeToolsDir}). The home dir stays hidden around
  * them, so each host installs what its skills pin. A tool whose launcher
  * fetches its own binary into a folder an env var names goes in the
  * workspaces' cache instead ({@link workspaceCacheEnv}), as impeccable's
  * engines do. A dir that holds a tool's keys or settings (`~/.heygen`,
  * `~/.media`) is never one of these; a new cache joins by being added here.
  */
-export const hostToolCaches = (): string[] => [hostPlaywrightBrowsers()];
+export const hostToolCaches = (): string[] => [
+  hostPlaywrightBrowsers(),
+  officeToolsDir(),
+];
+
+/**
+ * CawCo's Office tools on this machine (agent office/tools.ts): the Python
+ * environment uv makes with Paper's packages in it (`venv/`), the Python uv
+ * fetched for it when the machine had none (`python/`), and the record of
+ * the last setup and its doctors (`status.json`). The daemon writes it on
+ * the host; an agent's workspace runs its Python from here, read-only. It
+ * holds no credential and no project's file: a calculated workbook is kept
+ * in the data dir, which no workspace reads.
+ */
+export const officeToolsDir = (): string =>
+  join(hostCacheDir(), "cawco-office");
 
 /** Where Playwright's browsers are on the host: a workspace runs them from there, read-only. */
 export const hostPlaywrightBrowsers = (): string =>
-  process.platform === "darwin"
-    ? join(homedir(), "Library", "Caches", "ms-playwright")
-    : join(
-        process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
-        "ms-playwright"
-      );
+  join(hostCacheDir(), "ms-playwright");
 
 /**
  * The user's own git config dir, `~/.config/git` (`config`, `ignore`,
