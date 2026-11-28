@@ -8551,12 +8551,7 @@ export const createServer = (
         lifetime.fork(
           "kept-both tasks",
           Effect.promise(() =>
-            keptBothTasks.file(
-              projectId,
-              kept,
-              `${dashboardUrl(registry)}/session/${item.instanceId}`,
-              item.taskId
-            )
+            keptBothTasks.file(projectId, kept, item.instanceId, item.taskId)
           )
         );
       },
@@ -8969,7 +8964,13 @@ export const createServer = (
     },
   });
   // Both copies a landing kept, filed for the person (kept-both-tasks.ts).
-  const keptBothTasks = createKeptBothTasks({ tasks });
+  const keptBothTasks = createKeptBothTasks({
+    tasks,
+    session: (instanceId) => ({
+      url: `${dashboardUrl(registry)}/session/${instanceId}`,
+      title: db.getInstancesByIds([instanceId])[0]?.title ?? null,
+    }),
+  });
   // A project file's older copies, read where it is checked out (file-history.ts).
   const fileHistory = createFileHistory({
     db,

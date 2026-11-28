@@ -8,16 +8,25 @@
  *
  * - the incoming change (`%B`, theirs) takes the path: in a rebase, and so
  *   in every landing (hub landing.ts), that is the agent's commit being
- *   replayed; in a `git pull` of an agent's work into the person's
- *   checkout, the agent's too;
- * - the copy that stood there before it (`%A`, ours: in a landing, what the
- *   person put on the branch) is written beside it as a sibling,
- *   `<name> (<suffix>)<.ext>` (words/kept-both.ts, a placeholder until the
- *   copy pass names it), numbered when that name is taken;
+ *   replayed; in a `git merge` or `git pull`, what is merged in;
+ * - the copy that stood there before it (`%A`, ours: HEAD's) is written
+ *   beside it as a sibling named after whoever made it
+ *   (`<name> (<suffix>)<.ext>`, words/kept-both.ts `copySuffix`, a
+ *   placeholder until the copy pass names it), numbered when that name is
+ *   taken. Who made it is decided as file history decides it (hub
+ *   file-history.ts) from the last commit on HEAD that touched the path:
+ *   the session its `Agent-Logs-Url` trailer names (every landing stamps
+ *   one, landing.ts); else, run by a session (`CAWCO_INSTANCE_ID`), that
+ *   session, when the commit is on no remote-tracking branch (its own work,
+ *   not yet landed: a session's own `git merge origin/main`); else the
+ *   person, when its author is the repository's own git email; else the
+ *   author's name ({@link KeptMaker}). In a landing that copy is the
+ *   branch's, which may be another session's landed work; in a session's
+ *   own merge it is the session's; in the person's `git pull`, theirs;
  * - each kept pair is appended to {@link KEPT_BOTH_LOG} in the worktree's
- *   git directory: the path, the sibling, and the blob of the copy, so a
- *   step after the merge can commit the sibling exactly as it was, with no
- *   filter in between ({@link keptBothCommand}).
+ *   git directory: the path, the sibling, the blob of the copy and who made
+ *   it, so a step after the merge can commit the sibling exactly as it was,
+ *   with no filter in between ({@link keptBothCommand}).
  *
  * Which files: the binary formats people edit outside git
  * ({@link KEEP_BOTH_PATTERNS}), named in the repository's own
@@ -41,11 +50,14 @@ const KEEP_BOTH_DRIVER = "cawco-keep-both";
 /** The file in a worktree's git directory each kept pair is appended to, one tab-separated line each. */
 const KEPT_BOTH_LOG = "cawco-kept-both";
 
-/** The trailer a commit carrying a kept sibling names each pair by: `<path> -> <sibling>`. */
+/** The trailer a commit carrying a kept sibling names each pair by: `<path> -> <sibling> <- <maker>` ({@link makerLines}). */
 export const KEPT_BOTH_TRAILER = "CawCo-Kept-Both";
 
 /** Between a kept pair's two paths in {@link KEPT_BOTH_TRAILER}. */
 const PAIR_ARROW = " -> ";
+
+/** Between the sibling and who made it in {@link KEPT_BOTH_TRAILER}. */
+const MAKER_ARROW = " <- ";
 
 /**
  * The binary formats people edit outside git, as gitattributes patterns:
@@ -88,14 +100,64 @@ const KEEP_BOTH_PATTERNS: readonly string[] = [
   "*.zip",
 ];
 
-/** What {@link keptBothWords}' suffix may not hold: it is written into a shell line inside single quotes, and git expands `%` in a driver. */
+/** A copy suffix with the name it is made for as the shell variable `$k`, which the driver sets before it. */
+const SUFFIXES = {
+  person: keptBothWords.copySuffix.person,
+  session: keptBothWords.copySuffix.session("$k"),
+  other: keptBothWords.copySuffix.other("$k"),
+};
+
+/** What {@link keptBothWords}' suffixes may not hold: each is written into a shell line inside single quotes and double quotes, and git expands `%` in a driver. */
 const SHELL_UNSAFE = /['"$%\\`\n]/u;
 
-if (SHELL_UNSAFE.test(keptBothWords.copySuffix)) {
-  throw new Error(
-    `keptBothWords.copySuffix holds a character the merge driver's shell line cannot: ${keptBothWords.copySuffix}`
-  );
+for (const suffix of [
+  keptBothWords.copySuffix.person,
+  keptBothWords.copySuffix.session("x"),
+  keptBothWords.copySuffix.other("x"),
+]) {
+  if (SHELL_UNSAFE.test(suffix)) {
+    throw new Error(
+      `keptBothWords.copySuffix holds a character the merge driver's shell line cannot: ${suffix}`
+    );
+  }
 }
+
+/** The trailer every landed commit links its session by (hub landing.ts `LOGS_TRAILER`). */
+const LOGS_TRAILER = "Agent-Logs-Url";
+
+/** How many characters of a session's id name it in a copy's name. */
+const SESSION_CHARS = 8;
+
+/** How many characters of an author's name a copy's name holds. */
+const NAME_CHARS = 40;
+
+/**
+ * Who made the copy that stood at the path before the incoming change: a
+ * CawCo session by its id, the person, or anyone else by the name their
+ * commit gave (words/kept-both.ts names each copy and task by it).
+ */
+export type KeptMaker =
+  | { instanceId: string; kind: "session" }
+  | { kind: "person" }
+  | { kind: "other"; name: string };
+
+/**
+ * The driver's lines that set `$m` to who made HEAD's copy of `$p` as
+ * {@link KeptMaker}'s token (`session:<id>`, `person`, `author:<name>`) and
+ * `$u` to the copy's suffix for it ({@link SUFFIXES}): from `$h`, the last
+ * commit on HEAD that touched the path, read as the module's comment says.
+ * An author's name is cut to what a file name and the shell line take.
+ */
+const makerLines = (): string[] => [
+  'h=$(git log -1 --format=%H HEAD -- "$p" 2>/dev/null) || h=',
+  "l=",
+  `if [ -n "$h" ]; then l=$(git log -1 --format="%(trailers:key=${LOGS_TRAILER},valueonly)" "$h" | sed -n "s|.*/session/\\([^/?]*\\).*|\\1|p" | tail -n 1) || l=; fi`,
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in the driver's script, for sh to expand, not this string.
+  'if [ -z "$l" ] && [ -n "${CAWCO_INSTANCE_ID:-}" ] && [ -n "$h" ] && [ -z "$(git for-each-ref --contains "$h" refs/remotes 2>/dev/null)" ]; then l=$CAWCO_INSTANCE_ID; fi',
+  'me=$(git config user.email | tr "[:upper:]" "[:lower:]") || me=',
+  'ae=; if [ -n "$h" ]; then ae=$(git log -1 --format=%ae "$h" | tr "[:upper:]" "[:lower:]") || ae=; fi',
+  `if [ -n "$l" ]; then m=session:$l; k=$(echo "$l" | cut -c1-${SESSION_CHARS}); u="${SUFFIXES.session}"; elif [ -n "$me" ] && [ "$ae" = "$me" ]; then m=person; u="${SUFFIXES.person}"; else k=; if [ -n "$h" ]; then k=$(git log -1 --format=%an "$h" | tr -cd "[:alnum:] ._-" | cut -c1-${NAME_CHARS}) || k=; fi; [ -n "$k" ] || k=$(echo "$h" | cut -c1-7); m=author:$k; u="${SUFFIXES.other}"; fi`,
+];
 
 /**
  * The driver's script, run as `sh -c '<script>' <name> %O %A %B %P`: git
@@ -105,11 +167,10 @@ if (SHELL_UNSAFE.test(keptBothWords.copySuffix)) {
  * non-zero, which git reads as the conflict it would have had anyway. The
  * copy is checked out as its large file when it is a git-lfs pointer and
  * git-lfs can give it, else as it is. It holds no `'` (it sits inside
- * single quotes) and no `%` (git expands those in a driver).
+ * single quotes) and no `%` git expands in a driver ({@link GIT_EXPANDS}).
  */
-const driverScript = (): string => {
-  const suffix = keptBothWords.copySuffix;
-  return [
+const driverScript = (): string =>
+  [
     "set -e",
     "a=$2",
     "b=$3",
@@ -119,24 +180,33 @@ const driverScript = (): string => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in the driver's script, for sh to expand, not this string.
     "case $n in ?*.*) s=${n%.*}; e=.${n##*.} ;; *) s=$n; e= ;; esac",
     'if [ "$d" = . ]; then d=; else d=$d/; fi',
-    `c="$d$s (${suffix})$e"`,
+    ...makerLines(),
+    'c="$d$s ($u)$e"',
     "i=2",
-    `while [ -e "$c" ] || git cat-file -e "HEAD:$c" 2>/dev/null; do c="$d$s (${suffix} $i)$e"; i=$((i+1)); done`,
+    'while [ -e "$c" ] || git cat-file -e "HEAD:$c" 2>/dev/null; do c="$d$s ($u $i)$e"; i=$((i+1)); done',
     'o=$(git hash-object -w --no-filters -- "$a")',
     'if [ -n "$d" ]; then mkdir -p -- "$d"; fi',
     'if head -c 40 -- "$a" | grep -q "^version https://git-lfs" && git lfs smudge "$c" < "$a" > "$c" 2>/dev/null; then :; else cp -- "$a" "$c"; fi',
     'cp -- "$b" "$a"',
     't=$(printf "\\t")',
-    `echo "$p$t$c$t$o" >> "$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}"`,
+    `echo "$p$t$c$t$o$t$m" >> "$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}"`,
   ].join("; ");
-};
 
 /**
- * {@link driverScript} as git runs it. The script's `${n%.*}` is the one
- * `%` it needs; git leaves a `%` it does not know as it is
- * (ll-merge.c: "%% → %, other → as is"), and `%.` is none of `%O %A %B %L
- * %P %S %X %Y`, so it reaches the shell whole.
+ * The placeholders git expands in a driver's command line (ll-merge.c
+ * `ll_ext_merge`: `%O %A %B %L %P %S %X %Y`, and `%%`); every other `%`
+ * reaches the shell as it is, which the script's own (`${n%.*}`, git
+ * log's `--format`) count on.
  */
+const GIT_EXPANDS = /%[OABLPSXY%]/u;
+
+if (GIT_EXPANDS.test(driverScript())) {
+  throw new Error(
+    "the merge driver's script holds a placeholder git would expand in it"
+  );
+}
+
+/** {@link driverScript} as git runs it, its own placeholders after it. */
 const keepBothDriver = (): string =>
   `sh -c '${driverScript()}' ${KEEP_BOTH_DRIVER} %O %A %B %P`;
 
@@ -192,21 +262,41 @@ export const keepBothAttributesCommand = (): string => {
  * worktree and git-lfs's filters leave the copy as the blob it was.
  */
 export const keptBothCommand = (): string =>
-  `f=$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}; if [ -s "$f" ]; then t=$(printf '\\t'); m=$(git log -1 --format=%B); while IFS="$t" read -r p c o; do git update-index --add --cacheinfo "100644,$o,$c" && m=$(printf '%s\\n' "$m" | git interpret-trailers --trailer "${KEPT_BOTH_TRAILER}: $p${PAIR_ARROW}$c") || exit 1; done < "$f"; rm -f -- "$f"; printf '%s\\n' "$m" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; fi`;
+  `f=$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}; if [ -s "$f" ]; then t=$(printf '\\t'); m=$(git log -1 --format=%B); while IFS="$t" read -r p c o w; do git update-index --add --cacheinfo "100644,$o,$c" && m=$(printf '%s\\n' "$m" | git interpret-trailers --trailer "${KEPT_BOTH_TRAILER}: $p${PAIR_ARROW}$c${MAKER_ARROW}$w") || exit 1; done < "$f"; rm -f -- "$f"; printf '%s\\n' "$m" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; fi`;
 
-/** A kept pair: the path the incoming change took, and the sibling the copy before it was written to. */
+/** A kept pair: the path the incoming change took, the sibling the copy before it was written to, and who made that copy. */
 export interface KeptPair {
   copy: string;
+  maker: KeptMaker;
   path: string;
 }
+
+/** A maker as the driver writes it ({@link makerLines}): `session:<id>`, `person` or `author:<name>`; undefined for none of them. */
+const makerOf = (token: string): KeptMaker | undefined => {
+  if (token === "person") {
+    return { kind: "person" };
+  }
+  const at = token.indexOf(":");
+  const kind = token.slice(0, at);
+  const rest = token.slice(at + 1).trim();
+  if (at <= 0 || !rest) {
+    return;
+  }
+  if (kind === "session") {
+    return { kind: "session", instanceId: rest };
+  }
+  return kind === "author" ? { kind: "other", name: rest } : undefined;
+};
 
 /** A {@link KEPT_BOTH_TRAILER}'s value as its pair; undefined for one that names none. */
 export const keptPairOf = (value: string): KeptPair | undefined => {
   const at = value.indexOf(PAIR_ARROW);
-  if (at <= 0) {
+  const by = value.lastIndexOf(MAKER_ARROW);
+  if (at <= 0 || by <= at) {
     return;
   }
   const path = value.slice(0, at).trim();
-  const copy = value.slice(at + PAIR_ARROW.length).trim();
-  return path && copy ? { path, copy } : undefined;
+  const copy = value.slice(at + PAIR_ARROW.length, by).trim();
+  const maker = makerOf(value.slice(by + MAKER_ARROW.length).trim());
+  return path && copy && maker ? { path, copy, maker } : undefined;
 };

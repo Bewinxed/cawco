@@ -564,7 +564,8 @@ const KEEP_BOTH = keepBothConfig()
  *
  * A binary file both sides changed is no conflict: both copies are kept
  * ({@link KEEP_BOTH}), the agent's commit at the path and what the branch
- * held there beside it, named on the commit that kept them (core
+ * held there beside it, named after whoever made it (the person, another
+ * session, or the author), both named on the commit that kept them (core
  * kept-both.ts `KEPT_BOTH_TRAILER`).
  *
  * A rebase that stops (a conflict, a stamp that failed) is undone there,
