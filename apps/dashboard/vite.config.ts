@@ -112,13 +112,15 @@ const houseFaces = (): Plugin => ({
  */
 const SERVED_DIRS = (() => {
   const workspaceRoot = searchForWorkspaceRoot(process.cwd());
-  const face = realpathSync(
-    join(import.meta.dirname, "node_modules/@xyflow/svelte")
-  );
-  const linkDir = face.slice(0, face.lastIndexOf("/node_modules/"));
-  const store = dirname(linkDir);
+  // Each package's store, read where it really is: Silurus loads its
+  // workers and WebAssembly by address from beside its modules (files/
+  // viewer/libraries.ts), which a store apart from the others must serve.
+  const stores = ["@xyflow/svelte", "@silurus/ooxml"].map((name) => {
+    const face = realpathSync(join(import.meta.dirname, "node_modules", name));
+    return dirname(face.slice(0, face.lastIndexOf("/node_modules/")));
+  });
   const modules = realpathSync(join(workspaceRoot, "node_modules"));
-  const outside = [store, modules].filter((dir) =>
+  const outside = [...stores, modules].filter((dir) =>
     relative(workspaceRoot, dir).startsWith("..")
   );
   return [workspaceRoot, ...new Set(outside)];
@@ -605,7 +607,13 @@ export default defineConfig(({ command }) => {
       // styles are injected from the bundle's JS instead. bits-ui stays
       // prebundled, for its couple of hundred components: its two viewport
       // sheets (select, scroll-area) go unlayered in dev only.
-      exclude: COMPILED_LIBRARIES,
+      // Silurus (@silurus/ooxml) loads its parsers' workers and WebAssembly
+      // from beside its own modules (`new URL(…, import.meta.url)`), which
+      // the optimizer's copy moves away from them; its README asks it left
+      // out. The app loads it from the hub's copy (files/viewer/
+      // libraries.ts); a states file on the stage, which has no hub, from
+      // here.
+      exclude: [...COMPILED_LIBRARIES, "@silurus/ooxml"],
     },
     ssr: {
       // Both ship raw .svelte sources; dev SSR must compile them, not require them.

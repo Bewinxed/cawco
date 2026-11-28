@@ -1,9 +1,9 @@
 /**
- * What CawCo's file viewer says (core file-viewer.ts): the page a preview
- * answers a frame's load of a file that is no HTML page with (a PDF, an
- * image, plain text, anything else), and where a pin stands in such a file
- * (core file-spot.ts), as a pin's title and as `comment_read` and a
- * delivery say it. The probe kit finds them by these same words.
+ * What CawCo's one file view says (dashboard files/viewer/, served alone by
+ * core file-viewer.ts): any file, wherever it opens (a project's folder, a
+ * conversation's attachments, a task's results, a preview's frame), and
+ * where a pin stands in such a file (core file-spot.ts), as a pin's title
+ * and as `comment_read` and a delivery say it.
  */
 
 /** A reason's own full stop, which the line that quotes it puts back. */
@@ -16,26 +16,50 @@ const COLUMNS = ["left", "centre", "right"] as const;
 export const fileViewerWords = {
   /** A mark's section, as a delivery and `comment_read` say it: where in the file it stands, before its words. */
   inFile: "In the file",
-  /** The viewer's foot link to the file's own bytes. */
+  /** The head's link to the file's own bytes. */
   download: "Download",
-  /** What a file with no viewer is, by its type: under its name. */
+  /** The head's link to the file alone, in a tab of its own. */
+  openInTab: "Open in new tab",
+  /** A file the view has no drawing for, by its kind's word: under its name. */
   noViewer: (type: string) =>
-    `CawCo can't draw a ${type} file here. Download it to open it, or comment on the file as a whole.`,
-  /** A PDF that PDF.js couldn't read: what happened, why, the way on. */
-  pdfUnread: (why: string) =>
-    `This PDF couldn't be drawn: ${why.replace(FINAL_STOP, "")}. Download it to open it in a reader.`,
-  /** A text file past the most the viewer draws: how much it shows. */
+    `${type} files open as a download. You can still comment on the file as a whole.`,
+  /** A Word, Excel, PowerPoint or PDF file its reader refused: why, in a few words, then the way on. */
+  unread: (why: string) =>
+    `Couldn't open it: ${why.replace(FINAL_STOP, "")}. Download it to open it elsewhere.`,
+  /** The file's bytes did not arrive: what the server said. */
+  notFetched: (why: string) =>
+    `Couldn't load it: ${why.replace(FINAL_STOP, "")}.`,
+  /** The file is being read, said where it will stand. */
+  reading: "Opening…",
+  /** A text file past the most the view draws: how much it shows. */
   textCut: (shown: number) =>
     `Showing the first ${shown.toLocaleString("en")} lines. Download the file for the rest.`,
-  /** A PDF's page, as a screen reader names it. */
+  /** A page, as a screen reader names it. */
   pageLabel: (page: number, pages: number) => `Page ${page} of ${pages}`,
-  /** A PDF still being read, said where its pages will stand. */
-  pdfReading: "Reading the PDF…",
-  /** A PDF's pages, said under its name. */
+  /** A document's or a PDF's pages, said under its name. */
   pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
+  /** A deck's slides, said under its name. */
+  slides: (count: number) => (count === 1 ? "1 slide" : `${count} slides`),
+  /** A workbook's sheets, said under its name. */
+  sheets: (count: number) => (count === 1 ? "1 sheet" : `${count} sheets`),
   /** Text's lines, said under its name. */
   lines: (count: number) =>
     count === 1 ? "1 line" : `${count.toLocaleString("en")} lines`,
+  /** A markdown file's two faces. */
+  formatted: "Formatted",
+  source: "Source",
+  /** The formula bar's cell, as a screen reader names it. */
+  cellLabel: "Selected cell",
+  /** The formula bar with no cell selected. */
+  noCell: "Select a cell to see its formula",
+  /** A cell whose formula the workbook's calculation couldn't work out: its value is the file's own, or none. */
+  uncalculated: "Not recalculated: shows the value saved in the file",
+  /** A deck's speaker notes, headed by their slide. */
+  notesOf: (slide: number) => `Notes, slide ${slide}`,
+  /** A slide with no speaker notes. */
+  noNotes: "No notes on this slide",
+  /** A slide the deck hides when it is presented. */
+  hiddenSlide: "Hidden slide",
   /** Where in a page or picture a point stands, by thirds: "the top left", "the centre". */
   region: (x: number, y: number): string => {
     // @limit measured: the last of three bands; ROWS and COLUMNS hold three words each (top, middle, bottom; left, centre, right)

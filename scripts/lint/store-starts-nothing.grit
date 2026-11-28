@@ -13,7 +13,8 @@ language js
 // the same file whose constructor or fields start one included. A function,
 // a method or a getter declared there starts nothing until it is called.
 // Left alone: the entries a page loads to run (the decision host's
-// host.ts and dials.ts, the address flow's main.ts, the tab icon's worker),
+// host.ts and dials.ts, the one file view's file.ts, the address flow's
+// main.ts, the tab icon's worker),
 // a states file, a type proof, and Vite's `if (import.meta.hot)`, whose
 // handlers are the module's own by design.
 
@@ -42,7 +43,7 @@ pattern starts() {
 predicate store_module() {
   $filename <: r".*apps/dashboard/src/lib/cawco/.*\.ts$",
   $filename <: not r".*\.(?:stories|proof)\.ts$",
-  $filename <: not r".*/lib/cawco/(?:decisions/host/(?:host|dials)|address/flow/main|tab-icon/ticker)\.ts$"
+  $filename <: not r".*/lib/cawco/(?:decisions/host/(?:host|dials)|files/viewer/file|address/flow/main|tab-icon/ticker)\.ts$"
 }
 
 pattern made_later() {

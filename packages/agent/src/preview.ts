@@ -6,8 +6,10 @@ import {
 } from "@cawco/core/browser";
 import { PREVIEW_RELAYED_HEADER } from "@cawco/core/browser-gate";
 import { boundedRead, Unanswered } from "@cawco/core/effect/bounded";
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { opensAsFile } from "@cawco/core/file-viewer";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { asksCalculated, calculatedFile } from "@cawco/core/office-calculated";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import { PREVIEW_HELD_HEADER } from "@cawco/core/preview/reach";
 import { PREVIEW_PING_PATH } from "@cawco/core/preview/routes";
@@ -1058,6 +1060,19 @@ async function start(
           `${target.pathname}${target.search}${target.hash}`
         );
       }
+    }
+    // The one file view's ask for a workbook it shows: its calculated copy
+    // (core office-calculated.ts), never the values it was saved with.
+    if (
+      response.ok &&
+      request.method === "GET" &&
+      asksCalculated(request, decodeURIComponent(url.pathname))
+    ) {
+      const copy = await calculatedFile(
+        new Uint8Array(await response.arrayBuffer()),
+        headers.get("content-type") ?? servedTypeOf(url.pathname)
+      );
+      return new Response(copy.body, { headers: copy.headers });
     }
     // A frame's load of a file that is no HTML page (a PDF, an image, text,
     // anything else): CawCo's viewer of it in its place, a page like any

@@ -256,6 +256,8 @@ export default {
         // The decision host page's Bun.build entrypoints, the host and an HTML page's dials: packages/hub/src/decision-host.ts.
         "src/lib/cawco/decisions/host/host.ts",
         "src/lib/cawco/decisions/host/dials.ts",
+        // The one file view alone on a preview's origin: the decision host's third entry (packages/hub/src/decision-host.ts).
+        "src/lib/cawco/files/viewer/file.ts",
         // The decision host's sheet, compiled by Tailwind from its path: packages/hub/src/decision-host.ts.
         "src/lib/cawco/decisions/host/host.css",
         // `$app/env` in the decision host's build, a Bun plugin's resolve Knip does not follow: packages/hub/src/decision-host.ts `appEnv`.
@@ -317,14 +319,10 @@ export default {
         "src/standalone-setup.ts",
         // The canvas host page's Bun.build entrypoint: packages/hub/src/canvas-host.ts.
         "src/canvas-host/host.tsx",
-        // The file viewer's Bun.build entrypoint: packages/core/src/file-viewer.ts `buildViewerScript`.
-        "src/file-viewer/viewer.ts",
         // CawCo's OpenCode plugin, a Bun.build entrypoint (src/harnesses/opencode-plugin.ts, scripts/build-binary.ts) that OpenCode loads from a directory.
         "src/harnesses/opencode-plugin-module.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
-        // The daemon's calculated copy of a workbook, built ahead of its caller: the file viewer serves it when it serves a workbook (task tsk-589, which lands after this one).
-        "src/office/calculated-copy.ts",
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `swift` there and `system_profiler` (src/browser/passkey-detect.ts) to find and scan a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "swift", "system_profiler"],

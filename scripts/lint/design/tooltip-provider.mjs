@@ -29,7 +29,8 @@ const KIT = "src/lib/components/ui/";
 
 /**
  * The root component of each Svelte tree, from apps/dashboard: the app's
- * routes, a decision page (host.ts), an HTML page's dials (dials.ts) and the
+ * routes, a decision page (host.ts), an HTML page's dials (dials.ts), the
+ * one file view alone on a preview's origin (files/viewer/file.ts) and the
  * word address's preview (address/flow/main.ts); and the planted roots the
  * rule's fixtures stand for (scripts/lint/fixtures/expected.txt).
  */
@@ -37,6 +38,7 @@ const ROOTS = new Set([
   "src/routes/+layout.svelte",
   "src/lib/cawco/decisions/host/Host.svelte",
   "src/lib/cawco/decisions/host/DialsRoot.svelte",
+  "src/lib/cawco/files/viewer/FileHost.svelte",
   "src/lib/cawco/address/flow/Page.svelte",
   "../../scripts/lint/fixtures/design/planted-tooltip-root.svelte",
   "../../scripts/lint/fixtures/design/planted-tooltip-bare-root.svelte",

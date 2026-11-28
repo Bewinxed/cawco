@@ -2,7 +2,8 @@
  * The check on the bundles Bun builds at runtime for a
  * browser: the canvas host, the decision host (whose dashboard components'
  * styles Lightning CSS compiles, hub page-css.ts), the preview overlay,
- * the file viewer and the stage host. Each is built as the hub builds it, and each builder
+ * and the stage host (the decision host carries the one file view, its
+ * `file.js` entry). Each is built as the hub builds it, and each builder
  * refuses a `light-dark()` Bun lowered to switch variables nothing sets
  * (core bundle-css-guard.ts): a stylesheet that reached Bun's CSS bundler
  * again stops here instead of drawing transparent on the canvas.
@@ -10,7 +11,6 @@
  *   bun scripts/runtime-bundles-check.ts
  */
 import { buildStageHost } from "../packages/agent/src/stage-host/build";
-import { builtFiles } from "../packages/core/src/file-viewer";
 import { buildCanvasHost } from "../packages/hub/src/canvas-host";
 import { buildDecisionHost } from "../packages/hub/src/decision-host";
 import { loadOverlay } from "../packages/preview/src/proxy";
@@ -27,7 +27,6 @@ const started = performance.now();
 const bundles = {
   "canvas host": buildCanvasHost,
   "decision host": buildDecisionHost,
-  "file viewer": builtFiles,
   "preview overlay": loadOverlay,
   "stage host": buildStageHost,
 } as const;

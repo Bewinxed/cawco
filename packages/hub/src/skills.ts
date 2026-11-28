@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { fetchLive, QUIET_MS } from "@cawco/core/bounded";
 import { projectClaudeRelative } from "@cawco/core/claude-dirs";
 import { hashFiles } from "@cawco/core/file-hash";
+import { fileKindOf } from "@cawco/core/file-kinds";
 import {
   frontMatterBlock,
   SKILL_SKIPPED_DIRS,
@@ -137,7 +138,11 @@ const URL_SOURCE_RE = /^https?:\/\//iu;
 const ZIP_NAME_RE = /\.zip$/iu;
 const MD_PATH_RE = /\.md$/iu;
 const ARCHIVE_PATH_RE = /\.(zip|tgz|tar\.gz)$/iu;
-const MEDIA_PATH_RE = /\.(gif|jpe?g|png|webp|svg|mp4|mov|webm|avif)$/iu;
+/** A picture or a clip (core file-kinds.ts). */
+const isMedia = (path: string): boolean => {
+  const kind = fileKindOf(path);
+  return kind === "image" || kind === "video";
+};
 const README_NAME_RE = /^readme\.md$/iu;
 const FILE_URL_RE = /^file:\/\//iu;
 const FILE_SCHEME_RE = /^file:/iu;
@@ -705,7 +710,7 @@ const namedMedia = async (found: Found[]): Promise<Found[]> => {
   const text = instructions.join("\n");
   return found.filter(
     (file) =>
-      !MEDIA_PATH_RE.test(file.rel) ||
+      !isMedia(file.rel) ||
       text.includes(file.rel) ||
       text.includes(basename(file.rel))
   );

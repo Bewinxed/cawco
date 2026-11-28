@@ -26,6 +26,11 @@ import {
   fileViewerFile,
   opensAsFile,
 } from "@cawco/core/file-viewer";
+import {
+  asksCalculated,
+  CALCULATED_VARY,
+  calculatedFile,
+} from "@cawco/core/office-calculated";
 import type { PreviewDown } from "@cawco/core/preview/protocol";
 import {
   type HubReach,
@@ -734,9 +739,16 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const headers = new Headers({
       "cache-control": versioned === null ? "no-store" : IMMUTABLE,
       "content-type": file.type,
+      vary: CALCULATED_VARY,
     });
     if (request.method === "HEAD") {
       return new Response(null, { headers });
+    }
+    // The one file view's ask for a workbook it shows: its calculated copy
+    // (core office-calculated.ts).
+    if (asksCalculated(request, found.path)) {
+      const copy = await calculatedFile(await file.bytes(), file.type);
+      return new Response(copy.body, { headers: copy.headers });
     }
     if (opensAsFile(request, 200, file.type)) {
       const page = await fileViewerOf(url, headers, file.stream(), found.size);
@@ -1071,10 +1083,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
     }
     if (pathname.startsWith(FILE_VIEWER_ASSETS)) {
-      return (
-        (await fileViewerFile(pathname.slice(FILE_VIEWER_ASSETS.length))) ??
-        new Response("Not found", { status: 404 })
+      const file = await fileViewerFile(
+        pathname.slice(FILE_VIEWER_ASSETS.length)
       );
+      return file
+        ? new Response(file.body, { headers: file.headers })
+        : new Response("Not found", { status: 404 });
     }
     return (
       (await canvasById(request, url, key)) ??

@@ -21,6 +21,7 @@
  * the folder tab, it doesn't dismiss the panel").
  */
 
+import { fileKindWord } from "@cawco/core/file-kinds";
 import { field, KIND_WORDS, matchOf, parse } from "@cawco/core/find-match";
 import { machineCalled } from "@cawco/core/machine-names";
 import type { ArtifactSummary, SessionAttachment } from "@cawco/core/protocol";
@@ -31,7 +32,6 @@ import { failureWords } from "#lib/platform/hub-read.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { listAttachments, listFiles } from "../artifact-api";
 import type { Excerpt } from "../find/find-rows";
-import { extensionOf } from "../lightbox/extension";
 import { boardStore } from "../stores/board.svelte";
 import { needsStore } from "../stores/needs.svelte";
 import { previewsStore } from "../stores/previews.svelte";
@@ -164,11 +164,20 @@ export interface ArtifactCard {
 
 /* ── Attachments ──────────────────────────────────────────────────── */
 
-/** What opens an attachment: its picture in the lightbox, its text read there, or its file. */
+/**
+ * What opens an attachment: its picture in the lightbox, or in the
+ * lightbox's one file view its text or its file (`href` null: the hub
+ * can't serve it).
+ */
 type AttachmentOpen =
   | { kind: "image"; src: string; alt: string }
   | { kind: "text"; content: string }
-  | { kind: "file"; href: string | null };
+  | {
+      kind: "file";
+      href: string | null;
+      size: number | null;
+      mediaType: string;
+    };
 
 export interface AttachmentRow {
   /** When its message was, epoch ms; null when the harness gave no time. */
@@ -187,31 +196,6 @@ export interface AttachmentRow {
   who: string;
 }
 
-/** A file's kind in a word, from its name or its media type. */
-const KIND_OF_EXTENSION: Record<string, string> = {
-  md: "Markdown",
-  markdown: "Markdown",
-  txt: "Text",
-  json: "JSON",
-  csv: "CSV",
-  log: "Log",
-  html: "HTML",
-  pdf: "PDF",
-  ts: "TypeScript",
-  js: "JavaScript",
-  py: "Python",
-  swift: "Swift",
-  svelte: "Svelte",
-};
-const kindOf = (name: string, mediaType: string): string => {
-  const extension = extensionOf(name);
-  if (extension) {
-    return KIND_OF_EXTENSION[extension] ?? extension.toUpperCase();
-  }
-  const sub = mediaType.split("/")[1]?.split("+")[0];
-  return sub ? sub.toUpperCase() : "File";
-};
-
 /** A file's hub address (`/api/files/<sha256>`), when its line named the whole hash. */
 const fileHref = (ref: string | undefined): string | null =>
   ref?.startsWith("/api/files/") ? ref : null;
@@ -222,6 +206,8 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
   let open: AttachmentOpen = {
     kind: "file",
     href: fileHref(attachment.ref),
+    size: attachment.size ?? null,
+    mediaType: attachment.mediaType,
   };
   if (attachment.kind === "image" && attachment.src) {
     open = { kind: "image", src: attachment.src, alt: attachment.name };
@@ -234,8 +220,8 @@ const rowOf = (attachment: SessionAttachment, agent: string): AttachmentRow => {
     name: attachment.name,
     kind:
       attachment.kind === "image"
-        ? kindOf("", attachment.mediaType)
-        : kindOf(attachment.name, attachment.mediaType),
+        ? fileKindWord("", attachment.mediaType)
+        : fileKindWord(attachment.name, attachment.mediaType),
     who: attachment.who === "person" ? "You" : agent,
     at: Number.isFinite(at) ? at : null,
     picture: attachment.kind === "image" ? (attachment.src ?? null) : null,

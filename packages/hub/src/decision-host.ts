@@ -27,6 +27,7 @@
  * every decision page names, so a page in a tab of its own asks the origin
  * for no `/favicon.ico` it doesn't serve.
  */
+
 import { readFile } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 import { readBuildInfo } from "@cawco/core/build-info";
@@ -34,6 +35,7 @@ import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { unlayeredRules } from "@cawco/core/css-layers";
 import { DIALS_REM, DIALS_ROOT } from "@cawco/core/dials-root";
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { SveltePlugin } from "bun-plugin-svelte";
@@ -43,6 +45,11 @@ import { compileSheets, pageFiles, shadowSheet } from "./page-css";
 
 const HOST_DIR = new URL(
   "../../../apps/dashboard/src/lib/cawco/decisions/host/",
+  import.meta.url
+).pathname;
+/** The one file view's folder: its `file.ts` entry. */
+const FILE_VIEW_DIR = new URL(
+  "../../../apps/dashboard/src/lib/cawco/files/viewer/",
   import.meta.url
 ).pathname;
 /** The host's sheet: the design layer and the `@source`s Tailwind reads. */
@@ -73,6 +80,50 @@ const rawImports: Bun.BunPlugin = {
     build.onLoad({ filter: ANY, namespace: "raw" }, async ({ path }) => ({
       contents: await readFile(path, "utf8"),
       loader: "text",
+    }));
+  },
+};
+
+/**
+ * What `@pierre/diffs` and `@pierre/theming` import of Shiki and the two
+ * theme catalogs: the one file view draws code with the library's
+ * Highlights backend and the house theme (dashboard diff-theme.svelte.ts),
+ * so none of it runs, but the library picks its backend at run time and a
+ * bundler emits every grammar and theme. Left out here as the dashboard's
+ * build leaves it out (apps/dashboard/vite/leave-out-shiki.ts, upstream
+ * pierrecomputer/pierre#1253): a module that throws if anything calls into
+ * it.
+ */
+const SHIKI_LEFT_OUT =
+  /^(?:shiki(?:\/|$)|@shikijs\/|@pierre\/theming\/themes$|@pierre\/highlights\/themes\/loader$)/u;
+const PIERRE_FILE = /[\\/]@pierre[\\/](?:diffs|theming)[\\/]/u;
+const SHIKI_STUB = [
+  "const refuse = () => {",
+  `  throw new Error("Shiki is left out of the decision host; @pierre/diffs runs on its Highlights backend (hub decision-host.ts).");`,
+  "};",
+  "const left = new Proxy(refuse, { get: refuse, apply: refuse, construct: refuse });",
+  ...[
+    "createCssVariablesTheme",
+    "createHighlighterCore",
+    "EncodedTokenMetadata",
+    "INITIAL",
+    "bundledLanguages",
+    "createOnigurumaEngine",
+    "createJavaScriptRegexEngine",
+  ].map((name) => `export const ${name} = left;`),
+  "export default left;",
+].join("\n");
+const leaveOutShiki: Bun.BunPlugin = {
+  name: "leave out Shiki",
+  setup(build) {
+    build.onResolve({ filter: SHIKI_LEFT_OUT }, ({ importer }) =>
+      PIERRE_FILE.test(importer)
+        ? { path: "shiki-left-out", namespace: "shiki-left-out" }
+        : undefined
+    );
+    build.onLoad({ filter: ANY, namespace: "shiki-left-out" }, () => ({
+      contents: SHIKI_STUB,
+      loader: "js",
     }));
   },
 };
@@ -281,7 +332,12 @@ export async function buildDecisionHost(): Promise<Map<string, Blob>> {
   // (host.ts `CAWCO_HOST_BUILD`), as the dashboard's name its own.
   const { commit } = await readBuildInfo(async () => "");
   const result = await bundled("The decision host", {
-    entrypoints: [join(HOST_DIR, "host.ts"), join(HOST_DIR, "dials.ts")],
+    entrypoints: [
+      join(HOST_DIR, "host.ts"),
+      join(HOST_DIR, "dials.ts"),
+      // The one file view, alone on a preview's origin (core file-viewer.ts).
+      join(FILE_VIEW_DIR, "file.ts"),
+    ],
     target: "browser",
     format: "esm",
     splitting: true,
@@ -290,6 +346,7 @@ export async function buildDecisionHost(): Promise<Map<string, Blob>> {
     plugins: [
       appEnv,
       rawImports,
+      leaveOutShiki,
       await iconsPlugin(),
       svelteStylesApart(vendor),
       agentReact,
@@ -370,17 +427,6 @@ export async function buildHostFiles(): Promise<Map<string, Blob>> {
   return new Map<string, Blob>([...files, ...faces, ...icon]);
 }
 
-const TYPES: Record<string, string> = {
-  css: "text/css; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  png: "image/png",
-  webp: "image/webp",
-  woff2: "font/woff2",
-};
-
-const typeOf = (name: string) =>
-  TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream";
-
 /** Names that are their content's hash, kept for good: chunks, files and faces. */
 const HASHED = /^(chunk|asset|face)-/u;
 
@@ -401,7 +447,7 @@ export async function decisionHostFile(path: string): Promise<Response | null> {
   if (standalone) {
     try {
       return new Response(Bun.file(embeddedFile(`decision/${name}`)), {
-        headers: { "content-type": typeOf(name), "cache-control": cache },
+        headers: { "content-type": servedTypeOf(name), "cache-control": cache },
       });
     } catch {
       return null;
@@ -410,7 +456,7 @@ export async function decisionHostFile(path: string): Promise<Response | null> {
   const output = (await hostFiles("decision")).get(name);
   return output
     ? new Response(output, {
-        headers: { "content-type": typeOf(name), "cache-control": cache },
+        headers: { "content-type": servedTypeOf(name), "cache-control": cache },
       })
     : null;
 }

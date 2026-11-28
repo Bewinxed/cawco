@@ -94,6 +94,9 @@
     // The agent wraps a promise in one form: fromPromise, or its module's
     // own tagged error made in catch (packages/agent/src/rejected.ts).
     "./scripts/lint/agent-promise-wraps.grit",
+    // What a file is lives in one table, core file-kinds.ts (tsk-587 R2):
+    // no other table of extensions, no regex of a kind's extensions.
+    "./scripts/lint/file-kinds.grit",
   ],
   // Design mock-ups and their build scratch, not shipped code.
   // jsonl-parser is publishable and linted/formatted by oxlint/oxfmt instead.

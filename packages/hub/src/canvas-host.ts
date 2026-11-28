@@ -14,9 +14,11 @@
  * gives the overlay), `/canvas/<file>` the bundle's files (`host.css` the
  * stylesheet) and fonts.
  */
+
 import { dirname, join, normalize } from "node:path";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { agentReact } from "./agent-react";
 import { HOST_PLUGINS } from "./canvas-host-plugins";
@@ -122,21 +124,9 @@ export async function canvasHostAssets(
 
 const LEADING_SLASHES = /^\/+/u;
 
-const TYPES: Record<string, string> = {
-  css: "text/css; charset=utf-8",
-  js: "text/javascript; charset=utf-8",
-  woff2: "font/woff2",
-  ttf: "font/ttf",
-  svg: "image/svg+xml",
-  png: "image/png",
-};
-
-const typeOf = (name: string) =>
-  TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream";
-
 const found = (body: Blob, name: string, cache: string) =>
   new Response(body, {
-    headers: { "content-type": typeOf(name), "cache-control": cache },
+    headers: { "content-type": servedTypeOf(name), "cache-control": cache },
   });
 
 /** The page as served, before the hub gives it the overlay. */

@@ -15,7 +15,6 @@
     "node_modules",
     "dist",
     "src/canvas-host",
-    "src/file-viewer",
     "src/in-page",
     "src/stage-host/canvas"
   ],

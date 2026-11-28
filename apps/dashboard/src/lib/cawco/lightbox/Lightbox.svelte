@@ -2,9 +2,7 @@
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
   import { onDestroy } from "svelte";
-  import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import DialogRoot from "#lib/components/ui/dialog/dialog.svelte";
   import { dialogTrayVariants } from "#lib/components/ui/dialog/dialog-content.svelte";
   import DialogOverlay from "#lib/components/ui/dialog/dialog-overlay.svelte";
@@ -19,19 +17,19 @@
    * was clicked and back into it on close, and the pictures of one message
    * are one gallery to swipe through.
    *
-   * A pasted document opens in a dialog on the same scrim. The thumb's box
-   * grows into the sheet (motion/share.svelte.ts, `grow` from the header it
-   * becomes) and the sheet shrinks back into the thumb as it fades on close
-   * (`closeInto`), with the scrim fading under both. Markdown reads as a
-   * turn does, JSON pretty-printed, anything else in the transcript's code
-   * well.
+   * A file the conversation carried (a pasted text, an attached file)
+   * opens in a dialog on the same scrim, in the one file view
+   * (files/viewer/FileView.svelte), as large as the screen allows. The
+   * thumb's box grows into the sheet (motion/share.svelte.ts, `grow` from
+   * the header it becomes) and the sheet shrinks back into the thumb as it
+   * fades on close (`closeInto`), with the scrim fading under both.
    */
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconClose } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
-  import { extensionOf } from "./extension";
+  import FileView from "../files/viewer/FileView.svelte";
   import {
     type LightboxShot,
     type LightboxView,
@@ -136,20 +134,11 @@
   // ── Documents ───────────────────────────────────────────────────────────
 
   const doc = $derived(
-    lightbox.current?.kind === "text" ? lightbox.current : null
+    lightbox.current?.kind === "file" ? lightbox.current : null
   );
   let sheet = $state<HTMLElement>();
   let leaving = $state(false);
   const dialogTray = dialogTrayVariants();
-
-  /** The JSON as its structure reads; a file that does not parse, as sent. */
-  function pretty(content: string): string {
-    try {
-      return JSON.stringify(JSON.parse(content), null, 2);
-    } catch {
-      return content;
-    }
-  }
 
   /** The DocThumb this document opened from, where it is drawn now. */
   function thumb(key: string | undefined): HTMLElement | null {
@@ -228,14 +217,13 @@
 
 {#snippet docView()}
   {#if doc}
-    {@const extension = extensionOf(doc.name)}
     <!-- The kit dialog's recess tray holding its raised body (DESIGN.md,
          Dialog: concentric 18px and 12px corners), the tray the box the
-         thumb grows into and shrinks back to. -->
+         thumb grows into and shrinks back to; the file view fills it. -->
     <div
       class={dialogTray.tray({
         class:
-          "pointer-events-auto flex w-c-lightbox-sheet-w max-h-c-lightbox-sheet-max-h flex-col",
+          "pointer-events-auto flex h-c-lightbox-sheet-max-h w-c-lightbox-sheet-w flex-col",
       })}
       bind:this={sheet}
       {@attach land(() => doc.share, {
@@ -246,7 +234,7 @@
     >
       <div
         class={dialogTray.body({
-          class: "flex min-h-0 flex-col gap-space-3 text-ink-strong",
+          class: "flex min-h-0 flex-1 flex-col gap-space-3 text-ink-strong",
         })}
       >
         <header
@@ -255,14 +243,8 @@
         >
           <DialogPrimitive.Title
             class="min-w-0 flex-1 truncate text-size-label font-medium"
-            >{doc.name}</DialogPrimitive.Title
+            >{doc.file.name}</DialogPrimitive.Title
           >
-          <CopyButton
-            aria-label={`Copy ${doc.name}`}
-            class="touch-hit"
-            size="icon"
-            text={doc.content}
-          />
           <Tip keys="Esc" label="Close document">
             {#snippet children(tip)}
               <Button
@@ -280,19 +262,11 @@
         </header>
         <div
           data-slot="doc-body"
-          class="min-h-0 overflow-auto overscroll-contain"
+          class="flex min-h-0 flex-1 flex-col overflow-clip rounded-md border border-border-hairline"
         >
-          {#if extension === "md" || extension === "markdown"}
-            <!-- The markdown loads when a document needs it: an artifact's own
-               tab mounts the lightbox and seldom opens a document. -->
-            {#await import("../MessageBody.svelte") then { default: Body }}
-              <Body source={doc.content} />
-            {/await}
-          {:else if extension === "json"}
-            <OutputBlock language="json" text={pretty(doc.content)} />
-          {:else}
-            <OutputBlock language={extension} text={doc.content} />
-          {/if}
+          {#key doc.file.source.href}
+            <FileView file={doc.file} />
+          {/key}
         </div>
       </div>
     </div>

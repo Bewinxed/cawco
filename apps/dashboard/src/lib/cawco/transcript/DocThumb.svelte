@@ -6,13 +6,14 @@
    * tile and the thread gallery's; a draft's attachments are chips
    * (AttachmentChips), with the same face (doc-face.ts).
    *
-   * A text (`content`) opens in the lightbox, which flies out of this box and
+   * A text (`content`), and any other file once the hub has it (`href`),
+   * opens in the lightbox's one file view, which flies out of this box and
    * back into it (motion/share.svelte.ts). Any other file (`size`) says its
    * size: while it uploads, a ring in place of its glyph fills as it goes;
-   * if the upload failed, "Couldn't upload", and a press tries again; once
-   * the hub has it (`href`), a press downloads it.
+   * if the upload failed, "Couldn't upload", and a press tries again.
    */
   import { humanSize } from "@cawco/core/attachments";
+  import { fileAt, wordsFile } from "../files/viewer/viewed-file";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { glyphOf, nameParts, sizeLine } from "./doc-face";
   import UploadRing from "./UploadRing.svelte";
@@ -22,7 +23,7 @@
     | {
         name: string;
         size: number;
-        /** Where the hub serves it; a press downloads it. */
+        /** Where the hub serves it; a press opens it. */
         href?: string;
         /** How far its upload has gone, 0 to 1, while it uploads. */
         progress?: number;
@@ -97,23 +98,34 @@
     class={["select-none press-tint hover:bg-surface-hover", BOX]}
     data-share={share}
     onclick={() =>
-      lightbox.open({ kind: "text", name, content: props.content, share })}
+      lightbox.open({
+        kind: "file",
+        file: wordsFile(name, props.content),
+        share,
+      })}
     title={name}
     type="button"
   >
     {@render face()}
   </button>
 {:else if file?.href}
-  <a
+  {@const href = file.href}
+  <button
     data-slot="doc"
-    aria-label={`Download ${name}`}
-    class={["press-tint hover:bg-surface-hover", BOX]}
-    download={name}
-    href={file.href}
+    aria-label={`Open ${name}`}
+    class={["select-none press-tint hover:bg-surface-hover", BOX]}
+    data-share={share}
+    onclick={() =>
+      lightbox.open({
+        kind: "file",
+        file: fileAt(name, href, file.size, null),
+        share,
+      })}
     title={name}
+    type="button"
   >
     {@render face()}
-  </a>
+  </button>
 {:else if file?.failed}
   <button
     data-slot="doc"

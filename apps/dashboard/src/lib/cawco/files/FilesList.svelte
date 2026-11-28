@@ -96,6 +96,7 @@
     searchAttachments,
   } from "./files.svelte";
   import { drawMissingPages } from "./page-thumbs";
+  import { fileAt, wordsFile } from "./viewer/viewed-file";
   import { waitingFirst } from "./waiting-first";
 
   let {
@@ -455,9 +456,18 @@
       );
     } else if (row.open.kind === "text") {
       lightbox.open({
-        kind: "text",
-        name: row.name,
-        content: row.open.content,
+        kind: "file",
+        file: wordsFile(row.name, row.open.content),
+      });
+    } else if (row.open.href) {
+      lightbox.open({
+        kind: "file",
+        file: fileAt(
+          row.name,
+          row.open.href,
+          row.open.size,
+          row.open.mediaType
+        ),
       });
     }
   };
@@ -902,36 +912,21 @@
                 class="group/row relative grid grid-cols-1 rounded-sm [&>*]:col-start-1 [&>*]:row-start-1"
                 data-files-row
               >
-                {#if file.open.kind === "file"}
-                  {#if file.open.href}
-                    <a
-                      class={menuItemVariants({
-                        class:
-                          "relative flex min-h-c-artifact-row-h w-full items-center gap-c-row-inset border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-ink-strong no-underline select-none focus-inset",
-                      })}
-                      data-menu-item
-                      download={file.name}
-                      href={file.open.href}
-                      title={file.name}
-                    >
-                      {@render attachmentFace(file)}
-                    </a>
-                  {:else}
-                    <!-- Its harness's copy names only the first characters
+                {#if file.open.kind === "file" && !file.open.href}
+                  <!-- Its harness's copy names only the first characters
                          of its hash: the hub can't serve it, so it is a
                          plain row, and Show in conversation still finds
                          where it was sent. -->
-                    <span
-                      class={menuItemVariants({
-                        class:
-                          "relative flex min-h-c-artifact-row-h w-full cursor-default items-center gap-c-row-inset border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-ink-strong no-underline select-none focus-inset",
-                      })}
-                      data-menu-item
-                      title={file.name}
-                    >
-                      {@render attachmentFace(file)}
-                    </span>
-                  {/if}
+                  <span
+                    class={menuItemVariants({
+                      class:
+                        "relative flex min-h-c-artifact-row-h w-full cursor-default items-center gap-c-row-inset border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-ink-strong no-underline select-none focus-inset",
+                    })}
+                    data-menu-item
+                    title={file.name}
+                  >
+                    {@render attachmentFace(file)}
+                  </span>
                 {:else}
                   <button
                     class={menuItemVariants({

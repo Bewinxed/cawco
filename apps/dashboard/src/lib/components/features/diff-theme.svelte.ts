@@ -1,5 +1,5 @@
 /**
- * What every diff is drawn with, in one place, so no FileDiff falls back to
+ * What every diff and every file of code is drawn with, in one place, so no FileDiff falls back to
  * a library default: the house code theme, tokenized by Highlights (core code-theme.ts) in place of the
  * library's own palette, the app's scheme in place of the OS's, and long
  * lines wrapped in place of scrolled (diffs.com: "Long line handling:
@@ -9,9 +9,13 @@
 
 import { CODE_THEME, codeTheme } from "@cawco/core/code-theme";
 import {
+  File,
   FileDiff,
   type FileDiffOptions,
+  type FileOptions,
   registerCustomTheme,
+  VirtualizedFile,
+  type Virtualizer,
 } from "@pierre/diffs";
 import { untrack } from "svelte";
 import { theme } from "#lib/theme.svelte.js";
@@ -65,4 +69,43 @@ export function houseDiff(layout: DiffLayout): FileDiff<undefined, undefined> {
     diff.setThemeType(theme.resolved);
   });
   return diff;
+}
+
+type FileLayout = Omit<
+  FileOptions<undefined, undefined>,
+  "overflow" | "theme" | "themeType"
+>;
+
+/** {@link houseDiff}'s options for one file of code: the same theme, face and wrapping. */
+const fileOptions = (
+  layout: FileLayout
+): FileOptions<undefined, undefined> => ({
+  ...layout,
+  overflow: "wrap",
+  preferredHighlighter: "highlights",
+  unsafeCSS: CODE_FACE,
+  theme: THEMES,
+  themeType: untrack(() => theme.resolved),
+});
+
+/**
+ * A file of code on the house theme (the one file view's code,
+ * files/viewer/CodeFile.svelte), every line drawn, or with `virtualizer` the
+ * lines in view and near it: told the app's scheme as {@link houseDiff} is.
+ * Call it inside an effect.
+ */
+export function houseFile(
+  layout: FileLayout,
+  virtualizer?: Virtualizer
+): File<undefined, undefined> {
+  const file = virtualizer
+    ? new VirtualizedFile<undefined, undefined>(
+        fileOptions(layout),
+        virtualizer
+      )
+    : new File<undefined, undefined>(fileOptions(layout));
+  $effect(() => {
+    file.setThemeType(theme.resolved);
+  });
+  return file;
 }

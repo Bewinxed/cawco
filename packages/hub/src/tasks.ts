@@ -70,10 +70,12 @@ import type {
   ExternalRef,
   TaskLinkSummary,
 } from "@cawco/core/external-items";
+import { servedTypeOf } from "@cawco/core/file-kinds";
 import { PERMISSION_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { closeFences, someLineOutsideFences } from "@cawco/core/markdown-code";
+import { asksCalculated, calculatedFile } from "@cawco/core/office-calculated";
 import { todoProgress } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { markdownLink, taskLink } from "@cawco/core/references";
@@ -128,7 +130,6 @@ import {
   type FolderAuthor,
   type FolderListing,
   type FolderWriteOptions,
-  fileExtension,
   folderFileNames,
   folderFileRaw,
   folderFileTimes,
@@ -136,9 +137,7 @@ import {
   folderPath,
   folderUncommitted,
   hasProjectFolder,
-  IMAGE_TYPES,
   listFolder,
-  MEDIA_TYPES,
   moveFolderFile,
   readFolderFile,
   readFolderFileAt,
@@ -6674,13 +6673,13 @@ export const taskRoutes = (tasks: Tasks) =>
     )
     // One output an attempt handed in, by the name the task gives it
     // (`outputs: [post.md]`), from where the hub copied it
-    // (`assets/tsk-12/post.md`): a picture, a video or a sound as itself,
-    // anything else as text, so a page reads every output the one way and
-    // draws it.
+    // (`assets/tsk-12/post.md`), served as what it is (core file-kinds.ts),
+    // so a page reads every output the one way and draws it in the one file
+    // view.
     .get(
       "/api/projects/:id/tasks/:taskId/outputs/file",
       { query: t.Object({ name: t.String() }) },
-      async ({ params, query }) => {
+      async ({ params, query, request }) => {
         const task = await tasks.get(params.id, params.taskId);
         if (task instanceof ElysiaStatus) {
           return task;
@@ -6691,8 +6690,6 @@ export const taskRoutes = (tasks: Tasks) =>
             detail: `This task hands in no output named ${query.name}; its outputs are ${task.outputs.join(", ") || "none"}.`,
           });
         }
-        const extension = fileExtension(query.name);
-        const media = MEDIA_TYPES[extension];
         const file = await folderFileRaw(
           params.id,
           `${outputsFolder({ id: "", taskId: task.id })}/${query.name}`
@@ -6700,10 +6697,15 @@ export const taskRoutes = (tasks: Tasks) =>
         if (file instanceof ElysiaStatus) {
           return file;
         }
-        return servedFile(
-          Bun.file(file.real),
-          IMAGE_TYPES[extension] ?? media ?? "text/plain; charset=utf-8"
-        );
+        // A workbook's view gets its calculated copy (core office-calculated.ts).
+        if (asksCalculated(request, query.name)) {
+          const copy = await calculatedFile(
+            await Bun.file(file.real).bytes(),
+            servedTypeOf(query.name)
+          );
+          return new ElysiaStatus(200, copy.body, copy.headers);
+        }
+        return servedFile(Bun.file(file.real), servedTypeOf(query.name));
       }
     )
     .patch(
