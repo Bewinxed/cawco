@@ -52,6 +52,11 @@ Usage
   cawco sessiond                          run this machine's session keeper
   cawco dashboard                         serve the built dashboard on its inherited socket
   cawco capabilities                      report optional machine tools and install commands
+  cawco office python [args...]           run a script with CawCo's Office tools
+                                          (paper-docx, paper-pptx, paper-xlsx)
+  cawco office calculate <file.xlsx> [--to <copy.xlsx>]
+                                          work a workbook's formulas out again and save
+                                          their values, in place or to a copy
   cawco browser list                      this machine's container runtime and browsers
   cawco browser <start|stop|remove> <key> start (or wake), stop, or remove with its profile,
                                           the browser of project:<id> or machine:<id>
@@ -1044,8 +1049,19 @@ const failure = (error: unknown): string => {
   return lines.join("\n");
 };
 
+/**
+ * `cawco office …` (agent office/command.ts), its arguments its own and
+ * never {@link parseArgs}': `office python` hands them on to Python.
+ */
+const office = async (argv: string[]): Promise<number> => {
+  const { runOffice } = await import("@cawco/agent/office");
+  return runOffice(argv);
+};
+
 const cliArgs = Bun.argv.slice(2);
-const code = await run(cliArgs).catch((error: unknown) => {
+const code = await (
+  cliArgs[0] === "office" ? office(cliArgs.slice(1)) : run(cliArgs)
+).catch((error: unknown) => {
   if (error instanceof UsageError) {
     console.error(`cawco: ${error.message}\n\nRun \`cawco --help\`.`);
     return 2;

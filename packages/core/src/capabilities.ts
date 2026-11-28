@@ -10,6 +10,7 @@ export interface MachineCapability {
     | HarnessTool
     | "node"
     | "browser"
+    | "office-tools"
     | "container-runtime"
     | "passkey-relay"
     | "public-address"

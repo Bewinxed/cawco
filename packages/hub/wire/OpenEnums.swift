@@ -5717,6 +5717,7 @@ public enum OpenEnums {
         case containerRuntime
         case git
         case node
+        case officeTools
         case opencode
         case passkeyRelay
         case pi
@@ -5735,6 +5736,7 @@ public enum OpenEnums {
             case "container-runtime": self = .containerRuntime
             case "git": self = .git
             case "node": self = .node
+            case "office-tools": self = .officeTools
             case "opencode": self = .opencode
             case "passkey-relay": self = .passkeyRelay
             case "pi": self = .pi
@@ -5754,6 +5756,7 @@ public enum OpenEnums {
             case .containerRuntime: "container-runtime"
             case .git: "git"
             case .node: "node"
+            case .officeTools: "office-tools"
             case .opencode: "opencode"
             case .passkeyRelay: "passkey-relay"
             case .pi: "pi"
@@ -5768,7 +5771,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.antigravity, .browser, .claude, .codex, .containerRuntime, .git, .node, .opencode, .passkeyRelay, .pi, .publicAddress, .serviceManager, .workspace]
+        public static let allCases: [Self] = [.antigravity, .browser, .claude, .codex, .containerRuntime, .git, .node, .officeTools, .opencode, .passkeyRelay, .pi, .publicAddress, .serviceManager, .workspace]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

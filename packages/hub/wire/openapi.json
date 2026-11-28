@@ -49913,6 +49913,7 @@
           "container-runtime",
           "git",
           "node",
+          "office-tools",
           "opencode",
           "passkey-relay",
           "pi",
