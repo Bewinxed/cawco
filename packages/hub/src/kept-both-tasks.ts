@@ -8,11 +8,16 @@
  *
  * The pair is read from the landed commits' {@link KEPT_BOTH_TRAILER}s, so
  * what is filed is what reached the branch, whichever machine landed it.
- * A pair already open as a task is not filed again.
+ * A pair already open as a task is not filed again. The task names both
+ * copies with who made each: the path's, the landing's own session; the
+ * sibling's, as the merge driver decided it (core kept-both.ts
+ * `KeptMaker`), a session linked by its title.
  */
 
+import type { FileToucher } from "@cawco/core/file-history";
 import {
   KEPT_BOTH_TRAILER,
+  type KeptMaker,
   type KeptPair,
   keptPairOf,
 } from "@cawco/core/kept-both";
@@ -60,10 +65,26 @@ const fieldOf = (pair: KeptPair): string => `${pair.path} -> ${pair.copy}`;
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 export interface KeptBothTasksDeps {
+  /** Where a session opens in the dashboard, and its title as the hub has it (null for one it no longer holds). */
+  readonly session: (instanceId: string) => {
+    title: string | null;
+    url: string;
+  };
   readonly tasks: Pick<Tasks, "create" | "list" | "stages">;
 }
 
-export const createKeptBothTasks = ({ tasks }: KeptBothTasksDeps) => {
+export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
+  /** A session as the task names it, linked. */
+  const sessionToucher = (instanceId: string): FileToucher => ({
+    kind: "session",
+    instanceId,
+    ...session(instanceId),
+  });
+
+  /** Who made the sibling, as the task names them. */
+  const toucherOf = (maker: KeptMaker): FileToucher =>
+    maker.kind === "session" ? sessionToucher(maker.instanceId) : maker;
+
   /** The pairs `projectId` has open as tasks; undefined when its tasks do not read. */
   const openPairs = async (
     projectId: string
@@ -95,7 +116,7 @@ export const createKeptBothTasks = ({ tasks }: KeptBothTasksDeps) => {
     projectId: string,
     pair: KeptPair,
     commit: string,
-    where: { partOf: string | null; session: string; stage?: string }
+    where: { instanceId: string; partOf: string | null; stage?: string }
   ): Promise<string | undefined> => {
     const made = await tasks.create(
       projectId,
@@ -103,9 +124,10 @@ export const createKeptBothTasks = ({ tasks }: KeptBothTasksDeps) => {
         title: keptBothWords.taskTitle(nameOf(pair.path)),
         description: keptBothWords.taskDescription({
           path: pair.path,
+          pathBy: sessionToucher(where.instanceId),
           copy: pair.copy,
+          copyBy: toucherOf(pair.maker),
           commit: shortSha(commit),
-          session: where.session,
         }),
         fields: { [KEPT_BOTH_FIELD]: fieldOf(pair) },
         ...(where.stage ? { stage: where.stage } : {}),
@@ -127,13 +149,13 @@ export const createKeptBothTasks = ({ tasks }: KeptBothTasksDeps) => {
      * Files a task for each pair in `kept` not open as one already, in
      * `projectId`'s first stage of kind `you` (its default stage when it has
      * none), part of `partOf` when the landing was an attempt at a task.
-     * `session` is the link to the session whose commits they were. Answers
+     * `instanceId` is the session whose commits they were. Answers
      * the ids filed; a refusal is logged and the rest go on.
      */
     async file(
       projectId: string,
       kept: readonly KeptOnCommit[],
-      session: string,
+      instanceId: string,
       partOf: string | null
     ): Promise<string[]> {
       if (kept.length === 0) {
@@ -149,8 +171,8 @@ export const createKeptBothTasks = ({ tasks }: KeptBothTasksDeps) => {
         for (const pair of pairs.filter((one) => !open.has(fieldOf(one)))) {
           open.add(fieldOf(pair));
           const id = await fileOne(projectId, pair, commit, {
+            instanceId,
             partOf,
-            session,
             ...(stage ? { stage } : {}),
           });
           if (id) {
