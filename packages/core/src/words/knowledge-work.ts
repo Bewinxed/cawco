@@ -1,0 +1,84 @@
+/**
+ * What a project's Home says (dashboard project/knowledge/): what needs the
+ * person, what is working, what finished lately and the project's pages,
+ * each workstream by its task; and the rail's view of the project's folder,
+ * the files the work reads and makes. A file's name, a path or a task's
+ * title is set as it is written; the words around it are composed prose.
+ */
+import { commonWords } from "./common";
+
+export const knowledgeWorkWords = {
+  /** The project's view of its workstreams, first in its views. */
+  homeTab: "Home",
+  /** Home's groups, in the order they stand. */
+  needsYou: commonWords.needsYou,
+  working: "Working",
+  finished: "Recently finished",
+  pages: "Pages",
+  /** A row waiting on an ask Home cannot answer in place: it opens where it is answered. */
+  answer: "Answer",
+  /** A question of Caw’s own, by who asks it. */
+  cawAsks: "Caw",
+  /** A finished workstream whose task was dropped, with why when it said. */
+  dropped: (reason: string | null) =>
+    reason ? `Dropped: ${reason}` : "Dropped",
+  /** A finished workstream that left two copies of a file to pick between. */
+  clash: (name: string) => `Two copies of ${name} kept`,
+  /** Run again’s button, and the sheet it opens. */
+  runAgain: "Run again",
+  runAgainFor: (title: string) => `Run “${title}” again`,
+  runNow: "Run it now",
+  makeRoutine: "Make it a routine",
+  /** The words Caw’s composer opens with for each, editable before they go. */
+  runNowAsk: (title: string) =>
+    `Run “${title}” again on the folder’s current files.`,
+  routineAsk: (title: string) =>
+    `Make “${title}” a routine that runs on a schedule.`,
+  /** A page’s state on its row. */
+  pageWaits: (open: number) => `${open} open`,
+  pageDecided: "Decided",
+  pageSent: "Sent",
+
+  // --- the rail's files -----------------------------------------------------
+
+  /** The rail's switch between the fleet and the project's folder. */
+  railSwitch: "Sidebar shows",
+  fleet: "Fleet",
+  projectFiles: (project: string) => `${project} files`,
+  /** The filter over the folder's files. */
+  filterLabel: (project: string) => `Filter ${project} files`,
+  filterPlaceholder: "Filter files",
+  clearFilter: "Clear filter",
+  /** Add a file from this device into the folder. */
+  addLabel: (project: string) => `Add files to ${project}`,
+  adding: "Adding…",
+  addFailed: (name: string, why: string) => `${name} wasn’t added. ${why}`,
+  /** What a file is to the work now, on its row. */
+  marks: {
+    live: "Live",
+    new: "New",
+    edited: "Edited",
+    clash: "Clash",
+  },
+  /** Said whole for a screen reader and a pointer resting on the mark. */
+  markTitles: {
+    live: "A running workstream writes it",
+    new: "New since you last opened it",
+    edited: "Changed since you last opened it",
+    clash: "Two copies kept: pick which goes on",
+  },
+  /** The folder holds no file. */
+  emptyFolder: "No files yet. Add one, or ask Caw to make one.",
+  /** The filter matches nothing. */
+  noMatch: (words: string) => `No files match “${words}”.`,
+  /** The folder could not be listed. */
+  unread: (why: string) => `The files couldn’t be listed. ${why}`,
+  retry: "Retry",
+  /** The listing stopped at the hub’s cap. */
+  truncated: "Only the first 2,000 files are listed.",
+  /** The rows under the files: the project’s rules and its connections. */
+  styleRules: "Style & rules",
+  connectApps: "Connect apps",
+  /** The phone’s bar: the folder, in the rail’s sheet. */
+  filesSheet: "Project files",
+};
