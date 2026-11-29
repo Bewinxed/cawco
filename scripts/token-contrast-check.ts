@@ -123,7 +123,8 @@ const S = {
   selected: "DESIGN.md, Colour: coral marks what is selected",
   inkSolid: "the tx fill (theme.css)",
   chips: "DESIGN.md, Colour: status hues (each chip 4.5:1)",
-  badges: "the kit's Badge: a status's ink on its own wash (badge.svelte)",
+  badges:
+    "the kit's Badge: one step above its surface, a status's ink on its tint (badge.svelte, theme.css lift)",
   syntax: "syntax colours (libraries.css + design.css diff washes)",
   strongEdge: "token tx-2 (theme.css, non-text 3:1 WCAG 2.2 SC 1.4.11)",
   inks: "the text inks (theme.css)",
@@ -149,32 +150,50 @@ const groundOf = (name: string): string[] =>
 /** The inks that carry a status: fail, needs you, done, live. */
 const STATUS_INKS = ["danger", "caution", "success", "live"];
 
+/** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
+const LIFT_GROUNDS: [number, string][] = [
+  [1, "light-dark({neutral-98}, {base-950})"],
+  [2, "light-dark({neutral-100}, {base-900})"],
+  [3, "light-dark({neutral-100}, {base-850})"],
+  [4, "light-dark({neutral-100}, {base-800})"],
+  [5, "light-dark({neutral-100}, {base-750})"],
+];
+/** A badge's ink at `level`, as `lift-ink` draws it: by night 0.05 lighter and 12% less chroma for each level above the first. */
+const liftInk = (ink: string, level: number) =>
+  `light-dark({color.${ink}}, oklch(from {color.${ink}} calc(l + ${((level - 1) * 0.05).toFixed(2)}) calc(c * ${(1 - (level - 1) * 0.12).toFixed(2)}) h))`;
+/** A ground tinted with a status's own ink, as `lift-tint` tints it. */
+const tinted = (ink: string, under: string) =>
+  `light-dark(color-mix(in oklab, {color.${ink}} 12%, ${under}), color-mix(in oklab, {color.${ink}} 16%, ${under}))`;
+
 const PAIRS: Pair[] = [
-  // A badge: each status's ink on its own wash, laid on either ground.
-  ...[
-    ["danger", "danger-wash"],
-    ["caution", "caution-wash"],
-    ["success", "success-wash"],
-    ["live", "live-wash"],
-    ["accent", "accent-wash"],
-    ["tx", "ui"],
-  ].flatMap(([ink, wash]) =>
-    ["bg", "bg-2"].map((under) => ({
-      label: `${ink} on ${wash} over ${under}`,
-      fg: ink,
-      bg: [under, wash],
+  // A badge: one step above the surface it stands in (badge.svelte, theme.css
+  // `lift`), at each level a badge can take, 1 on the page to 5 in a
+  // popover in a dialog. A neutral badge's words on that level's ground; a
+  // status badge's ink on that ground tinted 12% by day and 16% by night
+  // with the same ink (`lift-tint`).
+  ...LIFT_GROUNDS.flatMap(([level, under]) => [
+    ...["tx", "tx-2"].map((ink) => ({
+      label: `${ink} on a badge at level ${level}`,
+      fg: ink === "tx" ? ink : liftInk(ink, level),
+      bg: [under],
       floor: TEXT,
       source: S.badges,
-    }))
-  ),
-  // A secondary badge's muted words on its grey: on the page (on a recess a
-  // badge takes the raised look, badge.svelte `raised`).
+    })),
+    ...[...STATUS_INKS, "accent"].map((ink) => ({
+      label: `${ink} on its tinted badge at level ${level}`,
+      fg: liftInk(ink, level),
+      bg: [tinted(ink, under)],
+      floor: TEXT,
+      source: S.badges,
+    })),
+  ]),
+  // The interface grey's words, on the page.
   {
-    label: "tx-2 on ui over bg",
-    fg: "tx-2",
+    label: "tx on ui over bg",
+    fg: "tx",
     bg: ["bg", "ui"],
     floor: TEXT,
-    source: S.badges,
+    source: S.inks,
   },
   // Text inks on the surfaces they stand on.
   ...["tx", "tx-2"].flatMap((ink) =>

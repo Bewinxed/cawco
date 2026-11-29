@@ -3,44 +3,48 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs bg-ui text-tx type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs text-tx type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
     variants: {
       variant: {
+        /* Every badge but a ghost, a link, a corner count and a meta tag
+           stands one step above the surface it is in (`lift`, set by the
+           component): that level's ground, the ladder's ring and night rim
+           and its tightest shadow. A neutral badge is that ground; a
+           status badge tints it with its own ink (`lift-tint`). */
         default: "",
-        /* A badge on a recessed ground (the page's own, behind a card, as
-           an offered row stands on it): the raised surface, where the
-           recess would melt into that ground. */
-        raised: "bg-bg",
-        secondary: "bg-ui text-tx-2",
+        /* Kept for its callers: every lifted badge now takes the ground a
+           step above whatever it stands on, a recess included. */
+        raised: "",
+        secondary: "lift-ink [--lift-ink:var(--color-tx-2)]",
         outline: "",
         ghost: "bg-transparent text-tx-2",
-        destructive: "bg-danger-wash text-danger",
-        live: "bg-live-wash text-live",
-        /* Needs you: the caution wash under its ink, its Status dot before
-           its word (the dot drawn before its children) unless a glyph
-           leads it. Every status badge is its ink on that ink's wash
-           (owner, 2026-11-24: "colored badges with matching text color"). */
-        attn: "bg-caution-wash text-caution",
-        done: "bg-success-wash text-success",
-        fail: "bg-danger-wash text-danger",
+        destructive: "lift-tint [--lift-ink:var(--color-danger)]",
+        live: "lift-tint [--lift-ink:var(--color-live)]",
+        /* Needs you: its ink over its tint, its Status dot before its word
+           (the dot drawn before its children) unless a glyph leads it.
+           Every status badge is its ink on a tint of that ink (owner,
+           2026-11-24: "colored badges with matching text color"). */
+        attn: "lift-tint [--lift-ink:var(--color-caution)]",
+        done: "lift-tint [--lift-ink:var(--color-success)]",
+        fail: "lift-tint [--lift-ink:var(--color-danger)]",
         /* A release note's section (Caw's panel's surface brief, Update notice: "New in
            `note-new-*` with stars, Improved in `note-improved-*` with a
            rising graph, Fixed in `note-fixed-*` with a bug; each ink holds
            4.5:1 on its fill in both themes"). */
-        "note-new": "bg-success-wash text-success",
-        "note-improved": "bg-live-wash text-live",
-        "note-fixed": "bg-caution-wash text-caution",
+        "note-new": "lift-tint [--lift-ink:var(--color-success)]",
+        "note-improved": "lift-tint [--lift-ink:var(--color-live)]",
+        "note-fixed": "lift-tint [--lift-ink:var(--color-caution)]",
         link: "bg-transparent text-accent underline-offset-4 hover:underline",
         /* A count of what is set in its control's own hue (a filter's
-           active count): the brand wash under brand ink. A count, so in
+           active count): the brand ink over its tint. A count, so in
            tabular figures (The Tabular Figure Rule) and at least square. */
         brand:
-          "min-w-icon-lg bg-accent-wash px-space-1 text-accent tabular-nums",
+          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-accent)]",
         /* A count of what waits on the person (a settings section's
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
         "attn-count":
-          "min-w-icon-lg bg-caution-wash px-space-1 text-caution tabular-nums",
+          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-caution)]",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**
@@ -117,6 +121,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { HTMLAnchorAttributes, SVGAttributes } from "svelte/elements";
+  import { surfaceLevel } from "#lib/components/ui/elevated/surface-level.svelte.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -148,15 +153,30 @@
        */
       icon?: Component<SVGAttributes<SVGSVGElement>>;
     } = $props();
+
+  /**
+   * One step above the surface it stands in (theme.css `lift`): a badge on
+   * the page stands at level 1, in a panel at 2, in a dialog at 3. Nothing
+   * opens inside a badge, so it reads the level and claims none.
+   */
+  const level = surfaceLevel() + 1;
+  const lifted = $derived(
+    variant !== "ghost" &&
+      variant !== "link" &&
+      size !== "corner" &&
+      kind !== "meta"
+  );
 </script>
 
 <svelte:element
   this={href ? "a" : as}
   class={cn(
     badgeVariants({ variant, size, tone, gap, kind, figures }),
+    lifted && "lift",
     className
   )}
   data-slot="badge"
+  style:--surface-level={lifted ? level : undefined}
   {href}
   bind:this={ref}
   {...restProps}

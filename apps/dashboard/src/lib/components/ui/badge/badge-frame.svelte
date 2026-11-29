@@ -2,19 +2,24 @@
   /**
    * The kit's Badge in a frame of its own (its states file's): its words in
    * the variant asked, with the Status dot or glyph its callers put before
-   * them where they do.
+   * them where they do. With `onPanel`, the same badge on the page and in a
+   * panel side by side, so its step above each ground reads against it.
    */
   import type { Component } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import Badge, { type BadgeVariant } from "./badge.svelte";
 
   let {
     variant,
     words,
     icon,
+    onPanel = false,
   }: {
     /** A glyph before its words. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
+    /** Drawn on the page and in a panel beside it. */
+    onPanel?: boolean;
     /** Its look: what the badge says about its row. */
     variant?: BadgeVariant;
     /** Its words. */
@@ -22,4 +27,13 @@
   } = $props();
 </script>
 
-<Badge {icon} {variant}><span>{words}</span></Badge>
+{#if onPanel}
+  <div class="flex flex-wrap items-center gap-space-4">
+    <Badge {icon} {variant}><span>{words}</span></Badge>
+    <Elevated look="panel">
+      <Badge {icon} {variant}><span>{words}</span></Badge>
+    </Elevated>
+  </div>
+{:else}
+  <Badge {icon} {variant}><span>{words}</span></Badge>
+{/if}
