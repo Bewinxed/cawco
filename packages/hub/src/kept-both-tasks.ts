@@ -16,9 +16,11 @@
 
 import type { FileToucher } from "@cawco/core/file-history";
 import {
+  KEPT_BOTH_FIELD,
   KEPT_BOTH_TRAILER,
   type KeptMaker,
   type KeptPair,
+  keptFieldOf,
   keptPairOf,
 } from "@cawco/core/kept-both";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -26,9 +28,6 @@ import { shortSha } from "@cawco/core/short-id";
 import { keptBothWords } from "@cawco/core/words/kept-both";
 import { ElysiaStatus } from "elysia";
 import { hubActor, type Tasks } from "./tasks";
-
-/** The task field naming the pair a task asks about: `<path> -> <copy>`, as its trailer does. */
-export const KEPT_BOTH_FIELD = "kept_both";
 
 /** One commit's kept pairs, as a landing read them off the branch. */
 export interface KeptOnCommit {
@@ -57,9 +56,6 @@ export const keptOnCommits = (stdout: string): KeptOnCommit[] =>
       return commit && pairs.length > 0 ? [{ commit, pairs }] : [];
     })
     .reverse();
-
-/** A pair as {@link KEPT_BOTH_FIELD} holds it. */
-const fieldOf = (pair: KeptPair): string => `${pair.path} -> ${pair.copy}`;
 
 /** The file's own name, its folders left off. */
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
@@ -129,7 +125,7 @@ export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
           copyBy: toucherOf(pair.maker),
           commit: shortSha(commit),
         }),
-        fields: { [KEPT_BOTH_FIELD]: fieldOf(pair) },
+        fields: { [KEPT_BOTH_FIELD]: keptFieldOf(pair) },
         ...(where.stage ? { stage: where.stage } : {}),
         ...(where.partOf ? { partOf: where.partOf } : {}),
       },
@@ -137,7 +133,7 @@ export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
     );
     if (made instanceof ElysiaStatus) {
       console.warn(
-        `[kept-both] ${projectId}: no task filed for ${fieldOf(pair)}: ${made.response.detail}`
+        `[kept-both] ${projectId}: no task filed for ${keptFieldOf(pair)}: ${made.response.detail}`
       );
       return;
     }
@@ -168,8 +164,8 @@ export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
       const stage = await youStage(projectId);
       const filed: string[] = [];
       for (const { commit, pairs } of kept) {
-        for (const pair of pairs.filter((one) => !open.has(fieldOf(one)))) {
-          open.add(fieldOf(pair));
+        for (const pair of pairs.filter((one) => !open.has(keptFieldOf(one)))) {
+          open.add(keptFieldOf(pair));
           const id = await fileOne(projectId, pair, commit, {
             instanceId,
             partOf,

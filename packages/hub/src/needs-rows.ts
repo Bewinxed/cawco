@@ -6,6 +6,7 @@
  * gathers each under the conversation that holds it.
  */
 
+import { KEPT_BOTH_FIELD } from "@cawco/core/kept-both";
 import type {
   NeedsRow,
   NeedsRowsRead,
@@ -13,7 +14,6 @@ import type {
 } from "@cawco/core/needs-rows";
 import { ElysiaStatus } from "elysia";
 import type { DbShape } from "./db";
-import { KEPT_BOTH_FIELD } from "./kept-both-tasks";
 import type { Tasks } from "./tasks";
 
 type TaskSummary = Extract<
