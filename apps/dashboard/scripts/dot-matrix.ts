@@ -240,8 +240,35 @@ const SHARED = [
   "}",
 ];
 
+/**
+ * The progress bar's two rows of dots on a 4px pitch, one 4 by 8px tile
+ * repeated along the bar, so it fills any width with no measure: the
+ * track's unlit dots and the window its lit fill shows through.
+ */
+const BAR = [
+  ".dm-bar-track,",
+  ".dm-bar-lit {",
+  "  position: absolute;",
+  "  inset: 0;",
+  "  mask-size: 4px 8px;",
+  "  mask-repeat: repeat-x;",
+  "}",
+  ".dm-bar-track {",
+  "  background-color: light-dark(",
+  "    color-mix(in oklab, currentColor 18%, transparent),",
+  "    color-mix(in oklab, currentColor 22%, transparent)",
+  "  );",
+  `  mask-image: ${svgUrl("0 0 1 2", circle(0.5, 0.5, 0.2) + circle(0.5, 1.5, 0.2))};`,
+  "}",
+  ".dm-bar-lit {",
+  "  overflow: hidden;",
+  `  mask-image: ${svgUrl("0 0 1 2", circle(0.5, 0.5, 0.37) + circle(0.5, 1.5, 0.37))};`,
+  "}",
+];
+
 const rules = [
   ...SHARED,
+  ...BAR,
   ...gridBase(3),
   ...gridBase(4),
   ...([3, 4] as const).flatMap((n) =>

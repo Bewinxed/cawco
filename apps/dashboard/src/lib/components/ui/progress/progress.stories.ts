@@ -19,3 +19,6 @@ export const Halfway = { args: { value: 52 } };
 
 /** Nearly done. */
 export const NearlyDone = { args: { value: 94 } };
+
+/** Done: every dot lit, the leading edge at rest. */
+export const Done = { args: { value: 100 } };
