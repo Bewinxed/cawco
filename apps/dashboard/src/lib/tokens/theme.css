@@ -730,13 +730,14 @@
    ladder casts. Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
    level: by night each level above the first lightens the ink by 0.05 and
    takes 12% of its chroma, as the ground lightens a Flexoki step under it,
-   so a light ink never clips out of the screen's gamut and darkens. `lift-tint` tints the ground
-   with that ink, 12% by day and 16% by night, for a status said in colour. */
+   so a light ink never clips out of the screen's gamut and darkens. `lift-tint`
+   keeps the clean lifted ground and tints the 1px ring with that ink, for a
+   status said in colour without a pastel wash. */
 @utility lift {
   @apply surface-ground;
-  background-color: var(--lift-fill, var(--surface-ground));
+  background-color: var(--surface-ground);
   box-shadow:
-    0 0 0 1px var(--color-ui-2),
+    0 0 0 1px var(--lift-ring, var(--color-ui-2)),
     inset 0 1px 0 var(--color-rim),
     0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
     0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
@@ -752,9 +753,9 @@
 }
 @utility lift-tint {
   @apply lift-ink;
-  --lift-fill: light-dark(
-    color-mix(in oklab, var(--lift-ink) 12%, var(--surface-ground)),
-    color-mix(in oklab, var(--lift-ink) 16%, var(--surface-ground))
+  --lift-ring: light-dark(
+    oklch(from var(--lift-ink) l c h / 0.28),
+    oklch(from var(--lift-ink) l c h / 0.34)
   );
 }
 
