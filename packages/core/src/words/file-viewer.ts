@@ -113,6 +113,10 @@ export const fileCardWords = {
   notes: "Speaker notes",
   /** A slide with no speaker notes. */
   noNotes: "No notes on this slide",
+  /** A document's comments, listed under its pages where the card is too narrow for its margin. */
+  comments: "Comments",
+  /** A comment whose author the file does not name. */
+  someone: "Someone",
   /** A document's page, as a screen reader names it. */
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   /** A file this card cannot draw: its title. */
