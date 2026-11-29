@@ -5,6 +5,7 @@
    * action, as the fleet's faults and a form's notices compose it.
    */
   import type { Component } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
   import { Button } from "#lib/components/ui/button/index.js";
   import Alert from "./alert.svelte";
   import AlertAction from "./alert-action.svelte";
@@ -26,8 +27,8 @@
     surface?: "card";
     /** One line beside its action. */
     layout?: "row";
-    /** The glyph before its words. */
-    icon?: Component;
+    /** The glyph before its words, in its icon tile. */
+    icon?: Component<SVGAttributes<SVGSVGElement>>;
     /** Its title. */
     title: string;
     /** What it says under the title. */
@@ -38,10 +39,7 @@
 </script>
 
 <div class="w-sm max-w-full">
-  <Alert {layout} {surface} {variant}>
-    {#if Icon}
-      <Icon />
-    {/if}
+  <Alert icon={Icon} {layout} {surface} {variant}>
     <AlertTitle>{title}</AlertTitle>
     {#if line}
       <AlertDescription>{line}</AlertDescription>

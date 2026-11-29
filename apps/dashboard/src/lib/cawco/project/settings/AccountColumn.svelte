@@ -122,8 +122,7 @@
     />
 
     {#if chosenSignedOut && chosenAccount}
-      <Alert layout="row" variant="destructive">
-        <IconError aria-hidden="true" />
+      <Alert layout="row" variant="destructive" icon={IconError}>
         <AlertDescription>
           {words.account.signedOutAlert(chosenAccount.name)}
         </AlertDescription>

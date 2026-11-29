@@ -126,8 +126,7 @@
 >
 
 {#snippet fault(text: string)}
-  <Alert.Root variant="destructive">
-    <IconWarningTriangle />
+  <Alert.Root variant="destructive" icon={IconWarningTriangle}>
     <Alert.Description>{text}</Alert.Description>
   </Alert.Root>
 {/snippet}
