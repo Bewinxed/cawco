@@ -899,6 +899,12 @@
       lead.ask(knowledgeWorkWords.routineAsk(row.title), "routines");
     }
   }
+  // The rail's files open here while this page is in front: beside the view.
+  $effect(() => {
+    if (front) {
+      return railFiles.opener(projectId, openFolderFile);
+    }
+  });
   // The rail's files read what the work touches from here, where the tasks are.
   $effect(() => {
     const { tasks } = board;
