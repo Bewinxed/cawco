@@ -10,7 +10,9 @@
    *   Back or Close"), as Shell's crumb on a Configure section;
    * - then the item's name where one helps (`title`), never its id or path
    *   ("A title is the view's own short name, never the app's name, an id,
-   *   a path or a breadcrumb"); what it holds says those in its body.
+   *   a path or a breadcrumb"); what it holds says those in its body;
+   * - then, trailing, the page's own controls in their glass (`actions`: a
+   *   file's History and Download).
    *
    * The head floats over the page (`--side-room`, the top bar's height),
    * the scroll edge effect under it (HeadFade); what it holds runs to its
@@ -28,6 +30,7 @@
     backTo,
     onclose,
     title,
+    actions,
     children,
     ...rest
   }: HTMLAttributes<HTMLElement> & {
@@ -38,6 +41,8 @@
     onclose: () => void;
     /** The item's name, where one helps; never an id or a path. */
     title?: string;
+    /** The page's own controls, trailing the head in their glass (a file's History and Download). */
+    actions?: Snippet;
     children: Snippet;
   } = $props();
 </script>
@@ -65,6 +70,11 @@
       <span data-slot="title" class="min-w-0 truncate type-label text-tx"
         >{title}</span
       >
+    {/if}
+    {#if actions}
+      <div class="ms-auto flex flex-none items-center">
+        {@render actions()}
+      </div>
     {/if}
   </header>
   {@render children()}

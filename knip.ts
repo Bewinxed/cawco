@@ -336,8 +336,6 @@ export default {
         "src/harnesses/opencode-plugin-module.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
-        // The daemon's calculated copy of a workbook, built ahead of its caller: the file viewer serves it when it serves a workbook (task tsk-589, which lands after this one).
-        "src/office/calculated-copy.ts",
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `swift` there and `system_profiler` (src/browser/passkey-detect.ts) to find and scan a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "swift", "system_profiler"],

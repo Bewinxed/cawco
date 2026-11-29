@@ -9,8 +9,10 @@
 
 import { CODE_THEME, codeTheme } from "@cawco/core/code-theme";
 import {
+  File,
   FileDiff,
   type FileDiffOptions,
+  type FileOptions,
   registerCustomTheme,
 } from "@pierre/diffs";
 import { untrack } from "svelte";
@@ -65,4 +67,38 @@ export function houseDiff(layout: DiffLayout): FileDiff<undefined, undefined> {
     diff.setThemeType(theme.resolved);
   });
   return diff;
+}
+
+type FileLayout = Omit<
+  FileOptions<undefined, undefined>,
+  "overflow" | "theme" | "themeType"
+>;
+
+/**
+ * A file shown whole reads as written: `=>` and `!==` stay two and three
+ * characters, never the face's ligature for them.
+ */
+const AS_WRITTEN = `:host {
+  font-variant-ligatures: none;
+}`;
+
+/**
+ * A whole file on the house theme, as {@link houseDiff} draws a diff: the
+ * house code theme, the app's scheme followed for as long as the calling
+ * effect lives, long lines wrapped, its characters as written. What the
+ * file viewer shows a code file with.
+ */
+export function houseFile(layout: FileLayout): File<undefined, undefined> {
+  const file = new File<undefined, undefined>({
+    ...layout,
+    overflow: "wrap",
+    preferredHighlighter: "highlights",
+    unsafeCSS: `${CODE_FACE}\n${AS_WRITTEN}`,
+    theme: THEMES,
+    themeType: untrack(() => theme.resolved),
+  });
+  $effect(() => {
+    file.setThemeType(theme.resolved);
+  });
+  return file;
 }

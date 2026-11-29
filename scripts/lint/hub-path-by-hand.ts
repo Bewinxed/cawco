@@ -85,6 +85,8 @@ const HUB_PATH_USERS: Record<string, string> = {
     "a view's tool arguments are runtime data from a view program, so no static type holds them and Eden's client takes each tool's body only as its route types it; the hub's body schema checks them",
   "apps/dashboard/src/lib/cawco/artifact-api.ts":
     "an artifact's thumbnail, an element's src",
+  "apps/dashboard/src/lib/cawco/files/viewer/PdfView.svelte":
+    "PDF.js asks for its character maps, fonts and decoders by a folder's address it appends each file's name to",
   "apps/dashboard/src/lib/platform/hub-file.ts":
     "a file route's address, an element's src or a link, made beside the route's own read",
   "apps/dashboard/src/lib/cawco/views/routines-fixture.ts":
