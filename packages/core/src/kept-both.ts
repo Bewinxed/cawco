@@ -264,6 +264,23 @@ export const keepBothAttributesCommand = (): string => {
 export const keptBothCommand = (): string =>
   `f=$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}; if [ -s "$f" ]; then t=$(printf '\\t'); m=$(git log -1 --format=%B); while IFS="$t" read -r p c o w; do git update-index --add --cacheinfo "100644,$o,$c" && m=$(printf '%s\\n' "$m" | git interpret-trailers --trailer "${KEPT_BOTH_TRAILER}: $p${PAIR_ARROW}$c${MAKER_ARROW}$w") || exit 1; done < "$f"; rm -f -- "$f"; printf '%s\\n' "$m" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; fi`;
 
+/** The task field naming the pair a clash task asks about (hub kept-both-tasks.ts), as {@link keptFieldOf} writes it. */
+export const KEPT_BOTH_FIELD = "kept_both";
+
+/** A pair as {@link KEPT_BOTH_FIELD} holds it: `<path> -> <copy>`. */
+export const keptFieldOf = (pair: Pick<KeptPair, "copy" | "path">): string =>
+  `${pair.path}${PAIR_ARROW}${pair.copy}`;
+
+/** The two paths a {@link KEPT_BOTH_FIELD} names; undefined for a value that names no pair. */
+export const keptFieldPaths = (
+  value: string
+): { copy: string; path: string } | undefined => {
+  const at = value.indexOf(PAIR_ARROW);
+  const path = value.slice(0, at).trim();
+  const copy = value.slice(at + PAIR_ARROW.length).trim();
+  return at > 0 && path && copy ? { path, copy } : undefined;
+};
+
 /** A kept pair: the path the incoming change took, the sibling the copy before it was written to, and who made that copy. */
 export interface KeptPair {
   copy: string;
