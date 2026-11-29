@@ -58,7 +58,11 @@
     layout?: AlertLayout;
   } = $props();
 
-  /** One step above its parent surface; actions inside climb from this level. */
+  /**
+   * One step above its parent surface, as `lift` draws it (its own offset
+   * of 1); what stands inside it climbs from that level, so it says its
+   * level to its children and stands at it with no offset of its own.
+   */
   const level = rise("panel");
 </script>
 
@@ -67,6 +71,7 @@
   data-slot="alert"
   role="alert"
   style:--surface-level={level}
+  style:--surface-offset={0}
   bind:this={ref}
   {...restProps}
 >

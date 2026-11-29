@@ -14,6 +14,7 @@ import {
 } from "#lib/icons.js";
 import Button from "./button.svelte";
 import ButtonFixture from "./button-fixture.svelte";
+import ButtonOnPanel from "./button-on-panel.svelte";
 
 export default {
   title: "Kit/Button",
@@ -170,3 +171,6 @@ export const PressToPin = {
     label: "Pin to the rail",
   },
 };
+
+/** A neutral and a primary button on the page, and the same one step above a panel. */
+export const OnPanel = { component: ButtonOnPanel, args: {} };

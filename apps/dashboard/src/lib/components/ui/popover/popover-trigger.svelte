@@ -66,7 +66,6 @@
 <script lang="ts">
   import { Popover as PopoverPrimitive } from "bits-ui";
   import { badgeVariants } from "#lib/components/ui/badge/index.js";
-  import { surfaceLevel } from "#lib/components/ui/elevated/surface-level.svelte.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -80,9 +79,6 @@
       /** A trigger drawn as the kit's Badge. */
       badge?: boolean;
     } = $props();
-
-  /** Drawn as a Badge, it stands one step above its surface as a Badge does. */
-  const level = surfaceLevel() + 1;
 </script>
 
 <PopoverPrimitive.Trigger
@@ -93,7 +89,6 @@
     className
   )}
   data-slot="popover-trigger"
-  style={badge ? `--surface-level: ${level}` : undefined}
   bind:ref
   {...restProps}
 />
