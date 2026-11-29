@@ -350,7 +350,7 @@ export interface RoutineDeps {
   /** The project's tasks: routines are filed, read and moved here. */
   readonly tasks: () => Pick<
     Tasks,
-    "comment" | "create" | "get" | "move" | "stages" | "update"
+    "archive" | "comment" | "create" | "get" | "move" | "stages" | "update"
   >;
   /** A trigger on a routine, its run or its result, to the router (triggers.ts `route`). */
   readonly toRouter: (
@@ -3791,9 +3791,21 @@ export const createRoutines = ({
       return task;
     }
     const attempt = await dispatch.startFor(projectId, task.id, undefined);
-    return attempt instanceof ElysiaStatus
-      ? attempt
-      : { kind: "attempt" as const, task: task.id, attempt };
+    if (attempt instanceof ElysiaStatus) {
+      // An attempt that did not start leaves no task behind in to-do.
+      const archived = await tasks().archive(
+        projectId,
+        task.id,
+        actorOf("owner")
+      );
+      if (archived instanceof ElysiaStatus) {
+        console.warn(
+          `[routines] ${task.id}, filed to run a session again, stays: ${archived.response.detail}`
+        );
+      }
+      return attempt;
+    }
+    return { kind: "attempt" as const, task: task.id, attempt };
   };
 
   /**
