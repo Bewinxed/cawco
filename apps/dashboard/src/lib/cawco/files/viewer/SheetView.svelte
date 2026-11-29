@@ -17,6 +17,7 @@
     XlsxSheetViewer,
   } from "@silurus/ooxml/xlsx";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
 
   let {
@@ -68,7 +69,20 @@
     };
   };
 
-  const mount = (canvas: HTMLCanvasElement) => {
+  /**
+   * The grid in `slot`, the room between the formula bar and the tabs: its
+   * canvas made the slot's size, and made it again (the grid laid out anew)
+   * whenever the slot's size changes. The viewer fixes its canvas's box at
+   * the size it is given, so the slot's own size is what it is given.
+   */
+  const mount = (slot: HTMLElement) => {
+    const canvas = document.createElement("canvas");
+    const fill = () => {
+      canvas.style.width = `${slot.clientWidth}px`;
+      canvas.style.height = `${slot.clientHeight}px`;
+    };
+    fill();
+    slot.append(canvas);
     const sheet = new XlsxSheetViewer(canvas, {
       comments: true,
       onSelectionContextChange: selected,
@@ -77,24 +91,35 @@
       },
       onError: (error) => onfail(failureWords(error)),
     });
-    const accent = getComputedStyle(canvas)
+    const accent = getComputedStyle(slot)
       .getPropertyValue("--ooxml-xlsx-chrome-accent")
       .trim();
     if (accent) {
       sheet.setSelectionColor(accent);
     }
+    let loaded = false;
+    const sized = frameObserver(() => {
+      if (loaded) {
+        fill();
+        sheet.relayout().catch(() => undefined);
+      }
+    });
     sheet.load(bytes.slice(0)).then(
       () => {
+        loaded = true;
         viewer = sheet;
         sheets = sheet.sheetNames;
         shown = String(sheet.sheetIndex);
         sheet.setSelection("A1");
+        sized.observe(slot);
       },
       (error: unknown) => onfail(failureWords(error))
     );
     return () => {
+      sized.disconnect();
       viewer = null;
       sheet.destroy();
+      slot.replaceChildren();
     };
   };
 
@@ -133,9 +158,11 @@
       >
     {/if}
   </div>
-  <div class="relative min-h-0 flex-1 overflow-hidden">
-    <canvas class="absolute inset-0 block size-full" {@attach mount}></canvas>
-  </div>
+  <div
+    class="flex min-h-0 flex-1 overflow-hidden"
+    data-slot="sheet-grid"
+    {@attach mount}
+  ></div>
   {#if sheets.length > 1}
     <div
       class="flex-none overflow-x-auto border-t border-border-hairline bg-surface-raised px-space-3 py-space-2 no-scrollbar"
