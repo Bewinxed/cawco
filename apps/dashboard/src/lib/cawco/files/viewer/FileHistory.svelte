@@ -4,8 +4,9 @@
    * head: each its subject, who saved it and when, its short commit name;
    * the newest marked Current, every older one with Restore, which brings
    * it back as the file's newest copy (the copy it replaces stays among
-   * them). Until the store answers it claims nothing; a read refused says
-   * why in its place, and so does a restore, beside the row it was for.
+   * them). The file's path stands at its head, words to read and copy.
+   * Until the store answers it claims nothing; a read refused says why in
+   * its place, and so does a restore, beside the row it was for.
    */
   import { shortSha } from "@cawco/core/short-id";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
@@ -19,8 +20,11 @@
   let {
     copies,
     onrestore,
+    path,
   }: {
     copies: FileCopies;
+    /** The file's path in its store. */
+    path: string;
     onrestore: (sha: string) => Promise<void>;
   } = $props();
 
@@ -47,6 +51,10 @@
   class="border-y border-ui"
   data-slot="file-history"
 >
+  <bdi
+    class="block pt-space-3 type-meta font-mono liga-none wrap-anywhere text-tx-2"
+    data-slot="page-path">{path}</bdi
+  >
   {#if copies.state === "reading"}
     <div class="flex flex-col gap-space-2 py-space-3">
       <Skeleton class="w-2/3" line="body" />

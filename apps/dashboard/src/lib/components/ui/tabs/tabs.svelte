@@ -9,6 +9,9 @@
         /** Tabs whose chosen pane scrolls on its own (TabsContent's
             `column`): a column that can shrink below its content. */
         column: "min-h-0",
+        /** Tabs that are a whole pane (a review card's): its height, its list
+            and its panel meeting with no gap between. */
+        pane: "h-full min-h-0 gap-0",
       },
     },
   });

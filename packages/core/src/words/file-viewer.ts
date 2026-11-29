@@ -112,8 +112,13 @@ export const fileCardWords = {
   notes: "Speaker notes",
   /** A slide with no speaker notes. */
   noNotes: "No notes on this slide",
-  /** A document's comments, listed under its pages where the card is too narrow for its margin. */
+  /** A Word document's review pane, and the head's button that opens it: its tracked changes and open comments. */
+  review: "Review",
+  /** The review pane's list of open comments. */
   comments: "Comments",
+  /** The review pane's lists, when one holds nothing. */
+  noChanges: "No tracked changes",
+  noComments: "No open comments",
   /** A comment whose author the file does not name. */
   someone: "Someone",
   /** A document's page, as a screen reader names it. */
@@ -136,7 +141,7 @@ export const fileCardWords = {
   slideText: "Text on this slide",
   /** A slide with no text to edit. */
   noText: "No text on this slide",
-  /** A document's tracked changes, listed under its pages. */
+  /** The review pane's list of tracked changes. */
   changes: "Changes",
   /** What a tracked change did, before its words. */
   changeKind: (type: string) => {

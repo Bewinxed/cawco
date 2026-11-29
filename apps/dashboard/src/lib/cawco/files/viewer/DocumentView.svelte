@@ -4,66 +4,45 @@
    * (@silurus/ooxml's DocxScrollViewer over a DocxDocument, Rust parsed to
    * WebAssembly, drawn on canvas): its tracked changes marked in their
    * authors' colours with change bars in the margin, its commented words
-   * tinted, its words selectable. Pages are drawn as they near the view.
-   * The pages stand on the card's well with a hairline edge, fitted to the
-   * card's width but never past their own size, so the words keep the size
-   * they were written at on a wide card; the page under the view's top is
-   * counted at the foot.
+   * tinted and marked, its words selectable. Pages are drawn as they near
+   * the view. The pages stand on the card's well with a hairline edge,
+   * fitted to the card's width but never past their own size, so the words
+   * keep the size they were written at on a wide card; the page under the
+   * view's top is counted at the foot.
    *
-   * Its comments stand where they read whole: as cards in the margin beside
-   * the text they are on where the card holds the page at its own size and
-   * the margin beside it; on a narrower card, as a list folded under the
-   * pages (the library's margin stands outside the fitted page, and there
-   * its cards ran past the card's edge at a fraction of their size).
-   *
-   * Handed `onEdit`, the foot lists the document's tracked changes too,
-   * each with Accept and Reject, and each open comment thread carries
-   * Resolve; the comments list stands on a wide card as well, beside the
-   * margin's cards, since those draw no buttons. Each is one edit made on
-   * the hub by Paper's packages; the document comes back drawn again.
+   * The library's comment cards are never drawn: they stand outside the
+   * fitted page in the library's own look. What the document holds to
+   * review (its tracked changes and its open comments) goes up to the card
+   * (`onreview`), whose review pane lists each in the house's look, with
+   * Accept, Reject and Resolve where the card can edit (FileViewer,
+   * ReviewPane).
    */
   import type { OfficeRevisionType } from "@cawco/core/file-viewer";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
-  import {
-    type DocComment,
-    type DocRevision,
-    DocxDocument,
-    DocxScrollViewer,
-  } from "@silurus/ooxml/docx";
+  import { DocxDocument, DocxScrollViewer } from "@silurus/ooxml/docx";
   import { untrack } from "svelte";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { IconChevronRight } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { formatTimestamp } from "#lib/utils/time.js";
-  import type { OnOfficeEdit } from "./file-viewer";
-  import ReviewAction from "./ReviewAction.svelte";
+  import type { DocChange, DocNote, DocReview } from "./file-viewer";
 
   let {
     bytes,
     onfail,
-    onEdit,
+    onreview,
   }: {
     bytes: ArrayBuffer;
     /** It could not be drawn: why. */
     onfail: (why: string) => void;
-    /** Accepts or rejects a change, resolves a comment; none, and it only reads. */
-    onEdit?: OnOfficeEdit;
+    /** What it holds to review, each time the document is read. */
+    onreview?: (review: DocReview) => void;
   } = $props();
 
-  /** CSS pixels per point. */
-  const PX_PER_PT = 96 / 72;
-  // @limit measured: the viewer's comment margin, 122.76px wide 5.26px past a page drawn at 0.438 (the parent's browser check at 390, 2026-11-29): 280px and 12px at the page's own size
-  const MARGIN_PX = 292;
   /** The viewer's room either side of a page (its `gap`, which its side padding takes by default). */
   const SIDE_PX = 16;
 
   let doc = $state<DocxDocument | null>(null);
-  let room = $state(0);
   let page = $state(0);
   let pages = $state(0);
-  let commentsOpen = $state(false);
-  let changesOpen = $state(false);
 
   $effect(() => {
     let live = true;
@@ -97,10 +76,6 @@
     };
   });
 
-  /** Its comments still open, oldest first; a reply after what it answers. */
-  const comments = $derived<readonly DocComment[]>(
-    doc ? doc.comments.filter((one) => !one.resolved) : []
-  );
   /** The tracked changes the hub accepts and rejects (core `OFFICE_REVISION_TYPES`). */
   const EDITABLE: readonly string[] = [
     "insertion",
@@ -116,9 +91,9 @@
    * hub finds it: its type, author and words, and which it is among the
    * changes alike in all three, in document order.
    */
-  const changes = $derived.by(() => {
-    const all: readonly DocRevision[] = doc ? doc.revisions : [];
-    const alike = (one: DocRevision) =>
+  const changesOf = (opened: DocxDocument): DocChange[] => {
+    const all = opened.revisions;
+    const alike = (one: (typeof all)[number]) =>
       `${one.kind}\u0000${one.author ?? ""}\u0000${one.text}`;
     const counts = new Map<string, number>();
     for (const one of all) {
@@ -137,234 +112,83 @@
         {
           key: one.id ?? String(at),
           kind,
-          author: one.author,
-          date: one.date,
+          author: one.author ?? null,
+          date: one.date ?? null,
           text: one.text,
           nth,
           of: counts.get(key) ?? nth,
         },
       ];
     });
+  };
+
+  /** Its comments still open, oldest first; a reply after what it answers. */
+  const notesOf = (opened: DocxDocument): DocNote[] =>
+    opened.comments
+      .filter((one) => !one.resolved)
+      .map((one) => ({
+        id: one.id,
+        author: one.author ?? null,
+        date: one.date ?? null,
+        parentId: one.parentId ?? null,
+        text: one.text,
+      }));
+
+  // The card hears what the document holds each time it is read: an edit's
+  // read again keeps the last until the new one is in, so the pane stays.
+  $effect(() => {
+    const opened = doc;
+    if (opened) {
+      untrack(() =>
+        onreview?.({ changes: changesOf(opened), comments: notesOf(opened) })
+      );
+    }
   });
 
-  /** The widest page at its own size. */
-  const pageWidth = $derived(
-    doc && doc.pageCount > 0 ? doc.pageSize(0).widthPt * PX_PER_PT : 0
-  );
-  /** The card holds the page at its own size and the comments' margin beside it. */
-  const inMargin = $derived(
-    comments.length > 0 && room >= pageWidth + MARGIN_PX + 2 * SIDE_PX
-  );
-
-  const mount =
-    (opened: DocxDocument, margin: boolean) => (host: HTMLElement) => {
-      const viewer = DocxScrollViewer.fromDocument(host, opened, {
-        comments: { cards: margin, markers: true },
-        enableTextSelection: true,
-        background: "transparent",
-        pageShadow: "0 0 0 1px var(--color-ui)",
-        gap: SIDE_PX,
-        paddingTop: SIDE_PX,
-        refitOnResize: false,
-        onVisiblePageChange: (top, total) => {
-          page = top + 1;
-          pages = total;
-        },
-        onError: (error) => onfail(failureWords(error)),
-      });
-      /** The pages fitted to the card's width, at most their own size. */
-      const fit = () => {
-        viewer.fitWidth();
-        if (margin || viewer.getScale() > 1) {
-          viewer.setScale(1);
-        }
-      };
-      untrack(() => {
-        fit();
-        pages = viewer.pageCount;
-        page = Math.min(Math.max(page, 1), pages);
-      });
-      const sized = frameSize(
-        (node: HTMLElement) => node.clientWidth,
-        () => fit()
-      )(host);
-      return () => {
-        sized?.();
-        viewer.destroy();
-      };
+  const mount = (opened: DocxDocument) => (host: HTMLElement) => {
+    const viewer = DocxScrollViewer.fromDocument(host, opened, {
+      comments: { cards: false, markers: true },
+      enableTextSelection: true,
+      background: "transparent",
+      pageShadow: "0 0 0 1px var(--color-ui)",
+      gap: SIDE_PX,
+      paddingTop: SIDE_PX,
+      refitOnResize: false,
+      onVisiblePageChange: (top, total) => {
+        page = top + 1;
+        pages = total;
+      },
+      onError: (error) => onfail(failureWords(error)),
+    });
+    /** The pages fitted to the card's width, at most their own size. */
+    const fit = () => {
+      viewer.fitWidth();
+      if (viewer.getScale() > 1) {
+        viewer.setScale(1);
+      }
     };
+    untrack(() => {
+      fit();
+      pages = viewer.pageCount;
+      page = Math.min(Math.max(page, 1), pages);
+    });
+    const sized = frameSize(
+      (node: HTMLElement) => node.clientWidth,
+      () => fit()
+    )(host);
+    return () => {
+      sized?.();
+      viewer.destroy();
+    };
+  };
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-slot="document-view">
-  <div
-    class="ooxml-house relative min-h-0 flex-1"
-    {@attach frameSize(
-      (node: HTMLElement) => node.clientWidth,
-      (next) => {
-        room = next;
-      }
-    )}
-  >
-    {#if doc && room > 0}
-      {#key inMargin}
-        <div class="absolute inset-0" {@attach mount(doc, inMargin)}></div>
-      {/key}
+  <div class="ooxml-house relative min-h-0 flex-1">
+    {#if doc}
+      <div class="absolute inset-0" {@attach mount(doc)}></div>
     {/if}
   </div>
-  {#if onEdit && changes.length > 0}
-    <Collapsible.Root bind:open={changesOpen}>
-      <div
-        class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
-        data-slot="changes"
-      >
-        <Collapsible.Trigger class="group w-full" look="fold">
-          <IconChevronRight
-            aria-hidden="true"
-            class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
-            style="--chev-turn: rotate(90deg)"
-          />
-          <span>{fileCardWords.changes}</span>
-          <span class="num text-tx-2">{changes.length}</span>
-        </Collapsible.Trigger>
-        <Collapsible.Content fade reveal>
-          <ol
-            class="m-0 flex max-h-60 list-none flex-col gap-space-3 overflow-y-auto px-space-2 pt-space-1 pb-space-3"
-          >
-            {#each changes as change (change.key)}
-              <li class="flex items-start gap-space-3" data-change={change.key}>
-                <div
-                  class="flex min-w-0 flex-1 flex-col gap-space-1"
-                  id="doc-change-{change.key}"
-                >
-                  <span class="type-meta num text-tx-2">
-                    <span class="type-label text-tx"
-                      >{change.author ?? fileCardWords.someone}</span
-                    >
-                    {fileCardWords.changeKind(change.kind)}
-                    {#if change.date}
-                      · {formatTimestamp(new Date(change.date))}
-                    {/if}
-                  </span>
-                  <p
-                    class={[
-                      "m-0 max-w-measure type-body whitespace-pre-wrap wrap-anywhere",
-                      change.kind === "deletion" || change.kind === "moveFrom"
-                        ? "text-tx-2 line-through"
-                        : "text-tx",
-                    ]}
-                  >
-                    {change.text}
-                  </p>
-                </div>
-                <ReviewAction
-                  actions={[
-                    {
-                      label: fileCardWords.reject,
-                      edit: {
-                        kind: "docx-revision",
-                        action: "reject",
-                        revision: {
-                          type: change.kind,
-                          ...(change.author ? { author: change.author } : {}),
-                          text: change.text,
-                          nth: change.nth,
-                          of: change.of,
-                        },
-                      },
-                    },
-                    {
-                      label: fileCardWords.accept,
-                      edit: {
-                        kind: "docx-revision",
-                        action: "accept",
-                        revision: {
-                          type: change.kind,
-                          ...(change.author ? { author: change.author } : {}),
-                          text: change.text,
-                          nth: change.nth,
-                          of: change.of,
-                        },
-                      },
-                    },
-                  ]}
-                  describedby="doc-change-{change.key}"
-                  {onEdit}
-                />
-              </li>
-            {/each}
-          </ol>
-        </Collapsible.Content>
-      </div>
-    </Collapsible.Root>
-  {/if}
-  {#if comments.length > 0 && (onEdit || !inMargin)}
-    <Collapsible.Root bind:open={commentsOpen}>
-      <div
-        class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
-        data-slot="comments"
-      >
-        <Collapsible.Trigger class="group w-full" look="fold">
-          <IconChevronRight
-            aria-hidden="true"
-            class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
-            style="--chev-turn: rotate(90deg)"
-          />
-          <span>{fileCardWords.comments}</span>
-          <span class="num text-tx-2">{comments.length}</span>
-        </Collapsible.Trigger>
-        <Collapsible.Content fade reveal>
-          <ol
-            class="m-0 flex max-h-60 max-w-measure list-none flex-col gap-space-3 overflow-y-auto px-space-2 pt-space-1 pb-space-3"
-          >
-            {#each comments as comment (comment.id)}
-              <li
-                class={[
-                  "flex items-start gap-space-3",
-                  comment.parentId && "ps-space-4",
-                ]}
-                data-comment={comment.id}
-              >
-                <div
-                  class="flex min-w-0 flex-1 flex-col gap-space-1"
-                  id="doc-comment-{comment.id}"
-                >
-                  <span class="type-meta num text-tx-2">
-                    <span class="type-label text-tx"
-                      >{comment.author ?? fileCardWords.someone}</span
-                    >
-                    {#if comment.date}
-                      {formatTimestamp(new Date(comment.date))}
-                    {/if}
-                  </span>
-                  <p
-                    class="m-0 max-w-measure type-body whitespace-pre-wrap text-tx"
-                  >
-                    {comment.text}
-                  </p>
-                </div>
-                {#if onEdit && !comment.parentId}
-                  <ReviewAction
-                    actions={[
-                      {
-                        label: fileCardWords.resolve,
-                        edit: {
-                          kind: "docx-comment",
-                          action: "resolve",
-                          comment: comment.id,
-                        },
-                      },
-                    ]}
-                    describedby="doc-comment-{comment.id}"
-                    {onEdit}
-                  />
-                {/if}
-              </li>
-            {/each}
-          </ol>
-        </Collapsible.Content>
-      </div>
-    </Collapsible.Root>
-  {/if}
   {#if pages > 0}
     <p
       class="m-0 flex-none border-t border-ui px-space-4 py-space-2 type-meta num text-tx-2"

@@ -22,6 +22,7 @@
   import type { OfficeEdit } from "@cawco/core/file-viewer";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { filesWords } from "@cawco/core/words/files";
+  import { untrack } from "svelte";
   import { hub } from "#lib/platform/hub.js";
   import {
     failureWords,
@@ -38,6 +39,7 @@
     path,
     onclose,
     page,
+    reviewShown = false,
   }: {
     projectId: string;
     path: string;
@@ -45,7 +47,11 @@
     onclose: () => void;
     /** Under 900px: the file is its own page, with Back to `backTo` (the view's name, Back's tooltip and accessible name), not a card beside the view. */
     page?: { backTo: string };
+    /** A Word document's review pane stands open as it opens. */
+    reviewShown?: boolean;
   } = $props();
+
+  let reviewOpen = $state(untrack(() => reviewShown));
 
   /** The folder's author name for the person (hub project-folder.ts `YOU`). */
   const PERSON = "you";
@@ -147,4 +153,5 @@
   {readText}
   {source}
   {version}
+  bind:reviewOpen
 />

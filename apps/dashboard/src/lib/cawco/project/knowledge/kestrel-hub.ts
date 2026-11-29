@@ -14,7 +14,9 @@
  * - a file's copies (`/folder/history`), a copy brought back
  *   (`/folder/restore`), a deck's lines (`/folder/office-text`) and an
  *   Office edit (`/folder/office-edit`), each landing as the newest copy,
- *   by you.
+ *   by you;
+ * - a workstream's task read whole (`/tasks/:id`) and its history, which
+ *   the task card beside Home reads (TaskPane).
  */
 
 import { fileKind, WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
@@ -31,6 +33,8 @@ import documentUrl from "../../files/viewer/fixtures/services-agreement.docx?url
 import {
   KESTREL_FOLDER,
   KESTREL_ID,
+  kestrelTasks,
+  kestrelTaskView,
   MEMO,
   MEMO_TEXT,
 } from "./kestrel.fixtures";
@@ -39,7 +43,7 @@ import type { FolderEntry } from "./project-folder.svelte";
 /** How long the stand-in takes to answer, as a hub on a tailnet does. */
 const ANSWER_MS = 600;
 
-const { folder } = hub.api.projects({ id: KESTREL_ID });
+const { folder, tasks } = hub.api.projects({ id: KESTREL_ID });
 const LIST = folder["~path"];
 const FILE = folder.file["~path"];
 const RAW = folder.raw["~path"];
@@ -47,6 +51,7 @@ const HISTORY = folder.history["~path"];
 const RESTORE = folder.restore["~path"];
 const TEXT = folder["office-text"]["~path"];
 const EDIT = folder["office-edit"]["~path"];
+const TASKS = `${tasks["~path"]}/`;
 
 /** The Office fixture each kind of Office file is drawn from. */
 const OFFICE_BYTES: Partial<Record<ReturnType<typeof fileKind>, string>> = {
@@ -301,8 +306,21 @@ function answerOf(
         return land(at, editSubject(edit, at.split("/").at(-1) ?? at));
       };
     default:
-      return null;
+      return url.pathname.startsWith(TASKS) ? taskOf(url) : null;
   }
+}
+
+/** A workstream's task read whole, or its history (`/tasks/:id`, `/tasks/:id/history`); null for any other task route. */
+function taskOf(url: URL): (() => Response) | null {
+  const [id, part, ...rest] = url.pathname.slice(TASKS.length).split("/");
+  const summary = kestrelTasks(now).find((one) => one.id === id);
+  if (!summary || rest.length > 0) {
+    return null;
+  }
+  if (part === undefined) {
+    return () => Response.json(kestrelTaskView(summary));
+  }
+  return part === "history" ? () => Response.json({ events: [] }) : null;
 }
 
 let stood = false;

@@ -39,6 +39,7 @@
   import DocumentView from "./DocumentView.svelte";
   import FileFallback from "./FileFallback.svelte";
   import type {
+    DocReview,
     FilePlace,
     OnOfficeEdit,
     ReadSlideText,
@@ -57,6 +58,7 @@
     readSlideText,
     version = 0,
     place = $bindable({}),
+    onreview,
   }: {
     kind: FileKind;
     path: string;
@@ -71,6 +73,8 @@
     version?: number;
     /** Where the person stands in it, kept across a read again. */
     place?: FilePlace;
+    /** A Word document's changes and open comments, each time it is read. */
+    onreview?: (review: DocReview) => void;
   } = $props();
 
   const media = $derived(
@@ -163,7 +167,7 @@
   {:else if read.state === "bytes"}
     {#key read.bytes}
       {#if kind === "document"}
-        <DocumentView bytes={read.bytes} {onEdit} onfail={failed} />
+        <DocumentView bytes={read.bytes} onfail={failed} {onreview} />
       {:else if kind === "sheet"}
         <SheetView
           bytes={read.bytes}

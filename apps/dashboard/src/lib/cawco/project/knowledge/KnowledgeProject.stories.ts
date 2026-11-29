@@ -15,7 +15,12 @@ import KnowledgeProjectLive from "./knowledge-project-live.svelte";
 export default {
   title: "Project/Knowledge work",
   component: KnowledgeProjectLive,
-  args: { opened: null, filesShown: false },
+  args: {
+    opened: null,
+    openedTask: null,
+    reviewShown: false,
+    filesShown: false,
+  },
   parameters: { viewport: "desk" },
   beforeEach: seedKestrel,
 };
@@ -26,14 +31,17 @@ export const MemoOpen = { args: { opened: MEMO } };
 /** The LBO open beside Home in the file card, its formula bar editable. */
 export const WorkbookOpen = { args: { opened: LBO } };
 
-/** The Trask MSA redline open beside Home, its tracked changes and comment listed. */
-export const RedlineOpen = { args: { opened: REDLINE } };
+/** The Trask MSA redline open beside Home, its review pane hung down the card: its tracked changes, and its comment a tab away. */
+export const RedlineOpen = { args: { opened: REDLINE, reviewShown: true } };
 
 /** The market pages open beside Home, one slide at a time. */
 export const DeckOpen = { args: { opened: DECK } };
 
-/** Kestrel’s Home on its own, nothing open beside it. */
+/** Kestrel’s Home on its own, nothing open beside it: two columns on a desk. */
 export const HomeAlone = {};
+
+/** The QoE tie-out’s task open beside Home, opened by its name. */
+export const TaskOpen = { args: { openedTask: "tsk-9" } };
 
 /** Kestrel on a phone: Home the one scroller, the views bar at its foot. */
 export const PhoneHome = { parameters: { viewport: "phone" } };

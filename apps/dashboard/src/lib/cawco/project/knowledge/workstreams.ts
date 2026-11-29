@@ -3,8 +3,9 @@
  * workstream, and Home groups them by what they want of the person now.
  *
  * - Needs you: a task that waits on the person (tasks/needs `waitsOnYou`),
- *   and each question of Caw's own; a question with one pick of a few
- *   options is answered in place, anything else opens where it is answered.
+ *   each question of Caw's own, and each decision page with cards still to
+ *   pick; a question with one pick of a few options is answered in place,
+ *   anything else opens where it is answered, a page on the Decisions tab.
  * - Working: a task with an attempt starting or running, its phase its
  *   stage, its time since that attempt started, and the file it is on (its
  *   newest output).
@@ -12,7 +13,6 @@
  *   takes it off), newest first, its verdict its attempt's headline, else
  *   why it closed; an exception said first when it was dropped or left two
  *   copies of a file to pick between.
- * - Pages: the project's decision pages, newest first.
  *
  * A deliverable is a file of the project's folder the task names as an
  * output (`outputs:`), opened by its path (`?file=`).
@@ -21,7 +21,6 @@
 import type { DecisionPageSummary } from "@cawco/core/decisions";
 import { KEPT_BOTH_FIELD, keptFieldPaths } from "@cawco/core/kept-both";
 import { questionsOf } from "@cawco/core/question";
-import { decisionsWords } from "@cawco/core/words/decisions";
 import { keptBothWords } from "@cawco/core/words/kept-both";
 import { knowledgeWorkWords as words } from "@cawco/core/words/knowledge-work";
 import type { TaskSummary } from "../../project-tasks";
@@ -46,8 +45,10 @@ export interface NeedsRow {
   at: number;
   deliverables: Deliverable[];
   key: string;
-  /** What it wants, in a line: the question, or why it waits. */
-  line: string;
+  /** What it wants, in a line: the question, or why it waits; null for a page, whose count says it. */
+  line: string | null;
+  /** A decision page waiting on picks: its name and how many cards are open; null for any other row. */
+  page: { name: string; open: number } | null;
   /** The question its press answers in place; null when it opens elsewhere. */
   quick: QuickAsk | null;
   /** Its task; null for a question of Caw's own. */
@@ -85,20 +86,9 @@ export interface FinishedRow {
   verdict: string | null;
 }
 
-interface PageRow {
-  at: number;
-  /** What it waits on, or where it stands. */
-  line: string;
-  name: string;
-  /** It waits on the person's picks. */
-  open: boolean;
-  title: string;
-}
-
 export interface Workstreams {
   finished: FinishedRow[];
   needs: NeedsRow[];
-  pages: PageRow[];
   working: WorkingRow[];
 }
 
@@ -146,16 +136,6 @@ export const livePaths = (tasks: readonly TaskSummary[]): Set<string> =>
     tasks.filter((task) => task.liveAttempt).flatMap((task) => task.outputs)
   );
 
-const pageLine = (page: DecisionPageSummary): string => {
-  if (page.state === "picking") {
-    return words.pageWaits(page.cards - page.picked);
-  }
-  if (page.state === "decided") {
-    return words.pageDecided;
-  }
-  return page.state === "making" ? decisionsWords.makingTasks : words.pageSent;
-};
-
 export interface WorkstreamsInput {
   /** The asks a task's attempts' sessions stand on (tasks/needs `asksOf`). */
   asksOf: (task: TaskSummary) => readonly BlockedRequest[];
@@ -181,6 +161,7 @@ export function workstreamsOf(input: WorkstreamsInput): Workstreams {
         title: words.cawAsks,
         line: quick?.question ?? ask.request.presentation.summary,
         quick,
+        page: null,
         deliverables: [],
         at: ask.request.raisedAt ?? now,
       };
@@ -198,10 +179,24 @@ export function workstreamsOf(input: WorkstreamsInput): Workstreams {
           asks[0]?.request.presentation.summary ??
           (clash ? keptBothWords.needsWant : input.stageLabel(task.stage)),
         quick,
+        page: null,
         deliverables: deliverablesOf(task),
         at: asks[0]?.request.raisedAt ?? task.updatedAt,
       };
     }),
+    // A decision page with cards still to pick; a decided one stays on the Decisions tab.
+    ...input.pages
+      .filter((page) => page.state === "picking" && page.cards > page.picked)
+      .map((page): NeedsRow => ({
+        key: `page:${page.name}`,
+        taskId: null,
+        title: page.title,
+        line: null,
+        quick: null,
+        page: { name: page.name, open: page.cards - page.picked },
+        deliverables: [],
+        at: page.updatedAt,
+      })),
   ].sort((a, b) => b.at - a.at);
   const waiting = new Set(needs.map((row) => row.taskId));
 
@@ -273,15 +268,5 @@ export function workstreamsOf(input: WorkstreamsInput): Workstreams {
     })
     .sort((a, b) => b.at - a.at);
 
-  const pages = [...input.pages]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((page): PageRow => ({
-      name: page.name,
-      title: page.title,
-      line: pageLine(page),
-      open: page.state === "picking",
-      at: page.updatedAt,
-    }));
-
-  return { needs, working, finished, pages };
+  return { needs, working, finished };
 }

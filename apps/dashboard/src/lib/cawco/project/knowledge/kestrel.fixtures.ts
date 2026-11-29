@@ -11,7 +11,12 @@ import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import type { DecisionPageSummary } from "@cawco/core/decisions";
 import { KEPT_BOTH_FIELD, keptFieldOf } from "@cawco/core/kept-both";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
-import type { TaskAttempt, TaskSummary } from "../../project-tasks";
+import type {
+  StagesView,
+  TaskAttempt,
+  TaskSummary,
+  TaskView,
+} from "../../project-tasks";
 import type { ProjectRow } from "../../projects";
 import type { BlockedRequest } from "../../stores/sessions.svelte";
 import type { FolderEntry } from "./project-folder.svelte";
@@ -353,3 +358,61 @@ export function kestrelPages(now: number): DecisionPageSummary[] {
     }),
   ];
 }
+
+/** What each workstream was asked, as its task file's description says it. */
+const DESCRIPTIONS: Record<string, string> = {
+  "tsk-12":
+    "Rebuild slide 2’s market sizing from the market study: the forecast, its CAGR and the source line under the exhibit.",
+  "tsk-16":
+    "Two copies of Market pages.pptx were kept when your edit met the deck refresh. Pick the one that goes on.",
+  "tsk-14":
+    "Run the base case at 11.0x FY25 adjusted EBITDA, add the downside and upside exits, and write the returns into the IC memo.",
+  "tsk-11":
+    "Redline the Trask MSA against our fallback positions: liability cap, payment terms and the renewal term.",
+  "tsk-9":
+    "Tie each FY25 add-back in the CIM to the QoE schedules, and flag any without support.",
+  "tsk-8":
+    "Refresh the four market slides from the Q2 board pack, in the house deck’s layout.",
+  "tsk-6":
+    "Pull the customer concentration quotes from the six expert calls into one page.",
+};
+
+/** A task as the hub reads it whole (`/tasks/:id`), from its summary. */
+export function kestrelTaskView(summary: TaskSummary): TaskView {
+  return {
+    ...summary,
+    acceptance: "",
+    checks: [],
+    comments: [],
+    description: DESCRIPTIONS[summary.id] ?? "",
+    extra: {},
+    foundInNamed: null,
+    hash: "0".repeat(64),
+    lands: null,
+    links: [],
+    problems: [],
+    result: null,
+    sections: [],
+    sendBack: null,
+    todos: [],
+  };
+}
+
+/** Kestrel's stages as the hub reads its stages.md: To do, then the work, your review, and the two ends. */
+export const KESTREL_STAGES_VIEW: StagesView = {
+  decisionStarters: [],
+  moves: [{ from: "*", to: "*", who: ["you", "session"] }],
+  problems: [],
+  routineStarters: [],
+  source: "file",
+  stages: [
+    { name: "todo", kind: "todo", hooks: {} },
+    { name: "doing", kind: "active", hooks: {} },
+    { name: "review", kind: "you", hooks: {} },
+    { name: "done", kind: "done", hooks: {} },
+    { name: "dropped", kind: "dropped", hooks: {} },
+  ],
+  starters: [],
+  template: null,
+  views: [],
+};
