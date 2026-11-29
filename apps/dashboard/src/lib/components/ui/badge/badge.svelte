@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs text-tx type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
@@ -11,12 +11,12 @@
            component): that level's ground, the ladder's ring and night rim
            and its tightest shadow. A neutral badge is that ground; a
            status badge tints it with its own ink (`lift-tint`). */
-        default: "",
+        default: "text-tx",
         /* Kept for its callers: every lifted badge now takes the ground a
            step above whatever it stands on, a recess included. */
-        raised: "",
+        raised: "text-tx",
         secondary: "lift-ink [--lift-ink:var(--color-tx-2)]",
-        outline: "",
+        outline: "text-tx",
         ghost: "bg-transparent text-tx-2",
         destructive: "lift-tint [--lift-ink:var(--color-danger)]",
         live: "lift-tint [--lift-ink:var(--color-live)]",
