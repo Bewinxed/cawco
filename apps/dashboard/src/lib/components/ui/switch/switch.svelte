@@ -40,11 +40,14 @@
     "transition-[background-color,scale] duration-(--duration-base) ease-out",
     "motion-safe:active:not-data-disabled:scale-(--press-scale)",
     "aria-invalid:inset-ring aria-invalid:inset-ring-danger",
-    /* The track holds its thumb 2px clear on every side: 20 by 36 round a
-       16px thumb, 16 by 28 round a 12px one. Off, a recessed groove (the
-       interface grey with an inner shadow), deeper under the pointer and
-       the press; on, the accent, lighter under the pointer. */
-    "data-[size=default]:h-5 data-[size=default]:w-9 data-[size=sm]:h-4 data-[size=sm]:w-7",
+    /* Near Apple's proportions (HIG, Toggles: macOS 38 by 22 regular and
+       32 by 18 small, iOS 51 by 31) on the 4px grid, the track holding its
+       thumb 2px clear on every side: 24 by 40 round a 20px thumb, 28 by 48
+       round a 24px one under a finger, and 20 by 32 round a 16px one small.
+       Off, a recessed groove (the interface grey with an inner shadow),
+       deeper under the pointer and the press; on, the accent, lighter under
+       the pointer. */
+    "data-[size=default]:h-6 data-[size=default]:w-10 coarse:data-[size=default]:h-7 coarse:data-[size=default]:w-12 data-[size=sm]:h-5 data-[size=sm]:w-8",
     "data-unchecked:bg-ui-2 data-unchecked:inset-shadow-[0_1px_2px_var(--color-shadow)]",
     "hover:not-data-disabled:data-unchecked:bg-ui-3 active:not-data-disabled:data-unchecked:bg-ui-3",
     "data-checked:bg-accent hover:not-data-disabled:data-checked:bg-accent-surface-hover",
@@ -62,7 +65,14 @@
        ink on, each with a small shadow so it stands off either track. -->
   <SwitchPrimitive.Thumb
     data-switch-block
-    class="pointer-events-none block rounded-pill bg-on-accent shadow-sm ring-0 group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-unchecked:translate-x-0 group-data-[size=default]/switch:data-checked:translate-x-4 group-data-[size=sm]/switch:data-checked:translate-x-3 rtl:group-data-[size=default]/switch:data-checked:-translate-x-4 rtl:group-data-[size=sm]/switch:data-checked:-translate-x-3 dark:data-unchecked:bg-tx dark:data-checked:bg-on-accent motion-safe:transition-[translate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
+    class={[
+      "pointer-events-none block rounded-pill bg-on-accent shadow-sm ring-0 dark:data-unchecked:bg-tx dark:data-checked:bg-on-accent",
+      "group-data-[size=default]/switch:size-5 coarse:group-data-[size=default]/switch:size-6 group-data-[size=sm]/switch:size-4",
+      "data-unchecked:translate-x-0",
+      "group-data-[size=default]/switch:data-checked:translate-x-4 coarse:group-data-[size=default]/switch:data-checked:translate-x-5 group-data-[size=sm]/switch:data-checked:translate-x-3",
+      "rtl:group-data-[size=default]/switch:data-checked:-translate-x-4 rtl:coarse:group-data-[size=default]/switch:data-checked:-translate-x-5 rtl:group-data-[size=sm]/switch:data-checked:-translate-x-3",
+      "motion-safe:transition-[translate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out",
+    ]}
     data-slot="switch-thumb"
   />
 </SwitchPrimitive.Root>

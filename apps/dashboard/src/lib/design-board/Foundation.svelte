@@ -138,7 +138,7 @@
 {:else if foundation.inUse === "layout"}
   <Layout />
 {:else if foundation.inUse === "motion"}
-  <Motion {foundation} />
+  <Motion />
 {:else}
   <div
     class={flowing ? "columns-2 gap-space-4" : "flex flex-col gap-space-4"}
