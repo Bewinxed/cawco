@@ -41,10 +41,10 @@ export const KESTREL_ROW: ProjectRow = {
   primaryPlaceId: null,
 };
 
-const LBO = "01 Model/Kestrel LBO.xlsx";
+export const LBO = "01 Model/Kestrel LBO.xlsx";
 const QOE = "01 Model/QoE tie-out.xlsx";
-const REDLINE = "02 IC materials/Trask-MSA-redline.docx";
-const DECK = "02 IC materials/Market pages.pptx";
+export const REDLINE = "02 IC materials/Trask-MSA-redline.docx";
+export const DECK = "02 IC materials/Market pages.pptx";
 const DECK_COPY = "02 IC materials/Market pages (your copy).pptx";
 export const MEMO = "Pages/Kestrel IC memo.md";
 
