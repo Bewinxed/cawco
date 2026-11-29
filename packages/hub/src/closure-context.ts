@@ -100,8 +100,6 @@ import type { StageFrame } from "@cawco/core/stage";
 import type {
   TranscriptPage,
   TranscriptWhere,
-  TranscriptWindow,
-  WindowAsk,
 } from "@cawco/core/transcript-types";
 import type { UsageSpend } from "@cawco/core/usage/types";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -228,11 +226,7 @@ import type { createTasks } from "./tasks";
 import type { ToolCallKeys } from "./tool-call-keys";
 import type { ToolFactsShape } from "./tool-facts";
 import type { ToolReleases } from "./tool-releases";
-import type {
-  createTranscripts,
-  HistoryFault,
-  HistoryRead,
-} from "./transcripts";
+import type { createTranscripts, HistoryFault } from "./transcripts";
 import type { createTreeStops } from "./tree-stops";
 import type { Triggers } from "./triggers";
 import type { turnState } from "./turn-state";
@@ -1367,13 +1361,13 @@ export interface ClosureContext {
     ended: boolean,
     signal: AbortSignal
   ) => Promise<string | undefined>;
+  /** The first thing a stored conversation was asked (history.ts `storedFirstTurn`). */
+  storedFirstTurn: (
+    where: TranscriptWhere,
+    signal: AbortSignal
+  ) => Promise<string | undefined>;
   /** Recent's stored transcripts, kept off each machine's catalog (stored-recent.ts). */
   storedRecent: ReturnType<typeof createStoredRecent>;
-  storedWindow: (
-    where: TranscriptWhere,
-    window: WindowAsk,
-    signal: AbortSignal
-  ) => Promise<TranscriptWindow | Extract<HistoryRead, { fault: string }>>;
   streamRelay: ReturnType<typeof createStreamRelay>;
   streams: StreamHubShape;
   summarisers: Set<string>;
