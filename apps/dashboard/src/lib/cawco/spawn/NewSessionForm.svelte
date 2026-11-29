@@ -2773,9 +2773,9 @@
     </Alert>
   </div>
 {/if}
-<!-- The chosen permission mode can't go out on this machine: why, beside
-       Start, which waits for a mode the machine takes. -->
-{#if modeRefused && !placementRefusal}
+<!-- A notice beside Start about the permission mode the session starts
+     in: one recipe, each of the three below. -->
+{#snippet startNotice(title: string, line?: string)}
   <div
     class="flex-none pt-space-2"
     data-slot="start-notice"
@@ -2783,48 +2783,31 @@
     in:unfold|global
     out:unfold
   >
-    <Alert role="status" variant="warning">
-      <IconShield />
-      <AlertTitle>{modeRefused}</AlertTitle>
+    <Alert role="status" variant="warning" icon={IconShield}>
+      <AlertTitle>{title}</AlertTitle>
+      {#if line}
+        <AlertDescription>{line}</AlertDescription>
+      {/if}
     </Alert>
   </div>
+{/snippet}
+<!-- The chosen permission mode can't go out on this machine: why, beside
+       Start, which waits for a mode the machine takes. -->
+{#if modeRefused && !placementRefusal}
+  {@render startNotice(modeRefused)}
 {/if}
 <!-- Auto carried to a harness without it starts in Bypass: said once,
        beside Start, while the picker shows Bypass chosen. -->
 {#if autoElsewhere && !modeRefused && !placementRefusal}
-  <div
-    class="flex-none pt-space-2"
-    data-slot="start-notice"
-    data-vaul-no-drag
-    in:unfold|global
-    out:unfold
-  >
-    <Alert role="status" variant="warning">
-      <IconShield />
-      <AlertTitle>{spawnWords.autoElsewhere(speakerName(harness))}</AlertTitle>
-    </Alert>
-  </div>
+  {@render startNotice(spawnWords.autoElsewhere(speakerName(harness)))}
 {/if}
 <!-- Full Send in the form, however it got there, stands outside the body's
        scroll, beside Start: it is in view whenever the form can start. -->
 {#if fullSendWarning}
-  <div
-    class="flex-none pt-space-2"
-    data-slot="start-notice"
-    data-vaul-no-drag
-    in:unfold|global
-    out:unfold
-  >
-    <Alert role="status" variant="warning">
-      <IconShield />
-      <AlertTitle
-        >{fullSendCarried
-          ? spawnWords.fullSendCarried
-          : spawnWords.fullSendOn}</AlertTitle
-      >
-      <AlertDescription>{fullSendWarning}</AlertDescription>
-    </Alert>
-  </div>
+  {@render startNotice(
+    fullSendCarried ? spawnWords.fullSendCarried : spawnWords.fullSendOn,
+    fullSendWarning
+  )}
 {/if}
 <div class="contents" data-vaul-no-drag>
   <SessionFooter

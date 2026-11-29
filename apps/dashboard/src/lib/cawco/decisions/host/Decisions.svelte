@@ -326,8 +326,7 @@
         {/if}
       </header>
       {#if !bridge()}
-        <Alert variant="warning">
-          <IconWarningTriangle />
+        <Alert variant="warning" icon={IconWarningTriangle}>
           <AlertDescription>
             Picks are kept only when CawCo shows this page: publish it with <code
               class="text-sm wrap-anywhere">artifact_create</code

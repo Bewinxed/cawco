@@ -7,7 +7,7 @@
      title's first line; the room round its words, and between them and the
      glyph and the action, the box's own. */
   const alertVariants = tv({
-    base: "group/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[1fr] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_1fr] [&>:not(svg,[data-slot=alert-action])]:col-start-[-2] [&>svg]:row-span-2 [&>svg]:text-current",
+    base: "group/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[1fr] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_1fr] has-[>[data-slot=icon-tile]]:grid-cols-[auto_1fr] [&>:not(svg,[data-slot=alert-action],[data-slot=icon-tile])]:col-start-[-2] [&>svg]:row-span-2 [&>svg]:text-current [&>[data-slot=icon-tile]]:row-span-2 [&>[data-slot=icon-tile]]:-my-0.5",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),
@@ -40,8 +40,13 @@
 </script>
 
 <script lang="ts">
-  import type { HTMLAttributes } from "svelte/elements";
+  import type { Component } from "svelte";
+  import type { HTMLAttributes, SVGAttributes } from "svelte/elements";
   import { rise } from "#lib/components/ui/elevated/surface-level.svelte.js";
+  import {
+    IconTile,
+    type IconTileTone,
+  } from "#lib/components/ui/icon-tile/index.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -50,13 +55,28 @@
     variant = "default",
     surface,
     layout,
+    icon,
     children,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
     variant?: AlertVariant;
     surface?: AlertSurface;
     layout?: AlertLayout;
+    /**
+     * Its glyph, in an icon tile one step above the notice (`IconTile`),
+     * in the notice's own ink.
+     */
+    icon?: Component<SVGAttributes<SVGSVGElement>>;
   } = $props();
+
+  /** The tile's ink by the notice's tint. */
+  const TILE_TONE: Record<NonNullable<AlertVariant>, IconTileTone> = {
+    default: "default",
+    destructive: "danger",
+    warning: "caution",
+    success: "success",
+    info: "live",
+  };
 
   /**
    * One step above its parent surface, as `lift` draws it (its own offset
@@ -75,5 +95,8 @@
   bind:this={ref}
   {...restProps}
 >
+  {#if icon}
+    <IconTile {icon} size="sm" tone={TILE_TONE[variant ?? "default"]} />
+  {/if}
   {@render children?.()}
 </div>

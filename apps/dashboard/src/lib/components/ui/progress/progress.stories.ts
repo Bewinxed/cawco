@@ -8,7 +8,7 @@ import Progress from "./progress.svelte";
 export default {
   title: "Kit/Progress",
   component: Progress,
-  args: { "aria-label": "Copying the workspace", max: 100 },
+  args: { "aria-label": "Copying the workspace", max: 100, class: "w-64" },
 };
 
 /** The copy has just started. */

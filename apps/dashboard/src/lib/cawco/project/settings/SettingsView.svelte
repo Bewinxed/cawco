@@ -166,8 +166,7 @@
 </script>
 
 {#snippet sectionReadFailed(section: SectionId, stage: StageId, reason: string)}
-  <Alert variant="destructive">
-    <IconError aria-hidden="true" />
+  <Alert variant="destructive" icon={IconError}>
     <AlertTitle>
       {words.readFailedTitle(words.sections[section])}
     </AlertTitle>
@@ -325,8 +324,7 @@
 >
   {#if !record.hubReachable}
     <div class="mb-space-4 max-w-278">
-      <Alert layout="row" variant="warning">
-        <IconCloudCross aria-hidden="true" />
+      <Alert layout="row" variant="warning" icon={IconCloudCross}>
         <AlertDescription>
           {words.hubOutOfReach(asOfAge)}
         </AlertDescription>

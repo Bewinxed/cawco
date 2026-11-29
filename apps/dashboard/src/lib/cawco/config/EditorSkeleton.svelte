@@ -40,8 +40,7 @@
     <Skeleton class="w-2/5" line="title" />
   {/snippet}
   {#if problem}
-    <Alert.Root variant="destructive">
-      <IconWarningTriangle />
+    <Alert.Root variant="destructive" icon={IconWarningTriangle}>
       <Alert.Description>{problem}</Alert.Description>
     </Alert.Root>
   {/if}

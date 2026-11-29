@@ -257,8 +257,10 @@
      tint, no edge. A hub fault is not a machine's problem and does not wear a
      machine's tint: nothing downstream of it can be fixed until it is. -->
 <div class="min-w-0">
-  <Alert variant={group.origin === "hub" ? "destructive" : "warning"}>
-    <IconWarningTriangle />
+  <Alert
+    variant={group.origin === "hub" ? "destructive" : "warning"}
+    icon={IconWarningTriangle}
+  >
     <AlertTitle>
       <div
         data-slot="top"

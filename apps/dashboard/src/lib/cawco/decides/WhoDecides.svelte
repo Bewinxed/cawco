@@ -114,8 +114,7 @@
     </div>
   {:else}
     {#if who.routesUnread}
-      <Alert role="status" variant="warning">
-        <IconWarningTriangle />
+      <Alert role="status" variant="warning" icon={IconWarningTriangle}>
         <AlertDescription>{decidesWords.routesUnread}</AlertDescription>
       </Alert>
     {/if}

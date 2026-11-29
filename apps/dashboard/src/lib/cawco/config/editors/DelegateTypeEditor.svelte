@@ -259,8 +259,7 @@
 
   <!-- On the page's column, the editor's first row (DESIGN.md, Alert: a
        compact tinted row with its 16px glyph). -->
-  <Alert.Root>
-    <IconInfo />
+  <Alert.Root icon={IconInfo}>
     <Alert.Description>{words.newSessions}</Alert.Description>
   </Alert.Root>
 

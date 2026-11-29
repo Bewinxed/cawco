@@ -107,8 +107,12 @@
     {words.head}
   </h3>
   {#if unread !== undefined}
-    <Alert class="mb-space-3" role="status" variant="warning">
-      <IconWarningTriangle />
+    <Alert
+      class="mb-space-3"
+      role="status"
+      variant="warning"
+      icon={IconWarningTriangle}
+    >
       <AlertDescription>{words.unread(unread)}</AlertDescription>
     </Alert>
   {/if}
