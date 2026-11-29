@@ -538,6 +538,7 @@
 @custom-variant slot-older-rows-box (&[data-slot="older-rows-box"]);
 @custom-variant slot-option (&[data-slot="option"]);
 @custom-variant slot-option-group (&[data-slot="option-group"]);
+@custom-variant slot-option-mark (&[data-slot="option-mark"]);
 @custom-variant slot-order (&[data-slot="order"]);
 @custom-variant slot-other (&[data-slot="other"]);
 @custom-variant slot-page-head (&[data-slot="page-head"]);

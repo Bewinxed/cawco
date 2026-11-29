@@ -97,8 +97,10 @@
       class={[
         "mark-icon grid size-icon-md place-items-center transition-[border-color,border-width,background-color] duration-(--duration-fast) ease-out",
         group.multiple ? "rounded-xs" : "rounded-pill",
-        !chosen && "border border-ui-3 bg-bg",
+        // Gliding, the chosen mark is the group's shared one over this ring.
+        (!chosen || group.glide) && "border border-ui-3 bg-bg",
         chosen &&
+          !group.glide &&
           (group.multiple
             ? "border border-accent bg-accent text-on-accent"
             : "radio-on"),

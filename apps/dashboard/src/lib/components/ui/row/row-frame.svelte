@@ -23,7 +23,7 @@
         <span class="truncate type-meta text-tx-2">macOS · Connected</span>
       </div>
       {#snippet trail()}
-        <Badge variant="done"><span>Live</span></Badge>
+        <Badge variant="live"><span>Live</span></Badge>
       {/snippet}
       {#snippet below()}
         {#if withBelow}

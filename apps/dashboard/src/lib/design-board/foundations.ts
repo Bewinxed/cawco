@@ -58,7 +58,7 @@ interface Shelf {
 
 export interface Foundation {
   /** Drawn in use, on real pieces, in place of its shelves. */
-  inUse?: "colour" | "spacing" | "elevation" | "layout";
+  inUse?: "colour" | "spacing" | "elevation" | "layout" | "motion";
   /** Short line stating what this group decides. */
   note: string;
   shelves: Shelf[];
@@ -118,7 +118,9 @@ export const SCALES: Foundation[] = [
 
   {
     title: "Motion",
-    note: "Six durations: fast, base and slow for a move, loop for a cycle, hold for an outcome shown, arm for a confirm's window. Seven curves: out, in-out and drawer, the spring (Apple's, no bounce, as Family moves), the elastic (a 5% overshoot, an arrival), and the two fades a glyph's slide takes. Each plays.",
+    note: "Four durations: fast, base and slow for a move, loop for a cycle. Five curves: out, in-out and drawer, the spring (no bounce) and the elastic (a 5% overshoot, an arrival). Press Play to run them.",
+    wide: true,
+    inUse: "motion",
     shelves: [
       shelf("Durations", "duration", named(starts("--duration-"))),
       shelf("Curves", "ease", named(starts("--ease-"))),
