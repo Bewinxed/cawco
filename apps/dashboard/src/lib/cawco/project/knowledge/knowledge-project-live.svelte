@@ -42,10 +42,19 @@
 
   let {
     opened = null,
+    filesShown = false,
   }: {
     /** The file standing open beside Home as the page arrives. */
     opened?: string | null;
+    /** On a phone, the rail's sheet stands open on Kestrel's files, as the views bar's Files opens it. */
+    filesShown?: boolean;
   } = $props();
+
+  $effect(() => {
+    if (filesShown) {
+      untrack(() => railFiles.ask(KESTREL_ID));
+    }
+  });
 
   /** The page's clock, as the minute moves it. */
   let now = $state(Date.now());
@@ -106,6 +115,12 @@
       stageLabel: (name) => KESTREL_STAGES[name] ?? stageLabel(name),
       pages: kestrelPages(started),
       now,
+    })
+  );
+  // A file pressed in the rail opens beside Home, as the page opens one.
+  $effect(() =>
+    railFiles.opener(KESTREL_ID, (path) => {
+      pressed = { path };
     })
   );
   // The rail reads what the running and clashing work touches, as the page tells it.

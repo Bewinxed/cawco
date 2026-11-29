@@ -10,7 +10,7 @@
           shell (the composer's surface brief, Composer: 34px). */
       size: {
         default: "h-c-input-h",
-        composer: "h-c-composer-field",
+        composer: "min-h-c-composer-field",
       },
       /** Sharing a row equally with its siblings, however long its words. */
       measure: { share: "min-w-0 basis-0" },
@@ -19,9 +19,10 @@
       tone: { strong: "text-ink-strong", edited: "text-selected-ink" },
       look: {
         /** In a view's bar: it shrinks, takes the bar's control corner, and
-            clips the name it morphs while its width follows. */
+            clips the name it morphs while its width follows
+            (`data-following`). */
         "in-bar":
-          "group-data-bar:min-w-0 group-data-bar:overflow-clip group-data-bar:concentric-xs",
+          "group-data-bar:min-w-0 group-data-bar:data-following:overflow-clip group-data-bar:concentric-xs",
         /** A plain field: the small corner, the control's edge, field pads. */
         field:
           "rounded-sm border border-border-row-outline px-space-3 py-space-2",
@@ -101,7 +102,7 @@
     class={cn(
       "mark-text",
       look === "in-bar" &&
-        "relative min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+        "relative min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap"
     )}>{@render children?.()}</span
   >
   {#if mark === "chevron"}
