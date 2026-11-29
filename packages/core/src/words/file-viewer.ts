@@ -21,11 +21,10 @@ export const fileViewerWords = {
   /** The viewer's foot link to the file's own bytes. */
   download: "Download",
   /** What a file with no viewer is, by its type: under its name. */
-  noViewer: (type: string) =>
-    `${type} files can’t be shown here. Comments go on the file as a whole.`,
+  noViewer: (type: string) => `Can’t show ${type} files here.`,
   /** A PDF that PDF.js couldn't read: what happened, why, the way on. */
   pdfUnread: (why: string) =>
-    `This PDF couldn’t be shown: ${why.replace(FINAL_STOP, "")}. Download it to open it in a reader.`,
+    `Couldn’t show this PDF: ${why.replace(FINAL_STOP, "")}.`,
   /** A text file past the most the viewer draws: how much it shows. */
   textCut: (shown: number) =>
     `Showing the first ${shown.toLocaleString("en")} lines. Download the file for the rest.`,
@@ -120,9 +119,9 @@ export const fileCardWords = {
   /** A document's page, as a screen reader names it. */
   pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   /** A file this card cannot draw: its title. */
-  cantShow: "This file can’t be shown here",
+  cantShow: "Can’t show this file",
   /** A file of a kind with no viewer, as the reason. */
-  noViewer: "There’s no viewer for this kind of file.",
+  noViewer: "Unsupported file type.",
   /** The formula bar's field, read out: what the selected cell holds. */
   cellValue: "Cell value or formula",
   /** Saves an edit: the formula bar's, a line of a slide's text. */
@@ -186,20 +185,18 @@ export const officeEditWords = {
   badFormula: "That formula isn’t complete.",
   noComment: "That comment is no longer in the file.",
   noRevision: "That change is no longer in the file.",
-  stale: "The file changed since it was opened. Open it again.",
+  stale: "The file changed since you opened it. Open it again.",
   noSlide: (slide: number) => `There’s no slide ${slide}.`,
   noText: "That text is no longer on the slide.",
-  emptyText: "An empty line can’t be filled in here.",
+  emptyText: "Can’t edit an empty line.",
   /** Paper declined the edit: its own words, as a sentence. */
   refused: (why: string) => `${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
-  failed: (why: string) => `The edit couldn’t be made: ${why}.`,
-  unready: (why: string) =>
-    `Office files can’t be edited on this hub yet: ${why}`,
+  failed: (why: string) => `Edit failed: ${why}.`,
+  unready: (why: string) => `Can’t edit Office files: ${why}`,
   /** The hub's Office tools did not start. */
-  toolsUnstarted: (why: string) =>
-    `The Office tools couldn’t be started: ${why}`,
+  toolsUnstarted: (why: string) => `Couldn’t start Office tools: ${why}`,
   /** The file could not be copied aside to edit. */
-  uncopied: (why: string) => `The file couldn’t be copied for editing: ${why}`,
+  uncopied: (why: string) => `Couldn’t copy the file for editing: ${why}`,
   /** The edited copy could not be read back into the folder. */
-  unreadBack: (why: string) => `The edited file couldn’t be read back: ${why}`,
+  unreadBack: (why: string) => `Couldn’t read the edited file: ${why}`,
 };
