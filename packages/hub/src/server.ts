@@ -479,6 +479,7 @@ import {
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
 import { createKeptBothTasks } from "./kept-both-tasks";
+import { knowledgePackRoutes } from "./knowledge-packs";
 import { boardTitle, sessionLabel } from "./labels";
 import { landedDiff } from "./landed";
 import { landingBranch } from "./landing-run";
@@ -1788,7 +1789,7 @@ export const createServer = (
     handMoveRefusal: () => handMoveRefusal,
     moveByHand: () => moveByHand,
     reportedContextOf: () => reportedContextOf,
-    storedWindow: () => storedWindow,
+    storedFirstTurn: () => storedFirstTurn,
     tabNamed: () => tabNamed,
     applyPermissionMode: () => applyPermissionMode,
     continuationNow: () => continuationNow,
@@ -2049,7 +2050,7 @@ export const createServer = (
     saidInterrupt,
     withdrawUnshown,
   } = createRelayControl(ctx);
-  const { forkSeeds, readHistory, readOlder, storedWindow } =
+  const { forkSeeds, readHistory, readOlder, storedFirstTurn } =
     createHistory(ctx);
   const {
     announceSkill,
@@ -10601,6 +10602,19 @@ export const createServer = (
     },
     // Dispatch starts every run a session does.
     dispatch: dispatcher,
+    // A finished session repeated: what it was first asked, off its machine.
+    firstAsk: (row, signal) =>
+      row.sessionId
+        ? storedFirstTurn(
+            {
+              machineId: row.machineId,
+              sessionKey: row.sessionId,
+              cwd: row.cwd,
+              harness: row.harness,
+            },
+            signal
+          )
+        : Promise.resolve(undefined),
     tasks: () => tasks,
     isSetUp: (project) => isSetUp(project),
     toRouter: (projectId, event) => triggers.route(projectId, event),
@@ -13946,9 +13960,26 @@ export const createServer = (
         hubAuth.routes(),
         dashboardErrorsRoutes(),
         delegateTypesRoutes(ctx),
-        projectDelegateTypesRoutes(projectTypes, (id) =>
-          db.listProjects().some((project) => project.id === id)
-        ),
+        // A project's delegate types and the knowledge packs that write
+        // them, a statement of their own for its depth allowance.
+        new Elysia().use([
+          projectDelegateTypesRoutes(projectTypes, (id) =>
+            db.listProjects().some((project) => project.id === id)
+          ),
+          knowledgePackRoutes({
+            resolveConnector: (connector) =>
+              db.connections
+                .list()
+                .filter(
+                  (row) =>
+                    row.name.toLowerCase() === connector ||
+                    row.service.toLowerCase() === connector
+                )
+                .map((row) => row.name)
+                .sort(),
+            projectExists: (id) => db.project(id) !== undefined,
+          }),
+        ]),
         browserRoutes(browsers),
         browserStreamRoutes(browserStream),
         relayJourneyRoutes(relayJourney, relayAsker, (request, server) =>
