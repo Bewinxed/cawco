@@ -43,6 +43,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { fileKind, WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
+import type { OfficeEdit, OfficeEdited } from "@cawco/core/file-viewer";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -55,12 +56,21 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { fileHistoryWords } from "@cawco/core/words/file-history";
+import { officeEditWords } from "@cawco/core/words/file-viewer";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { resolveReal } from "@cawco/core/workspace-judge";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { calculatedCopy } from "./office-copy";
+import {
+  OFFICE_EDIT,
+  type OfficeEditRefused,
+  officeEdited,
+  officeEditUnfit,
+  officeFileUnfit,
+  officeSlideText,
+} from "./office-edit";
 import { type AnyProblem, isProblem } from "./refusal";
 
 /**
@@ -2303,6 +2313,146 @@ const restoreFolderFile = async (
   return restored;
 };
 
+/** An Office edit's refusal (office-edit.ts) as the route answers it. */
+const officeProblem = (refused: OfficeEditRefused) => {
+  const body = { code: refused.code, detail: refused.detail };
+  switch (refused.status) {
+    case 400:
+      return problem(400, body);
+    case 404:
+      return problem(404, body);
+    case 409:
+      return problem(409, body);
+    case 422:
+      return problem(422, body);
+    case 503:
+      return problem(503, {
+        code: "office-tools-unready",
+        detail: refused.detail,
+      });
+    default:
+      return refused.status satisfies never;
+  }
+};
+
+/**
+ * Makes `edit` to the Word, Excel or PowerPoint file at `rawPath` through
+ * Paper's preserve-mode packages (office-edit.ts `officeEdited`) and commits
+ * the edited file as `author`'s, in the project's commit turn as every
+ * write is: the file is read, edited on a copy and, a workbook, calculated,
+ * then placed whole and committed; a commit that fails puts the file back
+ * as it was. An edit that leaves the bytes as HEAD holds them makes no
+ * commit and answers HEAD with `changed: false`. Refused when the file is
+ * not there or of another kind than the edit's, when its guard refuses the
+ * edited bytes, and with Paper's words when Paper declines the edit.
+ */
+const editOfficeFile = async (
+  projectId: string,
+  rawPath: string,
+  edit: OfficeEdit,
+  author: FolderAuthor = YOU
+) => {
+  const rel = folderPath(rawPath);
+  if (rel instanceof ElysiaStatus) {
+    return rel;
+  }
+  if (!rel) {
+    return problem(400, {
+      code: "folder-file-unnamed",
+      detail: "Name the file to edit, like deal/model.xlsx.",
+    });
+  }
+  const unfit = officeEditUnfit(rel, edit);
+  if (unfit) {
+    return officeProblem(unfit);
+  }
+  const root = projectRoot(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const edited = await inFolderTurn(projectId, root, async () => {
+    const target = await fileToWrite(root, rel);
+    if (target instanceof ElysiaStatus) {
+      return target;
+    }
+    const { abs, there } = target;
+    if (!there?.isFile()) {
+      return problem(404, {
+        code: "folder-file-missing",
+        detail: officeEditWords.missing(rel),
+      });
+    }
+    const previous = await readFile(abs);
+    const made = await Effect.runPromise(
+      officeEdited(rel, previous, edit).pipe(Effect.result)
+    );
+    if (Result.isFailure(made)) {
+      return officeProblem(made.failure);
+    }
+    const { bytes, subject, values } = made.success;
+    const refused = guarded(rel, bytes);
+    if (refused) {
+      return refused;
+    }
+    const putBackFile = async () => {
+      await placeWhole(root, abs, previous).catch(noop);
+      await unstage(root, [rel]);
+    };
+    const committed = await orPutBack(
+      putBackFile,
+      `${rel} is as it was.`,
+      async () => {
+        await placeWhole(root, abs, bytes);
+        return await commit(
+          root,
+          rel,
+          ["add", "-A", "--", rel],
+          subject,
+          author
+        );
+      }
+    );
+    if (committed instanceof ElysiaStatus) {
+      return committed;
+    }
+    const answer: OfficeEdited = {
+      ...committed,
+      ...(values ? { values } : {}),
+    };
+    return answer;
+  });
+  if (edited instanceof ElysiaStatus) {
+    return edited;
+  }
+  tellCommitted(projectId, {
+    written: edited.changed ? [rel] : [],
+    deleted: [],
+  });
+  return edited;
+};
+
+/**
+ * Each slide's editable lines in the deck at `rawPath`, as Paper reads them
+ * (office-edit.ts `officeSlideText`), the reading a `pptx-text` edit finds
+ * its paragraph by. Refused for a file that is not there or no `.pptx`.
+ */
+const readSlideText = async (projectId: string, rawPath: string) => {
+  const file = await folderFileRaw(projectId, rawPath);
+  if (file instanceof ElysiaStatus) {
+    return file;
+  }
+  const unfit = officeFileUnfit(file.path, "pptx-text");
+  if (unfit) {
+    return officeProblem(unfit);
+  }
+  const read = await Effect.runPromise(
+    officeSlideText(file.path, await readFile(file.real)).pipe(Effect.result)
+  );
+  return Result.isFailure(read)
+    ? officeProblem(read.failure)
+    : { path: file.path, slides: read.success };
+};
+
 /**
  * The newest commit that changed `rawPath`, with the value of the trailer
  * `trailer` it carries ("" for none): what a proposal kept as a file was
@@ -3041,6 +3191,36 @@ export const projectFolderRoutes = (
             changed(params.id);
           }
           return restored;
+        }
+      )
+      // A deck's lines a pptx-text edit can change, as Paper reads them.
+      .get(
+        "/api/projects/:id/folder/office-text",
+        { query: t.Object({ path: t.String({ minLength: 1 }) }) },
+        async ({ params, query }) =>
+          unknown(params.id) ?? (await readSlideText(params.id, query.path))
+      )
+      // A Word, Excel or PowerPoint file edited by Paper's preserve-mode
+      // packages (office-edit.ts) and committed as the person's, a workbook
+      // calculated before the commit.
+      .post(
+        "/api/projects/:id/folder/office-edit",
+        {
+          body: t.Object({
+            path: t.String({ minLength: 1 }),
+            edit: OFFICE_EDIT,
+          }),
+        },
+        async ({ params, body }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const edited = await editOfficeFile(params.id, body.path, body.edit);
+          if (!(edited instanceof ElysiaStatus)) {
+            changed(params.id);
+          }
+          return edited;
         }
       )
   );
