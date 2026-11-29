@@ -9,14 +9,9 @@
  */
 export const PAIRS = [
   {
-    name: "Figtree + JetBrains Mono (today)",
+    name: "Atkinson Hyperlegible Next + Mono (today)",
     slug: "today",
-    short: "Figtree (today)",
-  },
-  {
-    name: "Atkinson Hyperlegible Next + Mono",
-    slug: "atkinson",
-    short: "Atkinson Hyperlegible",
+    short: "Atkinson Hyperlegible (today)",
   },
   { name: "Geist + Geist Mono", slug: "geist", short: "Geist" },
   { name: "Spline Sans + Mono", slug: "spline", short: "Spline Sans" },
@@ -27,7 +22,7 @@ export const PAIRS = [
 export type Pair = (typeof PAIRS)[number]["name"];
 
 /** Today's pair: the board as the product draws it. */
-export const TODAY: Pair = "Figtree + JetBrains Mono (today)";
+export const TODAY: Pair = "Atkinson Hyperlegible Next + Mono (today)";
 
 /** The pair's name in CSS (`data-pair`, `data-pair-hold`). */
 export const slugOf = (pair: Pair): string =>

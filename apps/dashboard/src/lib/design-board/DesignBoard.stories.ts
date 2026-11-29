@@ -12,5 +12,5 @@ export default {
 
 /** Every live kit component in its states, light beside dark, in the pair its switcher names. */
 export const Board = {
-  args: { pair: "Figtree + JetBrains Mono (today)" },
+  args: { pair: "Atkinson Hyperlegible Next + Mono (today)" },
 };

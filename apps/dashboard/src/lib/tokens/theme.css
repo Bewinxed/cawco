@@ -408,11 +408,13 @@
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
   --font-sans:
-    "Figtree Variable", "Figtree Variable Fallback", ui-sans-serif, system-ui,
+    "Atkinson Hyperlegible Next Variable",
+    "Atkinson Hyperlegible Next Variable Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-mono:
-    "JetBrains Mono Variable", "JetBrains Mono Variable Fallback", ui-monospace,
-    "SF Mono", monospace;
+    "Atkinson Hyperlegible Mono Variable",
+    "Atkinson Hyperlegible Mono Variable Fallback", ui-monospace, "SF Mono",
+    monospace;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
