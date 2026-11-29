@@ -7,20 +7,6 @@
    keyboard) sets it in that pair for as long as it is held, and letting go
    gives the board back. CSS alone: the hold's rule outweighs the pair's. */
 @font-face {
-  font-family: "Pair Atkinson Hyperlegible Next";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("./atkinson-sans.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Pair Atkinson Hyperlegible Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url("./atkinson-mono.woff2") format("woff2");
-}
-@font-face {
   font-family: "Pair Geist";
   font-style: normal;
   font-display: swap;
@@ -78,12 +64,6 @@
 }
 
 @layer components {
-  [data-board][data-pair="atkinson"],
-  [data-board]:has([data-pair-hold="atkinson"]:active),
-  [data-pair-hold="atkinson"] {
-    --font-sans: "Pair Atkinson Hyperlegible Next", ui-sans-serif, sans-serif;
-    --font-mono: "Pair Atkinson Hyperlegible Mono", ui-monospace, monospace;
-  }
   [data-board][data-pair="geist"],
   [data-board]:has([data-pair-hold="geist"]:active),
   [data-pair-hold="geist"] {
@@ -111,10 +91,11 @@
   [data-board]:has([data-pair-hold="today"]:active),
   [data-pair-hold="today"] {
     --font-sans:
-      "Figtree Variable", "Figtree Variable Fallback", ui-sans-serif, system-ui,
+      "Atkinson Hyperlegible Next Variable",
+      "Atkinson Hyperlegible Next Variable Fallback", ui-sans-serif, system-ui,
       sans-serif;
     --font-mono:
-      "JetBrains Mono Variable", "JetBrains Mono Variable Fallback",
-      ui-monospace, monospace;
+      "Atkinson Hyperlegible Mono Variable",
+      "Atkinson Hyperlegible Mono Variable Fallback", ui-monospace, monospace;
   }
 }

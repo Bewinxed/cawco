@@ -1955,14 +1955,15 @@
 }
 /* biome-ignore-end lint/plugin/no-raw-css-values: Tailwind's default container widths end here. */
 
-/* A measured figure among Figtree words (a time, a share left, a count, an
-   hour tick): JetBrains Mono at its line's size, ligatures off, tabular,
-   its digits brought to Figtree's cap height (`mono-figure-cap`) so they
+/* A measured figure among the sans face's words (a time, a share left, a
+   count, an hour tick): the mono face at its line's size, ligatures off,
+   tabular, its capitals brought to the sans face's cap height (Atkinson
+   Hyperlegible Next's 668 of 1000, which its Mono shares) so its digits
    stand as tall as the words beside them. Put it on the figure's own span:
    a role's `font` shorthand on the same element would reset the face. */
 @utility mono-figure {
   font-family: var(--font-mono);
-  font-size-adjust: cap-height 0.703;
+  font-size-adjust: cap-height 0.668;
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }
@@ -2800,7 +2801,7 @@
 
 /* The mark line (DESIGN.md, The Mark Line Rule): a mark and the words set
    beside it, centred on one cross axis. Centring boxes centres line boxes,
-   and a line box's middle is not its words' middle (Figtree's ascent and
+   and a line box's middle is not its words' middle (the sans face's ascent and
    descent sit unevenly about its x-height, and Blink floors the
    half-leading). So a run of words is trimmed to its x-height band (the
    alphabetic baseline up 1ex) and given back the room the trim took as
@@ -2821,8 +2822,9 @@
 }
 /* The mark box: a kit box that leads with a mark beside its words (owner's
    pick, 2026-11-25, after Diego Haz's rule). Its words keep their whole
-   line boxes, untrimmed, in every browser. Figtree's ascent stands above its
-   cap height by exactly its descent (950 - 700 = 250 units), so a line
+   line boxes, untrimmed, in every browser. Atkinson Hyperlegible Next's
+   ascent stands above its cap height by exactly its descent (984 - 668 =
+   316 units; Figtree's did too, 950 - 700 = 250), so a line
    box's middle is the middle of its capitals at any line-height, and the
    room above the capitals is the room below the baseline: the box's block
    padding plus half of what the line has over the cap height. The box's

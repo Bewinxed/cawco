@@ -1,23 +1,25 @@
 /**
- * The house faces every CawCo web surface draws in (DESIGN.md: "Figtree for
- * the product, JetBrains Mono for code, paths and IDs", Nunito for the
- * wordmark): the dashboard, the canvas's chrome and every decision page, each
- * from the same files and the same rules. Their one source is the variable
- * file the Apple app ships (CawCoDesign's Resources/Fonts), so a page draws
- * every character the font holds, not only a web subset's. The Figtree file
- * is Google Fonts' `ofl/figtree/Figtree[wght].ttf` (2.002), the file
- * Fontsource cuts its latin and latin-ext subsets from; the JetBrains Mono
- * file is JetBrains' own `fonts/variable/JetBrainsMono[wght].ttf` (2.305);
+ * The house faces every CawCo web surface draws in: Atkinson Hyperlegible
+ * Next for the product and Atkinson Hyperlegible Mono for code, paths and
+ * IDs (the owner's word on the design system board, moving the house off
+ * Figtree and JetBrains Mono), and Nunito for the wordmark: the dashboard,
+ * the canvas's chrome and every decision page, each from the same files and
+ * the same rules. Each is one variable file, so a page draws every character
+ * the font holds, not only a web subset's. The Atkinson files are Google
+ * Fonts' `ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf`
+ * and `ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf`
+ * (2.001), kept with their licences in the repository's `assets/fonts/`;
  * the Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as
- * a TTF). None is patched.
+ * a TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None
+ * is patched.
  *
  * - Each face is served as woff2 pieces cut from its file when a surface is
  *   built ({@link houseFaceSheet}): Google Fonts' latin range, its latin-ext
  *   range and everything else the face holds, each piece's `unicode-range`
  *   the code points it holds, so a page fetches only the pieces it draws and
  *   together they hold every character of the file and every glyph text
- *   reaches through the layout features the face keeps (all of Figtree's
- *   that a browser can apply; {@link HouseFace.leaves}). The cut is
+ *   reaches through the layout features the face keeps (all of the sans
+ *   face's that a browser can apply; {@link HouseFace.leaves}). The cut is
  *   HarfBuzz's subsetter (subset-font 2.9.0, which keeps the `wght` axis
  *   and drops the mono face's hinting), the compression Google's woff2
  *   encoder (woff2-encoder 2.0.0), both WebAssembly.
@@ -66,9 +68,11 @@ interface LocalFallback {
 interface HouseFace {
   /** Its file's own `wght` axis as `font-weight` takes it, `300 900`; the faces script holds it to the file's. */
   axis: string;
+  /** Where its file is kept: the repository's `assets/fonts/`, or the Apple app's fonts. */
+  dir: "assets" | "apple";
   fallback: LocalFallback;
   family: string;
-  /** Its file in {@link FONTS_DIR}. */
+  /** Its file, in the folder `dir` names. */
   file: string;
   /**
    * Whether its pieces keep the file's TrueType hinting (`prep`, `gasp` and
@@ -108,21 +112,23 @@ const ARIAL: LocalFallback = {
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
-    family: "Figtree Variable",
-    file: "Figtree.ttf",
+    family: "Atkinson Hyperlegible Next Variable",
+    file: "AtkinsonHyperlegibleNext.ttf",
+    dir: "assets",
     hinting: true,
-    axis: "300 900",
-    weight: "300 900",
+    axis: "200 800",
+    weight: "200 800",
     leaves: PICKER_ONLY,
     fallback: ARIAL,
   },
   {
     role: "mono",
-    family: "JetBrains Mono Variable",
-    file: "JetBrainsMono.ttf",
+    family: "Atkinson Hyperlegible Mono Variable",
+    file: "AtkinsonHyperlegibleMono.ttf",
+    dir: "assets",
     // Dropped by the owner's pick on decision page small-calls-1029.
     hinting: false,
-    axis: "100 800",
+    axis: "200 800",
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     // Every weight a house surface sets code in: 400 and 500 from the
     // weight tokens ("Nothing in product UI goes above 500"), and 700 where
@@ -130,23 +136,13 @@ const HOUSE_FACES: readonly HouseFace[] = [
     // 700, as a 500 heading's is). No stylesheet sets anything under 400
     // or over 700.
     weight: "400 700",
-    // Its character variants, stylistic sets, case forms and scientific
-    // inferiors too: only `font-feature-settings` reaches them (no
-    // `font-variant-*` value does), which no house stylesheet writes, and
-    // they were 7 KB of the latin piece the dashboard's first paint carries
-    // (Fontsource's cut left them out as well).
-    leaves: [
-      ...PICKER_ONLY,
-      ...["case", "sinf"],
-      ...["cv01", "cv02", "cv03", "cv04", "cv05", "cv06", "cv07", "cv08"],
-      ...["cv09", "cv10", "cv11", "cv12", "cv14", "cv15", "cv16", "cv17"],
-      ...["cv18", "cv19", "cv20", "cv99", "ss01", "ss02", "ss19", "ss20"],
-    ],
+    leaves: PICKER_ONLY,
   },
   {
     role: "wordmark",
     family: "Nunito Variable",
     file: "Nunito.ttf",
+    dir: "apple",
     hinting: true,
     axis: "200 1000",
     weight: "200 1000",
@@ -155,11 +151,14 @@ const HOUSE_FACES: readonly HouseFace[] = [
   },
 ];
 
-/** Where the faces' files are kept: the Apple app's, the one copy in the repository. */
-const FONTS_DIR = new URL(
-  "../../../apps/apple/Packages/CawCoKit/Sources/CawCoDesign/Resources/Fonts/",
-  import.meta.url
-).pathname;
+/** Where the faces' files are kept: each file's one copy in the repository. */
+const FONTS_DIRS: Record<HouseFace["dir"], string> = {
+  assets: new URL("../../../assets/fonts/", import.meta.url).pathname,
+  apple: new URL(
+    "../../../apps/apple/Packages/CawCoKit/Sources/CawCoDesign/Resources/Fonts/",
+    import.meta.url
+  ).pathname,
+};
 
 /** One house face with its file's bytes. */
 export interface FaceFile extends HouseFace {
@@ -170,7 +169,7 @@ export interface FaceFile extends HouseFace {
 export const readHouseFaces = (): FaceFile[] =>
   HOUSE_FACES.map((face) => ({
     ...face,
-    bytes: new Uint8Array(readFileSync(join(FONTS_DIR, face.file))),
+    bytes: new Uint8Array(readFileSync(join(FONTS_DIRS[face.dir], face.file))),
   }));
 
 /** Code points as `unicode-range` and the pieces read them: inclusive pairs. */

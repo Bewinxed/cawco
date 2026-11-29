@@ -184,7 +184,7 @@ export function detailsOf(text: string): HTMLDetailsElement {
 
 export interface BootOptions {
   adapter: Adapter;
-  /** The house faces' `@font-face` rules (Figtree, JetBrains Mono), their files served beside the canvas. */
+  /** The house faces' `@font-face` rules (Atkinson Hyperlegible Next and Mono), their files served beside the canvas. */
   faces: string;
   /** A section's module; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
