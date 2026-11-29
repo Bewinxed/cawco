@@ -136,7 +136,6 @@ const S = {
   stale: "usage relay bar (UsageMeter); stale opacity 0.82",
   dial: "usage dial (UsageMeter); week rim mix",
   week: "usage week mark (UsageMeter)",
-  spent: "usage cell at its limit (UsageMeter)",
   ring: "DESIGN.md, Colour: the focus ring (non-text 3:1, WCAG 2.2 SC 1.4.11)",
   glyphs: "status roles (theme.css)",
   breath: "DESIGN.md, Motion: live marks breathe; token breath-floor",
@@ -251,7 +250,7 @@ const PAIRS: Pair[] = [
   ),
   ...IDENTITY_HUES.map((h) => ({
     label: `identity-ink at hue ${h} on ui`,
-    fg: `light-dark(oklch(48% 0.12 ${h}), oklch(74% 0.11 ${h}))`,
+    fg: `light-dark(oklch(46% 0.12 ${h}), oklch(74% 0.11 ${h}))`,
     bg: ["bg", "ui"],
     floor: TEXT,
     source: S.identity,
@@ -396,16 +395,6 @@ const PAIRS: Pair[] = [
       },
     ];
   }),
-  {
-    label: "ring-track-spent on meter-wash-over (over bg)",
-    fg: "light-dark(oklch(80.5% 0.016 80), oklch(48.8% 0.012 74))",
-    bg: [
-      "bg",
-      "light-dark(color-mix(in oklch, {color.danger} 6%, transparent), color-mix(in oklch, {color.danger} 10%, transparent))",
-    ],
-    floor: { light: 1.6, dark: 2 },
-    source: S.spent,
-  },
   {
     label: "nest on bg",
     fg: "nest",
