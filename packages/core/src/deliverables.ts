@@ -9,6 +9,7 @@
  * community, and the thread's further parts. A plan or notes beside it is
  * markdown; both are listed in the task's `outputs`.
  */
+import { fileKind } from "./file-kinds";
 import { isRecord } from "./is-record";
 import { madeWords } from "./words/made";
 
@@ -33,16 +34,21 @@ export interface PostFile {
 export type DeliverableKind =
   "post" | "markdown" | "image" | "video" | "audio" | "file";
 
-const KINDS: [RegExp, DeliverableKind][] = [
-  [/\.post\.json$/iu, "post"],
-  [/\.(md|markdown)$/iu, "markdown"],
-  [/\.(png|jpe?g|gif|webp|avif|svg)$/iu, "image"],
-  [/\.(mp4|webm|mov|m4v)$/iu, "video"],
-  [/\.(mp3|m4a|wav|ogg|oga|flac|aac)$/iu, "audio"],
-];
+/** A post by its name; anything else is what {@link fileKind} says it is. */
+const POST = /\.post\.json$/iu;
 
-export const deliverableKind = (path: string): DeliverableKind =>
-  KINDS.find(([pattern]) => pattern.test(path))?.[1] ?? "file";
+export const deliverableKind = (path: string): DeliverableKind => {
+  if (POST.test(path)) {
+    return "post";
+  }
+  const kind = fileKind(path);
+  return kind === "markdown" ||
+    kind === "image" ||
+    kind === "video" ||
+    kind === "audio"
+    ? kind
+    : "file";
+};
 
 const strings = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((each) => typeof each === "string")

@@ -1,8 +1,9 @@
 /**
- * The daemon's calculated copy of a workbook (tsk-587 D12): what the file
- * viewer serves for a workbook (tsk-589), since no call tells a workbook's
- * stored results current from stale and a viewer must never show a number
- * left over from before an edit. The source is never touched.
+ * A workbook's calculated copy (tsk-587 D12): what the hub serves for a
+ * workbook in a project's folder (project-folder.ts `/folder/raw`), the file
+ * viewer's read of it (tsk-589), since no call tells a workbook's stored
+ * results current from stale and a viewer must never show a number left
+ * over from before an edit. The source is never touched.
  *
  * - **Kept by content.** A copy is named by the SHA-256 of the bytes it was
  *   calculated from, and the local day it was calculated on: TODAY() and
@@ -14,9 +15,9 @@
  *   views of one workbook wait on one calculation, and other workbooks
  *   calculate beside it.
  * - **In a process of its own**: this build's `cawco office calculate --to`
- *   (command.ts), so a large workbook's seconds and hundreds of MB are
- *   never the daemon's (the D12 checks: a 300,000-formula workbook took
- *   5.2 s and 572 MB).
+ *   (agent office/command.ts), so a large workbook's seconds and hundreds
+ *   of MB are never the hub's (the D12 checks: a 300,000-formula workbook
+ *   took 5.2 s and 572 MB).
  *
  * Copies live in the data dir, which no workspace reads: one project's
  * workbook is never another's to read.
@@ -24,15 +25,14 @@
 import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { cawcoCommand } from "@cawco/core/cawco-command";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
+import { runCaptured } from "@cawco/core/run-captured";
+import { hostEnvironment } from "@cawco/core/session-env";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { z } from "zod";
-import { cawcoCommand } from "../cawco-command";
-import { fromPromise } from "../rejected";
-import { toolEnv } from "../tools";
-import { jsonOf, runProgram } from "./run";
 
 // @limit measured: the D12 checks' largest workbook, 300,000 formulas, calculated in 5.2 s with opening (project folder assets/4bf0781e/calc-checks/report.md); five minutes is sixty times that
 const CALCULATION_TIMEOUT = Duration.minutes(5);
@@ -50,10 +50,7 @@ const CopyNotes = z.object({
   warnings: z.array(z.object({ part: z.string(), message: z.string() })),
 });
 
-/**
- * A workbook's calculated copy: where it is, and what the engine could not do.
- * @public What {@link calculatedCopy} answers, for its caller ahead (tsk-589).
- */
+/** A workbook's calculated copy: where it is, and what the engine could not do. */
 export interface CalculatedCopy {
   /** The engine ran out of its budget: the cells it did not reach show their stored values. */
   readonly budgetExhausted: boolean;
@@ -72,10 +69,7 @@ export interface CalculatedCopy {
   }[];
 }
 
-/**
- * The workbook could not be read or calculated: the words say why.
- * @public How {@link calculatedCopy} fails, for its caller ahead (tsk-589).
- */
+/** The workbook could not be read or calculated: the words say why. */
 export class CopyFailed extends Schema.TaggedError<CopyFailed>()("CopyFailed", {
   message: Schema.String,
 }) {}
@@ -89,12 +83,31 @@ const localDay = (ms: number): string => {
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 };
 
-const failed = (message: string) => (error: { message: string }) =>
-  new CopyFailed({ message: `${message}: ${error.message}` });
+/** `run`'s promise as an Effect, its rejection a {@link CopyFailed} that says `message` and why. */
+const attempt = <A>(
+  message: string,
+  run: (signal: AbortSignal) => Promise<A>
+): Effect.Effect<A, CopyFailed> =>
+  Effect.tryPromise({
+    try: run,
+    catch: (error) =>
+      new CopyFailed({
+        message: `${message}: ${error instanceof Error ? error.message : String(error)}`,
+      }),
+  });
+
+/** `text` as JSON, read as `unknown` for the notes' schema to narrow; undefined when it is none. */
+const jsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Every kept copy not of `day` let go. */
 const letGoBefore = (dir: string, day: string) =>
-  fromPromise(async () => {
+  attempt("the copies of other days could not be let go", async () => {
     for (const name of await readdir(dir)) {
       if (!name.startsWith(`${day}-`)) {
         await rm(join(dir, name), { force: true });
@@ -105,14 +118,12 @@ const letGoBefore = (dir: string, day: string) =>
 /**
  * The calculated copy of the workbook at `path`, as it is now: the one
  * kept for its bytes today, else calculated and kept.
- * @public The file viewer's read of a workbook, ahead of its caller: the
- * viewer slice (tsk-589) serves this copy when it serves a workbook.
  */
 export const calculatedCopy = Effect.fn("calculatedCopy")(function* (
   path: string
 ): Effect.fn.Return<CalculatedCopy, CopyFailed> {
-  const source = yield* fromPromise(() => Bun.file(path).bytes()).pipe(
-    Effect.mapError(failed(`${path} could not be read`))
+  const source = yield* attempt(`${path} could not be read`, () =>
+    Bun.file(path).bytes()
   );
   const day = localDay(yield* Clock.currentTimeMillis);
   const name = `${day}-${createHash("sha256").update(source).digest("hex")}`;
@@ -122,7 +133,7 @@ export const calculatedCopy = Effect.fn("calculatedCopy")(function* (
   return yield* turns.withLock(
     name,
     Effect.gen(function* () {
-      const kept = yield* fromPromise(() =>
+      const kept = yield* attempt("the copy's notes could not be read", () =>
         readRecord(notesPath, CopyNotes)
       ).pipe(Effect.orElseSucceed(() => undefined));
       if (kept) {
@@ -131,18 +142,31 @@ export const calculatedCopy = Effect.fn("calculatedCopy")(function* (
       yield* letGoBefore(dir, day);
       // The child reads the very bytes hashed, whatever the source becomes meanwhile.
       const input = join(dir, `${name}.source.xlsx`);
-      yield* fromPromise(() => writeStateFile(input, source)).pipe(
-        Effect.mapError(failed("the workbook could not be kept to calculate"))
+      yield* attempt("the workbook could not be kept to calculate", () =>
+        writeStateFile(input, source)
       );
-      const ran = yield* runProgram(
-        [...cawcoCommand("office"), "calculate", input, "--to", copy],
-        toolEnv(),
-        CALCULATION_TIMEOUT
+      const ran = yield* attempt(
+        "cawco office calculate could not be run",
+        (signal) =>
+          runCaptured(
+            [...cawcoCommand("office"), "calculate", input, "--to", copy],
+            { env: hostEnvironment(), signal }
+          )
       ).pipe(
+        Effect.timeoutOrElse({
+          duration: CALCULATION_TIMEOUT,
+          orElse: () =>
+            Effect.succeed({
+              code: -1,
+              stdout: "",
+              stderr: `cawco office calculate did not end within ${Duration.format(CALCULATION_TIMEOUT)}`,
+            }),
+        }),
         Effect.ensuring(
-          fromPromise(() => rm(input, { force: true })).pipe(Effect.ignore)
-        ),
-        Effect.mapError(failed("cawco office calculate could not be run"))
+          attempt("the kept workbook could not be let go", () =>
+            rm(input, { force: true })
+          ).pipe(Effect.ignore)
+        )
       );
       const notes =
         ran.code === 0 ? CopyNotes.safeParse(jsonOf(ran.stdout)) : undefined;
@@ -151,9 +175,9 @@ export const calculatedCopy = Effect.fn("calculatedCopy")(function* (
           message: `the workbook could not be calculated: ${(ran.stderr || ran.stdout).trim()}`,
         });
       }
-      yield* fromPromise(() =>
+      yield* attempt("the copy's notes could not be kept", () =>
         writeStateFile(notesPath, JSON.stringify(notes.data))
-      ).pipe(Effect.mapError(failed("the copy's notes could not be kept")));
+      );
       return { path: copy, ...notes.data };
     })
   );

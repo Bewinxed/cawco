@@ -87,6 +87,7 @@
         "@pierre/highlights": "0.4.0",
         "@pierre/words": "0.3.0",
         "@rive-app/canvas": "2.44.0",
+        "@silurus/ooxml": "0.90.2",
         "@tanstack/svelte-table": "9.2.6",
         "@tanstack/svelte-virtual": "3.13.52",
         "@videojs/html": "10.3.0",
@@ -98,6 +99,7 @@
         "embla-carousel-svelte": "8.6.0",
         "interactjs": "1.10.28",
         "minisearch": "7.2.0",
+        "pdfjs-dist": "6.5.438",
         "pele": "1.13.0",
         "photoswipe": "^5.4.4",
         "rfc6902": "5.3.0",
@@ -1596,6 +1598,8 @@
     "@sigstore/tuf": ["@sigstore/tuf@4.0.2", "", { "dependencies": { "@sigstore/protobuf-specs": "^0.5.0", "tuf-js": "^4.1.0" } }, "sha512-TCAzTy0xzdP79EnxSjq9KQ3eaR7+FmudLC6eRKknVKZbV7ZNlGLClAAQb/HMNJ5n2OBNk2GT1tEmU0xuPr+SLQ=="],
 
     "@sigstore/verify": ["@sigstore/verify@3.1.1", "", { "dependencies": { "@sigstore/bundle": "^4.0.0", "@sigstore/core": "^3.2.1", "@sigstore/protobuf-specs": "^0.5.0" } }, "sha512-qv7+G3J2cc6wwFj3yKvXOamzqhMwSk1ogPGmhpS8iXllcPrJaIIBA+4HbttlHVu1pqWTdmaCH/WE7UOC51kdoA=="],
+
+    "@silurus/ooxml": ["@silurus/ooxml@0.90.2", "", {}, "sha512-rZL7ilRLRPemzVhKa3wbZN2LcU97/xzroY89EfZKVj0zUlEUPd6DOt6MvzS0Zp7437dii0QAfM8b8dr+VS6klA=="],
 
     "@silvia-odwyer/photon-node": ["@silvia-odwyer/photon-node@0.3.4", "", {}, "sha512-bnly4BKB3KDTFxrUIcgCLbaeVVS8lrAkri1pEzskpmxu9MdfGQTy8b8EgcD83ywD3RPMsIulY8xJH5Awa+t9fA=="],
 

@@ -42,6 +42,7 @@ import { devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
+import { fileKind, WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -49,13 +50,17 @@ import { hubAreasDir, hubProjectsDir } from "@cawco/core/paths/hub";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
+import { shortSha } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { fileHistoryWords } from "@cawco/core/words/file-history";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { resolveReal } from "@cawco/core/workspace-judge";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
+import { calculatedCopy } from "./office-copy";
 import { type AnyProblem, isProblem } from "./refusal";
 
 /**
@@ -2195,6 +2200,109 @@ export const folderHistory = async (
   return history;
 };
 
+/** A commit as a caller names it: SHA-1's or SHA-256's, whole or short. */
+const COMMIT_NAME = /^[0-9a-f]{4,64}$/u;
+/** The trailer a restore's commit names the copy it brought back by (as the repository's restore, file-history.ts). */
+const RESTORED_TRAILER = "CawCo-Restored-From";
+
+/**
+ * Brings `rawPath` back as commit `sha` held it, as a new commit on the
+ * folder's HEAD with a {@link RESTORED_TRAILER} trailer naming `sha` whole:
+ * the copy it replaces stays in the history. Taken in the project's commit
+ * turn, as every write is; a copy HEAD already holds makes no commit and
+ * answers HEAD with `changed: false`. Refused when `sha` names no commit or
+ * holds no file at the path, and when the file's guard refuses the copy.
+ */
+const restoreFolderFile = async (
+  projectId: string,
+  rawPath: string,
+  sha: string,
+  author: FolderAuthor = YOU
+) => {
+  const rel = folderPath(rawPath);
+  if (rel instanceof ElysiaStatus) {
+    return rel;
+  }
+  if (!(rel && COMMIT_NAME.test(sha))) {
+    return problem(400, {
+      code: "folder-commit-unnamed",
+      detail: "Name a file and the commit whose copy of it to bring back.",
+    });
+  }
+  const root = projectRoot(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const restored = await inFolderTurn(projectId, root, async () => {
+    const named = await run(root, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${sha}^{commit}`,
+    ]);
+    if (named instanceof ElysiaStatus) {
+      return named;
+    }
+    const full = named.stdout.trim();
+    if (named.code !== 0 || !full) {
+      return problem(404, {
+        code: "folder-commit-unknown",
+        detail: `The project folder has no commit ${sha}.`,
+      });
+    }
+    const held = await run(root, ["cat-file", "-t", `${full}:${rel}`]);
+    if (held instanceof ElysiaStatus) {
+      return held;
+    }
+    if (held.code !== 0 || held.stdout.trim() !== "blob") {
+      return problem(404, {
+        code: "folder-copy-missing",
+        detail: `${rel} has no copy in ${sha}.`,
+      });
+    }
+    const target = await fileToWrite(root, rel);
+    if (target instanceof ElysiaStatus) {
+      return target;
+    }
+    const { abs, there } = target;
+    const previous = there?.isFile() ? await readFile(abs) : undefined;
+    const putBackCopy = async () => {
+      if (previous) {
+        await placeWhole(root, abs, previous).catch(noop);
+      } else {
+        await unlink(abs).catch(noop);
+        await pruneEmpty(root, dirname(abs));
+      }
+      await unstage(root, [rel]);
+    };
+    return await orPutBack(putBackCopy, `${rel} is as it was.`, async () => {
+      const checkedOut = await git(root, ["checkout", full, "--", rel]);
+      if (checkedOut instanceof ElysiaStatus) {
+        return checkedOut;
+      }
+      const unfit = guarded(rel, await readFile(abs));
+      if (unfit) {
+        return unfit;
+      }
+      return await commit(
+        root,
+        rel,
+        ["add", "-A", "--", rel],
+        `${fileHistoryWords.restoreSubject(rel, shortSha(full))}\n\n${RESTORED_TRAILER}: ${full}`,
+        author
+      );
+    });
+  });
+  if (restored instanceof ElysiaStatus) {
+    return restored;
+  }
+  tellCommitted(projectId, {
+    written: restored.changed ? [rel] : [],
+    deleted: [],
+  });
+  return restored;
+};
+
 /**
  * The newest commit that changed `rawPath`, with the value of the trailer
  * `trailer` it carries ("" for none): what a proposal kept as a file was
@@ -2804,88 +2912,136 @@ export const projectFolderRoutes = (
           code: "folder-project-unknown",
           detail: `The hub keeps no project ${id}.`,
         });
-  return new Elysia()
-    .get(
-      "/api/projects/:id/folder",
-      {
-        query: t.Object({
-          path: t.Optional(t.String()),
-          recursive: t.Optional(t.Boolean()),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await listFolder(
-          params.id,
-          query.path ?? "",
-          query.recursive ?? false
-        ))
-    )
-    .get(
-      "/api/projects/:id/folder/file",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query }) =>
-        unknown(params.id) ?? (await readFolderFile(params.id, query.path))
-    )
-    .get(
-      "/api/projects/:id/folder/raw",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query, set }) => {
-        const missing = unknown(params.id);
-        if (missing) {
-          return missing;
+  return (
+    new Elysia()
+      .get(
+        "/api/projects/:id/folder",
+        {
+          query: t.Object({
+            path: t.Optional(t.String()),
+            recursive: t.Optional(t.Boolean()),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await listFolder(
+            params.id,
+            query.path ?? "",
+            query.recursive ?? false
+          ))
+      )
+      .get(
+        "/api/projects/:id/folder/file",
+        { query: t.Object({ path: t.String() }) },
+        async ({ params, query }) =>
+          unknown(params.id) ?? (await readFolderFile(params.id, query.path))
+      )
+      .get(
+        "/api/projects/:id/folder/raw",
+        { query: t.Object({ path: t.String() }) },
+        async ({ params, query, set }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const file = await folderFileRaw(params.id, query.path);
+          if (file instanceof ElysiaStatus) {
+            return file;
+          }
+          // A workbook is served as calculated (office-copy.ts), so a viewer
+          // never shows a result left over from before an edit; one that
+          // could not be calculated is served as stored, and says so.
+          const sheet = fileKind(file.path) === "sheet";
+          const workbook = sheet
+            ? await Effect.runPromise(
+                calculatedCopy(file.real).pipe(
+                  Effect.map((copy) => copy.path),
+                  Effect.orElseSucceed(() => undefined)
+                )
+              )
+            : undefined;
+          if (sheet) {
+            set.headers[WORKBOOK_VALUES_HEADER] = workbook
+              ? "calculated"
+              : "stored";
+          }
+          const body = Bun.file(workbook ?? file.real);
+          // Served on the dashboard's own origin: a page or a drawing in the
+          // folder is shown, never run (no script, no frame, no form).
+          set.headers["Content-Type"] = body.type || "application/octet-stream";
+          set.headers["Content-Length"] = String(body.size);
+          set.headers["Content-Disposition"] = "inline";
+          set.headers["Content-Security-Policy"] =
+            "sandbox; default-src 'none'";
+          set.headers["X-Content-Type-Options"] = "nosniff";
+          set.headers["Cache-Control"] = "no-cache";
+          return body;
         }
-        const file = await folderFileRaw(params.id, query.path);
-        if (file instanceof ElysiaStatus) {
-          return file;
+      )
+      .put(
+        "/api/projects/:id/folder/file",
+        { body: FOLDER_WRITE },
+        async ({ params, body }) =>
+          unknown(params.id) ??
+          (await writeAsked(params.id, body, () => changed(params.id)))
+      )
+      .delete(
+        "/api/projects/:id/folder/file",
+        {
+          query: t.Object({
+            path: t.String(),
+            message: t.Optional(t.String()),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await deleteAsked(params.id, query, () => changed(params.id)))
+      )
+      .get(
+        "/api/projects/:id/folder/history",
+        {
+          query: t.Object({
+            path: t.Optional(t.String()),
+            limit: t.Optional(
+              t.Integer({ minimum: 1, maximum: HISTORY_LIMIT })
+            ),
+            skip: t.Optional(t.Integer({ minimum: 0 })),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await folderHistory(
+            params.id,
+            query.path ?? "",
+            query.limit,
+            query.skip
+          ))
+      )
+      // One of the file's copies brought back as a new commit; the copy it
+      // replaces stays among the file's copies.
+      .post(
+        "/api/projects/:id/folder/restore",
+        {
+          body: t.Object({
+            path: t.String({ minLength: 1 }),
+            sha: t.String({ minLength: 4 }),
+          }),
+        },
+        async ({ params, body }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const restored = await restoreFolderFile(
+            params.id,
+            body.path,
+            body.sha
+          );
+          if (!(restored instanceof ElysiaStatus)) {
+            changed(params.id);
+          }
+          return restored;
         }
-        const body = Bun.file(file.real);
-        // Served on the dashboard's own origin: a page or a drawing in the
-        // folder is shown, never run (no script, no frame, no form).
-        set.headers["Content-Type"] = body.type || "application/octet-stream";
-        set.headers["Content-Length"] = String(file.size);
-        set.headers["Content-Disposition"] = "inline";
-        set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
-        set.headers["X-Content-Type-Options"] = "nosniff";
-        set.headers["Cache-Control"] = "no-cache";
-        return body;
-      }
-    )
-    .put(
-      "/api/projects/:id/folder/file",
-      { body: FOLDER_WRITE },
-      async ({ params, body }) =>
-        unknown(params.id) ??
-        (await writeAsked(params.id, body, () => changed(params.id)))
-    )
-    .delete(
-      "/api/projects/:id/folder/file",
-      {
-        query: t.Object({
-          path: t.String(),
-          message: t.Optional(t.String()),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await deleteAsked(params.id, query, () => changed(params.id)))
-    )
-    .get(
-      "/api/projects/:id/folder/history",
-      {
-        query: t.Object({
-          path: t.Optional(t.String()),
-          limit: t.Optional(t.Integer({ minimum: 1, maximum: HISTORY_LIMIT })),
-          skip: t.Optional(t.Integer({ minimum: 0 })),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await folderHistory(
-          params.id,
-          query.path ?? "",
-          query.limit,
-          query.skip
-        ))
-    );
+      )
+  );
 };
