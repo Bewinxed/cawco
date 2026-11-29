@@ -1,5 +1,6 @@
 /* The house look of the libraries CawCo draws with, on its tokens
-   (theme.css): Highlights' code and Pele's diagrams and charts. Plain CSS,
+   (theme.css): Highlights' code, Pele's diagrams and charts, and
+   @silurus/ooxml's Office viewers (the file card). Plain CSS,
    so one sheet serves the dashboard and the decision host (design.css
    imports it) and a design folder's page (the choosing-preview-libraries
    skill's kit/house.css, hub bundled-skills.ts). */
@@ -87,4 +88,71 @@
       fill: var(--color-ink-muted);
     }
   }
+
+  /* @silurus/ooxml's Office viewers in the file card (files/viewer/): a
+     workbook's chrome (its row and column heads, the selection) and the
+     comment cards beside a document's text. The workbook's chrome is drawn
+     on canvas from its variables as computed, so each is registered as a
+     colour below: computed, a token's light-dark() is the colour of the
+     scheme in force, which a canvas can paint. */
+  .ooxml-house {
+    --ooxml-xlsx-chrome-background: var(--color-surface-recess);
+    --ooxml-xlsx-chrome-surface: var(--color-surface-raised);
+    --ooxml-xlsx-chrome-surface-muted: var(--color-surface-recess);
+    --ooxml-xlsx-chrome-text: var(--color-ink-strong);
+    --ooxml-xlsx-chrome-text-muted: var(--color-ink-muted);
+    --ooxml-xlsx-chrome-border: var(--color-border-hairline);
+    --ooxml-xlsx-chrome-selection-background: var(--color-selected-bg);
+    --ooxml-xlsx-chrome-accent: var(--color-action-solid);
+    --ooxml-comment-font-family: var(--font-sans);
+    --ooxml-comment-date-font-family: var(--font-sans);
+    --ooxml-comment-card-background: var(--color-surface-raised);
+    --ooxml-comment-card-border: var(--color-border-hairline);
+    --ooxml-comment-card-radius: var(--radius-md);
+    --ooxml-comment-author-color: var(--color-ink-strong);
+    --ooxml-comment-body-color: var(--color-ink-strong);
+    --ooxml-comment-muted-color: var(--color-ink-muted);
+    --ooxml-comment-reply-border: var(--color-border-hairline);
+  }
+}
+
+@property --ooxml-xlsx-chrome-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-surface-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-text-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-selection-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
 }

@@ -1,0 +1,165 @@
+/**
+ * The file card's mock store (FileViewer.stories.ts): a deal team's project
+ * folder, its files' bytes answered from the fixtures beside this (a
+ * services agreement with a reviewer's tracked changes and comment, an
+ * operating model whose results are formulas, an investment committee deck
+ * with a hidden backup slide and speaker notes), a script, and a file of a
+ * kind nothing draws; each file's copies as its folder's git would list
+ * them; and the two copies kept of the deck.
+ */
+
+import { WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import type { HubFile } from "#lib/platform/hub-file.js";
+import type { FileCopies, FileCopyRow } from "./file-viewer";
+import deckUrl from "./fixtures/ic-deck.pptx?url";
+import sheetUrl from "./fixtures/operating-model.xlsx?url";
+import documentUrl from "./fixtures/services-agreement.docx?url";
+
+/** The files the story opens, by what they are. */
+export type FixtureFile = "document" | "sheet" | "deck" | "code" | "unknown";
+
+const CODE = `import { readModel } from "./model";
+
+/** The returns each case gives at its exit multiple. */
+export function returns(cases: { name: string; exit: number }[]) {
+  const model = readModel("operating-model.xlsx");
+  return cases.map((one) => ({
+    name: one.name,
+    moic: (model.ebitda2026 * one.exit) / model.equity,
+  }));
+}
+`;
+
+const now = Date.now();
+const at = (ago: number) => new Date(now - ago).toISOString();
+
+/** Each file: its path in the folder, where its bytes are, its words when it is text, and its copies. */
+export const FILES: Record<
+  FixtureFile,
+  { path: string; url?: string; text?: string | null; copies: FileCopyRow[] }
+> = {
+  document: {
+    path: "deal/northwind/services-agreement.docx",
+    url: documentUrl,
+    copies: [
+      {
+        sha: "8f3c2a91d4e07b6655f1a2c3d4e5f60718293a4b",
+        at: at(12 * MINUTE_MS),
+        by: "Contract review",
+        subject: "Redline the term and the service credits",
+      },
+      {
+        sha: "41b7e0c2a9f8d36e5b4c1a0f9e8d7c6b5a493827",
+        at: at(26 * HOUR_MS),
+        by: "you",
+        subject: "Add Northwind's draft 2",
+      },
+    ],
+  },
+  sheet: {
+    path: "deal/northwind/operating-model.xlsx",
+    url: sheetUrl,
+    copies: [
+      {
+        sha: "c90d1e2f3a4b5c6d7e8f90a1b2c3d4e5f6a7b8c9",
+        at: at(40 * MINUTE_MS),
+        by: "Model update",
+        subject: "Roll FY2026 forward from the September actuals",
+      },
+      {
+        sha: "0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3",
+        at: at(3 * DAY_MS),
+        by: "Dana Reyes",
+        subject: "Add the returns sheet",
+      },
+      {
+        sha: "fedcba9876543210fedcba9876543210fedcba98",
+        at: at(9 * DAY_MS),
+        by: "you",
+        subject: "Add the operating model",
+      },
+    ],
+  },
+  deck: {
+    path: "deal/northwind/ic-deck.pptx",
+    url: deckUrl,
+    copies: [
+      {
+        sha: "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        at: at(2 * HOUR_MS),
+        by: "Deck pass",
+        subject: "Keep both copies of ic-deck.pptx",
+      },
+      {
+        sha: "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+        at: at(5 * HOUR_MS),
+        by: "you",
+        subject: "Tighten the returns slide",
+      },
+    ],
+  },
+  code: {
+    path: "deal/northwind/scripts/returns.ts",
+    text: CODE,
+    copies: [
+      {
+        sha: "1122334455667788990011223344556677889900",
+        at: at(4 * HOUR_MS),
+        by: "Model update",
+        subject: "Read the returns from the model",
+      },
+    ],
+  },
+  unknown: {
+    path: "deal/northwind/site-survey.dwg",
+    text: null,
+    copies: [
+      {
+        sha: "aabbccddeeff00112233445566778899aabbccdd",
+        at: at(6 * DAY_MS),
+        by: "you",
+        subject: "Add the depot survey",
+      },
+    ],
+  },
+};
+
+/** A file's bytes as the hub's `/folder/raw` answers them, a workbook's said to be `stored` or calculated. */
+export const fixtureSource = (file: FixtureFile, stored = false): HubFile => {
+  const { url, path } = FILES[file];
+  const href =
+    url ?? `data:application/octet-stream,${encodeURIComponent(path)}`;
+  return {
+    href,
+    ask: async () => {
+      const fetched = await fetch(href);
+      const data = await fetched.blob();
+      const response = new Response(data, {
+        headers: {
+          "content-type": "application/octet-stream",
+          ...(file === "sheet"
+            ? { [WORKBOOK_VALUES_HEADER]: stored ? "stored" : "calculated" }
+            : {}),
+        },
+      });
+      return { data, error: null, response, status: 200 };
+    },
+  };
+};
+
+/** A file's words, as `/folder/file` answers them: null for one that is not text. */
+export const fixtureText = (file: FixtureFile) => async () =>
+  FILES[file].text ?? null;
+
+/** A file's copies, as `/folder/history` answers them. */
+export const fixtureCopies = (file: FixtureFile): FileCopies => ({
+  state: "read",
+  copies: FILES[file].copies,
+});
+
+/** The deck's other copy, kept beside it when two sides changed it. */
+export const KEPT_COPY = {
+  copy: "deal/northwind/ic-deck (copy by Dana Reyes).pptx",
+  by: "Dana Reyes",
+};
