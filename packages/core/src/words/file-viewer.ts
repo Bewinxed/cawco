@@ -123,4 +123,80 @@ export const fileCardWords = {
   cantShow: "This file can’t be shown here",
   /** A file of a kind with no viewer, as the reason. */
   noViewer: "There’s no viewer for this kind of file.",
+  /** The formula bar's field, read out: what the selected cell holds. */
+  cellValue: "Cell value or formula",
+  /** Saves an edit: the formula bar's, a line of a slide's text. */
+  save: "Save",
+  /** Puts an edit back as the file has it. */
+  cancel: "Cancel",
+  /** An edit under way. */
+  saving: "Saving…",
+  /** An edit the hub refused, said under the field the edit stays in. */
+  editFailed: (why: string) => `Not saved: ${why}`,
+  /** The slide bar's toggle for the slide's text, each line editable. */
+  editText: "Edit text",
+  /** The slide's lines of text, read out. */
+  slideText: "Text on this slide",
+  /** A slide with no text to edit. */
+  noText: "No text on this slide",
+  /** A document's tracked changes, listed under its pages. */
+  changes: "Changes",
+  /** What a tracked change did, before its words. */
+  changeKind: (type: string) => {
+    switch (type) {
+      case "insertion":
+        return "Inserted";
+      case "deletion":
+        return "Deleted";
+      default:
+        return "Moved";
+    }
+  },
+  /** Keeps a tracked change in the document. */
+  accept: "Accept",
+  /** Takes a tracked change back out. */
+  reject: "Reject",
+  /** Marks a comment's thread done. */
+  resolve: "Resolve",
+};
+
+/**
+ * What the hub says of an Office edit the file card asked for (hub
+ * office-edit.ts): the commit each one lands as, and why one did not.
+ */
+export const officeEditWords = {
+  cellSubject: (sheet: string, cell: string, name: string) =>
+    `Edit ${sheet}!${cell} in ${name}`,
+  commentSubject: (author: string, name: string) =>
+    `Resolve ${author}’s comment in ${name}`,
+  revisionSubject: (
+    action: "accept" | "reject",
+    author: string,
+    type: string,
+    name: string
+  ) =>
+    `${action === "accept" ? "Accept" : "Reject"} ${author}’s ${type === "insertion" || type === "deletion" ? type : "move"} in ${name}`,
+  slideSubject: (slide: number, name: string) =>
+    `Edit slide ${slide}’s text in ${name}`,
+  /** A comment's author the file does not name, in a commit. */
+  someone: "someone",
+  notOffice: (path: string, kinds: string) =>
+    `${path} isn’t a ${kinds} file, so this edit can’t be made in it.`,
+  missing: (path: string) => `${path} isn’t in the project folder.`,
+  pastLastCell: (cell: string) => `${cell} is past a sheet’s last cell.`,
+  noSheet: (sheet: string) => `There’s no sheet named ${sheet}.`,
+  merged: (cell: string) => `${cell} is inside merged cells.`,
+  badFormula: "That formula isn’t complete.",
+  noComment: "That comment is no longer in the file.",
+  noRevision: "That change is no longer in the file.",
+  stale: "The file changed since it was opened. Open it again.",
+  noSlide: (slide: number) => `There’s no slide ${slide}.`,
+  noText: "That text is no longer on the slide.",
+  emptyText: "An empty line can’t be filled in here.",
+  /** Paper declined the edit: its own words, as a sentence. */
+  refused: (why: string) => `${why.charAt(0).toUpperCase()}${why.slice(1)}.`,
+  failed: (why: string) => `The edit couldn’t be made: ${why}.`,
+  unready: (why: string) =>
+    `Office files can’t be edited on this hub yet: ${why}`,
+  uncalculated: (why: string) => `The edit couldn’t be run: ${why}`,
 };

@@ -3,12 +3,14 @@
  * folder, its files' bytes answered from the fixtures beside this (a
  * services agreement with a reviewer's tracked changes and comment, an
  * operating model whose results are formulas, an investment committee deck
- * with a hidden backup slide and speaker notes), a script, and a file of a
+ * with a hidden backup slide and speaker notes, and its lines as Paper reads
+ * them), a script, and a file of a
  * kind nothing draws; each file's copies as its folder's git would list
  * them; and the two copies kept of the deck.
  */
 
 import { WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
+import type { OfficeSlideLine } from "@cawco/core/file-viewer";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { HubFile } from "#lib/platform/hub-file.js";
 import type { FileCopies, FileCopyRow } from "./file-viewer";
@@ -163,3 +165,55 @@ export const KEPT_COPY = {
   copy: "deal/northwind/ic-deck (copy by Dana Reyes).pptx",
   by: "Dana Reyes",
 };
+
+/** The deck's editable lines, as the hub's `/folder/office-text` answers them: Paper's reading of the fixture deck. */
+export const DECK_LINES: OfficeSlideLine[][] = [
+  [
+    { shape: 2, name: "Title", paragraph: 0, text: "Northwind Logistics" },
+    {
+      shape: 3,
+      name: "Sub",
+      paragraph: 0,
+      text: "Investment committee, 2 December 2026",
+    },
+  ],
+  [
+    { shape: 2, name: "Title", paragraph: 0, text: "Why now" },
+    {
+      shape: 3,
+      name: "Body",
+      paragraph: 0,
+      text: "Revenue up 13.5% to £468m with margin at 18.7%",
+    },
+    {
+      shape: 3,
+      name: "Body",
+      paragraph: 1,
+      text: "Two depot leases end in 2027, freeing £22m",
+    },
+    {
+      shape: 3,
+      name: "Body",
+      paragraph: 2,
+      text: "Founder wants a partner before the 2027 tender",
+    },
+  ],
+  [
+    { shape: 2, name: "Title", paragraph: 0, text: "Backup: depot map" },
+    {
+      shape: 3,
+      name: "Body",
+      paragraph: 0,
+      text: "Kept for questions; not presented.",
+    },
+  ],
+  [
+    { shape: 2, name: "Title", paragraph: 0, text: "Returns" },
+    {
+      shape: 3,
+      name: "Legend",
+      paragraph: 0,
+      text: "Downside 1.6×   Base 2.3×   Upside 3.0×",
+    },
+  ],
+];

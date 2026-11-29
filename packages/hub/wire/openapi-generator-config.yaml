@@ -154,6 +154,7 @@ typeOverrides:
     NeutralSessionInfoStartedBy: OpenEnums.NeutralSessionInfoStartedBy
     NeutralStatus: OpenEnums.NeutralStatus
     NeutralUserMessageRole: OpenEnums.NeutralUserMessageRole
+    OfficeEditedValues: OpenEnums.OfficeEditedValues
     OnCap: OpenEnums.OnCap
     OutsiderRule: OpenEnums.OutsiderRule
     OwedMoveWait: OpenEnums.OwedMoveWait
