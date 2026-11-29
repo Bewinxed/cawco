@@ -2,6 +2,7 @@
  * The hub's media and file stores.
  */
 
+import { pdfjsFile } from "@cawco/core/file-viewer";
 import { Elysia, problem, t } from "elysia";
 import {
   mediaContentType,
@@ -60,6 +61,22 @@ export const fileRoutes = () =>
         };
       }
     )
+    // PDF.js's published files at its version (core file-viewer.ts): the
+    // character maps, standard fonts, image decoders and colour profiles a
+    // PDF asks for as the dashboard's file card draws it, kept for good.
+    .get("/api/pdfjs/:dir/:name", async ({ params, set }) => {
+      const file = await pdfjsFile(params.dir, params.name);
+      if (!file) {
+        return problem(404, {
+          code: "no-such-pdfjs-file",
+          detail: `PDF.js has no ${params.dir}/${params.name}`,
+        });
+      }
+      for (const [name, value] of file.headers) {
+        set.headers[name] = value;
+      }
+      return await file.blob();
+    })
     // An attached file's bytes, by the hash a send's reference names.
     .get("/api/files/:hash", async ({ params, set }) => {
       const path = storedFilePath(params.hash);

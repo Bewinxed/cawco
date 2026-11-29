@@ -456,6 +456,24 @@ export async function hubData<T, E extends HubError>(
 }
 
 /**
+ * A file the hub serves (hub-file.ts `HubFile`'s `ask`), read whole: its
+ * bytes and the hub's own word on them, a header of its answer by `name`
+ * (a workbook's `x-cawco-workbook-values`); refused, worded as
+ * {@link hubData}'s.
+ */
+export async function hubFileRead<E extends HubError>(
+  call: Promise<HubAnswer<Blob, E>>,
+  refusal: Refusal<E> = hubRefusal
+): Promise<{ blob: Blob; header: (name: string) => string | null }> {
+  const answer = await call;
+  if (!answered(answer)) {
+    throw refusal(refusedFrom(answer));
+  }
+  const { headers } = answer.response;
+  return { blob: bodyOf(answer), header: (name) => headers.get(name) };
+}
+
+/**
  * A hub write whose answer is not read: refused, `refusal`'s error is
  * thrown, worded as {@link hubData}'s; answered, its body is never asked
  * to be JSON.
