@@ -346,6 +346,17 @@ export async function fileViewerAssets(
   ];
 }
 
+/**
+ * One of PDF.js's data files at this build's version: `dir` one of the
+ * folders a PDF asks into (character maps, standard fonts, image decoders,
+ * colour profiles), `name` the file in it. What the hub serves the
+ * dashboard's file card (`/api/pdfjs/:dir/:name`); null when there is none.
+ */
+export const pdfjsFile = (
+  dir: string,
+  name: string
+): Promise<Response | null> => fileViewerFile(`${PDFJS_ASSETS}${dir}/${name}`);
+
 const TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8",
   js: "text/javascript; charset=utf-8",
