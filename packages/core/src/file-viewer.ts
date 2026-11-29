@@ -45,6 +45,91 @@ import { embeddedFile, standalone } from "./runtime";
 import { themeVariablesCss } from "./theme-css";
 import { fileViewerWords as words } from "./words/file-viewer";
 
+/**
+ * One edit the dashboard's file card asks of a Word, Excel or PowerPoint
+ * file in a project's folder (`POST /api/projects/:id/folder/office-edit`,
+ * hub office-edit.ts): made on the hub by Paper's preserve-mode packages
+ * (`cawco office python`), a workbook calculated after, and committed as
+ * the person's. Each names its target the way the file card read it:
+ *
+ * - `excel-cell`: a sheet by its name and a cell by its coordinate (`B7`),
+ *   given what was typed: nothing clears it, `=` starts a formula, a number
+ *   is a number, TRUE or FALSE a truth value, anything else words.
+ * - `docx-comment`: a comment thread marked resolved, by its `w:id`.
+ * - `docx-revision`: a tracked change accepted or rejected, named by its
+ *   type, author and words, and which it is (`nth` of `of`) among the
+ *   document's changes alike in all three, in document order.
+ * - `pptx-text`: one paragraph of a shape's text on a slide (its index from
+ *   0), the shape by its id on the slide (`cNvPr`), the paragraph by its
+ *   index from 0, from the words it held (`was`) to `text`.
+ */
+export type OfficeEdit =
+  | { kind: "excel-cell"; sheet: string; cell: string; value: string }
+  | { kind: "docx-comment"; action: "resolve"; comment: string }
+  | {
+      kind: "docx-revision";
+      action: "accept" | "reject";
+      revision: {
+        type: OfficeRevisionType;
+        author?: string;
+        text: string;
+        nth: number;
+        of: number;
+      };
+    }
+  | {
+      kind: "pptx-text";
+      slide: number;
+      shape: number;
+      paragraph: number;
+      was: string;
+      text: string;
+    };
+
+/** The tracked changes an edit can accept or reject, as the file card reads their kind. */
+export const OFFICE_REVISION_TYPES = [
+  "insertion",
+  "deletion",
+  "moveFrom",
+  "moveTo",
+] as const;
+export type OfficeRevisionType = (typeof OFFICE_REVISION_TYPES)[number];
+
+/** The files each edit is made in, by extension. */
+export const OFFICE_EDIT_EXTENSIONS: Record<
+  OfficeEdit["kind"],
+  readonly string[]
+> = {
+  "excel-cell": ["xlsx", "xlsm"],
+  "docx-comment": ["docx"],
+  "docx-revision": ["docx"],
+  "pptx-text": ["pptx"],
+};
+
+/** A cell's coordinate, as an edit names it: a column's letters, then its row. */
+export const OFFICE_CELL = /^[A-Z]{1,3}[1-9][0-9]{0,6}$/u;
+
+/**
+ * One line of a slide's text a `pptx-text` edit can change, as the hub
+ * reads it with Paper (`GET /folder/office-text`): a paragraph of a shape
+ * the slide holds, by the shape's id and the paragraph's index, with the
+ * shape's name ("Title", "TextBox 3") and its words.
+ */
+export interface OfficeSlideLine {
+  name: string;
+  paragraph: number;
+  shape: number;
+  text: string;
+}
+
+/** An edit as it landed: the folder's commit after it, whether it changed the file, and, for a workbook, whether its results were worked out again or keep what they were. */
+export interface OfficeEdited {
+  changed: boolean;
+  path: string;
+  sha: string;
+  values?: "calculated" | "stored";
+}
+
 /** Where the viewer's files stand on every preview origin. */
 export const FILE_VIEWER_ASSETS = "/__cawco/file/";
 /** PDF.js's published files, under the viewer's, at its version: a new version is a new address, so each is kept for good. */

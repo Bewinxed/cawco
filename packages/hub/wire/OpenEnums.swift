@@ -6421,6 +6421,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/OfficeEditedValues`.
+    public enum OfficeEditedValues: OpenEnum {
+        case calculated
+        case stored
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "calculated": self = .calculated
+            case "stored": self = .stored
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .calculated: "calculated"
+            case .stored: "stored"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.calculated, .stored]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/OnCap`.
     public enum OnCap: OpenEnum {
         case both

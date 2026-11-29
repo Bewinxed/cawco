@@ -20,7 +20,11 @@
    *
    * It reads nothing itself: its parent reads the store the file is in (a
    * project folder's, FolderFile) and hands it the file's bytes (`source`),
-   * its words (`readText`), its copies and the restore.
+   * its words (`readText`), its copies and the restore, and, where the
+   * store can edit it (`onEdit`), its Office edits: a workbook's cells, a
+   * document's changes and comments, a deck's lines. Without one the file
+   * only reads. After an edit or a restore (`version`) the file is read
+   * again in place, where the person stood in it.
    */
   import type { FileKind } from "@cawco/core/file-kinds";
   import { fileKind } from "@cawco/core/file-kinds";
@@ -38,7 +42,14 @@
   import FileBody from "./FileBody.svelte";
   import FileClashBanner from "./FileClash.svelte";
   import FileHistory from "./FileHistory.svelte";
-  import type { FileClash, FileCopies, ReadText } from "./file-viewer";
+  import type {
+    FileClash,
+    FileCopies,
+    FilePlace,
+    OnOfficeEdit,
+    ReadSlideText,
+    ReadText,
+  } from "./file-viewer";
 
   let {
     path,
@@ -47,6 +58,8 @@
     projectId,
     copies,
     onrestore,
+    onEdit,
+    readSlideText,
     clash,
     onclose,
     page,
@@ -64,19 +77,25 @@
     copies: FileCopies;
     /** Brings copy `sha` back as the file's newest. */
     onrestore: (sha: string) => Promise<void>;
+    /** Edits a Word, Excel or PowerPoint file through its store; none, and it only reads. */
+    onEdit?: OnOfficeEdit;
+    /** A deck's editable lines, as its store reads them, for Edit text. */
+    readSlideText?: ReadSlideText;
     /** Two copies of it kept side by side. */
     clash?: FileClash;
     /** Close on a desk; Back on a phone. */
     onclose: () => void;
     /** Under 900px: its own page, with Back to `backTo` (the view's name). */
     page?: { backTo: string };
-    /** Changes when the file was written again (a copy restored): it is read again. */
+    /** Changes when the file was written again (an edit saved, a copy restored): it is read again. */
     version?: number;
     /** History stands open. */
     historyOpen?: boolean;
   } = $props();
 
   const name = $derived(fileName(path));
+  /** Where the person stands in the file, kept while it is read again. */
+  let place = $state<FilePlace>({});
   const kind: FileKind = $derived(fileKind(path));
   const latest = $derived(
     copies.state === "read" ? copies.copies[0] : undefined
@@ -187,9 +206,17 @@
         <FileClashBanner {clash} />
       {/if}
     </div>
-    {#key version}
-      <FileBody {kind} {path} {projectId} {readText} {source} />
-    {/key}
+    <FileBody
+      bind:place
+      {kind}
+      {onEdit}
+      {path}
+      {projectId}
+      {readSlideText}
+      {readText}
+      {source}
+      {version}
+    />
   </div>
 {/snippet}
 
