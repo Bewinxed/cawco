@@ -3713,7 +3713,7 @@ export const createRoutines = ({
     if (!row) {
       return problem(404, {
         code: "repeat-no-session",
-        detail: knowledgePacksWords.repeatNoSession(instanceId),
+        detail: knowledgePacksWords.repeatNoSession,
       });
     }
     return recordsProjectOf(db, row) === projectId

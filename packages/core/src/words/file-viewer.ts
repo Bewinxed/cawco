@@ -8,6 +8,8 @@
 
 /** A reason's own full stop, which the line that quotes it puts back. */
 const FINAL_STOP = /\.$/u;
+/** The person, as a copy's maker. */
+const YOU = "you";
 /** Rows of a vertical third, top to bottom. */
 const ROWS = ["top", "middle", "bottom"] as const;
 /** Columns of a horizontal third, left to right. */
@@ -20,10 +22,10 @@ export const fileViewerWords = {
   download: "Download",
   /** What a file with no viewer is, by its type: under its name. */
   noViewer: (type: string) =>
-    `CawCo can't draw a ${type} file here. Download it to open it, or comment on the file as a whole.`,
+    `${type} files can’t be shown here. Comments go on the file as a whole.`,
   /** A PDF that PDF.js couldn't read: what happened, why, the way on. */
   pdfUnread: (why: string) =>
-    `This PDF couldn't be drawn: ${why.replace(FINAL_STOP, "")}. Download it to open it in a reader.`,
+    `This PDF couldn’t be shown: ${why.replace(FINAL_STOP, "")}. Download it to open it in a reader.`,
   /** A text file past the most the viewer draws: how much it shows. */
   textCut: (shown: number) =>
     `Showing the first ${shown.toLocaleString("en")} lines. Download the file for the rest.`,
@@ -32,7 +34,8 @@ export const fileViewerWords = {
   /** A PDF still being read, said where its pages will stand. */
   pdfReading: "Reading the PDF…",
   /** A PDF's pages, said under its name. */
-  pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
+  pages: (count: number) =>
+    count === 1 ? "1 page" : `${count.toLocaleString("en")} pages`,
   /** Text's lines, said under its name. */
   lines: (count: number) =>
     count === 1 ? "1 line" : `${count.toLocaleString("en")} lines`,
@@ -76,7 +79,7 @@ export const fileCardWords = {
   /** Who saved the copy on show, and when, under the head. */
   saved: (when: string, who: string) => `Saved ${when} by ${who}`,
   /** The person, as a copy's maker. */
-  you: "you",
+  you: YOU,
   /** The history's list, read out. */
   copies: "Copies of this file",
   /** The newest copy, which is the file as it stands. */
@@ -87,14 +90,11 @@ export const fileCardWords = {
   restoring: "Restoring…",
   /** A file with one copy: nothing to bring back. */
   noEarlier: "No earlier copies",
-  /** The history could not be read. */
-  historyUnread: (why: string) => `Copies couldn’t be read: ${why}`,
-  /** A restore the hub refused. */
-  restoreFailed: (why: string) => `Not restored: ${why}`,
   /** Two copies of a file were kept, both standing: the banner's title. */
   clashTitle: "Both copies were kept",
   /** Whose the other copy is, said before its path (which the card sets as a path). */
-  clashBody: (who: string) => `${who}’s copy is saved as`,
+  clashBody: (who: string) =>
+    who === YOU ? "Your copy is saved as" : `${who}’s copy is saved as`,
   /** Leaves both files as they are. */
   keepBoth: "Keep both",
   /** Puts the other copy back in this file's place. */
@@ -131,8 +131,6 @@ export const fileCardWords = {
   cancel: "Cancel",
   /** An edit under way. */
   saving: "Saving…",
-  /** An edit the hub refused, said under the field the edit stays in. */
-  editFailed: (why: string) => `Not saved: ${why}`,
   /** The slide bar's toggle for the slide's text, each line editable. */
   editText: "Edit text",
   /** The slide's lines of text, read out. */
@@ -177,11 +175,10 @@ export const officeEditWords = {
   ) =>
     `${action === "accept" ? "Accept" : "Reject"} ${author}’s ${type === "insertion" || type === "deletion" ? type : "move"} in ${name}`,
   slideSubject: (slide: number, name: string) =>
-    `Edit slide ${slide}’s text in ${name}`,
+    `Edit the text on slide ${slide} of ${name}`,
   /** A comment's author the file does not name, in a commit. */
   someone: "someone",
-  notOffice: (path: string, kinds: string) =>
-    `${path} isn’t a ${kinds} file, so this edit can’t be made in it.`,
+  notOffice: (path: string, kinds: string) => `${path} isn’t a ${kinds} file.`,
   missing: (path: string) => `${path} isn’t in the project folder.`,
   pastLastCell: (cell: string) => `${cell} is past a sheet’s last cell.`,
   noSheet: (sheet: string) => `There’s no sheet named ${sheet}.`,
@@ -198,5 +195,11 @@ export const officeEditWords = {
   failed: (why: string) => `The edit couldn’t be made: ${why}.`,
   unready: (why: string) =>
     `Office files can’t be edited on this hub yet: ${why}`,
-  uncalculated: (why: string) => `The edit couldn’t be run: ${why}`,
+  /** The hub's Office tools did not start. */
+  toolsUnstarted: (why: string) =>
+    `The Office tools couldn’t be started: ${why}`,
+  /** The file could not be copied aside to edit. */
+  uncopied: (why: string) => `The file couldn’t be copied for editing: ${why}`,
+  /** The edited copy could not be read back into the folder. */
+  unreadBack: (why: string) => `The edited file couldn’t be read back: ${why}`,
 };

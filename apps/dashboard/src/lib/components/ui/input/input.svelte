@@ -3,13 +3,13 @@
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks, each as they drew it: the mono face for what is
-      typed exactly (a path, a command, a key), a text size, a number
+      typed exactly (a path, a command, a key, a formula) with ligatures off so `=>` and `!=` stay two characters, a text size, a number
       field, and how wide it may run. `box` is what sizes the field in its row (its
       area's, when it has one); `field` is the field's own look. */
   const inputVariants = tv({
     slots: { box: "", field: "" },
     variants: {
-      face: { mono: { field: "font-mono" } },
+      face: { mono: { field: "font-mono liga-none" } },
       text: {
         meta: { field: "type-meta" },
         label: { field: "type-label" },
