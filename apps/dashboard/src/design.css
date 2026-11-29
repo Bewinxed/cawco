@@ -31,6 +31,8 @@
    diagrams), one sheet: a design folder's page reads it too, from the
    choosing-preview-libraries skill's kit (hub bundled-skills.ts). */
 @import "./lib/tokens/libraries.css";
+/* The dot-matrix status glyphs' strips (scripts/dot-matrix.ts writes it). */
+@import "./lib/tokens/dot-matrix.css";
 
 /* The screen's bottom inset, on the boxes that stand on the screen's bottom
    (data-safe-bottom), and nowhere else: not inherited, so the keyboard's

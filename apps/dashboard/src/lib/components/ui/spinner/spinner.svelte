@@ -3,12 +3,14 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The spinner (DESIGN.md, Spinner): a 16px ring at 25% with a 25% arc,
-   * turning once per `--duration-loop`; it keeps turning under reduced motion
+   * The spinner (DESIGN.md, Spinner): the dot-matrix loading glyph (B ·
+   * Micro-glyph, the owner's pick on artifact 5b3d81ce), a comet that surges
+   * and brakes round the grid's rim, its centre warming with its speed: 4×4
+   * at 16px and 24px, 3×3 at 12px. It keeps turning under reduced motion
    * (The Reduced Motion Rule: an indeterminate spinner keeps turning).
    */
   const spinnerVariants = tv({
-    base: "loops size-icon-md animate-spin",
+    base: "size-icon-md",
     variants: {
       /** The muted ink; or the live glyph while its run is running. */
       tone: {
@@ -23,7 +25,7 @@
           fading in and out; held still while hidden. */
       reveal: {
         "glyph-busy":
-          "not-group-glyph-busy:animation-paused opacity-0 group-glyph-busy:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+          "not-group-glyph-busy:[&_.dm-strip]:animation-paused opacity-0 group-glyph-busy:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out",
       },
     },
   });
@@ -32,7 +34,8 @@
 </script>
 
 <script lang="ts">
-  import type { SVGAttributes } from "svelte/elements";
+  import type { HTMLAttributes } from "svelte/elements";
+  import DotGlyph from "#lib/components/ui/live-dot/dot-glyph.svelte";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -43,27 +46,13 @@
     box,
     reveal,
     ...restProps
-  }: SVGAttributes<SVGSVGElement> & SpinnerLooks = $props();
+  }: HTMLAttributes<HTMLSpanElement> & SpinnerLooks = $props();
 </script>
 
-<svg
+<DotGlyph
   aria-label={ariaLabel}
   class={cn(spinnerVariants({ tone, box, reveal }), className)}
-  fill="none"
   {role}
-  stroke="currentColor"
-  viewBox="0 0 24 24"
-  xmlns="http://www.w3.org/2000/svg"
+  status="loading"
   {...restProps}
->
-  <circle cx="12" cy="12" opacity="0.25" r="9" stroke-width="2.5" />
-  <circle
-    cx="12"
-    cy="12"
-    pathLength="100"
-    r="9"
-    stroke-dasharray="25 100"
-    stroke-linecap="round"
-    stroke-width="2.5"
-  />
-</svg>
+/>

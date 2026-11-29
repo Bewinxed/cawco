@@ -594,6 +594,8 @@ const gated: Gated[] = [
   inDashboard("scripts/preflight.ts", "--check"),
   // html's and body's edge colours, literals per state, as theme.css makes them.
   inDashboard("scripts/screen-edges.ts", "--check"),
+  // The dot-matrix glyphs' strips, as their frames make them.
+  inDashboard("scripts/dot-matrix.ts", "--check"),
   // The web app manifest's colours are the theme's, as the tokens make them.
   inDashboard("scripts/web-manifest.ts", "--check"),
   bun("packages/hub/scripts/skills-check.ts"),

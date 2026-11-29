@@ -10,7 +10,7 @@
    * 3px from the other and read visibly off-centre. 18 − 12 = 6 splits 3/3.
    */
   import type { Snippet } from "svelte";
-  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { DotTracer, LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconAgent, IconUser } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { TURN_CLOCK } from "./clock";
@@ -152,8 +152,9 @@
         {:else}
           <IconAgent class="block size-icon-sm" />
           {#if working}
-            <!-- The status dot on the mark's top-end corner, as a pin's pill wears it. -->
-            <LiveDot class="absolute -end-space-1 -top-space-1" cut />
+            <!-- At work: dot clusters round the mark's corners, outside it,
+                 never over its face (DotTracer). -->
+            <DotTracer size={18} />
           {/if}
         {/if}
       </span>

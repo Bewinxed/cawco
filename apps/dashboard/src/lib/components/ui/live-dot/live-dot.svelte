@@ -1,72 +1,113 @@
 <script lang="ts" module>
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
+  import type { GlyphStatus } from "./glyph.js";
 
   /**
-   * The live dot (DESIGN.md, Status dot; Live work breathes): the one
-   * breathing dot of live work, on the one shared `breath` loop for a reader
-   * who has not asked for less motion, still otherwise. It is the mark
-   * beside the words that say what is running, or on a speaker's mark where
-   * its answer will come, never a status on its own: what it means is said
-   * in words, on screen or to a screen reader.
+   * The live mark (DESIGN.md, Status dot; Live work breathes): a dot-matrix
+   * glyph of what is going on (B · Micro-glyph, the owner's pick on artifact
+   * 5b3d81ce), beside the words that say it, or on a speaker's mark where
+   * its answer will come; never a status on its own: what it means is said
+   * in words, on screen or to a screen reader. A 3×3 grid at 12px, a 4×4
+   * from 16px, each status its own sequence: gears turning (working), a
+   * wandering cluster (thinking), a comet (loading), hands meeting
+   * (connecting), an exclamation (needs you), a queue filling (queued), and
+   * a check or a cross drawn once (done, failed).
    */
   const liveDotVariants = tv({
-    base: "breathe loops inline-block flex-none rounded-pill [animation-delay:var(--loop-at)]",
+    base: "inline-block flex-none",
     variants: {
       /**
-       * Its ink: the live glyph's (the default); the live ink, on a raised
-       * tag (the catch-up tag); the muted ink, a wait not yet the session's
-       * work (a connection being finished). Each stands at full opacity, so
-       * the breath dims it to the floor and back like every breather.
+       * Its ink: the status's own unless given. `live`, the live glyph's;
+       * `live-ink`, the live ink on a raised tag (the catch-up tag); `muted`,
+       * a wait not yet the session's work; or a status's ink by name.
        */
       tone: {
-        live: "bg-live",
-        "live-ink": "bg-live",
-        muted: "bg-tx-2",
+        live: "text-live",
+        "live-ink": "text-live",
+        muted: "text-tx-2",
+        accent: "text-accent",
+        caution: "text-caution",
+        success: "text-success",
+        danger: "text-danger",
       },
-      /** `status-dot-size` by default; `row`, a row's 7px dot beside its words (a task card's, a connection's). */
+      /** `dot` and `row`, 12px beside a line of words; `md` 16px; `lg` 24px. */
       size: {
-        dot: "size-1.5",
-        row: "size-space-2",
+        dot: "size-icon-sm",
+        row: "size-icon-sm",
+        md: "size-icon-md",
+        lg: "size-6",
       },
-      /** Cut round by `status-dot-cut` in the raised surface: on a mark's corner. */
-      cut: { true: "ring-dot-cut ring-bg" },
     },
-    defaultVariants: { tone: "live", size: "dot" },
+    defaultVariants: { size: "dot" },
+  });
+
+  /**
+   * The cut dot: 6px, breathing, cut round by `status-dot-cut` in the
+   * raised surface, on a mark's corner too small for a glyph (a pin's pill).
+   */
+  const cutDotVariants = tv({
+    base: "breathe loops inline-block size-1.5 flex-none rounded-pill bg-current ring-dot-cut ring-bg [animation-delay:var(--loop-at)]",
   });
 
   type LiveDotLooks = VariantProps<typeof liveDotVariants>;
+
+  /** Each status's ink when no tone is given. */
+  const STATUS_TONE: Record<GlyphStatus, NonNullable<LiveDotLooks["tone"]>> = {
+    working: "live",
+    thinking: "accent",
+    loading: "live",
+    connecting: "muted",
+    needs: "caution",
+    queued: "muted",
+    done: "success",
+    failed: "danger",
+  };
 </script>
 
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { cn } from "#lib/utils.js";
+  import DotGlyph from "./dot-glyph.svelte";
 
   let {
     class: className,
     cut = false,
+    status = "working",
     size,
     tone,
     ...rest
   }: HTMLAttributes<HTMLSpanElement> & {
+    /** The 6px breathing dot cut into a raised mark's corner. */
     cut?: boolean;
     size?: LiveDotLooks["size"];
+    status?: GlyphStatus;
     tone?: LiveDotLooks["tone"];
   } = $props();
 
+  const ink = $derived(tone ?? STATUS_TONE[status]);
   const step = inStep();
 </script>
 
-<!-- Its breath on the one clock (motion/in-step): every live dot, here and
-     on a previewed page's pills, breathes in step. Any mark that takes the
-     breath (`breathe`) takes it in step so. -->
-<span
-  aria-hidden="true"
-  class={cn(liveDotVariants({ cut, size, tone }), className)}
-  data-box
-  data-slot="live-dot"
-  {...rest}
-  style:--loop-at={step.delay}
-  {@attach step.keep}
-></span>
+{#if cut}
+  <!-- Its breath on the one clock (motion/in-step), in step with every
+       breathing mark. -->
+  <span
+    aria-hidden="true"
+    class={cn(liveDotVariants({ tone: ink }), cutDotVariants(), className)}
+    data-box
+    data-slot="live-dot"
+    {...rest}
+    style:--loop-at={step.delay}
+    {@attach step.keep}
+  ></span>
+{:else}
+  <DotGlyph
+    aria-hidden="true"
+    class={cn(liveDotVariants({ size, tone: ink }), className)}
+    data-slot="live-dot"
+    {status}
+    {...rest}
+  />
+{/if}

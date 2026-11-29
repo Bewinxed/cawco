@@ -10,6 +10,7 @@
     "bones": "bun scripts/bones.ts",
     "build": "vite build && bun scripts/publish-build.ts",
     "dev": "vite dev",
+    "dot-matrix": "bun scripts/dot-matrix.ts",
     "fmt": "bun ../../scripts/fmt.ts .",
     "preflight": "bun scripts/preflight.ts",
     "preview": "vite preview",
