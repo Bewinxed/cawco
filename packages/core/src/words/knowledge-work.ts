@@ -33,7 +33,7 @@ export const knowledgeWorkWords = {
   runningAgain: "Starting…",
   /** Run it now refused, said under its row with the hub’s reason. */
   runAgainRefused: (title: string, why: string) =>
-    `“${title}” didn’t start again: ${why}.`,
+    `“${title}” didn’t start. ${why}.`,
   /** The words Caw’s composer opens with for each, editable before they go. */
   runNowAsk: (title: string) =>
     `Run “${title}” again on the folder’s current files.`,
@@ -57,7 +57,7 @@ export const knowledgeWorkWords = {
   /** Add a file from this device into the folder. */
   addLabel: (project: string) => `Add files to ${project}`,
   adding: "Adding…",
-  addFailed: (name: string, why: string) => `${name} wasn’t added. ${why}`,
+  addFailed: (name: string, why: string) => `Couldn’t add ${name}. ${why}`,
   /** What a file is to the work now, on its row. */
   marks: {
     live: "Live",
@@ -69,15 +69,15 @@ export const knowledgeWorkWords = {
   markTitles: {
     live: "Being written now",
     new: "Not opened yet",
-    edited: "Changed since you last opened it",
-    clash: "Two copies: pick one or keep both",
+    edited: "Changed since you opened it",
+    clash: "Pick one or keep both",
   },
   /** The folder holds no file. */
   emptyFolder: "No files yet. Add one, or ask Caw to make one.",
   /** The filter matches nothing. */
   noMatch: (words: string) => `No files match “${words}”.`,
   /** The folder could not be listed. */
-  unread: (why: string) => `The files couldn’t be listed. ${why}`,
+  unread: (why: string) => `Couldn’t list files. ${why}`,
   retry: "Retry",
   /** The listing stopped at the hub’s cap. */
   truncated: (shown: number) =>

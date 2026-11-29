@@ -22,7 +22,7 @@ export const knowledgePacksWords = {
   packs: {
     pe: {
       name: "Private equity",
-      line: "Deal screens, models, investment memos and portfolio reporting, every figure tied to its source.",
+      line: "Deal screens, models, investment memos and portfolio reporting.",
       starters: [
         "Read the CIM in the data room and write a one-page deal screen: the business, its market, three years of financials and the five questions for management.",
         "Build an LBO model in Excel from the management case: sources and uses, the debt schedule, and returns at 4.5–6.5× exit multiples.",
@@ -32,7 +32,7 @@ export const knowledgePacksWords = {
     },
     legal: {
       name: "In-house counsel",
-      line: "Redlines, playbook reviews, contract registers and matter summaries, every point tied to its clause.",
+      line: "Redlines, playbook reviews, contract registers and matter summaries.",
       starters: [
         "Redline the counterparty’s NDA against our standard positions as tracked changes, with a cover note listing each deviation.",
         "Review the vendor MSA against our playbook and list each clause that departs from it, with the clause number and our fallback.",
@@ -42,7 +42,7 @@ export const knowledgePacksWords = {
     },
     close: {
       name: "Accounting and close",
-      line: "Reconciliations, flux analysis, accruals and statement tie-outs, every balance tied to the ledger.",
+      line: "Reconciliations, flux analysis, accruals and statement tie-outs.",
       starters: [
         "Reconcile each bank account to the general ledger for the month and list every unreconciled item.",
         "Build the month-end flux analysis: each P&L line that moved over 10% against last month or budget, with its driver.",
@@ -52,7 +52,7 @@ export const knowledgePacksWords = {
     },
     research: {
       name: "Strategy and research",
-      line: "Market sizing, competitor profiles, interview synthesis and strategy decks, every claim tied to its source.",
+      line: "Market sizing, competitor profiles, interview synthesis and strategy decks.",
       starters: [
         "Size the market for our main product from public sources, top-down and bottom-up, and reconcile the two.",
         "Profile the five closest competitors: offer, pricing, customers and funding, with a source for each claim.",
@@ -71,7 +71,7 @@ export const knowledgePacksWords = {
 
   // Repeating a finished session: run it again, or make it a routine.
   /** Neither a schedule nor a run now was asked for. */
-  repeatAsksNothing: "Give a schedule, ask for a run now, or both.",
+  repeatAsksNothing: "Set a schedule, run now, or both.",
   /** A schedule came without its time zone. */
   repeatNeedsZone: "A schedule needs its time zone.",
   /** No session has that id. */
@@ -81,7 +81,7 @@ export const knowledgePacksWords = {
     `“${title}” isn’t one of this project’s sessions.`,
   /** Nothing the session was asked could be read back. */
   repeatNoAsk: (title: string): string =>
-    `Couldn’t read the first ask of “${title}”. Its machine may be offline; try again once it’s back.`,
+    `Couldn’t read the first prompt of “${title}”.`,
   /** The session was a run of a routine, which a schedule change sets. */
   repeatIsRoutine: (name: string): string =>
     `This session was a run of the routine “${name}”. Change its schedule there.`,
