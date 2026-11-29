@@ -50,7 +50,7 @@
 </script>
 
 <div
-  class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+  class="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--side-room) scroll-timeline-transcript-head"
   data-slot="code-view"
 >
   {#if plain}

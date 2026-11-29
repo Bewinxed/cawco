@@ -5,7 +5,10 @@
    * WebAssembly, drawn on canvas): its tracked changes marked in their
    * authors' colours with change bars in the margin, its commented words
    * tinted and marked, its words selectable. Pages are drawn as they near
-   * the view. The pages stand on the card's well with a hairline edge,
+   * the view, running on under the card's floating head as they scroll:
+   * the viewer's scroller pads its top by the head's room and names the
+   * timeline the head's scroll edge effect plays on (SideSurface). The
+   * pages stand on the card's well with a hairline edge,
    * fitted to the card's width but never past their own size, so the words
    * keep the size they were written at on a wide card; the page under the
    * view's top is counted at the foot.
@@ -41,6 +44,8 @@
   const SIDE_PX = 16;
 
   let doc = $state<DocxDocument | null>(null);
+  /** A box the head's room tall (`--side-room`), read for the viewer's top padding, which it takes in px. */
+  let headRoom = $state<HTMLElement>();
   let page = $state(0);
   let pages = $state(0);
 
@@ -152,7 +157,7 @@
       background: "transparent",
       pageShadow: "0 0 0 1px var(--color-ui)",
       gap: SIDE_PX,
-      paddingTop: SIDE_PX,
+      paddingTop: untrack(() => headRoom?.offsetHeight ?? 0) + SIDE_PX,
       refitOnResize: false,
       onVisiblePageChange: (top, total) => {
         page = top + 1;
@@ -160,6 +165,11 @@
       },
       onError: (error) => onfail(failureWords(error)),
     });
+    // The viewer's own scroller (its wrapper's first box) is the one the
+    // head's edge effect follows.
+    host
+      .querySelector(":scope > div > div")
+      ?.classList.add("scroll-timeline-transcript-head");
     /** The pages fitted to the card's width, at most their own size. */
     const fit = () => {
       viewer.fitWidth();
@@ -185,6 +195,11 @@
 
 <div class="flex min-h-0 flex-1 flex-col" data-slot="document-view">
   <div class="ooxml-house relative min-h-0 flex-1">
+    <div
+      aria-hidden="true"
+      class="pointer-events-none invisible absolute inset-x-0 top-0 h-(--side-room)"
+      bind:this={headRoom}
+    ></div>
     {#if doc}
       <div class="absolute inset-0" {@attach mount(doc)}></div>
     {/if}

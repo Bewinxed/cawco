@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * A PDF, its pages one under the other at the card's width, drawn by
+   * A PDF, its pages one under the other at the card's width, running on
+   * under the card's head as they scroll, drawn by
    * PDF.js (pdfjs-dist, as published) as each nears the view; every page's
    * box laid out at once from its size, so the scroll is the document's
    * length from the start. PDF.js's worker is this build's own asset; the
@@ -121,11 +122,11 @@
 </script>
 
 <div
-  class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-space-4"
+  class="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--side-room) scroll-timeline-transcript-head"
   data-slot="pdf-view"
 >
   <ol
-    class="m-0 flex list-none flex-col gap-space-4 p-0"
+    class="m-0 flex list-none flex-col gap-space-4 p-space-4"
     {@attach frameSize(
       (node: HTMLElement) => node.clientWidth,
       (next) => {

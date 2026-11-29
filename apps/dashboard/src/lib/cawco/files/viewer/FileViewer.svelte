@@ -8,17 +8,19 @@
    * video and sound, markdown, code, and a calm card with the reason and a
    * Download for anything that cannot be drawn.
    *
-   * The head floats as glass over the card (Liquid Glass): the file's name
-   * its title and who saved it and when (the newest copy) its subtitle
-   * under it (HIG: `navigationTitle` and `navigationSubtitle`), its path the
-   * title's tooltip and description; then, by the head's priority rule
-   * (head.ts), Review on a Word document (its count the changes and
-   * comments open), History (its count the file's copies) and Download in
-   * the trailing glass, Close in a glass of its own. What it holds starts
-   * right under the head. Only what was asked for stands between: the
-   * copies while History is open, the path at their head (FileHistory),
-   * and, where two copies of it were kept, the banner that offers which
-   * goes on (FileClash).
+   * The head floats as glass over the card (Liquid Glass; DESIGN.md, The
+   * Title Bars Follow Liquid Glass Rule): one row, no bar behind it. The
+   * file's name is its title, a menu on a desk (a document window's title
+   * menu) that says where the file is and who saved it and when, with
+   * History under them; its path is the title's tooltip and description.
+   * Then, by the head's priority rule (head.ts), Review on a Word document
+   * (its count the changes and comments open), History (its count the
+   * file's copies) and Download in the trailing glass, Close in a glass of
+   * its own. History hangs the copies from its glass, the path and the
+   * newest save at their head (FileHistory). What the file holds runs to
+   * the card's top under the head, its scroller clearing the head's room;
+   * where two copies of it were kept, the notice that offers which goes on
+   * floats under the head over it (FileClash).
    *
    * Review hangs a card from its button down the file card's edge, one
    * shape with the glass (CommentsCard), the document's tracked changes
@@ -37,17 +39,23 @@
   import { fileKind } from "@cawco/core/file-kinds";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { fileName } from "#lib/components/features/diff-language.js";
-  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import {
+    BarCard,
+    BarGlass,
+    BarItem,
+    BarMenu,
+  } from "#lib/components/ui/bar-glass/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import {
+    IconChevronDown,
     IconDownload,
     IconHistory,
     IconPen,
     IconPenLinear,
   } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import CommentsCard from "../../preview/CommentsCard.svelte";
   import { HEAD_PRIORITY, type HeadItem } from "../../side/head";
@@ -120,8 +128,8 @@
     copies.state === "read" ? copies.copies[0] : undefined
   );
   const count = $derived(copies.state === "read" ? copies.copies.length : 0);
-  /** Who saved the copy on show, and when: the title's subtitle. */
-  const caption = $derived(
+  /** Who saved the copy on show, and when: in the title's menu. */
+  const saved = $derived(
     latest
       ? fileCardWords.saved(formatDistanceToNow(new Date(latest.at)), latest.by)
       : undefined
@@ -175,7 +183,51 @@
   const toggleHistory = () => {
     historyOpen = !historyOpen;
   };
+  const pathId = $derived(`file-path-${projectId}`);
 </script>
+
+<!-- The title: the file's name with its menu chevron, plain text at rest
+     (BarGlass `form="title"`), its menu hung from it: where the file is
+     and who saved it and when, then History. -->
+{#snippet fileTitle()}
+  <BarGlass flare="end" form="title">
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger>
+        {#snippet child({ props })}
+          <BarItem
+            aria-describedby={pathId}
+            data-slot="file-title"
+            form="title"
+            label={name}
+            {props}
+            tip={path}
+          >
+            <span
+              class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx type-title"
+              data-slot="name-lead">{name}</span
+            >
+            <IconChevronDown
+              aria-hidden="true"
+              class="size-icon-sm flex-none text-tx-2"
+            />
+          </BarItem>
+        {/snippet}
+      </DropdownMenu.Trigger>
+      <BarMenu label={name} width="titles">
+        <DropdownMenu.Label data-slot="menu-path" kind="line"
+          ><bdi class="font-mono liga-none">{path}</bdi></DropdownMenu.Label
+        >
+        {#if saved}
+          <DropdownMenu.Label data-slot="menu-saved" kind="line"
+            ><span class="num">{saved}</span></DropdownMenu.Label
+          >
+        {/if}
+        <DropdownMenu.Separator />
+        {@render historyMenu()}
+      </BarMenu>
+    </DropdownMenu.Root>
+  </BarGlass>
+{/snippet}
 
 <!-- Review: its count the changes and comments still open, only above 0
      and only while the pane is shut; on a desk the pane hangs from it. -->
@@ -228,16 +280,32 @@
   </DropdownMenu.Item>
 {/snippet}
 
+<!-- History: the copies in a card hung from its glass, one shape with it
+     (BarCard), the path and the newest save at their head. -->
 {#snippet historyBar()}
-  <BarItem
-    {count}
-    data-slot="history"
-    expanded={historyOpen}
-    icon={IconHistory}
-    label={fileCardWords.history}
-    onclick={toggleHistory}
-    open={historyOpen}
-  />
+  <Popover.Root bind:open={historyOpen}>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <BarItem
+          {count}
+          data-slot="history"
+          icon={IconHistory}
+          label={fileCardWords.history}
+          open={historyOpen}
+          {props}
+          tipOff={historyOpen}
+        />
+      {/snippet}
+    </Popover.Trigger>
+    <BarCard bare label={fileCardWords.copies}>
+      <div
+        class="flex max-h-120 w-sm max-w-full min-h-0 flex-col overflow-y-auto overscroll-contain p-space-3"
+        data-slot="file-asked"
+      >
+        <FileHistory {copies} {onrestore} {path} />
+      </div>
+    </BarCard>
+  </Popover.Root>
 {/snippet}
 
 {#snippet historyMenu()}
@@ -270,29 +338,19 @@
   </DropdownMenu.Item>
 {/snippet}
 
-<!-- The file stands under the head's room (`--side-room`, the card's or
-     the page's), drawn by its own view, which scrolls itself; only what was
-     asked for (History) or what waits on a pick (two copies kept) stands
-     between. -->
+<!-- The file runs to the card's top under the head, drawn by its own view,
+     whose scroller clears the head's room (`--side-room`, the card's or the
+     page's); two copies kept wait on a pick in a notice floating under the
+     head over it. -->
 {#snippet body()}
   <div
-    class="flex min-h-0 flex-1 flex-col pt-(--side-room)"
+    class="relative flex min-h-0 flex-1 flex-col"
     data-file-viewer={kind}
     data-folder-file={path}
   >
-    {#if historyOpen || clash}
-      <div
-        class="flex flex-none flex-col gap-space-3 px-space-4 pt-space-1 pb-space-3"
-        data-slot="file-asked"
-      >
-        {#if historyOpen}
-          <div in:reveal out:revealOut>
-            <FileHistory {copies} {onrestore} {path} />
-          </div>
-        {/if}
-        {#if clash}
-          <FileClashBanner {clash} />
-        {/if}
+    {#if clash}
+      <div class="absolute inset-x-space-3 top-(--side-room) z-1">
+        <FileClashBanner {clash} />
       </div>
     {/if}
     <FileBody
@@ -315,7 +373,6 @@
 {#if page}
   <PageSurface
     backTo={page.backTo}
-    {caption}
     data-file-page
     label={fileCardWords.label}
     {onclose}
@@ -350,14 +407,15 @@
 {:else}
   <SideSurface
     bind:section={card}
-    {caption}
     {items}
     label={fileCardWords.label}
     of="file"
     {onclose}
+    recessed={kind !== "sheet"}
     subtitle={path}
-    subtitleId="file-path-{projectId}"
+    subtitleId={pathId}
     title={name}
+    titleControl={fileTitle}
   >
     {@render body()}
   </SideSurface>

@@ -2,31 +2,41 @@
   import type { OfficeSlideLine } from "@cawco/core/file-viewer";
   /**
    * A PowerPoint deck, one slide at a time (@silurus/ooxml's
-   * PptxPresentation, drawn on canvas to the room under the card's facts,
-   * whole): under it the
-   * switcher, Previous and Next round the slide's place ("Slide 3 of 12",
-   * in figures that hold their width), the arrow keys stepping too; a slide
-   * left out of the slideshow says Hidden there. At the foot, its speaker
-   * notes, folded until opened, kept open from slide to slide.
+   * PptxPresentation, drawn on canvas), the slide whole on the card's
+   * ground between the head's room and the foot's (`--side-room` each, the
+   * card's glass head over its top). Its controls float as glass over the
+   * ground's leading foot (DESIGN.md, The Title Bars Follow Liquid Glass
+   * Rule), never a bar across it: one capsule steps the slides, Previous
+   * and Next round the slide's place ("Slide 3 of 12", in figures that hold
+   * their width), the arrow keys stepping too, a slide left out of the
+   * slideshow saying Hidden beside its place; the other holds Speaker
+   * notes, and, handed `onEdit`, Edit text.
    *
-   * Handed `onEdit`, the switcher ends in Edit text, which opens a band
-   * under it listing the slide's own lines as the store reads them
-   * (`readSlideText`: Paper's reading, which the edit finds them by), each a field
-   * that saves its words (SlideLineField); the slide's canvas is left as
-   * drawn. A saved line comes back as the deck drawn again, on the same
-   * slide with the band still open ({@link FilePlace}).
+   * Each opens a card risen over the slide just above the glass (as a
+   * drawing's map rises over it, DesignGraph), one at a time, kept open
+   * from slide to slide: the slide's notes, or its own lines as the store
+   * reads them (`readSlideText`: Paper's reading, which the edit finds them
+   * by), each a field that saves its words (SlideLineField); the slide's
+   * canvas is left as drawn. A saved line comes back as the deck drawn
+   * again, on the same slide with the card still open ({@link FilePlace}).
+   * Escape puts the card away.
    */
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { PptxPresentation } from "@silurus/ooxml/pptx";
   import { untrack } from "svelte";
   import { on } from "svelte/events";
-  import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { Toggle } from "#lib/components/ui/toggle/index.js";
-  import { IconChevronLeft, IconChevronRight } from "#lib/icons.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { rise as riseSurface } from "#lib/components/ui/elevated/index.js";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
+  import {
+    IconChevronLeft,
+    IconChevronRight,
+    IconNotesLinear,
+    IconPenLinear,
+  } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { rise } from "#lib/platform/motion/curves.svelte.js";
   import type { FilePlace, OnOfficeEdit, ReadSlideText } from "./file-viewer";
   import SlideLineField from "./SlideLineField.svelte";
 
@@ -59,8 +69,17 @@
   /** The room the slide stands in, inside the region's padding. */
   let room = $state({ width: 0, height: 0 });
   let canvas = $state<HTMLCanvasElement>();
-  let notesOpen = $state(start.notes);
-  let editing = $state(start.editing);
+  /** The card risen over the slide: its notes, its lines to edit, or none. */
+  const opensOn = (): "notes" | "text" | null => {
+    if (start.editing) {
+      return "text";
+    }
+    return start.notes ? "notes" : null;
+  };
+  let rising = $state(opensOn());
+  const editing = $derived(rising === "text");
+  /** Its lines can be edited: the store edits them, and reads them out. */
+  const editor = $derived(onEdit && readSlideText ? onEdit : null);
   /** Each slide's editable lines, read once the band first opens. */
   let lines = $state<OfficeSlideLine[][] | null>(null);
   let linesUnread = $state<string | null>(null);
@@ -112,7 +131,7 @@
 
   $effect(() => {
     place.slide = slide;
-    place.notes = notesOpen;
+    place.notes = rising === "notes";
     place.editing = editing;
   });
 
@@ -153,24 +172,22 @@
     return groups;
   });
 
-  let previous = $state<HTMLElement | null>(null);
-  let next = $state<HTMLElement | null>(null);
-
   /**
-   * One slide on or back. A step button that the step leaves with nothing
-   * further to step to goes disabled, and a disabled button drops the focus
-   * to the page, where the arrow keys reach no deck: the focus goes to the
-   * other step button first, so the keys go on stepping.
+   * One slide on or back, never past the first or the last. A step button
+   * with nothing further to step to says so (`aria-disabled`) and keeps
+   * the focus, so the arrow keys go on stepping from it.
    */
   const step = (by: number) => {
     slide = Math.min(Math.max(slide + by, 0), Math.max(slides - 1, 0));
-    const focused = document.activeElement;
-    if (slide >= slides - 1 && focused === next) {
-      previous?.focus();
-    } else if (slide === 0 && focused === previous) {
-      next?.focus();
-    }
   };
+
+  /** The risen card `which` on, or put away when it is the one standing. */
+  const toggle = (which: "notes" | "text") => {
+    rising = rising === which ? null : which;
+  };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const surfaceLevel = riseSurface("panel");
 
   const keys = (event: KeyboardEvent) => {
     // A key pressed in a field is the field's: its caret moves.
@@ -180,7 +197,11 @@
     ) {
       return;
     }
-    if (event.key === "ArrowRight" || event.key === "PageDown") {
+    if (event.key === "Escape" && rising) {
+      event.preventDefault();
+      event.stopPropagation();
+      rising = null;
+    } else if (event.key === "ArrowRight" || event.key === "PageDown") {
       event.preventDefault();
       step(1);
     } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
@@ -191,14 +212,16 @@
 </script>
 
 <!-- The arrow keys step the slides while the focus is anywhere in the
-     deck: on its switcher, or on the slide's scroller. -->
+     deck: on its glass, or in the risen card. -->
 <section
   aria-label={fileCardWords.slideOf(slide + 1, slides)}
-  class="flex min-h-0 flex-1 flex-col"
+  class="relative flex min-h-0 flex-1 flex-col"
   data-slot="deck-view"
   {@attach (node) => on(node, "keydown", keys)}
 >
-  <div class="flex min-h-0 flex-1 p-space-4">
+  <!-- The slide stands whole between the head's room and the foot's, so
+       neither glass ever covers it. -->
+  <div class="flex min-h-0 flex-1 px-space-4 py-(--side-room)">
     <div
       class="flex min-h-0 min-w-0 flex-1 items-center justify-center"
       {@attach frameSize(
@@ -225,59 +248,40 @@
       ></canvas>
     </div>
   </div>
-  <div
-    class="flex flex-none items-center gap-space-2 border-t border-ui bg-bg px-space-3 py-space-2"
-    data-slot="slide-switcher"
-  >
-    <Button
-      bind:ref={previous}
-      aria-label={fileCardWords.previousSlide}
-      disabled={slide === 0}
-      onclick={() => step(-1)}
-      size="icon-sm"
-      variant="ghost"><IconChevronLeft aria-hidden="true" /></Button
+  {#if rising}
+    <!-- The card risen over the slide, a step clear of the glass's top. -->
+    <section
+      style:--surface-level={surfaceLevel}
+      aria-label={rising === "notes"
+        ? fileCardWords.notes
+        : fileCardWords.slideText}
+      class={[
+        floatingSurface({ motion: "pop" }),
+        "absolute inset-x-space-2 bottom-(--side-room) z-2 flex max-h-1/2 max-w-measure min-h-0 flex-col overflow-hidden p-0",
+      ]}
+      data-slot={rising === "notes" ? "notes" : "slide-text"}
+      id="deck-rising"
+      in:rise={"--duration-slow"}
+      out:rise={"--duration-base"}
     >
-    <span class="type-label num text-tx" data-slot="slide-at"
-      >{slides > 0 ? fileCardWords.slideOf(slide + 1, slides) : ""}</span
-    >
-    <Button
-      bind:ref={next}
-      aria-label={fileCardWords.nextSlide}
-      disabled={slide >= slides - 1}
-      onclick={() => step(1)}
-      size="icon-sm"
-      variant="ghost"><IconChevronRight aria-hidden="true" /></Button
-    >
-    {#if hidden}
-      <Badge data-slot="hidden" kind="meta">{fileCardWords.hidden}</Badge>
-    {/if}
-    {#if onEdit && readSlideText}
-      <Toggle
-        aria-controls="deck-slide-text"
-        class="ms-auto"
-        data-slot="edit-text"
-        bind:pressed={editing}
-        size="sm">{fileCardWords.editText}</Toggle
-      >
-    {/if}
-  </div>
-  {#if onEdit && readSlideText && editing}
-    <div
-      class="flex-none border-t border-ui bg-bg"
-      data-slot="slide-text"
-      id="deck-slide-text"
-    >
-      {#if linesUnread}
-        <p class="m-0 px-space-4 py-space-3 type-meta text-danger">
-          {linesUnread}
+      {#if rising === "notes"}
+        <p
+          class={[
+            "m-0 min-h-0 overflow-y-auto p-space-3 type-body whitespace-pre-wrap",
+            notes ? "text-tx" : "text-tx-2",
+          ]}
+          data-slot="notes-text"
+        >
+          {notes || fileCardWords.noNotes}
         </p>
+      {:else if linesUnread}
+        <p class="m-0 p-space-3 type-meta text-danger">{linesUnread}</p>
       {:else if lines && shown.length === 0}
-        <p class="m-0 px-space-4 py-space-3 type-meta text-tx-2">
-          {fileCardWords.noText}
-        </p>
-      {:else if lines}
+        <p class="m-0 p-space-3 type-meta text-tx-2">{fileCardWords.noText}</p>
+      {:else if lines && editor}
+        {@const edits = editor}
         <fieldset
-          class="m-0 flex max-h-60 min-w-0 flex-col gap-space-3 overflow-y-auto border-0 px-space-4 py-space-3"
+          class="m-0 flex min-h-0 min-w-0 flex-col gap-space-3 overflow-y-auto border-0 p-space-3"
         >
           <legend class="sr-only">{fileCardWords.slideText}</legend>
           {#each shown as group (`${slide}:${group.shape}`)}
@@ -290,7 +294,7 @@
                   <SlideLineField
                     label={group.name || fileCardWords.slideText}
                     {line}
-                    {onEdit}
+                    onEdit={edits}
                     {slide}
                   />
                 {/each}
@@ -299,32 +303,58 @@
           {/each}
         </fieldset>
       {/if}
-    </div>
+    </section>
   {/if}
-  <Collapsible.Root bind:open={notesOpen}>
-    <div
-      class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
-      data-slot="notes"
-    >
-      <Collapsible.Trigger class="group w-full" look="fold">
-        <IconChevronRight
-          aria-hidden="true"
-          class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
-          style="--chev-turn: rotate(90deg)"
+  <!-- The deck's glass over the ground's leading foot, as the head's glass
+       stands in its room (the same inset), each group one capsule. -->
+  <div
+    class="absolute start-space-2 bottom-space-2 z-2 flex flex-wrap items-center gap-space-2"
+    data-slot="deck-tools"
+  >
+    <BarGlass flare="end" form="group">
+      <BarItem
+        aria-disabled={slide === 0 || undefined}
+        data-slot="previous-slide"
+        icon={IconChevronLeft}
+        label={fileCardWords.previousSlide}
+        onclick={() => step(-1)}
+      />
+      <span
+        class="flex-none px-space-1 type-meta num whitespace-nowrap text-tx"
+        data-slot="slide-at"
+        >{slides > 0
+          ? fileCardWords.slideOf(slide + 1, slides)
+          : ""}{#if hidden}<span class="text-tx-2" data-slot="hidden">
+            · {fileCardWords.hidden}</span
+          >{/if}</span
+      >
+      <BarItem
+        aria-disabled={slide >= slides - 1 || undefined}
+        data-slot="next-slide"
+        icon={IconChevronRight}
+        label={fileCardWords.nextSlide}
+        onclick={() => step(1)}
+      />
+    </BarGlass>
+    <BarGlass flare="end" form="group">
+      <BarItem
+        aria-controls={rising === "notes" ? "deck-rising" : undefined}
+        data-slot="notes-toggle"
+        icon={IconNotesLinear}
+        label={fileCardWords.notes}
+        onclick={() => toggle("notes")}
+        pressed={rising === "notes"}
+      />
+      {#if editor}
+        <BarItem
+          aria-controls={editing ? "deck-rising" : undefined}
+          data-slot="edit-text"
+          icon={IconPenLinear}
+          label={fileCardWords.editText}
+          onclick={() => toggle("text")}
+          pressed={editing}
         />
-        <span>{fileCardWords.notes}</span>
-      </Collapsible.Trigger>
-      <Collapsible.Content fade reveal>
-        <p
-          class={[
-            "m-0 max-h-40 max-w-measure overflow-y-auto px-space-2 pt-space-1 pb-space-3 type-body whitespace-pre-wrap",
-            notes ? "text-tx" : "text-tx-2",
-          ]}
-          data-slot="notes-text"
-        >
-          {notes || fileCardWords.noNotes}
-        </p>
-      </Collapsible.Content>
-    </div>
-  </Collapsible.Root>
+      {/if}
+    </BarGlass>
+  </div>
 </section>

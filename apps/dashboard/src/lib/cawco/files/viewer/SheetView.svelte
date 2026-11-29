@@ -2,7 +2,9 @@
   /**
    * An Excel workbook, live: one sheet's grid at a time (@silurus/ooxml's
    * XlsxSheetViewer, drawn on canvas), its cells selectable, its notes and
-   * threaded comments opening on their cells. Over the grid, the formula
+   * threaded comments opening on their cells, on the card's own ground
+   * (SideSurface `recessed={false}`). Over the grid, under the card's
+   * floating head, the formula
    * bar names the selected cell by its coordinate and says its formula, or
    * its value where it holds none, in the code face with ligatures off so
    * `=SUM(B2:B9)` reads as written. Under it, the sheets' tabs.
@@ -283,7 +285,12 @@
 {/snippet}
 
 <div class="ooxml-house flex min-h-0 flex-1 flex-col" data-slot="sheet-view">
-  <div class="flex-none border-b border-ui bg-bg" data-slot="formula-bar">
+  <!-- The formula bar clears the card's floating head on the card's own
+       ground, the grid's, so no band stands between them. -->
+  <div
+    class="flex-none border-b border-ui bg-bg pt-(--side-room)"
+    data-slot="formula-bar"
+  >
     <div
       class={[
         "flex items-center gap-space-3 px-space-4",
