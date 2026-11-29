@@ -11,8 +11,10 @@
    * - Working: its live dot breathing, its phase and how long it has run,
    *   the file it is on first among its deliverables;
    * - Recently finished: what it did in a line, what went wrong said first
-   *   by glyph, word and hue, its deliverables, and Run again, which asks
-   *   Caw to run it now or make it a routine, his words editable first;
+   *   by glyph, word and hue, its deliverables, and Run again: Run it now
+   *   starts its last session once more (its refusal said under the row,
+   *   with Try again), Make it a routine asks Caw, the person's words
+   *   editable first;
    * - Pages: the project's decision pages.
    *
    * A row's name opens its task beside the page; a deliverable opens its
@@ -30,6 +32,7 @@
   } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import LiveDot from "#lib/components/ui/live-dot/live-dot.svelte";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
     IconArtifactPage,
     IconClock,
@@ -40,6 +43,7 @@
   } from "#lib/icons.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { formatAgeShort, formatDuration } from "#lib/utils/time.js";
+  import RowFault from "../../RowFault.svelte";
   import type { BlockedRequest } from "../../stores/sessions.svelte";
   import DeliverableChip from "./DeliverableChip.svelte";
   import type { FinishedRow, NeedsRow, Workstreams } from "./workstreams";
@@ -59,6 +63,8 @@
     onanswer,
     onanswerthere,
     onrunagain,
+    runningAgain = null,
+    runAgainRefused = () => null,
   }: {
     workstreams: Workstreams;
     /** The time ages and run times read against, ms epoch. */
@@ -79,7 +85,14 @@
     onanswer: (ask: BlockedRequest, question: string, option: string) => void;
     /** A row whose ask needs its whole card: opened where it is answered. */
     onanswerthere: (row: NeedsRow) => void;
-    onrunagain: (row: FinishedRow, how: "now" | "routine") => void;
+    onrunagain: (
+      row: FinishedRow,
+      how: "now" | "routine"
+    ) => Promise<void> | void;
+    /** The finished row whose Run it now is starting, by key. */
+    runningAgain?: string | null;
+    /** Why a finished row's Run it now was refused; null when it was not. */
+    runAgainRefused?: (row: FinishedRow) => string | null;
   } = $props();
 
   const { needs, working, finished, pages } = $derived(workstreams);
@@ -240,6 +253,7 @@
       {@render head(`${uid}-finished`, words.finished, finished.length)}
       <ul class={LIST}>
         {#each finished as row (row.key)}
+          {@const starting = runningAgain === row.key}
           <li class={ROW}>
             <div class="flex min-w-0 items-baseline gap-space-3">
               {@render title(row.taskId, row.title)}
@@ -275,11 +289,17 @@
               <span class="ms-auto">
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger
+                    aria-busy={starting || undefined}
                     aria-label={words.runAgainFor(row.title)}
+                    disabled={starting}
                     size="sm"
                     variant="ghost"
                   >
-                    <IconRepeat />
+                    {#if starting}
+                      <Spinner aria-label={words.runningAgain} tone="muted" />
+                    {:else}
+                      <IconRepeat />
+                    {/if}
                     <span>{words.runAgain}</span>
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end" class="w-auto">
@@ -297,6 +317,10 @@
                 </DropdownMenu.Root>
               </span>
             </div>
+            <RowFault
+              again={() => onrunagain(row, "now")}
+              reason={runAgainRefused(row)}
+            />
           </li>
         {/each}
       </ul>

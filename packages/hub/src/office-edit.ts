@@ -290,9 +290,9 @@ const subjectOf = (
   }
 };
 
-/** `run`'s promise as an Effect, its rejection a 422 that says `what` could not be done, and why. */
+/** `run`'s promise as an Effect, its rejection a 422 in the words `say` gives what went wrong. */
 const attempt = <A>(
-  what: string,
+  say: (why: string) => string,
   run: (signal: AbortSignal) => Promise<A>
 ): Effect.Effect<A, OfficeEditRefused> =>
   Effect.tryPromise({
@@ -301,15 +301,13 @@ const attempt = <A>(
       new OfficeEditRefused({
         status: 422,
         code: "office-edit-unrun",
-        detail: words.uncalculated(
-          `${what}: ${error instanceof Error ? error.message : String(error)}`
-        ),
+        detail: say(error instanceof Error ? error.message : String(error)),
       }),
   });
 
 /** `argv` run to its end with `input` on stdin, or stopped at {@link EDIT_TIMEOUT}. */
 const runOffice = (argv: readonly string[], input?: string) =>
-  attempt("cawco office could not be run", (signal) =>
+  attempt(words.toolsUnstarted, (signal) =>
     runCaptured([...cawcoCommand("office"), ...argv], {
       env: hostEnvironment(),
       signal,
@@ -354,19 +352,14 @@ const onScratchCopy = <A>(
     const dot = name.lastIndexOf(".");
     const extension = dot >= 0 ? name.slice(dot).toLowerCase() : "";
     const parent = join(cawcoDataDir(), "office-edits");
-    const scratch = yield* attempt(
-      "its scratch folder could not be made",
-      async () => {
-        await makeFolder(parent);
-        return await mkdtemp(join(parent, "edit-"));
-      }
-    );
+    const scratch = yield* attempt(words.uncopied, async () => {
+      await makeFolder(parent);
+      return await mkdtemp(join(parent, "edit-"));
+    });
     return yield* Effect.gen(function* () {
       const input = join(scratch, `source${extension}`);
       const output = join(scratch, `edited${extension}`);
-      yield* attempt("the file could not be copied to edit", () =>
-        writeStateFile(input, source)
-      );
+      yield* attempt(words.uncopied, () => writeStateFile(input, source));
       const ran = yield* runOffice(
         ["python", "-I", "-c", EDIT_SCRIPT],
         JSON.stringify({ edit: job, input, output })
@@ -388,7 +381,7 @@ const onScratchCopy = <A>(
       return yield* then(answer, output);
     }).pipe(
       Effect.ensuring(
-        attempt("its scratch folder could not be let go", () =>
+        attempt(words.uncopied, () =>
           rm(scratch, { recursive: true, force: true })
         ).pipe(Effect.ignore)
       )
@@ -416,7 +409,7 @@ export const officeEdited = Effect.fn("officeEdited")(function* (
       const calculated = workbook
         ? (yield* runOffice(["calculate", output])).code === 0
         : false;
-      const bytes = yield* attempt("the edited file could not be read", () =>
+      const bytes = yield* attempt(words.unreadBack, () =>
         Bun.file(output).bytes()
       );
       return {
