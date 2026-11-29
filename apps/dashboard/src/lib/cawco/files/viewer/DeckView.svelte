@@ -75,8 +75,23 @@
       .catch((error: unknown) => onfail(failureWords(error)));
   });
 
+  let previous = $state<HTMLElement | null>(null);
+  let next = $state<HTMLElement | null>(null);
+
+  /**
+   * One slide on or back. A step button that the step leaves with nothing
+   * further to step to goes disabled, and a disabled button drops the focus
+   * to the page, where the arrow keys reach no deck: the focus goes to the
+   * other step button first, so the keys go on stepping.
+   */
   const step = (by: number) => {
     slide = Math.min(Math.max(slide + by, 0), Math.max(slides - 1, 0));
+    const focused = document.activeElement;
+    if (slide >= slides - 1 && focused === next) {
+      previous?.focus();
+    } else if (slide === 0 && focused === previous) {
+      next?.focus();
+    }
   };
 
   const keys = (event: KeyboardEvent) => {
@@ -130,6 +145,7 @@
     data-slot="slide-switcher"
   >
     <Button
+      bind:ref={previous}
       aria-label={fileCardWords.previousSlide}
       disabled={slide === 0}
       onclick={() => step(-1)}
@@ -140,6 +156,7 @@
       >{slides > 0 ? fileCardWords.slideOf(slide + 1, slides) : ""}</span
     >
     <Button
+      bind:ref={next}
       aria-label={fileCardWords.nextSlide}
       disabled={slide >= slides - 1}
       onclick={() => step(1)}
