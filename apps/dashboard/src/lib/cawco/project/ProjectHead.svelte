@@ -247,15 +247,17 @@
 
 <header
   data-slot="project-head"
-  class="flex min-h-12 flex-none flex-nowrap items-center gap-x-space-4 ps-space-6 pe-space-6 pt-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-desk:pt-space-4 max-desk:pb-space-3"
+  class="flex min-h-12 flex-none flex-wrap items-center gap-x-space-4 gap-y-space-2 ps-space-6 pe-space-6 pt-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-desk:pt-space-4 max-desk:pb-space-3"
 >
   <!-- Leading: the name, then the place. The pair is as wide as it holds
        and gives way first: the name ends in its ellipsis before anything
-       trailing moves. While the name is a field the pair takes the row's
-       room, so the field has it to type in. -->
+       trailing moves, down to a short name's width; in a narrower column
+       (Home beside a file) what trails wraps under it, at the end. While
+       the name is a field the pair takes the row's room, so the field has
+       it to type in. -->
   <div
     data-slot="who"
-    class="flex min-w-0 shrink items-center gap-space-3 has-data-field:grow"
+    class="flex min-w-32 shrink items-center gap-space-3 has-data-field:grow"
   >
     <!-- The name bleeds space-1 past the page's edge on each side (its tint
          and field): the title takes both bleeds into its own box, so the

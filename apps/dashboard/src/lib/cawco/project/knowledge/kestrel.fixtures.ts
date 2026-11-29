@@ -9,6 +9,7 @@
 
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import type { DecisionPageSummary } from "@cawco/core/decisions";
+import { outputArtifacts } from "@cawco/core/deliverables";
 import { KEPT_BOTH_FIELD, keptFieldOf } from "@cawco/core/kept-both";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type {
@@ -377,10 +378,30 @@ const DESCRIPTIONS: Record<string, string> = {
     "Pull the customer concentration quotes from the six expert calls into one page.",
 };
 
-/** A task as the hub reads it whole (`/tasks/:id`), from its summary. */
+/** A task as the hub reads it whole (`/tasks/:id`), from its summary: each finished attempt's headline is what it handed in, with the task's files. */
 export function kestrelTaskView(summary: TaskSummary): TaskView {
+  const first = Math.min(
+    ...summary.attempts.map((one) => one.startedAt),
+    summary.updatedAt || Number.POSITIVE_INFINITY
+  );
+  const made = Number.isFinite(first) ? first - HOUR_MS : summary.createdAt;
   return {
     ...summary,
+    createdAt: made,
+    updatedAt: summary.completedAt ?? summary.droppedAt ?? summary.updatedAt,
+    attempts: summary.attempts.map((one) =>
+      one.headline && one.endedAt !== null
+        ? {
+            ...one,
+            result: {
+              summary: one.headline,
+              check: [],
+              artifacts: outputArtifacts(summary.outputs),
+              at: one.endedAt,
+            },
+          }
+        : one
+    ),
     acceptance: "",
     checks: [],
     comments: [],
