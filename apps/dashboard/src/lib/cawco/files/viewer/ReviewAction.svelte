@@ -65,7 +65,7 @@
   </div>
   {#if refused}
     <p class="m-0 type-meta text-error-11" role="alert">
-      {fileCardWords.editFailed(refused)}
+      {refused}
     </p>
   {/if}
 </div>

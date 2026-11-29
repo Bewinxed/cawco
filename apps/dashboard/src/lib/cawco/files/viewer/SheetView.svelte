@@ -376,7 +376,7 @@
         id="sheet-edit-refused"
         role="alert"
       >
-        {fileCardWords.editFailed(refused)}
+        {refused}
       </p>
     {/if}
   </div>

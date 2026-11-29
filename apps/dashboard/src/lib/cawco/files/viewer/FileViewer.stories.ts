@@ -46,5 +46,5 @@ export const History = { args: { file: "sheet", history: true } };
 /** The operating model, the store refusing a cell's edit as the hub refuses a locked cell. */
 export const WorkbookRefused = { args: { file: "sheet", refuse: true } };
 
-/** The committee deck, the store refusing a line's edit from Edit text. */
+/** The committee deck, the store refusing a line's edit from Edit text because the line changed since the deck was opened. */
 export const DeckRefused = { args: { file: "deck", refuse: true } };
