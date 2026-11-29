@@ -648,7 +648,8 @@
   initial-value: 0;
 }
 /* How many steps an element stands above the level it is in, on its own
-   box alone: a lifted badge or control is 1 (`lift`, `control`), and what
+   box alone: a lifted badge or control is 1 (`lift`, `control`), a recessed
+   well -1 (`recess`, down to level -1 on the page), and what
    stands inside it keeps the level it inherits, so nothing in CSS or script
    has to say a lifted element's level. */
 @property --surface-offset {
@@ -658,6 +659,11 @@
 }
 
 @utility surface-ground {
+  --surface-step-0: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset) + 1) * 100%,
+    100%
+  );
   --surface-step-1: clamp(
     0%,
     (var(--surface-level) + var(--surface-offset)) * 100%,
@@ -690,7 +696,11 @@
       color-mix(
         in srgb,
         var(--neutral-98) var(--surface-step-1),
-        var(--color-bg)
+        color-mix(
+          in srgb,
+          var(--color-bg) var(--surface-step-0),
+          var(--color-bg-2)
+        )
       )
     ),
     color-mix(
@@ -779,8 +789,16 @@
     var(--lift-ink),
     oklch(
       from var(--lift-ink)
-        calc(l + (var(--surface-level) + var(--surface-offset) - 1) * 0.05)
-        calc(c* (1 - (var(--surface-level) + var(--surface-offset) - 1) * 0.12))
+        calc(
+          l + max(0, var(--surface-level) + var(--surface-offset) - 1) * 0.05
+        )
+        calc(
+          c*
+            (
+              1 - max(0, var(--surface-level) + var(--surface-offset) - 1) *
+                0.12
+            )
+        )
         h
     )
   );
@@ -791,6 +809,23 @@
     oklch(from var(--lift-ink) l c h / 0.28),
     oklch(from var(--lift-ink) l c h / 0.34)
   );
+}
+
+/* One step down (a well, a recessed tile): the ground one level below the
+   surface it stands in (`--surface-offset: -1`), so on the page it is the
+   recess under it (level -1: bg-2 by day, the page's black by night), in a
+   panel the page's ground, in a dialog a panel's. It is sunk, not raised:
+   the ladder's ring (or a tint's, `lift-tint`) and a soft shadow inside its
+   top edge, no rim and no shadow under it. Its words take `lift-ink` at
+   the ink as it is. */
+@utility recess {
+  --surface-offset: -1;
+  @apply surface-ground;
+  background-color: var(--surface-ground);
+  box-shadow:
+    0 0 0 1px var(--lift-ring, var(--color-ui-2)),
+    inset 0 1px 2px
+      oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
 }
 
 /* The control surface: the one recipe every control (a button, a field, a

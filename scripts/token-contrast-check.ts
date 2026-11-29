@@ -152,6 +152,9 @@ const STATUS_INKS = ["danger", "caution", "success", "live"];
 
 /** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
 const LIFT_GROUNDS: [number, string][] = [
+  // A recessed well (`recess`): on the page level -1, in a panel level 0.
+  [-1, "light-dark({neutral-92}, {base-black})"],
+  [0, "light-dark({neutral-95}, {base-black})"],
   [1, "light-dark({neutral-98}, {base-950})"],
   [2, "light-dark({neutral-100}, {base-900})"],
   [3, "light-dark({neutral-100}, {base-850})"],
@@ -160,7 +163,7 @@ const LIFT_GROUNDS: [number, string][] = [
 ];
 /** A badge's ink at `level`, as `lift-ink` draws it: by night 0.05 lighter and 12% less chroma for each level above the first. */
 const liftInk = (ink: string, level: number) =>
-  `light-dark({color.${ink}}, oklch(from {color.${ink}} calc(l + ${((level - 1) * 0.05).toFixed(2)}) calc(c * ${(1 - (level - 1) * 0.12).toFixed(2)}) h))`;
+  `light-dark({color.${ink}}, oklch(from {color.${ink}} calc(l + ${(Math.max(0, level - 1) * 0.05).toFixed(2)}) calc(c * ${(1 - Math.max(0, level - 1) * 0.12).toFixed(2)}) h))`;
 
 const PAIRS: Pair[] = [
   // A badge: one step above the surface it stands in (badge.svelte, theme.css
