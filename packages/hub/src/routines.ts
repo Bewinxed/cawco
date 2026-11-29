@@ -70,7 +70,10 @@ import type { CommandResult } from "@cawco/core/commands/controls";
 import type { DelegateType } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
 import { FLEET_PROJECT_ID, isFleetProject } from "@cawco/core/fleet-project";
-import type { OfferedMode } from "@cawco/core/harness/modes";
+import {
+  type OfferedMode,
+  permissionModeNamed,
+} from "@cawco/core/harness/modes";
 import { runsCommandsUnasked } from "@cawco/core/harness/traits";
 import type { LandsMode } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
@@ -100,6 +103,7 @@ import { DAY_MS } from "@cawco/core/time";
 import type { StageKind } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { conditionWords } from "@cawco/core/words/conditions";
+import { knowledgePacksWords } from "@cawco/core/words/knowledge-packs";
 import { checkWords } from "@cawco/core/words/routine-check";
 import { routineToolWords } from "@cawco/core/words/routines";
 import cronstrue from "cronstrue";
@@ -212,6 +216,8 @@ export interface RoutineInput {
   check?: string | null;
   /** The machines its check runs on (`check_on:`). */
   checkOn?: string[] | null;
+  /** Project folder files each run's brief carries (`context:`). */
+  context?: string[];
   dailyCapUsd?: number | null;
   /** The day past which, with no stop, it stands in Needs you. */
   deadline?: Date | null;
@@ -223,6 +229,8 @@ export interface RoutineInput {
   /** Its schedule; null: event routes alone start it. */
   on: TaskSchedule | null;
   projectId: string;
+  /** Where its runs go (`runs_on:`): a machine, or a capability. */
+  runsOn?: string;
   /** Its stop condition, in words; null: it runs until ended. */
   stop?: string | null;
   target: RoutineTarget;
@@ -253,6 +261,35 @@ export interface RoutinePatch {
 /** Who acts: you (the dashboard), or a session through its tools. */
 export type RoutineActor = "owner" | InstanceRow;
 
+/**
+ * A finished session repeated (`POST /api/projects/:id/routines/from-session`):
+ * on a schedule, as a routine; or once now, as an attempt at a task of its
+ * ask. A new routine runs once at once (§5.5), so a schedule's first run
+ * needs no `runNow`.
+ */
+export interface SessionRepeat {
+  /** Its schedule; a routine is made when it is given. */
+  cron?: string;
+  instanceId: string;
+  /** The routine's or task's title; the session's own when left out. */
+  name?: string;
+  /** Run it once now: alone, as an attempt at a new task. */
+  runNow?: boolean;
+  /** The schedule's time zone, given with `cron`. */
+  timeZone?: string;
+}
+
+/** What a finished session is repeated with: its ask as a task carries it, the type it ran as, and where. */
+interface SessionAsk {
+  budget?: WorkBudget | null;
+  context?: string[];
+  description: string;
+  lands?: LandsMode;
+  runsOn?: string;
+  title: string;
+  type: string | null;
+}
+
 export interface RoutineDeps {
   /** Whether any machine is connected now. */
   readonly anyOnline: () => boolean;
@@ -270,6 +307,7 @@ export interface RoutineDeps {
   readonly carry: Pick<CarryRoutines, "carry" | "due">;
   readonly db: Pick<
     DbShape,
+    | "getInstancesByIds"
     | "ingress"
     | "listProjects"
     | "project"
@@ -278,8 +316,20 @@ export interface RoutineDeps {
     | "workItem"
     | "workItemTexts"
   >;
-  /** Starts a run a session does (dispatch.ts `startRun`). */
-  readonly dispatch: Pick<Dispatcher, "startRun">;
+  /**
+   * Starts a run a session does (dispatch.ts `startRun`), and an attempt
+   * you start at a task (`startFor`): a finished session run again.
+   */
+  readonly dispatch: Pick<Dispatcher, "startFor" | "startRun">;
+  /**
+   * The first thing a session was asked, read from the head of its stored
+   * conversation on its machine (history.ts `storedFirstTurn`); undefined
+   * when its machine cannot answer or it was asked nothing.
+   */
+  readonly firstAsk: (
+    row: InstanceRow,
+    signal: AbortSignal
+  ) => Promise<string | undefined>;
   /** Whether a project is set up (tasks.ts `isSetUp`): the hub files its own tasks only there. */
   readonly isSetUp: (project: ProjectRow) => boolean;
   readonly lifetime: HubLifetimeShape;
@@ -549,6 +599,7 @@ export const createRoutines = ({
   toRouter,
   db,
   dispatch,
+  firstAsk,
   isSetUp,
   lifetime,
   machines,
@@ -2785,6 +2836,8 @@ export const createRoutines = ({
           type: input.type ?? undefined,
           budget: input.budget ?? undefined,
           stage: how.stage,
+          runsOn: input.runsOn,
+          context: input.context,
         }),
         trigger: triggerOf(input),
       },
@@ -3586,6 +3639,204 @@ export const createRoutines = ({
     return await viewOf(store.get(id) ?? updated);
   };
 
+  /**
+   * What session `row` was asked, as a task carries it: its task's lines when
+   * it was an attempt at one, and the routine itself when that task is one;
+   * else its brief when it was delegated, or the first turn of its
+   * conversation. Where it ran goes with it: its task's `runs_on`, else its
+   * machine.
+   */
+  const askOfSession = async (
+    projectId: string,
+    row: InstanceRow,
+    signal: AbortSignal
+  ) => {
+    const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
+    if (item?.taskId) {
+      const routine = store.byTask(projectId, item.taskId);
+      if (routine) {
+        return { kind: "routine" as const, routine };
+      }
+      const task = await tasks().get(projectId, item.taskId);
+      if (!(task instanceof ElysiaStatus) && task.description.trim()) {
+        const ask: SessionAsk = {
+          title: task.title,
+          description: task.description,
+          type: task.type ?? item.type,
+          lands: task.lands ?? item.lands,
+          budget: task.budget,
+          context: task.context,
+          ...withoutUndefined({ runsOn: task.runsOn ?? undefined }),
+        };
+        return { kind: "ask" as const, ask };
+      }
+    }
+    const title = item?.title ?? row.title ?? row.derivedTitle ?? row.id;
+    const description = (
+      item ? db.workItemTexts(item.id).brief : await firstAsk(row, signal)
+    )?.trim();
+    if (!description) {
+      return problem(422, {
+        code: "repeat-no-ask",
+        detail: knowledgePacksWords.repeatNoAsk(title),
+      });
+    }
+    const machine = machines().find((one) => one.machineId === row.machineId);
+    const ask: SessionAsk = {
+      title,
+      description,
+      type: item?.type ?? row.delegateType ?? null,
+      ...withoutUndefined({ lands: item?.lands, runsOn: machine?.hostname }),
+    };
+    return { kind: "ask" as const, ask };
+  };
+
+  /** Why a repeat asks for nothing it can do: neither a schedule nor a run now, or a schedule with no zone. */
+  const repeatUnfit = (cron: string | undefined, asked: SessionRepeat) => {
+    if (!(cron || asked.runNow)) {
+      return problem(400, {
+        code: "repeat-asks-nothing",
+        detail: knowledgePacksWords.repeatAsksNothing,
+      });
+    }
+    if (cron && !asked.timeZone?.trim()) {
+      return problem(400, {
+        code: "repeat-needs-zone",
+        detail: knowledgePacksWords.repeatNeedsZone,
+      });
+    }
+  };
+
+  /** Session `instanceId` when its work is project `projectId`'s; refused when there is none, or it is another's. */
+  const sessionOfProject = (projectId: string, instanceId: string) => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    if (!row) {
+      return problem(404, {
+        code: "repeat-no-session",
+        detail: knowledgePacksWords.repeatNoSession(instanceId),
+      });
+    }
+    return recordsProjectOf(db, row) === projectId
+      ? row
+      : problem(403, {
+          code: "repeat-other-project",
+          detail: knowledgePacksWords.repeatOtherProject(
+            row.title ?? row.derivedTitle ?? row.id
+          ),
+        });
+  };
+
+  /** A routine's run repeated: run once more now; a schedule is the routine's own to change. */
+  const repeatRun = (routine: RoutineRow, cron: string | undefined) => {
+    if (cron) {
+      return problem(409, {
+        code: "repeat-is-routine",
+        detail: knowledgePacksWords.repeatIsRoutine(routine.name),
+      });
+    }
+    const run = runNow(routine.id, "owner");
+    return run instanceof ElysiaStatus
+      ? run
+      : { kind: "run" as const, routineId: routine.id, run };
+  };
+
+  /** A session's ask made a routine on `on`, in the mode the session ran in; its first run is at once, as every new routine's. */
+  const repeatOn = async (
+    projectId: string,
+    row: InstanceRow,
+    ask: SessionAsk,
+    on: TaskSchedule
+  ) => {
+    const made = await create(
+      {
+        projectId,
+        title: ask.title,
+        description: ask.description,
+        target: "delegate",
+        on,
+        type: ask.type,
+        budget: ask.budget ?? null,
+        mode: permissionModeNamed(row.permissionMode) ?? null,
+        ...withoutUndefined({
+          lands: ask.lands,
+          runsOn: ask.runsOn,
+          context: ask.context,
+        }),
+      },
+      "owner"
+    );
+    return made instanceof ElysiaStatus
+      ? made
+      : { kind: "routine" as const, routine: await viewOf(made.routine) };
+  };
+
+  /** A session's ask filed as a task, and an attempt at it started now, as any attempt you start. */
+  const repeatOnce = async (projectId: string, ask: SessionAsk) => {
+    const task = await tasks().create(
+      projectId,
+      {
+        title: ask.title,
+        description: ask.description,
+        ...withoutUndefined({
+          type: ask.type ?? undefined,
+          lands: ask.lands,
+          budget: ask.budget ?? undefined,
+          runsOn: ask.runsOn,
+          context: ask.context,
+        }),
+      },
+      actorOf("owner")
+    );
+    if (task instanceof ElysiaStatus) {
+      return task;
+    }
+    const attempt = await dispatch.startFor(projectId, task.id, undefined);
+    return attempt instanceof ElysiaStatus
+      ? attempt
+      : { kind: "attempt" as const, task: task.id, attempt };
+  };
+
+  /**
+   * A finished session of project `projectId` repeated, as you ask
+   * ({@link SessionRepeat}): with a schedule, a routine of its ask; with
+   * only `runNow`, a task of its ask and an attempt at it started now. A
+   * session that was a routine's run is that routine run again, never a
+   * copy.
+   */
+  const fromSession = async (
+    projectId: string,
+    asked: SessionRepeat,
+    signal: AbortSignal
+  ) => {
+    const project = projectOf(projectId);
+    if (project instanceof ElysiaStatus) {
+      return project;
+    }
+    const cron = asked.cron?.trim() || undefined;
+    const unfit = repeatUnfit(cron, asked);
+    if (unfit) {
+      return unfit;
+    }
+    const row = sessionOfProject(project.id, asked.instanceId);
+    if (row instanceof ElysiaStatus) {
+      return row;
+    }
+    const read = await askOfSession(project.id, row, signal);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    if (read.kind === "routine") {
+      return repeatRun(read.routine, cron);
+    }
+    const ask = { ...read.ask, title: asked.name?.trim() || read.ask.title };
+    return cron
+      ? await repeatOn(project.id, row, ask, {
+          cron,
+          zone: asked.timeZone?.trim() ?? "",
+        })
+      : await repeatOnce(project.id, ask);
+  };
+
   return {
     answer,
     answerTrim,
@@ -3599,6 +3850,7 @@ export const createRoutines = ({
     createdFor,
     drop,
     fleetTrim,
+    fromSession,
     get,
     itemEnded,
     list,
@@ -3829,6 +4081,30 @@ export const routineRoutes = (routines: Routines) =>
       routines.runNow(params.id, "owner")
     )
     .post("/api/routines/:id/met", ({ params }) => routines.markMet(params.id))
+    // A finished session of the project run again, or made a routine.
+    .post(
+      "/api/projects/:id/routines/from-session",
+      {
+        body: t.Object({
+          instanceId: t.String(),
+          name: t.Optional(t.String()),
+          cron: t.Optional(t.String()),
+          timeZone: t.Optional(t.String()),
+          runNow: t.Optional(t.Boolean()),
+        }),
+      },
+      ({ params, body, request, server }) => {
+        // Reading its first ask can wait on its machine, and an attempt's
+        // workspace is cut on one.
+        server?.timeout(request, 0);
+        const { instanceId, ...rest } = body;
+        return routines.fromSession(
+          params.id,
+          { instanceId, ...withoutUndefined(rest) },
+          request.signal
+        );
+      }
+    )
     .post(
       "/api/routines/:id/recheck",
       {
