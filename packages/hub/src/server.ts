@@ -14285,7 +14285,16 @@ export const createServer = (
             db.listProjects().some((project) => project.id === id)
           ),
           knowledgePackRoutes({
-            connected: (name) => db.connections.byName(name) !== undefined,
+            resolveConnector: (connector) =>
+              db.connections
+                .list()
+                .filter(
+                  (row) =>
+                    row.name.toLowerCase() === connector ||
+                    row.service.toLowerCase() === connector
+                )
+                .map((row) => row.name)
+                .sort(),
             projectExists: (id) => db.project(id) !== undefined,
           }),
         ]),
