@@ -28,6 +28,7 @@
     IconRules,
     IconSearch,
   } from "#lib/icons.js";
+  import { plainClick } from "#lib/platform/plain-click.js";
   import ErrorText from "../../ErrorText.svelte";
   import TreeLine from "../../TreeLine.svelte";
   import { glyphOf } from "../../transcript/doc-face";
@@ -73,7 +74,10 @@
     connectHref: string;
     onadd: (files: File[]) => void;
     onretry: () => void;
-    /** A file pressed, before its link is followed. */
+    /**
+     * A file's plain press opens it in place; without this, and for a press
+     * with a key held, its link is followed.
+     */
     onopen?: (path: string) => void;
   } = $props();
 
@@ -272,7 +276,7 @@
                   <IconFolder class="size-icon-md" />
                 </span>
                 <span
-                  class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap text-ink-muted"
+                  class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap text-ink-muted"
                   >{node.name}</span
                 >
                 {#if liveUnder(path)}
@@ -295,7 +299,12 @@
                     class="{props.class} no-underline"
                     data-folder-file-row={path}
                     href={hrefOf(path)}
-                    onclick={() => onopen?.(path)}
+                    onclick={(event) => {
+                      if (onopen && plainClick(event)) {
+                        event.preventDefault();
+                        onopen(path);
+                      }
+                    }}
                     title={path}
                   >
                     <span
@@ -305,7 +314,7 @@
                       <Glyph class="size-icon-md" />
                     </span>
                     <span
-                      class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
+                      class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap"
                       >{node.name}</span
                     >
                     {#if mark}
