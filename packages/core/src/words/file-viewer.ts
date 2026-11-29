@@ -60,3 +60,63 @@ export const fileViewerWords = {
   wholeFile: "the file as a whole",
   near: (where: string, region: string) => `${where}, near ${region}`,
 };
+
+/**
+ * What the dashboard's file card says (apps/dashboard files/viewer/): a
+ * project file opened beside the page or as its own page, drawn as what it
+ * is (core file-kinds.ts), with its copies and who saved it.
+ */
+export const fileCardWords = {
+  /** What the card is, read out. */
+  label: "A project file",
+  /** The head's History toggle; its count is the file's copies. */
+  history: "History",
+  /** The head's link to the file's bytes. */
+  download: "Download",
+  /** Who saved the copy on show, and when, under the head. */
+  saved: (when: string, who: string) => `Saved ${when} by ${who}`,
+  /** The person, as a copy's maker. */
+  you: "you",
+  /** The history's list, read out. */
+  copies: "Copies of this file",
+  /** The newest copy, which is the file as it stands. */
+  current: "Current",
+  /** Brings one copy back as the file's newest. */
+  restore: "Restore",
+  /** A restore under way, said on its button. */
+  restoring: "Restoring…",
+  /** A file with one copy: nothing to bring back. */
+  noEarlier: "No earlier copies",
+  /** The history could not be read. */
+  historyUnread: (why: string) => `Copies couldn’t be read: ${why}`,
+  /** A restore the hub refused. */
+  restoreFailed: (why: string) => `Not restored: ${why}`,
+  /** Two copies of a file were kept, both standing: the banner's title. */
+  clashTitle: "Both copies were kept",
+  /** Whose the other copy is, said before its path (which the card sets as a path). */
+  clashBody: (who: string) => `${who}’s copy is saved as`,
+  /** Leaves both files as they are. */
+  keepBoth: "Keep both",
+  /** Puts the other copy back in this file's place. */
+  restoreCopy: "Restore that copy",
+  /** A workbook whose results could not be worked out again: shown as last saved. */
+  storedValues: "Values as last saved",
+  /** The sheet tabs, read out. */
+  sheets: "Sheets",
+  /** A deck's slide, as its switcher says it. */
+  slideOf: (slide: number, slides: number) => `Slide ${slide} of ${slides}`,
+  previousSlide: "Previous slide",
+  nextSlide: "Next slide",
+  /** A slide left out of the slideshow. */
+  hidden: "Hidden",
+  /** The speaker notes band's toggle. */
+  notes: "Speaker notes",
+  /** A slide with no speaker notes. */
+  noNotes: "No notes on this slide",
+  /** A document's page, as a screen reader names it. */
+  pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
+  /** A file this card cannot draw: its title. */
+  cantShow: "This file can’t be shown here",
+  /** A file of a kind with no viewer, as the reason. */
+  noViewer: "There’s no viewer for this kind of file.",
+};

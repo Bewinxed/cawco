@@ -16,6 +16,8 @@
   --container-field-group: 28rem;
   --container-find-line: 26rem;
   --container-details: 30rem;
+  /* Prose read at length (a file's markdown, a slide's speaker notes): about 65 characters a line, inside Practical Typography's 45 to 90. */
+  --container-measure: 65ch;
   --container-timeline: 30rem;
   --container-table-34rem: 34rem;
   --container-task-frame: 56rem;
