@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { knowledgeWorkWords } from "@cawco/core/words/knowledge-work";
   /**
    * The project page's views on a phone (under 640px; the strip holds them
    * wider): one bar docked where a session docks its composer, full width
@@ -17,6 +18,8 @@
    *   one stands on a view of the tasks (TaskFilterPopover `compact`; the
    *   head's `⋯` opens it);
    * - Needs you, the page's filter (NeedsYouChip), while something needs you;
+   * - Files: the project's folder in the rail's sheet (knowledge/
+   *   ProjectFilesRail), the rail's Files side;
    * - Ask Caw (the head's own, which a phone's head has no room for), a
    *   bare "+" in a capsule of its own at the trailing end, off the coral (no
    *   view of a project is for asking him: DESIGN.md, The Title Bars Follow Liquid
@@ -30,7 +33,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Select from "#lib/components/ui/select/index.js";
-  import { IconPlus } from "#lib/icons.js";
+  import { IconFolder, IconPlus } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { cn } from "#lib/utils.js";
   import NeedsYouChip from "./NeedsYouChip.svelte";
@@ -50,6 +53,7 @@
     needs,
     needsOn,
     ontoggleneeds,
+    onfiles,
     onnewsession,
     tools,
   }: {
@@ -63,6 +67,8 @@
     /** The Needs you filter is on. */
     needsOn: boolean;
     ontoggleneeds: () => void;
+    /** The project's files, in the rail's sheet. */
+    onfiles: () => void;
     /** Ask Caw: his panel on a new conversation. */
     onnewsession: () => void;
   } = $props();
@@ -101,7 +107,7 @@
    * The pill's width follows its word: read before the new name is drawn,
    * the pill runs from the width it stood at to the one the new name lays
    * out at, on the morph's clock (--duration-morph, --ease-out), its word
-   * clipped inside while the letters cross. The widths are read before the
+   * clipped inside while the letters cross (`data-following`). The widths are read before the
    * new name is drawn; the run starts after, in the update that starts the
    * word's morph, on its start time. Less motion: the width lands at once.
    */
@@ -131,6 +137,15 @@
     // The morph's letters start now (torph pins theirs to the timeline's
     // time), not at the next frame as a fresh run would.
     run.startTime = document.timeline.currentTime;
+    // Its word is clipped only while the width follows it: at rest the pill
+    // is as wide and tall as its word lays out, whatever the reader's text
+    // spacing.
+    const following = pill;
+    following.dataset.following = "";
+    run.finished.then(
+      () => delete following.dataset.following,
+      () => delete following.dataset.following
+    );
   });
 </script>
 
@@ -218,6 +233,17 @@
           ontoggle={ontoggleneeds}
         />
       {/if}
+      <Button
+        aria-label={knowledgeWorkWords.filesSheet}
+        onclick={onfiles}
+        press="tint"
+        shape="inset"
+        size="icon-composer"
+        title={knowledgeWorkWords.filesSheet}
+        variant="ghost"
+      >
+        <IconFolder aria-hidden="true" />
+      </Button>
     </div>
     <span class="flex-auto"></span>
     <!-- Ask Caw stands in a glass of its own, so it is grouped: its press
