@@ -12,7 +12,9 @@
  * device, against the sizes it last saw ({@link marksOf}).
  *
  * A phone's bar asks for the files in the rail's sheet ({@link railFiles.ask});
- * the Shell, which owns the sheet, opens it on each ask.
+ * the Shell, which owns the sheet, opens it on each ask. A file pressed in
+ * the rail opens where the project's page in front opens one ({@link
+ * railFiles.opener}): beside its view in place, and the sheet goes.
  */
 
 import { SvelteMap } from "svelte/reactivity";
@@ -40,8 +42,11 @@ export const folderWork = (project: ProjectRow): boolean =>
 class RailFiles {
   readonly #modes = new SvelteMap<string, RailMode>();
   readonly #touched = new SvelteMap<string, Touched>();
+  readonly #openers = new SvelteMap<string, (path: string) => void>();
   /** How many times a phone's bar asked for the files: the Shell opens its sheet on each. */
   asks = $state(0);
+  /** How many files the rail opened in place: the Shell puts its sheet away on each. */
+  opened = $state(0);
 
   /** The switch's side for a project. */
   modeOf(project: ProjectRow): RailMode {
@@ -58,6 +63,30 @@ class RailFiles {
   ask(projectId: string): void {
     this.set(projectId, "files");
     this.asks += 1;
+  }
+
+  /**
+   * The project's page in front opens its files with `open` while it stands
+   * there; answers the call that lets it go.
+   */
+  opener(projectId: string, open: (path: string) => void): () => void {
+    this.#openers.set(projectId, open);
+    return () => {
+      if (this.#openers.get(projectId) === open) {
+        this.#openers.delete(projectId);
+      }
+    };
+  }
+
+  /** A file opens in place: some page of the project's stands to open it. */
+  opensInPlace(projectId: string): boolean {
+    return this.#openers.has(projectId);
+  }
+
+  /** Opens a file of the project where its page opens one, and puts the rail's sheet away. */
+  open(projectId: string, path: string): void {
+    this.#openers.get(projectId)?.(path);
+    this.opened += 1;
   }
 
   /** The project page's word on what its running and clashing work touches. */
