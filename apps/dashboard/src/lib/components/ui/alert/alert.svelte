@@ -10,16 +10,19 @@
     base: "group/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[1fr] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_1fr] [&>:not(svg,[data-slot=alert-action])]:col-start-[-2] [&>svg]:row-span-2 [&>svg]:text-current",
     variants: {
       variant: {
-        default: "bg-bg-2 text-tx",
-        destructive: "bg-bg-2 text-danger",
-        warning: "bg-bg-2 text-caution",
-        success: "bg-bg-2 text-success",
-        info: "bg-bg-2 text-live",
+        /* Every notice stands one step above the surface it is in (`lift`),
+           with the same clean ground, ring, night rim and tight shadow as
+           Badge; a status notice keeps that ground and wears its own ink
+           and a subtle tinted ring (`lift-tint`). */
+        default: "text-tx",
+        destructive: "lift-tint [--lift-ink:var(--color-danger)]",
+        warning: "lift-tint [--lift-ink:var(--color-caution)]",
+        success: "lift-tint [--lift-ink:var(--color-success)]",
+        info: "lift-tint [--lift-ink:var(--color-live)]",
       },
-      /** A notice on a card: the raised surface, the control's edge, the
-          card's corner and its tile shadow. */
+      /** A notice on a card: the card's corner, sharing the lifted surface. */
       surface: {
-        card: "rounded-lg ring ring-ui-2 bg-bg shadow-sm",
+        card: "rounded-lg",
       },
       /** A one-line notice beside its action (DESIGN.md, Alert: "a compact
           tinted row"): its words centred on the action, not hung from the
@@ -38,6 +41,7 @@
 
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
+  import { rise } from "#lib/components/ui/elevated/surface-level.svelte.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -53,12 +57,16 @@
     surface?: AlertSurface;
     layout?: AlertLayout;
   } = $props();
+
+  /** One step above its parent surface; actions inside climb from this level. */
+  const level = rise("panel");
 </script>
 
 <div
-  class={cn(alertVariants({ variant, surface, layout }), className)}
+  class={cn("lift", alertVariants({ variant, surface, layout }), className)}
   data-slot="alert"
   role="alert"
+  style:--surface-level={level}
   bind:this={ref}
   {...restProps}
 >
