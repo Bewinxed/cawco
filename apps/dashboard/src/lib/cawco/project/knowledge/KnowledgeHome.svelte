@@ -112,13 +112,14 @@
 {#snippet title(id: string | null, name: string)}
   {#if id}
     <a
-      class="type-label min-w-0 flex-auto truncate rounded-xs text-ink-strong no-underline hover:text-brand-ink focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-focus-ring focus-visible:outline-offset-(--focus-ring-offset)"
+      class="type-label min-w-0 flex-auto rounded-xs text-pretty wrap-break-word text-ink-strong no-underline hover:text-brand-ink focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-focus-ring focus-visible:outline-offset-(--focus-ring-offset)"
       aria-current={openTask === id ? "page" : undefined}
       href={taskHref(id)}
       onclick={inPlace(() => onopentask(id))}>{name}</a
     >
   {:else}
-    <span class="type-label min-w-0 flex-auto truncate text-ink-strong"
+    <span
+      class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-ink-strong"
       >{name}</span
     >
   {/if}
@@ -319,7 +320,7 @@
                 class="size-icon-md flex-none text-ink-muted"
               />
               <span
-                class="type-label min-w-0 flex-auto truncate text-ink-strong"
+                class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-ink-strong"
                 >{page.title}</span
               >
               <span
