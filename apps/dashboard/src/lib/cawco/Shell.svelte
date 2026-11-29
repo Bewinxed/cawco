@@ -85,6 +85,7 @@
   import MachinesButton from "./MachinesButton.svelte";
   import NeedsCaw from "./NeedsCaw.svelte";
   import Overlays from "./Overlays.svelte";
+  import { railFiles } from "./project/knowledge/rail-files.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
   import SessionSurface from "./SessionSurface.svelte";
@@ -1290,6 +1291,19 @@
         }
       }
     };
+  });
+
+  /* A project's Files, from a phone's bar, opens the rail's sheet on the
+     project's files (knowledge/rail-files `ask`). */
+  let filesAsked = untrack(() => railFiles.asks);
+  $effect(() => {
+    const { asks } = railFiles;
+    if (asks !== filesAsked) {
+      filesAsked = asks;
+      untrack(() => {
+        railOpen = true;
+      });
+    }
   });
 
   /* The home's Check machines opens the machines where a phone keeps them:
