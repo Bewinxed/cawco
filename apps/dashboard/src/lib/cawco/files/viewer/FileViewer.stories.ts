@@ -1,14 +1,22 @@
 /**
  * The file card (FileViewer) over a deal team's project folder, through its
  * live seam (file-viewer-live): each kind of file as it opens, its history,
- * and the two copies kept of one file.
+ * the two copies kept of one file, and its Office edits as the store takes
+ * them (a cell from the formula bar, a change or comment settled, a slide's
+ * line), or refuses them.
  */
 import FileViewerLive from "./file-viewer-live.svelte";
 
 export default {
   title: "Files/File card",
   component: FileViewerLive,
-  args: { file: "document", stored: false, clash: false, history: false },
+  args: {
+    file: "document",
+    stored: false,
+    clash: false,
+    history: false,
+    refuse: false,
+  },
 };
 
 /** The services agreement, with the reviewer's tracked changes and comment. */
@@ -34,3 +42,9 @@ export const CantShow = { args: { file: "unknown" } };
 
 /** The operating model with its copies open. */
 export const History = { args: { file: "sheet", history: true } };
+
+/** The operating model, the store refusing a cell's edit as the hub refuses a locked cell. */
+export const WorkbookRefused = { args: { file: "sheet", refuse: true } };
+
+/** The committee deck, the store refusing a line's edit from Edit text. */
+export const DeckRefused = { args: { file: "deck", refuse: true } };
