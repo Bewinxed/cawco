@@ -13,7 +13,8 @@
    * the newest copy, by you, and the file is read again where the person
    * stood. The store holds no Office tools, so the file reads back as its
    * fixture: the edit's own words land only in History. With `refuse` set,
-   * the store refuses every edit as the hub refuses a locked cell.
+   * the store refuses every edit in the words the hub refuses that file's
+   * with (file-viewer-fixture `EDIT_REFUSALS`).
    */
   import type { OfficeEdit } from "@cawco/core/file-viewer";
   import { officeEditWords } from "@cawco/core/words/file-viewer";
@@ -22,6 +23,8 @@
   import type { FileClash, FileCopies } from "./file-viewer";
   import {
     DECK_LINES,
+    EDIT_REFUSALS,
+    editSubject,
     FILES,
     type FixtureFile,
     fixtureCopies,
@@ -64,34 +67,10 @@
   /** The file's name, as a commit names it. */
   const named = $derived(FILES[file].path.split("/").at(-1) ?? "");
 
-  /** The commit an edit lands as, worded as the hub words it (office-edit.ts). */
-  const subjectOf = (edit: OfficeEdit): string => {
-    switch (edit.kind) {
-      case "excel-cell":
-        return officeEditWords.cellSubject(edit.sheet, edit.cell, named);
-      case "docx-comment":
-        return officeEditWords.commentSubject("Sam Okafor", named);
-      case "docx-revision":
-        return officeEditWords.revisionSubject(
-          edit.action,
-          edit.revision.author ?? officeEditWords.someone,
-          edit.revision.type,
-          named
-        );
-      case "pptx-text":
-        return officeEditWords.slideSubject(edit.slide + 1, named);
-      default:
-        return edit satisfies never;
-    }
-  };
-
-  /** The hub's words for an edit it refused, as the store says them. */
-  const REFUSED = `${officeEditWords.refused("cell B2 on sheet 'Summary' is locked and the sheet is protected")} (422).`;
-
   const onEdit = async (edit: OfficeEdit) => {
     await wait();
     if (refuse) {
-      throw new Error(REFUSED);
+      throw new Error(EDIT_REFUSALS[file] ?? officeEditWords.stale);
     }
     const all = copies.state === "read" ? copies.copies : [];
     restored[file] = {
@@ -101,7 +80,7 @@
           sha: `e${version}`.padEnd(40, "0"),
           at: new Date().toISOString(),
           by: "you",
-          subject: subjectOf(edit),
+          subject: editSubject(edit, named),
         },
         ...all,
       ],

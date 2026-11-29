@@ -10,8 +10,9 @@
  */
 
 import { WORKBOOK_VALUES_HEADER } from "@cawco/core/file-kinds";
-import type { OfficeSlideLine } from "@cawco/core/file-viewer";
+import type { OfficeEdit, OfficeSlideLine } from "@cawco/core/file-viewer";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { officeEditWords } from "@cawco/core/words/file-viewer";
 import type { HubFile } from "#lib/platform/hub-file.js";
 import type { FileCopies, FileCopyRow } from "./file-viewer";
 import deckUrl from "./fixtures/ic-deck.pptx?url";
@@ -20,6 +21,30 @@ import documentUrl from "./fixtures/services-agreement.docx?url";
 
 /** The files the story opens, by what they are. */
 export type FixtureFile = "document" | "sheet" | "deck" | "code" | "unknown";
+
+/** A sentence's closing stop. */
+const FINAL_STOP = /\.$/u;
+
+/** A refusal as the card says it (hub-read.ts `refusalClause`): the hub's sentence, its status after it. */
+const said = (detail: string, status: number) =>
+  `${detail.replace(FINAL_STOP, "")} (${status}).`;
+
+/**
+ * What the hub says refusing an edit to each Office file (hub
+ * office-edit.ts `refusalOf`), as the card shows it: the workbook's
+ * protected sheet locks the cell, the reviewer's change was already
+ * settled, and the slide's line changed since the deck was opened.
+ */
+export const EDIT_REFUSALS: Partial<Record<FixtureFile, string>> = {
+  sheet: said(
+    officeEditWords.refused(
+      "cell B2 on sheet “Summary” is locked and the sheet is protected"
+    ),
+    422
+  ),
+  document: said(officeEditWords.noRevision, 404),
+  deck: said(officeEditWords.stale, 409),
+};
 
 const CODE = `import { readModel } from "./model";
 
@@ -125,6 +150,27 @@ export const FILES: Record<
       },
     ],
   },
+};
+
+/** The commit an edit of file `name` lands as, worded as the hub words it (office-edit.ts), its comment by the person. */
+export const editSubject = (edit: OfficeEdit, name: string): string => {
+  switch (edit.kind) {
+    case "excel-cell":
+      return officeEditWords.cellSubject(edit.sheet, edit.cell, name);
+    case "docx-comment":
+      return officeEditWords.commentSubject("Sam Okafor", name);
+    case "docx-revision":
+      return officeEditWords.revisionSubject(
+        edit.action,
+        edit.revision.author ?? officeEditWords.someone,
+        edit.revision.type,
+        name
+      );
+    case "pptx-text":
+      return officeEditWords.slideSubject(edit.slide + 1, name);
+    default:
+      return edit satisfies never;
+  }
 };
 
 /** A file's bytes as the hub's `/folder/raw` answers them, a workbook's said to be `stored` or calculated. */

@@ -24,7 +24,7 @@ export const knowledgePacksWords = {
       name: "Private equity",
       line: "Deal screens, models, investment memos and portfolio reporting, every figure tied to its source.",
       starters: [
-        "Read the CIM in the data room and write a one-page deal screen: the business, its market, three years of financials, and the five questions for management.",
+        "Read the CIM in the data room and write a one-page deal screen: the business, its market, three years of financials and the five questions for management.",
         "Build an LBO model in Excel from the management case: sources and uses, the debt schedule, and returns at 4.5–6.5× exit multiples.",
         "Draft the investment committee memo from the model and the diligence notes, citing the source of every figure.",
         "Tie this month’s portfolio company reporting pack to its management accounts and list every difference over 1%.",
@@ -37,7 +37,7 @@ export const knowledgePacksWords = {
         "Redline the counterparty’s NDA against our standard positions as tracked changes, with a cover note listing each deviation.",
         "Review the vendor MSA against our playbook and list each clause that departs from it, with the clause number and our fallback.",
         "Build a contract register in Excel from the signed agreements in the shared drive: parties, term, renewal date, notice period and governing law.",
-        "Summarize the open litigation matters for the board: status, exposure range and the next dates.",
+        "Summarise the open litigation matters for the board: status, exposure range and the next dates.",
       ],
     },
     close: {
@@ -54,10 +54,10 @@ export const knowledgePacksWords = {
       name: "Strategy and research",
       line: "Market sizing, competitor profiles, interview synthesis and strategy decks, every claim tied to its source.",
       starters: [
-        "Size the market for … from public sources, top-down and bottom-up, and reconcile the two.",
+        "Size the market for our main product from public sources, top-down and bottom-up, and reconcile the two.",
         "Profile the five closest competitors: offer, pricing, customers and funding, with a source for each claim.",
         "Turn the customer interview notes into themes, each with the quotes behind it.",
-        "Build a 10–12 slide strategy deck from the research, its numbers tied to the workbook.",
+        "Build a strategy deck of 10–12 slides from the research, every number tied to its source.",
       ],
     },
   } satisfies Record<KnowledgePackId, KnowledgePackWords>,
@@ -65,7 +65,7 @@ export const knowledgePacksWords = {
   /** A pack id the hub has no pack for. */
   noPack: (id: string): string => `There’s no knowledge pack “${id}”.`,
   /** A project the hub keeps no record of. */
-  noProject: (id: string): string => `There’s no project ${id}.`,
+  noProject: "This project is gone.",
   /** The commit that writes a pack’s delegate type into a project’s folder. */
   applied: (name: string): string => `Add the ${name} knowledge pack`,
 
@@ -75,7 +75,7 @@ export const knowledgePacksWords = {
   /** A schedule came without its time zone. */
   repeatNeedsZone: "A schedule needs its time zone.",
   /** No session has that id. */
-  repeatNoSession: (id: string): string => `There’s no session ${id}.`,
+  repeatNoSession: "That session is gone.",
   /** The session’s work belongs to another project. */
   repeatOtherProject: (title: string): string =>
     `“${title}” isn’t one of this project’s sessions.`,

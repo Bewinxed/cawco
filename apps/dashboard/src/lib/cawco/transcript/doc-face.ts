@@ -46,6 +46,7 @@ const GLYPHS: Record<string, Component> = {
   csv: IconFileTable,
   tsv: IconFileTable,
   xlsx: IconFileTable,
+  xlsm: IconFileTable,
   xls: IconFileTable,
   ods: IconFileTable,
   numbers: IconFileTable,
