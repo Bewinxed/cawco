@@ -53,7 +53,7 @@
       id: "loop",
       duration: "loop",
       curve: null,
-      use: "One turn of a spinner, one breath",
+      use: "A spinner, a live dot",
     },
   ] as const;
 

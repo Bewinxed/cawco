@@ -42,7 +42,7 @@ export const InARow = {
   args: {
     view: "row",
     status: "working",
-    words: "Running checks on obelisk-of-light",
+    words: "Running checks on studio-mac",
   },
 };
 
