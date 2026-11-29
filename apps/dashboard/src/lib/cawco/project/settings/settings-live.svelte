@@ -313,6 +313,7 @@
         onchoose={(next) => {
           view = next;
         }}
+        onfiles={() => undefined}
         onnewsession={() => undefined}
         ontoggleneeds={() => undefined}
         {views}

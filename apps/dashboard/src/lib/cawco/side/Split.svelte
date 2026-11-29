@@ -16,6 +16,10 @@
    * from the page's narrowest under the pointer. Closing the surface ends
    * the expansion.
    *
+   * A page that is a column of its own beside the surface (`mainCap`, a
+   * project's Home beside its file) stands at that width, in px, and the
+   * surface takes the rest of the split, its kept width set aside.
+   *
    * Motion: opening or closing in front of the reader grows one side into
    * the other (`sliding`); a surface opening out of a row the page departed
    * (`landKey`, motion/share) clips open from it; a split sized off screen
@@ -36,6 +40,7 @@
     land,
   } from "#lib/platform/motion/share.svelte.js";
   import { store, stored, unstore } from "#lib/platform/storage.js";
+  import { track } from "#lib/platform/track.js";
   import { setSideExpand } from "./expand";
   import { SIDE_FLOOR_PX } from "./floor";
 
@@ -46,6 +51,7 @@
     visible = true,
     active = true,
     defaultWidth = 45,
+    mainCap,
     landKey,
     onescape,
     share = $bindable(0),
@@ -66,6 +72,8 @@
     active?: boolean;
     /** The surface's share when none is kept, in percent. */
     defaultWidth?: number;
+    /** The page's width beside the surface, in px, when the page is a column of its own: the surface takes the rest. */
+    mainCap?: number;
     /** A share key (motion/share) the surface lands from when it was departed. */
     landKey?: string;
     /** The surface's own Esc, before the split's: it marks the key used when it took it. */
@@ -142,12 +150,24 @@
       laidWidth = value;
     }
   );
+  /** The page's column (`mainCap`) as a share of the panes' room; null without one, or until measured. */
+  const capShare = $derived(
+    mainCap !== undefined && laidWidth > DIVIDER
+      ? (mainCap / (laidWidth - DIVIDER)) * 100
+      : null
+  );
+  /** The page's narrowest share: its column where it is one narrower than MAIN_MIN. */
+  const mainMin = $derived(
+    capShare === null ? MAIN_MIN : Math.min(MAIN_MIN, capShare)
+  );
+  /** The surface's widest share beside the page: the whole split less the page's narrowest. */
+  const sideMax = $derived(capShare === null ? SIDE_MAX : 100 - mainMin);
   /** The surface's floor (SIDE_FLOOR_PX), as a share of the panes' room; null until measured. */
   const sideMin = $derived(
     laidWidth > DIVIDER ? (SIDE_FLOOR_PX / (laidWidth - DIVIDER)) * 100 : null
   );
   /** The split can hold the surface at its floor. */
-  const fits = $derived(sideMin !== null && sideMin <= SIDE_MAX);
+  const fits = $derived(sideMin !== null && sideMin <= sideMax);
 
   /**
    * The surface has the whole split, by Expand or by the handle dragged to
@@ -267,8 +287,11 @@
     if (expanded) {
       return 100;
     }
+    if (capShare !== null) {
+      return Math.max(100 - capShare, sideMin);
+    }
     return Math.min(
-      SIDE_MAX,
+      sideMax,
       Math.max(
         untrack(() => savedWidth),
         sideMin
@@ -386,6 +409,21 @@
   });
 
   /**
+   * The page's column coming, going or changing its share (another view, a
+   * window resized) while the surface stands beside it: the panes take their
+   * sizes at once, as any size off the reader's hand does. Opening and
+   * closing keep their slide (above): the column is no part of either.
+   */
+  $effect(() => {
+    track(capShare);
+    untrack(() => {
+      if (sidePane && open && fits && !expanded && !resizing && laidShare > 0) {
+        sidePane.resize(sideSize);
+      }
+    });
+  });
+
+  /**
    * The surface mounting already open slides --spacing-space-2 in from the edge it opens
    * against and fades up (--duration-slow, --ease-out), the same move its class
    * transition makes when it opens later. Reduced motion keeps the fade.
@@ -443,7 +481,7 @@
       defaultSize={100 - sideSize}
       inert={expanded}
       look="split"
-      minSize={MAIN_MIN}
+      minSize={mainMin}
     >
       {@render main()}
     </Resizable.Pane>
@@ -479,7 +517,7 @@
       defaultSize={sideSize}
       look="split"
       maxSize={100}
-      minSize={Math.min(SIDE_MAX, sideMin ?? MAIN_MIN)}
+      minSize={Math.min(sideMax, sideMin ?? mainMin)}
       onResize={(size) => {
         share = size;
         laidShare = size;
@@ -513,8 +551,9 @@
           return;
         }
         // The reader's width is kept; the floor holding it up in a narrow
-        // split is not, so a wider one opens at the width they chose.
-        if (resizing || size > (sideMin ?? 0) + 0.01) {
+        // split is not, so a wider one opens at the width they chose. Beside
+        // a page's column the width is the column's, never kept.
+        if (capShare === null && (resizing || size > (sideMin ?? 0) + 0.01)) {
           keepWidth(size);
         }
       }}
