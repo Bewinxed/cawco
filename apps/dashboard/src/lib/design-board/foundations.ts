@@ -118,7 +118,7 @@ export const SCALES: Foundation[] = [
 
   {
     title: "Motion",
-    note: "Four durations: fast, base and slow for a move, loop for a cycle. Five curves: out, in-out and drawer, the spring (no bounce) and the elastic (a 5% overshoot, an arrival). Press Play to run them.",
+    note: "Four durations and five curves, each pairing on the kit piece that moves on it: press, click or drag one, or Play all.",
     wide: true,
     inUse: "motion",
     shelves: [
