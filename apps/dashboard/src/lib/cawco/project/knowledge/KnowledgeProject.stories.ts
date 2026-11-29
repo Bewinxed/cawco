@@ -8,7 +8,7 @@
  * beside Home.
  */
 
-import { MEMO } from "./kestrel.fixtures";
+import { DECK, LBO, MEMO, REDLINE } from "./kestrel.fixtures";
 import { seedKestrel } from "./kestrel-seed";
 import KnowledgeProjectLive from "./knowledge-project-live.svelte";
 
@@ -22,6 +22,15 @@ export default {
 
 /** Back at Kestrel with the IC memo open beside Home: one pick waits, the model is being checked. */
 export const MemoOpen = { args: { opened: MEMO } };
+
+/** The LBO open beside Home in the file card, its formula bar editable. */
+export const WorkbookOpen = { args: { opened: LBO } };
+
+/** The Trask MSA redline open beside Home, its tracked changes and comment listed. */
+export const RedlineOpen = { args: { opened: REDLINE } };
+
+/** The market pages open beside Home, one slide at a time. */
+export const DeckOpen = { args: { opened: DECK } };
 
 /** Kestrel’s Home on its own, nothing open beside it. */
 export const HomeAlone = {};
