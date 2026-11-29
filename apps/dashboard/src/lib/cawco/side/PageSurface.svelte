@@ -67,9 +67,12 @@
       />
     </BarGlass>
     {#if title}
-      <span data-slot="title" class="min-w-0 truncate type-label text-tx"
-        >{title}</span
+      <h2
+        data-slot="title"
+        class="m-0 min-w-0 truncate type-label text-tx"
       >
+        {title}
+      </h2>
     {/if}
     {#if actions}
       <div class="ms-auto flex flex-none items-center">
