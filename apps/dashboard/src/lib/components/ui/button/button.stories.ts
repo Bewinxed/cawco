@@ -70,6 +70,26 @@ export const IconOnly = {
   },
 };
 
+/** The prominent action beside a bar's glass: a capsule, its words clear of its round ends. */
+export const Capsule = { args: { shape: "capsule", label: "Deploy" } };
+
+/** A capsule led by its glyph, the glyph concentric with its round end. */
+export const CapsuleWithIcon = {
+  args: { shape: "capsule", icon: IconSend, label: "Send" },
+};
+
+/** A capsule glyph alone: a circle. */
+export const CapsuleIconOnly = {
+  args: {
+    shape: "capsule",
+    size: "icon",
+    variant: "outline",
+    label: undefined,
+    icon: IconPlus,
+    "aria-label": "New task",
+  },
+};
+
 /** A small action in a row's trailing edge. */
 export const Small = {
   args: { variant: "outline", size: "sm", label: "Retry" },

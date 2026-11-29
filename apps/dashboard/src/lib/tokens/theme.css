@@ -19,6 +19,7 @@
     --neutral-93: oklch(93.4% 0 0);
     --neutral-92: oklch(91.9% 0 0);
     --neutral-99: oklch(99% 0 0);
+    --neutral-98: oklch(98% 0 0);
     --neutral-95: oklch(95.4% 0 0);
     --neutral-85: oklch(84.6% 0 0);
     --neutral-77: oklch(77.2% 0 0);
@@ -374,7 +375,7 @@
     oklch(from var(--neutral-18) l c h / 0.76)
   );
   --color-shadow-ink: light-dark(
-    oklch(from var(--neutral-30) l c h / 0.075),
+    oklch(from var(--neutral-0) l c h / 0.11),
     oklch(from var(--neutral-0) l c h / 0.32)
   );
   /* The hue names the app still writes, kept until the app moves onto the
@@ -639,8 +640,9 @@
 
 /* The surface ladder. A surface stands one level above the surface it opens
    in (ui/elevated sets --surface-level from its parent's). Level 0 is the
-   page. Its ground: in light the raised white from level 1, a full Flexoki
-   step over the page, the shadow carrying every level after it; in dark
+   page. Its ground: in light a panel in the page's flow (level 1) at 98%,
+   halfway between the page and white, and what floats over it (level 2
+   and up: a popover, a menu, a dialog) the raised white; in dark
    Flexoki's next base step at each level (950, 900, 850, 800, then 750 from
    level 5). Each step is a nested mix whose weight is 0% or 100% at an
    integer level, so a level lands exactly on its step.
@@ -649,9 +651,11 @@
    one ink, each twice the offset and blur of the one before (designing
    shadows, Josh W. Comeau). Level 1 casts the two tightest (1/2, 2/4), and
    each level after adds the next (4/8, 8/16, 16/32), level 5 and up reaching
-   32/64. A layer stands at its ink times its gate, 0 under its level and 1
-   from it; the deeper layers take less ink, so a high surface spreads its
-   shadow wide without darkening its foot. What stands inside a surface
+   32/64. A layer stands at its ink times its weight times its gate, 0
+   under its level and 1 from it; the two tight layers take a little less
+   ink and the wide ones their full share, so each level reads deeper than
+   the one under it, and the wide layers draw in by a negative spread so
+   the shadow pools under the surface instead of spreading past its sides. What stands inside a surface
    without rising (a dialog's body, a fade over its head) takes its ground
    from --surface-ground, which the surface computes at its own level. */
 @property --surface-level {
@@ -669,8 +673,12 @@
   --surface-ground: light-dark(
     color-mix(
       in srgb,
-      var(--neutral-100) var(--surface-step-1),
-      var(--color-bg)
+      var(--neutral-100) var(--surface-step-2),
+      color-mix(
+        in srgb,
+        var(--neutral-98) var(--surface-step-1),
+        var(--color-bg)
+      )
     ),
     color-mix(
       in srgb,
@@ -701,32 +709,32 @@
     0 1px 2px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* clamp(0, var(--surface-level), 1))
+          calc(0.75 * alpha* clamp(0, var(--surface-level), 1))
       ),
     0 2px 4px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* clamp(0, var(--surface-level), 1))
+          calc(0.75 * alpha* clamp(0, var(--surface-level), 1))
       ),
-    0 4px 8px
+    0 4px 8px -1px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* 0.85 * clamp(0, var(--surface-level) - 1, 1))
+          calc(0.85 * alpha* clamp(0, var(--surface-level) - 1, 1))
       ),
-    0 8px 16px
+    0 8px 16px -2px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* 0.72 * clamp(0, var(--surface-level) - 2, 1))
+          calc(0.95 * alpha* clamp(0, var(--surface-level) - 2, 1))
       ),
-    0 16px 32px
+    0 16px 32px -4px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* 0.62 * clamp(0, var(--surface-level) - 3, 1))
+          calc(1 * alpha* clamp(0, var(--surface-level) - 3, 1))
       ),
-    0 32px 64px
+    0 32px 64px -6px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(alpha* 0.54 * clamp(0, var(--surface-level) - 4, 1))
+          calc(1 * alpha* clamp(0, var(--surface-level) - 4, 1))
       );
 }
 
