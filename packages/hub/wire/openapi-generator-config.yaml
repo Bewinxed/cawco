@@ -136,6 +136,7 @@ typeOverrides:
     IssueTracker: OpenEnums.IssueTracker
     ItemBlockKind: OpenEnums.ItemBlockKind
     KeepAliveTtl: OpenEnums.KeepAliveTtl
+    KnowledgePackId: OpenEnums.KnowledgePackId
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
     LinkMode: OpenEnums.LinkMode
