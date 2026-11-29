@@ -49,7 +49,7 @@ export interface HeadItem {
   words?: boolean;
 }
 
-/** The order the controls give up the head, first kept first (a browser's Take over or Hand back, its address, a design's directions and Pick, Send, the mode, Comments, Expand, Reload, Undock, Open in new tab). The directions stand before Pick, so where the head holds one of them it is the switch, folded to its menu with Pick at its foot. The panel offers no New canvas: a canvas is made from the composer. */
+/** The order the controls give up the head, first kept first (a browser's Take over or Hand back, its address, a design's directions and Pick, Send, the mode, Comments, a file's History, Expand, Reload, Undock, Open in new tab, a file's Download). The directions stand before Pick, so where the head holds one of them it is the switch, folded to its menu with Pick at its foot. The panel offers no New canvas: a canvas is made from the composer. */
 export const HEAD_PRIORITY = {
   control: 0,
   address: 1,
@@ -58,10 +58,12 @@ export const HEAD_PRIORITY = {
   send: 4,
   mode: 5,
   comments: 6,
-  expand: 7,
-  reload: 8,
-  undock: 9,
-  open: 10,
+  history: 7,
+  expand: 8,
+  reload: 9,
+  undock: 10,
+  open: 11,
+  download: 12,
 } as const;
 
 /** The name keeps its own width up to this, in px, before any control stands. */

@@ -105,8 +105,8 @@ const houseFaces = (): Plugin => ({
  * a stylesheet's `url()` is not an import. In a CawCo workspace bun links every
  * package from one shared store (`…/links/<pkg>@<version>-<hash>/node_modules/
  * <pkg>`), outside the clone, so the faces app.css names answered 403 and the
- * page drew in the fallback face. The store is read off where a dashboard
- * dependency (@xyflow/svelte) resolves; in a normal checkout that is `node_modules/.bun`
+ * page drew in the fallback face. The stores are read off where each dashboard
+ * dependency resolves; in a normal checkout that is `node_modules/.bun`
  * under the workspace root, already allowed, and nothing is added. A Linux
  * workspace's root `node_modules` is itself a link into that cache (agent
  * workspace-modules.ts), holding the packages the store cannot: where it
@@ -114,13 +114,37 @@ const houseFaces = (): Plugin => ({
  */
 const SERVED_DIRS = (() => {
   const workspaceRoot = searchForWorkspaceRoot(process.cwd());
-  const face = realpathSync(
-    join(import.meta.dirname, "node_modules/@xyflow/svelte")
-  );
-  const linkDir = face.slice(0, face.lastIndexOf("/node_modules/"));
-  const store = dirname(linkDir);
+  const manifest = z
+    .object({
+      dependencies: z.record(z.string(), z.string()).optional(),
+      devDependencies: z.record(z.string(), z.string()).optional(),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(join(import.meta.dirname, "package.json"), "utf8")
+      )
+    );
+  // Every dependency's store, not one's: a package added since the clone
+  // was cut is linked from bun's own store (`…/bun/links`), its neighbours
+  // from the workspace's (`…/node_modules/.bun`), and a file it fetches by
+  // address (@silurus/ooxml's `.wasm` parsers) answered 403 from the one
+  // that was not served.
+  const stores = Object.keys({
+    ...manifest.dependencies,
+    ...manifest.devDependencies,
+  }).flatMap((name) => {
+    try {
+      const real = realpathSync(
+        join(import.meta.dirname, "node_modules", name)
+      );
+      const at = real.lastIndexOf("/node_modules/");
+      return at > 0 ? [dirname(real.slice(0, at))] : [];
+    } catch {
+      return [];
+    }
+  });
   const modules = realpathSync(join(workspaceRoot, "node_modules"));
-  const outside = [store, modules].filter((dir) =>
+  const outside = [...stores, modules].filter((dir) =>
     relative(workspaceRoot, dir).startsWith("..")
   );
   return [workspaceRoot, ...new Set(outside)];
@@ -608,7 +632,17 @@ export default defineConfig(({ command }) => {
       // styles are injected from the bundle's JS instead. bits-ui stays
       // prebundled, for its couple of hundred components: its two viewport
       // sheets (select, scroll-area) go unlayered in dev only.
-      exclude: COMPILED_LIBRARIES,
+      exclude: [
+        ...COMPILED_LIBRARIES,
+        // @silurus/ooxml loads its parsers as `.wasm` files beside its
+        // modules (`new URL("…_parser_bg.wasm", import.meta.url)`): served
+        // from the pre-bundle, that address named a file the pre-bundle does
+        // not hold, and the dev server answered it 404 ("Failed to execute
+        // 'compile' on 'WebAssembly': HTTP status code is not ok"). Served
+        // as published, each stands beside its module (the package's README,
+        // Bundler note).
+        "@silurus/ooxml",
+      ],
     },
     ssr: {
       // Both ship raw .svelte sources; dev SSR must compile them, not require them.
