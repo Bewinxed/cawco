@@ -25,7 +25,7 @@
 </script>
 
 <div
-  class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-space-6"
+  class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-space-6 pt-(--side-room) scroll-timeline-transcript-head"
   data-slot="file-fallback"
   in:reveal
 >

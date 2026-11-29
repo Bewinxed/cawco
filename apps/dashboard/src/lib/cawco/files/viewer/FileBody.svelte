@@ -1,7 +1,11 @@
 <script lang="ts">
   /**
-   * What the file card holds under its facts, by the file's kind (core
-   * file-kinds.ts), each view filling the card's rest and scrolling itself:
+   * What the file card holds, by the file's kind (core file-kinds.ts), each
+   * view filling the card to its top under the floating head and scrolling
+   * itself: its scroller pads its top by the head's room (`--side-room`)
+   * and names the timeline the head's scroll edge effect plays on
+   * (`scroll-timeline-transcript-head`, SideSurface), so at rest the file
+   * clears the head and scrolled it runs on under it:
    * - Word, Excel and PowerPoint files: drawn from their bytes by
    *   @silurus/ooxml (DocumentView, SheetView, DeckView); a workbook is
    *   served calculated (hub office-copy.ts), and says so when it could
@@ -150,17 +154,26 @@
 </script>
 
 <div
-  class="relative flex min-h-0 flex-1 flex-col border-t border-ui bg-bg-2"
+  class={[
+    "relative flex min-h-0 flex-1 flex-col",
+    kind === "sheet" ? "bg-bg" : "bg-bg-2",
+  ]}
   data-slot="file-body"
 >
   {#if media}
-    <div class="min-h-0 flex-1 overflow-y-auto p-space-4">
-      <TaskOutput bare {path} {projectId} {source} />
+    <div
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--side-room) scroll-timeline-transcript-head"
+    >
+      <div class="p-space-4">
+        <TaskOutput bare {path} {projectId} {source} />
+      </div>
     </div>
   {:else if read.state === "reading"}
-    <div class="flex flex-col gap-space-2 p-space-4" out:revealOut>
-      <Skeleton class="w-2/3" line="body" />
-      <Skeleton class="w-1/2" line="body" />
+    <div class="pt-(--side-room)" out:revealOut>
+      <div class="flex flex-col gap-space-2 p-space-4">
+        <Skeleton class="w-2/3" line="body" />
+        <Skeleton class="w-1/2" line="body" />
+      </div>
     </div>
   {:else if read.state === "failed"}
     <FileFallback {path} {source} why={read.why} />
@@ -189,8 +202,11 @@
       {/if}
     {/key}
   {:else if kind === "markdown"}
-    <div class="min-h-0 flex-1 overflow-y-auto p-space-4" in:reveal>
-      <div class="max-w-measure">
+    <div
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-(--side-room) scroll-timeline-transcript-head"
+      in:reveal
+    >
+      <div class="max-w-measure p-space-4">
         <Markdown source={read.text} />
       </div>
     </div>

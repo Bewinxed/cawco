@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * A file's copies, newest first, as History opens them under the card's
-   * head: each its subject, who saved it and when, its short commit name;
-   * the newest marked Current, every older one with Restore, which brings
-   * it back as the file's newest copy (the copy it replaces stays among
-   * them). The file's path stands at its head, words to read and copy.
+   * A file's copies, newest first, as History opens them in the card hung
+   * from its glass: each its subject, who saved it and when, its short
+   * commit name; the newest marked Current, every older one with Restore,
+   * which brings it back as the file's newest copy (the copy it replaces
+   * stays among them). The file's path stands at its head, words to read
+   * and copy, and under it who saved the newest copy and how long ago.
    * Until the store answers it claims nothing; a read refused says why in
    * its place, and so does a restore, beside the row it was for.
    */
@@ -14,7 +15,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { formatTimestamp } from "#lib/utils/time.js";
+  import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
   import type { FileCopies } from "./file-viewer";
 
   let {
@@ -27,6 +28,14 @@
     path: string;
     onrestore: (sha: string) => Promise<void>;
   } = $props();
+
+  /** Who saved the newest copy, and how long ago. */
+  const saved = $derived.by(() => {
+    const latest = copies.state === "read" ? copies.copies[0] : undefined;
+    return latest
+      ? fileCardWords.saved(formatDistanceToNow(new Date(latest.at)), latest.by)
+      : null;
+  });
 
   /** The copy a restore is under way for. */
   let restoring = $state<string | null>(null);
@@ -46,15 +55,16 @@
   }
 </script>
 
-<section
-  aria-label={fileCardWords.copies}
-  class="border-y border-ui"
-  data-slot="file-history"
->
+<section aria-label={fileCardWords.copies} data-slot="file-history">
   <bdi
-    class="block pt-space-3 type-meta font-mono liga-none wrap-anywhere text-tx-2"
+    class="block type-meta font-mono liga-none wrap-anywhere text-tx-2"
     data-slot="page-path">{path}</bdi
   >
+  {#if saved}
+    <p class="m-0 pt-space-1 type-meta num text-tx-2" data-slot="saved">
+      {saved}
+    </p>
+  {/if}
   {#if copies.state === "reading"}
     <div class="flex flex-col gap-space-2 py-space-3">
       <Skeleton class="w-2/3" line="body" />
@@ -65,7 +75,7 @@
       {copies.why}
     </p>
   {:else}
-    <ol class="m-0 list-none p-0">
+    <ol class="m-0 mt-space-2 list-none border-t border-ui p-0">
       {#each copies.copies as copy, at (copy.sha)}
         <li
           class="flex flex-col gap-space-1 border-ui py-space-3 not-first:border-t"

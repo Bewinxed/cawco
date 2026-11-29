@@ -30,7 +30,6 @@
     backTo,
     onclose,
     title,
-    caption,
     actions,
     children,
     ...rest
@@ -42,8 +41,6 @@
     onclose: () => void;
     /** The item's name, where one helps; never an id or a path. */
     title?: string;
-    /** The title's subtitle, one muted line under it (a file's save: when, and who made it). */
-    caption?: string;
     /** The page's own controls, trailing the head in their glass (a file's History and Download). */
     actions?: Snippet;
     children: Snippet;
@@ -69,16 +66,7 @@
         onclick={onclose}
       />
     </BarGlass>
-    {#if title && caption}
-      <div class="flex min-w-0 flex-col">
-        <h2 data-slot="title" class="m-0 min-w-0 truncate type-label text-tx">
-          {title}
-        </h2>
-        <p data-slot="caption" class="m-0 truncate type-meta num text-tx-2">
-          {caption}
-        </p>
-      </div>
-    {:else if title}
+    {#if title}
       <h2 data-slot="title" class="m-0 min-w-0 truncate type-label text-tx">
         {title}
       </h2>

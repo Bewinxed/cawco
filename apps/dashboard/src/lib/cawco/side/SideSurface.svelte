@@ -35,11 +35,6 @@
    * under the room instead (PreviewPane): its layout is not ours to push
    * down.
    *
-   * A pane whose facts are what the person reads it by (a file's save and
-   * who made it) says them in the title's subtitle (`caption`), one muted
-   * line under the name (HIG: `navigationSubtitle`), the name then in the
-   * label role so both stand in the controls' height.
-   *
    * Expanded over the whole split, the card meets its edges: no corner or
    * shadow; so does a bench of it shown alone in CawCo's own artifact panel
    * (the overlay's `data-cawco-headed` on the page's root), which the
@@ -84,7 +79,6 @@
     titleControl,
     subtitle,
     subtitleId,
-    caption,
     placement = "beside",
     actions,
     items,
@@ -123,8 +117,6 @@
     subtitle?: string;
     /** The description's id, for the control it describes. */
     subtitleId?: string;
-    /** The title's subtitle, one muted line under it (a file's save: when, and who made it). */
-    caption?: string;
     /**
      * Where the card stands: beside the page (Close trails, in a group of
      * its own), or a sheet (a phone's): Close leads, as a single-view
@@ -674,24 +666,6 @@
     >
       {#if titleControl}
         {@render titleControl()}
-      {:else if title && caption}
-        <!-- Title and subtitle, one block the name's box measures by. -->
-        <div
-          data-slot="name-lead"
-          class="flex min-w-0 flex-col"
-          title={subtitle || undefined}
-        >
-          <h2
-            data-slot="title"
-            aria-describedby={subtitle ? subtitleId : undefined}
-            class="m-0 truncate text-tx type-label"
-          >
-            {title}
-          </h2>
-          <p data-slot="caption" class="m-0 truncate text-tx-2 type-meta num">
-            {caption}
-          </p>
-        </div>
       {:else if title}
         <h2
           data-slot="title"

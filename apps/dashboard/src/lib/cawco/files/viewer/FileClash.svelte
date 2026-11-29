@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Two copies of the file kept side by side (core kept-both.ts): a calm
-   * notice under the card's head, saying where the other copy stands and
+   * notice on a card of its own, floating under the card's head over the
+   * file, saying where the other copy stands and
    * whose it is, with the two ways on as peers: Keep both leaves the files
    * as they are, Restore that copy puts it in this file's place. A press
    * waits on its answer; one refused says why in the notice.
@@ -35,7 +36,7 @@
   }
 </script>
 
-<Alert data-slot="file-clash">
+<Alert data-slot="file-clash" surface="card">
   <IconLayers aria-hidden="true" />
   <AlertTitle>{fileCardWords.clashTitle}</AlertTitle>
   <AlertDescription>
