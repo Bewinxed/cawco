@@ -3,6 +3,10 @@
    * Fleet sidebar, on the shadcn-svelte sidebar primitives (ui/sidebar/*):
    *
    *   • Header: Hide sidebar (a desk), the CawCo icon and wordmark, Start session
+   *   • While a project is in front, one switch over the content: Fleet (what
+   *     follows) or the project's files (knowledge/ProjectFilesRail), the
+   *     person's pick per project (knowledge/rail-files) — the one rail
+   *     holds either, never a second rail beside it
    *   • Content: Fleet, then two sections, each a hairline seam above it:
    *     Recent (home/RecentList: every session the person started or wrote
    *     in, grouped by up to three levels) and Projects (every project, one
@@ -14,6 +18,8 @@
    * A session says what it is doing on its mark (SessionMark: an echo, or a
    * dot on its corner) rather than in a text pill.
    */
+  import { detach } from "@cawco/core/detach";
+  import { knowledgeWorkWords } from "@cawco/core/words/knowledge-work";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { untrack } from "svelte";
@@ -28,6 +34,7 @@
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import ThemeSwitcher from "#lib/components/ui/ThemeSwitcher.svelte";
+  import * as Tabs from "#lib/components/ui/tabs/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconArchive,
@@ -94,8 +101,17 @@
   import { openTrees, type TreeList } from "./open-trees.svelte";
   import PresenceMenu from "./PresenceMenu.svelte";
   import ProjectMark from "./ProjectMark.svelte";
+  import ProjectFilesRail from "./project/knowledge/ProjectFilesRail.svelte";
+  import { ProjectFolder } from "./project/knowledge/project-folder.svelte";
+  import {
+    marksOf,
+    type RailMode,
+    railFiles,
+    seeFiles,
+  } from "./project/knowledge/rail-files.svelte";
   import { endAtRail } from "./project-end.svelte";
   import { openProjectPress, setRailSheet } from "./project-press";
+  import { folderFileHref } from "./project-tasks";
   import type { ProjectRow } from "./projects";
   import { folderOf } from "./projects";
   import RailProjectEnd from "./RailProjectEnd.svelte";
@@ -110,7 +126,7 @@
   import TreeLine from "./TreeLine.svelte";
   import { type FlatRow, flatTree, lineAttrs } from "./tree-lines";
   import UsageMeter from "./UsageMeter.svelte";
-  import { projectTab, tabOfPath } from "./workspace/tabs";
+  import { projectOfTab, projectTab, tabOfPath } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
 
   let {
@@ -288,6 +304,62 @@
   const SLOT = "inline-flex size-space-5 shrink-0 items-center justify-center";
   /** A line glyph in the slot: 16px, 1px of air. */
   const SLOT_GLYPH = "size-icon-md";
+
+  /* ---- the project in front: Fleet or its files ----------------------- */
+
+  /**
+   * The project in front, whose files the rail's switch offers: the
+   * workspace's tab while the workspace is in front, else a project's page
+   * of its own (`/project/<id>/…`).
+   */
+  const frontProject = $derived.by(() => {
+    let id: string | null = null;
+    if (onWorkspace) {
+      id = projectOfTab(workspace.activeTab);
+    } else {
+      const [first, under] = path.split("/").filter(Boolean);
+      id = first === "project" && under ? decodeURIComponent(under) : null;
+    }
+    return id ? (projectsStore.project(id) ?? null) : null;
+  });
+  /** The switch's side: the fleet, or the project's files. */
+  const railMode = $derived<RailMode>(
+    frontProject ? railFiles.modeOf(frontProject) : "fleet"
+  );
+  const filesShown = $derived(frontProject !== null && railMode === "files");
+  /** The project's folder, read while its files stand. */
+  const folder = new ProjectFolder(() =>
+    filesShown ? (frontProject?.id ?? null) : null
+  );
+  /** The file the project page has open beside its view (`?file=`). */
+  const openFile = $derived(
+    frontProject
+      ? (page.shallow?.url ?? page.url).searchParams.get("file")
+      : null
+  );
+  const fileMarks = $derived(
+    frontProject && folder.entries
+      ? marksOf(
+          frontProject.id,
+          folder.entries,
+          railFiles.touchedOf(frontProject.id)
+        )
+      : new Map()
+  );
+  // A first listing on this device is all seen; a file opened is seen now.
+  $effect(() => {
+    const id = frontProject?.id;
+    const { entries } = folder;
+    const at = openFile;
+    if (id && entries) {
+      untrack(() => {
+        seeFiles(id, entries);
+        if (at) {
+          seeFiles(id, entries, at);
+        }
+      });
+    }
+  });
 
   /* ---- projects ------------------------------------------------------- */
 
@@ -727,6 +799,220 @@
   </li>
 {/snippet}
 
+<!-- The fleet's side of the rail: the places, Recent, the projects and, in
+     the phone's sheet, the machines. -->
+{#snippet fleetBody()}
+  {#if stands(RAIL_STAGE.places)}
+    {#if sheet && onsearch}
+      <!-- The phone's search: the Jump palette's field, which opens Jump
+           hanging from the bar's glass, standing where the sheet starts; a
+           press closes the sheet and opens the palette. -->
+      <div class="px-space-2 pb-space-1">
+        <button
+          data-slot="search"
+          aria-haspopup="dialog"
+          class="select-none mark-line press-tint focus-inset flex items-center gap-space-2 w-full min-h-c-btn-h-lg px-space-3 border border-border-control rounded-sm bg-surface-raised type-body text-ink-muted text-start cursor-text"
+          data-share="jump"
+          onclick={() => onsearch()}
+          type="button"
+        >
+          <IconSearch class="flex-none size-icon-md" />
+          <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            >Search sessions, projects, machines</span
+          >
+        </button>
+      </div>
+    {/if}
+    {#if sheet && onfiles && files.session}
+      {@const count = filesCount(files.session)}
+      <!-- The conversation on screen's Files, where the phone keeps the
+           bar's other items: one row under the search, its count on the
+           row's badge as Fleet's stands. Its drawer is Shell's. -->
+      <Sidebar.Group pad="rail">
+        <Sidebar.Menu aria-label="This conversation" gap="tight">
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton isActive={false} row="nav">
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  class="select-none {props.class} mark-line"
+                  aria-label={count ? `Files, ${count}` : "Files"}
+                  data-sidebar-files
+                  onclick={() => onfiles()}
+                  type="button"
+                >
+                  <span class={SLOT} data-box
+                    ><IconFiles class={SLOT_GLYPH} /></span
+                  ><span>Files</span>
+                </button>
+              {/snippet}
+            </Sidebar.MenuButton>
+            {#if count}
+              <!-- Centred on its nav row, as Fleet's count stands. -->
+              <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
+            {/if}
+          </Sidebar.MenuItem>
+        </Sidebar.Menu>
+      </Sidebar.Group>
+    {/if}
+    <!-- On a wide screen the home is the sidebar: what needs you, what is
+         working, what finished, and the rest, while the transcripts take the
+         screen. On the narrow line the same home leads the sheet, above the
+         projects; with no session open the session surface draws its own
+         page of it too. -->
+    <!-- The app's places, first: one compact block, no heading over it. -->
+    <Sidebar.Group pad="rail">
+      <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
+      <div {@attach highlight(PILL)}>
+        <Sidebar.Menu aria-label="Places" gap="tight">
+          <Sidebar.MenuItem>
+            <!-- The board is the place while it is on screen; with a
+                 conversation or a project open, its row is the one
+                 selection. -->
+            <Sidebar.MenuButton
+              isActive={onWorkspace && workspace.activeTab === null}
+              row="nav"
+            >
+              {#snippet child({ props })}
+                <a href="/session" {...props} class="{props.class} mark-line">
+                  <span class={SLOT} data-box
+                    ><IconBox class={SLOT_GLYPH} /></span
+                  >
+                  <span>Fleet</span>
+                </a>
+              {/snippet}
+            </Sidebar.MenuButton>
+            {#if fleetCount}
+              <!-- A status count keeps its status pair whatever the row does:
+                   the kit's active and hover inks are for a plain count, and
+                   on the live fill the active one reads 3.3:1. -->
+              <Sidebar.MenuBadge
+                data-blocked={asksStore.waitingCount > 0 || undefined}
+                data-flip="pop box"
+                tone="live"
+              >
+                <MorphText text={String(fleetCount)} />
+              </Sidebar.MenuBadge>
+            {/if}
+          </Sidebar.MenuItem>
+        </Sidebar.Menu>
+      </div>
+    </Sidebar.Group>
+  {/if}
+  <!-- Recent, the sessions: what the home holds in the rail (its status
+       line, the starts under way, the one Recent list). -->
+  {#if stands(RAIL_STAGE.recent)}
+    <Home active={activeSession} variant="rail" />
+  {/if}
+
+  <!-- Projects stand from the first paint, as the board was read for
+       this page (home `ready`). Until it is in hand, rows standing where
+       they will be. -->
+  {#if !stands(RAIL_STAGE.projects)}
+    <!-- Built in a later slice (`build`). -->
+  {:else if home.ready}
+    <!-- Projects, the index of every project: one row each, its running
+         count on its mark, which unfolds those sessions under it, grouped
+         by the same kind of menu as Recent (area first). A seam and room
+         above it, as above Recent. -->
+    <Sidebar.Group data-flip="box" pad="rail">
+      <!-- Its controls end where the rows do, inside the row (the label's
+           `end="action"`). The word gives way first (DESIGN.md, The
+           Truncate Inside Rule). It travels as Recent above it regroups. -->
+      <Sidebar.GroupLabel
+        seam="section"
+        data-regroup="regroup:heading:projects"
+        end="action"
+        pad="rail"
+        {@attach landRegroup(() => "regroup:heading:projects")}
+      >
+        <span
+          class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap"
+          >Projects</span
+        >
+        <div class="ms-auto flex flex-none items-center gap-space-row">
+          <GroupMenu
+            label={sidebarWords.groupProjects}
+            levels={grouping.projects}
+            onopenchange={primeProjects}
+            onpick={pickProjects}
+            options={PROJECT_OPTIONS}
+          />
+          <!-- Where a forgotten project waits, from the list it left
+               (Forgotten projects, /project/forgotten). -->
+          <Tip label={projectEndWords.forgottenTitle}>
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-current={path === "/project/forgotten"
+                  ? "page"
+                  : undefined}
+                aria-label={projectEndWords.forgottenTitle}
+                href="/project/forgotten"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconArchive />
+              </Button>
+            {/snippet}
+          </Tip>
+          <Tip label="New project">
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-label="New project"
+                href="/project/new"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconPlus />
+              </Button>
+            {/snippet}
+          </Tip>
+        </div>
+      </Sidebar.GroupLabel>
+      {#if orderedProjects.length === 0}
+        <p class="px-space-3 type-meta text-ink-muted" data-flip>
+          {boardStore.machines.length === 0
+            ? sidebarWords.noProjectsNoMachines
+            : sidebarWords.noProjects}
+        </p>
+      {:else}
+        <div {@attach highlight(PILL)} {@attach echoBeat()}>
+          <!-- One flat tree, every row keyed: grouped, a section's room
+               between the groups at the root; ungrouped, the projects
+               a list's two pixels apart. -->
+          <ul
+            class="kit-tree kit-tree-rail flex w-full flex-col"
+            data-sidebar="menu"
+            data-slot="sidebar-menu"
+            style:--line-root-gap={projectLevels.length > 0
+              ? "var(--spacing-space-3)"
+              : "var(--spacing-space-row)"}
+          >
+            {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
+              {@render projectTreeRow(item)}
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </Sidebar.Group>
+  {:else}
+    {@render pending(6)}
+  {/if}
+  {#if sheet && stands(RAIL_STAGE.machines)}
+    <!-- The machines, where a phone keeps them: each with its status and
+         its menu (a long press), then Add machine. -->
+    <Sidebar.Group data-flip pad="rail">
+      <Sidebar.GroupLabel pad="rail">
+        Machines
+        <span class="ms-auto num">{machinesOnline()} online</span>
+      </Sidebar.GroupLabel>
+      <MachinesList rail />
+    </Sidebar.Group>
+  {/if}
+{/snippet}
+
 <div
   class="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-surface-page text-ink-strong"
   bind:this={railEl}
@@ -825,214 +1111,64 @@
     {@attach reflow()}
     {@attach scroller}
   >
-    {#if stands(RAIL_STAGE.places)}
-      {#if sheet && onsearch}
-        <!-- The phone's search: the Jump palette's field, which opens Jump
-             hanging from the bar's glass, standing where the sheet starts; a
-             press closes the sheet and opens the palette. -->
-        <div class="px-space-2 pb-space-1">
-          <button
-            data-slot="search"
-            aria-haspopup="dialog"
-            class="select-none mark-line press-tint focus-inset flex items-center gap-space-2 w-full min-h-c-btn-h-lg px-space-3 border border-border-control rounded-sm bg-surface-raised type-body text-ink-muted text-start cursor-text"
-            data-share="jump"
-            onclick={() => onsearch()}
-            type="button"
-          >
-            <IconSearch class="flex-none size-icon-md" />
-            <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-              >Search sessions, projects, machines</span
+    {#if frontProject}
+      <!-- One rail: while a project is in front its content is the fleet or
+           the project's files, by this switch, never a second rail beside
+           it. -->
+      {@const project = frontProject}
+      <Tabs.Root
+        layout="column"
+        onValueChange={(mode) => {
+          if (mode === "fleet" || mode === "files") {
+            railFiles.set(project.id, mode);
+          }
+        }}
+        value={railMode}
+      >
+        <div class="px-space-2 pt-space-1">
+          <Tabs.List aria-label={knowledgeWorkWords.railSwitch} class="w-full">
+            <Tabs.Trigger class="flex-1" data-rail-side="fleet" value="fleet"
+              >{knowledgeWorkWords.fleet}</Tabs.Trigger
             >
-          </button>
-        </div>
-      {/if}
-      {#if sheet && onfiles && files.session}
-        {@const count = filesCount(files.session)}
-        <!-- The conversation on screen's Files, where the phone keeps the
-             bar's other items: one row under the search, its count on the
-             row's badge as Fleet's stands. Its drawer is Shell's. -->
-        <Sidebar.Group pad="rail">
-          <Sidebar.Menu aria-label="This conversation" gap="tight">
-            <Sidebar.MenuItem>
-              <Sidebar.MenuButton isActive={false} row="nav">
-                {#snippet child({ props })}
-                  <button
-                    {...props}
-                    class="select-none {props.class} mark-line"
-                    aria-label={count ? `Files, ${count}` : "Files"}
-                    data-sidebar-files
-                    onclick={() => onfiles()}
-                    type="button"
-                  >
-                    <span class={SLOT} data-box
-                      ><IconFiles class={SLOT_GLYPH} /></span
-                    ><span>Files</span>
-                  </button>
-                {/snippet}
-              </Sidebar.MenuButton>
-              {#if count}
-                <!-- Centred on its nav row, as Fleet's count stands. -->
-                <Sidebar.MenuBadge>{count}</Sidebar.MenuBadge>
-              {/if}
-            </Sidebar.MenuItem>
-          </Sidebar.Menu>
-        </Sidebar.Group>
-      {/if}
-      <!-- On a wide screen the home is the sidebar: what needs you, what is
-           working, what finished, and the rest, while the transcripts take the
-           screen. On the narrow line the same home leads the sheet, above the
-           projects; with no session open the session surface draws its own
-           page of it too. -->
-      <!-- The app's places, first: one compact block, no heading over it. -->
-      <Sidebar.Group pad="rail">
-        <!-- The pill's host: a list is a `ul`, which holds no layers of its own. -->
-        <div {@attach highlight(PILL)}>
-          <Sidebar.Menu aria-label="Places" gap="tight">
-            <Sidebar.MenuItem>
-              <!-- The board is the place while it is on screen; with a
-                   conversation or a project open, its row is the one
-                   selection. -->
-              <Sidebar.MenuButton
-                isActive={onWorkspace && workspace.activeTab === null}
-                row="nav"
+            <Tabs.Trigger
+              class="min-w-0 flex-1"
+              data-rail-side="files"
+              title={knowledgeWorkWords.projectFiles(project.name)}
+              value="files"
+            >
+              <span class="min-w-0 truncate"
+                >{knowledgeWorkWords.projectFiles(project.name)}</span
               >
-                {#snippet child({ props })}
-                  <a href="/session" {...props} class="{props.class} mark-line">
-                    <span class={SLOT} data-box
-                      ><IconBox class={SLOT_GLYPH} /></span
-                    >
-                    <span>Fleet</span>
-                  </a>
-                {/snippet}
-              </Sidebar.MenuButton>
-              {#if fleetCount}
-                <!-- A status count keeps its status pair whatever the row does:
-                     the kit's active and hover inks are for a plain count, and
-                     on the live fill the active one reads 3.3:1. -->
-                <Sidebar.MenuBadge
-                  data-blocked={asksStore.waitingCount > 0 || undefined}
-                  data-flip="pop box"
-                  tone="live"
-                >
-                  <MorphText text={String(fleetCount)} />
-                </Sidebar.MenuBadge>
-              {/if}
-            </Sidebar.MenuItem>
-          </Sidebar.Menu>
+            </Tabs.Trigger>
+          </Tabs.List>
         </div>
-      </Sidebar.Group>
-    {/if}
-    <!-- Recent, the sessions: what the home holds in the rail (its status
-         line, the starts under way, the one Recent list). -->
-    {#if stands(RAIL_STAGE.recent)}
-      <Home active={activeSession} variant="rail" />
-    {/if}
-
-    <!-- Projects stand from the first paint, as the board was read for
-         this page (home `ready`). Until it is in hand, rows standing where
-         they will be. -->
-    {#if !stands(RAIL_STAGE.projects)}
-      <!-- Built in a later slice (`build`). -->
-    {:else if home.ready}
-      <!-- Projects, the index of every project: one row each, its running
-           count on its mark, which unfolds those sessions under it, grouped
-           by the same kind of menu as Recent (area first). A seam and room
-           above it, as above Recent. -->
-      <Sidebar.Group data-flip="box" pad="rail">
-        <!-- Its controls end where the rows do, inside the row (the label's
-             `end="action"`). The word gives way first (DESIGN.md, The
-             Truncate Inside Rule). It travels as Recent above it regroups. -->
-        <Sidebar.GroupLabel
-          seam="section"
-          data-regroup="regroup:heading:projects"
-          end="action"
-          pad="rail"
-          {@attach landRegroup(() => "regroup:heading:projects")}
-        >
-          <span
-            class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap"
-            >Projects</span
-          >
-          <div class="ms-auto flex flex-none items-center gap-space-row">
-            <GroupMenu
-              label={sidebarWords.groupProjects}
-              levels={grouping.projects}
-              onopenchange={primeProjects}
-              onpick={pickProjects}
-              options={PROJECT_OPTIONS}
-            />
-            <!-- Where a forgotten project waits, from the list it left
-                 (Forgotten projects, /project/forgotten). -->
-            <Tip label={projectEndWords.forgottenTitle}>
-              {#snippet children(tip)}
-                <Button
-                  {...tip}
-                  aria-current={path === "/project/forgotten"
-                    ? "page"
-                    : undefined}
-                  aria-label={projectEndWords.forgottenTitle}
-                  href="/project/forgotten"
-                  size="icon-sm"
-                  variant="ghost"
-                >
-                  <IconArchive />
-                </Button>
-              {/snippet}
-            </Tip>
-            <Tip label="New project">
-              {#snippet children(tip)}
-                <Button
-                  {...tip}
-                  aria-label="New project"
-                  href="/project/new"
-                  size="icon-sm"
-                  variant="ghost"
-                >
-                  <IconPlus />
-                </Button>
-              {/snippet}
-            </Tip>
-          </div>
-        </Sidebar.GroupLabel>
-        {#if orderedProjects.length === 0}
-          <p class="px-space-3 type-meta text-ink-muted" data-flip>
-            {boardStore.machines.length === 0
-              ? sidebarWords.noProjectsNoMachines
-              : sidebarWords.noProjects}
-          </p>
-        {:else}
-          <div {@attach highlight(PILL)} {@attach echoBeat()}>
-            <!-- One flat tree, every row keyed: grouped, a section's room
-                 between the groups at the root; ungrouped, the projects
-                 a list's two pixels apart. -->
-            <ul
-              class="kit-tree kit-tree-rail flex w-full flex-col"
-              data-sidebar="menu"
-              data-slot="sidebar-menu"
-              style:--line-root-gap={projectLevels.length > 0
-                ? "var(--spacing-space-3)"
-                : "var(--spacing-space-row)"}
-            >
-              {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
-                {@render projectTreeRow(item)}
-              {/each}
-            </ul>
-          </div>
-        {/if}
-      </Sidebar.Group>
+        <Tabs.Content layout="column" tabindex={-1} value="fleet">
+          {@render fleetBody()}
+        </Tabs.Content>
+        <Tabs.Content layout="column" tabindex={-1} value="files">
+          <ProjectFilesRail
+            adding={folder.adding}
+            addProblem={folder.addProblem}
+            connectHref="/config/connections"
+            entries={folder.entries}
+            hrefOf={(path) => folderFileHref(project.id, path)}
+            marks={fileMarks}
+            onadd={(files) => {
+              detach(folder.add(files), "add files to the project");
+            }}
+            onretry={() => {
+              detach(folder.read(), "list the project's files");
+            }}
+            open={openFile}
+            problem={folder.problem}
+            project={project.name}
+            rulesHref={folderFileHref(project.id, "AGENTS.md")}
+            truncated={folder.truncated}
+          />
+        </Tabs.Content>
+      </Tabs.Root>
     {:else}
-      {@render pending(6)}
-    {/if}
-    {#if sheet && stands(RAIL_STAGE.machines)}
-      <!-- The machines, where a phone keeps them: each with its status and
-           its menu (a long press), then Add machine. -->
-      <Sidebar.Group data-flip pad="rail">
-        <Sidebar.GroupLabel pad="rail">
-          Machines
-          <span class="ms-auto num">{machinesOnline()} online</span>
-        </Sidebar.GroupLabel>
-        <MachinesList rail />
-      </Sidebar.Group>
+      {@render fleetBody()}
     {/if}
   </Sidebar.Content>
 

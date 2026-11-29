@@ -40,6 +40,7 @@
   import type { StageKind } from "@cawco/core/views";
   import { blocksWords } from "@cawco/core/words/blocks";
   import { commonWords } from "@cawco/core/words/common";
+  import { knowledgeWorkWords } from "@cawco/core/words/knowledge-work";
   import { madeWords } from "@cawco/core/words/made";
   import { setupWords } from "@cawco/core/words/onboarding";
   import { projectWords } from "@cawco/core/words/project";
@@ -64,6 +65,18 @@
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
   import FolderFile from "#lib/cawco/project/FolderFile.svelte";
+  import KnowledgeHome from "#lib/cawco/project/knowledge/KnowledgeHome.svelte";
+  import {
+    folderWork,
+    railFiles,
+  } from "#lib/cawco/project/knowledge/rail-files.svelte.js";
+  import {
+    clashPaths,
+    type FinishedRow,
+    livePaths,
+    type NeedsRow,
+    workstreamsOf,
+  } from "#lib/cawco/project/knowledge/workstreams.js";
   import NeedsYouChip from "#lib/cawco/project/NeedsYouChip.svelte";
   import ProjectDock from "#lib/cawco/project/ProjectDock.svelte";
   import ProjectHead from "#lib/cawco/project/ProjectHead.svelte";
@@ -87,12 +100,17 @@
     stageLabel,
   } from "#lib/cawco/project-tasks.js";
   import { checkoutOf } from "#lib/cawco/projects.js";
-  import { QUESTION_KEYS } from "#lib/cawco/question.js";
+  import { QUESTION_KEYS, questionAnswer } from "#lib/cawco/question.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { refusals } from "#lib/cawco/refusals.svelte.js";
   import { restoreHeld } from "#lib/cawco/restore-held.svelte.js";
   import Split from "#lib/cawco/side/Split.svelte";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
+  import { minute } from "#lib/cawco/stores/clock.svelte.js";
+  import {
+    answerFor,
+    submitCommand,
+  } from "#lib/cawco/stores/commands.svelte.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
   import {
     projectsStore,
@@ -106,7 +124,11 @@
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
   import BulkBar from "#lib/cawco/tasks/BulkBar.svelte";
   import NewTaskForm from "#lib/cawco/tasks/NewTaskForm.svelte";
-  import { setTaskProject, waitsOnYou } from "#lib/cawco/tasks/needs.svelte.js";
+  import {
+    asksOf,
+    setTaskProject,
+    waitsOnYou,
+  } from "#lib/cawco/tasks/needs.svelte.js";
   import TaskBoard from "#lib/cawco/tasks/TaskBoard.svelte";
   import TaskFilterPopover from "#lib/cawco/tasks/TaskFilterPopover.svelte";
   import TaskPane from "#lib/cawco/tasks/TaskPane.svelte";
@@ -469,6 +491,11 @@
   const narrowQuery = new MediaQuery(NARROW_QUERY);
   /** Under 900px a task is its own page, not the split beside the view (`phone`). */
   const sheetQuery = new MediaQuery("(width < 900px)");
+  /** From 1024px Home stands as a column of its own beside an open file. */
+  const deskQuery = new MediaQuery("(width >= 1024px)");
+  /** Home's column beside an open file, in px: the file takes the rest. */
+  // @limit external: the owner-approved knowledge-work prototype's workstream column (styles.css `.primary-col`, 404px)
+  const WORKSTREAM_COLUMN_PX = 404;
   /** Under 640px the page is the one scroller, not the pane (the styles' own line). */
   const pageScrollsQuery = new MediaQuery(PHONE_QUERY, false);
   // The first paint, on both sides, has the width cookie's guess
@@ -484,6 +511,9 @@
   }
   const viewLabel = (name: string): string => stageLabel(name);
   const tabs = $derived<StripTab[]>([
+    // The project's workstreams, first: a project whose work lives in its
+    // folder opens on it (`homeView`).
+    { value: "home", label: knowledgeWorkWords.homeTab, draft: false },
     { value: "board", label: "Board", draft: false },
     { value: "table", label: "Table", draft: false },
     // Routines, the third tab, always there.
@@ -527,7 +557,13 @@
       return { ...each, count };
     })
   );
-  let tab = $derived(here.searchParams.get("view") ?? "board");
+  /**
+   * The view a project opens on, which its address leaves unsaid: Home for
+   * a project whose work lives in its folder on the hub (rail-files
+   * `folderWork`), the board for one with a checkout.
+   */
+  const homeView = $derived(project && folderWork(project) ? "home" : "board");
+  let tab = $derived(here.searchParams.get("view") ?? homeView);
   /** The decision page open in the tab. */
   let decisionPage = $derived<string | null>(here.searchParams.get("page"));
   /** The card a link names (`#<card>`): the page opens scrolled to it. */
@@ -542,7 +578,7 @@
     if (tab === "decisions" && setupLands(decisionPage, decisionCard)) {
       return "board";
     }
-    return tabs.some((each) => each.value === tab) ? tab : "board";
+    return tabs.some((each) => each.value === tab) ? tab : homeView;
   });
   /** The Settings view stands open: what it reads is read again as it opens, as Caw or another tab may have moved it. */
   const settingsOpen = $derived(current === "settings");
@@ -606,7 +642,7 @@
     file: string | null = id ? null : openFile
   ): string {
     const query = new URLSearchParams();
-    if (as !== "board") {
+    if (as !== homeView) {
       query.set("view", as);
     }
     const at = {
@@ -792,6 +828,85 @@
       state: {},
     });
   }
+
+  /**
+   * Opens a file of the folder: on a desk beside the view, in the task's
+   * place; on a phone as its own page, a history entry of its own.
+   */
+  function openFolderFile(path: string) {
+    if (path === openFile) {
+      return;
+    }
+    const href = hrefOf(null, current, {}, path);
+    if (phone) {
+      goto(href, { shallow: true, state: { fileOpened: true } });
+    } else {
+      goto(href, { shallow: true, replace: true, state: page.state });
+    }
+  }
+
+  // --- Home: the workstreams --------------------------------------------------
+
+  /** The project's workstreams as Home groups them (knowledge/workstreams.ts). */
+  const workstreams = $derived(
+    workstreamsOf({
+      tasks: board.tasks,
+      cawAsks: lead.asks,
+      asksOf,
+      waits: (task) => waitsOnYou(projectId, task),
+      stageLabel,
+      pages: decisions.list?.pages ?? [],
+      now: minute.now,
+    })
+  );
+  /** The asks an answer from here or any surface is on its way for. */
+  const answering = $derived(
+    new Set(
+      workstreams.needs.flatMap((row) => {
+        const id = row.quick?.ask.request.requestId;
+        const sent = id ? answerFor(id) : null;
+        return id && sent && sent.stage !== "failed" ? [id] : [];
+      })
+    )
+  );
+  /** One of a question's options, sent as its card would send it. */
+  function answerInPlace(
+    asked: BlockedRequest,
+    question: string,
+    option: string
+  ) {
+    submitCommand(asked.request.instanceId, asked.machineId, {
+      kind: "permission.answer",
+      intent: {
+        requestId: asked.request.requestId,
+        result: questionAnswer(asked.request.input, { [question]: option }),
+      },
+    });
+  }
+  /** A row whose ask needs its whole card: its task, else Caw's questions in his panel. */
+  function answerThere(row: NeedsRow) {
+    if (row.taskId) {
+      openOne(row.taskId);
+    } else {
+      detach(lead.answerAsks(), "answer Caw");
+    }
+  }
+  /** Run again: Caw's composer opens on the words for it, editable before they go. */
+  function runAgain(row: FinishedRow, how: "now" | "routine") {
+    if (how === "now") {
+      lead.ask(knowledgeWorkWords.runNowAsk(row.title), "board");
+    } else {
+      lead.ask(knowledgeWorkWords.routineAsk(row.title), "routines");
+    }
+  }
+  // The rail's files read what the work touches from here, where the tasks are.
+  $effect(() => {
+    const { tasks } = board;
+    const id = projectId;
+    untrack(() =>
+      railFiles.touch(id, { live: livePaths(tasks), clash: clashPaths(tasks) })
+    );
+  });
 
   /**
    * What the split's side holds: the open file, else the open task, kept
@@ -2038,6 +2153,31 @@
         </EmptyState>
       </div>
     {/if}
+  {:else if value === "home"}
+    <!-- The workstreams: what needs you, what is working, what finished,
+         and the pages (knowledge/KnowledgeHome). -->
+    <div in:reveal>
+      <KnowledgeHome
+        {answering}
+        fileHref={(path) => hrefOf(null, current, {}, path)}
+        now={minute.now}
+        onanswer={answerInPlace}
+        onanswerthere={answerThere}
+        onopenfile={openFolderFile}
+        onopenpage={(name) => {
+          decisionsGo({ page: name, card: null });
+          choose("decisions");
+        }}
+        onopentask={openOne}
+        onrunagain={runAgain}
+        open={openFile}
+        {openTask}
+        pageHref={(name) =>
+          hrefOf(null, "decisions", { page: name, card: null })}
+        taskHref={(id) => hrefOf(id)}
+        {workstreams}
+      />
+    </div>
   {:else if value === "board"}
     <BlockPage
       {blocks}
@@ -2240,6 +2380,8 @@
                  the page's one scroller on a phone. -->
               {@render viewPane()}
             {:else}
+              <!-- Home stands as a column of its own beside an open file on a
+                   desk (from 1024px): the file takes the rest of the width. -->
               <Split
                 backLabel="Back to {viewWord}"
                 defaultWidth={40}
@@ -2247,6 +2389,9 @@
                   width: `cawco.task.width.${projectId}`,
                   expanded: `cawco.task.expanded.${projectId}`,
                 }}
+                mainCap={current === "home" && deskQuery.current
+                  ? WORKSTREAM_COLUMN_PX
+                  : undefined}
                 main={viewPane}
                 open={!!openFile || (!!openTask && !!board.stages)}
                 side={sideCard}
@@ -2259,6 +2404,7 @@
               needs={needsYou.length}
               needsOn={filtering}
               onchoose={choose}
+              onfiles={() => railFiles.ask(projectId)}
               onnewsession={() => lead.newConversation()}
               ontoggleneeds={() => {
                 needsOnly = !filtering;
