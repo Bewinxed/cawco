@@ -199,8 +199,10 @@
   } from "#lib/icons.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { graceWhile } from "#lib/platform/grace-while.svelte.js";
+  import { hub } from "#lib/platform/hub.js";
   import {
     failureClause,
+    hubData,
     failureWords as message,
     unreachable,
   } from "#lib/platform/hub-read.js";
@@ -900,12 +902,45 @@
       detach(lead.answerAsks(), "answer Caw");
     }
   }
-  /** Run again: Caw's composer opens on the words for it, editable before they go. */
-  function runAgain(row: FinishedRow, how: "now" | "routine") {
-    if (how === "now") {
-      lead.ask(knowledgeWorkWords.runNowAsk(row.title), "board");
-    } else {
+  /** The finished row whose Run it now the hub is starting, by key. */
+  let runningAgain = $state<string | null>(null);
+  /** Where a row's refused Run it now is said: kept through a reload (refusals.svelte.ts). */
+  const runAgainKey = (taskId: string) => `run-again:${projectId}:${taskId}`;
+  /**
+   * Run again. Run it now runs the row's last session once more as a new
+   * attempt (`/routines/from-session`), its refusal said under the row with
+   * Try again; a row no session finished opens Caw's composer on the words
+   * for it instead. Make it a routine opens Caw's composer, so the schedule
+   * and its time zone are the person's to say before it is made.
+   */
+  async function runAgain(row: FinishedRow, how: "now" | "routine") {
+    if (how === "routine") {
       lead.ask(knowledgeWorkWords.routineAsk(row.title), "routines");
+      return;
+    }
+    const { instanceId } = row;
+    if (!instanceId) {
+      lead.ask(knowledgeWorkWords.runNowAsk(row.title), "board");
+      return;
+    }
+    const key = runAgainKey(row.taskId);
+    refusals.delete(key);
+    runningAgain = row.key;
+    try {
+      await hubData(
+        hub.api
+          .projects({ id: projectId })
+          .routines["from-session"].post({ instanceId, runNow: true })
+      );
+    } catch (error) {
+      refusals.set(key, {
+        reason: knowledgeWorkWords.runAgainRefused(
+          row.title,
+          failureClause(error)
+        ),
+      });
+    } finally {
+      runningAgain = null;
     }
   }
   // The rail's files open here while this page is in front: beside the view.
@@ -2157,6 +2192,8 @@
         onopentask={openOne}
         onrunagain={runAgain}
         open={openFile}
+        runAgainRefused={(row) => refusals.reason(runAgainKey(row.taskId))}
+        {runningAgain}
         {openTask}
         pageHref={(name) =>
           hrefOf(null, "decisions", { page: name, card: null })}

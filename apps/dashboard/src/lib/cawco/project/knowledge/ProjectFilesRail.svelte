@@ -339,7 +339,9 @@
       </ul>
       {#if truncated}
         <p class="type-meta m-0 px-space-3 py-space-2 text-ink-subtle">
-          {words.truncated}
+          {words.truncated(
+            (entries ?? []).filter((entry) => entry.kind === "file").length
+          )}
         </p>
       {/if}
     {/if}

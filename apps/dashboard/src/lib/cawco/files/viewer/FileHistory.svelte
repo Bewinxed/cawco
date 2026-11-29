@@ -54,7 +54,7 @@
     </div>
   {:else if copies.state === "unread"}
     <p class="m-0 py-space-3 type-body text-ink-muted">
-      {fileCardWords.historyUnread(copies.why)}
+      {copies.why}
     </p>
   {:else}
     <ol class="m-0 list-none p-0">
@@ -93,7 +93,7 @@
           </div>
           {#if refused?.sha === copy.sha}
             <p class="m-0 type-meta text-status-fail-ink" role="alert">
-              {fileCardWords.restoreFailed(refused.why)}
+              {refused.why}
             </p>
           {/if}
         </li>

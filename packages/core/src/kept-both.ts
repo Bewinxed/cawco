@@ -67,6 +67,7 @@ const MAKER_ARROW = " <- ";
 const KEEP_BOTH_PATTERNS: readonly string[] = [
   "*.docx",
   "*.xlsx",
+  "*.xlsm",
   "*.pptx",
   "*.doc",
   "*.xls",

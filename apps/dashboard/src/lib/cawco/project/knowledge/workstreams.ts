@@ -73,6 +73,11 @@ export interface FinishedRow {
   deliverables: Deliverable[];
   /** What went wrong or was left for the person, said before the verdict; null when nothing was. */
   exception: string | null;
+  /**
+   * The session of its newest attempt that ended, which Run again runs once
+   * more (`/routines/from-session`); null when no attempt of it ended.
+   */
+  instanceId: string | null;
   key: string;
   taskId: string;
   title: string;
@@ -258,6 +263,9 @@ export function workstreamsOf(input: WorkstreamsInput): Workstreams {
             task.attempts[0]?.headline ??
             (task.kind === "done" ? task.closeReason : null),
           exception,
+          instanceId:
+            task.attempts.find((attempt) => attempt.endedAt !== null)
+              ?.instanceId ?? null,
           deliverables: deliverablesOf(task),
           at,
         },

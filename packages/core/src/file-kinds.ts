@@ -28,6 +28,7 @@ export type FileKind =
 const BY_EXTENSION: Record<string, FileKind> = {
   docx: "document",
   xlsx: "sheet",
+  xlsm: "sheet",
   pptx: "deck",
   pdf: "pdf",
   png: "image",

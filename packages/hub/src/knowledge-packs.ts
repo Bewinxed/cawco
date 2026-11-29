@@ -187,7 +187,7 @@ export const knowledgePackRoutes = (deps: KnowledgePackDeps) =>
       if (!deps.projectExists(params.id)) {
         return problem(404, {
           code: "no-project",
-          detail: knowledgePacksWords.noProject(params.id),
+          detail: knowledgePacksWords.noProject,
         });
       }
       const pack = knowledgePackNamed(params.packId);
