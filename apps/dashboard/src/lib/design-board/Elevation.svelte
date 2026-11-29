@@ -3,7 +3,9 @@
    * The surface ladder in use: real surfaces (ui/elevated, the primitive every
    * kit popover, menu, dialog and sheet stands on) opened inside each other.
    * Each takes its level from the one it opens in, so the levels shown are
-   * the ones the product draws, each read from the surface it stands in.
+   * the ones the product draws, each read from the surface it stands in. A
+   * well (`recess`) steps one level down instead: level -1 on the page,
+   * the page's own ground in a panel.
    */
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -38,7 +40,7 @@
         <div class="ms-space-6 mt-space-3 w-60">
           <Elevated>
             <LevelTag />
-            {@render item("obelisk-of-light", IconCpu)}
+            {@render item("build-box", IconCpu)}
             {@render item("studio-mac", IconCpu)}
             <div class="ms-space-8 mt-space-2 w-52">
               <Elevated>
@@ -68,6 +70,35 @@
             {@render item("Tailnet", IconCpu)}
             {@render item("This network", IconCpu)}
           </Elevated>
+        </div>
+      </Elevated>
+    </div>
+  </figure>
+
+  <figure class="flex min-w-0 flex-col gap-space-2 @phone:col-span-2">
+    <figcaption class="text-tx-2 type-meta">
+      A well sunk into the page, and into a panel
+    </figcaption>
+    <div
+      class="relative grid gap-space-4 rounded-lg p-space-4 @phone:grid-cols-2"
+    >
+      <div class="recess relative rounded-sm p-space-3">
+        <span
+          class="absolute end-space-2 top-space-2 text-tx-2 tabular-nums type-meta"
+          >level -1</span
+        >
+        <p class="type-label">Logs</p>
+        <p class="text-tx-2 type-meta">A well in the page</p>
+      </div>
+      <Elevated look="panel">
+        <LevelTag />
+        <p class="type-label">build-box</p>
+        <div class="recess relative mt-space-3 rounded-sm p-space-3">
+          <span
+            class="absolute end-space-2 top-space-2 text-tx-2 tabular-nums type-meta"
+            >level 0</span
+          >
+          <p class="type-meta">bun run check</p>
         </div>
       </Elevated>
     </div>
