@@ -8,6 +8,7 @@
    */
   import type { Foundation, Kind } from "./foundations.js";
   import Layout from "./Layout.svelte";
+  import Motion from "./Motion.svelte";
   import Spacing from "./Spacing.svelte";
 
   let {
@@ -91,55 +92,9 @@
   /** A token's name past its kind prefix: `--color-bg-2` -> "bg-2". */
   const short = (name: string) => name.replace(KIND_PREFIX, "");
 
-  /** Seconds or milliseconds as a number of milliseconds. */
-  function millis(value: string | undefined): number {
-    const seconds = Number.parseFloat(value ?? "");
-    if (Number.isNaN(seconds)) {
-      return 0;
-    }
-    return value?.trim().endsWith("ms") ? seconds : seconds * 1000;
-  }
-
   /** A token name's kind prefix stripped for display. */
   const KIND_PREFIX =
     /^--(?:color|font-weight|font|text|leading|tracking|spacing|radius|shadow|duration|ease|breakpoint|container|layer)-/u;
-
-  const BEZIER = /cubic-bezier\(([^)]+)\)/u;
-  const LINEAR = /linear\(([^)]+)\)/u;
-  const PERCENT = /%$/u;
-  const SPACES = /\s+/u;
-  /**
-   * A curve's graph as an SVG path in a 100 by 100 box, y up: a
-   * cubic-bezier's, or a linear()'s stops (a spring's, an elastic's, a
-   * fade's), each at its given place or spread evenly as CSS spreads them.
-   */
-  function curve(value: string | undefined): string | null {
-    const bezier = value?.match(BEZIER);
-    if (bezier) {
-      const [x1, y1, x2, y2] = bezier[1].split(",").map(Number);
-      return `M0 100 C${x1 * 100} ${100 - y1 * 100} ${x2 * 100} ${100 - y2 * 100} 100 0`;
-    }
-    const stops = value?.match(LINEAR)?.[1].split(",");
-    if (!stops || stops.length < 2) {
-      return null;
-    }
-    return stops
-      .map((stop, at) => {
-        const [output, place] = stop.trim().split(SPACES);
-        const x = place
-          ? Number(place.replace(PERCENT, ""))
-          : (at / (stops.length - 1)) * 100;
-        return `${at === 0 ? "M" : "L"}${x.toFixed(2)} ${(100 - Number(output) * 100).toFixed(2)}`;
-      })
-      .join(" ");
-  }
-
-  /**
-   * A duration's run, as the timing of a bar that fills over the duration
-   * and holds for a loop: linear to 1 at the duration's share of the run.
-   */
-  const holdFor = (ms: number, loop: number) =>
-    `linear(0, 1 ${((ms / (ms + loop)) * 100).toFixed(2)}%, 1)`;
 
   /** The board's own names for a pair's faces (type-pairs.css). */
   const PAIR_PREFIX = /^Pair /u;
@@ -182,6 +137,8 @@
   <Elevation />
 {:else if foundation.inUse === "layout"}
   <Layout />
+{:else if foundation.inUse === "motion"}
+  <Motion {foundation} />
 {:else}
   <div
     class={flowing ? "columns-2 gap-space-4" : "flex flex-col gap-space-4"}
@@ -331,91 +288,6 @@
                 {#if shelf.kind === "radius"}
                   <span class="text-tx-2 type-meta">{readings.get(name)}</span>
                 {/if}
-              </li>
-            {/each}
-          </ul>
-        {:else if shelf.kind === "duration"}
-          <ul class="flex flex-col gap-space-2">
-            {#each shelf.names as name (name)}
-              {@const ms = millis(readings.get(name))}
-              <li class="flex items-center gap-space-3">
-                <span
-                  class="w-32 flex-none truncate type-meta"
-                  {@attach probe(shelf.kind, name)}
-                >
-                  {short(name)}
-                  <span class="text-tx-2 tabular-nums">{ms}ms</span>
-                </span>
-                <span class="h-2 min-w-0 flex-1 overflow-clip rounded-xs bg-ui">
-                  <span
-                    class="block h-full w-full origin-left rounded-xs bg-live motion-safe:animate-demo-fill"
-                    style:--demo-d={`var(${name})`}
-                    style:--demo-hold={holdFor(
-                      ms,
-                      millis(readings.get("--duration-loop"))
-                    )}
-                  ></span>
-                </span>
-              </li>
-            {/each}
-          </ul>
-        {:else if shelf.kind === "ease"}
-          <ul class="flex flex-wrap gap-space-4">
-            {#each shelf.names as name (name)}
-              {@const path = curve(readings.get(name))}
-              <li class="mark-line flex w-28 flex-col gap-space-2">
-                <span
-                  class="block size-16 rounded-sm ring ring-ui p-space-1"
-                  data-box
-                  {@attach probe(shelf.kind, name)}
-                >
-                  <span class="relative block size-full">
-                    {#if path}
-                      <svg
-                        class="size-full overflow-visible text-accent"
-                        aria-hidden="true"
-                        viewBox="0 0 100 100"
-                      >
-                        <path
-                          d={path}
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          vector-effect="non-scaling-stroke"
-                        />
-                      </svg>
-                    {/if}
-                    <!-- Its dot runs the graph: across on the clock, up on the curve. -->
-                    <span
-                      aria-hidden="true"
-                      class="pointer-events-none absolute inset-0 motion-safe:animate-demo-across"
-                      style:--demo-ease={`var(${name})`}
-                      ><span
-                        class="absolute inset-0 motion-safe:animate-demo-up"
-                        ><span
-                          class="absolute bottom-0 left-0 size-2 -translate-x-1/2 translate-y-1/2 rounded-pill bg-tx"
-                        ></span></span
-                      ></span
-                    >
-                  </span>
-                </span>
-                <!-- And a thumb slides its track on the curve, as a control moves. -->
-                <span
-                  aria-hidden="true"
-                  class="relative block h-1 w-16 rounded-pill bg-ui"
-                  data-box
-                  style:--demo-ease={`var(${name})`}
-                  ><span
-                    class="absolute inset-y-0 left-0 w-full motion-safe:animate-demo-slide"
-                    ><span
-                      class="absolute top-1/2 left-0 size-2 -translate-x-1/2 -translate-y-1/2 rounded-pill bg-accent"
-                    ></span></span
-                  ></span
-                >
-                <span
-                  class="overflow-clip text-ellipsis whitespace-nowrap type-meta"
-                  >{short(name)}</span
-                >
               </li>
             {/each}
           </ul>

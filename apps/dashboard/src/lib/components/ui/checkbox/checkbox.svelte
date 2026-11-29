@@ -59,9 +59,8 @@
     CheckboxLooks = $props();
 </script>
 
-<!-- specificity-trap: invalid and checked takes
-     aria-invalid:aria-checked:border-accent at the greater weight;
-     aria-checked and data-checked are one state, bits-ui writes both. -->
+<!-- Invalid shows its danger edge only while unticked: ticked or part
+     ticked, the accent fill's edge stands. -->
 <CheckboxPrimitive.Root
   class={cn(
     "peer relative flex size-icon-md shrink-0 items-center",
@@ -69,15 +68,24 @@
     /* Drawn at 16px: its hit area reaches 44px under a finger and 24px
        under a fine pointer (DESIGN.md, The 44 Touch Rule, The 24 Pointer
        Rule). */
-    "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area border-tx-2 [--hit-edge:1px]",
+    "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area [--hit-edge:1px]",
+    /* Unticked it is a raised well on its ground (a hairline edge and a
+       contact shadow), recessed by night; ticked or part ticked it fills
+       with the accent. Under the pointer the well tints and its edge
+       firms, under a press it tints further and shrinks (DESIGN.md, Motion:
+       a compact control shrinks); a filled box lightens under the pointer. */
+    "border-ui-3 bg-bg shadow-[0_1px_2px_var(--color-shadow)]",
+    "transition-[background-color,border-color,scale] duration-(--duration-fast) ease-out",
+    "dark:data-unchecked:bg-bg-2",
+    "hover:not-disabled:data-unchecked:not-aria-invalid:border-tx-3 hover:not-disabled:data-unchecked:bg-ui",
+    "active:not-disabled:data-unchecked:bg-ui-2",
+    "hover:not-disabled:not-data-unchecked:bg-accent-surface-hover",
+    "motion-safe:active:not-disabled:scale-(--press-scale)",
     "disabled:cursor-not-allowed disabled:opacity-50",
     "group-data-[disabled=true]/field:opacity-50",
-    "aria-invalid:border-danger",
-    "aria-invalid:aria-checked:border-accent",
-    "data-checked:border-accent data-checked:bg-accent",
-    "data-checked:text-on-accent dark:not-data-checked:bg-ui",
-    "dark:data-checked:bg-accent",
-    "dark:aria-invalid:border-danger",
+    "aria-invalid:data-unchecked:not-data-[state=indeterminate]:border-danger",
+    "data-checked:border-accent data-checked:bg-accent data-checked:text-on-accent",
+    "data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-on-accent",
     checkboxVariants({ reveal }),
     className
   )}

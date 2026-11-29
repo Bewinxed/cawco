@@ -30,21 +30,25 @@
 <SwitchPrimitive.Root
   class={cn(
     "peer group/switch relative inline-flex shrink-0 items-center",
-    "rounded-pill border border-transparent focus-halo",
+    "rounded-pill p-0.5 focus-halo",
     /* Its track's colour turns over --duration-base, and it takes the press
        every compact control takes (DESIGN.md, The Press Rule) where motion
        is welcome. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
        and `touch-area`'s 44px on a touch screen; the drawn track and the
        layout do not change. */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area",
-    "[transition:background-color_var(--duration-base)_var(--ease-out),transform_var(--duration-base)_var(--ease-out)]",
-    "motion-safe:active:not-data-[disabled]:[transform:scale(var(--press-scale))]",
-    "aria-invalid:border-danger",
-    "data-[size=default]:h-[calc(var(--spacing-icon-md)+2px)] data-[size=sm]:h-[calc(var(--spacing-icon-sm)+2px)]",
-    "data-[size=default]:w-[calc(2*var(--spacing-icon-md))] data-[size=sm]:w-[calc(2*var(--spacing-icon-sm))]",
-    "data-disabled:cursor-not-allowed data-checked:bg-accent",
-    "data-unchecked:bg-tx-2 data-disabled:opacity-50",
-    "dark:aria-invalid:border-danger",
+    "transition-[background-color,scale] duration-(--duration-base) ease-out",
+    "motion-safe:active:not-data-disabled:scale-(--press-scale)",
+    "aria-invalid:inset-ring aria-invalid:inset-ring-danger",
+    /* The track holds its thumb 2px clear on every side: 20 by 36 round a
+       16px thumb, 16 by 28 round a 12px one. Off, a recessed groove (the
+       interface grey with an inner shadow), deeper under the pointer and
+       the press; on, the accent, lighter under the pointer. */
+    "data-[size=default]:h-5 data-[size=default]:w-9 data-[size=sm]:h-4 data-[size=sm]:w-7",
+    "data-unchecked:bg-ui-2 data-unchecked:inset-shadow-[0_1px_2px_var(--color-shadow)]",
+    "hover:not-data-disabled:data-unchecked:bg-ui-3 active:not-data-disabled:data-unchecked:bg-ui-3",
+    "data-checked:bg-accent hover:not-data-disabled:data-checked:bg-accent-surface-hover",
+    "data-disabled:cursor-not-allowed data-disabled:opacity-50",
     switchVariants({ align }),
     className
   )}
@@ -54,9 +58,11 @@
   bind:ref
   {...restProps}
 >
+  <!-- Its thumb: white by day; by night the text ink off and the on-accent
+       ink on, each with a small shadow so it stands off either track. -->
   <SwitchPrimitive.Thumb
     data-switch-block
-    class="rounded-pill bg-bg group-data-[size=default]/switch:size-icon-md group-data-[size=sm]/switch:size-icon-sm group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-on-accent group-data-[size=default]/switch:data-unchecked:translate-x-0 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-tx motion-safe:[transition:translate_var(--duration-base)_var(--ease-in-out)] pointer-events-none block ring-0 rtl:data-[state=checked]:not-group-data-[size=default]/switch:not-group-data-[size=sm]/switch:translate-x-[calc(-100%)]"
+    class="pointer-events-none block rounded-pill bg-on-accent shadow-sm ring-0 group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-unchecked:translate-x-0 group-data-[size=default]/switch:data-checked:translate-x-4 group-data-[size=sm]/switch:data-checked:translate-x-3 rtl:group-data-[size=default]/switch:data-checked:-translate-x-4 rtl:group-data-[size=sm]/switch:data-checked:-translate-x-3 dark:data-unchecked:bg-tx dark:data-checked:bg-on-accent motion-safe:transition-[translate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
     data-slot="switch-thumb"
   />
 </SwitchPrimitive.Root>

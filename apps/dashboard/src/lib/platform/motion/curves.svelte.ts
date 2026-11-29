@@ -93,8 +93,6 @@ const TOKENS = [
   "--duration-base",
   "--duration-slow",
   "--duration-loop",
-  "--duration-arm",
-  "--duration-hold",
   "--ease-out",
   "--ease-in-out",
   "--ease-drawer",

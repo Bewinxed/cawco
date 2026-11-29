@@ -2,10 +2,12 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
 import { tv } from "#lib/utils.js";
+import { refract } from "./refraction.js";
 
 /**
  * The segmented control's one recipe: a recessed capsule track holding a
- * Liquid Glass lens over the picked segment and the segments, every corner
+ * Liquid Glass lens (theme.css `lens`, bent at its edge where Chromium
+ * draws it: refraction.ts) over the picked segment and the segments, every corner
  * concentric with the track (the owner's pin of 2026-11-24, "redo these
  * based on liquid glass"; the decision page's "Segmented on the shared
  * segment"). Its geometry is custom properties every part reads: `--radius`
@@ -41,7 +43,7 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lens opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lens opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
       "relative mark-box inline-flex h-(--item) items-center justify-center rounded-(--shape) font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },
@@ -93,10 +95,20 @@ const boxOf = (one: HTMLElement): Box => ({
   h: one.offsetHeight,
 });
 
+/**
+ * Stands the lens on `box`, on whole pixels, so its glass and the bend
+ * under it ({@link refract}, sized to the same whole box) never blur
+ * across a pixel's edge.
+ */
 const write = (lens: HTMLElement, box: Box) => {
-  lens.style.translate = `${box.x}px ${box.y}px`;
-  lens.style.width = `${box.w}px`;
-  lens.style.height = `${box.h}px`;
+  const x = Math.round(box.x);
+  const y = Math.round(box.y);
+  const w = Math.round(box.w);
+  const h = Math.round(box.h);
+  lens.style.translate = `${x}px ${y}px`;
+  lens.style.width = `${w}px`;
+  lens.style.height = `${h}px`;
+  refract(lens, w, h);
 };
 
 /**

@@ -51,7 +51,7 @@
             "surface col-start-1 row-start-1 h-28 w-64 translate-x-(--plane-x) translate-y-(--plane-y) rounded-lg p-space-3",
             layer.z,
           ]}
-          style:--surface-level={2}
+          style:--surface-level={LAYERS.length - index}
           style:--plane-x={`calc(${LAYERS.length - 1 - index} * var(--spacing-space-8))`}
           style:--plane-y={`calc(${LAYERS.length - 1 - index} * (var(--spacing-space-8) + var(--spacing-space-4)))`}
           {@attach zOf}

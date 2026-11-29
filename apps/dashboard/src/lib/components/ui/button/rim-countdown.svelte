@@ -5,7 +5,7 @@
    * that shows how much time left before acting"), drawn as the focus
    * halo is but inside the edge (owner, 2026-11-24): a 3px band of the
    * button's ink (`currentColor`) at 35%, hugging the edge from within,
-   * whole as it arms and running out over --duration-arm.
+   * whole as it arms and running out over the arm window (timing.ts).
    *
    * CSS and markup alone (owner, 2026-11-24: no script for what CSS can
    * draw). An SVG laid over the button's border box (`-inset-px`, over

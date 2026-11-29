@@ -68,6 +68,84 @@
     --pigment-spark: #f2d36b;
     --pigment-paper: #f4f0e6;
     --pigment-crow-ink: #171715;
+
+    /* Two curves no screen names, kept off the motion scale in @theme: a
+       glyph's fade, tied to its slide (design.css `swap-move`, and the
+       canvas rail's glyph, packages/agent canvas.css, which takes these
+       variables from themeVariablesCss and never sees design.css): it is
+       seen only while at least half of it stands in its cell, so it fades
+       out before it can reach what stands beside it and is never cut off
+       (owner, 2026-11-24), and otherwise fades on the clock. Arriving: the
+       clock or 1 - 2 x its distance still to travel on --ease-elastic,
+       whichever is less. Leaving: the same on --ease-in-out, the curve it
+       leaves on. Each as linear() stops, of the progress from shown to
+       gone or back. */
+    --ease-fade-arrive: linear(
+      0,
+      0,
+      0,
+      0,
+      0,
+      0.1248,
+      0.2,
+      0.2333,
+      0.2667,
+      0.3,
+      0.3333,
+      0.3667,
+      0.4,
+      0.4333,
+      0.4667,
+      0.5,
+      0.5333,
+      0.5667,
+      0.6,
+      0.6333,
+      0.6667,
+      0.7,
+      0.7333,
+      0.7667,
+      0.8,
+      0.8333,
+      0.8667,
+      0.9,
+      0.9333,
+      0.9667,
+      1
+    );
+    --ease-fade-leave: linear(
+      0,
+      0.0333,
+      0.0667,
+      0.1,
+      0.1333,
+      0.1667,
+      0.2,
+      0.2333,
+      0.2667,
+      0.3,
+      0.3333,
+      0.3667,
+      0.4335,
+      0.6069,
+      0.8753,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    );
   }
 }
 
@@ -257,17 +335,27 @@
     oklch(from var(--neutral-93) l c h / 0.07)
   );
   /* The lens a segmented control lays over its picked segment (Liquid
-     Glass, the owner's pin of 2026-11-24): a see-through fill the track
-     shows through, the bright line along its top edge, and the solid fill
-     it takes where the reader asks for less transparency or more
-     contrast, a step above the track in either scheme. */
+     Glass, the owner's pins of 2026-11-24 and pin 65): a see-through glass
+     the track shows through, clear white by day and smoked by night; the
+     sheen down from its top; the bright line along its top edge; the faint
+     line inside its bottom edge; and the solid fill it takes where the
+     reader asks for less transparency or more contrast, a step above the
+     track in either scheme. */
   --color-lens: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.72),
-    oklch(from var(--base-200) l c h / 0.16)
+    oklch(from var(--neutral-100) l c h / 0.46),
+    oklch(from var(--neutral-100) l c h / 0.12)
+  );
+  --color-lens-sheen: light-dark(
+    oklch(from var(--neutral-100) l c h / 0.5),
+    oklch(from var(--neutral-100) l c h / 0.1)
   );
   --color-lens-shine: light-dark(
     var(--neutral-100),
-    oklch(from var(--neutral-100) l c h / 0.2)
+    oklch(from var(--neutral-100) l c h / 0.24)
+  );
+  --color-lens-low: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.05),
+    oklch(from var(--neutral-100) l c h / 0.05)
   );
   --color-lens-solid: light-dark(
     var(--neutral-100),
@@ -379,19 +467,13 @@
     inset 0 0 0 1px var(--color-rim);
 
   /* =========================================================================
-     Motion — 6 durations, 5 curves
+     Motion — 4 durations, 5 curves
      ========================================================================= */
 
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
   --duration-loop: 1000ms;
-  /* How long a button that asks before it acts stays armed for its second
-     press, its countdown run along its rim. */
-  --duration-arm: 4000ms;
-  /* How long the end of a piece of work stays shown (a button's check or
-     cross, and its words for it) before it settles back. */
-  --duration-hold: 2000ms;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -465,81 +547,6 @@
     0.9988,
     1
   );
-  /* A glyph's fade, tied to its slide (design.css `swap-move`): it is
-     seen only while at least half of it stands in its cell, so it fades
-     out before it can reach what stands beside it and is never cut off
-     (owner, 2026-11-24), and otherwise fades on the clock. Arriving: the
-     clock or 1 - 2 x its distance still to travel on --ease-elastic,
-     whichever is less. Leaving: the same on --ease-in-out, the curve it
-     leaves on. Each as linear() stops, of the progress from shown to
-     gone or back. */
-  --ease-fade-arrive: linear(
-    0,
-    0,
-    0,
-    0,
-    0,
-    0.1248,
-    0.2,
-    0.2333,
-    0.2667,
-    0.3,
-    0.3333,
-    0.3667,
-    0.4,
-    0.4333,
-    0.4667,
-    0.5,
-    0.5333,
-    0.5667,
-    0.6,
-    0.6333,
-    0.6667,
-    0.7,
-    0.7333,
-    0.7667,
-    0.8,
-    0.8333,
-    0.8667,
-    0.9,
-    0.9333,
-    0.9667,
-    1
-  );
-  --ease-fade-leave: linear(
-    0,
-    0.0333,
-    0.0667,
-    0.1,
-    0.1333,
-    0.1667,
-    0.2,
-    0.2333,
-    0.2667,
-    0.3,
-    0.3333,
-    0.3667,
-    0.4335,
-    0.6069,
-    0.8753,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1
-  );
-
   /* =========================================================================
      Shared Mechanics — 4 constants
      ========================================================================= */
@@ -562,18 +569,6 @@
     infinite;
   --animate-ping: ping var(--duration-loop) var(--ease-out) 3 forwards;
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out) backwards;
-  /* A line drawn with `pathLength="1"` running out from whole over the
-     arm's window (ui/button rim-countdown). */
-  --animate-run-out: run-out var(--duration-arm) linear forwards;
-
-  @keyframes run-out {
-    from {
-      stroke-dashoffset: 0;
-    }
-    to {
-      stroke-dashoffset: 1;
-    }
-  }
   @keyframes spin {
     to {
       transform: rotate(360deg);
@@ -1102,19 +1097,45 @@
   }
 }
 
-/* A segmented control's lens (ui/segmented): a see-through fill over the
-   track, blurred and saturated so what is under it shows through softened,
-   a bright line along its top edge and the small shadow under it. Solid
-   where the reader asks for less transparency or more contrast. */
+/* A segmented control's lens (ui/segmented): a pane of glass over the
+   track. Its fill is translucent with a sheen falling from its top, what
+   is under it shows through blurred and saturated, and its bevel is a
+   bright line along its top edge, a faint one inside its bottom edge, a
+   fine edge round it and a soft lift under it. Pressed, it clears a little
+   as it swells. Where Chromium draws an SVG filter in a backdrop
+   (segmented `refraction.ts`), its edge also bends what is under it as a
+   convex squircle of glass does: `--lens-bend-rest` names that filter,
+   `--lens-bend-pressed` the stronger one a press takes, and the blur
+   eases to leave the bend readable. Solid, with no blur or bend, where the
+   reader asks for less transparency or more contrast, and in forced
+   colours. */
 @utility lens {
+  --lens-refraction: var(--lens-bend-rest,);
   background-color: var(--color-lens);
-  backdrop-filter: blur(var(--blur-glass)) saturate(1.8);
+  background-image: linear-gradient(
+    to bottom,
+    var(--color-lens-sheen),
+    transparent 60%
+  );
+  backdrop-filter: blur(var(--lens-blur, var(--spacing)))
+    var(--lens-refraction,) saturate(1.6);
   box-shadow:
     inset 0 1px 0 var(--color-lens-shine),
-    var(--shadow-sm);
+    inset 0 -1px 0 var(--color-lens-low),
+    0 0 0 1px var(--color-ui),
+    0 1px 2px var(--color-shadow),
+    0 2px 6px var(--color-shadow);
 
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  &[data-pressed] {
+    --lens-refraction: var(--lens-bend-pressed,);
+    background-color: oklch(from var(--color-lens) l c h / calc(alpha* 0.7));
+  }
+
+  @media (prefers-contrast: more),
+    (prefers-reduced-transparency: reduce),
+    (forced-colors: active) {
     background-color: var(--color-lens-solid);
+    background-image: none;
     backdrop-filter: none;
   }
 }

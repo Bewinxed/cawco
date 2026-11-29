@@ -243,7 +243,7 @@
       /**
        * The button asks before it acts: its first press arms it, its label
        * turning to this ("Press again to delete") while a line along its
-       * rim runs out over --duration-arm; a second press in that time acts
+       * rim runs out over the arm window (timing.ts); a second press in that time acts
        * (`onclick`). It disarms when the time runs out, on Escape, or when
        * focus leaves it (owner's pick, 2026-11-24: press again).
        */
@@ -266,9 +266,9 @@
 </script>
 
 <script lang="ts">
-  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import PendingContent, { whileIdle } from "./pending-content.svelte";
   import RimCountdown from "./rim-countdown.svelte";
+  import { armMs } from "./timing.js";
 
   let {
     class: className,
@@ -360,7 +360,7 @@
    */
   const iconOnly = $derived(label === undefined && icon !== undefined);
 
-  /** Armed by a first press, for --duration-arm, when it asks before it acts. */
+  /** Armed by a first press, for four loops (armMs), when it asks before it acts. */
   let armed = $state(false);
   let armTimer: ReturnType<typeof setTimeout> | undefined;
   const disarm = () => {
@@ -376,7 +376,7 @@
     ) => {
       if (confirm !== undefined && !armed) {
         armed = true;
-        armTimer = setTimeout(disarm, dur("--duration-arm"));
+        armTimer = setTimeout(disarm, armMs());
         return;
       }
       disarm();

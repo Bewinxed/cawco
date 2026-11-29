@@ -2401,51 +2401,21 @@
     animation-delay: 0s;
   }
 }
-/* The design board's motion specimens, each playing its token (Foundation,
-   the Motion shelf): a duration's bar fills over its time and holds for a
-   loop's length (`--demo-d`, its hold folded into `--demo-hold` as a
-   linear() that reaches 1 when the time is up); a curve's dot runs the
-   curve's graph, across on the clock and up on the curve, then rests; a
-   thumb slides its track on the curve. Scale and translate only. */
-@keyframes demo-fill {
+/* A confirm button's two clocks (ui/button), its own and no shared token:
+   it stays armed for its second press for four loops, its countdown
+   running out along its rim (rim-countdown, `pathLength="1"`), and the end
+   of its work stays shown for two (pending-content). Its script reads the
+   same multiples (ui/button timing.ts). */
+@keyframes run-out {
   from {
-    scale: 0 1;
+    stroke-dashoffset: 0;
   }
   to {
-    scale: 1 1;
+    stroke-dashoffset: 1;
   }
 }
-@keyframes demo-across {
-  0% {
-    translate: 0 0;
-  }
-  70%,
-  100% {
-    translate: 100% 0;
-  }
-}
-@keyframes demo-up {
-  0% {
-    translate: 0 0;
-  }
-  70%,
-  100% {
-    translate: 0 -100%;
-  }
-}
-@utility animate-demo-fill {
-  animation: demo-fill calc(var(--demo-d) + var(--duration-loop))
-    var(--demo-hold) infinite;
-}
-@utility animate-demo-across {
-  animation: demo-across calc(var(--duration-loop) * 1.6) linear infinite;
-}
-@utility animate-demo-up {
-  animation: demo-up calc(var(--duration-loop) * 1.6) var(--demo-ease) infinite;
-}
-@utility animate-demo-slide {
-  animation: demo-across calc(var(--duration-loop) * 1.6) var(--demo-ease)
-    infinite;
+@utility animate-run-out {
+  animation: run-out calc(var(--duration-loop) * 4) linear forwards;
 }
 
 @utility animate-cell-swap {

@@ -57,8 +57,8 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconClose, IconTick } from "#lib/icons.js";
-  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { holdMs } from "./timing.js";
 
   let {
     label,
@@ -126,7 +126,7 @@
   const failed = $derived(failedFlag || Boolean(reason));
 
   /**
-   * How the work that just ended went, held for --duration-hold: a drawn
+   * How the work that just ended went, held for two loops (holdMs): a drawn
    * check when it went well, a cross when it failed (unless the ring holds
    * where it got to), then the slot's icon again.
    */
@@ -153,7 +153,7 @@
     }
     const held = setTimeout(() => {
       ended = null;
-    }, dur("--duration-hold"));
+    }, holdMs());
     return () => clearTimeout(held);
   });
 
