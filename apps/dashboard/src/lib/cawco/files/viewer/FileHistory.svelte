@@ -65,7 +65,7 @@
         >
           <div class="flex min-w-0 items-center gap-space-3">
             <div class="flex min-w-0 flex-1 flex-col gap-space-row">
-              <span class="min-w-0 truncate type-label text-ink-strong"
+              <span class="min-w-0 wrap-break-word type-label text-ink-strong"
                 >{copy.subject}</span
               >
               <span class="type-meta num text-ink-muted">
