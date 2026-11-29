@@ -8,9 +8,9 @@
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
            stands one step above the surface it is in (`lift`, set by the
-           component): that level's ground, the ladder's ring and night rim
-           and its tightest shadow. A neutral badge is that ground; a
-           status badge tints it with its own ink (`lift-tint`). */
+           component): that level's clean ground, the ladder's ring and night
+           rim and its tightest shadow. A status badge keeps that clean ground
+           and wears its own ink and a subtle tinted ring (`lift-tint`). */
         default: "text-tx",
         /* Kept for its callers: every lifted badge now takes the ground a
            step above whatever it stands on, a recess included. */
