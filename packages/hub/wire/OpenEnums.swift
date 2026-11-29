@@ -5541,6 +5541,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/KnowledgePackId`.
+    public enum KnowledgePackId: OpenEnum {
+        case close
+        case legal
+        case pe
+        case research
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "close": self = .close
+            case "legal": self = .legal
+            case "pe": self = .pe
+            case "research": self = .research
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .close: "close"
+            case .legal: "legal"
+            case .pe: "pe"
+            case .research: "research"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.close, .legal, .pe, .research]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/LandsMode`.
     public enum LandsMode: OpenEnum {
         case branch

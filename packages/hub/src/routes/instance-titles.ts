@@ -15,15 +15,8 @@ import { contextSizeCalls } from "../session-calls";
 // @limit measured: a page of names per request
 const TITLE_ASK_LIMIT = 64;
 
-/**
- * How many stored entries each window of a conversation's head holds, read
- * to name it: its first turn is almost always among the first few. Ours.
- */
-const TITLE_WINDOW = 40;
-
 export const instanceTitleRoutes = ({
   db,
-  firstTurnOf,
   forgetMoveRefusal,
   handMoveRefusal,
   moveByHand,
@@ -33,13 +26,12 @@ export const instanceTitleRoutes = ({
   registry,
   reportedContextOf,
   sessionName,
+  storedFirstTurn,
   storedRecent,
-  storedWindow,
   tabNamed,
 }: Pick<
   HubContext,
   | "db"
-  | "firstTurnOf"
   | "forgetMoveRefusal"
   | "handMoveRefusal"
   | "moveByHand"
@@ -49,8 +41,8 @@ export const instanceTitleRoutes = ({
   | "registry"
   | "reportedContextOf"
   | "sessionName"
+  | "storedFirstTurn"
   | "storedRecent"
-  | "storedWindow"
   | "tabNamed"
 >) => {
   const handMove = handMoveOf({
@@ -226,27 +218,13 @@ export const instanceTitleRoutes = ({
                 return { id: ask.id, title: null };
               }
 
-              // The conversation's head, a window at a time from its start,
-              // until a turn that says anything: never the whole of it.
-              // Unanswered or refused: no title now and nothing written, so
-              // the next render asks again.
-              let first: string | undefined;
-              for (let start: string | null = null; ;) {
-                const window = await storedWindow(
-                  { machineId, sessionKey, cwd: cwd ?? "", harness },
-                  // @limit measured: a page; the next page's cursor rides the answer. 40 is the rows one page returns
-                  { start, limit: TITLE_WINDOW },
-                  request.signal
-                );
-                if ("fault" in window) {
-                  return { id: ask.id, title: null };
-                }
-                first = firstTurnOf(window.entries);
-                if (first || window.newer === null) {
-                  break;
-                }
-                start = window.newer;
-              }
+              // The conversation's first turn that says anything. Unanswered
+              // or refused: no title now and nothing written, so the next
+              // render asks again.
+              const first = await storedFirstTurn(
+                { machineId, sessionKey, cwd: cwd ?? "", harness },
+                request.signal
+              );
               if (!first) {
                 return { id: ask.id, title: null };
               }
