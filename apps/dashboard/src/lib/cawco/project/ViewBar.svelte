@@ -107,7 +107,7 @@
    * The pill's width follows its word: read before the new name is drawn,
    * the pill runs from the width it stood at to the one the new name lays
    * out at, on the morph's clock (--duration-morph, --ease-out), its word
-   * clipped inside while the letters cross. The widths are read before the
+   * clipped inside while the letters cross (`data-following`). The widths are read before the
    * new name is drawn; the run starts after, in the update that starts the
    * word's morph, on its start time. Less motion: the width lands at once.
    */
@@ -137,6 +137,15 @@
     // The morph's letters start now (torph pins theirs to the timeline's
     // time), not at the next frame as a fresh run would.
     run.startTime = document.timeline.currentTime;
+    // Its word is clipped only while the width follows it: at rest the pill
+    // is as wide and tall as its word lays out, whatever the reader's text
+    // spacing.
+    const following = pill;
+    following.dataset.following = "";
+    run.finished.then(
+      () => delete following.dataset.following,
+      () => delete following.dataset.following
+    );
   });
 </script>
 

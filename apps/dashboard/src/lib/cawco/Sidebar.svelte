@@ -1133,7 +1133,6 @@
             <Tabs.Trigger
               class="min-w-0 flex-1"
               data-rail-side="files"
-              title={knowledgeWorkWords.projectFiles(project.name)}
               value="files"
             >
               <span class="min-w-0 truncate"
@@ -1152,6 +1151,9 @@
             connectHref="/config/connections"
             entries={folder.entries}
             hrefOf={(path) => folderFileHref(project.id, path)}
+            onopen={railFiles.opensInPlace(project.id)
+              ? (path) => railFiles.open(project.id, path)
+              : undefined}
             marks={fileMarks}
             onadd={(files) => {
               detach(folder.add(files), "add files to the project");
