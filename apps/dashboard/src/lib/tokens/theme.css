@@ -17,6 +17,7 @@
   :host {
     --neutral-100: oklch(100% 0 0);
     --neutral-93: oklch(93.4% 0 0);
+    --neutral-92: oklch(91.9% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-95: oklch(95.4% 0 0);
     --neutral-85: oklch(84.6% 0 0);
@@ -24,6 +25,7 @@
     --neutral-70: oklch(70.5% 0 0);
     --neutral-69: oklch(69% 0 0);
     --neutral-50: oklch(50% 0 0);
+    --neutral-48: oklch(48% 0 0);
     --neutral-45: oklch(45.3% 0 0);
     --neutral-44: oklch(44.5% 0 0);
     --neutral-22: oklch(22.3% 0 0);
@@ -36,19 +38,23 @@
        2026-11-24, "the dark tone of flexoki shouldn't be changed"). */
     --base-black: #100f0f;
     --base-950: #1c1b1a;
+    --base-900: #282726;
+    --base-850: #343331;
+    --base-800: #403e3c;
+    --base-750: #4c4a47;
     --base-700: #575653;
     --base-300: #b7b5ac;
     --base-200: #cecdc3;
 
     --red-47: oklch(47% 0.165 27.8);
     --red-68: oklch(68% 0.169 28.4);
-    --orange-52: oklch(52% 0.152 45);
+    --orange-50: oklch(50% 0.152 45);
     --orange-70: oklch(70% 0.154 49.3);
-    --yellow-50: oklch(50% 0.12 85.8);
+    --yellow-49: oklch(49% 0.12 85.8);
     --yellow-72: oklch(72% 0.146 87.5);
     --green-48: oklch(48% 0.13 122.9);
     --green-72: oklch(72% 0.124 119.4);
-    --cyan-50: oklch(50.5% 0.086 186.7);
+    --cyan-48: oklch(48% 0.086 186.7);
     --cyan-70: oklch(70% 0.1 186.6);
     --blue-47: oklch(47% 0.131 254.8);
     --blue-69: oklch(69% 0.11 247);
@@ -125,8 +131,8 @@
      muted text on its 300 (9.3:1 on the page: owner's pick, 2026-11-24, as
      its 500 read barely at 12px); the interface greys its warm text at the
      share that lands on its 900, 850 and 800 over the page. */
-  --color-bg: light-dark(var(--neutral-99), var(--base-black));
-  --color-bg-2: light-dark(var(--neutral-95), var(--base-950));
+  --color-bg: light-dark(var(--neutral-95), var(--base-black));
+  --color-bg-2: light-dark(var(--neutral-92), var(--base-950));
   --color-ui: light-dark(
     oklch(from var(--neutral-17) l c h / 0.09),
     oklch(from var(--base-200) l c h / 0.126)
@@ -140,24 +146,24 @@
     oklch(from var(--base-200) l c h / 0.253)
   );
   --color-tx-3: light-dark(var(--neutral-77), var(--base-700));
-  --color-tx-2: light-dark(var(--neutral-50), var(--base-300));
+  --color-tx-2: light-dark(var(--neutral-48), var(--base-300));
   --color-tx: light-dark(var(--neutral-17), var(--base-200));
   /* Statuses (4): what a thing's state means, each one of Flexoki's hues
      (the palette above): danger fails, errs or destroys; caution needs
      you, asks or warns; success is done; live is working. */
   --color-danger: light-dark(var(--red-47), var(--red-68));
-  --color-caution: light-dark(var(--orange-52), var(--orange-70));
+  --color-caution: light-dark(var(--orange-50), var(--orange-70));
   --color-success: light-dark(var(--green-48), var(--green-72));
-  --color-live: light-dark(var(--cyan-50), var(--cyan-70));
+  --color-live: light-dark(var(--cyan-48), var(--cyan-70));
   /* Labels (8): a hue that marks a thing, picked for it and saved with it
      (an account's, a project column's, a section tile's, a chart series', a
      guide's). The only colour a component names by its hue, and never to
      say a state. */
   --color-label-red: light-dark(var(--red-47), var(--red-68));
-  --color-label-orange: light-dark(var(--orange-52), var(--orange-70));
-  --color-label-yellow: light-dark(var(--yellow-50), var(--yellow-72));
+  --color-label-orange: light-dark(var(--orange-50), var(--orange-70));
+  --color-label-yellow: light-dark(var(--yellow-49), var(--yellow-72));
   --color-label-green: light-dark(var(--green-48), var(--green-72));
-  --color-label-cyan: light-dark(var(--cyan-50), var(--cyan-70));
+  --color-label-cyan: light-dark(var(--cyan-48), var(--cyan-70));
   --color-label-blue: light-dark(var(--blue-47), var(--blue-69));
   --color-label-purple: light-dark(var(--purple-45), var(--purple-68));
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
@@ -172,11 +178,11 @@
     oklch(from var(--red-68) l c h / 0.22)
   );
   --color-label-orange-wash: light-dark(
-    oklch(from var(--orange-52) l c h / 0.22),
+    oklch(from var(--orange-50) l c h / 0.22),
     oklch(from var(--orange-70) l c h / 0.22)
   );
   --color-label-yellow-wash: light-dark(
-    oklch(from var(--yellow-50) l c h / 0.22),
+    oklch(from var(--yellow-49) l c h / 0.22),
     oklch(from var(--yellow-72) l c h / 0.22)
   );
   --color-label-green-wash: light-dark(
@@ -184,7 +190,7 @@
     oklch(from var(--green-72) l c h / 0.22)
   );
   --color-label-cyan-wash: light-dark(
-    oklch(from var(--cyan-50) l c h / 0.22),
+    oklch(from var(--cyan-48) l c h / 0.22),
     oklch(from var(--cyan-70) l c h / 0.22)
   );
   --color-label-blue-wash: light-dark(
@@ -204,7 +210,7 @@
     color-mix(in oklab, var(--red-68) 14%, var(--base-black))
   );
   --color-caution-wash: light-dark(
-    color-mix(in oklab, var(--orange-52) 10%, var(--neutral-99)),
+    color-mix(in oklab, var(--orange-50) 10%, var(--neutral-99)),
     color-mix(in oklab, var(--orange-70) 14%, var(--base-black))
   );
   --color-success-wash: light-dark(
@@ -212,27 +218,28 @@
     color-mix(in oklab, var(--green-72) 14%, var(--base-black))
   );
   --color-live-wash: light-dark(
-    color-mix(in oklab, var(--cyan-50) 10%, var(--neutral-99)),
+    color-mix(in oklab, var(--cyan-48) 10%, var(--neutral-99)),
     color-mix(in oklab, var(--cyan-70) 14%, var(--base-black))
   );
   --color-caution-edge: light-dark(
-    oklch(from var(--orange-52) l c h / 0.4),
+    oklch(from var(--orange-50) l c h / 0.4),
     oklch(from var(--orange-70) l c h / 0.4)
   );
   /* The page's own layers: a veil of the ground laid over what stands
      behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
      thumb); a nest line (a tree's, a task edge's); a 10% edge round an
      image, pure black or white so no tint fringes it; the three shadow inks
-     the elevations cast, and the light rim a raised surface wears by night. */
+     the elevations cast, the one ink each layer of the surface ladder's
+     shadow lays, and the light rim a raised surface wears by night. */
   --color-veil: light-dark(
-    oklch(from var(--neutral-99) l c h / 0.72),
+    oklch(from var(--neutral-95) l c h / 0.72),
     oklch(from var(--base-black) l c h / 0.72)
   );
   --color-line: light-dark(
     oklch(from var(--neutral-50) l c h / 0.4),
     oklch(from var(--neutral-69) l c h / 0.4)
   );
-  --color-nest: light-dark(var(--neutral-70), var(--neutral-44));
+  --color-nest: light-dark(var(--neutral-69), var(--neutral-44));
   /* The sketch: the ink a skeleton draws its waiting content in (its
      outlines, its words' glyphs, its marks and patterns), text at a share
      the skeleton then lays its own strengths over (the owner's preview,
@@ -278,6 +285,10 @@
     oklch(from var(--neutral-30) l c h / 0.2),
     oklch(from var(--neutral-18) l c h / 0.76)
   );
+  --color-shadow-ink: light-dark(
+    oklch(from var(--neutral-30) l c h / 0.075),
+    oklch(from var(--neutral-0) l c h / 0.32)
+  );
   /* The hue names the app still writes, kept until the app moves onto the
      roles above (owner, 2026-11-24: the design system first, the app after):
      each the label of its hue. Nothing in the kit or the board names one. */
@@ -294,13 +305,15 @@
   --color-on-accent: light-dark(var(--neutral-100), var(--base-black));
   /* Coral at a share: a marked match (a find's, a search's, a comment's
      anchor), the one tinted voice (what a session was asked), a halo round
-     a mode, and a keycap on a coral or inverse fill. */
+     a mode, and a keycap on a coral or inverse fill. The badge's wash is
+     solid by day, coral mixed into the page's ground as a status wash is,
+     so its coral words hold 4.5:1 on the page and on a recess alike. */
   --color-highlight: light-dark(
     oklch(from var(--coral-51) l c h / 0.2),
     oklch(from var(--coral-70) l c h / 0.2)
   );
   --color-accent-wash: light-dark(
-    oklch(from var(--coral-51) l c h / 0.1),
+    color-mix(in oklab, var(--coral-51) 10%, var(--neutral-99)),
     oklch(from var(--coral-70) l c h / 0.1)
   );
   --color-accent-halo: light-dark(
@@ -631,13 +644,21 @@
 
 /* The surface ladder. A surface stands one level above the surface it opens
    in (ui/elevated sets --surface-level from its parent's). Level 0 is the
-   page. In light the ground turns to the raised white at level 1 and the
-   shadow alone carries every level after it; in dark each level is lighter,
-   and the shadow deepens with it. Its edge is a translucent ring laid over
-   a tight contact shadow, so the edge darkens where the shadow falls under
-   it and fades on top: one line, never a border on top of a shadow. What stands inside a surface without
-   rising (a dialog's body, a fade over its head) takes its ground from
-   --surface-ground, which the surface computes at its own level. */
+   page. Its ground: in light the raised white from level 1, a full Flexoki
+   step over the page, the shadow carrying every level after it; in dark
+   Flexoki's next base step at each level (950, 900, 850, 800, then 750 from
+   level 5). Each step is a nested mix whose weight is 0% or 100% at an
+   integer level, so a level lands exactly on its step.
+   Its shadow falls straight down (x = 0), from light overhead: a translucent
+   ring for its edge, the rim along its top (by night), and tiered layers of
+   one ink, each twice the offset and blur of the one before (designing
+   shadows, Josh W. Comeau). Level 1 casts the two tightest (1/2, 2/4), and
+   each level after adds the next (4/8, 8/16, 16/32), level 5 and up reaching
+   32/64. A layer stands at its ink times its gate, 0 under its level and 1
+   from it; the deeper layers take less ink, so a high surface spreads its
+   shadow wide without darkening its foot. What stands inside a surface
+   without rising (a dialog's body, a fade over its head) takes its ground
+   from --surface-ground, which the surface computes at its own level. */
 @property --surface-level {
   syntax: "<integer>";
   inherits: true;
@@ -645,24 +666,72 @@
 }
 
 @utility surface {
+  --surface-step-1: clamp(0%, var(--surface-level) * 100%, 100%);
+  --surface-step-2: clamp(0%, (var(--surface-level) - 1) * 100%, 100%);
+  --surface-step-3: clamp(0%, (var(--surface-level) - 2) * 100%, 100%);
+  --surface-step-4: clamp(0%, (var(--surface-level) - 3) * 100%, 100%);
+  --surface-step-5: clamp(0%, (var(--surface-level) - 4) * 100%, 100%);
   --surface-ground: light-dark(
-    oklch(
-      from var(--color-bg) calc(l + min(var(--surface-level), 1) * 0.027) c h
+    color-mix(
+      in srgb,
+      var(--neutral-100) var(--surface-step-1),
+      var(--color-bg)
     ),
-    oklch(from var(--color-bg) calc(l + var(--surface-level) * 0.025) c h)
+    color-mix(
+      in srgb,
+      var(--base-750) var(--surface-step-5),
+      color-mix(
+        in srgb,
+        var(--base-800) var(--surface-step-4),
+        color-mix(
+          in srgb,
+          var(--base-850) var(--surface-step-3),
+          color-mix(
+            in srgb,
+            var(--base-900) var(--surface-step-2),
+            color-mix(
+              in srgb,
+              var(--base-950) var(--surface-step-1),
+              var(--base-black)
+            )
+          )
+        )
+      )
+    )
   );
   background-color: var(--surface-ground);
   box-shadow:
     0 0 0 1px var(--color-ui-2),
+    inset 0 1px 0 var(--color-rim),
     0 1px 2px
-      light-dark(
-        oklch(from var(--neutral-0) l c h / 0.1),
-        oklch(from var(--neutral-0) l c h / 0.5)
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* clamp(0, var(--surface-level), 1))
       ),
-    0 calc(var(--surface-level) * 3px) calc(var(--surface-level) * 8px)
-      light-dark(
-        oklch(from var(--neutral-0) l c h / 0.08),
-        oklch(from var(--neutral-0) l c h / 0.45)
+    0 2px 4px
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* clamp(0, var(--surface-level), 1))
+      ),
+    0 4px 8px
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* 0.85 * clamp(0, var(--surface-level) - 1, 1))
+      ),
+    0 8px 16px
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* 0.72 * clamp(0, var(--surface-level) - 2, 1))
+      ),
+    0 16px 32px
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* 0.62 * clamp(0, var(--surface-level) - 3, 1))
+      ),
+    0 32px 64px
+      oklch(
+        from var(--color-shadow-ink) l c h /
+          calc(alpha* 0.54 * clamp(0, var(--surface-level) - 4, 1))
       );
 }
 
@@ -1163,7 +1232,7 @@
 /* Dynamic project hue ink, holding >=4.5:1 on surfaces across all hues. */
 @utility identity-ink {
   color: light-dark(
-    oklch(48% 0.12 var(--identity-h, 120)),
+    oklch(46% 0.12 var(--identity-h, 120)),
     oklch(74% 0.11 var(--identity-h, 120))
   );
 }

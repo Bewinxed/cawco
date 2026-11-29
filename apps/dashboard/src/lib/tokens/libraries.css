@@ -17,17 +17,17 @@
       oklch(from var(--blue-69) 75% c h)
     );
     --code-syntax-token-function: light-dark(
-      oklch(from var(--cyan-50) 44% c h),
+      oklch(from var(--cyan-48) 42% c h),
       oklch(from var(--cyan-70) 75% c h)
     );
     --code-syntax-token-link: var(--code-syntax-token-function);
     --code-syntax-token-string: light-dark(
-      oklch(from var(--yellow-50) 43% c h),
+      oklch(from var(--yellow-49) 43% c h),
       oklch(from var(--yellow-72) 75% c h)
     );
     --code-syntax-token-string-expression: var(--code-syntax-token-string);
     --code-syntax-token-constant: light-dark(
-      oklch(from var(--orange-52) 44% c h),
+      oklch(from var(--orange-50) 44% c h),
       oklch(from var(--orange-70) 75% c h)
     );
     --code-syntax-token-comment: light-dark(
