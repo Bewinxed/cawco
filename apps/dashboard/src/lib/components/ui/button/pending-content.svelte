@@ -363,8 +363,10 @@
   <!-- The words: a block, the reason a block under the label. Beside a
        rest icon the slot stands in the words' row, its footprint the cap
        height's width (`--slot-trim` each side, as the mark box takes a
-       mark), `--btn-gap` from the words. -->
-  <span
+       mark), `--btn-gap` from the words. Where the words meet a round end
+       (always at the end; at the start with no slot beside them) they take
+       the corner the curve takes from them (design.css `--mark-optical`). -->
+  <span class={["pe-(--mark-optical)", !beside && "ps-(--mark-optical)"]}
     ><span
       data-slot="label-text"
       class="transition-[opacity] duration-(--duration-base) ease-out covered-true:opacity-0"

@@ -110,7 +110,7 @@ export const ROLES: Foundation[] = [
 export const SCALES: Foundation[] = [
   {
     title: "Elevation",
-    note: "One ladder. Each surface takes its level from the one it opens in: a panel one step, a popover, menu or dialog two. Light turns white at level 1 and lets the shadow carry the rest; dark lightens each level.",
+    note: "One ladder. Each surface takes its level from the one it opens in: a panel one step, a popover, menu or dialog two. In light a panel steps to 98% and what floats over it to white, each level casting a deeper shadow; dark lightens each level.",
     wide: true,
     inUse: "elevation",
     shelves: [],

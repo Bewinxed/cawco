@@ -68,9 +68,10 @@
      ticked, the accent fill's edge stands. -->
 <CheckboxPrimitive.Root
   class={cn(
-    "peer relative flex size-icon-md shrink-0 items-center",
+    "peer relative flex size-icon-md coarse:size-icon-lg shrink-0 items-center",
     "justify-center rounded-xs border focus-halo",
-    /* Drawn at 16px: its hit area reaches 44px under a finger and 24px
+    /* Drawn at 16px under a pointer and 20px under a finger, its glyph
+       12px and 16px: its hit area reaches 44px under a finger and 24px
        under a fine pointer (DESIGN.md, The 44 Touch Rule, The 24 Pointer
        Rule). */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area [--hit-edge:1px]",
@@ -103,7 +104,7 @@
   {#snippet children({ checked, indeterminate })}
     <div
       data-grid
-      class="grid place-content-center text-current [&>svg]:size-icon-sm"
+      class="grid place-content-center text-current [&>svg]:size-icon-sm coarse:[&>svg]:size-icon-md"
       data-slot="checkbox-indicator"
     >
       <!-- Both glyphs stay mounted in one cell: the dash fades in and out on

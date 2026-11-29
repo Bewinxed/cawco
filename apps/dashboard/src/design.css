@@ -2838,6 +2838,16 @@
      height's width in the row, so the room beside a mark reads the same
      whatever the mark's size. `--mark-size` is the mark's size: a mark
      sized by a class of its own says it there too.
+   - Its corner, after Diego Haz's pill buttons: `--mark-r`, the radius the
+     box is drawn at (0 unless the box says it: a button its small radius,
+     a capsule `--mark-pill`, the radius that rounds its whole end). A mark
+     at the box's start or end is already concentric with a round end, as
+     its footprint is the cap height's width and the side padding holds
+     the rest of the line, so its centre stands `--mark-pill` from the edge.
+     Words at a round end lose the corner the curve takes from them, the
+     share 1 - π/4 of the radius, scaled by how round the end is
+     (`--mark-optical`, 0 on a square box, about 4px on a capsule button);
+     a box sets it on the words' own side where they meet its edge.
    The box lays out as a flex row from the start; a box that is a grid of
    its own (an alert, a listed option) keeps its grid and takes the rest.
    Every declaration is at no specificity, so a component's own layout
@@ -2861,6 +2871,11 @@
     --mark-size: var(--spacing-icon-md);
     --mark-px: calc(var(--mark-py) + (1lh - 1cap) / 2);
     --mark-gap: calc(var(--mark-px) + var(--box-edge, 0px));
+    --mark-pill: calc(var(--mark-py) + 1lh / 2);
+    --mark-round: min(var(--mark-r, 0px), var(--mark-pill));
+    --mark-optical: calc(
+      var(--mark-round) * (1 - pi / 4) * var(--mark-round) / var(--mark-pill)
+    );
     display: flex;
     align-items: start;
     gap: var(--mark-gap);
