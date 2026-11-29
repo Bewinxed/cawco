@@ -37,7 +37,7 @@ export const knowledgePacksWords = {
         "Redline the counterparty’s NDA against our standard positions as tracked changes, with a cover note listing each deviation.",
         "Review the vendor MSA against our playbook and list each clause that departs from it, with the clause number and our fallback.",
         "Build a contract register in Excel from the signed agreements in the shared drive: parties, term, renewal date, notice period and governing law.",
-        "Summarise the open litigation matters for the board: status, exposure range and the next dates.",
+        "Summarize the open litigation matters for the board: status, exposure range and the next dates.",
       ],
     },
     close: {
@@ -81,7 +81,7 @@ export const knowledgePacksWords = {
     `“${title}” isn’t one of this project’s sessions.`,
   /** Nothing the session was asked could be read back. */
   repeatNoAsk: (title: string): string =>
-    `“${title}”’s first ask couldn’t be read. Its machine may be offline; try again once it’s back.`,
+    `Couldn’t read the first ask of “${title}”. Its machine may be offline; try again once it’s back.`,
   /** The session was a run of a routine, which a schedule change sets. */
   repeatIsRoutine: (name: string): string =>
     `This session was a run of the routine “${name}”. Change its schedule there.`,
