@@ -28,13 +28,8 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import {
-    type FrameObserver,
-    frameObserver,
-  } from "#lib/platform/frame-observer.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
   import { setOptionGroup } from "./state.svelte.js";
 
@@ -75,9 +70,7 @@
      * `look: "card"`, the chip's own picked edge over its picked fill) glides
      * from the option left to the one chosen, across a wrap too, the way
      * the segmented control's thumb slides; the options stand over it with
-     * no fill or edge of their own while chosen. In chips or a list the
-     * chosen mark travels with it: one shared mark springs from the ring
-     * left to the ring chosen (`travels`). On unless turned off.
+     * no fill or edge of their own while chosen. On unless turned off.
      */
     glide?: boolean;
     layout?: OptionGroupLayout;
@@ -95,86 +88,6 @@
       value = next;
     },
   });
-
-  /**
-   * One pick gliding, with a ring on each option (chips or a list, not
-   * tiles): the chosen mark is one shared mark over the rings, which all
-   * stay empty, and it springs from the ring left to the ring chosen
-   * (--duration-slow, --ease-spring, on `translate` alone), alongside the
-   * pill. It lands at once on its first pick, when the group's box
-   * changes, and with less motion.
-   */
-  const travels = $derived(
-    glide && !multiple && (layout ?? "chips") !== "tiles"
-  );
-  /** The shared mark's place, from the group's padding box; null with nothing chosen. */
-  let markAt = $state<{ x: number; y: number } | null>(null);
-  /** Whether the mark's last move springs, or lands at once. */
-  let springs = $state(false);
-
-  /**
-   * Where the shared mark goes, read on the layout a delivery has just done
-   * (frameObserver `inside`): the chosen ring's place in the group. Answered
-   * by its write, so no read here lays the page out.
-   */
-  function measureMark(root: HTMLElement, spring: boolean): () => void {
-    const ring = [
-      ...root.querySelectorAll<HTMLElement>(
-        '[data-slot="option"][aria-checked="true"] [data-slot="option-mark"]'
-      ),
-    ].find((one) => one.closest('[data-slot="option-group"]') === root);
-    if (!ring) {
-      return () => {
-        markAt = null;
-      };
-    }
-    const box = root.getBoundingClientRect();
-    const at = ring.getBoundingClientRect();
-    const next = {
-      x: at.left - box.left - root.clientLeft + root.scrollLeft,
-      y: at.top - box.top - root.clientTop + root.scrollTop,
-    };
-    return () => {
-      springs = spring && markAt !== null;
-      markAt = next;
-    };
-  }
-
-  /** The group's own size observer, while the mark travels; a pick asks it to read again. */
-  let markSizes: FrameObserver | undefined;
-  /** Whether the next read is a pick's, which springs. */
-  let pickedSince = false;
-
-  // A new pick: read where its ring stands in the next delivery.
-  $effect(() => {
-    if (!travels) {
-      return;
-    }
-    value.join();
-    untrack(() => {
-      pickedSince = true;
-      if (markSizes && !markSizes.readInFrame()) {
-        markSizes.readNext();
-      }
-    });
-  });
-
-  /** The group's box changing (a wrap, a new width) moves the rings: the mark follows at once. */
-  const followBox = (root: HTMLElement) => {
-    const sizes = frameObserver(null, {
-      inside: () => {
-        const spring = pickedSince;
-        pickedSince = false;
-        return measureMark(root, spring);
-      },
-    });
-    sizes.observe(root);
-    markSizes = sizes;
-    return () => {
-      sizes.disconnect();
-      markSizes = undefined;
-    };
-  };
 
   /** Focus's steps by arrow: the options wrap, so either axis means the next one. */
   const STEPS: Record<string, number | undefined> = {
@@ -272,7 +185,7 @@
 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a radiogroup is a composite widget; its keys are the group's own (WAI-ARIA APG radio pattern). -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: its role is radiogroup or group, set from `multiple`. -->
 <div
-  class={cn(optionGroupVariants({ layout }), travels && "relative", className)}
+  class={cn(optionGroupVariants({ layout }), className)}
   aria-disabled={disabled || undefined}
   data-layout={layout ?? "chips"}
   data-slot="option-group"
@@ -289,18 +202,6 @@
         look: "card",
       })
     : undefined}
-  {@attach travels ? followBox : undefined}
 >
   {@render children?.()}
-  {#if travels}
-    <span
-      aria-hidden="true"
-      class="pointer-events-none absolute top-0 left-0 z-3 size-icon-md translate-x-(--mark-x) translate-y-(--mark-y) rounded-pill radio-on data-springs:motion-safe:transition-[translate] data-springs:motion-safe:duration-(--duration-slow) data-springs:motion-safe:ease-spring not-data-placed:opacity-0"
-      data-placed={markAt !== null || undefined}
-      data-slot="option-chosen-mark"
-      data-springs={springs || undefined}
-      style:--mark-x={markAt ? `${markAt.x}px` : undefined}
-      style:--mark-y={markAt ? `${markAt.y}px` : undefined}
-    ></span>
-  {/if}
 </div>

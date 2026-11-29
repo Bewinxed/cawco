@@ -95,20 +95,31 @@
     <span
       aria-hidden="true"
       class={[
-        "mark-icon grid size-icon-md place-items-center transition-[border-color,border-width,background-color] duration-(--duration-fast) ease-out",
+        "mark-icon grid size-icon-md place-items-center border transition-[border-color,background-color] duration-(--duration-fast) ease-out",
         group.multiple ? "rounded-xs" : "rounded-pill",
-        // Gliding, the chosen mark is the group's shared one over this ring.
-        (!chosen || group.glide) && "border border-ui-3 bg-bg",
-        chosen &&
-          !group.glide &&
-          (group.multiple
-            ? "border border-accent bg-accent text-on-accent"
-            : "radio-on"),
+        chosen
+          ? ["border-accent bg-accent", group.multiple && "text-on-accent"]
+          : "border-ui-3 bg-bg",
       ]}
       data-slot="option-mark"
     >
-      {#if chosen && group.multiple}
-        <IconTick class="size-icon-sm" />
+      {#if group.multiple}
+        {#if chosen}
+          <IconTick class="size-icon-sm" />
+        {/if}
+      {:else}
+        <!-- A radio's dot, drawn in its ring: it scales in on a spring as its
+             option is chosen and out as another is, so the pick never
+             crosses from one ring to the next. With less motion it fades. -->
+        <span
+          class={[
+            "size-1.5 rounded-pill bg-on-accent motion-safe:transition-[scale,opacity] motion-reduce:transition-[opacity]",
+            chosen
+              ? "scale-100 opacity-100 duration-(--duration-base) motion-safe:ease-spring motion-reduce:ease-out"
+              : "opacity-0 duration-(--duration-fast) ease-out motion-safe:scale-0",
+          ]}
+          data-slot="option-dot"
+        ></span>
       {/if}
     </span>
   {/if}
