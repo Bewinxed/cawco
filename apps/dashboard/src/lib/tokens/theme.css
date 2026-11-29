@@ -248,10 +248,10 @@
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
   /* Washes and edges (the few colours a surface lays at a share of a role,
      each named once here so no component picks its own share): a label's
-     fill under its own ink; a status's fill under its own ink (a badge's,
-     owner, 2026-11-24: "colored badges with matching text color"), solid,
-     the ink mixed into the page's ground, so its words hold 4.5:1 whatever
-     ground the badge stands on; a needs-you card's edge. */
+     fill under its own ink; the live ink's solid wash, which the frozen
+     comparison of the board's old badges still draws (design-board/today;
+     a status badge now tints its own lifted ground, theme.css `lift-tint`);
+     a needs-you card's edge. */
   --color-label-red-wash: light-dark(
     oklch(from var(--red-47) l c h / 0.22),
     oklch(from var(--red-68) l c h / 0.22)
@@ -283,18 +283,6 @@
   --color-label-magenta-wash: light-dark(
     oklch(from var(--magenta-48) l c h / 0.22),
     oklch(from var(--magenta-70) l c h / 0.22)
-  );
-  --color-danger-wash: light-dark(
-    color-mix(in oklab, var(--red-47) 10%, var(--neutral-99)),
-    color-mix(in oklab, var(--red-68) 14%, var(--base-black))
-  );
-  --color-caution-wash: light-dark(
-    color-mix(in oklab, var(--orange-50) 10%, var(--neutral-99)),
-    color-mix(in oklab, var(--orange-70) 14%, var(--base-black))
-  );
-  --color-success-wash: light-dark(
-    color-mix(in oklab, var(--green-48) 10%, var(--neutral-99)),
-    color-mix(in oklab, var(--green-72) 14%, var(--base-black))
   );
   --color-live-wash: light-dark(
     color-mix(in oklab, var(--cyan-48) 10%, var(--neutral-99)),
@@ -394,16 +382,10 @@
   --color-on-accent: light-dark(var(--neutral-100), var(--base-black));
   /* Coral at a share: a marked match (a find's, a search's, a comment's
      anchor), the one tinted voice (what a session was asked), a halo round
-     a mode, and a keycap on a coral or inverse fill. The badge's wash is
-     solid by day, coral mixed into the page's ground as a status wash is,
-     so its coral words hold 4.5:1 on the page and on a recess alike. */
+     a mode, and a keycap on a coral or inverse fill. */
   --color-highlight: light-dark(
     oklch(from var(--coral-51) l c h / 0.2),
     oklch(from var(--coral-70) l c h / 0.2)
-  );
-  --color-accent-wash: light-dark(
-    color-mix(in oklab, var(--coral-51) 10%, var(--neutral-99)),
-    oklch(from var(--coral-70) l c h / 0.1)
   );
   --color-accent-halo: light-dark(
     oklch(from var(--coral-51) l c h / 0.35),
@@ -640,7 +622,7 @@
 
 /* The surface ladder. A surface stands one level above the surface it opens
    in (ui/elevated sets --surface-level from its parent's). Level 0 is the
-   page. Its ground: in light a panel in the page's flow (level 1) at 98%,
+   page. Its ground (`surface-ground`, which `lift` shares): in light a panel in the page's flow (level 1) at 98%,
    halfway between the page and white, and what floats over it (level 2
    and up: a popover, a menu, a dialog) the raised white; in dark
    Flexoki's next base step at each level (950, 900, 850, 800, then 750 from
@@ -664,7 +646,7 @@
   initial-value: 0;
 }
 
-@utility surface {
+@utility surface-ground {
   --surface-step-1: clamp(0%, var(--surface-level) * 100%, 100%);
   --surface-step-2: clamp(0%, (var(--surface-level) - 1) * 100%, 100%);
   --surface-step-3: clamp(0%, (var(--surface-level) - 2) * 100%, 100%);
@@ -702,6 +684,10 @@
       )
     )
   );
+}
+
+@utility surface {
+  @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
     0 0 0 1px var(--color-ui-2),
@@ -709,33 +695,67 @@
     0 1px 2px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(0.75 * alpha* clamp(0, var(--surface-level), 1))
+          calc(0.75 * clamp(0, var(--surface-level), 1) * alpha)
       ),
     0 2px 4px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(0.75 * alpha* clamp(0, var(--surface-level), 1))
+          calc(0.75 * clamp(0, var(--surface-level), 1) * alpha)
       ),
     0 4px 8px -1px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(0.85 * alpha* clamp(0, var(--surface-level) - 1, 1))
+          calc(0.85 * clamp(0, var(--surface-level) - 1, 1) * alpha)
       ),
     0 8px 16px -2px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(0.95 * alpha* clamp(0, var(--surface-level) - 2, 1))
+          calc(0.95 * clamp(0, var(--surface-level) - 2, 1) * alpha)
       ),
     0 16px 32px -4px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(1 * alpha* clamp(0, var(--surface-level) - 3, 1))
+          calc(1 * clamp(0, var(--surface-level) - 3, 1) * alpha)
       ),
     0 32px 64px -6px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(1 * alpha* clamp(0, var(--surface-level) - 4, 1))
+          calc(1 * clamp(0, var(--surface-level) - 4, 1) * alpha)
       );
+}
+
+/* One step of lift (a badge): the ground of the level it is given, which
+   it takes as one above the surface it stands in (ui/badge), with the
+   ladder's ring, its night rim and the two tight layers level 1 of the
+   ladder casts. Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
+   level: by night each level above the first lightens the ink by 0.05 and
+   takes 12% of its chroma, as the ground lightens a Flexoki step under it,
+   so a light ink never clips out of the screen's gamut and darkens. `lift-tint` tints the ground
+   with that ink, 12% by day and 16% by night, for a status said in colour. */
+@utility lift {
+  @apply surface-ground;
+  background-color: var(--lift-fill, var(--surface-ground));
+  box-shadow:
+    0 0 0 1px var(--color-ui-2),
+    inset 0 1px 0 var(--color-rim),
+    0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
+    0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+}
+@utility lift-ink {
+  color: light-dark(
+    var(--lift-ink),
+    oklch(
+      from var(--lift-ink) calc(l + (var(--surface-level) - 1) * 0.05)
+        calc(c* (1 - (var(--surface-level) - 1) * 0.12)) h
+    )
+  );
+}
+@utility lift-tint {
+  @apply lift-ink;
+  --lift-fill: light-dark(
+    color-mix(in oklab, var(--lift-ink) 12%, var(--surface-ground)),
+    color-mix(in oklab, var(--lift-ink) 16%, var(--surface-ground))
+  );
 }
 
 /* The control surface: the one recipe every control (a button, a field, a
@@ -1136,7 +1156,7 @@
 
   &[data-pressed] {
     --lens-refraction: var(--lens-bend-pressed,);
-    background-color: oklch(from var(--color-lens) l c h / calc(alpha* 0.7));
+    background-color: oklch(from var(--color-lens) l c h / calc(0.7 * alpha));
   }
 
   @media (prefers-contrast: more),

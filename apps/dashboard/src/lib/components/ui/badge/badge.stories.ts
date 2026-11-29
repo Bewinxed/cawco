@@ -90,3 +90,14 @@ export const ImprovedWithIcon = {
 export const FixedWithIcon = {
   args: { variant: "note-fixed", icon: IconBug, words: "Fixed" },
 };
+
+/** A badge one step above the page, and the same one step above a panel. */
+export const OnPanel = {
+  args: { variant: "secondary", words: "2 hours ago", onPanel: true },
+};
+export const LiveOnPanel = {
+  args: { variant: "live", icon: IconCpu, words: "Working", onPanel: true },
+};
+export const NeedsYouOnPanel = {
+  args: { variant: "attn", words: "Needs you", onPanel: true },
+};
