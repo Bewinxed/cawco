@@ -21,7 +21,6 @@
 import type { DecisionPageSummary } from "@cawco/core/decisions";
 import { KEPT_BOTH_FIELD, keptFieldPaths } from "@cawco/core/kept-both";
 import { questionsOf } from "@cawco/core/question";
-import { keptBothWords } from "@cawco/core/words/kept-both";
 import { knowledgeWorkWords as words } from "@cawco/core/words/knowledge-work";
 import type { TaskSummary } from "../../project-tasks";
 import type { BlockedRequest } from "../../stores/sessions.svelte";
@@ -45,7 +44,7 @@ export interface NeedsRow {
   at: number;
   deliverables: Deliverable[];
   key: string;
-  /** What it wants, in a line: the question, or why it waits; null for a page, whose count says it. */
+  /** What it wants, in a line: the question, or why it waits; null where its title or count says it (a pick between two copies kept, a page). */
   line: string | null;
   /** A decision page waiting on picks: its name and how many cards are open; null for any other row. */
   page: { name: string; open: number } | null;
@@ -174,10 +173,11 @@ export function workstreamsOf(input: WorkstreamsInput): Workstreams {
         key: `task:${task.id}`,
         taskId: task.id,
         title: task.title,
+        // A pick between two copies kept says what it wants in its title.
         line:
           quick?.question ??
           asks[0]?.request.presentation.summary ??
-          (clash ? keptBothWords.needsWant : input.stageLabel(task.stage)),
+          (clash ? null : input.stageLabel(task.stage)),
         quick,
         page: null,
         deliverables: deliverablesOf(task),
