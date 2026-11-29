@@ -13,7 +13,9 @@ language js
 //   built without attempts), hubs-build-cannot-install (no release key),
 //   preview-no-listener, preview-ports-taken, preview-port-unopened,
 //   preview-host-mode-unopened (the hub's own preview listeners),
-//   folder-git-missing (no git on the hub's machine), refused (the hub still
+//   folder-git-missing (no git on the hub's machine), office-tools-unready
+//   (CawCo's Office tools not set up on the hub's machine, office-edit.ts),
+//   refused (the hub still
 //   fetching a release archive, binary-updates.ts), browse-unnamed (a
 //   preview origin this hub cannot name), mcp-signed-out (an MCP server the
 //   fleet is not signed in to);
@@ -43,6 +45,7 @@ or {
       `code: "preview-port-unopened"`,
       `code: "preview-host-mode-unopened"`,
       `code: "folder-git-missing"`,
+      `code: "office-tools-unready"`,
       `code: "refused"`,
       `code: "browse-unnamed"`,
       `code: "mcp-signed-out"`,
