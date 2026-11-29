@@ -22,14 +22,22 @@ import { BUNDLED_SKILLS } from "./bundled-skills";
 import { typeFileProblem } from "./project-delegate-types";
 import { changeFolderFiles, folderFileNames } from "./project-folder";
 
-/** A pack's type file, as `delegates/<typeName>.md` holds it: a preset and its brief, no persona. */
-const packTypeFile = (pack: KnowledgePack): string => `---
+/**
+ * A pack's type file, as `delegates/<typeName>.md` holds it: a preset and
+ * its brief, no persona. `mcp` names the connections its sessions call:
+ * the hub's own for each connector, or the connector's name where it has
+ * none yet.
+ */
+const packTypeFile = (
+  pack: KnowledgePack,
+  mcp: readonly string[] = pack.connectors
+): string => `---
 harness: claude
 model: claude-opus-5-5
 effort: high
 lands: none
 skills: [${pack.skills.join(", ")}]
-mcp: [${pack.connectors.join(", ")}]
+mcp: [${mcp.join(", ")}]
 deny: [mcp__claude-in-chrome__*]
 ---
 ${pack.brief}
@@ -58,9 +66,13 @@ for (const pack of KNOWLEDGE_PACKS) {
 }
 
 export interface KnowledgePackDeps {
-  /** Whether the hub holds a connection by this name. */
-  readonly connected: (name: string) => boolean;
   readonly projectExists: (id: string) => boolean;
+  /**
+   * The hub's connections a pack's connector names, by their names: each
+   * whose name or service is the connector (`gmail-work`, service `gmail`),
+   * each once, in a fixed order; none when the hub has none yet.
+   */
+  readonly resolveConnector: (connector: string) => string[];
 }
 
 /** A pack as the routes answer it: its words, what it loads, and which of its connectors exist. */
@@ -86,7 +98,7 @@ export interface KnowledgePackApplied {
 
 const packView = (
   pack: KnowledgePack,
-  connected: (name: string) => boolean
+  resolveConnector: (connector: string) => string[]
 ): KnowledgePackView => {
   const words: KnowledgePackWords = knowledgePacksWords.packs[pack.id];
   return {
@@ -98,10 +110,26 @@ const packView = (
     skills: [...pack.skills],
     connectors: pack.connectors.map((name) => ({
       name,
-      connected: connected(name),
+      connected: resolveConnector(name).length > 0,
     })),
   };
 };
+
+/**
+ * The connections `pack`'s type names: for each connector, the hub's own it
+ * resolves to, else the connector's name until one is made; each once.
+ */
+const connectionsOf = (
+  pack: KnowledgePack,
+  deps: KnowledgePackDeps
+): string[] => [
+  ...new Set(
+    pack.connectors.flatMap((connector) => {
+      const resolved = deps.resolveConnector(connector);
+      return resolved.length > 0 ? resolved : [connector];
+    })
+  ),
+];
 
 /**
  * Writes `pack`'s type into project `projectId`'s folder, unless a file of
@@ -114,7 +142,7 @@ const applyPack = async (
 ) => {
   const path = packPath(pack);
   const answer = (written: boolean): KnowledgePackApplied => ({
-    pack: packView(pack, deps.connected),
+    pack: packView(pack, deps.resolveConnector),
     path,
     written,
   });
@@ -127,7 +155,12 @@ const applyPack = async (
   }
   const committed = await changeFolderFiles(
     projectId,
-    { writes: [{ path, content: packTypeFile(pack) }], deletes: [] },
+    {
+      writes: [
+        { path, content: packTypeFile(pack, connectionsOf(pack, deps)) },
+      ],
+      deletes: [],
+    },
     {
       message: knowledgePacksWords.applied(
         knowledgePacksWords.packs[pack.id].name
@@ -146,7 +179,9 @@ const applyPack = async (
 export const knowledgePackRoutes = (deps: KnowledgePackDeps) =>
   new Elysia()
     .get("/api/knowledge-packs", () => ({
-      packs: KNOWLEDGE_PACKS.map((pack) => packView(pack, deps.connected)),
+      packs: KNOWLEDGE_PACKS.map((pack) =>
+        packView(pack, deps.resolveConnector)
+      ),
     }))
     .post("/api/projects/:id/knowledge-packs/:packId", ({ params }) => {
       if (!deps.projectExists(params.id)) {
