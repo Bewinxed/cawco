@@ -15,7 +15,7 @@ import KnowledgeProjectLive from "./knowledge-project-live.svelte";
 export default {
   title: "Project/Knowledge work",
   component: KnowledgeProjectLive,
-  args: { opened: null },
+  args: { opened: null, filesShown: false },
   parameters: { viewport: "desk" },
   beforeEach: seedKestrel,
 };
@@ -25,3 +25,12 @@ export const MemoOpen = { args: { opened: MEMO } };
 
 /** Kestrel’s Home on its own, nothing open beside it. */
 export const HomeAlone = {};
+
+/** Kestrel on a phone: Home the one scroller, the views bar at its foot. */
+export const PhoneHome = { parameters: { viewport: "phone" } };
+
+/** On a phone, Kestrel’s files in the rail’s sheet, opened from the views bar. */
+export const PhoneFiles = {
+  args: { filesShown: true },
+  parameters: { viewport: "phone" },
+};

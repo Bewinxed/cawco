@@ -1295,6 +1295,19 @@
     }
   });
 
+  /* A file opened in place from the rail's sheet puts the sheet away, as a
+     link followed out of it does. */
+  let filesOpened = untrack(() => railFiles.opened);
+  $effect(() => {
+    const { opened } = railFiles;
+    if (opened !== filesOpened) {
+      filesOpened = opened;
+      untrack(() => {
+        railOpen = false;
+      });
+    }
+  });
+
   /* The home's Check machines opens the machines where a phone keeps them:
      the sidebar. */
   $effect(() => {
