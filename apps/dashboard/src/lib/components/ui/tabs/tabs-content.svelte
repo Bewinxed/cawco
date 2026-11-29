@@ -8,6 +8,9 @@
       layout: {
         /** A pane whose own scroller takes its height: a column that can shrink. */
         column: "flex min-h-0 flex-col",
+        /** A pane's list that scrolls on its own, flush with the pane's edges. */
+        scroll:
+          "flex min-h-0 flex-col overflow-y-auto overscroll-contain rounded-none",
       },
     },
   });

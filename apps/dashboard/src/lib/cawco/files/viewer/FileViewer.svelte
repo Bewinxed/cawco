@@ -8,15 +8,22 @@
    * video and sound, markdown, code, and a calm card with the reason and a
    * Download for anything that cannot be drawn.
    *
-   * The head floats as glass over the card (DESIGN.md, The Title Bars
-   * Follow Liquid Glass Rule): the file's name its title, then History
-   * (its count the file's copies) and Download in the trailing glass, by
-   * the head's priority rule (head.ts), Close in a glass of its own. Facts
-   * about the file are content, never a second line in the bar: under the
-   * head's room stand its path, who saved it and when (the newest copy),
-   * the copies themselves while History is open (FileHistory), and, where
-   * two copies of it were kept, the banner that offers which goes on
-   * (FileClash).
+   * The head floats as glass over the card (Liquid Glass): the file's name
+   * its title and who saved it and when (the newest copy) its subtitle
+   * under it (HIG: `navigationTitle` and `navigationSubtitle`), its path the
+   * title's tooltip and description; then, by the head's priority rule
+   * (head.ts), Review on a Word document (its count the changes and
+   * comments open), History (its count the file's copies) and Download in
+   * the trailing glass, Close in a glass of its own. What it holds starts
+   * right under the head. Only what was asked for stands between: the
+   * copies while History is open, the path at their head (FileHistory),
+   * and, where two copies of it were kept, the banner that offers which
+   * goes on (FileClash).
+   *
+   * Review hangs a card from its button down the file card's edge, one
+   * shape with the glass (CommentsCard), the document's tracked changes
+   * and open comments in it under the kit's segmented tabs (ReviewPane);
+   * on its own page under 900px the same pane rises in a sheet.
    *
    * It reads nothing itself: its parent reads the store the file is in (a
    * project folder's, FolderFile) and hands it the file's bytes (`source`),
@@ -31,11 +38,18 @@
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { fileName } from "#lib/components/features/diff-language.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { IconDownload, IconHistory } from "#lib/icons.js";
+  import {
+    IconDownload,
+    IconHistory,
+    IconPen,
+    IconPenLinear,
+  } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
   import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
+  import CommentsCard from "../../preview/CommentsCard.svelte";
   import { HEAD_PRIORITY, type HeadItem } from "../../side/head";
   import PageSurface from "../../side/PageSurface.svelte";
   import SideSurface from "../../side/SideSurface.svelte";
@@ -43,6 +57,7 @@
   import FileClashBanner from "./FileClash.svelte";
   import FileHistory from "./FileHistory.svelte";
   import type {
+    DocReview,
     FileClash,
     FileCopies,
     FilePlace,
@@ -50,6 +65,7 @@
     ReadSlideText,
     ReadText,
   } from "./file-viewer";
+  import ReviewPane from "./ReviewPane.svelte";
 
   let {
     path,
@@ -65,6 +81,7 @@
     page,
     version = 0,
     historyOpen = $bindable(false),
+    reviewOpen = $bindable(false),
   }: {
     /** Its path in its store. */
     path: string;
@@ -91,6 +108,8 @@
     version?: number;
     /** History stands open. */
     historyOpen?: boolean;
+    /** A Word document's review pane stands open. */
+    reviewOpen?: boolean;
   } = $props();
 
   const name = $derived(fileName(path));
@@ -101,8 +120,44 @@
     copies.state === "read" ? copies.copies[0] : undefined
   );
   const count = $derived(copies.state === "read" ? copies.copies.length : 0);
+  /** Who saved the copy on show, and when: the title's subtitle. */
+  const caption = $derived(
+    latest
+      ? fileCardWords.saved(formatDistanceToNow(new Date(latest.at)), latest.by)
+      : undefined
+  );
+
+  /** What a Word document holds to review, as it was last read; null for any other file. */
+  let review = $state<DocReview | null>(null);
+  const reviewCount = $derived(
+    review ? review.changes.length + review.comments.length : 0
+  );
+  /** The list the review pane shows: Changes, unless there are none and there are comments. */
+  let reviewTab = $state("changes");
+  $effect(() => {
+    if (review && review.changes.length === 0 && review.comments.length > 0) {
+      reviewTab = "comments";
+    }
+  });
+  /** The card the review hangs in, to reach its foot. */
+  let card = $state<HTMLElement>();
 
   const items = $derived<HeadItem[]>([
+    ...(review
+      ? [
+          {
+            key: "review",
+            priority: HEAD_PRIORITY.comments,
+            bar: reviewBar,
+            menu: reviewMenu,
+            count: {
+              glyph: IconPen,
+              n: reviewOpen ? 0 : reviewCount,
+              of: fileCardWords.review,
+            },
+          },
+        ]
+      : []),
     {
       key: "history",
       priority: HEAD_PRIORITY.history,
@@ -121,6 +176,57 @@
     historyOpen = !historyOpen;
   };
 </script>
+
+<!-- Review: its count the changes and comments still open, only above 0
+     and only while the pane is shut; on a desk the pane hangs from it. -->
+{#snippet reviewButton(props: Record<string, unknown>)}
+  <BarItem
+    count={reviewOpen ? undefined : reviewCount || undefined}
+    data-slot="review"
+    expanded={reviewOpen}
+    icon={IconPenLinear}
+    label={fileCardWords.review}
+    onclick={page
+      ? () => {
+          reviewOpen = !reviewOpen;
+        }
+      : undefined}
+    open={reviewOpen}
+    {props}
+  />
+{/snippet}
+
+{#snippet reviewBar()}
+  {#if review}
+    {@const held = review}
+    <CommentsCard
+      label={fileCardWords.review}
+      onOpenChange={(next) => {
+        reviewOpen = next;
+      }}
+      open={reviewOpen}
+      panel={card}
+    >
+      {#snippet trigger(props)}
+        {@render reviewButton(props)}
+      {/snippet}
+      <ReviewPane {onEdit} review={held} bind:tab={reviewTab} />
+    </CommentsCard>
+  {/if}
+{/snippet}
+
+{#snippet reviewMenu()}
+  <DropdownMenu.Item
+    onSelect={() => {
+      reviewOpen = !reviewOpen;
+    }}
+  >
+    <IconPen /><span>{fileCardWords.review}</span>{#if reviewCount > 0}<span
+        class="ms-auto num text-tx-2"
+        data-slot="count">{reviewCount}</span
+      >{/if}
+  </DropdownMenu.Item>
+{/snippet}
 
 {#snippet historyBar()}
   <BarItem
@@ -165,51 +271,37 @@
 {/snippet}
 
 <!-- The file stands under the head's room (`--side-room`, the card's or
-     the page's): its facts first, then what it is, drawn by its own view,
-     which scrolls itself. -->
+     the page's), drawn by its own view, which scrolls itself; only what was
+     asked for (History) or what waits on a pick (two copies kept) stands
+     between. -->
 {#snippet body()}
   <div
     class="flex min-h-0 flex-1 flex-col pt-(--side-room)"
     data-file-viewer={kind}
     data-folder-file={path}
   >
-    <div
-      class="flex flex-none flex-col gap-space-3 px-space-4 pt-space-1 pb-space-3"
-      data-slot="file-facts"
-    >
-      <div class="flex min-w-0 flex-col gap-space-1">
-        <!-- Its path, which the bar names by the file alone: words to read
-             and copy, wrapping where it runs long. -->
-        <bdi
-          class="type-meta font-mono liga-none wrap-anywhere text-tx-2"
-          data-slot="page-path">{path}</bdi
-        >
-        {#if latest}
-          <p
-            class="m-0 type-meta num text-tx-2"
-            data-slot="provenance"
-            title={new Date(latest.at).toLocaleString()}
-          >
-            {fileCardWords.saved(
-              formatDistanceToNow(new Date(latest.at)),
-              latest.by
-            )}
-          </p>
+    {#if historyOpen || clash}
+      <div
+        class="flex flex-none flex-col gap-space-3 px-space-4 pt-space-1 pb-space-3"
+        data-slot="file-asked"
+      >
+        {#if historyOpen}
+          <div in:reveal out:revealOut>
+            <FileHistory {copies} {onrestore} {path} />
+          </div>
+        {/if}
+        {#if clash}
+          <FileClashBanner {clash} />
         {/if}
       </div>
-      {#if historyOpen}
-        <div in:reveal out:revealOut>
-          <FileHistory {copies} {onrestore} />
-        </div>
-      {/if}
-      {#if clash}
-        <FileClashBanner {clash} />
-      {/if}
-    </div>
+    {/if}
     <FileBody
       bind:place
       {kind}
       {onEdit}
+      onreview={(next) => {
+        review = next;
+      }}
       {path}
       {projectId}
       {readSlideText}
@@ -223,6 +315,7 @@
 {#if page}
   <PageSurface
     backTo={page.backTo}
+    {caption}
     data-file-page
     label={fileCardWords.label}
     {onclose}
@@ -230,18 +323,40 @@
   >
     {#snippet actions()}
       <BarGlass form="group">
+        {#if review}
+          {@render reviewButton({})}
+        {/if}
         {@render historyBar()}
         {@render downloadBar()}
       </BarGlass>
     {/snippet}
     {@render body()}
   </PageSurface>
+  {#if review}
+    {@const held = review}
+    <!-- Under 900px the review rises in the house's sheet. -->
+    <Drawer.Root bind:open={reviewOpen} shouldScaleBackground={false}>
+      <Drawer.Content
+        data-review-sheet
+        height="cap"
+        title={fileCardWords.review}
+      >
+        <div class="flex min-h-0 flex-auto flex-col pt-(--sheet-room)">
+          <ReviewPane {onEdit} review={held} bind:tab={reviewTab} />
+        </div>
+      </Drawer.Content>
+    </Drawer.Root>
+  {/if}
 {:else}
   <SideSurface
+    bind:section={card}
+    {caption}
     {items}
     label={fileCardWords.label}
     of="file"
     {onclose}
+    subtitle={path}
+    subtitleId="file-path-{projectId}"
     title={name}
   >
     {@render body()}

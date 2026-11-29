@@ -109,11 +109,12 @@
   }
 
   /* @silurus/ooxml's Office viewers in the file card (files/viewer/): a
-     workbook's chrome (its row and column heads, the selection) and the
-     comment cards beside a document's text. The workbook's chrome is drawn
-     on canvas from its variables as computed, so each is registered as a
-     colour below: computed, a token's light-dark() is the colour of the
-     scheme in force, which a canvas can paint. */
+     workbook's chrome (its row and column heads, the selection), on the
+     roles. The chrome is drawn on canvas from its variables as computed, so
+     each is registered as a colour below: computed, a token's light-dark()
+     is the colour of the scheme in force, which a canvas can paint. A
+     document's comments are never the library's cards: the file card lists
+     them (ReviewPane). */
   .ooxml-house {
     --ooxml-xlsx-chrome-background: var(--color-bg-2);
     --ooxml-xlsx-chrome-surface: var(--color-bg);
@@ -123,15 +124,6 @@
     --ooxml-xlsx-chrome-border: var(--color-ui);
     --ooxml-xlsx-chrome-selection-background: var(--color-ui);
     --ooxml-xlsx-chrome-accent: var(--color-accent);
-    --ooxml-comment-font-family: var(--font-sans);
-    --ooxml-comment-date-font-family: var(--font-sans);
-    --ooxml-comment-card-background: var(--color-bg);
-    --ooxml-comment-card-border: var(--color-ui);
-    --ooxml-comment-card-radius: var(--radius-sm);
-    --ooxml-comment-author-color: var(--color-tx);
-    --ooxml-comment-body-color: var(--color-tx);
-    --ooxml-comment-muted-color: var(--color-tx-2);
-    --ooxml-comment-reply-border: var(--color-ui);
   }
 }
 

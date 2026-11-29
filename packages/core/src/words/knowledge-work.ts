@@ -1,7 +1,7 @@
 /**
  * What a project's Home says (dashboard project/knowledge/): what needs the
- * person, what is working, what finished lately and the project's pages,
- * each workstream by its task; and the rail's view of the project's folder,
+ * person, what is working and what finished lately, each workstream by its
+ * task, a decision page by its title; and the rail's view of the project's folder,
  * the files the work reads and makes. A file's name, a path or a task's
  * title is set as it is written; the words around it are composed prose.
  */
@@ -14,9 +14,10 @@ export const knowledgeWorkWords = {
   needsYou: commonWords.needsYou,
   working: "Working",
   finished: "Recently finished",
-  pages: "Pages",
   /** A row waiting on an ask Home cannot answer in place: it opens where it is answered. */
   answer: "Answer",
+  /** A decision page with cards still to pick: it opens on the Decisions tab. */
+  review: "Review",
   /** A question of Caw’s own, by who asks it. */
   cawAsks: "Caw",
   /** A finished workstream whose task was dropped, with why when it said. */
@@ -39,10 +40,8 @@ export const knowledgeWorkWords = {
     `Run “${title}” again on the folder’s current files.`,
   routineAsk: (title: string) =>
     `Make “${title}” a routine that runs on a schedule.`,
-  /** A page’s state on its row. */
+  /** A decision page’s cards still to pick, on its row. */
   pageWaits: (open: number) => `${open} open`,
-  pageDecided: "Decided",
-  pageSent: "Sent",
 
   // --- the rail's files -----------------------------------------------------
 

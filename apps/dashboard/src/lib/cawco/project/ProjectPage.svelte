@@ -97,6 +97,7 @@
   import ViewTabs from "#lib/cawco/project/ViewTabs.svelte";
   import {
     firstTodoStage,
+    folderRawFile,
     movesFrom,
     stageLabel,
   } from "#lib/cawco/project-tasks.js";
@@ -2175,12 +2176,13 @@
       {/if}
     </SkeletonOf>
   {:else if value === "home"}
-    <!-- The workstreams: what needs you, what is working, what finished,
-         and the pages (knowledge/KnowledgeHome). -->
+    <!-- The workstreams: what needs you (decision pages with cards to pick
+         among it), what is working, what finished (knowledge/KnowledgeHome). -->
     <div in:reveal>
       <KnowledgeHome
         {answering}
         fileHref={(path) => hrefOf(null, current, {}, path)}
+        srcOf={(path) => folderRawFile(projectId, path).href}
         now={minute.now}
         onanswer={answerInPlace}
         onanswerthere={answerThere}
@@ -2316,99 +2318,16 @@
             style:--bar-reach={"calc(var(--composer-top) + var(--spacing-space-3))"}
             style:--bar-fade-inset={"calc(var(--bar-reach) - var(--spacing-space-3))"}
           >
-            <ProjectHead
-              {lead}
-              {machine}
-              onask={canTalk ? ask : null}
-              onsettings={() => choose("settings")}
-              onfilter={(anchor) => {
-                filterAnchor = anchor;
-                filterOpen = true;
-              }}
-              onnewtask={newIn === undefined
-                ? null
-                : () => {
-                    choose("board");
-                    adding = true;
-                  }}
-              setup={setupAct}
-              {project}
-              seated={!standing}
-            />
-
-            {#if lead.problem}
-              <Alert
-                data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
-                variant="warning"
-              >
-                <AlertDescription>{lead.problem}</AlertDescription>
-              </Alert>
-            {/if}
-            {#if board.stages && board.stages.problems.length > 0}
-              <Alert
-                data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
-                variant="warning"
-              >
-                <AlertDescription>{unreadStages}</AlertDescription>
-              </Alert>
-            {/if}
-            {#if board.list && board.list.problems.length > 0}
-              <Alert
-                data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
-                variant="warning"
-              >
-                <AlertDescription
-                  >{board.list.problems.join(" ")}</AlertDescription
-                >
-              </Alert>
-            {/if}
-            {#if heldBack.length > 0}
-              <!-- What its restore held back, each row by its table, its
-                 title or id, and why, and where they wait to be tried
-                 again: said where the restore landed, until dismissed. -->
-              <RestoreHeldAlert
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
-                ondismiss={() => restoreHeld.dismiss(projectId)}
-                rows={heldBack}
-              />
-            {/if}
-            {#if unread && !paneSaysUnread}
-              <!-- The tasks stand, but the stages or the views didn't come: said
-                 once, here, with its Retry. -->
-              <Alert
-                data-id-page-notice
-                class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
-                variant="warning"
-              >
-                <AlertDescription>{unread}</AlertDescription>
-                <AlertAction>
-                  <Button
-                    label="Retry"
-                    onclick={readAgain}
-                    pending={rereading}
-                    pendingLabel="Retrying…"
-                    size="sm"
-                    variant="neutral"
-                  />
-                </AlertAction>
-              </Alert>
-            {/if}
-
-            <!-- Under the head from 640px; a phone's views are its bar's. -->
-            <div class="contents max-phone:hidden">
-              {@render strip(wide)}
-            </div>
-
             {#if phone}
-              <!-- Under 900px a task is its own page: the view stands alone,
-                 the page's one scroller on a phone. -->
-              {@render viewPane()}
+              <!-- Under 900px a task is its own page: the page stands alone,
+                 its one scroller on a phone. -->
+              {@render pageColumn()}
             {:else}
-              <!-- Home stands as a column of its own beside an open file on a
-                   desk (from 1024px): the file takes the rest of the width. -->
+              <!-- The card beside the page reaches the page's top, as a
+                   session's does (SideSplit): the split holds the whole
+                   page, its head and views with the view. Home stands as a
+                   column of its own beside an open file on a desk (from
+                   1024px): the file takes the rest of the width. -->
               <Split
                 backLabel="Back to {viewWord}"
                 defaultWidth={40}
@@ -2419,7 +2338,7 @@
                 mainCap={current === "home" && deskQuery.current
                   ? WORKSTREAM_COLUMN_PX
                   : undefined}
-                main={viewPane}
+                main={pageColumn}
                 open={!!openFile || (!!openTask && !!board.stages)}
                 side={sideCard}
               />
@@ -2486,6 +2405,106 @@
   >
     <CawSeat {lead} {projectId} projectName={project?.name ?? ""} size={80} />
   </div>
+{/snippet}
+
+<!-- The page: its head, its notices, its views and the view on show. In
+     the split on a desk it is the split's page, a column of its own; on a
+     phone it stands in the page's one scroller. -->
+{#snippet pageColumn()}
+  {#if project}
+    <div
+      class={phone
+        ? "contents"
+        : "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
+      data-slot="page-column"
+    >
+      <ProjectHead
+        {lead}
+        {machine}
+        onask={canTalk ? ask : null}
+        onsettings={() => choose("settings")}
+        onfilter={(anchor) => {
+          filterAnchor = anchor;
+          filterOpen = true;
+        }}
+        onnewtask={newIn === undefined
+          ? null
+          : () => {
+              choose("board");
+              adding = true;
+            }}
+        setup={setupAct}
+        {project}
+        seated={!standing}
+      />
+
+      {#if lead.problem}
+        <Alert
+          data-id-page-notice
+          class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+          variant="warning"
+        >
+          <AlertDescription>{lead.problem}</AlertDescription>
+        </Alert>
+      {/if}
+      {#if board.stages && board.stages.problems.length > 0}
+        <Alert
+          data-id-page-notice
+          class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+          variant="warning"
+        >
+          <AlertDescription>{unreadStages}</AlertDescription>
+        </Alert>
+      {/if}
+      {#if board.list && board.list.problems.length > 0}
+        <Alert
+          data-id-page-notice
+          class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+          variant="warning"
+        >
+          <AlertDescription>{board.list.problems.join(" ")}</AlertDescription>
+        </Alert>
+      {/if}
+      {#if heldBack.length > 0}
+        <!-- What its restore held back, each row by its table, its
+                 title or id, and why, and where they wait to be tried
+                 again: said where the restore landed, until dismissed. -->
+        <RestoreHeldAlert
+          class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+          ondismiss={() => restoreHeld.dismiss(projectId)}
+          rows={heldBack}
+        />
+      {/if}
+      {#if unread && !paneSaysUnread}
+        <!-- The tasks stand, but the stages or the views didn't come: said
+                 once, here, with its Retry. -->
+        <Alert
+          data-id-page-notice
+          class="me-space-6 mb-space-3 ms-space-6 w-auto max-desk:mx-space-4"
+          variant="warning"
+        >
+          <AlertDescription>{unread}</AlertDescription>
+          <AlertAction>
+            <Button
+              label="Retry"
+              onclick={readAgain}
+              pending={rereading}
+              pendingLabel="Retrying…"
+              size="sm"
+              variant="neutral"
+            />
+          </AlertAction>
+        </Alert>
+      {/if}
+
+      <!-- Under the head from 640px; a phone's views are its bar's. -->
+      <div class="contents max-phone:hidden">
+        {@render strip(wide)}
+      </div>
+
+      {@render viewPane()}
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet sideCard()}

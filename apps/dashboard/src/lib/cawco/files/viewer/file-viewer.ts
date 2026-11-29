@@ -5,7 +5,11 @@
  * reads the store and hands it these.
  */
 
-import type { OfficeEdit, OfficeSlideLine } from "@cawco/core/file-viewer";
+import type {
+  OfficeEdit,
+  OfficeRevisionType,
+  OfficeSlideLine,
+} from "@cawco/core/file-viewer";
 
 /** One copy of the file: the commit that made it. */
 export interface FileCopyRow {
@@ -66,4 +70,34 @@ export interface FilePlace {
   notes?: boolean;
   sheet?: number;
   slide?: number;
+}
+
+/** A tracked change of a Word document, named as the hub finds it: its type, author and words, and which it is among the changes alike in all three. */
+export interface DocChange {
+  author: string | null;
+  /** When it was made, as the file says; null when it does not. */
+  date: string | null;
+  key: string;
+  kind: OfficeRevisionType;
+  /** Which it is among the changes alike in type, author and words, from 1, in document order. */
+  nth: number;
+  /** How many changes are alike in type, author and words. */
+  of: number;
+  text: string;
+}
+
+/** A comment of a Word document still open: a thread's first, or a reply after what it answers. */
+export interface DocNote {
+  author: string | null;
+  date: string | null;
+  id: string;
+  /** The comment it answers; null for a thread's first. */
+  parentId: string | null;
+  text: string;
+}
+
+/** What a Word document holds to review: its tracked changes and its open comments, in document order. */
+export interface DocReview {
+  changes: DocChange[];
+  comments: DocNote[];
 }

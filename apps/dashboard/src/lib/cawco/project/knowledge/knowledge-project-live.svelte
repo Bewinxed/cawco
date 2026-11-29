@@ -3,15 +3,17 @@
    * Project Kestrel's page as it ships, for its states files: the app's
    * shell with its one rail (the real Sidebar, its switch on Kestrel's
    * files), the project's bar and views strip, and Home the open view
-   * (KnowledgeHome) in the page's pane; a file opened from Home or the rail
-   * stands beside it in the split, Home the 404px column (Split
-   * `mainCap`), and under 900px on a page of its own. On a phone the
-   * views' bar docks at the foot (ViewBar), its folder opening the rail's
-   * sheet on the files.
+   * (KnowledgeHome) in the page's pane. A file opened from Home or the rail
+   * (FolderFile), or a workstream's task opened by its name (TaskPane),
+   * stands beside the page in the split, which holds the whole page as
+   * ProjectPage's does, so the card reaches the page's top; Home is then
+   * the 404px column (Split `mainCap`), and under 900px the file is a page
+   * of its own. On a phone the views' bar docks at the foot (ViewBar), its
+   * folder opening the rail's sheet on the files.
    *
    * What the hub would hold is the mock's: Kestrel's tasks, asks and pages
-   * (kestrel.fixtures.ts) and its folder (kestrel-hub.ts, answered through
-   * the page's fetch). An option pressed waits as an answer to the hub does,
+   * (kestrel.fixtures.ts) and its folder and tasks (kestrel-hub.ts,
+   * answered through the page's fetch). An option pressed waits as an answer to the hub does,
    * then the workstream it answered goes back to work.
    */
   import { knowledgeWorkWords } from "@cawco/core/words/knowledge-work";
@@ -23,9 +25,14 @@
   import { PANE_INSET } from "#lib/cawco/project/pane-inset.js";
   import ViewBar from "#lib/cawco/project/ViewBar.svelte";
   import ViewTabs from "#lib/cawco/project/ViewTabs.svelte";
-  import { folderFileHref, stageLabel } from "#lib/cawco/project-tasks.js";
+  import {
+    folderFileHref,
+    folderRawFile,
+    stageLabel,
+  } from "#lib/cawco/project-tasks.js";
   import Shell from "#lib/cawco/Shell.svelte";
   import Split from "#lib/cawco/side/Split.svelte";
+  import TaskPane from "#lib/cawco/tasks/TaskPane.svelte";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import KnowledgeHome from "./KnowledgeHome.svelte";
   import {
@@ -33,19 +40,27 @@
     KESTREL_NAME,
     KESTREL_ROW,
     KESTREL_STAGES,
+    KESTREL_STAGES_VIEW,
     kestrelAsks,
     kestrelPages,
     kestrelTasks,
+    kestrelTaskView,
   } from "./kestrel.fixtures";
   import { railFiles } from "./rail-files.svelte";
   import { clashPaths, livePaths, workstreamsOf } from "./workstreams";
 
   let {
     opened = null,
+    openedTask = null,
+    reviewShown = false,
     filesShown = false,
   }: {
     /** The file standing open beside Home as the page arrives. */
     opened?: string | null;
+    /** The workstream's task standing open beside Home as the page arrives. */
+    openedTask?: string | null;
+    /** The open Word document's review pane stands open as the page arrives. */
+    reviewShown?: boolean;
     /** On a phone, the rail's sheet stands open on Kestrel's files, as the views bar's Files opens it. */
     filesShown?: boolean;
   } = $props();
@@ -65,9 +80,18 @@
     return () => clearInterval(ticking);
   });
 
-  /** The file pressed open since; `undefined` while the page stands as it arrived. */
-  let pressed = $state<{ path: string | null } | undefined>(undefined);
+  /** What was pressed open beside Home since; `undefined` while the page stands as it arrived. */
+  let pressed = $state<
+    { path: string | null; task: string | null } | undefined
+  >(undefined);
   const openFile = $derived(pressed === undefined ? opened : pressed.path);
+  const openTask = $derived(pressed === undefined ? openedTask : pressed.task);
+  const openFileAt = (path: string) => {
+    pressed = { path, task: null };
+  };
+  const closeSide = () => {
+    pressed = { path: null, task: null };
+  };
 
   /** What the mock hub holds: the asks answered, and when each answer landed. */
   let answered = $state<Record<string, number>>({});
@@ -118,11 +142,7 @@
     })
   );
   // A file pressed in the rail opens beside Home, as the page opens one.
-  $effect(() =>
-    railFiles.opener(KESTREL_ID, (path) => {
-      pressed = { path };
-    })
-  );
+  $effect(() => railFiles.opener(KESTREL_ID, openFileAt));
   // The rail reads what the running and clashing work touches, as the page tells it.
   $effect(() => {
     const touched = { live: livePaths(tasks), clash: clashPaths(tasks) };
@@ -169,6 +189,7 @@
       answering={sending}
       fileHref={(path) => folderFileHref(KESTREL_ID, path)}
       {now}
+      srcOf={(path) => folderRawFile(KESTREL_ID, path).href}
       onanswer={(ask) => {
         const id = ask.request.requestId;
         sending = new Set([...sending, id]);
@@ -178,13 +199,14 @@
         }, 900);
       }}
       onanswerthere={() => undefined}
-      onopenfile={(path) => {
-        pressed = { path };
-      }}
+      onopenfile={openFileAt}
       onopenpage={() => undefined}
-      onopentask={() => undefined}
+      onopentask={(id) => {
+        pressed = { path: null, task: id };
+      }}
       onrunagain={() => undefined}
       open={openFile}
+      {openTask}
       pageHref={(name) => hrefOf(`view=decisions&page=${name}`)}
       taskHref={(id) => hrefOf(`task=${id}`)}
       {workstreams}
@@ -196,14 +218,68 @@
   {#if openFile}
     {#key openFile}
       <FolderFile
-        onclose={() => {
-          pressed = { path: null };
-        }}
+        onclose={closeSide}
         path={openFile}
         projectId={KESTREL_ID}
+        {reviewShown}
       />
     {/key}
+  {:else if openTask}
+    <TaskPane
+      allowedFrom={() =>
+        new Set(KESTREL_STAGES_VIEW.stages.map((one) => one.name))}
+      onchanged={() => undefined}
+      onclose={closeSide}
+      onmove={(id) => {
+        const moved = tasks.find((one) => one.id === id);
+        return moved
+          ? Promise.resolve(kestrelTaskView(moved))
+          : Promise.reject(new Error(`${id} isn’t a task of ${KESTREL_NAME}.`));
+      }}
+      onopen={(id) => {
+        pressed = { path: null, task: id };
+      }}
+      projectId={KESTREL_ID}
+      stages={KESTREL_STAGES_VIEW}
+      taskId={openTask}
+      {tasks}
+    />
   {/if}
+{/snippet}
+
+<!-- The page: its head, its views and Home. In the split on a desk it is
+     the split's page, a column of its own; on a phone it stands in the
+     page's one scroller. -->
+{#snippet page()}
+  <div
+    class={drawer.current
+      ? "contents"
+      : "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}
+    data-slot="page-column"
+  >
+    <ProjectHead
+      {lead}
+      machine={null}
+      onask={() => undefined}
+      onfilter={() => undefined}
+      onnewtask={() => undefined}
+      onsettings={() => undefined}
+      project={KESTREL_ROW}
+      seated
+      setup={null}
+    />
+    <div
+      class="flex w-full min-w-0 ps-space-6 pe-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-phone:hidden"
+    >
+      <ViewTabs
+        current="home"
+        hrefOf={(view) => hrefOf(`view=${view}`)}
+        onchoose={() => undefined}
+        {views}
+      />
+    </div>
+    {@render home()}
+  </div>
 {/snippet}
 
 <!-- The frame is the window: the shell fills it, as it fills the page. -->
@@ -219,12 +295,11 @@
           data-slot="project-page"
         >
           <FolderFile
-            onclose={() => {
-              pressed = { path: null };
-            }}
+            onclose={closeSide}
             page={{ backTo: KESTREL_NAME }}
             path={openFile}
             projectId={KESTREL_ID}
+            {reviewShown}
           />
         </div>
       {:else}
@@ -237,29 +312,8 @@
           data-slot="project-page"
           style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
         >
-          <ProjectHead
-            {lead}
-            machine={null}
-            onask={() => undefined}
-            onfilter={() => undefined}
-            onnewtask={() => undefined}
-            onsettings={() => undefined}
-            project={KESTREL_ROW}
-            seated
-            setup={null}
-          />
-          <div
-            class="flex w-full min-w-0 ps-space-7 pe-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-phone:hidden"
-          >
-            <ViewTabs
-              current="home"
-              hrefOf={(view) => hrefOf(`view=${view}`)}
-              onchoose={() => undefined}
-              {views}
-            />
-          </div>
           {#if drawer.current}
-            {@render home()}
+            {@render page()}
           {:else}
             <Split
               backLabel="Back to {knowledgeWorkWords.homeTab.toLowerCase()}"
@@ -267,9 +321,9 @@
                 width: `cawco.task.width.${KESTREL_ID}`,
                 expanded: `cawco.task.expanded.${KESTREL_ID}`,
               }}
-              main={home}
+              main={page}
               mainCap={desk.current ? 404 : undefined}
-              open={openFile !== null}
+              open={openFile !== null || openTask !== null}
               {side}
             />
           {/if}
