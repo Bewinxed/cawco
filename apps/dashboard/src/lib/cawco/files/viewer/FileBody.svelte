@@ -14,6 +14,12 @@
    *   Download (FileFallback).
    * Until the bytes or words arrive it stands a skeleton; a read refused,
    * or a file its view could not draw, is the card with the reason.
+   *
+   * Handed `onEdit`, a workbook's cells, a document's changes and comments
+   * and a deck's lines are edited where they stand, each through the
+   * store. When the file is written again (`version`: an edit saved, a copy
+   * restored) it is read again while the view on show stays drawn, and the
+   * new one opens where the person stood (`place`).
    */
   import {
     drawnFromBytes,
@@ -21,6 +27,7 @@
     WORKBOOK_VALUES_HEADER,
   } from "@cawco/core/file-kinds";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
+  import { untrack } from "svelte";
   import Markdown from "#lib/cawco/Markdown.svelte";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
@@ -31,7 +38,12 @@
   import DeckView from "./DeckView.svelte";
   import DocumentView from "./DocumentView.svelte";
   import FileFallback from "./FileFallback.svelte";
-  import type { ReadText } from "./file-viewer";
+  import type {
+    FilePlace,
+    OnOfficeEdit,
+    ReadSlideText,
+    ReadText,
+  } from "./file-viewer";
   import PdfView from "./PdfView.svelte";
   import SheetView from "./SheetView.svelte";
 
@@ -41,12 +53,24 @@
     source,
     readText,
     projectId,
+    onEdit,
+    readSlideText,
+    version = 0,
+    place = $bindable({}),
   }: {
     kind: FileKind;
     path: string;
     source: HubFile;
     readText: ReadText;
     projectId: string;
+    /** Edits the file through its store; none, and the file only reads. */
+    onEdit?: OnOfficeEdit;
+    /** A deck's editable lines, for its Edit text band. */
+    readSlideText?: ReadSlideText;
+    /** Changes when the file was written again: it is read again. */
+    version?: number;
+    /** Where the person stands in it, kept across a read again. */
+    place?: FilePlace;
   } = $props();
 
   const media = $derived(
@@ -60,11 +84,22 @@
     | { state: "failed"; why: string };
 
   let read = $state<Read>({ state: "reading" });
+  /** The file the last read was of, and its version: a read again of a new version keeps it on show. */
+  let readOf: { from: HubFile; version: number } | undefined;
 
   $effect(() => {
     const from = source;
     const reading = kind;
-    read = { state: "reading" };
+    const round = version;
+    // A newer version of the same file keeps it on show until its bytes are in.
+    const again =
+      readOf?.from === from &&
+      readOf.version !== round &&
+      untrack(() => read.state) !== "failed";
+    readOf = { from, version: round };
+    if (!again) {
+      read = { state: "reading" };
+    }
     if (media) {
       return;
     }
@@ -128,11 +163,23 @@
   {:else if read.state === "bytes"}
     {#key read.bytes}
       {#if kind === "document"}
-        <DocumentView bytes={read.bytes} onfail={failed} />
+        <DocumentView bytes={read.bytes} {onEdit} onfail={failed} />
       {:else if kind === "sheet"}
-        <SheetView bytes={read.bytes} onfail={failed} stored={read.stored} />
+        <SheetView
+          bytes={read.bytes}
+          {onEdit}
+          onfail={failed}
+          bind:place
+          stored={read.stored}
+        />
       {:else if kind === "deck"}
-        <DeckView bytes={read.bytes} onfail={failed} />
+        <DeckView
+          bytes={read.bytes}
+          {onEdit}
+          onfail={failed}
+          bind:place
+          {readSlideText}
+        />
       {:else if kind === "pdf"}
         <PdfView bytes={read.bytes} onfail={failed} />
       {/if}
