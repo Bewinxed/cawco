@@ -180,6 +180,12 @@ const transcriptWindowOf = (answer: unknown): TranscriptWindow | undefined => {
     : undefined;
 };
 
+/**
+ * Rows a window of a conversation's head is read in when looking for the
+ * turn it opens with: its first turn is almost always among the first few.
+ */
+const FIRST_TURN_WINDOW = 40;
+
 export type HistoryContext = Pick<
   ClosureContext,
   | "db"
@@ -848,9 +854,37 @@ export const createHistory = (ctx: HistoryContext) => {
     });
   };
 
+  /**
+   * The first thing the stored conversation under `where` was asked: its
+   * oldest user turn that says anything (`firstTurnOf`), read a window at a
+   * time from its start until one does, never the whole of it. Undefined
+   * when its machine does not answer, or no turn says anything.
+   */
+  const storedFirstTurn = async (
+    where: TranscriptWhere,
+    signal: AbortSignal
+  ): Promise<string | undefined> => {
+    for (let start: string | null = null; ;) {
+      const window = await storedWindow(
+        where,
+        // @limit measured: a page; the next page's cursor rides the answer. 40 is the rows one page returns
+        { start, limit: FIRST_TURN_WINDOW },
+        signal
+      );
+      if ("fault" in window) {
+        return;
+      }
+      const first = ctx.firstTurnOf(window.entries);
+      if (first || window.newer === null) {
+        return first;
+      }
+      start = window.newer;
+    }
+  };
+
   return {
     forkSeeds,
-    storedWindow,
+    storedFirstTurn,
     readHistory,
     readOlder,
   };

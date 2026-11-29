@@ -134,6 +134,7 @@ typeOverrides:
     Interaction: OpenEnums.Interaction
     IssueTracker: OpenEnums.IssueTracker
     KeepAliveTtl: OpenEnums.KeepAliveTtl
+    KnowledgePackId: OpenEnums.KnowledgePackId
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
     LinkMode: OpenEnums.LinkMode
