@@ -337,7 +337,7 @@
           data-slot="tick"
           class={[
             tickVariants({ clock: "morph" }),
-            "size-(--btn-icon) motion-safe:starting:[&_path]:[stroke-dashoffset:22]",
+            "size-(--btn-icon) motion-safe:starting:[&_path]:[stroke-dashoffset:1.1]",
           ]}
           data-on={shows === "done"}
         />

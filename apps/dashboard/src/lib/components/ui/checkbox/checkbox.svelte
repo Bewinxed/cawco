@@ -14,7 +14,7 @@
     variants: {
       reveal: {
         "card-pick":
-          "coarse:not-disabled:not-group-data-[disabled=true]/field:opacity-100 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out coarse:disabled:not-group-data-[disabled=true]/field:opacity-100 disabled:opacity-0 group-focus-within/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picked/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:group-data-[disabled=true]/field:opacity-100 coarse:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-[disabled=true]/field:opacity-0 group-data-picked/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:group-data-[disabled=true]/field:opacity-100 coarse:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:group-data-[disabled=true]/field:opacity-100",
+          "coarse:not-disabled:not-group-data-[disabled=true]/field:opacity-100 opacity-0 transition-[opacity,background-color,border-color,scale] duration-(--duration-fast) ease-out coarse:disabled:not-group-data-[disabled=true]/field:opacity-100 disabled:opacity-0 group-focus-within/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picked/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:group-data-[disabled=true]/field:opacity-100 coarse:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-[disabled=true]/field:opacity-0 group-data-picked/card:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:not-disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:not-disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:group-data-[disabled=true]/field:opacity-100 coarse:disabled:group-data-[disabled=true]/field:opacity-100 group-data-picked/card:disabled:not-group-data-[disabled=true]/field:opacity-100 group-data-picking/col:disabled:not-group-data-[disabled=true]/field:opacity-100 group-hover/card:disabled:group-data-[disabled=true]/field:opacity-100 group-focus-within/card:disabled:group-data-[disabled=true]/field:opacity-100",
       },
     },
   });
@@ -26,14 +26,19 @@
    * draws itself along its stroke over 160ms (120ms in a menu)"; "With
    * reduced motion both only fade"), the kit's one tick: the checkbox's, a
    * menu item's, a select item's and a button's done check. Its stroke is
-   * dashed to the tick's length (Tick.svelte): one 20-unit dash, then a gap
-   * longer than the path, offset so that no dash end (and no round cap)
-   * sits on the path until it draws. On by `data-on="true"`. Its clock:
+   * dashed to the tick's length, which Tick.svelte sets to 1 (`pathLength`):
+   * one dash a little longer than the path, then a gap longer than it, the
+   * dash offset past the path's start so that no dash end (and no round
+   * cap) sits on the path until it draws, and it draws in over its clock
+   * and runs back out the same way. Off, it is also hidden once it has run
+   * out (its opacity, stepped at the end of its clock), so no cap can leave
+   * a speck however the browser rounds the offset. On by `data-on="true"`.
+   * Its clock:
    * --duration-base in a checkbox, --duration-fast in a menu, and in a button's
    * slot the --duration-base its label crosses on.
    */
   export const tickVariants = tv({
-    base: "opacity-0 [--tick-dur:var(--duration-base)] [transition:opacity_var(--tick-dur)_var(--ease-out)] data-[on=true]:opacity-100 motion-safe:opacity-100 motion-safe:[transition:none] motion-safe:[&_path]:[stroke-dasharray:20_30] motion-safe:[&_path]:[stroke-dashoffset:22] motion-safe:[&_path]:[transition:stroke-dashoffset_var(--tick-dur)_var(--ease-out)] motion-safe:data-[on=true]:[&_path]:[stroke-dashoffset:0]",
+    base: "opacity-0 [--tick-dur:var(--duration-base)] [transition:opacity_var(--tick-dur)_var(--ease-out)] data-[on=true]:opacity-100 motion-safe:[transition:opacity_0s_linear_var(--tick-dur)] motion-safe:data-[on=true]:[transition-delay:0s] motion-safe:[&_path]:[stroke-dasharray:1.05_2] motion-safe:[&_path]:[stroke-dashoffset:1.1] motion-safe:[&_path]:[transition:stroke-dashoffset_var(--tick-dur)_var(--ease-out)] motion-safe:data-[on=true]:[&_path]:[stroke-dashoffset:0]",
     variants: {
       clock: {
         menu: "[--tick-dur:var(--duration-fast)]",
@@ -98,14 +103,20 @@
   {#snippet children({ checked, indeterminate })}
     <div
       data-grid
-      class="[&>svg]:size-icon-sm grid place-content-center text-current transition-none"
+      class="grid place-content-center text-current [&>svg]:size-icon-sm"
       data-slot="checkbox-indicator"
     >
-      {#if indeterminate}
-        <IconMinus />
-      {:else}
-        <IconTick class={tickVariants()} data-on={checked} />
-      {/if}
+      <!-- Both glyphs stay mounted in one cell: the dash fades in and out on
+           the box's clock, the tick draws in and runs out (tickVariants), so
+           a turn between ticked, part ticked and clear never cuts. -->
+      <IconMinus
+        class="opacity-0 transition-[opacity] duration-(--duration-fast) ease-out [grid-area:1/1] data-[on=true]:opacity-100"
+        data-on={indeterminate}
+      />
+      <IconTick
+        class={[tickVariants(), "[grid-area:1/1]"]}
+        data-on={checked && !indeterminate}
+      />
     </div>
   {/snippet}
 </CheckboxPrimitive.Root>
