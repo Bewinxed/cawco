@@ -143,10 +143,12 @@
       aria-hidden="true"
       class="size-icon-sm flex-none text-tx-2 group-aria-current-page/file:text-accent"
     />
-    <bdi class="flex min-w-0 type-label whitespace-nowrap"
-      ><span class="min-w-0 overflow-clip text-ellipsis">{name.head}</span><span
-        class="flex-none">{name.tail}</span
-      ></bdi
+    <!-- Each part keeps its spaces (`whitespace-pre`): a flex row drops
+         one standing at an item's edge. -->
+    <bdi class="flex min-w-0 type-label"
+      ><span class="min-w-0 overflow-clip text-ellipsis whitespace-pre"
+        >{name.head}</span
+      ><span class="flex-none whitespace-pre">{name.tail}</span></bdi
     >
     {#if live}
       <span class="sr-only">{knowledgeWorkWords.marks.live}</span>
