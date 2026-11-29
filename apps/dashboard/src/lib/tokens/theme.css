@@ -645,13 +645,42 @@
   inherits: true;
   initial-value: 0;
 }
+/* How many steps an element stands above the level it is in, on its own
+   box alone: a lifted badge or control is 1 (`lift`, `control`), and what
+   stands inside it keeps the level it inherits, so nothing in CSS or script
+   has to say a lifted element's level. */
+@property --surface-offset {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
 
 @utility surface-ground {
-  --surface-step-1: clamp(0%, var(--surface-level) * 100%, 100%);
-  --surface-step-2: clamp(0%, (var(--surface-level) - 1) * 100%, 100%);
-  --surface-step-3: clamp(0%, (var(--surface-level) - 2) * 100%, 100%);
-  --surface-step-4: clamp(0%, (var(--surface-level) - 3) * 100%, 100%);
-  --surface-step-5: clamp(0%, (var(--surface-level) - 4) * 100%, 100%);
+  --surface-step-1: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset)) * 100%,
+    100%
+  );
+  --surface-step-2: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset) - 1) * 100%,
+    100%
+  );
+  --surface-step-3: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset) - 2) * 100%,
+    100%
+  );
+  --surface-step-4: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset) - 3) * 100%,
+    100%
+  );
+  --surface-step-5: clamp(
+    0%,
+    (var(--surface-level) + var(--surface-offset) - 4) * 100%,
+    100%
+  );
   --surface-ground: light-dark(
     color-mix(
       in srgb,
@@ -724,8 +753,8 @@
       );
 }
 
-/* One step of lift (a badge): the ground of the level it is given, which
-   it takes as one above the surface it stands in (ui/badge), with the
+/* One step of lift (a badge, an alert): the ground one level above the
+   surface it stands in (`--surface-offset: 1`, read in CSS alone), with the
    ladder's ring, its night rim and the two tight layers level 1 of the
    ladder casts. Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
    level: by night each level above the first lightens the ink by 0.05 and
@@ -734,6 +763,7 @@
    keeps the clean lifted ground and tints the 1px ring with that ink, for a
    status said in colour without a pastel wash. */
 @utility lift {
+  --surface-offset: 1;
   @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
@@ -746,8 +776,10 @@
   color: light-dark(
     var(--lift-ink),
     oklch(
-      from var(--lift-ink) calc(l + (var(--surface-level) - 1) * 0.05)
-        calc(c* (1 - (var(--surface-level) - 1) * 0.12)) h
+      from var(--lift-ink)
+        calc(l + (var(--surface-level) + var(--surface-offset) - 1) * 0.05)
+        calc(c* (1 - (var(--surface-level) + var(--surface-offset) - 1) * 0.12))
+        h
     )
   );
 }
@@ -828,7 +860,11 @@
   --box-edge: 1px;
   border: var(--box-edge) solid var(--control-edge);
   background-clip: border-box;
-  background-color: var(--control-fill, var(--color-bg));
+  /* Lifted one step above the surface it stands in, as a badge is: its
+     ground is the ladder's next level unless its look fills it otherwise. */
+  --surface-offset: 1;
+  @apply surface-ground;
+  background-color: var(--control-fill, var(--surface-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
      own position (`absolute`) stands. */
   :where(&) {
@@ -866,15 +902,15 @@
       var(--control-focus-ink, var(--color-accent)) 35%,
       transparent
     );
+  /* Its lift is the ladder's at one step: the night rim along its top and
+     the two tight layers; its edge is its own border, which states turn. */
   box-shadow:
     var(--control-halo),
     var(
       --control-lift,
-      0 1px 2px
-        light-dark(
-          oklch(from var(--neutral-0) l c h / 0.06),
-          oklch(from var(--neutral-0) l c h / 0.4)
-        )
+      inset 0 1px 0 var(--color-rim),
+      0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
+      0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha))
     );
   /* A look adds to what transitions through a variable, never by setting
      the property, so no look's rule has to outrank this one in Tailwind's
@@ -968,7 +1004,8 @@
   --control-rest-edge: oklch(from var(--neutral-0) l c h / 0.14);
   --control-lift:
     inset 0 1px 0 oklch(from var(--neutral-100) l c h / 0.16),
-    0 1px 2px oklch(from var(--neutral-0) l c h / 0.14);
+    0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
+    0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
   --control-hover: oklch(from var(--neutral-0) l c h / 0.08);
   --control-press: oklch(from var(--neutral-0) l c h / 0.16);
   --control-current: oklch(from var(--neutral-0) l c h / 0.08);
@@ -1061,15 +1098,18 @@
    stepping to muted ink (DESIGN.md, The Caret Rule), with no halo and no
    hover fill. */
 @utility control-field {
+  /* It takes typing, not a press: it stands on its lifted ground with a
+     contact shadow only, no rim, so it never reads as a button. */
+  --control-lift: 0 1px 2px var(--color-shadow);
   --control-hover: var(--control-field-hover, transparent);
   --control-press: var(--control-field-hover, transparent);
   --control-focus-halo: 0 0 #0000;
   background-image: linear-gradient(
     oklch(
-      from var(--control-layer) l c h / calc(alpha* var(--control-layer-shown))
+      from var(--control-layer) l c h / calc(var(--control-layer-shown) * alpha)
     ),
     oklch(
-      from var(--control-layer) l c h / calc(alpha* var(--control-layer-shown))
+      from var(--control-layer) l c h / calc(var(--control-layer-shown) * alpha)
     )
   );
   --control-layer-before: none;

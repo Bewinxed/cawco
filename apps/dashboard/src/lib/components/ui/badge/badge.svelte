@@ -121,7 +121,6 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { HTMLAnchorAttributes, SVGAttributes } from "svelte/elements";
-  import { surfaceLevel } from "#lib/components/ui/elevated/surface-level.svelte.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -155,11 +154,10 @@
     } = $props();
 
   /**
-   * One step above the surface it stands in (theme.css `lift`): a badge on
-   * the page stands at level 1, in a panel at 2, in a dialog at 3. Nothing
-   * opens inside a badge, so it reads the level and claims none.
+   * One step above the surface it stands in (theme.css `lift`, in CSS
+   * alone): a badge on the page stands at level 1, in a panel at 2, in a
+   * dialog at 3.
    */
-  const level = surfaceLevel() + 1;
   const lifted = $derived(
     variant !== "ghost" &&
       variant !== "link" &&
@@ -176,7 +174,6 @@
     className
   )}
   data-slot="badge"
-  style:--surface-level={lifted ? level : undefined}
   {href}
   bind:this={ref}
   {...restProps}
