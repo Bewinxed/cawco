@@ -16,7 +16,10 @@
  *   `lessons/<skill>.md` (the index's `## Skills` points to each, a line
  *   this module keeps); and `knowledge/<topic>.md`, lines kept from before
  *   2026-11-26 that a rule may still be reworded or removed in. A new rule
- *   goes in the index.
+ *   goes in the index, or in a skill's lessons when it names the skill; a
+ *   reword may move a rule between the index and a skill's lessons, its id
+ *   and `Why:` kept (the owner's pick of 2026-11-30, "Load rules where they
+ *   apply").
  * - **The person's own lines**: the index's `## Notes` and every section of
  *   it this module does not keep are his, and no change here edits them.
  * - **Changes**: add, reword and remove a line ({@link applyLineChange});
@@ -53,11 +56,33 @@ const budgetOf = (path: string): number | undefined => {
     : undefined;
 };
 
+/**
+ * A skill's name as sessions invoke it: lowercase letters and digits in
+ * single-hyphen runs, with an optional `plugin:` prefix of the same shape.
+ */
+const SKILL_NAME = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*:)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** What a plugin skill's `:` is in its lessons file's name: a plain name never holds two hyphens in a row, so it reads back unambiguously. */
+const PLUGIN_SEPARATOR = "--";
+
+/** Whether `skill` is a skill's name as sessions invoke it ({@link SKILL_NAME}). */
+export const isSkillName = (skill: string): boolean => SKILL_NAME.test(skill);
+
+/** Skill `skill`'s lessons file, from the folder's root: `lessons/<skill>.md`, a plugin's `:` written as `--`. */
+const lessonsPath = (skill: string): string =>
+  `${LESSONS_DIR}/${skill.replace(":", PLUGIN_SEPARATOR)}.md`;
+
 /** Where a rule lives: the index, a skill's lessons, or a knowledge topic. */
 type LessonHome =
   | { at: "index" }
   | { at: "skill"; skill: string }
   | { at: "knowledge"; topic: string };
+
+/** Where a change puts a rule: the index, or a skill's lessons (a knowledge topic takes no new line). */
+export type RuleHome = Exclude<LessonHome, { at: "knowledge" }>;
+
+/** The file `home` is, from the folder's root. */
+export const homePath = (home: RuleHome): string =>
+  home.at === "index" ? INDEX_FILE : lessonsPath(home.skill);
 
 /** A kept line's file in the project's checkout, from its root, and the literal string in it that bore the line out. */
 interface Anchor {
@@ -83,7 +108,7 @@ const homeOf = (path: string): LessonHome | undefined => {
   }
   const skill = new RegExp(`^${LESSONS_DIR}/([^/]+)\\.md$`, "u").exec(path);
   if (skill?.[1]) {
-    return { at: "skill", skill: skill[1] };
+    return { at: "skill", skill: skill[1].replace(PLUGIN_SEPARATOR, ":") };
   }
   const topic = new RegExp(`^${KNOWLEDGE_DIR}/([^/]+)\\.md$`, "u").exec(path);
   if (topic?.[1] && !BRAND.test(path)) {
@@ -318,6 +343,46 @@ const withRule = (content: string, line: LessonLine): string =>
     renderLesson(line),
   ]);
 
+/** A skill's lessons file's words (empty for a new one, then its title and intro) with `line` added at its end. */
+const withSkillLesson = (
+  content: string,
+  skill: string,
+  path: string,
+  line: LessonLine
+): string => {
+  const head =
+    content.trim() === ""
+      ? `# ${projectRulesWords.lessonsTitle(skill)}\n\n${projectRulesWords.lessonsIntro(skill)}`
+      : content.trimEnd();
+  const gap = parseLessons(path, head).length > 0 ? "\n" : "\n\n";
+  return `${head}${gap}${renderLesson(line)}\n`;
+};
+
+/** `files` with `line` put at the end of `home`'s file (the index's `## Rules`, or a skill's lessons), and that file's path. */
+const placed = (
+  files: MemoryFiles,
+  home: RuleHome,
+  line: LessonLine
+): { files: MemoryFiles; path: string } => {
+  if (home.at === "index") {
+    return {
+      files: {
+        ...files,
+        [INDEX_FILE]: withRule(files[INDEX_FILE] ?? "", line),
+      },
+      path: INDEX_FILE,
+    };
+  }
+  const path = lessonsPath(home.skill);
+  return {
+    files: {
+      ...files,
+      [path]: withSkillLesson(files[path] ?? "", home.skill, path, line),
+    },
+    path,
+  };
+};
+
 /** `content` with section `name` gone. */
 const dropSection = (content: string, name: string): string => {
   const out: string[] = [];
@@ -341,13 +406,11 @@ const pointerLines = (files: MemoryFiles): string[] =>
       const home = homeOf(path);
       return home?.at === "skill" &&
         parseLessons(path, files[path] ?? "").length > 0
-        ? [home.skill]
+        ? [{ path, skill: home.skill }]
         : [];
     })
-    .sort()
-    .map((skill) =>
-      projectRulesWords.skillPointer(skill, `${LESSONS_DIR}/${skill}.md`)
-    );
+    .sort((a, b) => a.skill.localeCompare(b.skill))
+    .map(({ path, skill }) => projectRulesWords.skillPointer(skill, path));
 
 /** `files` with the index's `## Skills` pointers as the `lessons/` files that hold a lesson say, a pointer each. */
 const withPointers = (files: MemoryFiles): MemoryFiles => {
@@ -372,10 +435,20 @@ const withPointers = (files: MemoryFiles): MemoryFiles => {
 
 /** One change to the memory's lines. */
 export type Change =
-  /** A new rule: a line at the end of the index's `## Rules`. */
-  | { kind: "add"; line: LessonLine }
-  /** A lesson's words changed in place, its id kept: its `Why:` as given (none when null), its anchor as it was. */
-  | { id: string; kind: "reword"; text: string; why: string | null }
+  /** A new rule: a line at the end of its home's file. */
+  | { home: RuleHome; kind: "add"; line: LessonLine }
+  /**
+   * A lesson's words changed, its id kept: its `Why:` as given (none when
+   * null), its anchor as it was. In place, or moved to the end of `to`'s
+   * file when `to` names another home.
+   */
+  | {
+      id: string;
+      kind: "reword";
+      text: string;
+      to: RuleHome | undefined;
+      why: string | null;
+    }
   /** A lesson's line taken out. */
   | { id: string; kind: "remove" };
 
@@ -391,13 +464,8 @@ const made = (
   change: Change
 ): { files: MemoryFiles; grew?: string } | { gone: string } => {
   if (change.kind === "add") {
-    return {
-      files: {
-        ...files,
-        [INDEX_FILE]: withRule(files[INDEX_FILE] ?? "", change.line),
-      },
-      grew: INDEX_FILE,
-    };
+    const put = placed(files, change.home, change.line);
+    return { files: put.files, grew: put.path };
   }
   const held = lessonOf(files, change.id);
   if (!held) {
@@ -406,16 +474,20 @@ const made = (
   const { line, path } = held;
   const without = { ...files, [path]: spliced(files[path] ?? "", line.id, []) };
   switch (change.kind) {
-    case "reword":
+    case "reword": {
+      const reworded = { ...line, text: change.text, why: change.why };
+      if (change.to && homePath(change.to) !== path) {
+        const put = placed(without, change.to, reworded);
+        return { files: put.files, grew: put.path };
+      }
       return {
         files: {
           ...files,
-          [path]: spliced(files[path] ?? "", line.id, [
-            renderLesson({ ...line, text: change.text, why: change.why }),
-          ]),
+          [path]: spliced(files[path] ?? "", line.id, [renderLesson(reworded)]),
         },
         grew: path,
       };
+    }
     case "remove":
       return { files: without };
     default:
