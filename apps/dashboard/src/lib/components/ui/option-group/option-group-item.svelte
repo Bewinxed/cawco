@@ -16,8 +16,8 @@
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
-   * and tile), a picture on a square, or a picture over its words (`shown`:
-   * its first child, `data-slot="tile-picture"`, every tile's picture at one height). A click runs the option's own `onclick` first; one that prevents
+   * and tile), a picture on a square, or a picture under glass with its words over
+   * its foot (`shown`: its first child, `data-slot="tile-picture"`, every tile's picture at one height). A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
    * In a `chips` or `list` group it leads with the mark of its kind, so the
@@ -31,7 +31,6 @@
     value,
     digit,
     tile = "words",
-    picture = "well",
     disabled = false,
     class: className,
     onclick,
@@ -44,30 +43,18 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, a picture filling a square tile, or a picture over its name and note (`shown`, its first child, `data-slot="tile-picture"`). */
+    /** In a `tiles` group: its name over its note, a picture filling a square tile, or a picture under its name and note on glass (`shown`, its first child, `data-slot="tile-picture"`). */
     tile?: "words" | "picture" | "shown";
-    /**
-     * A `shown` tile's picture (three ways put to the owner, pin 12): in the
-     * well its drawing brings, over the words (`well`, today's); straight on the tile's
-     * ground, on the words' text edge (`bare`); across the tile's top, flush
-     * with its edges (`bleed`); or filling the tile, the words on a glass
-     * strip over its foot (`glass`); or under its words, the name with its
-     * badge in the top row and the note beneath, the picture in a well at
-     * the foot (`head`, the Apple settings card's order).
-     */
-    picture?: "well" | "bare" | "bleed" | "glass" | "head";
   } = $props();
 
-  /** A `shown` tile's picture slot, by its look (its first child, `data-slot="tile-picture"`). */
-  const PICTURE = {
-    well: "[&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-1))",
-    bare: "[&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-2))",
-    bleed:
-      "overflow-clip [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-mt-(--mark-py) [&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-1)) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:py-space-3",
-    glass:
-      "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground",
-    head: "[&>:nth-child(2)]:row-start-1 [&>:nth-child(3)]:row-start-2 [&>[data-slot=tile-picture]]:row-start-3 [&>[data-slot=tile-picture]]:mt-(--tile-picture-gap,var(--spacing-space-2)) [&>[data-slot=tile-picture]]:rounded-sm [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:p-space-3",
-  } as const;
+  /**
+   * A `shown` tile's picture, under glass (the owner's pick on the picture
+   * tiles, 2026-11-30): the picture fills the tile to its edges, spanning
+   * its rows (subgrid) with its drawing in the first, a space-3 clear of the
+   * name; the name and its note stand on a glass strip over its foot.
+   */
+  const SHOWN =
+    "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]>*]:row-start-1 [&>[data-slot=tile-picture]>*]:mb-space-3 [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground";
 
   const group = useOptionGroup();
   $effect(() => group.register(value));
@@ -93,13 +80,12 @@
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
             "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 control-dashed-off mark-py-space-2 text-start disabled:bg-transparent disabled:text-tx-2",
-            // A picture over its words: the picture's row first, every
-            // tile's at one height (the group's rows, shared by subgrid),
-            // a step clear of the name.
+            // A picture under its words: every tile's rows one height (the
+            // group's rows, shared by subgrid).
             tile === "shown"
               ? [
                   "row-span-3 [&>[data-slot=tile-picture]]:self-stretch [&>[data-slot=tile-picture]]:justify-self-stretch",
-                  PICTURE[picture],
+                  SHOWN,
                 ]
               : "row-span-2",
           ]),
