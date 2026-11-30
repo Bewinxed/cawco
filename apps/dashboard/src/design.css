@@ -3059,6 +3059,56 @@
   align-content: center;
   --lead-hang: start;
 }
+/* The kit's accordion (ui/collapsible's Content; transitions.dev's
+   accordion): a track of one row that grows from 0fr to its body's height
+   (1fr) and back, so no height is measured and what stands after it moves
+   with it frame by frame. The body clips while it is shut or moving and
+   fades with it; once open it shows what reaches past it (a focus ring, a
+   shadow), turning visible after the grow and clipped the moment it
+   shuts. It opens over --duration-slow and shuts over --duration-base, on
+   --ease-out; a body built by the opening (`data-enter`) grows from
+   nothing as it mounts. */
+@utility fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-base) var(--ease-out);
+  & > * {
+    min-block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      overflow 0s allow-discrete;
+  }
+  &[data-open] {
+    grid-template-rows: 1fr;
+    transition-duration: var(--duration-slow);
+  }
+  &[data-open] > * {
+    overflow: visible;
+    opacity: 1;
+    transition:
+      opacity var(--duration-slow) var(--ease-out),
+      overflow 0s var(--duration-slow) allow-discrete;
+  }
+  &[data-open][data-enter] {
+    @starting-style {
+      grid-template-rows: 0fr;
+    }
+  }
+  &[data-open][data-enter] > * {
+    @starting-style {
+      overflow: clip;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    & > * {
+      transition: none;
+    }
+  }
+}
 /* A toggle's glyph that turns as it is turned on (a pin pushed in upright),
    on the elastic spring, and back as it is turned off; with less motion it
    stands turned at once (the owner's pin on the toggle: "u should animate
