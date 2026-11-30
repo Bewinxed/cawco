@@ -172,7 +172,9 @@
       layout: {
         /**
          * A ledger: fixed columns, cells flush and apart, so a sticky band
-         * and each row's hairline draw on their own cells.
+         * and each row's hairline draw on their own cells. A value longer
+         * than its column ends in an ellipsis in its own cell (table-cell,
+         * table-head), never running on over the next column's.
          */
         ledger: { table: "table-fixed border-separate border-spacing-0" },
       },
@@ -233,6 +235,7 @@
 >
   <table
     class={cn(slots.table(), cardOf(stacks)?.table, className)}
+    data-layout={layout}
     data-slot="table"
     bind:this={ref}
     {...restProps}
