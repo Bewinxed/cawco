@@ -97,7 +97,7 @@
   } from "../platform/motion/curves.svelte";
   import { echoBeat } from "../platform/motion/echo.svelte";
   import { fold, refolds, unfold } from "../platform/motion/fold.svelte";
-  import { glyphIn, glyphOut } from "../platform/motion/glyph";
+  import { glyphFade } from "../platform/motion/glyph";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";
   import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
@@ -684,7 +684,7 @@
   const STOP_WORDS = [STOPPING_LABEL, STOPPED_LABEL] as const;
 
   /** A landed tile fades into the ring, as an old glyph fades. */
-  const intoRing = glyphOut;
+  const intoRing = glyphFade;
 </script>
 
 {#snippet branch()}
@@ -793,8 +793,7 @@
                 <span
                   data-slot="mark"
                   class="col-start-1 row-start-1 inline-flex"
-                  in:glyphIn
-                  out:glyphOut
+                  transition:glyphFade
                 >
                   {#if status.icon}
                     <status.icon aria-hidden="true" class="size-icon-md" />

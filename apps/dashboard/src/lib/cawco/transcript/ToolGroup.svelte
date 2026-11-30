@@ -274,21 +274,11 @@
 
   /**
    * A call's status changing is a crossfade on its glyph: the outgoing glyph
-   * fades while the new one fades up out of a slight shrink, both on one
-   * cell, over --duration-control. Svelte plays these only when the status
-   * changes under a mounted row — never on a row's first render.
+   * fades out while the new one fades in, both on one cell, over
+   * --duration-control; an icon never scales. Svelte plays it only when the
+   * status changes under a mounted row — never on a row's first render.
    */
-  function glyphIn(_node: Element) {
-    if (!moving()) {
-      return { duration: 0 };
-    }
-    return {
-      duration: dur("--duration-control"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}; scale: ${0.8 + 0.2 * t}`,
-    };
-  }
-  function glyphOut(_node: Element) {
+  function glyphFade(_node: Element) {
     if (!moving()) {
       return { duration: 0 };
     }
@@ -486,8 +476,7 @@
             data-slot="glyph"
             class="col-start-1 row-start-1 grid place-items-center {d.color} data-err:text-error-9"
             data-err={failed || undefined}
-            in:glyphIn
-            out:glyphOut
+            transition:glyphFade
             >{#if d.favicon && !brokenIcons.has(d.favicon)}
               {@const src = d.favicon}
               <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: onerror is an image-load callback — a site with no icon keeps the tool's glyph -->
