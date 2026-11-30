@@ -54,10 +54,13 @@
    *   the bones in their box and unseen (an image that must be in the page
    *   to load, rows measured before they show), and is handed over with the
    *   bones' fade when `loading` turns false.
-   * - `class`: the skeleton's own box's layout, which the content takes
-   *   part in as if it stood there itself (the content's own box is
-   *   `display: contents` once it has landed): a flex column's `flex-1
-   *   min-h-0 flex flex-col` reaches the content's children.
+   * - `column`: the skeleton's own box is a flex column that may shrink
+   *   (`flex min-h-0 flex-col`), which the content takes part in as if it
+   *   stood there itself (the content's own box is `display: contents` once
+   *   it has landed), so a pane's column of parts reaches the content's
+   *   children. Where the box stands in its parent (its share, its place)
+   *   is the caller's `class`, which places it and nothing more, as on
+   *   every kit part.
    *
    * The look: 1px outlines at each element's own radius, the piece's own
    * faintest, the shapes it holds firmer, content outlines full, all under
@@ -104,6 +107,7 @@
     typical = {},
     fill = false,
     inset,
+    column = false,
     grid,
     mounted = false,
     class: className,
@@ -133,7 +137,9 @@
     grid?: string;
     /** The content stands mounted, unseen, under the bones while it waits. */
     mounted?: boolean;
-    /** The skeleton's own box's layout, which the content takes part in. */
+    /** The skeleton's own box is a flex column that may shrink, which the content's children stand in. */
+    column?: boolean;
+    /** Where the skeleton's box stands in its parent: placement only. */
     class?: string;
     /** The piece itself, drawn once it has its data (from the start, unseen, with `mounted`). */
     children?: Snippet;
@@ -492,7 +498,12 @@
 {/snippet}
 
 <div
-  class={cn("group/sk relative flow-root", fill && "h-full", className)}
+  class={cn(
+    "group/sk relative",
+    column ? "flex min-h-0 flex-col" : "flow-root",
+    fill && "h-full",
+    className
+  )}
   aria-busy={loading}
   data-slot="skeleton-of"
 >
@@ -539,12 +550,14 @@
         class={cn(
           CONTAINER,
           HELD,
-          fill ? "absolute @container-size" : "@container"
+          fill
+            ? "absolute inset-(--sketch-inset) @container-size"
+            : "@container"
         )}
         aria-hidden="true"
         data-bones={drawing.key}
         data-bones-box
-        style:inset={fill ? (inset ?? "0") : undefined}
+        style:--sketch-inset={fill ? (inset ?? "0") : undefined}
         style:--sketch-held={held}
         style:--sketch-natural={`${drawing.natural}px`}
         bind:this={layersBox}
