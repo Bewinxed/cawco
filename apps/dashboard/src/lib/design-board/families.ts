@@ -151,7 +151,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "components/ui/live-dot/live-dot.stories.ts" },
       { file: "components/ui/row/row-state-glyph.stories.ts" },
       { file: "components/ui/row/row-state-badge.stories.ts" },
-      { file: "components/ui/row/row-state-quiet.stories.ts" },
+      { file: "components/ui/row/row-state-split.stories.ts" },
       { file: "components/ui/agent-mark/agent-mark.stories.ts", wide: true },
       { file: "components/ui/spinner/spinner.stories.ts" },
       { file: "components/ui/progress/progress.stories.ts" },

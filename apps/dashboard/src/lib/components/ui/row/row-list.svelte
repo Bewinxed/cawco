@@ -6,6 +6,14 @@
    * via `grid-template-columns: subgrid` (`row-cells`): the lead grid's
    * (design.css `lead-grid`) lead column, gutter, words and trail, its
    * content edge the list's own.
+   *
+   * `evenTrail`: every row's trailing cell takes the trail column's whole
+   * width, the widest row's, and a badge in it fills that width, so the
+   * state badges stand one width down the list, whatever their words (the
+   * owner's ask on the live state: "where the badges widths we try to make
+   * them align"). A badge's glyph and word stand centred in it
+   * (`centred`), or its glyph on its start edge, every glyph of the list in
+   * one column, and its word centred in the rest (`split`).
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -14,6 +22,7 @@
   let {
     as = "ul",
     cols,
+    evenTrail,
     class: className,
     children,
     ...rest
@@ -22,6 +31,8 @@
     as?: "ul" | "ol" | "div";
     /** Override `--row-cols` track template when a list needs custom columns. */
     cols?: string;
+    /** Every row's trail one width, the column's widest, a badge in it filling it. */
+    evenTrail?: "centred" | "split";
     children: Snippet;
   } = $props();
 </script>
@@ -31,6 +42,12 @@
   data-slot="row-list"
   class={cn(
     "@container/rows rows-grid gap-x-space-3 gap-y-space-1 m-0 p-0 list-none",
+    evenTrail &&
+      "[&_[data-slot=row-trail]]:justify-self-stretch [&_[data-slot=row-trail]>span]:justify-self-stretch [&_[data-slot=row-trail]_[data-slot=badge]]:w-full",
+    evenTrail === "centred" &&
+      "[&_[data-slot=row-trail]_[data-slot=badge]]:justify-center",
+    evenTrail === "split" &&
+      "[&_[data-slot=row-trail]_[data-slot=badge]]:justify-start [&_[data-slot=row-trail]_[data-slot=badge]>span]:mx-auto",
     className
   )}
   style:--row-cols={cols ?? "var(--spacing-lead) minmax(0, 1fr) auto"}
