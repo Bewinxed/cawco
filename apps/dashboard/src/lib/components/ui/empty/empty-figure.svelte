@@ -25,7 +25,10 @@
 
   function watch(node: HTMLElement) {
     const view = new IntersectionObserver(([entry]) => {
-      seen = entry?.isIntersecting ?? false;
+      // Seen once, it stays run: the needle settles once, and the loops
+      // (`loops`) are held out of view by the house's rest rule.
+      seen ||= entry?.isIntersecting ?? false;
+      node.toggleAttribute("data-offscreen", !entry?.isIntersecting);
     });
     view.observe(node);
     return () => view.disconnect();
