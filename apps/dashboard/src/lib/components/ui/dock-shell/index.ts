@@ -11,5 +11,5 @@ import { tv } from "#lib/utils.js";
  * (tailwind-super-corners' `sc-concentric-*`): its 12px less their inset.
  */
 export const dockShellVariants = tv({
-  base: "reduced-transparency:backdrop-filter-none rounded-lg bg-veil edge-flow backdrop-blur-glass backdrop-saturate-160 reduced-transparency:bg-bg",
+  base: "reduced-transparency:backdrop-filter-none rounded-lg glass-ground edge-flow backdrop-blur-glass backdrop-saturate-160",
 });
