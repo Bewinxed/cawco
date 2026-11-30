@@ -18,7 +18,16 @@ import type {
   AskWithdrawnBy,
 } from "@cawco/core/asks";
 import type { ParkedAsk } from "@cawco/core/frames";
-import { and, asc, desc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { DbCore } from "./core";
 import { askPushes, asks, parkedAsks } from "./schema";
@@ -47,6 +56,11 @@ export interface AsksDb {
   ) => AskAnswered | undefined;
   /** `instanceId`'s answered questions, the newest answer first, `count` at most. */
   readonly answeredOf: (instanceId: string, count: number) => AskRecord[];
+  /**
+   * `instanceId`'s questions that stand in a block of its replies (core
+   * asks.ts `block`), whatever their state, the oldest raised first.
+   */
+  readonly blockQuestionsOf: (instanceId: string) => AskRecord[];
   /** How the approved call ended: what it said, or why it failed. */
   readonly carried: (
     id: string,
@@ -420,6 +434,21 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         put(unrouted);
       }
     },
+    blockQuestionsOf: (instanceId) =>
+      readable(
+        db
+          .select()
+          .from(asks)
+          .where(
+            and(
+              eq(asks.instanceId, instanceId),
+              eq(asks.kind, "question"),
+              sql`json_extract(${asks.kept}, '$.asked.block.name') is not null`
+            )
+          )
+          .orderBy(asc(asks.raisedAt))
+          .all()
+      ),
     answeredOf: (instanceId, count) =>
       readable(
         db

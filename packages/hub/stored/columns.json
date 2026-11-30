@@ -2234,6 +2234,25 @@
               },
               "step": {
                 "type": "string"
+              },
+              "block": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "pick": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "pick",
+                  "at"
+                ]
               }
             },
             "required": [

@@ -157,6 +157,8 @@ export interface DocMeta {
   handed: true;
   /** The person's note with what they held, until the delivery that carries them. */
   heldNote: HeldNote;
+  /** Made for a block of its maker's reply (artifact_create's `inline`, tsk-599): listed and not opened, a block's Preview showing it. */
+  inline: boolean;
   /** The artifact's kind, copied from its row (hub `stampMeta`). */
   kind: ArtifactKind;
   /** When the person last looked at it. */
@@ -271,6 +273,7 @@ export const META_WRITERS = {
   promoted: "hub",
   questionsClosed: "hub",
   reading: "hub",
+  inline: "hub",
   revision: "hub",
   revisedAt: "hub",
   saidShapes: "hub",

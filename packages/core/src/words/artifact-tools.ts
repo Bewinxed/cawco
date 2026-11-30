@@ -83,6 +83,9 @@ export const artifactToolWords = {
   /** A create for its maker's own reading (`reading`, hub artifacts/versions.ts `handOver`) opened nothing: it is the maker's to read. */
   keptForReading:
     "Kept in your own panel for your reading, not opened: read it with artifact_read. The person and the session you report to never get it, and it is deleted when your work item ends.",
+  /** A create for a reply's block (`inline`, hub artifacts/versions.ts `ownShown`) opened nothing: a block's Preview shows it. */
+  keptInline: (name: string) =>
+    `Made for your reply, not opened: the person's panel stays as it was. Show it in a block of your reply with Preview("${name}") (the inline-block skill); one press on the block opens it in their panel.`,
   /** A create of a quick pick (hub artifacts/versions.ts `ownShown`): it waits in the person's composer, and the panel stays as it was. */
   inComposer:
     "Waiting on the person in their composer, where a quick pick is made; their panel stays as it was.",

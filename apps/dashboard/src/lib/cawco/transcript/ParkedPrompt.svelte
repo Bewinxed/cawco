@@ -8,11 +8,11 @@
    * - **A design's directions** (its design graph's): the graph's ask, then
    *   each direction side by side, its live drawing over its name and the
    *   agent's line on where in the product its value shows; stacked one
-   *   under another where the composer is narrow (its container, `@container`
-   *   on the card). The drawing is the graph's own stage (`drawing`,
-   *   DirectionStage). Each name is an option chip with its digit: a press,
-   *   Space or the digit picks, writing the graph's `picked` as the graph
-   *   head's Pick does.
+   *   under another where the composer is narrow (graph/DirectionPick,
+   *   which a reply's block draws a design's directions with too). The
+   *   drawing is the graph's own stage (`drawing`, DirectionStage). Each
+   *   name is an option chip with its digit: a press, Space or the digit
+   *   picks, writing the graph's `picked` as the graph head's Pick does.
    * - **A decision card** (its page's): the page's own card (decisions/host
    *   Decision and Option), its question, its options with Recommended,
    *   what each gets and costs and the agent's reason, each option's digit,
@@ -60,6 +60,7 @@
     DECISION_HOST,
     type DecisionHost,
   } from "../decisions/host/page.svelte";
+  import DirectionPick from "../graph/DirectionPick.svelte";
 
   let {
     item,
@@ -68,7 +69,7 @@
     shown = false,
     choices,
     elsewhere = null,
-    drawing,
+    drawing: drawingOf,
     onpick,
     onchoose,
     onwords,
@@ -399,61 +400,18 @@
       >
         {item.ask}
       </p>
-      <!-- Each direction a column: its live drawing on top, so the drawings
-           start on one line whatever their words, then its name's chip and
-           the agent's line on where it shows, each on the row every column
-           shares (a subgrid). Side by side once each column holds the
-           narrowest drawing worth comparing; one under another below. -->
-      <OptionGroup
-        aria-labelledby="parked-{item.artifact.id}-ask"
-        class="w-full"
-        bind:value={
-          () => (pickedFile ? [pickedFile] : []),
-          (next) => {
-            const [file] = next;
-            if (file && file !== pickedFile) {
-              pick(file);
-            }
-          }
-        }
+      <!-- Each direction side by side with the graph's own pick (DirectionPick). -->
+      <DirectionPick
+        artifact={item.artifact}
+        directions={item.directions}
+        labelledby="parked-{item.artifact.id}-ask"
+        onpick={pick}
+        picked={pickedFile}
       >
-        <div
-          class="grid w-full min-w-0 grid-cols-1 gap-x-space-3 gap-y-space-5 @min-[34rem]/parked:grid-cols-(--directions) @min-[34rem]/parked:gap-y-space-2"
-          data-slot="directions"
-          style:--directions="repeat({item.directions.length}, minmax(0, 1fr))"
-        >
-          {#each item.directions as direction, at (direction.file)}
-            <div
-              class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2"
-              data-slot="direction"
-            >
-              {@render drawing(item, direction)}
-              <div class="flex min-w-0 flex-wrap items-center gap-space-2">
-                <OptionGroupItem
-                  aria-describedby="parked-{item.artifact.id}-{at}-line"
-                  digit={at < 9 ? at + 1 : undefined}
-                  id="parked-{item.artifact.id}-{at}"
-                  value={direction.file}
-                >
-                  {#if at < 9}<Kbd
-                      aria-hidden="true"
-                      data-box
-                      look="keycap"
-                      reach="keyboard">{at + 1}</Kbd
-                    >{/if}<span class="min-w-0 text-pretty wrap-anywhere"
-                    >{direction.name}</span
-                  >
-                </OptionGroupItem>
-              </div>
-              <label
-                class="min-w-0 max-w-c-measure type-meta text-pretty text-ink-muted wrap-anywhere"
-                for="parked-{item.artifact.id}-{at}"
-                id="parked-{item.artifact.id}-{at}-line">{direction.line}</label
-              >
-            </div>
-          {/each}
-        </div>
-      </OptionGroup>
+        {#snippet drawing(direction)}
+          {@render drawingOf(item, direction)}
+        {/snippet}
+      </DirectionPick>
     {:else if decisionProps}
       <Decision props={decisionProps} renderNode={option} />
     {/if}

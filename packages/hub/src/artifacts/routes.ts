@@ -10,6 +10,7 @@
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
+import type { BlockPicks } from "../block-picks";
 import {
   askBody,
   citeBody,
@@ -61,7 +62,7 @@ const pngOf = (base64: string | null) => {
 /** Who moves the panel: `by=agent` from the session's own tools; left out, the person. */
 const handQuery = t.Object({ by: t.Optional(t.Literal("agent")) });
 
-export const artifactRoutes = (artifacts: Artifacts) =>
+export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
   new Elysia()
     // A body the validator refused: what the tool takes, never the validator's text.
     .onError(({ error, request }) => {
@@ -115,6 +116,15 @@ export const artifactRoutes = (artifacts: Artifacts) =>
     // it, which parks every pick of its delegates (tsk-521).
     .get("/api/instances/:id/parked", ({ params, query }) =>
       artifacts.parked(params.id, query.every === "1")
+    )
+    // The Picks its replies' blocks asked as its questions, whatever their
+    // state (core inline-blocks.ts `BlockPicksRead`): each block draws its
+    // Pick's answer from it. The dashboard's alone, so out of the app's API
+    // document.
+    .get(
+      "/api/instances/:id/block-picks",
+      { detail: { hide: true } },
+      ({ params }) => blockPicks.read(params.id)
     )
     // Files' search: the session's artifacts a query matches by name or by
     // the words on their page, best first, with the words round a hit.
