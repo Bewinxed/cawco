@@ -42,32 +42,6 @@
     return ever;
   });
   const grows = $derived(entering || !openAtMount);
-
-  /**
-   * The fold announces each run with a bubbling `revealstart` / `revealend`,
-   * which the transcript uses to keep its bottom pinned while a row grows:
-   * the track's own height transition, never one inside the body.
-   */
-  const announce = (track: HTMLElement) => {
-    const tell = (name: string) => (event: TransitionEvent) => {
-      if (
-        event.target === track &&
-        event.propertyName === "grid-template-rows"
-      ) {
-        track.dispatchEvent(new CustomEvent(name, { bubbles: true }));
-      }
-    };
-    const start = tell("revealstart");
-    const end = tell("revealend");
-    track.addEventListener("transitionrun", start);
-    track.addEventListener("transitionend", end);
-    track.addEventListener("transitioncancel", end);
-    return () => {
-      track.removeEventListener("transitionrun", start);
-      track.removeEventListener("transitionend", end);
-      track.removeEventListener("transitioncancel", end);
-    };
-  };
 </script>
 
 <!-- The kit's accordion (design.css `fold`; transitions.dev's accordion):
@@ -78,7 +52,9 @@
      (`contents`), so bits-ui's mount guard, which writes on the Content,
      never holds the track's transition; a closed body is inert. The
      caller's class dresses the body, inside the clip, so its padding and
-     margins fold with it and leave no strip when it is shut. -->
+     margins fold with it and leave no strip when it is shut. The motion is
+     the CSS's alone: a transcript hears the track's own transition bubble
+     up (scroll-pin `onfoldrun`). -->
 {#if built}
   <CollapsiblePrimitive.Content
     data-slot="collapsible-content"
@@ -93,7 +69,6 @@
           data-enter={grows || undefined}
           data-open={shown || undefined}
           inert={!shown}
-          {@attach announce}
         >
           <div data-slot="collapsible-clip">
             <div class={cn(className)}>
