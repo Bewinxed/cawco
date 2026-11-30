@@ -112,9 +112,9 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import transcriptShotBones from "#lib/components/ui/skeleton/bones/transcript-shot.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { reveal, revealHere } from "#lib/platform/motion/curves.svelte.js";
   import {
     type LightboxShot,
     lightbox,
@@ -170,18 +170,14 @@
 
   let image = $state<HTMLImageElement>();
   let loaded = $state<string>();
-  /** The picture stood unseen under its skeleton, so its showing is the skeleton's reveal. */
-  let underSkeleton = false;
   let failed = $state<string>();
   /**
-   * An image the browser already had when this mounted — a row scrolled back
-   * into view, a pane come back — is simply there. Only an image that
-   * actually loads in front of the reader fades in.
+   * An image the browser already had when this mounted (a row scrolled back
+   * into view, a pane come back) is simply there: its skeleton goes before
+   * it is ever painted.
    */
-  let cached = $state(false);
   function mounted(img: HTMLImageElement): void {
     if (img.complete && img.naturalWidth > 0) {
-      cached = true;
       loaded = src;
     }
   }
@@ -326,43 +322,40 @@
         style:--h={intrinsic?.height}
         style:--w={intrinsic?.width}
       >
-        {#if loaded !== src}
-          <span aria-hidden="true" class="absolute inset-0" out:reveal>
-            <Skeleton fill="frame" />
-          </span>
-        {/if}
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: image load/error lifecycle events; the containing button owns interaction. -->
-        <img
-          {alt}
-          data-cached={cached || undefined}
-          data-loaded={loaded === src || undefined}
-          class="block max-w-full max-h-60 object-contain opacity-0 data-loaded:opacity-100 not-data-cached:transition-[opacity] not-data-cached:duration-(--duration-fast) not-data-cached:ease-out group-data-thumb/shot:w-full group-data-thumb/shot:h-full group-data-thumb/shot:object-cover group-data-sized/frame:w-full group-data-sized/frame:h-full"
-          data-caption={caption}
-          data-path={path}
-          data-shot={size}
-          decoding="async"
-          height={intrinsic?.height}
-          loading="lazy"
-          onerror={() => {
-            failed = src;
-          }}
-          onload={() => {
-            loaded = src;
-          }}
-          {src}
-          width={intrinsic?.width}
-          bind:this={image}
-          {@attach mounted}
-          {@attach sized}
-          {@attach (node) => {
-            if (loaded !== src) {
-              underSkeleton = true;
-            } else if (underSkeleton && !cached) {
-              underSkeleton = false;
-              revealHere(node);
-            }
-          }}
-        />
+        <!-- The picture stands unseen under its skeleton, in the page so
+             it loads, and the skeleton hands its place to it once it has. -->
+        <SkeletonOf
+          bones={transcriptShotBones}
+          class="w-full"
+          column
+          fill
+          loading={loaded !== src}
+          mounted
+          place="transcript:shot"
+        >
+          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: image load/error lifecycle events; the containing button owns interaction. -->
+          <img
+            {alt}
+            class="block my-auto self-start max-w-full max-h-60 object-contain group-data-thumb/shot:w-full group-data-thumb/shot:h-full group-data-thumb/shot:object-cover group-data-sized/frame:w-full group-data-sized/frame:h-full"
+            data-caption={caption}
+            data-path={path}
+            data-shot={size}
+            decoding="async"
+            height={intrinsic?.height}
+            loading="lazy"
+            onerror={() => {
+              failed = src;
+            }}
+            onload={() => {
+              loaded = src;
+            }}
+            {src}
+            width={intrinsic?.width}
+            bind:this={image}
+            {@attach mounted}
+            {@attach sized}
+          />
+        </SkeletonOf>
       </span>
     </button>
   {/if}

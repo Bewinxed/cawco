@@ -271,6 +271,8 @@ export default {
       entry: [
         // Never imported: `golar tsc -b` reads it, the drift proof of its stored-shapes.ts (packages/hub/scripts/stored-shapes.ts).
         "src/lib/cawco/stored-shapes.proof.ts",
+        // The skeleton pieces' fixtures, each drawn by /dev/bones through import.meta.glob, which Knip does not follow: src/routes/dev/bones/+page.svelte.
+        "src/routes/dev/bones/fixtures/*.svelte",
         // Every states file under src/, found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).
         "src/**/*.stories.{ts,js,tsx,jsx}",
         // The states files' preview file, read by the stage host by its name: packages/agent/src/stage-host/host.ts `previewFile`.
@@ -320,7 +322,14 @@ export default {
       // the .js itself (node_modules/knip/dist/util/resolve.js:6 tries .js
       // first), so it never sees the declaration read; no entry or plugin
       // names it.
-      ignoreFiles: ["public-origin.d.ts"],
+      ignoreFiles: [
+        "public-origin.d.ts",
+        // The type TypeScript reads for each piece's bones a screen imports
+        // (`allowArbitraryExtensions`: `x.bones.json` is typed by
+        // `x.bones.d.json.ts`), written by scripts/bones.ts. Knip resolves
+        // the import to the JSON itself, so it never sees the declaration read.
+        "src/lib/components/ui/skeleton/bones/*.bones.d.json.ts",
+      ],
       vite: {
         // The app's own config, and the address flow's design preview build: scripts/address-preview.vite.ts and src/lib/cawco/address/flow/public/README.md tell a person to build it.
         config: ["vite.config.ts", "scripts/address-preview.vite.ts"],

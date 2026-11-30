@@ -6,6 +6,8 @@
     memoryHistory,
     memoryVersion,
   } from "#lib/cawco/fleet.js";
+  import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
+  import pickersMemoryDocsBones from "#lib/components/ui/skeleton/bones/pickers-memory-docs.bones.json";
   /**
    * What an `admin_memory_read` or `admin_memory_write` call read or wrote, as the document it is. The
    * sentence above already names the action and the path, so none of the raw
@@ -19,13 +21,12 @@
    * row for it (`fleet_memory_history`, read through the Configure editor's
    * own routes), found by the call's time.
    */
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconChevronRight } from "#lib/icons.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import DiffView from "../DiffView.svelte";
-  import ToolProse from "./ToolProse.svelte";
+  import MemoryDocs, { type ListedDoc } from "./MemoryDocs.svelte";
+  import MemoryWell from "./MemoryWell.svelte";
 
   let {
     input,
@@ -140,12 +141,6 @@
     };
   });
 
-  interface ListedDoc {
-    content: string;
-    path: string;
-    updatedAt?: string;
-  }
-
   /** A listing's documents: as the detailed answer carries them, or read from the hub as they stood at the call. */
   type Listed =
     | { kind: "loading" }
@@ -218,13 +213,6 @@
       hour: "2-digit",
       minute: "2-digit",
     });
-  const day = (iso: string): string =>
-    new Date(iso).toLocaleDateString([], {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  const lines = (text: string): number => text.split("\n").length;
 
   /** `saved · d957eef · 03:56` — the parts the result actually carried. */
   const footer = $derived.by(() => {
@@ -238,101 +226,74 @@
     ].filter(Boolean);
     return parts.length ? parts.join(" · ") : undefined;
   });
-</script>
 
-{#snippet well(source: string)}
-  <div
-    data-slot="well"
-    class="max-h-105 overflow-auto p-space-3 rounded-sm recess"
-  >
-    <ToolProse {source} />
-  </div>
-{/snippet}
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_MEMORY_DOCS_SLOT = "pickers:memory-docs";
+</script>
 
 <!-- Hangs at the row's text column, like the fields well. -->
 <div
   class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ml-(--x-hang) min-w-0"
 >
   {#if (writes && written !== undefined) || removes}
-    {#if before.kind === "loading"}
-      <div out:revealOut>
-        <Skeleton class="w-full" height="block" />
-      </div>
-    {:else if before.kind === "missing"}
-      <p class="text-base text-tx-2" role="alert" in:reveal>
-        The version this {removes ? "removed" : "replaced"} can't be shown:
-        {before.why}.
-      </p>
-    {:else if before.kind === "unchanged"}
-      <p
-        data-slot="memory-body-label"
-        class="text-base font-medium text-tx-2"
-        in:reveal
+    <!-- Until the version it replaced is read, the diff's body stands as
+         its skeleton. -->
+    <div
+      class="data-loading:h-20 data-loading:overflow-clip data-loading:rounded-sm"
+      data-loading={before.kind === "loading" || undefined}
+    >
+      <SkeletonOf
+        bones={pickersDiffBones}
+        fill
+        loading={before.kind === "loading"}
+        place="pickers:memory-diff"
       >
-        Saved unchanged: the content matched what was there.
-      </p>
-    {:else}
-      <div class="min-w-0" in:reveal>
-        <DiffView
-          filePath={diffPath}
-          newContent={removes ? "" : (written ?? "")}
-          oldContent={before.kind === "version" ? before.content : ""}
-        />
-      </div>
-    {/if}
+        {#if before.kind === "missing"}
+          <p class="text-base text-tx-2" role="alert">
+            The version this {removes ? "removed" : "replaced"} can't be shown:
+            {before.why}.
+          </p>
+        {:else if before.kind === "unchanged"}
+          <p
+            data-slot="memory-body-label"
+            class="text-base font-medium text-tx-2"
+          >
+            Saved unchanged: the content matched what was there.
+          </p>
+        {:else if before.kind !== "loading"}
+          <div class="min-w-0">
+            <DiffView
+              filePath={diffPath}
+              newContent={removes ? "" : (written ?? "")}
+              oldContent={before.kind === "version" ? before.content : ""}
+            />
+          </div>
+        {/if}
+      </SkeletonOf>
+    </div>
     {#if footer}
       <span data-slot="foot" class="type-code text-tx-2 num">{footer}</span>
     {/if}
   {:else if action === "get" && parsed.kind === "doc"}
-    {@render well(parsed.content)}
+    <MemoryWell source={parsed.content} />
     {#if footer}
       <span data-slot="foot" class="type-code text-tx-2 num">{footer}</span>
     {/if}
-  {:else if action === "list_docs" && listed.kind === "loading"}
-    <div out:revealOut>
-      <Skeleton class="w-full" height="block" />
-    </div>
   {:else if action === "list_docs" && listed.kind === "missing"}
     <p class="text-base text-tx-2" role="alert" in:reveal>
       The documents it listed can't be shown: {listed.why}.
     </p>
-  {:else if action === "list_docs" && listed.kind === "docs"}
-    <div class="flex flex-col gap-space-1" in:reveal>
-      {#each listed.docs as doc (doc.path)}
-        <Collapsible.Root>
-          <Collapsible.Trigger data-doc class="group w-full" look="head">
-            <span
-              data-slot="path"
-              class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-(family-name:--font-mono) text-tx"
-              >{doc.path}</span
-            >
-            {#if doc.updatedAt}
-              <span
-                data-slot="meta"
-                class="flex-none text-sm font-normal text-tx-2 num"
-                >{day(doc.updatedAt)}</span
-              >
-            {/if}
-            <span
-              data-slot="meta"
-              class="flex-none text-sm font-normal text-tx-2 num"
-              >{lines(doc.content)} lines</span
-            >
-            <span
-              data-slot="chev"
-              class="flex-none grid place-items-center text-tx-2 transition-[rotate] duration-(--duration-fast) ease-out motion-reduce:transition-off group-state-open:rotate-90"
-              data-box><IconChevronRight class="size-icon-sm block" /></span
-            >
-          </Collapsible.Trigger>
-          <!-- Folds like the row that holds it: grows open and folds shut
-               from the header, which the transcript holds in place. -->
-          <Collapsible.Content>
-            <div data-slot="doc-body" class="pt-space-1 pb-space-2">
-              {@render well(doc.content)}
-            </div>
-          </Collapsible.Content>
-        </Collapsible.Root>
-      {/each}
-    </div>
+  {:else if action === "list_docs"}
+    <SkeletonOf
+      count={listed.kind === "docs" ? listed.docs.length : undefined}
+      loading={listed.kind === "loading"}
+      bones={pickersMemoryDocsBones}
+      place={PICKERS_MEMORY_DOCS_SLOT}
+      typical={{ count: 3 }}
+    >
+      {#if listed.kind === "docs"}
+        <MemoryDocs docs={listed.docs} />
+      {/if}
+    </SkeletonOf>
   {/if}
 </div>

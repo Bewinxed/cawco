@@ -17,14 +17,14 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import usageHistoryPlotBones from "#lib/components/ui/skeleton/bones/usage-history-plot.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { usageStore } from "../stores/usage.svelte";
   import { hubMidnight, money, summaryReader } from "../usage";
+  import HistoryPlot from "./HistoryPlot.svelte";
   import ReadFailed from "./ReadFailed.svelte";
 
   type Harness = UsageHarness;
@@ -273,97 +273,47 @@
             <p data-slot="note" class="type-meta text-tx-2">
               This range follows a 5-hour window, and none is running.
             </p>
-          {:else if !ready}
-            <div out:revealOut>
-              <Skeleton class="w-full" height="plot" />
-            </div>
           {:else}
             {@const i = USAGE_HARNESSES.indexOf(chart.harness)}
-            <!-- One slot: the old view leaves over its top while the new one
+            <SkeletonOf
+              loading={!ready}
+              bones={usageHistoryPlotBones}
+              place="usage:history-plot"
+            >
+              <!-- One slot: the old view leaves over its top while the new one
                  waits for it, and the slot's height morphs to the new. -->
-            <div data-slot="body" class="relative" in:reveal {@attach morph()}>
-              {#each bodySwap.leaving.filter((l) => l.harness === chart.harness) as gone (gone.harness)}
-                <div
-                  aria-hidden="true"
-                  class="pointer-events-none absolute inset-x-0 top-0"
-                  inert
-                  style:animation={bodySwap.leaveAnim()}
-                >
-                  {#if gone.view === "chart"}
-                    {@render plot(chart, false)}
-                  {:else}
-                    {@render figures(chart)}
-                  {/if}
-                </div>
-              {/each}
-              {#key bodySwap.gen}
-                <div style:animation={bodySwap.rowAnim(i)}>
-                  {#if view === "chart"}
-                    {@render plot(chart, true)}
-                  {:else}
-                    {@render figures(chart)}
-                  {/if}
-                </div>
-              {/key}
-            </div>
+              <div data-slot="body" class="relative" {@attach morph()}>
+                {#each bodySwap.leaving.filter((l) => l.harness === chart.harness) as gone (gone.harness)}
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-0 top-0"
+                    inert
+                    style:animation={bodySwap.leaveAnim()}
+                  >
+                    {#if gone.view === "chart"}
+                      <HistoryPlot {chart} label={periodLabel} live={false} />
+                    {:else}
+                      {@render figures(chart)}
+                    {/if}
+                  </div>
+                {/each}
+                {#key bodySwap.gen}
+                  <div style:animation={bodySwap.rowAnim(i)}>
+                    {#if view === "chart"}
+                      <HistoryPlot {chart} label={periodLabel} live={true} />
+                    {:else}
+                      {@render figures(chart)}
+                    {/if}
+                  </div>
+                {/key}
+              </div>
+            </SkeletonOf>
           {/if}
         </figure>
       {/each}
     </div>
   {/if}
 </section>
-
-{#snippet plot(chart: Chart, live: boolean)}
-  <div class="flex flex-col gap-space-1">
-    <div class="flex h-24 items-end gap-space-1 border-b border-b-ui">
-      {#each chart.points as point (point.at)}
-        {#if !live}
-          <span
-            data-slot="slot"
-            class="group flex h-full min-w-0 flex-1 items-end"
-            ><span
-              class="h-(--bar-h) min-h-px w-full rounded-t-xs bg-tx-2 group-hover:bg-tx motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-              style:--h={chart.peak > 0 ? point.cost / chart.peak : 0}
-              style:--bar-h="calc(var(--h) * 100%)"
-            ></span></span
-          >
-        {:else}
-          <Tooltip.Root>
-            <Tooltip.Trigger>
-              {#snippet child({ props })}
-                <span
-                  data-history-slot
-                  {...props}
-                  aria-label="{periodLabel(point.at)}: {chart.approx}{money(
-                    point.cost
-                  )}"
-                  class="group flex h-full min-w-0 flex-1 items-end"
-                  role="img"
-                >
-                  <span
-                    class="h-(--bar-h) min-h-px w-full rounded-t-xs bg-tx-2 group-hover:bg-tx motion-safe:transition-[block-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-                    style:--h={chart.peak > 0 ? point.cost / chart.peak : 0}
-                    style:--bar-h="calc(var(--h) * 100%)"
-                  ></span>
-                </span>
-              {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content
-              >{periodLabel(point.at)}
-              · {chart.approx}{money(point.cost)}</Tooltip.Content
-            >
-          </Tooltip.Root>
-        {/if}
-      {/each}
-    </div>
-    {#if chart.points.length > 0}
-      <div class="type-meta flex justify-between text-tx-2">
-        <span>{periodLabel(chart.points[0].at)}</span>
-        <span>{periodLabel(chart.points.at(-1)?.at ?? 0)}</span>
-      </div>
-    {/if}
-  </div>
-{/snippet}
 
 {#snippet figures(chart: Chart)}
   <table class="type-meta w-full border-collapse">

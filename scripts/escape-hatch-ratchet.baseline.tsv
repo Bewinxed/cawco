@@ -571,7 +571,7 @@ suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dash
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/host/Image.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/host/Preview.svelte	2
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/PageFrame.svelte	1
-suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/files/ArtifactCards.svelte	1
+suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/files/ArtifactCardBody.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/preview/BrowserView.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/preview/PreviewPane.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/transcript/Composer.svelte	3
@@ -774,9 +774,9 @@ suppression	biome-ignore-all lint/suspicious/noBitwiseOperators	scripts/codemods
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/MachineLedger.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/tasks/TaskTable.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/updates/UpdateTable.svelte	1
-suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/usage/ProjectSpend.svelte	1
+suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/usage/ProjectSpendView.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/openui/ViewTaskTable.svelte	1
-suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/ViewRoutines.svelte	3
+suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/RoutinesBoard.svelte	3
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/routes/(app)/motion/overlays/+page.svelte	1
 suppression	biome-ignore-start lint/a11y/noRedundantRoles	apps/dashboard/src/lib/cawco/address/AddressList.svelte	1
 suppression	biome-ignore-start lint/a11y/noRedundantRoles	apps/dashboard/src/lib/cawco/address/FactList.svelte	1

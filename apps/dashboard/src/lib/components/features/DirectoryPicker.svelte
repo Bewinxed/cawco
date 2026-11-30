@@ -22,16 +22,17 @@
   import { detach } from "@cawco/core/detach";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pickersDirectoryRowsBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.bones.json";
+  import pickersDirectoryRowsEmptyBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.empty.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   /** Walks a machine's filesystem over the `fs` verb so a cwd can be picked, not typed. */
   import { IconArrowUp, IconCheck, IconFolder } from "#lib/icons.js";
   import {
     dur,
     easeDrawer,
     motionOk,
-    reveal,
-    revealOut,
   } from "#lib/platform/motion/curves.svelte.js";
+  import DirectoryRows from "./DirectoryRows.svelte";
 
   let {
     machineId,
@@ -74,9 +75,6 @@
         `opacity: ${t}; transform: translateX(${(u * travel).toFixed(2)}%)`,
     };
   }
-
-  /** Skeleton rows while a folder is read: a few name widths, as the kit names them. */
-  const SKELETON_WIDTHS = ["label", "title", "name"] as const;
 
   /** Only lives while the panel is open — a directory may have changed by the next visit. */
   const cache = new Map<string, FsEntry[]>();
@@ -167,6 +165,9 @@
     onSelect(path);
     collapse();
   }
+
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_DIRECTORY_ROWS_SLOT = "pickers:directory-rows";
 </script>
 
 <svelte:window
@@ -203,53 +204,26 @@
       <div class="max-h-56 overflow-y-auto overflow-x-hidden">
         {#key path}
           <div in:drill={direction}>
-            {#if loading}
-              <div aria-label="Reading directory" role="status" out:revealOut>
-                {#each SKELETON_WIDTHS as width (width)}
-                  <div
-                    class="flex h-control-sm items-center gap-space-2 px-space-3"
-                  >
-                    <Skeleton cell="glyph" class="shrink-0" />
-                    <Skeleton
-                      height="x-height"
-                      radius="line"
-                      type="label"
-                      {width}
-                    />
-                  </div>
-                {/each}
-              </div>
-            {:else if errorMessage}
+            {#if errorMessage && !loading}
               <span
                 data-slot="block"
                 class="block px-2 py-space-1 type-meta text-red"
                 >{errorMessage}</span
               >
             {:else}
-              <div in:reveal>
-                {#each dirs as dir (dir.name)}
-                  <Button
-                    class="w-full"
-                    align="row"
-                    face="path"
-                    onclick={() => go(join(path, dir.name), 1)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <IconFolder class="shrink-0 opacity-70" />
-                    <span
-                      class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-                      >{dir.name}</span
-                    >
-                  </Button>
-                {:else}
-                  <span
-                    data-slot="block"
-                    class="block px-2 py-space-1 type-meta text-tx-2"
-                    >No subdirectories.</span
-                  >
-                {/each}
-              </div>
+              <SkeletonOf
+                count={dirs.length}
+                {loading}
+                bones={pickersDirectoryRowsBones}
+                empty={pickersDirectoryRowsEmptyBones}
+                place={PICKERS_DIRECTORY_ROWS_SLOT}
+                typical={{ count: 3 }}
+              >
+                <DirectoryRows
+                  {dirs}
+                  onpick={(name) => go(join(path, name), 1)}
+                />
+              </SkeletonOf>
             {/if}
           </div>
         {/key}

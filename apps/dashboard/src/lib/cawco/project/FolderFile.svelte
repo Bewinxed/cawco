@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { deliverableKind } from "@cawco/core/deliverables";
+  import { filesWords } from "@cawco/core/words/files";
+  import { fileName } from "#lib/components/features/diff-language.js";
+  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   /**
    * A file of the project's folder on the hub, at its address on the
    * project page (`?file=<path>`, folderFileHref), drawn as what it is
@@ -16,19 +20,16 @@
    * A path the hub refuses (not in the folder, outside it) says so in the
    * hub's words; only the hub reads the folder.
    */
-  import { deliverableKind } from "@cawco/core/deliverables";
-  import { filesWords } from "@cawco/core/words/files";
-  import Markdown from "#lib/cawco/Markdown.svelte";
-  import { fileName } from "#lib/components/features/diff-language.js";
-  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import projectsFolderFileMarkdownBones from "#lib/components/ui/skeleton/bones/projects-folder-file-markdown.bones.json";
+  import projectsFolderFileTextBones from "#lib/components/ui/skeleton/bones/projects-folder-file-text.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { hub } from "#lib/platform/hub.js";
   import { failureWords, hubData, hubRefusal } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import { folderRawFile } from "../project-tasks";
   import PageSurface from "../side/PageSurface.svelte";
   import SideSurface from "../side/SideSurface.svelte";
   import TaskOutput from "../tasks/TaskOutput.svelte";
+  import FolderFileText from "./FolderFileText.svelte";
 
   let {
     projectId,
@@ -80,6 +81,10 @@
   });
 
   const markdown = $derived(path.endsWith(".md"));
+  /** This file's skeleton slot, each character a slot key cannot hold as `_`. */
+  const fileSlot = $derived(
+    `projects:folder-file:${projectId}:${path}`.replace(/[^\w:./-]/gu, "_")
+  );
 </script>
 
 <!-- The file runs to its surface's top beneath the head floating over it:
@@ -112,20 +117,19 @@
         <Alert data-folder-file-refused>
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
-      {:else if content === null}
-        <div class="flex flex-col gap-space-2" out:revealOut>
-          <Skeleton class="w-2/3" line="body" />
-          <Skeleton class="w-1/2" line="body" />
-        </div>
-      {:else if markdown}
-        <div in:reveal>
-          <Markdown source={content} />
-        </div>
       {:else}
-        <pre
-          in:reveal
-          data-slot="text"
-          class="m-0 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx">{content}</pre>
+        <!-- The words as they are read stand as their captured skeleton. -->
+        <SkeletonOf
+          loading={content === null}
+          bones={markdown
+            ? projectsFolderFileMarkdownBones
+            : projectsFolderFileTextBones}
+          place={fileSlot}
+        >
+          {#if content !== null}
+            <FolderFileText {content} {markdown} />
+          {/if}
+        </SkeletonOf>
       {/if}
     </div>
   </div>

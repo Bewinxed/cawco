@@ -42,7 +42,9 @@
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pickersForgottenLedgerBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.bones.json";
+  import pickersForgottenLedgerEmptyBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.empty.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconArchive,
     IconDeleteForGood,
@@ -120,8 +122,6 @@
     "var(--spacing-row-compact) minmax(0, 1fr) calc(var(--spacing) * 48) calc(var(--spacing) * 30) auto";
   /** Under the container width: mark, then everything else under the name. */
   const COLUMNS_NARROW = "var(--spacing-row-compact) minmax(0, 1fr)";
-  /** Three rows stand in while the list is read. */
-  const SKELETON_ROWS = [0, 1, 2];
 
   const asker = new Asker<AskHereRequest>();
   /** Delete's files box, for the question standing. */
@@ -321,6 +321,9 @@
       }
     });
   });
+
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_FORGOTTEN_LEDGER_SLOT = "pickers:forgotten-ledger";
 </script>
 
 <!-- A row's Brings back and Forgotten columns, on a desk. -->
@@ -347,312 +350,326 @@
 >
   {#if unread !== null}
     <RowFault again={reread} reason={unread} />
-  {:else if list === null}
-    <!-- Rows where the list will stand, at a row's height each. -->
-    <div class="grid gap-space-1" aria-hidden="true">
-      {#each SKELETON_ROWS as row (row)}
-        <Skeleton height="control" radius="tile" />
-      {/each}
-    </div>
-  {:else if rows.length === 0}
-    <!-- Nothing forgotten: said where the rows would stand, its mark in the
+  {:else}
+    <SkeletonOf
+      count={rows.length}
+      loading={list === null}
+      bones={pickersForgottenLedgerBones}
+      empty={pickersForgottenLedgerEmptyBones}
+      place={PICKERS_FORGOTTEN_LEDGER_SLOT}
+      typical={{ count: 3 }}
+    >
+      {#if rows.length === 0}
+        <!-- Nothing forgotten: said where the rows would stand, its mark in the
          lead column. No action: nothing here starts the work that fills it
          (a forget does, from a project's menu). -->
-    <div
-      class="mark-line grid grid-cols-(--narrow-cols) items-center gap-x-space-3 gap-y-space-1 py-space-3"
-      data-forgotten-none
-      style:--narrow-cols={COLUMNS_NARROW}
-    >
-      <span class="grid place-items-center text-tx-2" data-box>
-        <IconArchive aria-hidden="true" class="size-icon-md" />
-      </span>
-      <span class="block min-w-0 type-label text-tx"
-        >{projectEndWords.noneTitle}</span
-      >
-      <p class="col-start-2 m-0 min-w-0 type-meta text-pretty text-tx-2">
-        {projectEndWords.noneBody}
-      </p>
-    </div>
-  {:else}
-    <ul
-      class="m-0 grid list-none grid-cols-(--wide-cols) gap-x-space-3 p-0 @max-desk/forgotten:grid-cols-(--narrow-cols)"
-      style:--wide-cols={COLUMNS}
-      style:--narrow-cols={COLUMNS_NARROW}
-      {@attach reflow()}
-    >
-      <!-- The columns' heads, on a desk: what each fact is. Under the
+        <div
+          class="mark-line grid grid-cols-(--narrow-cols) items-center gap-x-space-3 gap-y-space-1 py-space-3"
+          data-forgotten-none
+          style:--narrow-cols={COLUMNS_NARROW}
+        >
+          <span class="grid place-items-center text-tx-2" data-box>
+            <IconArchive aria-hidden="true" class="size-icon-md" />
+          </span>
+          <span class="block min-w-0 type-label text-tx"
+            >{projectEndWords.noneTitle}</span
+          >
+          <p class="col-start-2 m-0 min-w-0 type-meta text-pretty text-tx-2">
+            {projectEndWords.noneBody}
+          </p>
+        </div>
+      {:else}
+        <ul
+          class="m-0 grid list-none grid-cols-(--wide-cols) gap-x-space-3 p-0 @max-desk/forgotten:grid-cols-(--narrow-cols)"
+          style:--wide-cols={COLUMNS}
+          style:--narrow-cols={COLUMNS_NARROW}
+          {@attach reflow()}
+        >
+          <!-- The columns' heads, on a desk: what each fact is. Under the
            container width the facts fold under the name, worded whole. A
            reader hears each cell's own words instead. -->
-      <li
-        aria-hidden="true"
-        class="col-span-full grid grid-cols-subgrid border-b border-ui py-space-2 type-label tracking-caps text-tx-2 uppercase @max-desk/forgotten:hidden"
-        data-forgotten-heads
-      >
-        <span class="col-start-2">{projectEndWords.headProject}</span>
-        <span>{projectEndWords.headBrings}</span>
-        <span>{projectEndWords.headForgotten}</span>
-      </li>
-      {#each rows as item (item.key)}
-        {#if item.kind === "held"}
-          {@const one = item.one}
-          {@const busy =
-            retryPending.includes(item.key) || retrying === item.key}
-          {@const said = heldSaidOf(one)}
-          {@const count = projectTrashWords.heldEntry(one.rows.length)}
-          {@const forgot = when(one.forgottenAt)}
           <li
-            class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
-            data-flip
-            data-held-row={item.key}
+            aria-hidden="true"
+            class="col-span-full grid grid-cols-subgrid border-b border-ui py-space-2 type-label tracking-caps text-tx-2 uppercase @max-desk/forgotten:hidden"
+            data-forgotten-heads
           >
-            <div
-              data-slot="row"
-              class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
-            >
-              <span
-                data-slot="mark"
-                class="grid place-items-center self-center text-orange @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
-                data-box
-              >
-                <IconWarningTriangle aria-hidden="true" class="size-icon-md" />
-              </span>
-              <div data-box data-slot="name" class="min-w-0">
-                <!-- The project these rows belong to: the way to it while
-                     it is live. -->
-                {#if one.live}
-                  <a
-                    aria-label={projectTrashWords.heldOpenProject(one.name)}
-                    class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx no-underline hover:text-accent"
-                    href={`/project/${encodeURIComponent(one.id)}`}
-                    title={one.name}>{one.name}</a
-                  >
-                {:else}
-                  <span
-                    class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx"
-                    title={one.name}>{one.name}</span
-                  >
-                  <span
-                    class="mt-space-1 block type-meta text-pretty text-tx-2"
-                    data-slot="detail"
-                    >{projectTrashWords.heldProjectGone(one.name)}</span
-                  >
-                {/if}
-              </div>
-              {@render columns(count, forgot)}
-              <span
-                data-slot="facts"
-                class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
-                >{projectTrashWords.heldFacts(one.rows.length, forgot)}</span
-              >
-              <div
-                data-box
-                data-slot="actions"
-                class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
-              >
-                <Button
-                  aria-label={projectTrashWords.heldRetryOne(one.name)}
-                  data-held-retry
-                  disabled={!one.live}
-                  failed={said !== null}
-                  icon={IconRefresh}
-                  label={projectTrashWords.heldRetry}
-                  onclick={() => tryAgain(one)}
-                  pending={busy}
-                  pendingLabel={projectTrashWords.heldRetrying}
-                  size="sm"
-                  variant="outline"
-                />
-                <Button
-                  aria-label={projectTrashWords.heldDeleteOne(one.name)}
-                  data-held-delete
-                  disabled={busy}
-                  label={projectEndWords.deleteRow}
-                  onclick={() => askDeleteHeld(one)}
-                  size="sm"
-                  variant="ghost"
-                />
-              </div>
-            </div>
-            <!-- What the last Try again came to, while rows stay held back,
-                 or why the hub did not try them. -->
-            <RowFault
-              class="col-span-full"
-              indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
-              reason={said}
-            />
-            <!-- Each row held back, and why, under the entry; a long list
-                 scrolls in its own place. -->
-            <ul
-              aria-label={projectTrashWords.heldListLabel(one.name)}
-              class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-space-1 overflow-y-auto p-0 pb-space-2 type-meta break-words text-tx-2"
-              data-slot="held"
-            >
-              {#each one.rows as row, at (at)}
-                <li>{projectTrashWords.heldRow(row)}</li>
-              {/each}
-            </ul>
-            <AskHere
-              {asker}
-              at={item.key}
-              class="col-span-full pb-space-2"
-              indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
-            />
+            <span class="col-start-2">{projectEndWords.headProject}</span>
+            <span>{projectEndWords.headBrings}</span>
+            <span>{projectEndWords.headForgotten}</span>
           </li>
-        {:else}
-          {@const one = item.one}
-          {@const named = one.name !== null}
-          {@const name = one.name ?? nameOf(one)}
-          {@const busy = pending.includes(one.id) || bringing === one.id}
-          {@const facts = projectEndWords.brings(one.brings)}
-          {@const forgot = when(one.forgottenAt)}
-          {@const refusal = refusalOf(one.id)}
-          {@const holder = refusal ? holderOf(one) : null}
-          <li
-            class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
-            data-flip
-            data-forgotten-row={one.id}
-          >
-            <div
-              data-slot="row"
-              class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
-            >
-              <span
-                data-slot="mark"
-                class="grid place-items-center self-center text-tx-2 @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
-                data-box
+          {#each rows as item (item.key)}
+            {#if item.kind === "held"}
+              {@const one = item.one}
+              {@const busy =
+                retryPending.includes(item.key) || retrying === item.key}
+              {@const said = heldSaidOf(one)}
+              {@const count = projectTrashWords.heldEntry(one.rows.length)}
+              {@const forgot = when(one.forgottenAt)}
+              <li
+                class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
+                data-bones-row
+                data-flip
+                data-held-row={item.key}
               >
-                <IconFolder aria-hidden="true" class="size-icon-md" />
-              </span>
-              <div data-box data-slot="name" class="min-w-0">
-                {#if named}
+                <div
+                  data-slot="row"
+                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
+                >
                   <span
-                    class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx"
-                    title={one.name}>{one.name}</span
-                  >
-                {:else if !isNaming(one)}
-                  <!-- Forgotten before the hub kept names: the heading its
-                     folder gives itself, else Unnamed; Bring back asks for a
-                     name here, starting from that heading. -->
-                  <span
-                    class={[
-                      "block overflow-clip type-label text-ellipsis whitespace-nowrap",
-                      one.hints?.heading ? "text-tx" : "text-tx-2",
-                    ]}>{one.hints?.heading ?? projectEndWords.unnamed}</span
-                  >
-                {:else}
-                  <Input
-                    {@attach takeFocus}
+                    data-slot="mark"
+                    class="grid place-items-center self-center text-orange @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
                     data-box
-                    aria-label={projectEndWords.nameLabel(one.id)}
-                    class="max-w-(--max-w)"
-                    style="--max-w: calc(var(--spacing) * 136)"
-                    disabled={busy}
-                    maxlength={PROJECT_NAME_LENGTH}
-                    oninput={(event) => {
-                      typed[one.id] = event.currentTarget.value;
-                    }}
-                    onkeydown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        detach(back(one), "bring back");
-                      } else if (event.key === "Escape") {
-                        naming = naming.filter((id) => id !== one.id);
-                        delete typed[one.id];
-                      }
-                    }}
-                    placeholder={projectEndWords.namePlaceholder}
-                    value={fieldOf(one)}
-                  />
-                {/if}
-                {#if detailOf(one)}
-                  <!-- It wraps rather than cut: its end ("files changed …")
-                     is often all that tells two stubs apart. -->
-                  <span
-                    class="mt-space-1 block type-meta text-pretty text-tx-2"
-                    data-slot="detail"
-                    title={detailOf(one)}>{detailOf(one)}</span
                   >
-                {/if}
-                {#if one.brings.tasksIn}
+                    <IconWarningTriangle
+                      aria-hidden="true"
+                      class="size-icon-md"
+                    />
+                  </span>
+                  <div data-box data-slot="name" class="min-w-0">
+                    <!-- The project these rows belong to: the way to it while
+                     it is live. -->
+                    {#if one.live}
+                      <a
+                        aria-label={projectTrashWords.heldOpenProject(one.name)}
+                        class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx no-underline hover:text-accent"
+                        href={`/project/${encodeURIComponent(one.id)}`}
+                        title={one.name}>{one.name}</a
+                      >
+                    {:else}
+                      <span
+                        class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx"
+                        title={one.name}>{one.name}</span
+                      >
+                      <span
+                        class="mt-space-1 block type-meta text-pretty text-tx-2"
+                        data-slot="detail"
+                        >{projectTrashWords.heldProjectGone(one.name)}</span
+                      >
+                    {/if}
+                  </div>
+                  {@render columns(count, forgot)}
                   <span
-                    class="mt-space-1 block overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
-                    >{projectEndWords.tasksIn(
-                      one.brings.tasksIn.name,
-                      one.brings.tasksIn.tasks
+                    data-slot="facts"
+                    class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
+                    >{projectTrashWords.heldFacts(
+                      one.rows.length,
+                      forgot
                     )}</span
                   >
-                {/if}
-              </div>
-              {@render columns(facts, forgot)}
-              <!-- Under the container width: what it brings and when, each
+                  <div
+                    data-box
+                    data-slot="actions"
+                    class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
+                  >
+                    <Button
+                      aria-label={projectTrashWords.heldRetryOne(one.name)}
+                      data-held-retry
+                      disabled={!one.live}
+                      failed={said !== null}
+                      icon={IconRefresh}
+                      label={projectTrashWords.heldRetry}
+                      onclick={() => tryAgain(one)}
+                      pending={busy}
+                      pendingLabel={projectTrashWords.heldRetrying}
+                      size="sm"
+                      variant="outline"
+                    />
+                    <Button
+                      aria-label={projectTrashWords.heldDeleteOne(one.name)}
+                      data-held-delete
+                      disabled={busy}
+                      label={projectEndWords.deleteRow}
+                      onclick={() => askDeleteHeld(one)}
+                      size="sm"
+                      variant="ghost"
+                    />
+                  </div>
+                </div>
+                <!-- What the last Try again came to, while rows stay held back,
+                 or why the hub did not try them. -->
+                <RowFault
+                  class="col-span-full"
+                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  reason={said}
+                />
+                <!-- Each row held back, and why, under the entry; a long list
+                 scrolls in its own place. -->
+                <ul
+                  aria-label={projectTrashWords.heldListLabel(one.name)}
+                  class="col-start-2 -col-end-1 m-0 grid max-h-48 list-none gap-space-1 overflow-y-auto p-0 pb-space-2 type-meta break-words text-tx-2"
+                  data-slot="held"
+                >
+                  {#each one.rows as row, at (at)}
+                    <li>{projectTrashWords.heldRow(row)}</li>
+                  {/each}
+                </ul>
+                <AskHere
+                  {asker}
+                  at={item.key}
+                  class="col-span-full pb-space-2"
+                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                />
+              </li>
+            {:else}
+              {@const one = item.one}
+              {@const named = one.name !== null}
+              {@const name = one.name ?? nameOf(one)}
+              {@const busy = pending.includes(one.id) || bringing === one.id}
+              {@const facts = projectEndWords.brings(one.brings)}
+              {@const forgot = when(one.forgottenAt)}
+              {@const refusal = refusalOf(one.id)}
+              {@const holder = refusal ? holderOf(one) : null}
+              <li
+                class="col-span-full grid grid-cols-subgrid border-b border-ui last:border-b-0"
+                data-bones-row
+                data-flip
+                data-forgotten-row={one.id}
+              >
+                <div
+                  data-slot="row"
+                  class="mark-line col-span-full grid min-h-control-lg grid-cols-subgrid items-center gap-y-space-1 py-space-1 @max-desk/forgotten:py-space-2"
+                >
+                  <span
+                    data-slot="mark"
+                    class="grid place-items-center self-center text-tx-2 @max-desk/forgotten:row-span-3 @max-desk/forgotten:self-start @max-desk/forgotten:pt-space-2"
+                    data-box
+                  >
+                    <IconFolder aria-hidden="true" class="size-icon-md" />
+                  </span>
+                  <div data-box data-slot="name" class="min-w-0">
+                    {#if named}
+                      <span
+                        class="block overflow-clip type-label text-ellipsis whitespace-nowrap text-tx"
+                        title={one.name}>{one.name}</span
+                      >
+                    {:else if !isNaming(one)}
+                      <!-- Forgotten before the hub kept names: the heading its
+                     folder gives itself, else Unnamed; Bring back asks for a
+                     name here, starting from that heading. -->
+                      <span
+                        class={[
+                          "block overflow-clip type-label text-ellipsis whitespace-nowrap",
+                          one.hints?.heading ? "text-tx" : "text-tx-2",
+                        ]}>{one.hints?.heading ?? projectEndWords.unnamed}</span
+                      >
+                    {:else}
+                      <Input
+                        {@attach takeFocus}
+                        data-box
+                        aria-label={projectEndWords.nameLabel(one.id)}
+                        class="max-w-(--max-w)"
+                        style="--max-w: calc(var(--spacing) * 136)"
+                        disabled={busy}
+                        maxlength={PROJECT_NAME_LENGTH}
+                        oninput={(event) => {
+                          typed[one.id] = event.currentTarget.value;
+                        }}
+                        onkeydown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            detach(back(one), "bring back");
+                          } else if (event.key === "Escape") {
+                            naming = naming.filter((id) => id !== one.id);
+                            delete typed[one.id];
+                          }
+                        }}
+                        placeholder={projectEndWords.namePlaceholder}
+                        value={fieldOf(one)}
+                      />
+                    {/if}
+                    {#if detailOf(one)}
+                      <!-- It wraps rather than cut: its end ("files changed …")
+                     is often all that tells two stubs apart. -->
+                      <span
+                        class="mt-space-1 block type-meta text-pretty text-tx-2"
+                        data-slot="detail"
+                        title={detailOf(one)}>{detailOf(one)}</span
+                      >
+                    {/if}
+                    {#if one.brings.tasksIn}
+                      <span
+                        class="mt-space-1 block overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
+                        >{projectEndWords.tasksIn(
+                          one.brings.tasksIn.name,
+                          one.brings.tasksIn.tasks
+                        )}</span
+                      >
+                    {/if}
+                  </div>
+                  {@render columns(facts, forgot)}
+                  <!-- Under the container width: what it brings and when, each
                  named, since the heads are gone. -->
-              <span
-                data-slot="facts"
-                class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
-                >{projectEndWords.factsLine(facts, forgot)}</span
-              >
-              <div
-                data-box
-                data-slot="actions"
-                class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
-              >
-                <Button
-                  aria-label={projectEndWords.bringBackOne(rowName(one))}
-                  data-bring-back
-                  failed={refusal !== null}
-                  disabled={isNaming(one) && !name}
-                  icon={IconReset}
-                  label={projectEndWords.bringBack}
-                  onclick={() => back(one)}
-                  pending={busy}
-                  pendingLabel={projectEndWords.bringingBack}
-                  size="sm"
-                  variant="outline"
-                />
-                <Button
-                  aria-label={projectEndWords.deleteOne(rowName(one))}
-                  data-delete-forgotten
-                  disabled={busy}
-                  label={projectEndWords.deleteRow}
-                  onclick={() => askDelete(one)}
-                  size="sm"
-                  variant="ghost"
-                />
-              </div>
-            </div>
-            <!-- A refusal that can't change by asking again offers no Try
+                  <span
+                    data-slot="facts"
+                    class="col-start-2 hidden type-meta text-pretty text-tx-2 @max-desk/forgotten:block"
+                    >{projectEndWords.factsLine(facts, forgot)}</span
+                  >
+                  <div
+                    data-box
+                    data-slot="actions"
+                    class="flex items-center justify-end gap-space-2 @max-desk/forgotten:col-start-2 @max-desk/forgotten:justify-start"
+                  >
+                    <Button
+                      aria-label={projectEndWords.bringBackOne(rowName(one))}
+                      data-bring-back
+                      failed={refusal !== null}
+                      disabled={isNaming(one) && !name}
+                      icon={IconReset}
+                      label={projectEndWords.bringBack}
+                      onclick={() => back(one)}
+                      pending={busy}
+                      pendingLabel={projectEndWords.bringingBack}
+                      size="sm"
+                      variant="outline"
+                    />
+                    <Button
+                      aria-label={projectEndWords.deleteOne(rowName(one))}
+                      data-delete-forgotten
+                      disabled={busy}
+                      label={projectEndWords.deleteRow}
+                      onclick={() => askDelete(one)}
+                      size="sm"
+                      variant="ghost"
+                    />
+                  </div>
+                </div>
+                <!-- A refusal that can't change by asking again offers no Try
                again; where a live project holds its place, the way to it. -->
-            <RowFault
-              again={refusal && !refusal.standing ? () => back(one) : undefined}
-              class="col-span-full"
-              goTo={holder
-                ? {
-                    href: holder.href,
-                    label: projectEndWords.openHolder(holder.name),
-                  }
-                : undefined}
-              indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
-              reason={refusal?.reason ?? null}
-            />
-            <AskHere
-              {asker}
-              at={keyOf(one)}
-              class="col-span-full pb-space-2"
-              indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
-            >
-              <!-- The same choice as a live project's delete, said the same:
+                <RowFault
+                  again={refusal && !refusal.standing
+                    ? () => back(one)
+                    : undefined}
+                  class="col-span-full"
+                  goTo={holder
+                    ? {
+                        href: holder.href,
+                        label: projectEndWords.openHolder(holder.name),
+                      }
+                    : undefined}
+                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  reason={refusal?.reason ?? null}
+                />
+                <AskHere
+                  {asker}
+                  at={keyOf(one)}
+                  class="col-span-full pb-space-2"
+                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                >
+                  <!-- The same choice as a live project's delete, said the same:
                  its checkouts by machine and path, its transcripts. -->
-              <FromDiskBox
-                checked={fromDisk}
-                onchange={(on) => {
-                  fromDisk = on;
-                }}
-                places={checkoutsOf(one)}
-              />
-            </AskHere>
-          </li>
-        {/if}
-      {/each}
-    </ul>
+                  <FromDiskBox
+                    checked={fromDisk}
+                    onchange={(on) => {
+                      fromDisk = on;
+                    }}
+                    places={checkoutsOf(one)}
+                  />
+                </AskHere>
+              </li>
+            {/if}
+          {/each}
+        </ul>
+      {/if}
+    </SkeletonOf>
   {/if}
 </section>

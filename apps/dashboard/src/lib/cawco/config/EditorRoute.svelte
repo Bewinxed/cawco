@@ -1,15 +1,19 @@
 <script lang="ts">
   /**
-   * What an editor URL shows: the editor's skeleton while its section's rows
-   * are read, then the editor, or, for a row that is not there, the shared
-   * empty state. The skeleton stands in the editor's layout, so it hands its
-   * place to the editor in the skeleton's reveal (motion/curves `reveal`)
-   * and nothing moves; an editor opened with its rows already read (a drill
-   * from its list) shows at once.
+   * What an editor URL shows: the editor's captured skeleton (SkeletonOf,
+   * `views-editor`) while its section's rows are read, then the editor, or,
+   * for a row that is not there, the shared empty state. The skeleton
+   * stands in the editor's layout and hands its place to what lands in the
+   * same place, so nothing moves; an editor opened with its rows already
+   * read (a drill from its list) shows at once. If the hub refused the read,
+   * the editor's frame says so where its sections would be.
    */
   import type { Snippet } from "svelte";
-  import { reveal, revealOutWith } from "#lib/platform/motion/curves.svelte.js";
-  import EditorSkeleton from "./EditorSkeleton.svelte";
+  import * as Alert from "#lib/components/ui/alert/index.js";
+  import viewsEditorBones from "#lib/components/ui/skeleton/bones/views-editor.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { goto } from "$app/navigation";
+  import EditorFrame from "./EditorFrame.svelte";
   import Missing from "./Missing.svelte";
   import type { ConfigSection } from "./sections";
 
@@ -31,43 +35,50 @@
     problem: string | null;
     /** What the row is called, for "That rule is gone". */
     what: string;
-    /** The label the editor's Save carries, for its skeleton. */
+    /** The label the editor's Save carries, for the frame that says a refused read. */
     saveLabel: string;
     children: Snippet;
   } = $props();
-
-  /**
-   * The skeleton leaving: pinned over the route's whole box, the one it
-   * filled alone, while what replaces it fades in over it. Its own box is
-   * not measured here: the editor arriving is already in the route's column
-   * when this runs, and the skeleton measured then is squeezed to its share.
-   */
-  function leave(node: HTMLElement) {
-    return revealOutWith(node, () => ({
-      position: "absolute",
-      inset: "0",
-      "pointer-events": "none",
-    }));
-  }
 </script>
 
+{#snippet nothing()}{/snippet}
+
+<!-- The skeleton's box and the box it holds its content in continue the
+     route's column, so the editor's own scroll and held footer stand as
+     they do outside it. -->
 <div class="relative flex flex-auto flex-col min-w-0 min-h-0">
-  {#if !loaded}
-    <div class="flex flex-auto flex-col min-w-0 min-h-0" out:leave>
-      <EditorSkeleton {problem} {saveLabel} {section} />
-    </div>
-  {:else if !found}
-    <div class="flex flex-auto flex-col min-w-0 min-h-0" in:reveal>
-      <Missing {section} {what} />
-    </div>
-  {:else}
-    <!-- Every editor here keeps its unsaved fields (`keepDraft`). -->
-    <div
-      class="flex flex-auto flex-col min-w-0 min-h-0"
-      data-keeps-draft
-      in:reveal
+  {#if !loaded && problem}
+    <EditorFrame
+      canSave={false}
+      header={nothing}
+      oncancel={() => goto(`/config/${section.slug}`)}
+      onsubmit={() => undefined}
+      {saveLabel}
+      saving={false}
+      title={section.label}
     >
-      {@render children()}
-    </div>
+      <Alert.Root variant="destructive">
+        <Alert.Description>{problem}</Alert.Description>
+      </Alert.Root>
+    </EditorFrame>
+  {:else}
+    <SkeletonOf
+      class="flex-auto"
+      column
+      loading={!loaded}
+      bones={viewsEditorBones}
+      place="views:editor:{section.slug}"
+    >
+      {#if !found}
+        <div class="flex flex-auto flex-col min-w-0 min-h-0">
+          <Missing {section} {what} />
+        </div>
+      {:else}
+        <!-- Every editor here keeps its unsaved fields (`keepDraft`). -->
+        <div class="flex flex-auto flex-col min-w-0 min-h-0" data-keeps-draft>
+          {@render children()}
+        </div>
+      {/if}
+    </SkeletonOf>
   {/if}
 </div>

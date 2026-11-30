@@ -32,6 +32,7 @@ import {
   staticClasses,
   unknownClasses,
 } from "./shadcn.mjs";
+import { skeletonOfOnly } from "./skeleton-of.mjs";
 import { styleSpaces } from "./style-spaces.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
 import { typedPropertyReads } from "./typed-property-read.mjs";
@@ -198,7 +199,6 @@ const INLINE_STYLES = {
     "width",
   ],
   "src/lib/cawco/transcript/Transcript.svelte": ["padding-top"],
-  "src/lib/cawco/transcript/TranscriptSkeleton.svelte": ["width"],
   "src/lib/cawco/updates/ChannelCards.svelte": [
     "inset-inline-end",
     "inset-inline-start",
@@ -340,6 +340,7 @@ const FIND = {
   "house/back-close-symbol": backCloseWords,
   "house/no-detached-bar-menu": detachedBarMenus,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
+  "house/skeleton-of-only": skeletonOfOnly,
   "house/no-not-hover": notHover,
   "house/control-owns-surface": controlSurface,
   "house/no-style-underscore-spaces": styleSpaces,

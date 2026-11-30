@@ -11,7 +11,6 @@
    * The "@" and what follows stay plain text whatever it says.
    */
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import {
     dur,
     easeDrawer,
@@ -22,6 +21,7 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import FindRow from "./FindRow.svelte";
+  import FindRowsBones from "./FindRowsBones.svelte";
   import type { FindResult } from "./find-client";
   import { rowOf } from "./find-rows";
   import { GRACE_MS } from "./finder-state.svelte";
@@ -150,12 +150,9 @@
     {:else if late}
       <!-- It hands its place to what the hub answers in its reveal (reflow's
            `data-flip-skeleton`). -->
-      <Skeleton
-        class="mx-space-3 my-space-2"
-        data-flip
-        data-flip-skeleton
-        height="control"
-      />
+      <div data-flip data-flip-skeleton>
+        <FindRowsBones count={1} {phone} place="find:mention" />
+      </div>
     {/if}
   </div>
 </div>

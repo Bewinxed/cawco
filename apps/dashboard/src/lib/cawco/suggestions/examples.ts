@@ -4,7 +4,7 @@
  * (design-previews/suggestions): a club's website two tasks from going live,
  * the project the project page's preview opens a project's first conversation on.
  */
-import type { Suggestion } from "./Suggestions.svelte";
+import type { Suggestion } from "./suggestion.js";
 
 /** a project's first conversation on the club's site: the project page preview's three, with the hub's reasons. */
 const LEFT: Suggestion = {

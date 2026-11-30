@@ -212,7 +212,7 @@ const RULES: {
     exclude: [
       ...EDGE_RECIPES,
       // An image's frame drawn inside its clipped box, over the picture.
-      ":(exclude)apps/dashboard/src/lib/cawco/files/ArtifactCards.svelte",
+      ":(exclude)apps/dashboard/src/lib/cawco/files/ArtifactCardBody.svelte",
       ":(exclude)apps/dashboard/src/lib/cawco/tasks/MediaPlayer.svelte",
       // A colour swatch's frame.
       ":(exclude)apps/dashboard/src/lib/cawco/graph/DialChoice.svelte",

@@ -23,7 +23,8 @@
   } from "#lib/components/ui/button/pending-content.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconAlert,
     IconArchive,
@@ -1351,23 +1352,26 @@
         }
       }}
     >
-      <!-- Unseen until the wait has lasted --duration-loop, then fading up
-           (The Real Wait Rule); held still, pulse and all, once the cover is
-           ready and fading out. The wrapper carries the wait, so the
-           skeleton's own opacity is its pulse's. -->
+      <!-- The page's bones over the cover, unseen until the wait has lasted
+           --duration-loop, then fading up (The Real Wait Rule); handed over
+           as the cover goes once it is ready. -->
       <div
-        class="animate-fade-in anim-delay-loop group-data-ready/cover:animation-paused"
+        class="absolute inset-0 animate-fade-in anim-delay-loop group-data-ready/cover:animation-paused"
       >
-        <Skeleton
-          class="w-2/5"
-          data-slot="block"
-          hold="cover"
-          line="body"
-          radius="text"
+        <SkeletonOf
+          bones={pageBones}
+          fill
+          loading={!(
+            (previewFrame.loaded || previewFrame.standing !== null) &&
+            !stageCover.stageWaiting
+          )}
+          place="files:preview-cover"
         />
       </div>
       {#if stageCover.stageWaiting}
-        <CoverState waiting={stageCover.stageWaiting} />
+        <div class="relative">
+          <CoverState waiting={stageCover.stageWaiting} />
+        </div>
       {/if}
     </div>
   {/if}

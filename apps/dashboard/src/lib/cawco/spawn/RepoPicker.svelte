@@ -156,20 +156,6 @@
   /** The owner group's value for every owner's repositories: no GitHub login holds a `*`. */
   const ALL = "*";
 
-  /**
-   * The skeleton rows while the list is read: as many as the list's resting
-   * height holds, each its name's bar and its description's at a share of
-   * their column as a list's names and descriptions vary, so they read as
-   * rows, not as one block repeated.
-   */
-  const SKELETON_ROWS = [
-    { name: "40%", description: "80%" },
-    { name: "60%", description: "60%" },
-    { name: "33%", description: "66%" },
-    { name: "50%", description: "75%" },
-    { name: "40%", description: "50%" },
-  ] as const;
-
   /** A row's height before it is drawn and measured: a repository with its description, two lines. */
   const ROW_GUESS = 56;
 
@@ -279,8 +265,8 @@
    * opening a combobox over those that wrapped past it (searched by login,
    * ↑ ↓ Enter, Escape closing it alone; `lineOf`). The owner picked always
    * stands in the strip: one picked from the list takes the line's last
-   * place, and keeps it until another owner is picked. While the list is read, skeleton rows
-   * stand in its rows' places on the rows' own columns.
+   * place, and keeps it until another owner is picked. While the list is read, its rows' bones
+   * (`pickers-repo-rows`) stand in their places.
    *
    * Motion: one list, its rows keyed by the repository (motion/rows
    * `reflow`), on the rows in its view alone. As the search or the owner
@@ -295,8 +281,8 @@
    * and its height travels as the new ones arrive. Through `reflow` those
    * rows left and arrived in the same slots in the same frames, each the
    * other's crossfade, under an edge shrinking over the ones leaving. The
-   * skeleton rows hand their places to the list as it arrives, in the
-   * skeleton's reveal (motion/rows `data-flip-skeleton`). The owner group's
+   * bones fade as the list arrives, the rows sharpening under them
+   * (SkeletonOf). The owner group's
    * thumb travels to the owner picked (the kit's segmented group), and
    * chips coming into the strip or leaving it pop in and out while the
    * rest slide, those its line lets go or takes back sliding off it or on
@@ -305,7 +291,7 @@
    * machine answers: the avatar takes the host's mark's place (`icon-swap`),
    * the age morphs in (MorphText), and the description, the line saying gh
    * sees nothing there and the social image unfold under the name, the
-   * image's place held by a skeleton until it loads and gone quietly if it
+   * image's place held by its bones until it loads and gone quietly if it
    * fails.
    */
   import {
@@ -318,27 +304,29 @@
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import Skeleton from "#lib/components/ui/skeleton/skeleton.svelte";
+  import pickersRepoImageBones from "#lib/components/ui/skeleton/bones/pickers-repo-image.bones.json";
+  import pickersRepoRowsBones from "#lib/components/ui/skeleton/bones/pickers-repo-rows.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
   import GlideTip from "#lib/components/ui/tooltip/glide-tip.svelte";
-  import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import {
-    IconGitRepo as GitRepo,
-    IconLock as Lock,
-    IconSearch as Search,
-  } from "#lib/icons.js";
+  import { IconGitRepo as GitRepo, IconSearch as Search } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { motionOk, reveal } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { handOver, reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { didntAnswer } from "../hub/control";
-  import Marked from "../Marked.svelte";
   import { TRY_AGAIN } from "../unanswered";
+  import RepoAvatar from "./RepoAvatar.svelte";
+  import RepoFields from "./RepoFields.svelte";
+  import RepoImage from "./RepoImage.svelte";
+  import RepoPrivate from "./RepoPrivate.svelte";
+  import RepoRow from "./RepoRow.svelte";
+  import { LEAD, REPO_COLS, REPO_END, ROW } from "./repo-columns";
 
   let {
     machineId,
@@ -652,11 +640,6 @@
    * repeat that owner's chip. A URL row is no owner's pick, and keeps it.
    */
   const leadFolded = $derived(Boolean(owner) && !urlRow && !pastedListed);
-  /** `owner/` and the name, as the row draws them apart. */
-  function ownerAndName(one: GhRepo): [string, string] {
-    const at = one.nameWithOwner.indexOf("/");
-    return [one.nameWithOwner.slice(0, at), one.nameWithOwner.slice(at + 1)];
-  }
   function identityOf(row: Row): string {
     return repoIdentity("url" in row ? row.url : row.repo.url);
   }
@@ -931,28 +914,11 @@
     }
   }
 
-  const PRIVATE = spawnWords.location.private;
-  /**
-   * The list's columns: the lead, the name and its description, the lock,
-   * the time. The space between them is the tracks' own (the lead's after
-   * its mark, the lock's before it, the time's start padding), so the lead
-   * folds to nothing whole, its space with it.
-   */
-  const REPO_COLS =
-    "calc((var(--spacing-row-compact) + var(--spacing-space-3)) * var(--lead-share)) minmax(0, 1fr) calc(var(--spacing-icon-md) + var(--spacing-space-3)) max-content";
-  /** A row's lead cell: its mark on the lead's own width, clipped as the lead folds, fading with it. */
-  const LEAD =
-    "col-start-1 mark-cell min-w-0 justify-start overflow-clip opacity-(--lead-share) motion-safe:transition-opacity motion-safe:duration-(--duration-slow) motion-safe:ease-in-out";
-  /**
-   * Where a row's trailing ink ends: the path field's edge and Browse's
-   * (1px each), the field's inset and Browse's own, less the scrollbar's
-   * gutter the row already stands inside (`--gutter`).
-   */
-  const REPO_END =
-    "calc(var(--spacing-space-2) + var(--spacing-space-3) + 2px - var(--gutter))";
-  /** A row: its lead, name and description, lock and time on the list's columns (a subgrid). */
-  const ROW =
-    "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-space-1 rounded-sm border-none bg-transparent py-space-2 pe-(--repo-end) ps-0 text-start select-none";
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_REPO_IMAGE_SLOT = "pickers:repo-image";
+
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_REPO_ROWS_SLOT = "pickers:repo-rows";
 </script>
 
 <div data-slot="repo-picker" class="grid min-w-0 gap-space-2">
@@ -1088,7 +1054,7 @@
                             onSelect={() => pickFromList(one.owner.login)}
                             value={one.owner.login}
                           >
-                            {@render avatar(one.owner, "size-icon-lg")}
+                            <RepoAvatar size="size-icon-lg" who={one.owner} />
                             <span
                               class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
                               >{one.owner.login}</span
@@ -1207,58 +1173,17 @@
         class="col-span-full h-(--below)"
         style:--below={`${below}px`}
       ></div>
-      <!-- While the list is read, the rows' places on the rows' own
-           columns; they hand them to the rows in the skeleton's reveal
-           (reflow's `data-flip-skeleton`). -->
-      {#if reading}
-        {#each SKELETON_ROWS as bars, at (at)}
-          <div
-            aria-hidden="true"
-            class={ROW}
-            data-flip
-            data-flip-skeleton
-            data-slot="repo-row-skeleton"
-          >
-            <span class={LEAD}
-              ><span class="mark-cell w-row-compact"
-                ><Skeleton cell="avatar" radius="pill" /></span
-              ></span
-            >
-            <span
-              class="col-start-2 flex h-lh items-center type-label @max-sm/repos:col-span-3"
-              data-box
-              style:--bar={bars.name}
-              ><Skeleton
-                class="w-(--bar)"
-                height="x-height"
-                radius="line"
-                type="label"
-              /></span
-            >
-            <span
-              class="col-start-4 flex h-lh items-center justify-end ps-space-3 type-meta @max-sm/repos:row-start-2"
-              data-box
-              ><Skeleton
-                height="x-height"
-                radius="line"
-                type="meta"
-                width="age"
-              /></span
-            >
-            <span
-              class="col-start-2 row-start-2 flex h-lh items-center type-meta"
-              data-box
-              style:--bar={bars.description}
-              ><Skeleton
-                class="w-(--bar)"
-                height="x-height"
-                radius="line"
-                type="meta"
-              /></span
-            >
-          </div>
-        {/each}
-      {/if}
+    </div>
+    <!-- While the list is read, its rows stand as bones in the first row's
+         place, over the rows' own cell: they fade as the rows arrive. -->
+    <div class="col-span-full row-start-1">
+      <SkeletonOf
+        count={rows.length}
+        loading={reading}
+        bones={pickersRepoRowsBones}
+        place={PICKERS_REPO_ROWS_SLOT}
+        typical={{ count: 5 }}
+      />
     </div>
     <!-- The age column's widest words, out of sight, at a row's padding
          either side of them: the column is as wide as they are, whichever
@@ -1293,79 +1218,54 @@
 <!-- A row: the option the combobox walks; `live` false, a picture of one
      leaving in a swap, named nothing and answering nothing. -->
 {#snippet face(row: Row, live: boolean, index: number)}
-  <button
-    data-repo-row={live || undefined}
-    aria-selected={identityOf(row) === pickedId}
-    class={ROW}
-    data-active={(live && active?.key === row.key) || undefined}
-    id={live ? optionId(index) : undefined}
-    onclick={() => {
-      if (live) {
-        take(row);
-      }
-    }}
-    onpointermove={() => {
-      if (live) {
+  {@const picked = identityOf(row) === pickedId}
+  {#if "url" in row}
+    <button
+      data-repo-row={live || undefined}
+      aria-selected={picked}
+      class={ROW}
+      data-active={(live && active?.key === row.key) || undefined}
+      id={live ? optionId(index) : undefined}
+      onclick={() => {
+        if (live) {
+          take(row);
+        }
+      }}
+      onpointermove={() => {
+        if (live) {
+          activeKey = row.key;
+        }
+      }}
+      role="option"
+      tabindex="-1"
+      type="button"
+    >
+      {#if urlLook}
+        {@render urlFields(urlLook)}
+      {/if}
+    </button>
+  {:else}
+    <!-- Its avatar folds away with its `owner/` while one owner is
+         chosen: the chip above names that owner (the lead's track and its
+         ink, on the prefix's clock). -->
+    <RepoRow
+      active={live && active?.key === row.key}
+      id={live ? optionId(index) : undefined}
+      {live}
+      onhover={() => {
         activeKey = row.key;
-      }
-    }}
-    role="option"
-    tabindex="-1"
-    type="button"
-  >
-    {#if "url" in row && urlLook}
-      {@render urlFields(urlLook)}
-    {:else if !("url" in row)}
-      {@const one = row.repo}
-      {@const [login, repoName] = ownerAndName(one)}
-      <!-- Its avatar folds away with its `owner/` while one owner is
-           chosen: the chip above names that owner (the lead's track and its
-           ink, on the prefix's clock). -->
-      <span class={LEAD} data-box
-        ><span class="mark-cell w-row-compact"
-          >{@render avatar(one.owner, "size-icon-lg")}</span
-        ></span
-      >
-      <!-- Its `owner/` folds to nothing while one owner is chosen: its
-           width (a grid track going 1fr to 0fr) and its ink together. -->
-      <span
-        data-slot="name"
-        data-box
-        class="col-start-2 min-w-0 overflow-clip font-medium text-ellipsis whitespace-nowrap text-tx type-label group-aria-selected:text-accent @max-sm/repos:col-span-3"
-        ><span
-          data-slot="owner"
-          aria-hidden={Boolean(owner) || undefined}
-          class="inline-grid grid-cols-(--owner-track) align-top font-normal text-tx-2 opacity-(--owner-ink) motion-safe:transition-[grid-template-columns,opacity] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
-          data-box
-          ><span class="min-w-0 overflow-hidden"
-            ><Marked query={q} text={`${login}/`} /></span
-          ></span
-        ><Marked query={q} text={repoName} /></span
-      >
-      {#if one.isPrivate}
-        {@render privateMark()}
-      {/if}
-      <span
-        data-slot="updated"
-        class="col-start-4 ps-space-3 text-end whitespace-nowrap text-tx-2 type-meta num @max-sm/repos:row-start-2"
-        >{formatAgeShort(Date.parse(one.updatedAt))}</span
-      >
-      {@const worn = mark?.(one) ?? ""}
-      {#if one.description || worn}
-        <span
-          data-slot="description"
-          data-box
-          class="col-start-2 row-start-2 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
-          >{#if worn}<span data-slot="mark" class="font-medium text-tx"
-              >{worn}</span
-            >{#if one.description}{" · "}{/if}{/if}{#if one.description}<Marked
-              query={q}
-              text={one.description}
-            />{/if}</span
-        >
-      {/if}
-    {/if}
-  </button>
+      }}
+      onpick={() => take(row)}
+      selected={picked}
+    >
+      <RepoFields
+        {owner}
+        query={q}
+        repo={row.repo}
+        worn={mark?.(row.repo) ?? ""}
+      />
+    </RepoRow>
+  {/if}
 {/snippet}
 
 <!-- The URL row's fields on the list's columns, as a listed row's: its
@@ -1384,10 +1284,10 @@
               class="size-icon-lg text-tx-2"
             />{/if}</span
         ><span data-active={Boolean(look.repo)}
-          >{#if look.repo}{@render avatar(
-              look.repo.owner,
-              "size-icon-lg"
-            )}{/if}</span
+          >{#if look.repo}<RepoAvatar
+              size="size-icon-lg"
+              who={look.repo.owner}
+            />{/if}</span
         ></span
       ></span
     ></span
@@ -1403,7 +1303,7 @@
     >{look.name}</span
   >
   {#if look.repo?.isPrivate}
-    {@render privateMark()}
+    <RepoPrivate />
   {/if}
   <span
     data-slot="updated"
@@ -1429,47 +1329,23 @@
     >
   {/if}
   {#if look.image && imageBroken !== look.image}
-    <!-- Its 2:1 card (GitHub's 1280 by 640), the whole picture in it; a
-         picture of another shape stands in its middle. -->
+    <!-- Its card stands as bones until the picture has loaded. -->
     <span
       data-slot="social-image"
       data-box
-      class="relative col-span-3 col-start-2 row-start-3 aspect-2/1 w-full max-w-64 overflow-clip rounded-xs bg-bg-2 outline-1 -outline-offset-1 outline-tx/10"
+      class="col-span-3 col-start-2 row-start-3 min-w-0"
       in:unfold
       out:unfold
     >
-      {#if imageLoaded === look.image}
-        <img
-          alt=""
-          class="absolute inset-0 size-full object-contain"
-          decoding="async"
-          in:reveal
-          src={look.image}
-        />
-      {:else}
-        <span aria-hidden="true" class="absolute inset-0" out:reveal
-          ><Skeleton fill="frame" radius="text" /></span
-        >
-      {/if}
+      <SkeletonOf
+        loading={imageLoaded !== look.image}
+        bones={pickersRepoImageBones}
+        place={PICKERS_REPO_IMAGE_SLOT}
+      >
+        <RepoImage src={look.image} />
+      </SkeletonOf>
     </span>
   {/if}
-{/snippet}
-
-<!-- A private repository's lock, in the lock's column; its tooltip the list's one. -->
-{#snippet privateMark()}
-  <Tip glide={tips} label={PRIVATE} side="top">
-    {#snippet children(tip)}
-      <span
-        {...tip}
-        aria-label={PRIVATE}
-        class="col-start-3 mark-cell justify-self-end text-tx-2 @max-sm/repos:row-start-2"
-        data-box
-        data-slot="private"
-        role="img"
-        tabindex="-1"><Lock class="size-icon-md" /></span
-      >
-    {/snippet}
-  </Tip>
 {/snippet}
 
 <!-- The owner strip's chips' insides. -->
@@ -1479,18 +1355,9 @@
 {/snippet}
 
 {#snippet ownerChip(one: Owner)}
-  {@render avatar(one.owner, "size-icon-md")}
+  <RepoAvatar size="size-icon-md" who={one.owner} />
   <span class="max-w-40 overflow-clip text-ellipsis" title={one.owner.login}
     >{one.owner.login}</span
   >
   <span class="text-tx-2 num">{one.count}</span>
-{/snippet}
-
-{#snippet avatar(who: GhRepo["owner"], size: string)}
-  <img
-    alt=""
-    class="{size} flex-none bg-ui object-cover data-[kind=org]:rounded-xs data-[kind=user]:rounded-pill"
-    data-kind={who.kind}
-    src={who.avatarUrl}
-  />
 {/snippet}

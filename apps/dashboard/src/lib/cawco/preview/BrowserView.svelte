@@ -63,7 +63,8 @@
   import { MediaQuery } from "svelte/reactivity";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IsCoarsePointer,
     PHONE_HELD_QUERY,
@@ -1447,14 +1448,21 @@
       {#if shown?.kind === "wait"}
         <!-- A wait as the preview's cover draws one (The Real Wait Rule),
              in the very box the stream will take: unseen for the grace,
-             then the screen to come as a skeleton, the live mark and what
+             then the screen to come as its bones, the live mark and what
              it waits on in its middle, where the eye already is. -->
         <div
           class="absolute inset-0 grid place-items-center animate-fade-in anim-delay-loop"
           data-slot="browser-wait"
           role="status"
         >
-          <Skeleton fill="frame" hold="cover" radius="flush" />
+          <div class="absolute inset-0">
+            <SkeletonOf
+              bones={pageBones}
+              fill
+              loading
+              place="files:browser-wait"
+            />
+          </div>
           <div class="relative px-space-4">
             <CoverState waiting={{ line: shown.line }} />
           </div>

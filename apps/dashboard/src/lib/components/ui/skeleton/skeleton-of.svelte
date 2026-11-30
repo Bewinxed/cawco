@@ -1,3 +1,17 @@
+<script lang="ts" module>
+  /** A skeleton's bones: its own box, or a grid's box of copies. */
+  const BONES = "[data-bones-box]";
+
+  /**
+   * The bones the server drew in the page's HTML, found as this module first
+   * loads in the browser, before the page hydrates: painted in the first
+   * frame, so seen, whatever an intersection observer has yet to report.
+   */
+  const drawnByServer = new WeakSet<Element>(
+    typeof document === "undefined" ? [] : document.querySelectorAll(BONES)
+  );
+</script>
+
 <script lang="ts">
   /**
    * The skeleton of a piece, drawn in the server's HTML in the shape the
@@ -8,8 +22,45 @@
    * bones`: boneyard reads the piece's fixture on /dev/bones at every box
    * width where its layout changes), and drawn here (bones/draw.ts): every
    * captured layout is emitted, and a container query on the bones' own box
-   * shows the one that fits. The shape is the one this slot last showed,
+   * shows the one that fits. The shape is the one this place last showed,
    * kept in a cookie (shape.ts), or the typical one its screen passes in.
+   *
+   * The screen imports its piece's bones itself and hands them over
+   * (`bones`, and a list's empty state as `empty`), so they load with the
+   * screen that draws them, for its server render and its hydration, and
+   * with no other page:
+   *
+   *   import rows from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
+   *   <SkeletonOf bones={rows} place="fleet:machines" {loading} count={n}>…
+   *
+   * Content landed with `loading` false draws no bones and reads none.
+   *
+   * - `fill`: the piece's height is its place's (an embedded page's frame,
+   *   a remote browser's view, a well as tall as what it will hold). The
+   *   skeleton takes its container's block size (`h-full`, or what `class`
+   *   gives it), and its bones' box is a size container: the part the
+   *   piece marks to stretch (`data-bones-stretch`) takes the box's height
+   *   less the captured layer's, what stands below it moves down by as
+   *   much, and what spans it grows, in container units, so the server's
+   *   HTML draws it with no script. The content fills the same box;
+   *   `inset` keeps the bones clear of room at its edges (a composer over
+   *   the box's foot).
+   * - `grid`: the piece is one item of a grid of `count` (a member card, a
+   *   masonry's card), captured alone; the bones are drawn as `count`
+   *   copies in a CSS grid laid out by `grid`, the classes the real list's
+   *   grid uses, each copy picking its layer from its own cell's width. A
+   *   grid with no items draws `empty`, as a list does.
+   * - `mounted`: the content stands mounted while it waits, laid out under
+   *   the bones in their box and unseen (an image that must be in the page
+   *   to load, rows measured before they show), and is handed over with the
+   *   bones' fade when `loading` turns false.
+   * - `column`: the skeleton's own box is a flex column that may shrink
+   *   (`flex min-h-0 flex-col`), which the content takes part in as if it
+   *   stood there itself (the content's own box is `display: contents` once
+   *   it has landed), so a pane's column of parts reaches the content's
+   *   children. Where the box stands in its parent (its share, its place)
+   *   is the caller's `class`, which places it and nothing more, as on
+   *   every kit part.
    *
    * The look: 1px outlines at each element's own radius, the piece's own
    * faintest, the shapes it holds firmer, content outlines full, all under
@@ -22,68 +73,107 @@
    * sharpens from a 4px blur over --duration-base, in reading order a step
    * apart, the blur a pane over each part fading with its bone (only
    * opacity animates); with reduced motion there is no light and no blur,
-   * and the hand-over is a fade.
+   * and the hand-over is a fade. Bones nobody saw are not handed over: if
+   * the content lands before the bones were first drawn in view (data at
+   * hand as a panel opens), or while they stand out of view, they go at
+   * once and the content is simply there.
    */
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { cn } from "#lib/utils.js";
   import {
     draw,
     type Item,
     layerStyle,
     isList as listOf,
+    type PieceBones,
     runsPerRow,
   } from "./bones/draw.js";
-  import { bonesOf, emptyBonesOf } from "./bones/index.js";
   import { lineCounts } from "./bones/ink.js";
   import {
+    PLACE_KEY,
     rememberSkeletonShape,
     type SkeletonShape,
-    SLOT_KEY,
     skeletonShapes,
   } from "./shape.js";
 
   let {
-    name,
-    slot,
+    bones,
+    empty,
+    place,
     loading,
     count,
     typical = {},
+    fill = false,
+    inset,
+    column = false,
+    grid,
+    mounted = false,
+    class: className,
     children,
   }: {
-    /** The piece: its bones' name. */
-    name: string;
+    /** The piece's captured bones, imported by the screen from `bones/<name>.bones.json`. */
+    bones: PieceBones;
+    /** A list's (or a grid's) empty state's bones, `bones/<name>.empty.bones.json`, drawn where it last held nothing. */
+    empty?: PieceBones;
     /** This skeleton's place on its screen, a stable key: its last-seen shape is kept under it. */
-    slot: string;
+    place: string;
     /** The piece's data is still coming. */
     loading: boolean;
-    /** A list's rows, once its data has landed. */
+    /** A list's rows or a grid's items, once its data has landed. */
     count?: number;
-    /** The shape drawn where this slot has never been seen. */
+    /** The shape drawn where this place has never been seen. */
     typical?: SkeletonShape;
-    /** The piece itself, drawn once it has its data. */
+    /** Its height is its place's: the part the piece marks `data-bones-stretch` takes the room. */
+    fill?: boolean;
+    /**
+     * With `fill`, the room at the box's edges the bones stand clear of while
+     * the content keeps the whole box (a CSS `inset`, e.g. a composer's
+     * clearance at the foot: `0 0 var(--composer-clearance)`); none by default.
+     */
+    inset?: string;
+    /** The piece is one item of a grid of `count`, laid out by these classes (the real list's own grid). */
+    grid?: string;
+    /** The content stands mounted, unseen, under the bones while it waits. */
+    mounted?: boolean;
+    /** The skeleton's own box is a flex column that may shrink, which the content's children stand in. */
+    column?: boolean;
+    /** Where the skeleton's box stands in its parent: placement only. */
+    class?: string;
+    /** The piece itself, drawn once it has its data (from the start, unseen, with `mounted`). */
     children?: Snippet;
   } = $props();
 
-  if (!SLOT_KEY.test(untrack(() => slot))) {
+  if (!PLACE_KEY.test(untrack(() => place))) {
     throw new Error(
-      `A skeleton slot key holds only letters, digits and : . / _ - ("${untrack(() => slot)}")`
+      `A skeleton's place key holds only letters, digits and : . / _ - ("${untrack(() => place)}")`
     );
   }
 
   const shapes = skeletonShapes();
-  const shape = $derived(shapes()[slot] ?? typical);
-  const piece = $derived(bonesOf(name));
-  const isList = $derived(listOf(piece));
-  const empty = $derived(
-    isList && shape.count === 0 ? emptyBonesOf(name) : undefined
+  const shape = $derived(shapes()[place] ?? typical);
+  /** Its rows or items are counted and remembered: a list, or a grid's items. */
+  const isList = $derived(grid !== undefined || listOf(bones));
+  const nothing = $derived(isList && shape.count === 0 ? empty : undefined);
+  /** A grid's copies of its item; none where it draws one piece. */
+  const cells = $derived(
+    grid === undefined || nothing
+      ? null
+      : Array.from({ length: Math.max(0, shape.count ?? 1) }, (_, k) => k)
   );
-  const key = $derived(empty ? `${name}.empty` : name);
+  // Drawn only while it is shown: content landed from the start reads no
+  // bones.
   const drawing = $derived(
-    empty ? draw(empty, {}, slot) : draw(piece, shape, slot)
+    nothing ? draw(nothing, {}, place) : draw(bones, shape, place)
   );
-  /** The sheet that shows the layer that fits (bones/draw.ts `layerSheet`). */
-  const sheet = $derived(layerStyle(key, drawing));
+  /** The sheet that shows the layer that fits (bones/draw.ts `layerStyle`). */
+  const sheet = $derived(layerStyle(drawing));
+  /** Each copy's steps in the hand-over start after the copy before's. */
+  const cellSteps = $derived(
+    Math.max(0, ...drawing.layers.flatMap((l) => l.items.map((it) => it.at))) +
+      1
+  );
 
   /** The hand-over has ended; null where the content was here from the start. */
   let ended = $state<boolean | null>(null);
@@ -125,8 +215,17 @@
   );
   const bonesShown = $derived(loading || ended === false);
 
-  /** The bones' box, the size container whose width picks the layer. */
+  /** The bones' box (a grid's: the box holding its copies), whose fades the hand-over reads. */
   let layersBox = $state<HTMLElement | null>(null);
+
+  /**
+   * The bones have been drawn in view and stand there: an intersection
+   * observer reports after the frame's layout, so its first report in view
+   * comes once they are painted; bones the server drew were painted before
+   * the page hydrated. Content that lands before (data at hand as a panel
+   * opens) or while they stand out of view is not handed over.
+   */
+  let inView = false;
 
   /**
    * Each kind's look: outlines weighted by nesting (the piece's own
@@ -137,6 +236,7 @@
     frame: "border border-current opacity-45 reduced-transparency:opacity-70",
     shape: "border border-current opacity-70 reduced-transparency:opacity-85",
     outline: "border border-current",
+    rule: "bg-current opacity-45 reduced-transparency:opacity-70",
     well: "sketch-well border border-current opacity-70 reduced-transparency:opacity-85",
     words: "flex items-center overflow-hidden whitespace-pre font-mono",
     mark: "sketch-mark",
@@ -160,6 +260,29 @@
     chevron: "sketch-pattern-chevron",
     grid: "sketch-pattern-grid",
   };
+  /**
+   * The bones' own box's look, a grid's and each copy's alike. A size
+   * container's intrinsic width is the one its `contain-intrinsic` size
+   * names, at its least and at its most alike: here the piece's least width
+   * (min-content), so an auto track or a shrink-to-fit box asks no more room
+   * of the skeleton than of the piece; its natural width comes from NATURAL
+   * beside it.
+   */
+  const CONTAINER =
+    "pointer-events-none relative text-sketch forced-color-adjust-none [--sketch-extra:0px] [contain-intrinsic-inline-size:var(--sketch-least)] forced-colors:text-[CanvasText]";
+  /**
+   * Beside the bones' own box, an empty row that is as wide as the piece's
+   * natural width where a shrink-to-fit box asks its most (max-content) and
+   * no width where it asks its least: a grid track `minmax(0, natural)`
+   * grows to its limit under a max-content constraint and holds its base
+   * under a min-content one (css-grid-1 §11.6, "Maximize Tracks"). In a box
+   * of definite width it asks nothing, and the bones take the box's width
+   * as the piece does.
+   */
+  const NATURAL = "grid h-0 grid-cols-[minmax(0,var(--sketch-natural))]";
+  /** Once the content stands, the fading bones hold the width they waited at, over it. */
+  const HELD =
+    "group-aria-busy-false/sk:absolute group-aria-busy-false/sk:top-0 group-aria-busy-false/sk:left-0 group-aria-busy-false/sk:w-[var(--sketch-held,100%)]";
   const looks = (item: Item, fades: boolean): string =>
     [
       "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
@@ -187,8 +310,10 @@
    * nothing: its sweep pauses while its box is out of the window.
    */
   function pauseAway(node: HTMLElement) {
+    inView = drawnByServer.has(node);
     const seen = new IntersectionObserver(([entry]) => {
-      node.toggleAttribute("data-away", !entry?.isIntersecting);
+      inView = entry?.isIntersecting === true;
+      node.toggleAttribute("data-away", !inView);
     });
     seen.observe(node);
     return () => seen.disconnect();
@@ -197,9 +322,9 @@
   const onScreen = (r: DOMRect): boolean =>
     r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 
-  /** The shape the content landed in, kept for this slot's next skeleton. */
+  /** The shape the content landed in, kept for this place's next skeleton. */
   function remember(root: Element): void {
-    const perRow = runsPerRow(piece);
+    const perRow = runsPerRow(bones);
     const found = lineCounts(root);
     const next: SkeletonShape = {};
     if (isList) {
@@ -212,7 +337,7 @@
     } else if (found.length === perRow) {
       next.lines = found;
     }
-    rememberSkeletonShape(slot, next);
+    rememberSkeletonShape(place, next);
   }
 
   /**
@@ -262,6 +387,12 @@
       settle(() => undefined);
       return stop;
     }
+    if (!inView) {
+      // Nobody saw the bones: they go now, and the content is simply there.
+      ended = true;
+      settle(() => undefined);
+      return stop;
+    }
     // Read in the next frame's delivery, on the layout that frame has done
     // and with its styles resolved: the bones' fades, and the first step on
     // screen. The fades' delays count from that step only where it is not
@@ -303,11 +434,11 @@
   }
 </script>
 
-{#snippet lines(items: Item[], fades: boolean)}
+{#snippet lines(items: Item[], fades: boolean, from: number)}
   {#each items as item, k (k)}
     <span
       class={looks(item, fades)}
-      style:--sketch-at={item.at}
+      style:--sketch-at={item.at + from}
       style:--sketch-glyph={glyph(item)}
       style:--sketch-h={item.h}
       style:--sketch-r={radius(item)}
@@ -320,71 +451,148 @@
   {/each}
 {/snippet}
 
-<div class="group/sk relative" aria-busy={loading} data-slot="skeleton-of">
-  {#if !loading}
-    <div class="flow-root" {@attach handOver}>{@render children?.()}</div>
+<!-- Each layer the piece was captured in, the one that fits its box shown
+     (the sheet); `from` counts its steps on after the copies before it. -->
+{#snippet layers(from: number)}
+  {#each drawing.layers as layer (`${layer.set}:${layer.from}`)}
+    <div
+      class={["relative", fill ? "h-full" : "h-(--sketch-layer)"]}
+      data-from={layer.from}
+      data-set={layer.set}
+      style:--sketch-extra={fill ? layer.extra : undefined}
+      style:--sketch-layer={layer.height}
+    >
+      <div
+        class="absolute inset-0 opacity-60 reduced-transparency:opacity-100"
+        data-lines
+      >
+        {@render lines(layer.items, true, from)}
+      </div>
+      <!-- As the content lands, a pane over each part blurs what it
+           covers and fades with that part's bone: the content sharpens
+           in reading order on the compositor. Not over the piece's own
+           outline, which holds everything. -->
+      <div
+        class="absolute inset-0 hidden group-aria-busy-false/sk:block motion-reduce:hidden"
+      >
+        {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
+          <span
+            class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-aria-busy-false/sk:animate-sketch-out"
+            style:--sketch-at={item.at + from}
+            style:--sketch-h={item.h}
+            style:--sketch-r={radius(item)}
+            style:--sketch-w={item.w}
+            style:--sketch-x={item.x}
+            style:--sketch-y={item.y}
+          ></span>
+        {/each}
+      </div>
+      <div
+        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden in-data-away:[animation-play-state:paused] group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
+      >
+        <div
+          class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 in-data-away:[animation-play-state:paused] forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
+        >
+          {@render lines(
+            layer.items.filter((it) => it.kind !== "frame"),
+            false,
+            from
+          )}
+        </div>
+      </div>
+    </div>
+  {/each}
+{/snippet}
+
+<!-- A grid's copy of its item: its own size container, in its cell. -->
+{#snippet cell(from: number)}
+  <div class={fill ? "h-full" : undefined}>
+    {@render bonesOf(from)}
+  </div>
+{/snippet}
+
+<!-- The bones' own box, the size container its layers' sheet queries, and
+     the row that gives it the piece's natural width (NATURAL). -->
+{#snippet bonesOf(from: number)}
+  <div
+    class={[CONTAINER, fill ? "@container-size h-full" : "@container"]}
+    data-bones={drawing.key}
+  >
+    {@render layers(from)}
+  </div>
+  <div class={NATURAL}></div>
+{/snippet}
+
+<div
+  class={cn(
+    "group/sk relative",
+    column ? "flex min-h-0 flex-col" : "flow-root",
+    fill && "h-full",
+    className
+  )}
+  aria-busy={loading}
+  data-slot="skeleton-of"
+  style:--sketch-least={bonesShown ? `${drawing.least}px` : undefined}
+  style:--sketch-natural={bonesShown ? `${drawing.natural}px` : undefined}
+>
+  {#if !loading || mounted}
+    <!-- The content: its own box takes no part in the layout once it has
+         landed, so its children stand in the skeleton's (`class`). While it
+         waits mounted, it stands unseen in the bones' box. -->
+    <div
+      class={loading
+        ? ["invisible absolute top-0 left-0 w-full", fill && "h-full"]
+        : "contents"}
+      aria-hidden={loading ? "true" : undefined}
+      data-skeleton-content
+      {@attach !loading && handOver}
+    >
+      {@render children?.()}
+    </div>
   {/if}
   {#if bonesShown}
-    <!-- The bones' own box is the size container, so a skeleton in a
-         shrink-to-fit parent holds the piece's natural width, and the
-         content beside it never stands inside the container. -->
-    <div
-      class="pointer-events-none relative @container text-sketch forced-color-adjust-none [contain-intrinsic-inline-size:var(--sketch-natural)] group-aria-busy-false/sk:absolute group-aria-busy-false/sk:top-0 group-aria-busy-false/sk:left-0 group-aria-busy-false/sk:w-[var(--sketch-held,100%)] forced-colors:text-[CanvasText]"
-      aria-hidden="true"
-      data-bones={key}
-      style:--sketch-held={held}
-      style:--sketch-natural={`${drawing.natural}px`}
-      bind:this={layersBox}
-      {@attach pauseAway}
-      {@attach keepWidth}
-    >
-      {@html sheet}
-      {#each drawing.layers as layer (`${layer.set}:${layer.from}`)}
-        <div
-          class="relative h-(--sketch-layer)"
-          data-from={layer.from}
-          data-set={layer.set}
-          style:--sketch-layer={layer.height}
-        >
-          <div
-            class="absolute inset-0 opacity-60 reduced-transparency:opacity-100"
-            data-lines
-          >
-            {@render lines(layer.items, true)}
-          </div>
-          <!-- As the content lands, a pane over each part blurs what it
-               covers and fades with that part's bone: the content sharpens
-               in reading order on the compositor. Not over the piece's own
-               outline, which holds everything. -->
-          <div
-            class="absolute inset-0 hidden group-aria-busy-false/sk:block motion-reduce:hidden"
-          >
-            {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
-              <span
-                class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-aria-busy-false/sk:animate-sketch-out"
-                style:--sketch-at={item.at}
-                style:--sketch-h={item.h}
-                style:--sketch-r={radius(item)}
-                style:--sketch-w={item.w}
-                style:--sketch-x={item.x}
-                style:--sketch-y={item.y}
-              ></span>
-            {/each}
-          </div>
-          <div
-            class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden in-data-away:[animation-play-state:paused] group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
-          >
-            <div
-              class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 in-data-away:[animation-play-state:paused] forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
-            >
-              {@render lines(
-                layer.items.filter((it) => it.kind !== "frame"),
-                false
-              )}
-            </div>
-          </div>
-        </div>
-      {/each}
-    </div>
+    {#if cells}
+      <!-- A grid of the item's copies, laid out by the screen's own grid
+           classes. -->
+      <div
+        class={[CONTAINER, grid, HELD]}
+        aria-hidden="true"
+        data-bones-box
+        data-bones-grid
+        style:--sketch-held={held}
+        bind:this={layersBox}
+        {@attach pauseAway}
+        {@attach keepWidth}
+      >
+        {@html sheet}
+        {#each cells as k (k)}
+          {@render cell(k * cellSteps)}
+        {/each}
+      </div>
+    {:else}
+      <!-- The bones' box (with `fill`, standing over the skeleton's whole
+           box) holds the bones' own box, sized as the piece sizes itself
+           (CONTAINER, NATURAL): a skeleton in a shrink-to-fit parent holds
+           the piece's natural width, one in an auto track asks no more room
+           than the piece would, and the content beside it never stands
+           inside the size container. -->
+      <div
+        class={cn(
+          "pointer-events-none",
+          HELD,
+          fill ? "absolute inset-(--sketch-inset)" : "relative"
+        )}
+        aria-hidden="true"
+        data-bones-box
+        style:--sketch-inset={fill ? (inset ?? "0") : undefined}
+        style:--sketch-held={held}
+        bind:this={layersBox}
+        {@attach pauseAway}
+        {@attach keepWidth}
+      >
+        {@html sheet}
+        {@render bonesOf(0)}
+      </div>
+    {/if}
   {/if}
 </div>

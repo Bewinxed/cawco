@@ -30,8 +30,15 @@
     state: string;
   }
 
+  /** A page as its frame shows it. */
+  export interface PiecePage {
+    address: string;
+    picture: string;
+    title: string;
+  }
+
   /** The pieces the kit's skeletons are captured from and stand for. */
-  export type PieceName = "rows" | "card" | "picture";
+  export type PieceName = "rows" | "card" | "picture" | "frame";
 
   /** Two of the same row: a list is captured with two, its skeleton one row repeated. */
   export const CAPTURE_MACHINES: PieceMachine[] = [
@@ -62,6 +69,12 @@
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9a066"/><stop offset=".6" stop-color="#b0533a"/><stop offset="1" stop-color="#3b3355"/></linearGradient></defs><rect width="16" height="10" fill="url(#g)"/></svg>'
   )}`;
 
+  export const CAPTURE_PAGE: PiecePage = {
+    title: "Release notes preview",
+    address: "build-box:5173/notes/december",
+    picture: MOCK_PICTURE,
+  };
+
   export const CAPTURE_FILE: PieceFile = {
     name: "Hub release notes",
     kind: "PNG · 1.2 MB",
@@ -80,7 +93,9 @@
   /**
    * The pieces the kit's skeletons stand for, drawn from the kit's own
    * parts with the data they are given: a list of machine rows (or its
-   * empty state), a session's card, and a file's picture card. /dev/bones
+   * empty state), a session's card, a file's picture card, and a framed
+   * page, whose well takes whatever height its place gives it (its
+   * `data-bones-stretch`: the skeleton's `fill`). /dev/bones
    * draws them with the capture's data for `bun run bones`; the skeleton's
    * states file draws them as the content that lands.
    */
@@ -91,6 +106,7 @@
     machines = CAPTURE_MACHINES,
     session = CAPTURE_SESSION,
     file = CAPTURE_FILE,
+    page = CAPTURE_PAGE,
     stateLook = "glyph",
   }: {
     /** Which piece. */
@@ -101,6 +117,8 @@
     session?: PieceSession;
     /** The picture card's file. */
     file?: PieceFile;
+    /** The framed page. */
+    page?: PiecePage;
     /**
      * How a state is said: its live glyph alone, its word kept for a screen
      * reader (today's); or a badge holding the glyph and its word, every
@@ -196,6 +214,33 @@
       <Button size="sm" variant="outline">Open</Button>
       <Button size="sm" variant="ghost">Stop</Button>
     </div>
+  </div>
+{:else if piece === "frame"}
+  <!-- mark-line: the page's picture stands above its address, in a column -->
+  <div
+    class="flex h-full w-full flex-col gap-space-3 rounded-lg bg-bg p-space-3 edge-flat"
+  >
+    <div class="mark-line flex items-center justify-between gap-space-2">
+      <span
+        class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label"
+        >{page.title}</span
+      >
+      <span class="mark-line" data-box title="Live"
+        ><LiveDot size="md" status="working" /><span class="sr-only">Live</span
+        ></span
+      >
+    </div>
+    <div
+      class="relative min-h-40 flex-auto overflow-hidden rounded-sm"
+      data-bones-stretch
+    >
+      <img
+        class="absolute inset-0 size-full object-cover"
+        alt={page.title}
+        src={page.picture}
+      />
+    </div>
+    <span class="truncate type-meta text-tx-2">{page.address}</span>
   </div>
 {:else}
   <div

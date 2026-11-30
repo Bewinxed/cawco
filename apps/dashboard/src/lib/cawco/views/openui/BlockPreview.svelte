@@ -18,7 +18,8 @@
   It loads only once its block draws (TranscriptBlock draws a block as it
   nears the view). Sized by its agent it takes that room, unsized the
   reply's measure (block-size.ts), at a screen's 16:10, the page scrolling
-  inside it. Replaced, its block holds no live page: it stands as the
+  inside it; until its frame has loaded the well holds the page's bones,
+  the frame mounted under them. Replaced, its block holds no live page: it stands as the
   picture kept of it as the block's version was written (KeptStill).
   A name no page of the conversation has, or a page that can't open, says
   so in one line in its place; a page nothing serves any more (the proxy's
@@ -33,7 +34,8 @@
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
@@ -222,18 +224,27 @@
     {/if}
   {:else}
     <div class="relative aspect-16/10 w-full overflow-clip rounded-sm recess">
-      {#if served}
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
-        <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
-        <iframe
-          bind:this={frame}
-          class="block size-full border-0 bg-transparent"
-          loading="lazy"
-          onload={hello}
-          src={served.src}
-          title={transcriptWords.blockPageFrame(title)}
-        ></iframe>
-      {/if}
+      <SkeletonOf
+        bones={pageBones}
+        class="absolute inset-0"
+        fill
+        loading={!(loaded || down)}
+        mounted
+        place="files:block-preview"
+      >
+        {#if served}
+          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
+          <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
+          <iframe
+            bind:this={frame}
+            class="block size-full border-0 bg-transparent"
+            loading="lazy"
+            onload={hello}
+            src={served.src}
+            title={transcriptWords.blockPageFrame(title)}
+          ></iframe>
+        {/if}
+      </SkeletonOf>
       {#if down}
         <!-- Nothing serves the page: every frame's down state, over its frame. -->
         <FrameDown
@@ -247,10 +258,6 @@
           }}
           why={down.why}
         />
-      {:else if !loaded}
-        <div aria-hidden="true" class="absolute inset-0">
-          <Skeleton fill="frame" />
-        </div>
       {/if}
     </div>
   {/if}
