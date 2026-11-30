@@ -8,8 +8,8 @@
  * once a beat (idle, as a mark at rest), gears turning (working), sparks
  * wandering (thinking), a comet round the rim (loading), an arrow flying
  * up through the grid and in again from its foot (sending), hands meeting
- * (connecting), a queue filling (queued); needs you holds its "!" and blinks
- * its dot, and done or failed
+ * (connecting), a queue filling (queued); away holds a hollow ring, still;
+ * needs you holds its "!" and blinks its dot, and done or failed
  * waves from it into a check or a cross once and holds.
  */
 import { orbit } from "./agents";
@@ -201,34 +201,24 @@ function drawn(kind: "check" | "cross"): Frame[] {
 }
 
 /**
- * Away: the hub calls and nothing answers. The core lights, its ping rings
- * out through the inner ring to the rim and fades there, and the grid stands
- * dark for the rest of the beat before it calls again: a sonar with no echo,
- * apart from idle, whose core is there and blinks like a cursor.
+ * Away: the machine is not there to answer, so nothing moves. The ring
+ * inside the rim stands lit and still round a dark core: an empty seat, as
+ * a person's away dot is a hollow ring (PresenceMenu) and Slack's and
+ * Discord's offline marks are. Idle's core is there and blinks like a
+ * cursor; away holds no core and no beat, the quietest glyph a row shows
+ * (the owner on the ping it replaces: "this away sounds even more busy
+ * than idle").
  */
-function away(): Frame[] {
-  const s = TEMPO.step;
-  const ring = (cells: number[], level: number): [number, number][] =>
-    cells.map((cell) => [cell, level]);
-  return [
-    { l: litWith([[HEART, 1]]), d: 4 * s },
-    { l: litWith([[HEART, 0.45], ...ring(INNER, 1)]), d: 3 * s },
-    { l: litWith([...ring(INNER, 0.45), ...ring(RIM, 1)]), d: 3 * s },
-    { l: litWith(ring(RIM, 0.45)), d: 3 * s },
-    { l: litWith(ring(RIM, 0.2)), d: 3 * s },
-    { l: blank(), d: TEMPO.beat },
-  ];
-}
+const away = (): Frame[] => [{ l: lightUp(N, INNER, 0.75), d: TEMPO.beat }];
 
 /** Every status's pattern on the 5×5 grid. */
 export const PATTERNS: Record<Status, Pattern> = {
   // idle: the core's one square blinks like a cursor once a beat, as an
   // agent's mark at rest blinks its own
   idle: { frames: blink(heart(), [HEART]), rest: 0 },
-  // away: a call that gets no answer (the owner: "away and idle have the
+  // away: an empty seat, held still (the owner: "away and idle have the
   // same animation? miss")
-  // still, the ping on the inner ring, a shape apart from idle's lone core
-  away: { frames: away(), rest: 1 },
+  away: { frames: away(), rest: 0 },
   working: { frames: working(), rest: 0 },
   thinking: { frames: thinkingOf(), rest: 2 },
   loading: { frames: loading(), rest: 0, keep: true },
