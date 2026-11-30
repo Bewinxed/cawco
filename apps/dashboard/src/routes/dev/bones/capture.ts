@@ -410,14 +410,29 @@ function capturePiece(
   return { breakpoints, layers, digests };
 }
 
-/** Sweeps every piece on the page from `from` to `to` px of box width. */
+/**
+ * Whether the page's address asks for this piece: `?pieces=a,b` names the
+ * pieces to read (`bun run bones a b`), each with its empty state; none
+ * named reads them all.
+ */
+function asked(name: string): boolean {
+  const pieces = new URLSearchParams(location.search).get("pieces");
+  if (!pieces) {
+    return true;
+  }
+  return pieces
+    .split(",")
+    .some((piece) => name === piece || name === `${piece}.empty`);
+}
+
+/** Sweeps every piece asked for from `from` to `to` px of box width. */
 function capture(from: number, to: number): Record<string, PieceCapture> {
   const fixtures: Fixture[] = [
     ...document.querySelectorAll<HTMLElement>("[data-bones-piece]"),
   ].flatMap((box) => {
     const target = box.firstElementChild;
     const name = box.dataset.bonesPiece;
-    return target && name ? [{ box, name, target }] : [];
+    return target && name && asked(name) ? [{ box, name, target }] : [];
   });
   const samples = new Map<string, Shot[]>(fixtures.map((f) => [f.name, []]));
   for (let width = from; width <= to; width += 1) {

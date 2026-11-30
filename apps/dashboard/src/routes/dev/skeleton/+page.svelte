@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { setSkeletonShapes } from "#lib/components/ui/skeleton/shape.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { fleetOf } from "#lib/components/ui/skeleton/skeleton-of-live.svelte";
   import SkeletonPieces, {
@@ -20,7 +19,6 @@
   import { markHydrated } from "./hydrated.js";
 
   let { data } = $props();
-  setSkeletonShapes(() => data.shapes);
 
   const query = page.url.searchParams;
   const PIECES: PieceName[] = ["rows", "card", "picture"];

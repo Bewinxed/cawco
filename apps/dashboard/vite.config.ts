@@ -628,6 +628,12 @@ export default defineConfig(({ command }) => {
         "torph",
         "@atlaskit/pragmatic-drag-and-drop",
         "@atlaskit/pragmatic-drag-and-drop-hitbox",
+        // The icon barrel imports `~icons/*`, modules unplugin-icons makes
+        // inside vite that no other resolver finds, so vite compiles it and
+        // never hands it to the runtime: handed over (as a CawCo
+        // workspace's checkout had it), the first server render ends in
+        // "Cannot find package '~icons'".
+        "@cawco/icons",
       ],
     },
   };

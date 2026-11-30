@@ -271,6 +271,8 @@ export default {
       entry: [
         // Never imported: `golar tsc -b` reads it, the drift proof of its stored-shapes.ts (packages/hub/scripts/stored-shapes.ts).
         "src/lib/cawco/stored-shapes.proof.ts",
+        // The skeleton pieces' fixtures, each drawn by /dev/bones through import.meta.glob, which Knip does not follow: src/routes/dev/bones/+page.svelte.
+        "src/routes/dev/bones/fixtures/*.svelte",
         // Every states file under src/, found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).
         "src/**/*.stories.{ts,js,tsx,jsx}",
         // The states files' preview file, read by the stage host by its name: packages/agent/src/stage-host/host.ts `previewFile`.

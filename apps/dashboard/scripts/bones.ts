@@ -15,7 +15,11 @@
  * kept. Each piece is written to src/lib/components/ui/skeleton/bones/
  * `<name>.bones.json`, which is committed.
  *
- *   bun run bones            (from apps/dashboard)
+ *   bun run bones                  every piece on /dev/bones (from apps/dashboard)
+ *   bun run bones <name>...        only the pieces named, each with its
+ *                                  empty state (`<name>.empty`) where it has
+ *                                  one; every other piece's bones stay as
+ *                                  committed
  *
  * Playwright's Chromium is installed once with `bunx playwright install
  * chromium`.
@@ -65,6 +69,9 @@ const VIEWPORTS = [
   { media: null, viewport: WIDEST, touch: false, to: WIDEST },
 ] as const;
 
+/** The pieces named on the command line; none names every piece. */
+const named = process.argv.slice(2);
+
 const server = await createServer({
   configFile: `${root}vite.config.ts`,
   root,
@@ -89,7 +96,11 @@ try {
       viewport: { width: viewport, height: 900 },
       hasTouch: touch,
     });
-    await page.goto(new URL("dev/bones", origin).href, {
+    const address = new URL("dev/bones", origin);
+    if (named.length) {
+      address.searchParams.set("pieces", named.join(","));
+    }
+    await page.goto(address.href, {
       waitUntil: "networkidle",
     });
     await page.waitForFunction(() => window.__bonesCapture !== undefined);
@@ -110,6 +121,12 @@ try {
     await page.close();
   }
   const desk = read.at(-1) ?? {};
+  const missing = named.filter((name) => !(name in desk));
+  if (missing.length) {
+    throw new Error(
+      `No fixture on /dev/bones is named ${missing.map((n) => `"${n}"`).join(", ")}`
+    );
+  }
   mkdirSync(out, { recursive: true });
   for (const [name, wide] of Object.entries(desk)) {
     // A viewport that draws the piece as the desk does at every width it
