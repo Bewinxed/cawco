@@ -31,6 +31,7 @@ import {
   type StoryThrew,
   type SweepAt,
 } from "@cawco/core/stage";
+import type { PartRead } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
 import type { deltaOf } from "./measure";
@@ -356,6 +357,8 @@ export interface CanvasState extends Partial<StageMeasuring> {
    */
   layout?: (key: string) => LayoutRead | null;
   loaded: () => string[];
+  /** The parts of state `key`'s drawing as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when the stage doesn't stand at it. None on a column's page. */
+  parts?: (key: string) => PartRead[] | null;
   /** State `key`'s drawing as it stands, for its picture; null when the stage doesn't stand at it. None on a column's page. */
   picture?: (key: string) => FramePictureRead | null;
   /**

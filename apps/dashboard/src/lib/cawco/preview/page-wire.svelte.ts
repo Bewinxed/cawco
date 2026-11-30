@@ -399,7 +399,7 @@ export class PageWire {
         // The stage laid its drawing out: the design graph's split gives it what it needs.
         const said = stageLaidOf(message);
         if (said && paneSheet.link) {
-          paneSheet.link.laid = said;
+          paneSheet.link.heardLaid(said);
         }
         break;
       }

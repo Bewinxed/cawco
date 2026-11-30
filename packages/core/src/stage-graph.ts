@@ -374,18 +374,59 @@ export interface StageReveal {
 }
 
 /**
- * Pane → page: Compare. `against` set, the page draws that state hidden
- * under the kept drawing at the same width, reads what differs between
- * the two as either lays out, rings each difference, and stands the two
- * side by side where its room holds both; `show: "compared"` shows the
- * compared drawing in the kept one's place (the flip). `against` null
- * ends it.
+ * One part of a drawing a person reads (agent canvas diff.ts `partsRead`):
+ * a form control, an element with words of its own, an image or a glyph
+ * with a name, or a house part (`data-slot`), as Compare matches it.
+ * `box` in the drawing's own px at 1:1; `holders`: the places in its list
+ * of the parts that hold it.
+ */
+export interface PartRead {
+  box: DrawingBox;
+  disabled: boolean;
+  holders: number[];
+  /** What a person calls it and its element (diff.ts): what it is matched by first. */
+  ident: string;
+  /** Its part's name and its place in the drawing. */
+  key: string;
+  /** What a person calls it (names.ts `nameOf`). */
+  name: string;
+  /** What a person calls the house part it stands in (its nearest `data-slot`), else it. */
+  partName: string;
+  /** Its corner radius as drawn. */
+  radius: string;
+  text: string;
+  value: string;
+}
+
+/**
+ * The state compared with, as the hub drew it (artifacts `comparedStill`,
+ * the stage's own render): its picture at the kept drawing's width and
+ * scheme, base64 PNG, its size in CSS px, and its parts as that drawing
+ * read them. The person's browser draws it from this alone: no second
+ * instance of the component mounts there.
+ */
+export interface ComparedStill {
+  h: number;
+  parts: PartRead[];
+  png: string;
+  w: number;
+}
+
+/**
+ * Pane → page: Compare. `against` set, with `still` (the hub's picture of
+ * that state and its parts, {@link ComparedStill}), the page reads what
+ * differs between it and the kept drawing as the kept one lays out, rings
+ * each difference, and stands the picture beside the drawing where its
+ * room holds both; `show: "compared"` shows the picture in the kept one's
+ * place (the flip). `still` null while the hub draws it or when it can't.
+ * `against` null ends it.
  */
 export const STAGE_COMPARE = "cawco:stage-compare";
 export interface StageCompare {
   against: StateRef | null;
   ask: number;
   show: "kept" | "compared";
+  still: ComparedStill | null;
 }
 
 /**
@@ -464,6 +505,8 @@ export interface StageLaid {
   /** How much the drawing is scaled down to stand whole on the stage (a width picked wider than it); 1 at 1:1. */
   scale: number;
   tall: number;
+  /** The width the drawing is laid out at, CSS px at 1:1: what the state compared with is drawn at. */
+  width: number;
 }
 
 /**
@@ -704,9 +747,11 @@ export function stageLaidOf(value: unknown): StageLaid | null {
   const said = isRecord(value) ? value : null;
   const tall = finite(said?.tall);
   const scale = finite(said?.scale);
-  return said && tall !== null
+  const width = finite(said?.width);
+  return said && tall !== null && width !== null && width > 0
     ? {
         tall,
+        width,
         scale: scale !== null && scale > 0 && scale <= 1 ? scale : 1,
       }
     : null;
@@ -723,7 +768,77 @@ export function stageCompareOf(value: unknown): StageCompare | null {
     ask,
     against: stateRefOf(said.against),
     show: said.show === "compared" ? "compared" : "kept",
+    still: comparedStillOf(said.still),
   };
+}
+
+/** A {@link DrawingBox} as it crossed the frame; null when it is none. */
+const drawingBoxOf = (value: unknown): DrawingBox | null => {
+  const box = isRecord(value) ? value : null;
+  const x = finite(box?.x);
+  const y = finite(box?.y);
+  const w = finite(box?.w);
+  const h = finite(box?.h);
+  return x !== null && y !== null && w !== null && h !== null
+    ? { x, y, w, h }
+    : null;
+};
+
+/** A {@link PartRead} as it crossed the frame or came from the hub; null when it is none. */
+function partReadOf(value: unknown): PartRead | null {
+  const part = isRecord(value) ? value : null;
+  const box = drawingBoxOf(part?.box);
+  const texts = [
+    "ident",
+    "key",
+    "name",
+    "partName",
+    "radius",
+    "text",
+    "value",
+  ] as const;
+  if (
+    !(part && box && texts.every((key) => typeof part[key] === "string")) ||
+    typeof part.disabled !== "boolean" ||
+    !(
+      Array.isArray(part.holders) &&
+      part.holders.every((one) => Number.isInteger(one) && one >= 0)
+    )
+  ) {
+    return null;
+  }
+  return {
+    box,
+    disabled: part.disabled,
+    holders: part.holders as number[],
+    ident: part.ident as string,
+    key: part.key as string,
+    name: part.name as string,
+    partName: part.partName as string,
+    radius: part.radius as string,
+    text: part.text as string,
+    value: part.value as string,
+  };
+}
+
+/** A {@link ComparedStill} as it crossed the frame; null when it is none or any part of it isn't one. */
+export function comparedStillOf(value: unknown): ComparedStill | null {
+  const still = isRecord(value) ? value : null;
+  const w = finite(still?.w);
+  const h = finite(still?.h);
+  if (!(
+    still &&
+    typeof still.png === "string" &&
+    w &&
+    h &&
+    Array.isArray(still.parts)
+  )) {
+    return null;
+  }
+  const parts = still.parts.map(partReadOf);
+  return parts.every((one) => one !== null)
+    ? { png: still.png, w, h, parts: parts as PartRead[] }
+    : null;
 }
 
 /** A {@link StageReveal} as it crossed the frame; null when it is none. */

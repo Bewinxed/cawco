@@ -168,11 +168,14 @@ export class PreviewReach {
 
   /**
    * The place the frame opens, a path on the preview's origin: the start
-   * page, or where the reader was in this show; read once per show, so their
-   * going on inside it never reloads the frame.
+   * page, or where the reader was; read as the origin or the start page
+   * changes, so neither their going on inside it nor a new revision reloads
+   * the frame. A new revision reaches the page where it stands: a page
+   * morphs to it (overlay morph.ts), a component's stage takes its files by
+   * its dev server's hot update, a preview is its own live app.
    */
   readonly framePlace = $derived.by(() => {
-    if (!(this.#deps.paneSubject.preview?.revision && this.paneOrigin)) {
+    if (!this.paneOrigin) {
       return this.startAt;
     }
     return untrack(this.keptAt) ?? this.startAt;

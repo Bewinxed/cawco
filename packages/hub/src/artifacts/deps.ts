@@ -377,7 +377,14 @@ export interface ArtifactServiceDeps {
   picture: (
     instance: InstanceRow,
     artifact: ArtifactRow,
-    drawn: { link?: string; width: number },
+    drawn: {
+      link?: string;
+      /** The host's theme it is greeted in and the scheme the browser prefers; light when absent. */
+      scheme?: "light" | "dark";
+      /** Its first screen alone, as a thumbnail shows it. */
+      screen?: boolean;
+      width: number;
+    },
     /** Its asker's: the draw is let go where it runs once it aborts. */
     signal: AbortSignal
   ) => Promise<
@@ -565,7 +572,7 @@ export interface ArtifactServiceDeps {
   /** A canvas read by its workspace's daemon in the machine's Chromium (agent stage-render.ts): what its page drew and what it did not, waited on while its page shows life and let go where it runs once `signal`, its asker's, aborts. */
   stageRender: (
     at: StageAt,
-    ask: { files: string[]; png?: boolean; state?: StateAsk },
+    ask: { files: string[]; parts?: boolean; png?: boolean; state?: StateAsk },
     signal: AbortSignal
   ) => Promise<StageRendered | StageRefused>;
   /**
