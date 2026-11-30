@@ -229,7 +229,7 @@
     & li > ol {
       margin-block-start: var(--spacing-space-1);
     }
-    /* Settled words (a comment's thread, MessageBody `wrap`): no word alone
+    /* Words mounted settled (a past turn, a comment's thread; MessageBody): no word alone
        on a last line. */
     &[data-wrap="pretty"] p,
     &[data-wrap="pretty"] li {

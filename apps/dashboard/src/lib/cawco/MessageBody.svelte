@@ -13,6 +13,7 @@
    * and then immediately overridden. The scale lives on the token sheet, not in
    * the typography plugin, so the root is restated here.
    */
+  import { untrack } from "svelte";
   import { REPLY_FRAME } from "./transcript/reply-frame";
 
   let {
@@ -21,7 +22,6 @@
     fades = false,
     said = false,
     at,
-    wrap = "stable",
   }: {
     source: string;
     streaming?: boolean;
@@ -31,18 +31,21 @@
     said?: boolean;
     /** The agent's reply these words are, in a transcript: its named `openui` fences are its blocks (markdown-blocks.ts). */
     at?: string;
-    /**
-     * How its lines break: `stable` in a transcript, whose words may still be
-     * landing (no line moves as the next words come); `pretty` for words that
-     * are settled (a comment's thread), no word alone on a last line.
-     */
-    wrap?: "stable" | "pretty";
   } = $props();
+
+  /**
+   * How its lines break, read once as it mounts: words mounted still
+   * landing keep `stable` (no line moves as the next words come, nor when
+   * the last one lands); words mounted settled (a past turn, a comment's
+   * thread) break `pretty`, no word alone on a last line (the owner's
+   * /better-typography pin on the board's transcript: "rings." stood alone).
+   */
+  const settled = untrack(() => !streaming);
 </script>
 
 <div
   data-slot="msg"
-  data-wrap={wrap === "pretty" ? "pretty" : undefined}
+  data-wrap={settled ? "pretty" : undefined}
   class={[REPLY_FRAME, "type-body text-tx"]}
 >
   <Markdown blocksAt={at} {fades} {said} {source} {streaming} />

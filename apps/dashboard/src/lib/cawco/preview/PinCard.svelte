@@ -524,7 +524,7 @@
   >
     <Who grouped name={who} shown timestamp={at} {you} />
     {#if text.trim()}
-      <MessageBody source={text} wrap="pretty" />
+      <MessageBody source={text} />
     {/if}
   </div>
 {/snippet}
@@ -765,7 +765,7 @@
               {#if grouped}
                 {@render later(entry.text, entry.at, "You", true)}
               {:else if entry.text.trim()}
-                <MessageBody source={entry.text} wrap="pretty" />
+                <MessageBody source={entry.text} />
               {/if}
               {@render gallery(entry.attachments)}
             </Well>
@@ -776,7 +776,7 @@
               {@render later(entry.text, entry.at, agentName.lead, false)}
             {:else}
               <Who name={agentName.lead} shown timestamp={entry.at} />
-              <MessageBody source={entry.text} wrap="pretty" />
+              <MessageBody source={entry.text} />
             {/if}
             {#if entry.files?.length}
               <p class="mx-0 mt-space-1 mb-0 flex flex-wrap gap-space-1">
