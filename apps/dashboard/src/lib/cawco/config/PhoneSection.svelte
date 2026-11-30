@@ -121,6 +121,7 @@
           label="Send test push"
           onclick={test}
           pending={testing}
+          pendingGlyph="sending"
           pendingLabel="Sending…"
           size="sm"
           variant="outline"

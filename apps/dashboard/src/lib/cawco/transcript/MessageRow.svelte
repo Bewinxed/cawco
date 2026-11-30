@@ -1005,6 +1005,7 @@
                   label={transcriptWords.sendEdited}
                   onclick={submitEdit}
                   pending={editPending || modePending}
+                  pendingGlyph="sending"
                   pendingLabel="Sending…"
                   size="xs"
                   variant="outline"
@@ -1216,6 +1217,7 @@
                       label={transcriptWords.retrySend}
                       onclick={tryAgain}
                       pending={retrying || (retried && !failed)}
+                      pendingGlyph="sending"
                       pendingLabel="Sending again…"
                       size="xs"
                       variant="ghost"

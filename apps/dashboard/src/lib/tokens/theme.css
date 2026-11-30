@@ -873,6 +873,50 @@
   background-color: var(--surface-ground);
   color: var(--color-tx);
   @apply edge-float;
+  /* Its ring's ink, for its arrow (`--ring` does not inherit). */
+  --tip-ring: var(--ring);
+}
+/* A tooltip's arrow: a sharp triangle of its ground, 12 by 6, on the side
+   it opened from (its `data-side`), its tip at the anchor's centre
+   (`--kit-arrow-at`, kept clear of the corners), its base laid a pixel
+   over the tooltip's ring so the ring breaks for it, its two outer edges
+   ringed in the tooltip's ring. */
+@utility tip-arrow {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  fill: var(--surface-ground);
+  stroke: var(--tip-ring);
+  stroke-width: 1px;
+  stroke-linejoin: miter;
+  --tip-along: clamp(
+    var(--spacing-space-3),
+    var(--kit-arrow-at, 50%),
+    calc(100% - var(--spacing-space-3))
+  );
+  [data-side="top"] > & {
+    top: calc(100% - 1px);
+    left: var(--tip-along);
+    translate: -50% 0;
+  }
+  [data-side="bottom"] > & {
+    bottom: calc(100% - 1px);
+    left: var(--tip-along);
+    translate: -50% 0;
+    rotate: 180deg;
+  }
+  [data-side="left"] > & {
+    left: calc(100% - 4px);
+    top: var(--tip-along);
+    translate: 0 -50%;
+    rotate: -90deg;
+  }
+  [data-side="right"] > & {
+    right: calc(100% - 4px);
+    top: var(--tip-along);
+    translate: 0 -50%;
+    rotate: 90deg;
+  }
 }
 @utility lift-ink {
   color: var(

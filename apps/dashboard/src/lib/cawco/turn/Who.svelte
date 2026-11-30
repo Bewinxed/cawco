@@ -10,8 +10,9 @@
    * 3px from the other and read visibly off-centre. 18 − 12 = 6 splits 3/3.
    */
   import type { Snippet } from "svelte";
-  import { DotTracer, LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconAgent, IconUser } from "#lib/icons.js";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { IconUser } from "#lib/icons.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { TURN_CLOCK } from "./clock";
   import { useVoice } from "./voice";
@@ -45,8 +46,8 @@
     live?: boolean;
     /**
      * The speaker is at work on what it says next and has said none of it
-     * yet: its mark wears the live dot on its corner, breathing (DESIGN.md,
-     * Status dot; Live work breathes), where its words will come.
+     * yet: its live mark plays its own working motion (ui/agent-mark),
+     * where its words will come.
      */
     working?: boolean;
     /**
@@ -99,12 +100,15 @@
 
 <!-- The speaker line arrives with its row: it moves with the row's own
      entrance and has no motion of its own. -->
-<!-- With its mark the line is a mark line (app.css): the name and the clock
-     stand on the mark's middle. Grouped it has no mark, and its clock
+<!-- With its mark the line stands on the lead grid's axis (design.css
+     `lead-axis`): the mark's top on the name's cap top, the name, the note
+     and the clock on the name's baseline (the owner's pin: "it's not even
+     aligned to the agent's name"). Grouped it has no mark, and its clock
      stands on the baseline of the body's first line: a strut in the body's
      size and leading (`--who-lead`, the words' own where a host floats it
      beside rendered prose) sets the line's baseline, and the clock aligns
      to it. -->
+<!-- mark-line: the line stands on the lead grid's axis (lead-axis), its mark a lead-mark hung from the name's cap top -->
 <h2
   aria-label={actions || end
     ? [name, note, clock].filter(Boolean).join(", ")
@@ -112,8 +116,8 @@
   data-turn-who
   data-grouped={grouped || undefined}
   class={[
-    "flex items-center gap-space-2 text-base text-tx-2 font-medium mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:text-sm data-grouped:min-w-ch-9 data-grouped:min-h-(--who-line-h) data-grouped:mb-0 data-grouped:ms-space-3",
-    !grouped && "mark-line",
+    "flex gap-space-2 text-base text-tx-2 font-medium mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:text-sm data-grouped:min-w-ch-9 data-grouped:min-h-(--who-line-h) data-grouped:mb-0 data-grouped:ms-space-3",
+    !grouped && "lead-axis",
   ]}
   style:--who-line-h={LINE_H}
 >
@@ -130,36 +134,37 @@
       <span
         data-slot="dot"
         aria-hidden="true"
-        class="size-4.5 rounded-xs flex items-center justify-center leading-0 flex-none overflow-visible"
+        class="lead-mark size-4.5 rounded-xs flex-none overflow-visible"
         data-face
         data-box>{@render voice.face(live)}</span
       >
+    {:else if !you}
+      <!-- The agent's live mark (ui/agent-mark, the live avatars' pick):
+           its 5×5 in square LEDs on its tile, idle blinking a square, at
+           work playing its own motion; it replaces the solid mark and the
+           ring of dots round its corners. Its name is said beside it. -->
+      <AgentMark
+        agent={name.toLowerCase()}
+        data-slot="dot"
+        size="dot"
+        state={working ? "working" : "idle"}
+      />
     {:else}
       <!-- The reader's mark, on the pane above their well, in the action
-           material: 17×17 with the top-highlight gradient and the pale glyph.
-           1px narrower than the agent's 18px box, so it is centred on the same
-           track by half a pixel either side. -->
+           material: 17×17 with the top-highlight gradient and the pale glyph. -->
       <span
-        data-u={you || undefined}
+        data-u
         data-slot="dot"
-        data-a={!you || undefined}
         aria-hidden="true"
-        class="relative size-4.5 rounded-xs flex items-center justify-center leading-0 flex-none data-u:size-4.25 data-u:mx-(--well-x) data-u:rounded-xs data-u:bg-accent-surface not-data-a:data-u:text-on-accent data-a:bg-accent data-a:text-on-accent"
+        class="lead-mark relative mx-(--well-x) size-4.25 flex-none rounded-xs bg-accent-surface text-on-accent"
         data-box
       >
-        {#if you}
-          <IconUser class="block size-2.75" />
-        {:else}
-          <IconAgent class="block size-icon-sm" />
-          {#if working}
-            <!-- At work: dot clusters round the mark's corners, outside it,
-                 never over its face (DotTracer). -->
-            <DotTracer size={18} />
-          {/if}
-        {/if}
+        <IconUser class="block size-2.75" />
       </span>
     {/if}
-    <span data-slot="role" class="text-base font-medium text-tx">{name}</span>
+    <span data-slot="role" class="lead-words text-base font-medium text-tx"
+      >{name}</span
+    >
   {/if}
   {#if note}
     {#if noteLive}

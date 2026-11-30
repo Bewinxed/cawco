@@ -615,6 +615,7 @@
             label={words.sendBack(stageLabel(back.stage))}
             onclick={sendBack}
             pending={acting === "back"}
+            pendingGlyph="sending"
             pendingLabel={words.sendingBack}
             size="sm"
             variant="outline"

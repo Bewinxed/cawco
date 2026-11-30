@@ -614,11 +614,34 @@ export class ScrollPin {
       !isThinking(target) &&
       target.getAttribute("data-state") === "open"
     ) {
-      this.stopFollow();
-      this.#host.arrivals.tickets.clear();
-      this.atBottom = false;
+      this.#letGo();
     }
   };
+
+  /**
+   * The kit's accordion opening (design.css `fold`): its track's own
+   * height transition starts, bubbling up from it, as the CSS runs it; no
+   * script of the accordion's says so.
+   */
+  onfoldrun = (event: TransitionEvent): void => {
+    const { target } = event;
+    if (
+      event.propertyName === "grid-template-rows" &&
+      target instanceof Element &&
+      target.classList.contains("fold") &&
+      target.hasAttribute("data-open") &&
+      !isThinking(target)
+    ) {
+      this.#letGo();
+    }
+  };
+
+  /** The tail let go, as if the reader had scrolled. */
+  #letGo(): void {
+    this.stopFollow();
+    this.#host.arrivals.tickets.clear();
+    this.atBottom = false;
+  }
 
   /**
    * Whether the tail is this transcript's to hold: landed at it, the reader
@@ -858,8 +881,10 @@ export class ScrollPin {
         return;
       }
       node.addEventListener("revealstart", this.onrevealstart);
+      node.addEventListener("transitionrun", this.onfoldrun);
       return () => {
         node.removeEventListener("revealstart", this.onrevealstart);
+        node.removeEventListener("transitionrun", this.onfoldrun);
         if (this.#host.landing.landingFrame !== null) {
           cancelAnimationFrame(this.#host.landing.landingFrame);
         }

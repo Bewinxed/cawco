@@ -31,10 +31,6 @@
     position: relative;
     flex: none;
   }
-  /* The ring's box round its avatar, which stands `relative`. */
-  .dm-ring {
-    pointer-events: none;
-  }
   /* The strip, stepped by transform; a loop stands where the wall clock
    does in it (`--loop-at`, motion/in-step), at its own phase. */
   .dm-strip {
@@ -96,6 +92,15 @@
       transform: var(--dm-rest);
     }
   }
+  .dm-tile-dot {
+    inline-size: 18px;
+    block-size: 18px;
+    border-radius: 3px;
+  }
+  .dm-tile-dot > .dm-win {
+    left: 2px;
+    top: 2px;
+  }
   .dm-tile-row {
     inline-size: 25px;
     block-size: 25px;
@@ -113,6 +118,181 @@
   .dm-tile-list > .dm-win {
     left: 4px;
     top: 4px;
+  }
+  .dm-5d-idle {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 3;
+    --dm-rest: translateY(0px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 21h2' stroke-opacity='0.45'/%3E%3Cpath d='M6 7h2'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-time: 2000ms;
+    --dm-anim: dm-5d-idle;
+  }
+  @keyframes dm-5d-idle {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    2.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    7.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    12.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    15% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    17.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    22.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    25% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    27.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    32.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    35% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    37.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    42.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    45% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    47.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    52.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    55% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    57.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    62.5% {
+      transform: translateY(-14px);
+      animation-timing-function: steps(1, end);
+    }
+    65% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    67.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    72.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    75% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    77.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    82.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    85% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    87.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    92.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    95% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    97.5% {
+      transform: translateY(-14px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
+    }
   }
   .dm-5d-working {
     --dm-w: 14px;
@@ -377,6 +557,61 @@
     }
     93.75% {
       transform: translateY(-210px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
+    }
+  }
+  .dm-5d-sending {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 10;
+    --dm-rest: translateY(-70px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 140' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M3 55h2m4 0h2m-8 11h2m4 0h2m-11 3h2m10 0h2m-11 8h2m4 0h2m-11 3h2m10 0h2m-11 8h2m4 0h2m-11 3h2m10 0h2m-8 6h2m-5 2h2m4 0h2m-11 3h2m10 0h2m-8 6h2m-8 5h2m10 0h2m-8 6h2m-2 11h2' stroke-opacity='0.45'/%3E%3Cpath d='M6 27h2m-2 11h2m-5 3h2m1 0h2m1 0h2m-5 8h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 5h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 2h2m-5 3h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-5 2h2m1 0h2m1 0h2m-11 3h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-8 5h2m4 0h2m4 0h2m-8 3h2m-2 3h2m-2 8h2m-2 3h2m-2 11h2'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 140' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-14 5h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-11 6h2m4 0h2m-11 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m10 0h2m-11 6h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 2h2m10 0h2m-11 6h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-11 5h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-11 2h2m4 0h2m-11 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-time: 1240ms;
+    --dm-anim: dm-5d-sending;
+  }
+  @keyframes dm-5d-sending {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(-14px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(-42px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(-56px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(-70px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(-84px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-98px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-112px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-126px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -786,6 +1021,181 @@
       transform: translateY(-70px);
     }
   }
+  .dm-5-idle {
+    --dm-w: 19px;
+    --dm-h: 19px;
+    --dm-frames: 3;
+    --dm-rest: translateY(0px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 28.5h3' stroke-opacity='0.45'/%3E%3Cpath d='M8 9.5h3'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-time: 2000ms;
+    --dm-anim: dm-5-idle;
+  }
+  @keyframes dm-5-idle {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    2.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    7.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    12.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    15% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    17.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    22.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    25% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    27.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    32.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    35% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    37.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    42.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    45% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    47.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    52.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    55% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    57.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    62.5% {
+      transform: translateY(-19px);
+      animation-timing-function: steps(1, end);
+    }
+    65% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    67.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    72.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    75% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    77.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    82.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    85% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    87.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    92.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    95% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    97.5% {
+      transform: translateY(-19px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
+    }
+  }
   .dm-5-working {
     --dm-w: 19px;
     --dm-h: 19px;
@@ -1049,6 +1459,61 @@
     }
     93.75% {
       transform: translateY(-285px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
+    }
+  }
+  .dm-5-sending {
+    --dm-w: 19px;
+    --dm-h: 19px;
+    --dm-frames: 10;
+    --dm-rest: translateY(-95px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 190' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M4 74.5h3m5 0h3m-11 15h3m5 0h3m-15 4h3m13 0h3m-15 11h3m5 0h3m-15 4h3m13 0h3m-15 11h3m5 0h3m-15 4h3m13 0h3m-11 8h3m-7 3h3m5 0h3m-15 4h3m13 0h3m-11 8h3m-11 7h3m13 0h3m-11 8h3m-3 15h3' stroke-opacity='0.45'/%3E%3Cpath d='M8 36.5h3m-3 15h3m-7 4h3m1 0h3m1 0h3m-7 11h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 7h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 3h3m-7 4h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-7 3h3m1 0h3m1 0h3m-15 4h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-11 7h3m5 0h3m5 0h3m-11 4h3m-3 4h3m-3 11h3m-3 4h3m-3 15h3'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 190' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-19 7h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-15 8h3m5 0h3m-15 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m13 0h3m-15 8h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 3h3m13 0h3m-15 8h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-15 7h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m5 0h3m-15 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-time: 1240ms;
+    --dm-anim: dm-5-sending;
+  }
+  @keyframes dm-5-sending {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(-19px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(-57px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(-76px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(-95px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(-114px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-133px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-152px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-171px);
       animation-timing-function: steps(1, end);
     }
     100% {
@@ -1456,252 +1921,6 @@
     }
     100% {
       transform: translateY(-95px);
-    }
-  }
-  .dm-ring-box-18 {
-    left: -5px;
-    top: -5px;
-  }
-  .dm-ring-18 {
-    --dm-w: 27px;
-    --dm-h: 27px;
-    --dm-frames: 24;
-    --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 648' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 27h3m1 27h3m1 27h3m1 27h3m1 27h3m1 27h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3' stroke-opacity='0.45'/%3E%3Cpath d='M4 1.5h3m1 27h3m1 27h3m1 27h3m1 27h3m1 27h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-3 31h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-7 27h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3m-3 23h3' stroke-opacity='0.75'/%3E%3Cpath d='M8 1.5h3m1 0h3m-3 27h3m1 0h3m-3 27h3m1 0h3m-3 27h3m1 0h3m-3 27h3m-3 4h3m-3 27h3m-3 4h3m-3 27h3m-3 4h3m-3 27h3m-3 4h3m-3 27h3m-3 4h3m-3 27h3m-3 4h3m-7 27h3m1 0h3m-11 27h3m1 0h3m-11 27h3m1 0h3m-11 27h3m1 0h3m-11 27h3m1 0h3m-11 27h3m1 0h3m-7 23h3m-3 4h3m-3 19h3m-3 4h3m-3 19h3m-3 4h3m-3 19h3m-3 4h3m-3 19h3m-3 4h3m-3 19h3m-3 4h3m-3 23h3m1 0h3m-3 27h3m1 0h3'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 648' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M16 1.5h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m17 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m17 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m-11 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m-15 4h3m-3 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m-3 4h3m-3 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-23 4h3m-3 4h3m-3 4h3m-3 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m-3 4h3m-3 4h3m-3 4h3m-3 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m-3 4h3m-3 4h3m-3 4h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m-3 4h3m-3 4h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-23 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m-3 4h3m-3 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m-3 4h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m-11 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m17 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m17 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-11 4h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-3 4h3m-15 4h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-3 4h3m-3 4h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-3 4h3m-3 4h3m-3 4h3m-23 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 4h3m21 0h3m-3 4h3m-3 4h3m-3 4h3m-3 4h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-27 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-3 4h3m-3 4h3m-3 4h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-23 3h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-3 4h3m-3 4h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-3 4h3m-3 4h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m-15 3h3m1 0h3m1 0h3m1 0h3m-3 4h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m21 0h3m-27 4h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
-    --dm-time: 1488ms;
-    --dm-anim: dm-ring-18;
-  }
-  @keyframes dm-ring-18 {
-    0% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    4.1667% {
-      transform: translateY(-27px);
-      animation-timing-function: steps(1, end);
-    }
-    8.3333% {
-      transform: translateY(-54px);
-      animation-timing-function: steps(1, end);
-    }
-    12.5% {
-      transform: translateY(-81px);
-      animation-timing-function: steps(1, end);
-    }
-    16.6667% {
-      transform: translateY(-108px);
-      animation-timing-function: steps(1, end);
-    }
-    20.8333% {
-      transform: translateY(-135px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(-162px);
-      animation-timing-function: steps(1, end);
-    }
-    29.1667% {
-      transform: translateY(-189px);
-      animation-timing-function: steps(1, end);
-    }
-    33.3333% {
-      transform: translateY(-216px);
-      animation-timing-function: steps(1, end);
-    }
-    37.5% {
-      transform: translateY(-243px);
-      animation-timing-function: steps(1, end);
-    }
-    41.6667% {
-      transform: translateY(-270px);
-      animation-timing-function: steps(1, end);
-    }
-    45.8333% {
-      transform: translateY(-297px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(-324px);
-      animation-timing-function: steps(1, end);
-    }
-    54.1667% {
-      transform: translateY(-351px);
-      animation-timing-function: steps(1, end);
-    }
-    58.3333% {
-      transform: translateY(-378px);
-      animation-timing-function: steps(1, end);
-    }
-    62.5% {
-      transform: translateY(-405px);
-      animation-timing-function: steps(1, end);
-    }
-    66.6667% {
-      transform: translateY(-432px);
-      animation-timing-function: steps(1, end);
-    }
-    70.8333% {
-      transform: translateY(-459px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-486px);
-      animation-timing-function: steps(1, end);
-    }
-    79.1667% {
-      transform: translateY(-513px);
-      animation-timing-function: steps(1, end);
-    }
-    83.3333% {
-      transform: translateY(-540px);
-      animation-timing-function: steps(1, end);
-    }
-    87.5% {
-      transform: translateY(-567px);
-      animation-timing-function: steps(1, end);
-    }
-    91.6667% {
-      transform: translateY(-594px);
-      animation-timing-function: steps(1, end);
-    }
-    95.8333% {
-      transform: translateY(-621px);
-      animation-timing-function: steps(1, end);
-    }
-    100% {
-      transform: translateY(0px);
-    }
-  }
-  .dm-ring-box-32 {
-    left: -7px;
-    top: -7px;
-  }
-  .dm-ring-32 {
-    --dm-w: 46px;
-    --dm-h: 46px;
-    --dm-frames: 28;
-    --dm-rest: translateY(0px);
-    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 1288' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='4'%3E%3Cpath d='M6 2h4m2 46h4m2 46h4m2 46h4m2 46h4m2 46h4m2 46h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4' stroke-opacity='0.45'/%3E%3Cpath d='M12 2h4m2 46h4m2 46h4m2 46h4m2 46h4m2 46h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-4 52h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-10 46h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m-4 40h4m2 46h4' stroke-opacity='0.75'/%3E%3Cpath d='M18 2h4m2 0h4m-4 46h4m2 0h4m-4 46h4m2 0h4m-4 46h4m2 0h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-4 46h4m-4 6h4m-10 46h4m2 0h4m-16 46h4m2 0h4m-16 46h4m2 0h4m-16 46h4m2 0h4m-16 46h4m2 0h4m-16 46h4m2 0h4m-16 46h4m2 0h4m-10 40h4m-4 6h4m-4 34h4m-4 6h4m-4 34h4m-4 6h4m-4 34h4m-4 6h4m-4 34h4m-4 6h4m-4 34h4m-4 6h4m-4 34h4m-4 6h4m-4 40h4m2 0h4m-4 46h4m2 0h4m-4 46h4m2 0h4'/%3E%3C/svg%3E");
-    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 1288' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='4'%3E%3Cpath d='M0 2h4m26 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m26 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m26 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m-22 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m-28 6h4m-4 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-34 6h4m-4 6h4m-4 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-40 6h4m-4 6h4m-4 6h4m-4 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m-4 6h4m-4 6h4m-4 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-40 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m-4 6h4m-4 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-34 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m-4 6h4m2 0h4m2 0h4m2 0h4m2 0h4m-28 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m-22 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m26 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m26 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m26 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-22 6h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-4 6h4m-28 6h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-4 6h4m-4 6h4m-34 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-4 6h4m-4 6h4m-4 6h4m-40 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-46 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-4 6h4m-4 6h4m-4 6h4m-4 6h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-40 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-4 6h4m-4 6h4m-4 6h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-34 4h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-4 6h4m-4 6h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-28 4h4m2 0h4m2 0h4m2 0h4m2 0h4m-4 6h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m-22 4h4m2 0h4m2 0h4m2 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m38 0h4m-46 6h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4m2 0h4'/%3E%3C/svg%3E");
-    --dm-time: 1736ms;
-    --dm-anim: dm-ring-32;
-  }
-  @keyframes dm-ring-32 {
-    0% {
-      transform: translateY(0px);
-      animation-timing-function: steps(1, end);
-    }
-    3.5714% {
-      transform: translateY(-46px);
-      animation-timing-function: steps(1, end);
-    }
-    7.1429% {
-      transform: translateY(-92px);
-      animation-timing-function: steps(1, end);
-    }
-    10.7143% {
-      transform: translateY(-138px);
-      animation-timing-function: steps(1, end);
-    }
-    14.2857% {
-      transform: translateY(-184px);
-      animation-timing-function: steps(1, end);
-    }
-    17.8571% {
-      transform: translateY(-230px);
-      animation-timing-function: steps(1, end);
-    }
-    21.4286% {
-      transform: translateY(-276px);
-      animation-timing-function: steps(1, end);
-    }
-    25% {
-      transform: translateY(-322px);
-      animation-timing-function: steps(1, end);
-    }
-    28.5714% {
-      transform: translateY(-368px);
-      animation-timing-function: steps(1, end);
-    }
-    32.1429% {
-      transform: translateY(-414px);
-      animation-timing-function: steps(1, end);
-    }
-    35.7143% {
-      transform: translateY(-460px);
-      animation-timing-function: steps(1, end);
-    }
-    39.2857% {
-      transform: translateY(-506px);
-      animation-timing-function: steps(1, end);
-    }
-    42.8571% {
-      transform: translateY(-552px);
-      animation-timing-function: steps(1, end);
-    }
-    46.4286% {
-      transform: translateY(-598px);
-      animation-timing-function: steps(1, end);
-    }
-    50% {
-      transform: translateY(-644px);
-      animation-timing-function: steps(1, end);
-    }
-    53.5714% {
-      transform: translateY(-690px);
-      animation-timing-function: steps(1, end);
-    }
-    57.1429% {
-      transform: translateY(-736px);
-      animation-timing-function: steps(1, end);
-    }
-    60.7143% {
-      transform: translateY(-782px);
-      animation-timing-function: steps(1, end);
-    }
-    64.2857% {
-      transform: translateY(-828px);
-      animation-timing-function: steps(1, end);
-    }
-    67.8571% {
-      transform: translateY(-874px);
-      animation-timing-function: steps(1, end);
-    }
-    71.4286% {
-      transform: translateY(-920px);
-      animation-timing-function: steps(1, end);
-    }
-    75% {
-      transform: translateY(-966px);
-      animation-timing-function: steps(1, end);
-    }
-    78.5714% {
-      transform: translateY(-1012px);
-      animation-timing-function: steps(1, end);
-    }
-    82.1429% {
-      transform: translateY(-1058px);
-      animation-timing-function: steps(1, end);
-    }
-    85.7143% {
-      transform: translateY(-1104px);
-      animation-timing-function: steps(1, end);
-    }
-    89.2857% {
-      transform: translateY(-1150px);
-      animation-timing-function: steps(1, end);
-    }
-    92.8571% {
-      transform: translateY(-1196px);
-      animation-timing-function: steps(1, end);
-    }
-    96.4286% {
-      transform: translateY(-1242px);
-      animation-timing-function: steps(1, end);
-    }
-    100% {
-      transform: translateY(0px);
     }
   }
   /* The bar: two rows of squares as wide as its box allows whole columns,

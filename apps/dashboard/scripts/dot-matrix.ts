@@ -3,7 +3,7 @@
  * of the kit's one dot-matrix language (scripts/lib/dot-matrix/language.ts,
  * the live agent avatars' direction A, the owner's pick on artifact
  * 1bca6125): the agent marks (ui/agent-mark), the status glyphs (LiveDot,
- * Spinner), the ring round an avatar (DotTracer) and the progress bar. With
+ * Spinner) and the progress bar. With
  * `--check` (part of `bun run check`) it writes nothing and fails when the
  * committed file is not what the frames make.
  *
@@ -36,7 +36,6 @@ import {
   sideOf,
 } from "./lib/dot-matrix/language";
 import { N, PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
-import { RINGS, ringSide } from "./lib/dot-matrix/tracer";
 import { writeOrCheck } from "./lib/generated";
 
 const OUT = "src/lib/tokens/dot-matrix.css";
@@ -81,7 +80,7 @@ interface StripSpec {
   once?: boolean;
   /** Where in its loop it starts, as a share of the loop: a list of them never beats in unison. */
   phase?: number;
-  /** The cells it draws at all (a ring draws only its rim); every cell when absent. */
+  /** The cells it draws at all; every cell when absent. */
   present?: Levels;
   /** Levels stepped in twentieths (a slow ramp), not the language's levels. */
   ramp?: boolean;
@@ -207,6 +206,7 @@ const ones = (n: number) => new Array<number>(n).fill(1);
 
 /** The mark's padding and corner in its tile, per size. */
 const TILE = {
+  dot: { pad: 2, radius: 3 },
   row: { pad: 3, radius: 3 },
   list: { pad: 4, radius: 5 },
 } as const;
@@ -215,7 +215,7 @@ const TILE = {
 const phaseOf = (i: number) => fixed((i * 0.29) % 1, 2);
 
 /** Each size's tile round the mark: the mark at its padding, its corner. */
-const tileCss = (["row", "list"] as const).flatMap((size) => {
+const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
   const tile = sideOf(5, GEOMETRY[size]) + 2 * TILE[size].pad;
   return [
     `.dm-tile-${size} {`,
@@ -230,7 +230,7 @@ const tileCss = (["row", "list"] as const).flatMap((size) => {
   ];
 });
 
-const agentCss = (["row", "list"] as const).flatMap((size) =>
+const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   AGENTS.flatMap((agent, i) =>
     AGENT_STATES.flatMap((state: AgentState) => {
       const { frames, shape } = agentFrames(agent, state);
@@ -283,31 +283,6 @@ const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
     );
   })
 );
-
-// ───────────────────────────── the ring round an avatar
-
-const ringCss = ([18, 32] as const).flatMap((av) => {
-  const r = RINGS[av];
-  return [
-    `.dm-ring-box-${av} {`,
-    `  left: ${-r.out}px;`,
-    `  top: ${-r.out}px;`,
-    "}",
-    ...take(
-      `Ring round a ${av}px avatar (${ringSide(r)}px box)`,
-      strip({
-        id: `dm-ring-${av}`,
-        cols: r.n,
-        rows: r.n,
-        geometry: r.geometry,
-        frames: r.frames,
-        shape: r.shape,
-        present: r.shape,
-        rest: r.frames[0]?.l ?? r.shape,
-      })
-    ),
-  ];
-});
 
 // ───────────────────────────── the progress bar
 
@@ -413,10 +388,6 @@ const SHARED = [
   "  position: relative;",
   "  flex: none;",
   "}",
-  "/* The ring's box round its avatar, which stands `relative`. */",
-  ".dm-ring {",
-  "  pointer-events: none;",
-  "}",
   "/* The strip, stepped by transform; a loop stands where the wall clock",
   "   does in it (`--loop-at`, motion/in-step), at its own phase. */",
   ".dm-strip {",
@@ -504,7 +475,6 @@ const shared = await formatText(
     ...SHARED,
     ...tileCss,
     ...glyphCss,
-    ...ringCss,
     ...barCss,
     "}",
     "",

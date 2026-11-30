@@ -1113,7 +1113,7 @@
         {/if}
         <tr>
           <td class="p-0 group-state-open:bg-bg-2" colspan={span}>
-            <Collapsible.Content fade>
+            <Collapsible.Content>
               <RoutineDetail
                 actions={actionsOf(routine)}
                 onchanged={read}
