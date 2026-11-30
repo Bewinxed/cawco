@@ -911,8 +911,7 @@
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-ring;
   box-shadow:
-    var(--edge),
-    var(--lifted-flat, var(--level-flat, var(--edge-contact-in)));
+    var(--edge), var(--lifted-flat, var(--level-flat, var(--edge-contact-in)));
   --ring: var(--lift-ring, var(--edge-ink));
 }
 /* A part lifted a step off its surface (`lift`, `control`): a recess
