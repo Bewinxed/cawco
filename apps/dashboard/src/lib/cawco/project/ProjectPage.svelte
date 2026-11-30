@@ -155,8 +155,9 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import projectsBoardColumnBones from "#lib/components/ui/skeleton/bones/projects-board-column.bones.json";
+  import projectsCalendarBones from "#lib/components/ui/skeleton/bones/projects-calendar.bones.json";
   import projectsEmptyBoardBones from "#lib/components/ui/skeleton/bones/projects-empty-board.bones.json";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
@@ -1758,113 +1759,120 @@
 {#snippet pane(value: string)}
   {#if value.startsWith("view:")}
     {@const view = board.views.find((each) => `view:${each.name}` === value)}
-    {#if view}
-      <div class="flex flex-col gap-space-3" in:reveal>
-        {#if view.draft}
-          <!-- The tab already says `draft`; the bar says what it is and
+    <!-- A view gone from the list as its tab leaves stands as its frame's
+         skeleton. -->
+    <div class="data-waiting:h-64" data-waiting={!view || undefined}>
+      <SkeletonOf
+        bones={viewsFrameBones}
+        fill
+        loading={!view}
+        place="projects:view"
+      >
+        {#if view}
+          <div class="flex flex-col gap-space-3">
+            {#if view.draft}
+              <!-- The tab already says `draft`; the bar says what it is and
                offers the two answers, kept together on one row. -->
-          <div
-            class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
-            out:crossOut
-          >
-            <span class="type-label min-w-0 shrink grow basis-56 text-tx"
-              >{viewsWords.drafted(viewLabel(view.name))}</span
-            >
-            <div class="flex flex-none gap-space-2">
-              <Button
-                label={viewsWords.keep}
-                onclick={() => keep(view.name)}
-                pending={keeping === view.name}
-                pendingLabel={viewsWords.keeping}
-                size="sm"
-                variant="outline"
-              />
-              <Button
-                label={viewsWords.discard}
-                onclick={() => discard(view.name)}
-                pending={discarding === view.name}
-                pendingLabel={viewsWords.discarding}
-                size="sm"
-                variant="ghost"
-              />
-            </div>
-          </div>
-          {@const fault = viewFaultOf(view.name)}
-          <!-- In the bar's own inset, under its words. -->
-          <RowFault
-            again={fault?.again}
-            data-view-refusal={view.name}
-            end="var(--spacing-space-3)"
-            indent="var(--spacing-space-3)"
-            reason={fault?.reason}
-          />
-        {:else}
-          <!-- A kept view's head: its ⋯ places it on a page, as a block. -->
-          <div
-            data-slot="view-head"
-            class="mark-line flex min-h-control-sm items-center gap-space-2 px-space-1"
-          >
-            <span
-              aria-hidden="true"
-              class="grid flex-none place-items-center text-tx-2"
-              data-box><IconArtifactSheet class="size-icon-md" /></span
-            >
-            <h2
-              class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"
-            >
-              {viewLabel(view.name)}
-            </h2>
-            <span data-box>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  aria-label={commonWords.moreFor(viewLabel(view.name))}
-                  class="touch-hit"
-                  size="icon-sm"
-                  variant="ghost"
+              <div
+                class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
+                out:crossOut
+              >
+                <span class="type-label min-w-0 shrink grow basis-56 text-tx"
+                  >{viewsWords.drafted(viewLabel(view.name))}</span
                 >
-                  <IconMore />
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" class="w-auto">
-                  <DropdownMenu.Sub>
-                    <DropdownMenu.SubTrigger>
-                      <IconLayers />
-                      <span>{blocksWords.placeOnPage}</span>
-                    </DropdownMenu.SubTrigger>
-                    <DropdownMenu.SubContent class="w-auto" min="compact">
-                      {#each SHOWN_BLOCK_PAGES as target (target)}
-                        <DropdownMenu.Item
-                          onSelect={() => placeView(view.name, target)}
-                          >{BLOCK_PAGE_TITLES[target]}</DropdownMenu.Item
-                        >
-                      {/each}
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Sub>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </span>
+                <div class="flex flex-none gap-space-2">
+                  <Button
+                    label={viewsWords.keep}
+                    onclick={() => keep(view.name)}
+                    pending={keeping === view.name}
+                    pendingLabel={viewsWords.keeping}
+                    size="sm"
+                    variant="outline"
+                  />
+                  <Button
+                    label={viewsWords.discard}
+                    onclick={() => discard(view.name)}
+                    pending={discarding === view.name}
+                    pendingLabel={viewsWords.discarding}
+                    size="sm"
+                    variant="ghost"
+                  />
+                </div>
+              </div>
+              {@const fault = viewFaultOf(view.name)}
+              <!-- In the bar's own inset, under its words. -->
+              <RowFault
+                again={fault?.again}
+                data-view-refusal={view.name}
+                end="var(--spacing-space-3)"
+                indent="var(--spacing-space-3)"
+                reason={fault?.reason}
+              />
+            {:else}
+              <!-- A kept view's head: its ⋯ places it on a page, as a block. -->
+              <div
+                data-slot="view-head"
+                class="mark-line flex min-h-control-sm items-center gap-space-2 px-space-1"
+              >
+                <span
+                  aria-hidden="true"
+                  class="grid flex-none place-items-center text-tx-2"
+                  data-box><IconArtifactSheet class="size-icon-md" /></span
+                >
+                <h2
+                  class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"
+                >
+                  {viewLabel(view.name)}
+                </h2>
+                <span data-box>
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger
+                      aria-label={commonWords.moreFor(viewLabel(view.name))}
+                      class="touch-hit"
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <IconMore />
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content align="end" class="w-auto">
+                      <DropdownMenu.Sub>
+                        <DropdownMenu.SubTrigger>
+                          <IconLayers />
+                          <span>{blocksWords.placeOnPage}</span>
+                        </DropdownMenu.SubTrigger>
+                        <DropdownMenu.SubContent class="w-auto" min="compact">
+                          {#each SHOWN_BLOCK_PAGES as target (target)}
+                            <DropdownMenu.Item
+                              onSelect={() => placeView(view.name, target)}
+                              >{BLOCK_PAGE_TITLES[target]}</DropdownMenu.Item
+                            >
+                          {/each}
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Sub>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Root>
+                </span>
+              </div>
+              {@const fault = viewFaultOf(view.name)}
+              <!-- In the head's own inset, under its name. -->
+              <RowFault
+                again={fault?.again}
+                data-view-refusal={view.name}
+                end="var(--spacing-space-1)"
+                indent="var(--spacing-space-1)"
+                reason={fault?.reason}
+              />
+            {/if}
+            <ViewOpenUi
+              hrefOf={(id) => hrefOf(id)}
+              onopen={openOne}
+              {projectId}
+              {view}
+            />
           </div>
-          {@const fault = viewFaultOf(view.name)}
-          <!-- In the head's own inset, under its name. -->
-          <RowFault
-            again={fault?.again}
-            data-view-refusal={view.name}
-            end="var(--spacing-space-1)"
-            indent="var(--spacing-space-1)"
-            reason={fault?.reason}
-          />
         {/if}
-        <ViewOpenUi
-          hrefOf={(id) => hrefOf(id)}
-          onopen={openOne}
-          {projectId}
-          {view}
-        />
-      </div>
-    {:else}
-      <div out:revealOut>
-        <Skeleton class="w-full" height="board" radius="card" />
-      </div>
-    {/if}
+      </SkeletonOf>
+    </div>
   {:else if value === "routines" && project}
     <!-- The routines, the strip's fourth tab: a page of blocks. -->
     <ViewRoutines
@@ -2020,11 +2028,6 @@
       onopen={openOne}
       tasks={shownTasks}
     />
-  {:else if value === "calendar" && dateField && board.dated}
-    <!-- What the skeleton below stood for until its dates were read. -->
-    <div in:reveal>
-      <ViewCalendar field={dateField} onopen={openOne} tasks={board.dated} />
-    </div>
   {:else if value === "made"}
     <ViewMade
       hrefOf={(id) => hrefOf(id)}
@@ -2034,9 +2037,17 @@
       tasks={shownTasks}
     />
   {:else}
-    <div out:revealOut>
-      <Skeleton class="w-full" height="board" radius="card" />
-    </div>
+    <!-- What is left is the Calendar, its week standing as its skeleton
+         until the dated tasks are read. -->
+    <SkeletonOf
+      bones={projectsCalendarBones}
+      loading={!(dateField && board.dated)}
+      place="projects:calendar"
+    >
+      {#if dateField && board.dated}
+        <ViewCalendar field={dateField} onopen={openOne} tasks={board.dated} />
+      {/if}
+    </SkeletonOf>
   {/if}
 {/snippet}
 
@@ -2350,11 +2361,13 @@
              hands its place to the view in its reveal; one view to the next
              swaps as the lists do (leave). -->
         {#if shown === "awaiting"}
-          <div
-            class="flex min-h-0 flex-col group-view-board:flex-auto group-view-canvas:flex-auto group-view-decisions-page:flex-auto"
-            out:revealOut
-          >
-            <Skeleton class="w-full" height="board" radius="card" />
+          <div class="h-64" out:revealOut>
+            <SkeletonOf
+              bones={viewsFrameBones}
+              fill
+              loading
+              place="projects:view"
+            />
           </div>
         {:else}
           <div

@@ -54,6 +54,7 @@
     tasks,
     field,
     range = "week",
+    today = new Date(),
     onopen,
   }: {
     tasks: ViewTask[];
@@ -61,6 +62,8 @@
     field: string;
     /** How much it shows at once: a week (the project's Calendar), or a month. */
     range?: "week" | "month";
+    /** The day it opens on when no task is placed: the clock's, unless a fixture fixes it. */
+    today?: Date;
     onopen: (id: string) => void;
   } = $props();
 
@@ -105,11 +108,11 @@
     })
   );
 
-  /** The first placed task's week, so the calendar opens where the work is. */
+  /** The first placed task's week, so the calendar opens where the work is; else today's. */
   const first = $derived(
     events.length > 0
       ? new Date(Math.min(...events.map((event) => event.start.getTime())))
-      : new Date()
+      : today
   );
 
   const options = $derived({

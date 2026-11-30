@@ -295,3 +295,10 @@
     </EditorFrame>
   </div>
 </Piece>
+
+<!-- A view's frame: what it draws is the project's own program, so its
+     skeleton is the well it stands in, as tall as its place gives it
+     (`data-bones-stretch`, SkeletonOf's `fill`). -->
+<Piece name="views-frame">
+  <div class="h-40 rounded-lg bg-ui" data-bones-stretch></div>
+</Piece>
