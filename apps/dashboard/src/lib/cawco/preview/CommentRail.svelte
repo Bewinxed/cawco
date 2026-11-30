@@ -68,6 +68,8 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import commentRowsBones from "#lib/components/ui/skeleton/bones/files-comment-rows.bones.json";
+  import commentRowsEmpty from "#lib/components/ui/skeleton/bones/files-comment-rows.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
@@ -947,10 +949,11 @@
            Dress Rule), at that row's height, so the list holds still as it
            lands; SkeletonOf hands over to the rows in place. -->
       <SkeletonOf
+        bones={commentRowsBones}
         count={shown.length}
+        empty={commentRowsEmpty}
         loading={hold === "reading"}
-        name="files-comment-rows"
-        slot="files:comment-rows"
+        place="files:comment-rows"
         typical={{ count: 3 }}
       >
         <div

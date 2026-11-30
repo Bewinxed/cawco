@@ -55,6 +55,8 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import artifactRowsBones from "#lib/components/ui/skeleton/bones/files-artifact-rows.bones.json";
+  import attachmentRowsBones from "#lib/components/ui/skeleton/bones/files-attachment-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconChevronDown,
@@ -823,10 +825,10 @@
           {@attach measured("artifacts", "[data-files-card]")}
         >
           <SkeletonOf
+            bones={artifactRowsBones}
             count={cards.length}
             loading={artifacts === null}
-            name="files-artifact-rows"
-            slot="files:artifact-rows"
+            place="files:artifact-rows"
             typical={{ count: 2 }}
           >
             <ArtifactCards {cards} {chosen} {onpick} {view} />
@@ -885,10 +887,10 @@
           {@attach highlight({ rows: "[data-files-row]" })}
         >
           <SkeletonOf
+            bones={attachmentRowsBones}
             count={attachmentHits.length}
             loading={attachments === null}
-            name="files-attachment-rows"
-            slot="files:attachment-rows"
+            place="files:attachment-rows"
             typical={{ count: 2 }}
           >
             <AttachmentRows
