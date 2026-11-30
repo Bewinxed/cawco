@@ -88,7 +88,7 @@
 {:else if place === "machines"}
   <div
     class="flex min-h-dvh items-start justify-center bg-surface-recess px-space-6 pt-(--pad-top) pb-space-8"
-    style:--pad-top="calc(var(--spacing-space-8) * 2)"
+    style:--pad-top="calc(var(--spacing-space-8) * 2 + var(--stage-room, 0px))"
   >
     <MachinesEmpty fleet="none" />
   </div>

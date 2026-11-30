@@ -368,11 +368,14 @@
 
 <!-- In the artifact panel as a person meets it: the panel's card and its
      floating head (SideSurface), beside the page on a desk and a sheet's on
-     a phone, the graph under the head as PreviewPane hosts it. -->
+     a phone, the graph under the head as PreviewPane hosts it. Drawn as a
+     whole screen on the design graph's stage, its card stands below the
+     stage's head (`--stage-room`, its top inset there). -->
 <div
   data-loaded={loaded.join(" ")}
   data-slot="directions-bench"
-  class="flex h-dvh min-h-0 bg-surface-page p-space-2 [&>*]:flex-1 max-phone:p-0 in-data-cawco-headed:p-0"
+  class="flex h-dvh min-h-0 bg-surface-page p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px) in-data-cawco-headed:p-0"
+  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
 >
   <SideSurface
     items={directionItems(head)}

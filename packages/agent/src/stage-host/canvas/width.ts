@@ -288,7 +288,7 @@ const CONVERTED = new WeakSet<CSSRule>();
 /** One hundredth of the frame's screen across and down, px: set on each body with a width (runtime.ts `sizeBody`). */
 export const SCREEN_VW = "--cawco-vw";
 export const SCREEN_VH = "--cawco-vh";
-/** What the page keeps round a drawing above and below it, px (the stage's gutters and the panel's head, page-style.ts): none on a page that keeps none. */
+/** What the page keeps below a drawing at its own window, px (the stage's gutter at its foot, page-style.ts; its top is the screen's, the head floating over it): none on a page that keeps none. */
 export const WINDOW_INSET = "--cawco-window-inset";
 /** One hundredth of the room the page's own window gives a drawing down, for {@link SCREEN_VH}: its height less {@link WINDOW_INSET}. */
 export const windowDown = (): string =>
