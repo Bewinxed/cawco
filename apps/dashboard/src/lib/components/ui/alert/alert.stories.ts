@@ -1,22 +1,17 @@
 /**
  * The kit's Alert (Component Story Format 3, live components) in a frame of
- * its own (alert-frame): each tint a notice takes, its glyph, its title, its
- * line and its action. The meta's args are every story's; a story's own
- * args are what it changes.
+ * its own (alert-frame): each tint a notice takes, with the kit's status
+ * glyph for it (icon-tile status.ts), its title, its line and its action.
+ * The meta's args are every story's; a story's own args are what it
+ * changes.
  */
-import {
-  IconError,
-  IconInfo,
-  IconSuccess,
-  IconWarningTriangle,
-} from "#lib/icons.js";
+import { IconShield } from "#lib/icons.js";
 import AlertFrame from "./alert-frame.svelte";
 
 export default {
   title: "Kit/Alert",
   component: AlertFrame,
   args: {
-    icon: IconInfo,
     title: "Sessions on build-box pause while it updates",
     line: "The daemon restarts in about a minute; nothing running is lost.",
   },
@@ -29,7 +24,6 @@ export const Note = {};
 export const Failed = {
   args: {
     variant: "destructive",
-    icon: IconError,
     title: "The hub stopped answering",
     line: "Sessions keep running on their machines; the board catches up once it's back.",
     action: "Try again",
@@ -40,7 +34,6 @@ export const Failed = {
 export const Warning = {
   args: {
     variant: "warning",
-    icon: IconWarningTriangle,
     title: "studio-mac is two releases behind",
     line: "Update it so new sessions start with the same tools as the rest of the fleet.",
     action: "Update",
@@ -51,7 +44,6 @@ export const Warning = {
 export const Done = {
   args: {
     variant: "success",
-    icon: IconSuccess,
     title: "All 14 checks passed on cockpit",
     line: undefined,
   },
@@ -74,5 +66,15 @@ export const OnACard = {
     title: "Push notifications are off on this phone",
     line: undefined,
     action: "Turn on",
+  },
+};
+
+/** A notice whose glyph says what it is about, not a status: its own. */
+export const OwnGlyph = {
+  args: {
+    variant: "warning",
+    icon: IconShield,
+    title: "Sessions start in Bypass on studio-mac",
+    line: "They run every tool without asking you first.",
   },
 };

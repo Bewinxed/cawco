@@ -15,7 +15,6 @@
   import { configureWords } from "@cawco/core/words/configure";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
-  import { IconWarningTriangle } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -126,7 +125,7 @@
 >
 
 {#snippet fault(text: string)}
-  <Alert.Root variant="destructive" icon={IconWarningTriangle}>
+  <Alert.Root variant="destructive">
     <Alert.Description>{text}</Alert.Description>
   </Alert.Root>
 {/snippet}

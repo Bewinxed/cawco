@@ -25,7 +25,7 @@
     AlertDescription,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { IconError, IconHourglass, IconTransfer } from "#lib/icons.js";
+  import { IconHourglass, IconTransfer } from "#lib/icons.js";
   import {
     chosenAccountSignedOut,
     type HrefOf,
@@ -122,7 +122,7 @@
     />
 
     {#if chosenSignedOut && chosenAccount}
-      <Alert layout="row" variant="destructive" icon={IconError}>
+      <Alert layout="row" variant="destructive">
         <AlertDescription>
           {words.account.signedOutAlert(chosenAccount.name)}
         </AlertDescription>

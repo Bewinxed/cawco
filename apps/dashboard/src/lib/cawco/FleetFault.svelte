@@ -4,11 +4,7 @@
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    IconChevronRight,
-    IconRefresh,
-    IconWarningTriangle,
-  } from "#lib/icons.js";
+  import { IconChevronRight, IconRefresh } from "#lib/icons.js";
   /**
    * One fault, rendered the same way everywhere it appears.
    *
@@ -257,10 +253,7 @@
      tint, no edge. A hub fault is not a machine's problem and does not wear a
      machine's tint: nothing downstream of it can be fixed until it is. -->
 <div class="min-w-0">
-  <Alert
-    variant={group.origin === "hub" ? "destructive" : "warning"}
-    icon={IconWarningTriangle}
-  >
+  <Alert variant={group.origin === "hub" ? "destructive" : "warning"}>
     <AlertTitle>
       <div
         data-slot="top"

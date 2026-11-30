@@ -11,7 +11,7 @@
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { IconCpu, IconDocument, IconInfo, IconKey } from "#lib/icons.js";
+  import { IconCpu, IconDocument, IconKey } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { page } from "$app/state";
   import {
@@ -259,7 +259,7 @@
 
   <!-- On the page's column, the editor's first row (DESIGN.md, Alert: a
        compact tinted row with its 16px glyph). -->
-  <Alert.Root icon={IconInfo}>
+  <Alert.Root>
     <Alert.Description>{words.newSessions}</Alert.Description>
   </Alert.Root>
 

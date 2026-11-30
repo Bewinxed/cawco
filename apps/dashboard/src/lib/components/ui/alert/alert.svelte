@@ -2,8 +2,8 @@
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
-  /* A mark box (design.css `mark-box`) laid out as a grid: its glyph in the
-     first column, standing on the title's first line; its words in the
+  /* A mark box (design.css `mark-box`) laid out as a grid: its status
+     glyph's tile in the first column, standing on the title's first line; its words in the
      next; the room round its words, and between them and the glyph and the
      action, the box's own. It is a container (`@container/alert`): its
      action (AlertAction) sits beside the words while the notice is wide
@@ -11,7 +11,7 @@
      it is not. Beside them it spans the rows they take (`--alert-rows`:
      the title's, and its line's where it has one). */
   const alertVariants = tv({
-    base: "group/alert @container/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[minmax(0,1fr)] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>[data-slot=icon-tile]]:grid-cols-[auto_minmax(0,1fr)] [&>:not(svg,[data-slot=alert-action],[data-slot=icon-tile])]:col-start-[-2] [&>svg]:text-current [&>[data-slot=icon-tile]]:-my-0.5 [--alert-rows:1] has-[>[data-slot=alert-description]]:[--alert-rows:2]",
+    base: "group/alert @container/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[auto_minmax(0,1fr)] gap-y-space-1 rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:-my-0.5 [--alert-rows:1] has-[>[data-slot=alert-description]]:[--alert-rows:2]",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),
@@ -51,6 +51,10 @@
     IconTile,
     type IconTileTone,
   } from "#lib/components/ui/icon-tile/index.js";
+  import {
+    STATUS_GLYPH,
+    type Status,
+  } from "#lib/components/ui/icon-tile/status.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -67,20 +71,27 @@
     surface?: AlertSurface;
     layout?: AlertLayout;
     /**
-     * Its glyph, in an icon tile one step above the notice (`IconTile`),
-     * in the notice's own ink.
+     * A glyph that says no status (a shield for a permission mode, a cloud
+     * for a sync), in place of its variant's status glyph.
      */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
   } = $props();
 
-  /** The tile's ink by the notice's tint. */
-  const TILE_TONE: Record<NonNullable<AlertVariant>, IconTileTone> = {
-    default: "default",
-    destructive: "danger",
-    warning: "caution",
-    success: "success",
-    info: "live",
+  /**
+   * Its tile by its tint: the tile's ink, and the kit's status glyph
+   * (icon-tile status.ts) for what the notice says, a note's the info one.
+   */
+  const TILE: Record<
+    NonNullable<AlertVariant>,
+    { tone: IconTileTone; status: Status }
+  > = {
+    default: { tone: "default", status: "info" },
+    destructive: { tone: "danger", status: "danger" },
+    warning: { tone: "caution", status: "warning" },
+    success: { tone: "success", status: "success" },
+    info: { tone: "live", status: "info" },
   };
+  const tile = $derived(TILE[variant ?? "default"]);
 
   /**
    * One step above its parent surface, as `lift` draws it (its own offset
@@ -99,8 +110,10 @@
   bind:this={ref}
   {...restProps}
 >
-  {#if icon}
-    <IconTile {icon} size="sm" tone={TILE_TONE[variant ?? "default"]} />
-  {/if}
+  <IconTile
+    icon={icon ?? STATUS_GLYPH[tile.status]}
+    size="sm"
+    tone={tile.tone}
+  />
   {@render children?.()}
 </div>

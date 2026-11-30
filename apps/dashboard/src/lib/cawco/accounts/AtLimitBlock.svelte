@@ -39,7 +39,7 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
-  import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
+  import { IconArrowUpRight } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { hueVar, nameOf, TERMS_URL } from "./model.svelte";
   import StrategyFigure from "./StrategyFigure.svelte";
@@ -107,12 +107,7 @@
     {words.head}
   </h3>
   {#if unread !== undefined}
-    <Alert
-      class="mb-space-3"
-      role="status"
-      variant="warning"
-      icon={IconWarningTriangle}
-    >
+    <Alert class="mb-space-3" role="status" variant="warning">
       <AlertDescription>{words.unread(unread)}</AlertDescription>
     </Alert>
   {/if}
