@@ -33,6 +33,12 @@ import {
   setupLanding,
 } from "@cawco/core/artifact-needs";
 import { PICTURE_VIEW } from "@cawco/core/artifact-picture";
+import {
+  BLOCK_STILL_SCHEMES,
+  blockStillKey,
+  blockStillWidth,
+  designDrawings,
+} from "@cawco/core/block-stills";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import { type CanvasAuthor, canvasOutline } from "@cawco/core/canvas";
 import { dataUrlBytes, deskCaptures } from "@cawco/core/captures";
@@ -148,6 +154,7 @@ import { designArtifactOf, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
 import { ElysiaStatus, problem } from "elysia";
 import type { Doc } from "yjs";
+import type { BlockShown } from "../block-stills";
 import type { ArtifactRow, GoneArtifact } from "../db/artifacts";
 import {
   type BuiltProgram,
@@ -3025,6 +3032,89 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return verify instanceof ElysiaStatus ? verify : { ...answer, verify };
   };
 
+  /** Keeps `drawn`'s picture as still `key` of `row` in `scheme`; why it can't, in words, else null. */
+  const stillKept = (
+    row: ArtifactRow,
+    key: string,
+    scheme: "light" | "dark",
+    drawn: object
+  ): string | null => {
+    if (drawn instanceof ElysiaStatus) {
+      return `${scheme}: ${JSON.stringify(drawn.response)}`;
+    }
+    if ("png" in drawn && typeof drawn.png === "string" && drawn.png) {
+      store.keepStill(row.id, key, scheme, Buffer.from(drawn.png, "base64"));
+      return null;
+    }
+    return `${scheme}: no picture`;
+  };
+
+  /** A reply's block `shown` showing page `row`: its picture as artifact_read draws it, kept once for both schemes (a page draws as itself in either). */
+  const pageStills = async (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    shown: BlockShown
+  ): Promise<string[]> => {
+    const key = blockStillKey(shown.block, shown.source, row.name);
+    if (store.hasStill(row.id, key, "light")) {
+      return [];
+    }
+    const drawn = await pictureFor(
+      instance,
+      newestVersion(row),
+      blockStillWidth(true),
+      undefined
+    );
+    return BLOCK_STILL_SCHEMES.flatMap((scheme) => {
+      const why = stillKept(row, key, scheme, drawn);
+      return why ? [`${row.name} (${why})`] : [];
+    });
+  };
+
+  /** A reply's block `shown` showing design `row`: each drawing it shows, as the stage draws its story in each scheme. */
+  const designStills = async (
+    instance: InstanceRow,
+    row: ArtifactRow,
+    shown: BlockShown
+  ): Promise<string[]> => {
+    const { alone, drawings } = designDrawings(
+      summaryOf(row).stage ?? "",
+      row.title,
+      shown.frame
+    );
+    const width = blockStillWidth(alone);
+    const unkept: string[] = [];
+    for (const drawing of drawings) {
+      const key = blockStillKey(shown.block, shown.source, drawing.file);
+      for (const scheme of BLOCK_STILL_SCHEMES) {
+        if (store.hasStill(row.id, key, scheme)) {
+          continue;
+        }
+        const state =
+          designOf(row) || !drawing.story
+            ? {}
+            : {
+                state: {
+                  story: `${drawing.file}:${drawing.story}`,
+                  scheme,
+                  width,
+                },
+              };
+        const drawn = await sheetReadOf(instance, row, undefined, false, {
+          render: true,
+          png: true,
+          width,
+          ...state,
+        });
+        const why = stillKept(row, key, scheme, drawn);
+        if (why) {
+          unkept.push(`${row.name} ${drawing.file} (${why})`);
+        }
+      }
+    }
+    return unkept;
+  };
+
   /** The picture read `told` answered for `row`, kept at `save` in `instance`'s workspace: the path written. */
   const keptIn = (
     instance: InstanceRow,
@@ -5023,6 +5113,52 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       store.keepThumbnail(id, "json", JSON.stringify(kept));
       thumbnails.set(id, kept);
       return kept;
+    },
+
+    /**
+     * Keeps a still of each drawing a reply's block `block` (its fence's
+     * program `source`) shows of the design or page `named` (its Preview,
+     * `frame` naming one drawing or none for the design whole): the
+     * stage's own drawing of the drawing's story, in each scheme, at the
+     * width the block stands it at (core block-stills.ts), or the page's
+     * picture as artifact_read draws it, kept by its key under the
+     * artifact. A still already kept for the same version stays: a fence
+     * written again word for word is the same version. Read as the reply
+     * lands (block-stills.ts), so a replaced block stands as what its
+     * design drew when that version was written. Nothing for a name no
+     * design of the session has; a drawing the stage can't draw now is
+     * left unkept, in words, for the caller to log.
+     */
+    keepBlockStills: async (
+      instanceId: string,
+      shown: BlockShown
+    ): Promise<string[]> => {
+      const instance = deps.instance(instanceId);
+      if (!instance) {
+        return [];
+      }
+      const row = [...db.ofInstance(instance.id), ...filesOf(instance)].find(
+        (one) =>
+          (one.kind === "component" || one.kind === "page") &&
+          (one.name === shown.named || one.id === shown.named)
+      );
+      if (!row) {
+        return [];
+      }
+      return row.kind === "page"
+        ? await pageStills(instance, row, shown)
+        : await designStills(instance, row, shown);
+    },
+
+    /** A block version's still of design or page `id` in `scheme` (core block-stills.ts `blockStillKey`), or null when none was kept. */
+    stillFile: (id: string, key: string, scheme: "light" | "dark") => {
+      if (!db.get(id)) {
+        return problem(404, {
+          code: "artifact-not-on-hub",
+          detail: `No artifact ${id} on this hub.`,
+        });
+      }
+      return store.still(id, key, scheme);
     },
 
     /** An artifact's latest picture in `scheme` (a single page's one picture in both), or null. */

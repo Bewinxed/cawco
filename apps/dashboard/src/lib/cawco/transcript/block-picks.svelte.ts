@@ -23,8 +23,9 @@ const readBlockPicks = async (instanceId: string): Promise<void> => {
       instanceId,
       await hubData(hub.api.instances({ id: instanceId })["block-picks"].get())
     );
-  } catch {
+  } catch (error) {
     // Unread, each Pick stands as its parked ask says; the next change of its asks reads again.
+    console.warn(`[block-picks] ${instanceId}'s Picks were not read`, error);
   }
 };
 

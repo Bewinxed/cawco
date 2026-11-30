@@ -105,7 +105,7 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
   "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it when your work turns on a go-ahead or a fact only the person knows. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, and a design to judge opens on the design graph, as the `show` skill says.";
+  "Use it for a go-ahead or a fact only the person knows that your work turns on. A choice whose options are seen is a Pick in a block of your reply; a design to judge opens on the design graph (`show` skill).";
 
 /** The most questions one ask carries, answered one at a time in a row. */
 const QUESTIONS_MAX = 4;

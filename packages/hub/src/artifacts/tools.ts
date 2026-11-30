@@ -300,7 +300,7 @@ export const artifactCreate = {
       .boolean()
       .optional()
       .describe(
-        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is.'
+        'true: made for Preview("<name>") in a block of your reply; their panel stays as it is.'
       ),
   },
 };

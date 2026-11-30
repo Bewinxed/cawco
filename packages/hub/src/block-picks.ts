@@ -30,7 +30,6 @@ import {
   type BlockPickOption,
   type BlockPickRecord,
   type BlockPicksRead,
-  INLINE_BLOCK_LANG,
   inlineBlocksIn,
   pickQuestion,
 } from "@cawco/core/inline-blocks";
@@ -42,6 +41,7 @@ import type { Asks } from "./asks";
 import type { DbShape } from "./db";
 import { blockElementsNamed } from "./decision-program";
 import { uuidOf } from "./named-uuid";
+import { replyBlockText } from "./reply-blocks";
 
 /** A prop's text, trimmed; undefined for anything else or an empty one. */
 const textOf = (value: unknown): string | undefined =>
@@ -202,10 +202,8 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
   return {
     /** A session's own assistant frame: raises, replaces or withdraws its blocks' questions. */
     frame(instanceId: string, message: NeutralAssistantMessage): void {
-      const text = message.message.content
-        .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("\n\n");
-      if (!text.includes(INLINE_BLOCK_LANG)) {
+      const text = replyBlockText(message);
+      if (text === null) {
         return;
       }
       const blocks = blockPicksIn(text);

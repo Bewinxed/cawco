@@ -175,11 +175,6 @@ export const transcriptWords = {
   blockPickAnsweredBy: (session: string): string => `Answered by ${session}`,
   /** A block's Pick answered by a session the hub knows no name of. */
   blockPickAnsweredBySession: "Answered by another session",
-  /** A block's Pick recorded from his words elsewhere, by the session that recorded them. */
-  blockPickRecordedBy: (session: string): string =>
-    `Recorded by ${session} from your words`,
-  /** A block's Pick recorded from his words, by a session the hub knows no name of. */
-  blockPickAnsweredInWords: "Answered in your words",
   /** A block's Pick answered in the agent's own interface. */
   blockPickAnsweredInHarness: "Answered in the agent's own interface",
   /** A block's Pick answered in words no option has (Other, or recorded from his message): what he said, quoted. */
@@ -203,8 +198,9 @@ export const transcriptWords = {
   /** A block's Preview naming no page or design of its conversation. */
   blockArtifactMissing: (name: string): string =>
     `No page or design named “${name}” in this conversation.`,
-  /** A block's Preview of a design, in a replaced block: what stands in the design's place. */
-  blockDesignStill: (title: string): string => `Design: ${title}`,
+  /** A replaced block's page or design that no picture was kept of for this version, by its name. */
+  blockNoStill: (title: string): string =>
+    `No picture of ${title} was kept for this version`,
   /** A kept block refused for markup in its words, the markup's start quoted. */
   blockMarkupRefused: (markup: string): string =>
     `“${markup}” holds markup: a block's words are plain.`,
