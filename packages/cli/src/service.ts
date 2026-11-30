@@ -232,12 +232,12 @@ const isCheckout = (dir: string): boolean => {
 };
 
 /**
- * What this CLI is running from. A release when `dashboard/serve.ts` sits
- * beside the running `cli.js` — asked first, and of the resolved path, because
- * a release runs through the link bun puts in its global bin directory. A
- * checkout when a workspace manifest is found walking up; there `Bun.main`
- * rather than the derived cli.ts, so that installing from a branch installs
- * this very process's entry point, which is what testing a branch means.
+ * What this CLI is running from. A release when it is the standalone
+ * executable, each unit that executable with its verb, read off the resolved
+ * path. A checkout when a workspace manifest is found walking up; there
+ * `Bun.main` rather than the derived cli.ts, so that installing from a branch
+ * installs this very process's entry point, which is what testing a branch
+ * means.
  */
 const here = (): Layout => {
   if (standalone) {
