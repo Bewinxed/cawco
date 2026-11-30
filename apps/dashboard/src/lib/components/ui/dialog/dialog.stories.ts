@@ -9,7 +9,8 @@ export default {
   title: "Kit/Dialog",
   component: DialogFrame,
   args: {
-    title: "Connect studio-mac to this hub",
+    title: "Connect {name} to this hub",
+    name: "studio-mac",
     line: "Run the pairing command on studio-mac; it joins over your tailnet and shows up in the fleet within a minute.",
     confirm: "Copy the command",
     height: 360,

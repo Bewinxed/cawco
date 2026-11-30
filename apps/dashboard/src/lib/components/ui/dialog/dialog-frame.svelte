@@ -13,12 +13,15 @@
 
   let {
     title,
+    name,
     line,
     confirm,
     height,
   }: {
-    /** Its title. */
+    /** Its title, `{name}` standing where the machine's name goes. */
     title: string;
+    /** The machine's name, set whole in the title (a `<bdi>`). */
+    name: string;
     /** What it says. */
     line: string;
     /** Its primary action's words. */
@@ -26,6 +29,8 @@
     /** The frame's least height, px: room for the dialog. */
     height: number;
   } = $props();
+
+  const parts = $derived(title.split("{name}"));
 </script>
 
 <div
@@ -42,7 +47,7 @@
       trapFocus={false}
     >
       <Dialog.Header icon={IconLaptop}>
-        <Dialog.Title>{title}</Dialog.Title>
+        <Dialog.Title>{parts[0]}<bdi>{name}</bdi>{parts[1]}</Dialog.Title>
       </Dialog.Header>
       <p class="text-tx-2 type-body">{line}</p>
       <Dialog.Footer>
