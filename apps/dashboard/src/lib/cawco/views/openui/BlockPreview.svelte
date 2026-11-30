@@ -1,7 +1,12 @@
 <!--
-  A block's Preview in a reply (tsk-330): an HTML page artifact its
-  conversation made (artifact_create with `html`), live in a frame, found
-  by the name the agent gave it among the session's artifacts. The page
+  A block's Preview in a reply (tsk-330, tsk-599): an artifact its
+  conversation made, found by the name the agent gave it among the
+  session's artifacts, live in the block. A design (a component artifact)
+  is framed on its graph's own stage (BlockDesign); an HTML page
+  (artifact_create with `html`) as follows. Either carries one act under
+  it, opening it in the session's panel, a design on its design graph,
+  where he pins it. A name the list doesn't hold yet reads the list again
+  once (an artifact made for the reply, `inline`, is listed as it is made). The page
   stands at its own address on the origin that serves it (`/__cawco/page/
   <id>/`, preview/page-source.ts, as the Decisions tab and Files load a
   page): another origin than the dashboard's, so its HTML runs in its own
@@ -26,12 +31,14 @@
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconArtifactPageLinear } from "#lib/icons.js";
+  import { IconArtifactPageLinear, IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
+  import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
   import { BLOCK_ROOM, blockSize } from "./block-size";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
@@ -42,6 +49,7 @@
     artifact: unknown;
     caption?: unknown;
     size?: unknown;
+    frame?: unknown;
   }> = $props();
 
   const media = blockMediaHere();
@@ -50,18 +58,39 @@
   const size = $derived(blockSize(props.size) ?? "medium");
   /** Its conversation's artifacts; undefined while they are read. */
   const listed = $derived(media.pages?.list());
-  /** The page it names, by its name or its id; null when none of the conversation's is. */
-  const page = $derived.by((): ArtifactSummary | null | undefined => {
+  /** The page or design it names, by its name or its id; null when none of the conversation's is. */
+  const found = $derived.by((): ArtifactSummary | null | undefined => {
     if (listed === undefined) {
       return undefined;
     }
     return (
       listed.find(
-        (one) => one.kind === "page" && (one.name === asked || one.id === asked)
+        (one) =>
+          (one.kind === "page" || one.kind === "component") &&
+          (one.name === asked || one.id === asked)
       ) ?? null
     );
   });
-  const title = $derived(page?.title || asked);
+  const page = $derived(found?.kind === "page" ? found : null);
+  const design = $derived(found?.kind === "component" ? found : null);
+  const frameAsked = $derived(props.frame ? String(props.frame) : null);
+  const title = $derived(found?.title || asked);
+
+  // A name its list doesn't hold: read again once, an artifact made for this reply among it.
+  $effect(() => {
+    if (found === null) {
+      media.pages?.seek(asked);
+    }
+  });
+
+  /** Why Open in panel didn't open it; null once it did. */
+  let openRefused = $state<string | null>(null);
+  async function openInPanel() {
+    if (!(found && media.pages)) {
+      return;
+    }
+    openRefused = await media.pages.open(found);
+  }
   const still = $derived(page && media.pages ? media.pages.still(page) : null);
 
   let frame = $state<HTMLIFrameElement>();
@@ -73,17 +102,17 @@
 
   // Where the page is served, asked once it is found, for a live block.
   $effect(() => {
-    const found = page;
+    const shown = page;
     const { pages, still: stands } = media;
     served = null;
     problem = null;
     loaded = false;
     down = null;
-    if (!(found && pages) || stands) {
+    if (!(shown && pages) || stands) {
       return;
     }
     let live = true;
-    pages.frame(found).then((answer) => {
+    pages.frame(shown).then((answer) => {
       if (!live) {
         return;
       }
@@ -176,10 +205,15 @@
   class={["m-0 min-w-0 max-w-full", BLOCK_ROOM[size]]}
   data-slot="block-preview"
 >
-  {#if page === null}
-    <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
-      {transcriptWords.blockPageMissing(asked)}
+  {#if found === null}
+    <p
+      class="m-0 type-meta text-tx-2 wrap-anywhere"
+      data-slot="media-gone"
+    >
+      {transcriptWords.blockArtifactMissing(asked)}
     </p>
+  {:else if design}
+    <BlockDesign {design} frame={frameAsked} />
   {:else if problem}
     <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
       {transcriptWords.blockPageFailed(title, problem)}
@@ -238,9 +272,31 @@
       {/if}
     </div>
   {/if}
-  {#if caption}
-    <figcaption class="mt-space-2 type-meta text-tx-2 wrap-anywhere">
-      {caption}
+  {#if caption || (found && media.pages?.open && !media.still)}
+    <!-- mark-line: the caption and the act share the line under the frame -->
+    <figcaption
+      class="mt-space-2 flex min-w-0 flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1"
+    >
+      <span class="min-w-0 type-meta text-tx-2 wrap-anywhere"
+        >{caption}</span
+      >
+      {#if found && media.pages?.open && !media.still}
+        <Button
+          icon={IconExternal}
+          label={transcriptWords.blockOpenInPanel}
+          onclick={openInPanel}
+          size="xs"
+          variant="ghost"
+        />
+      {/if}
     </figcaption>
+  {/if}
+  {#if openRefused}
+    <p
+      class="mt-space-1 type-meta text-status-fail-ink wrap-anywhere"
+      role="alert"
+    >
+      {transcriptWords.blockOpenFailed(title, openRefused)}
+    </p>
   {/if}
 </figure>

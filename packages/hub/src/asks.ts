@@ -105,7 +105,7 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
   "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it for a go-ahead or a fact only the person knows that your work turns on; a design to judge and a choice between options open in their panel, as the `show` skill says.";
+  "Use it when your work turns on a go-ahead or a fact only the person knows. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, and a design to judge opens on the design graph, as the `show` skill says.";
 
 /** The most questions one ask carries, answered one at a time in a row. */
 const QUESTIONS_MAX = 4;
@@ -745,6 +745,31 @@ export const createAsks = (deps: AsksDeps) => {
       }
       for (const ask of open) {
         withdraw(ask, ENDED_WHY);
+      }
+    },
+
+    /**
+     * The question a Pick in `actor`'s reply asks (block-picks.ts), asked
+     * as `actor`'s ({@link question}), in place of `replaces`, its Pick's
+     * open question that it rewords: the words its session reads.
+     */
+    blockQuestion(
+      actor: InstanceRow,
+      asked: AskedQuestion,
+      replaces?: string
+    ): { words: string } {
+      const old = replaces === undefined ? undefined : deps.asks.get(replaces);
+      if (old?.state === "open" && old.instanceId === actor.id) {
+        withdraw(old, "replaced by its asker's reworded Pick");
+      }
+      return { words: question(actor, asked) };
+    },
+
+    /** `actor` takes back its own open question `id`, saying why: off every screen, waiting on no one. */
+    withdrawOwn(actor: InstanceRow, id: string, why: string): void {
+      const ask = deps.asks.get(id);
+      if (ask?.state === "open" && ask.instanceId === actor.id) {
+        withdraw(ask, why);
       }
     },
 

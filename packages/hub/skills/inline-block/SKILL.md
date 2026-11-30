@@ -37,7 +37,9 @@ Image(file: string, alt: string, caption?: string, size?: "small" | "medium" | "
 Video(file: string, caption?: string, size?: "small" | "medium" | "full") — A clip from a file, in the platform's player: a screen recording, a video you generated.
 Audio(file: string, caption?: string) — A sound from a file, in the platform's player: narration a text-to-speech tool made, a recording.
 Slides(children: any[], caption?: string) — Its children one at a time, stepped through with arrows and a count, swiped on a phone: each child is one slide, a picture or a Column of any components.
-Preview(artifact: string, caption?: string, size?: "small" | "medium" | "full") — An HTML page artifact of this conversation, live in a frame: a visual no other component draws, such as a custom chart or an explainer; a design of product UI goes on the design graph (the show skill). Make the page first with artifact_create (kind "page", its `html`); its HTML never goes in the block.
+Preview(artifact: string, caption?: string, size?: "small" | "medium" | "full", frame?: string) — One artifact of this conversation, live in the block: an HTML page (a visual no other component draws, such as a custom chart or an explainer), or a design of product UI on the design graph (kind "component"), at one story or with its directions side by side, each with the design's own pick. One press opens a design on its graph, where the person pins it. Make the artifact first with artifact_create and `inline: true`, so the person's panel stays as it is; its HTML never goes in the block.
+Pick(id: string, question: string, options: Option[], waiting?: string, meanwhile?: string, multiple?: boolean) — A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: on every screen and push, and answered once, wherever it is answered first.
+Option(label: string, shows?: any, line?: string, recommended?: boolean) — One answer of a Pick, under what shows it. Pressed, it is the person's answer, and reaches you as its label.
 
 ## Hoisting and streaming
 
@@ -65,6 +67,14 @@ root = Column([chart])
 chart = Diagram("xychart-beta\ntitle \"Spend per week\"\nx-axis [W1, W2, W3, W4]\ny-axis \"USD\"\nbar [42, 58, 37, 61]", "Hub records, last four weeks", "small")
 ```
 
+```openui name="Status marks"
+root = Column([marks, weight])
+marks = Preview("status-marks", "The four status marks at 16px, light and dark")
+weight = Pick("weight", "Which line weight for the status marks?", [regular, heavy], "Committing the status marks")
+regular = Option("Regular", null, "Solar's own 1.5 line")
+heavy = Option("Heavy", null, "A 2.5 line with round caps", true)
+```
+
 ```openui name="Tray chips, before and after"
 root = Column([pair])
 pair = Row([before, after])
@@ -82,12 +92,13 @@ Before finishing, walk your output and verify:
 - Revise a block by writing a later fence under the same name: it becomes the block's newer version, and the earlier one folds and points to it. A new name is a new block.
 - Keep a block past this message as a page: artifact_create with kind "page", does "judge", the program as `program` and its name in lowercase words joined by dashes as `name`; revise it there with artifact_update's statements.
 - Write every figure, row and word as a literal: the data you have now.
-- A block shows information; a choice for the person goes through `ask` or a decision page.
+- A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each under what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick exactly one of `waiting` (your work holds until the answer) or `meanwhile` (what you go ahead with), two or more Options with labels of their own, and at most one recommended. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.
+- A design's directions are picked by the design's own pick: Preview draws them side by side with it, so no Pick goes around them. A Pick between designs is between different artifacts, each in its Option's Preview.
 - Every word in a block is plain text; diagram syntax lives in a Diagram's Mermaid.
 - The block draws no title of its own: a heading is a Text in the program.
 - A size sets a Diagram's, Image's, Video's or Preview's width on a desk: "small" about 400px, beside the words (a pie of a few short slice names, up to six bars, an upright phone screenshot or clip); "medium" the text column, about 580px; "full" the whole turn, about 1100px, for a dense diagram or a wide screen. A Diagram, Video or Preview left unsized is "medium"; an Image left unsized stands at its own size up to the text column, and pictures in a Row share the row. On a phone every size is the screen's width.
 - An Image, Video or Audio names its file by its absolute path on your machine, or by its path in the project's folder, where a delegate's outputs land (assets/<item>/…). A screenshot you took, an image you generated, a narration a text-to-speech tool saved: name the file where it is, up to 50 MB. A block reaches no network, so a web address shows nothing: save the file first.
-- To show HTML of your own (a custom chart, an explainer), make it a page first: artifact_create with kind "page" and its `html`. Then Preview("<its name>") shows it live in a frame in the block. The fence holds the program alone, never HTML.
+- Preview shows an artifact of this conversation live. For HTML of your own (a custom chart, an explainer), make a page first: artifact_create with kind "page", its `html` and `inline: true`. For a design of product UI, make it on the design graph (kind "component", the design-graph skill) with `inline: true`: Preview("<its name>") draws its first story, or its directions side by side, and `frame` names one direction or one story. `inline: true` leaves the person's panel as it is; one press on the block opens the design there. The fence holds the program alone, never HTML.
 - Slides steps through its children one at a time: use it for steps read in order, or for more pictures than fit side by side (four or more). Two or three things to compare go side by side in a Row, where the eye moves between them at once.
 - A chart's name is its Mermaid `title` (a flowchart's in a `---\ntitle: …\n---` header), drawn as its heading; the Diagram's caption is a meta line under it for the source or the period, or left out.
 - Pele, the renderer, lays a chart out at its width: in under about 400px a pie's legend moves under it and an axis shows every other label (it never turns them). A left-to-right diagram too wide for its room is redrawn top to bottom, and one still too wide shrinks while its words stay readable, then scrolls sideways.

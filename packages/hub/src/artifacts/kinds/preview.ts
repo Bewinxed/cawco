@@ -226,6 +226,10 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     if (input.reading) {
       return { maker, owner, reading: true };
     }
+    // One made for its maker's reply is its maker's own, as a reading is.
+    if (input.inline) {
+      return { maker, owner, inline: true };
+    }
     const alone: Making = { maker, owner };
     if (
       input.kind !== "preview" ||
