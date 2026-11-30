@@ -2888,6 +2888,14 @@
     margin-block: calc((1lh - var(--mark-size)) / 2);
     margin-inline: calc((1cap - var(--mark-size)) / 2);
   }
+  /* A dot-matrix glyph (`.dm`, dot-glyph.svelte) lights its LEDs to its
+     box's edges and a pixel past them, where an icon's drawing sits inside
+     its box: so it takes its whole box beside the words, not a cap height's
+     width, and the room from its LEDs to the words is the box's gap, as the
+     room round the words is, not the gap less its overhang. */
+  :where(&.dm:not(.mark-box)) {
+    margin-inline: 0;
+  }
   :where(&):where(:not([class*="size-"])) {
     inline-size: var(--mark-size);
     block-size: var(--mark-size);

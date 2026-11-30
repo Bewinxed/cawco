@@ -76,7 +76,7 @@
   }: {
     /** The words' language: English, or German, whose words run longest. */
     lang?: "en" | "de";
-    stateLook: "glyph" | "centred" | "split" | "badges" | "asks";
+    stateLook: "glyph" | "badge";
   } = $props();
 </script>
 
