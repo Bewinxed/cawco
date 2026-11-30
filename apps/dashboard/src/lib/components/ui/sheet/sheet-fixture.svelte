@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Component } from "svelte";
+  import * as Sheet from "./index.js";
   /**
    * The kit's Sheet in a frame of its own (its states file's): open from
    * its side over its scrim, drawn in place (the portal off) in a box that
@@ -7,8 +7,7 @@
    * frame), its floating header and a body of rows as the kit's Buttons. It
    * stays open: a press outside or Esc leaves it.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Sheet from "./index.js";
+  import SheetRows, { type SheetRow } from "./sheet-rows.svelte";
 
   let {
     title,
@@ -21,7 +20,7 @@
     /** The edge it comes from. */
     side: "left" | "right";
     /** What it lists: each row's words and its glyph. */
-    rows: { label: string; icon: Component }[];
+    rows: SheetRow[];
     /** The frame's height, px. */
     height: number;
   } = $props();
@@ -41,18 +40,7 @@
       {title}
       trapFocus={false}
     >
-      <div
-        class={[
-          "flex min-h-0 flex-1 flex-col gap-space-1 overflow-y-auto p-4",
-          Sheet.scroller,
-        ]}
-      >
-        {#each rows as row (row.label)}
-          <Button align="row" class="mark-hang" variant="ghost"
-            ><row.icon />{row.label}</Button
-          >
-        {/each}
-      </div>
+      <SheetRows class={["flex-1", Sheet.scroller]} {rows} />
     </Sheet.Content>
   </Sheet.Root>
 </div>

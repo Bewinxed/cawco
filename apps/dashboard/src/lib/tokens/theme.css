@@ -200,18 +200,6 @@
      or an avatar there, so the words after any mark start on one text
      keyline. */
   --spacing-lead: calc(var(--spacing) * 6);
-  /* Where a menu item's words start in from its edge (menu-item: a mark box
-     at the small control's height, its words in the label role): half of
-     what the item's height has over the sans face's cap height. A menu's
-     heading and label start there too, so a section's name stands on its
-     items' text edge (the owner's pin on the command list); under a finger
-     the item stands at the large control's height. */
-  --spacing-menu-text: calc(
-    (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) / 2
-  );
-  --spacing-menu-text-coarse: calc(
-    (var(--spacing-control-lg) - var(--text-base) * var(--cap-height-sans)) / 2
-  );
   --spacing-row: calc(var(--spacing) * 10);
 
   --spacing-measure: 72ch;
@@ -1574,6 +1562,21 @@
        that lands on a row (the owner's pin on the board, 2026-11-30: top and
        bottom thicker than left and right). */
     --ring-w: 1px;
+    /* Where a menu item's words start in from its edge (menu-item: a mark box
+       at the small control's height, its words in the label role): half of
+       what the item's height has over the sans face's cap height. A menu's
+       heading and label start there too, so a section's name stands on its
+       items' text edge (the owner's pin on the command list); under a finger
+       the item stands at the large control's height. Off the 4px grid by
+       what it measures, so it is no spacing step. */
+    --menu-text: calc(
+      (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
+        2
+    );
+    --menu-text-coarse: calc(
+      (var(--spacing-control-lg) - var(--text-base) * var(--cap-height-sans)) /
+        2
+    );
   }
 
   @media (1.2x <= resolution < 1.4x) {
