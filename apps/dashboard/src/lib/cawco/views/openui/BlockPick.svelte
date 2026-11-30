@@ -189,7 +189,7 @@
   data-state={record?.outcome ?? record?.state ?? "unasked"}
 >
   <p
-    class="m-0 max-w-measure type-label text-pretty text-tx wrap-anywhere"
+    class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
     id="{uid}-question"
   >
     {question}
@@ -212,7 +212,10 @@
       {failed}
     </p>
   {:else if said.length > 0}
-    <p class="m-0 type-meta text-tx-2 wrap-anywhere" role="status">
+    <p
+      class="m-0 max-w-measure type-meta text-pretty text-tx-2 wrap-anywhere"
+      role="status"
+    >
       {said.join(" · ")}
     </p>
   {/if}

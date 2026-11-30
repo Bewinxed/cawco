@@ -282,7 +282,7 @@
     {@render drawing()}
     {#if caption}
       <figcaption
-        class="min-w-0 ps-space-2 pb-space-1 type-meta text-tx-2 wrap-anywhere"
+        class="min-w-0 ps-space-2 pb-space-1 type-meta text-pretty text-tx-2 wrap-anywhere"
       >
         {caption}
       </figcaption>

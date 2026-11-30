@@ -1385,7 +1385,7 @@ public enum Words {
 
         /// A block's Pick answered in words no option has (Other, or recorded from his message): what he said, quoted.
         public static func blockPickOwnWords(words: String) -> String {
-            "You said: \(words)"
+            "You said “\(words)”"
         }
 
         /// A block's Pick he put down without an answer.

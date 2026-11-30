@@ -1211,10 +1211,24 @@
 
 /* A toggle: on is its own pressed step held, its edge its own (no accent).
    A button is one whenever it carries `aria-pressed`. A toggle that rests
-   flat (`control-quiet`, `control-outline`) rises a step when it is on
-   instead, on the lifted ground with the edge rule's ring and step, and
-   rises and settles over the control's own duration (the owner's pin on
-   the board, 2026-11-30: "when pinned why don't we elevate it instead"). */
+   flat (`control-quiet`, `control-outline`) rises a step when it is on, on
+   the lifted ground with the edge rule's ring and step (the owner's pin on
+   the board, 2026-11-30: "when pinned why don't we elevate it instead"),
+   and every state reads apart from every other (his third pin on it,
+   pin 8: "the highlight on hover is the same color as when it's pinned so
+   it blinks in and out"):
+   - off at rest: flat, its own edge (none for a quiet one);
+   - off under the pointer: the ring alone, in the edge ink: a box you can
+     press, no ground of its own, so it never looks on;
+   - pressed: the press wash inside that ring, the control's own step down;
+   - on: the lifted ground, the ring and the contact and step shadow. From
+     the pointer's ring it is one rise (ground and shadow arrive, the ring
+     stays); turned off, one settle back to the ring;
+   - on under the pointer: on as it stands, no wash over the ground, so
+     the pointer leaving changes nothing;
+   - focus and disabled: the control's own ring and 50%.
+   Ground, ring and shadow move on the control's duration, each once and
+   one way per step. */
 @utility control-toggle {
   --control-on-edge: var(
     --control-rest-edge,
@@ -1222,19 +1236,20 @@
   );
   --control-on-layer: var(--control-press, var(--color-ui-2));
 
-  /* Off, the pointer on it or a press shows the ground it rises to, so
-     turning it on adds only the ring and the lift, and the rise is what
-     moves (the owner's pin: "the initial hover grey bg color obscures the
-     animation"). */
   &:is(.control-quiet, .control-outline) {
     --control-transitions: --control-edge, box-shadow, background-color, color;
     --control-duration: var(--duration-base);
-    --control-hover: var(--surface-ground);
-    --control-press: var(--surface-ground);
+    --control-hover: transparent;
+    --control-press: var(--color-ui);
+    @media (hover: hover) {
+      &:hover:not(:disabled, [aria-disabled="true"]) {
+        --control-edge: var(--edge-ink);
+      }
+    }
+    &:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) {
+      --control-edge: var(--edge-ink);
+    }
   }
-  /* Raised, it shows no hover layer: the pointer is still on it when it is
-     turned on, and a grey hover over the lifted ground hid the rise (the
-     owner's pin: "when it's raised i only see the gray highlight"). */
   &:is(.control-quiet, .control-outline):is(
       [aria-pressed="true"],
       [data-state="on"]
@@ -1242,7 +1257,6 @@
     --control-fill: var(--surface-ground);
     --control-on-edge: var(--edge-ink);
     --control-on-layer: transparent;
-    --control-hover: transparent;
     --control-lift: var(--edge-contact), var(--edge-step);
   }
 }
