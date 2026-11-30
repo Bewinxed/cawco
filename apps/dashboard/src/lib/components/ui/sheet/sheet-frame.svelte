@@ -26,6 +26,7 @@
    */
   import type { Snippet } from "svelte";
   import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
 
   let {
@@ -54,6 +55,7 @@
   style:--sheet-away={away}
   style:--sheet-room={room === undefined ? undefined : `${room}px`}
   {@attach holdSkipped(rest)}
+  {@attach topLayer}
 >
   {@render children()}
 </div>

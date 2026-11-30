@@ -52,6 +52,7 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { PLACED, type Placed } from "#lib/platform/layer-placed.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
+import { raise } from "./top-layer.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
 type LayerAlign = "start" | "center" | "end";
@@ -754,6 +755,8 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
      */
     const ask = (entering: boolean, mounting = false) => {
       if (entering) {
+        // Over every layer already open (top-layer.ts).
+        raise(layer);
         layer.dataset.placing = "";
         // Named as it opens, so it stands on its anchor from its first
         // frame, never where a fixed box with no anchor falls (under the

@@ -112,6 +112,7 @@
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -232,6 +233,7 @@
         {...{ role, "aria-modal": modal ? "true" : "false" }}
         style:pointer-events={pressable(open)}
         style:--sheet-away="translate3d(0, 100%, 0)"
+        {@attach topLayer}
       >
         <div
           data-headed={headed || undefined}
