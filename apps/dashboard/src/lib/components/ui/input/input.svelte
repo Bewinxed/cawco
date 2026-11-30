@@ -164,7 +164,7 @@
     look === "bare" ? "" : "control control-field",
     area ? "rounded-inherit" : "rounded-sm",
     "h-control-md w-full min-w-0",
-    "px-3 text-tx",
+    "px-space-3 text-tx",
     "type-body file:inline-flex file:h-7",
     "file:border-0 file:bg-transparent file:font-medium",
     "file:text-tx file:type-label",
