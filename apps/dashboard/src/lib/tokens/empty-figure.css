@@ -3,8 +3,8 @@
    ISO_CSS) in an empty state's figure (ui/empty/empty-figure), painted in
    its inks (`figure-inks`, theme.css), and its one moving part, which runs
    while the figure is seen and motion is allowed (`data-run`). Each part
-   moves in its own plane, the transform its group stands in: a needle
-   turns, a lamp breathes, a chart feeds; none is scaled. */
+   moves in its own plane, the transform its group stands in: a flag
+   settles, a lamp breathes, a cursor blinks; none is scaled. */
 
 @layer components {
   .empty-figure svg {
@@ -48,6 +48,69 @@
   .empty-figure .iso-solid.lit > .iso-edge,
   .empty-figure .iso-line.fig-lit-line {
     stroke: var(--figure-lit);
+  }
+  /* A smooth body's tone bands, each edged in its own fill so no seam shows between them. */
+  .empty-figure .iso-solid.seamless > .iso-shade.shade-0 {
+    stroke: var(--figure-shade-0);
+    stroke-width: 0.4px;
+  }
+  .empty-figure .iso-solid.seamless > .iso-shade.shade-1 {
+    stroke: var(--figure-shade-1);
+    stroke-width: 0.4px;
+  }
+  .empty-figure .iso-solid.seamless > .iso-shade.shade-2 {
+    stroke: var(--figure-shade-2);
+    stroke-width: 0.4px;
+  }
+  .empty-figure .iso-solid.seamless > .iso-shade.shade-3 {
+    stroke: var(--figure-shade-3);
+    stroke-width: 0.4px;
+  }
+  .empty-figure .iso-solid.seamless > .iso-top {
+    stroke: var(--figure-top);
+    stroke-width: 0.4px;
+  }
+  /* Caw's plumage: the same light on his own dark inks. */
+  .empty-figure .iso-solid.fig-plume > .iso-shade.shade-0 {
+    fill: var(--figure-plume-0);
+  }
+  .empty-figure .iso-solid.fig-plume.seamless > .iso-shade.shade-0 {
+    stroke: var(--figure-plume-0);
+  }
+  .empty-figure .iso-solid.fig-plume > .iso-shade.shade-1 {
+    fill: var(--figure-plume-1);
+  }
+  .empty-figure .iso-solid.fig-plume.seamless > .iso-shade.shade-1 {
+    stroke: var(--figure-plume-1);
+  }
+  .empty-figure .iso-solid.fig-plume > .iso-shade.shade-2 {
+    fill: var(--figure-plume-2);
+  }
+  .empty-figure .iso-solid.fig-plume.seamless > .iso-shade.shade-2 {
+    stroke: var(--figure-plume-2);
+  }
+  .empty-figure .iso-solid.fig-plume > .iso-shade.shade-3 {
+    fill: var(--figure-plume-3);
+  }
+  .empty-figure .iso-solid.fig-plume.seamless > .iso-shade.shade-3 {
+    stroke: var(--figure-plume-3);
+  }
+  .empty-figure .iso-solid.fig-plume > .iso-top {
+    fill: var(--figure-plume-top);
+  }
+  .empty-figure .iso-solid.fig-plume.seamless > .iso-top {
+    stroke: var(--figure-plume-top);
+  }
+  .empty-figure .iso-solid.fig-plume > .iso-edge {
+    stroke: var(--figure-plume-edge);
+  }
+  .empty-figure .fig-eye {
+    fill: var(--figure-eye);
+    stroke: none;
+  }
+  .empty-figure .fig-pupil {
+    fill: var(--figure-plume-0);
+    stroke: none;
   }
   .empty-figure .iso-halo {
     fill: var(--figure-halo);
@@ -99,36 +162,37 @@
   .empty-figure .fig-paper {
     fill: var(--figure-top);
   }
-  .empty-figure .fig-hole {
+  .empty-figure .fig-glass {
     fill: var(--figure-shade-1);
   }
   .empty-figure .fig-screen {
     fill: var(--figure-glass);
   }
-  .empty-figure .fig-needle {
+  .empty-figure .fig-flag-arm {
     transform-origin: 0 0;
   }
-  .empty-figure[data-run] .fig-needle {
+  .empty-figure[data-run] .fig-flag-arm {
     animation: figure-settle calc(var(--duration-loop) * 1.8)
       var(--ease-elastic) both;
   }
   .empty-figure[data-run] .fig-glow {
     animation: var(--animate-breath);
   }
-  .empty-figure[data-run] .fig-feed {
-    animation: figure-feed calc(var(--duration-loop) * 12) linear infinite;
+  .empty-figure[data-run] .fig-blink {
+    animation: figure-blink calc(var(--duration-loop) * 1.2) steps(1, end)
+      infinite;
   }
   @keyframes figure-settle {
     from {
-      rotate: 28deg;
+      rotate: 64deg;
     }
     to {
       rotate: 0deg;
     }
   }
-  @keyframes figure-feed {
-    to {
-      translate: 0 var(--fig-feed);
+  @keyframes figure-blink {
+    50% {
+      opacity: 0;
     }
   }
 }

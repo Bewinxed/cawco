@@ -27,13 +27,16 @@ export const SCENES: Record<FigureScene, Scene> = {
     line: "Install the daemon on a machine and it joins this hub over your tailnet.",
     act: "Add a machine",
   },
-  /* An in-tray on a scale, its needle coming to rest on zero. */
+  /* A review desk: a chute from a gauge onto an empty light table, a loupe
+     and two stamps, its signal flag settling down as nothing waits; Caw
+     beside the empty glass. */
   review: {
     svg: review,
     title: "No tasks in review",
     line: "Tasks land here once their checks pass.",
   },
-  /* A strip-chart recorder, its chart feeding under a pen held at zero. */
+  /* Caw's desk: a terminal with an empty conversation, its cursor blinking
+     in the composer, and Caw asleep on his perch beside it. */
   sessions: {
     svg: sessions,
     title: "No sessions running",

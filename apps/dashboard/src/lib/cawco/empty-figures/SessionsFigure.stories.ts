@@ -1,5 +1,7 @@
 /**
- * "No sessions running" with its figure, the strip-chart recorder, its chart feeding under a pen held at zero (Component Story Format 3, live
+ * "No sessions running" with its figure, Caw asleep on his perch beside a
+ * terminal whose empty conversation waits on a blinking cursor (Component
+ * Story Format 3, live
  * components): the kit's EmptyState in a pane of its own
  * (EmptyFigureFrame), at the desk's width and a phone's.
  */
