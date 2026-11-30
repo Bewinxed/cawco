@@ -58,9 +58,12 @@
       a control (a press steps the sheet's stops), so it holds the kit's
       non-text contrast against the sheet (`border-contrast`, 3:1 or more in
       both schemes, WCAG 1.4.11): `neutral-2` on the raised sheet was about
-      1.05:1 and read as no control at all (the review of 7 November). */
+      1.05:1 and read as no control at all (the review of 7 November). It
+      stands a space-2 clear above and below, as an Apple sheet's grabber
+      sits close to its edge (the owner's pin: "the handlebar for the drawer
+      takes too much vertical space"). */
   export const grabberVariants = tv({
-    base: "mx-auto mt-4 mb-3 h-1.5 w-25 shrink-0 rounded-pill bg-tx-2",
+    base: "mx-auto my-space-2 h-1.5 w-25 shrink-0 rounded-pill bg-tx-2",
   });
 </script>
 

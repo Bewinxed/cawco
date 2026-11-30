@@ -5,7 +5,7 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex lead-axis gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))]",
+    base: "absolute inset-x-0 top-0 z-2 flex lead-axis gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(var(--spacing-space-2)*2+--spacing(1.5))]",
     variants: {
       foot: { report: "pb-space-6" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
