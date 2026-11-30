@@ -184,8 +184,6 @@ export default {
         "scripts/binary/info-plist.ts",
         // The standalone binary's entry and its worker threads, each a Bun.build entrypoint: scripts/build-binary.ts.
         "scripts/binary/{entry,test-entry,transcript-worker,process-table-worker,loop-watch-worker,stores-worker,views-worker}.ts",
-        // Put in place of the `socket-activation` package by the binary build: scripts/build-binary.ts.
-        "scripts/binary/socket-activation.ts",
         // Loaded in place of core clock.ts by the end-to-end test builds: scripts/build-binary.ts.
         "scripts/binary/test-clock.ts",
         // Loaded in place of agent harnesses/index.ts by the test builds: scripts/build-binary.ts.
@@ -291,12 +289,6 @@ export default {
         // The planted mistakes scripts/outro-reads-check.ts reads, not code run.
         "!scripts/fixtures/**",
       ],
-      // The types TypeScript reads for the sibling .js modules that
-      // src/lib/cawco/own-origin.ts:2 and vite.config.ts:26 import. Knip resolves each import to
-      // the .js itself (node_modules/knip/dist/util/resolve.js:6 tries .js
-      // first), so it never sees the declaration read; no entry or plugin
-      // names it.
-      ignoreFiles: ["public-origin.d.ts"],
       vite: {
         // The app's own config, and the address flow's design preview build: scripts/address-preview.vite.ts and src/lib/cawco/address/flow/public/README.md tell a person to build it.
         config: ["vite.config.ts", "scripts/address-preview.vite.ts"],

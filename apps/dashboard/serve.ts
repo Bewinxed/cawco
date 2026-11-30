@@ -15,8 +15,8 @@
  * request line and headers are re-issued verbatim over a TCP connection (TLS
  * to an https hub) and the hub's own 101 passes straight back.
  *
- * It runs under node and serves only on the listening sockets its service
- * manager hands it — `cawco-dashboard.socket` under systemd, the `Sockets`
+ * It runs under Bun, the cawco binary's or a checkout's (cli service.ts), and
+ * serves only on the listening sockets its service manager hands it — `cawco-dashboard.socket` under systemd, the `Sockets`
  * entry of the LaunchAgent under launchd (packages/cli/src/service.ts), all on
  * the dashboard's one port (3455): the network's address, and each loopback
  * address that one does not answer, so `http://localhost:3455` is this
@@ -24,33 +24,45 @@
  * across a restart of this process, so a page load
  * that lands while a deploy restarts the dashboard waits in the listen backlog
  * for the new process instead of being refused. It never binds the port
- * itself; started any other way, `collect` throws and it exits.
+ * itself; started any other way, `collect` throws and it exits. Bun's HTTP
+ * layer does not answer on a socket it is handed, and its net layer does, so
+ * each handed socket is accepted by net and relayed into the one HTTP server
+ * (inherited-relay.ts).
  *
  * Previews are never served here: each is an origin of its own, the hub's
  * preview listener's, so a previewed app shares nothing of the dashboard's.
  * The `/ws` relay passes only this dashboard's own pages through (the gate
- * core `browser-gate.ts` keeps, written out below for node).
+ * core `browser-gate.ts` keeps, written out below).
  */
 import {
   createReadStream,
   existsSync,
   readdirSync,
   readFileSync,
+  type Stats,
   statSync,
 } from "node:fs";
-import http from "node:http";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import net from "node:net";
 import { extname, join, resolve, sep } from "node:path";
+import type { Duplex } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
-import sockets from "socket-activation";
-import { publicOrigin } from "./public-origin.js";
+import { applyRelayPeer, listenInherited } from "./inherited-relay.ts";
+import { publicOrigin } from "./public-origin.ts";
+import sockets from "./socket-activation.ts";
 
-const standalone = typeof Bun !== "undefined" && Bun.isStandaloneExecutable;
+/** The binary build's `define` (scripts/build-binary.ts): a boolean in that build alone. */
+declare const __CAWCO_RELEASE__: boolean | undefined;
+
+/** adapter-node's request handler (`build/handler.js`): a `node:http` request listener. */
+interface AppHandler {
+  handler: (req: IncomingMessage, res: ServerResponse) => void;
+}
+
+/** Whether this is the cawco binary, whose dashboard tree is published under its runtime directory. */
+const standalone = Bun.isStandaloneExecutable;
 const resources = standalone ? await import("@cawco/core/runtime") : undefined;
-const relayRuntime = standalone
-  ? await import("./inherited-relay.js")
-  : undefined;
 
 /**
  * adapter-node needs the browser's scheme and host for SvelteKit's CSRF check,
@@ -63,7 +75,10 @@ const PROTOCOL_HEADER = "x-cawco-protocol";
 const HOST_HEADER = "x-cawco-host";
 process.env.PROTOCOL_HEADER = PROTOCOL_HEADER;
 process.env.HOST_HEADER = HOST_HEADER;
-if (standalone && !process.env.ADDRESS_HEADER) {
+// The client's address, which the relay stamps on each request it carries
+// (inherited-relay.ts `applyRelayPeer`): every request reaches the server
+// from the relay's own socket.
+if (!process.env.ADDRESS_HEADER) {
   process.env.ADDRESS_HEADER = "x-cawco-peer-address";
 }
 // A file the reader attaches goes to the hub through `/api/files`, up to the
@@ -73,15 +88,21 @@ process.env.BODY_SIZE_LIMIT = "101M";
 // The binary bundles none of the build: its server is published whole beside
 // its client tree (scripts/build-binary.ts), where adapter-node's `dir`, the
 // directory of its own module, finds it. `__CAWCO_RELEASE__` is defined only
-// in that build, so the bundler drops the other import.
-const { handler } =
-  // biome-ignore lint/correctness/noUndeclaredVariables: the binary build's `define` (scripts/build-binary.ts)
+// in that build, so the bundler drops the other import. A checkout's build is
+// named by its URL: `build/` exists only once the dashboard is built, and the
+// type check runs before that.
+const { handler }: AppHandler =
   typeof __CAWCO_RELEASE__ === "boolean"
-    ? await import(join(resources.runtimeTree("dashboard"), "handler.js"))
-    : await import("./build/handler.js");
+    ? await import(
+        join(
+          (await import("@cawco/core/runtime")).runtimeTree("dashboard"),
+          "handler.js"
+        )
+      )
+    : await import(new URL("./build/handler.js", import.meta.url).href);
 // Captured once: version.json on disk changes during a build before this process restarts.
 const runningVersion = readFileSync(
-  standalone
+  resources
     ? `${resources.runtimeTree("dashboard/client")}/_app/version.json`
     : new URL("./build/client/_app/version.json", import.meta.url),
   "utf8"
@@ -102,7 +123,7 @@ if (!process.env.CAWCO_HUB_URL) {
 const target = new URL(process.env.CAWCO_HUB_URL);
 const URL_BRACKETS = /^\[|\]$/gu;
 /** An `https:` or `wss:` hub is dialled with TLS, on its own port or 443. */
-const SCHEMES = {
+const SCHEMES: Record<string, { secure: boolean; port: number } | undefined> = {
   "http:": { secure: false, port: 80 },
   "ws:": { secure: false, port: 80 },
   "https:": { secure: true, port: 443 },
@@ -121,10 +142,11 @@ const targetHost = target.hostname.replace(URL_BRACKETS, "");
 
 /**
  * A connection to the hub, over TLS when its URL says so; `connected` once it
- * can carry bytes. SNI names a host by its name alone: node refuses an
- * address as the server name, so a hub dialled by address sends none.
+ * can carry bytes. SNI names a host by its name alone (RFC 6066 § 3: "Literal
+ * IPv4 and IPv6 addresses are not permitted"), so a hub dialled by address
+ * sends none.
  */
-const dialHub = (connected) =>
+const dialHub = (connected: () => void): net.Socket =>
   scheme.secure
     ? tls.connect(
         {
@@ -143,7 +165,7 @@ const dialHub = (connected) =>
  * previewed app on its own port of this host above all, may not open the
  * dashboard's socket with the browser's cookies.
  */
-function crossSiteRefusal(req, own) {
+function crossSiteRefusal(req: IncomingMessage, own: string): string | null {
   const site = req.headers["sec-fetch-site"];
   if (site && site !== "same-origin" && site !== "none") {
     return `a ${site} request`;
@@ -185,7 +207,7 @@ const BROWSER_HEADERS = new Set([
  * disappears between that check and sirv's open, where the 200 head is already
  * committed and the response can only be cut off.
  */
-const CLIENT_DIR = standalone
+const CLIENT_DIR = resources
   ? resources.runtimeTree("dashboard/client")
   : fileURLToPath(new URL("./build/client", import.meta.url));
 const IMMUTABLE_PREFIX = "/_app/immutable/";
@@ -195,7 +217,7 @@ const IMMUTABLE_PREFIX = "/_app/immutable/";
  * outside `_app/immutable/`, which today is `_app/version.json` and whatever a
  * `static/` directory would add. Anything else goes out as bytes.
  */
-const TYPES = {
+const TYPES: Record<string, string | undefined> = {
   ".css": "text/css",
   ".html": "text/html",
   ".ico": "image/x-icon",
@@ -231,7 +253,7 @@ const ACCEPTS_BROTLI = /(br|brotli)/iu;
 const OLD_CHECKOUT = fileURLToPath(
   new URL("./.build-old/client", import.meta.url)
 );
-function earlier() {
+function earlier(): string[] {
   if (!standalone) {
     return existsSync(OLD_CHECKOUT) ? [OLD_CHECKOUT] : [];
   }
@@ -256,8 +278,14 @@ const IMMUTABLE = { "Cache-Control": "public,max-age=31536000,immutable" };
  * an earlier build's hashed assets, from its own tree (`earlier`). Returns
  * false when the path is not a file under `root`, leaving it to the caller.
  */
-function serveFile(req, res, pathname, root = CLIENT_DIR, extra = {}) {
-  let decoded;
+function serveFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  root: string = CLIENT_DIR,
+  extra: Record<string, string> = {}
+): boolean {
+  let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
@@ -267,7 +295,7 @@ function serveFile(req, res, pathname, root = CLIENT_DIR, extra = {}) {
   if (!abs.startsWith(root + sep)) {
     return false;
   }
-  let stats;
+  let stats: Stats;
   try {
     stats = statSync(abs);
   } catch {
@@ -280,11 +308,11 @@ function serveFile(req, res, pathname, root = CLIENT_DIR, extra = {}) {
   const type = TYPES[extname(abs)] ?? "application/octet-stream";
   const accept = req.headers["accept-encoding"] ?? "";
   let file = abs;
-  let encoding;
+  let encoding: string | undefined;
   for (const [ext, name, ok] of [
     [".br", "br", ACCEPTS_BROTLI.test(accept)],
     [".gz", "gzip", accept.includes("gzip")],
-  ]) {
+  ] as const) {
     if (!ok) {
       continue;
     }
@@ -301,7 +329,7 @@ function serveFile(req, res, pathname, root = CLIENT_DIR, extra = {}) {
     }
   }
   const etag = `W/"${stats.size}-${stats.mtime.getTime()}"`;
-  const headers = {
+  const headers: Record<string, string | number> = {
     ...extra,
     Vary: "Accept-Encoding",
     "Content-Type": type,
@@ -328,8 +356,8 @@ function serveFile(req, res, pathname, root = CLIENT_DIR, extra = {}) {
   return true;
 }
 
-function serveApp(req, res) {
-  const [pathname] = req.url.split("?");
+function serveApp(req: IncomingMessage, res: ServerResponse): void {
+  const [pathname = ""] = (req.url ?? "").split("?");
   if (pathname === "/_app/running-version.json") {
     res.writeHead(200, {
       "Content-Type": "application/json",
@@ -371,7 +399,7 @@ function serveApp(req, res) {
     res.setHeader("Content-Type", "application/octet-stream");
   }
   res.on("pipe", (source) => {
-    source.on("error", (error) => {
+    source.on("error", (error: NodeJS.ErrnoException & { path?: string }) => {
       if (error.code !== "ENOENT") {
         throw error;
       }
@@ -382,10 +410,8 @@ function serveApp(req, res) {
   handler(req, res);
 }
 
-function onRequest(req, res) {
-  if (standalone) {
-    relayRuntime.applyRelayPeer(req);
-  }
+function onRequest(req: IncomingMessage, res: ServerResponse): void {
+  applyRelayPeer(req);
   const own = publicOrigin(req.headers);
   req.headers[PROTOCOL_HEADER] = own.protocol;
   req.headers[HOST_HEADER] = own.host;
@@ -393,19 +419,17 @@ function onRequest(req, res) {
 }
 
 /** Every upgraded socket this process is relaying, so a stop can hang them up. */
-const relayed = new Set();
+const relayed = new Set<Duplex>();
 
-function onUpgrade(req, socket, head) {
-  if (standalone) {
-    relayRuntime.applyRelayPeer(req);
-  }
+function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+  applyRelayPeer(req);
   relayed.add(socket);
   socket.on("close", () => relayed.delete(socket));
   // `http.Server` drops a socket's error handling the moment it emits
   // `upgrade`, so an upgrade nobody claims is left with no `error` listener and
   // the eventual reset becomes a process-level throw — taking the server, and
   // every other dashboard socket, down with it.
-  socket.on("error", (error) => {
+  socket.on("error", (error: NodeJS.ErrnoException) => {
     console.warn(
       `[cawco] websocket socket error on ${req.url}: ${error.code ?? error.message}`
     );
@@ -452,7 +476,7 @@ function onUpgrade(req, socket, head) {
     socket.pipe(upstream);
   });
 
-  upstream.on("error", (error) => {
+  upstream.on("error", (error: NodeJS.ErrnoException) => {
     console.warn(
       `[cawco] hub ws proxy could not reach ${target.host}: ${error.code ?? error.message}`
     );
@@ -462,12 +486,9 @@ function onUpgrade(req, socket, head) {
   upstream.on("close", () => socket.destroy());
 }
 
-/** A server answering as this dashboard: its pages, and its `/ws` relay. */
-const dashboardServer = () => {
-  const server = http.createServer(onRequest);
-  server.on("upgrade", onUpgrade);
-  return server;
-};
+/** The server answering as this dashboard: its pages, and its `/ws` relay. */
+const server = http.createServer(onRequest);
+server.on("upgrade", onUpgrade);
 
 /**
  * The descriptors handed over under `name`, or none when its socket is not
@@ -475,11 +496,11 @@ const dashboardServer = () => {
  * else) or an install that names none. Said, and the dashboard answers on
  * the rest; any other refusal is the service manager's and stops it.
  */
-function collectWanted(name) {
+function collectWanted(name: string): number[] {
   try {
     return sockets.collect(name);
   } catch (error) {
-    if (error.code !== "ENOENT") {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       throw error;
     }
     console.warn(
@@ -501,22 +522,7 @@ const ready = () => {
     `dashboard on inherited fds ${fds.join(", ")} — /ws -> ${target.origin}`
   );
 };
-/** Every server this process answers on, closed together when it stops. */
-const servers = standalone ? [dashboardServer()] : fds.map(dashboardServer);
-const relay = standalone
-  ? await relayRuntime.listenInherited(servers[0], fds, ready)
-  : undefined;
-if (!standalone) {
-  let listening = 0;
-  for (const [index, fd] of fds.entries()) {
-    servers[index].listen({ fd }, () => {
-      listening += 1;
-      if (listening === fds.length) {
-        ready();
-      }
-    });
-  }
-}
+const relay = await listenInherited(server, fds, ready);
 
 /**
  * How long a request already being answered gets to finish once a restart has
@@ -527,7 +533,7 @@ if (!standalone) {
 const DRAIN_MS = 5000;
 
 /**
- * A restart stops this process with SIGTERM, and node's default is to exit on
+ * A restart stops this process with SIGTERM, and the runtime's default is to exit on
  * the spot — cutting off a request it had already accepted from the socket
  * ("Connection terminated unexpectedly" on a page load that landed just before
  * the restart). Instead it stops accepting, which leaves the listening socket
@@ -537,17 +543,9 @@ const DRAIN_MS = 5000;
  * once the requests in flight are answered.
  */
 process.once("SIGTERM", () => {
-  relay?.stopAccepting();
-  let closed = 0;
-  for (const server of servers) {
-    server.close(() => {
-      closed += 1;
-      if (closed === servers.length) {
-        process.exit(0);
-      }
-    });
-    server.closeIdleConnections();
-  }
+  relay.stopAccepting();
+  server.close(() => process.exit(0));
+  server.closeIdleConnections();
   for (const socket of relayed) {
     socket.destroy();
   }

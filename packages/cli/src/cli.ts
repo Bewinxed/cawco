@@ -980,7 +980,7 @@ const run = async (argv: string[]): Promise<number> => {
       return 0;
     }
     case "dashboard":
-      await import("../../../apps/dashboard/serve.js");
+      await import("../../../apps/dashboard/serve.ts");
       return 0;
     case "pi-host":
     case "agy-host":

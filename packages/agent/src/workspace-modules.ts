@@ -13,9 +13,11 @@
  *   upstream, postcss-selector-parser#350);
  * - "listed in `trustedDependencies`" and "a direct or transitive dependency
  *   of a trusted package" (oven-sh/bun#40239): socket-activation, whose
- *   install script fetches or builds the native binding the dashboard's
- *   serve.js loads, and nan, bindings, prebuilt-bindings and
- *   file-uri-to-path;
+ *   install script fetched or built a native binding, and nan, bindings,
+ *   prebuilt-bindings and file-uri-to-path (this rule keeps none since
+ *   2026-11-30: the dashboard's server collects its sockets through Bun's
+ *   FFI, apps/dashboard socket-activation.ts, and the repository trusts no
+ *   package);
  * - "a peer dependency typed by an `@types/*` package" the entry does not
  *   depend on (oven-sh/bun#36795): react-dom, the radix-ui 1.0 primitives,
  *   use-sync-external-store, react-compiler-runtime, jotai-scope and

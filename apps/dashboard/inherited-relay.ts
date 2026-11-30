@@ -1,19 +1,34 @@
 /** Bun's net layer adopts fds; its HTTP layer (1.4.2) does not. */
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import type { IncomingMessage, Server } from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const HEADER = "x-cawco-relay-token";
-const peers = new Map();
-const channels = new WeakMap();
+
+/** The client a relayed connection came from, as its listening socket accepted it. */
+interface Peer {
+  address: string | undefined;
+  port: number | undefined;
+}
+
+/** What {@link listenInherited} gives the server's stop: stop taking connections, then hang up the ones relayed. */
+interface InheritedRelay {
+  destroy: () => void;
+  stopAccepting: () => void;
+}
+
+const peers = new Map<string, Peer>();
+const channels = new WeakMap<net.Socket, Peer>();
 
 /** First-request nonce binds the HTTP socket to its real accepted peer. */
-export function applyRelayPeer(request) {
+export function applyRelayPeer(request: IncomingMessage): Peer {
   let peer = channels.get(request.socket);
   if (!peer) {
-    peer = peers.get(request.headers[HEADER]);
+    const token = request.headers[HEADER];
+    peer = typeof token === "string" ? peers.get(token) : undefined;
     if (!peer) {
       throw new Error("Unrecognised private dashboard relay connection");
     }
@@ -34,17 +49,21 @@ export function applyRelayPeer(request) {
 }
 
 /** `httpServer` answering on every inherited listening socket in `fds`, each relayed into it. */
-export async function listenInherited(httpServer, fds, ready) {
+export async function listenInherited(
+  httpServer: Server,
+  fds: readonly number[],
+  ready: () => void
+): Promise<InheritedRelay> {
   const dir = join(tmpdir(), `cawco-dashboard-${process.pid}-${randomUUID()}`);
   mkdirSync(dir, { mode: 0o700 });
   const path = join(dir, "http.sock");
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     httpServer.once("error", reject);
     httpServer.listen(path, resolve);
   });
   chmodSync(path, 0o600);
-  const tunnels = new Set();
-  const relay = (client) => {
+  const tunnels = new Set<net.Socket>();
+  const relay = (client: net.Socket): void => {
     const token = randomUUID();
     peers.set(token, {
       address: client.remoteAddress,
@@ -68,7 +87,7 @@ export async function listenInherited(httpServer, fds, ready) {
     client.on("close", () => upstream.destroy());
     // Parse only the first HTTP header. Bodies, upgrades and later messages are opaque.
     let header = Buffer.alloc(0);
-    const first = (chunk) => {
+    const first = (chunk: Buffer): void => {
       header = Buffer.concat([header, chunk]);
       const end = header.indexOf("\r\n\r\n");
       if (end < 0) {

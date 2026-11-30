@@ -1,7 +1,7 @@
 /**
  * The origin the browser reached this dashboard at: the one derivation every
  * check of "is this the dashboard's own page" and every report of "where the
- * dashboard is reached" reads, in serve.js (adapter-node's scheme and host for
+ * dashboard is reached" reads, in serve.ts (adapter-node's scheme and host for
  * SvelteKit's CSRF check and the hooks gate; the `/ws` relay's gate; the page
  * origin the relay tells the hub) and in vite.config.ts (the dev and preview
  * servers' `/ws` relay).
@@ -18,8 +18,6 @@
  * Trusting these headers keeps the gate whole: a page of another site can
  * set none of them on its request, and its own Origin still differs from what
  * they say.
- *
- * Plain JavaScript: serve.js runs under node, which loads it as it is.
  */
 
 // RFC 7239 permits quoted values and case-insensitive parameter names. Commas
@@ -29,19 +27,32 @@ const FORWARDED_PARAMETER =
   /(?:^|;)\s*([!#$%&'*+.^_`|~0-9a-z-]+)\s*=\s*("(?:\\.|[^"\\])*"|[^;\s]+)\s*(?=;|$)/giu;
 const QUOTED_PAIR = /\\(.)/gu;
 
-/** A header's one value, as node gives a repeated one (an array) or joins it. */
-const one = (value) => (Array.isArray(value) ? value[0] : value);
+/** A request's headers by lowercase name: node's `IncomingHttpHeaders`, or a fetch `Headers` as an object. */
+type RequestHeaders = Record<string, string | string[] | undefined>;
 
-export function publicOrigin(headers) {
+/** Where the browser reached the dashboard: its scheme, its host, and the two as an origin. */
+interface PublicOrigin {
+  host: string | undefined;
+  origin: string;
+  protocol: "http" | "https";
+}
+
+/** A header's one value, as node gives a repeated one (an array) or joins it. */
+const one = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+
+export function publicOrigin(headers: RequestHeaders): PublicOrigin {
   const first =
     one(headers.forwarded)?.match(FIRST_FORWARDED_ELEMENT)?.[0] ?? "";
   const forwarded = new Map(
-    [...first.matchAll(FORWARDED_PARAMETER)].map(([, name, value]) => [
-      name.toLowerCase(),
-      value.startsWith('"')
-        ? value.slice(1, -1).replace(QUOTED_PAIR, "$1")
-        : value,
-    ])
+    [...first.matchAll(FORWARDED_PARAMETER)].map(
+      ([, name, value]): [string, string] => [
+        name.toLowerCase(),
+        value.startsWith('"')
+          ? value.slice(1, -1).replace(QUOTED_PAIR, "$1")
+          : value,
+      ]
+    )
   );
   const said = (
     forwarded.get("proto") ??

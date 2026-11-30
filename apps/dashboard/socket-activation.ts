@@ -7,7 +7,7 @@ const UNNAMED = "unknown";
 /** launch_activate_socket(3): "[ENOENT] The socket name specified does not exist in the caller's launchd.plist(5)." */
 const ENOENT = 2;
 
-/** No socket under a name: `ENOENT`, as the npm socket-activation package throws it, so a wanted socket's absence reads the same on every build. */
+/** No socket under a name: `ENOENT`, which serve.ts `collectWanted` reads as a wanted socket's absence. */
 const noSocket = (message: string): Error =>
   Object.assign(new Error(message), { code: "ENOENT" });
 

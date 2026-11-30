@@ -211,7 +211,7 @@ const writeWorkFiles = async (copies: [string, string][]): Promise<void> => {
 const writeDashboardHandler = async (): Promise<void> => {
   // The dashboard's server (adapter-node's `build/handler.js`), one file
   // with its dependencies, published beside its client tree and imported
-  // from there (apps/dashboard serve.js): adapter-node's `dir` is the
+  // from there (apps/dashboard serve.ts): adapter-node's `dir` is the
   // directory of its own module, `dirname(fileURLToPath(import.meta.url))`,
   // which a bundle keeps for run time, so it names the published
   // `dashboard/` tree.
@@ -494,9 +494,6 @@ export const binaryBundle = (
               loader: "js",
             })
           );
-          build.onResolve({ filter: /^socket-activation$/u }, () => ({
-            path: join(ROOT, "scripts/binary/socket-activation.ts"),
-          }));
           if (options.stubHarness) {
             // The end-to-end test's builds run the update's timed steps at
             // the pace its machines set (scripts/binary/test-clock.ts).
