@@ -112,6 +112,7 @@ export { default as IconChat } from "~icons/solar/chat-square-bold-duotone";
  * their duotone does.
  */
 export { default as IconChatLinear } from "~icons/solar/chat-square-linear";
+export { default as IconSuccessBold } from "~icons/solar/check-bold";
 export { default as IconSuccess } from "~icons/solar/check-bold-duotone";
 export { default as IconSuccessLinear } from "~icons/solar/check-linear";
 /**
@@ -130,6 +131,7 @@ export {
 export { default as IconFileTable } from "~icons/solar/clipboard-list-bold-duotone";
 export { default as IconReportFailed } from "~icons/solar/clipboard-remove-bold-duotone";
 export { default as IconClock } from "~icons/solar/clock-circle-bold-duotone";
+export { default as IconErrorBold } from "~icons/solar/close-bold";
 /** Failed, and a tab closed (its menu's Close): Solar's bare close X. */
 export {
   default as IconCloseTab,
@@ -190,14 +192,12 @@ export { default as IconDocuments } from "~icons/solar/documents-bold-duotone";
 export { default as IconDollar } from "~icons/solar/dollar-bold-duotone";
 export { default as IconCollapseOthers } from "~icons/solar/double-alt-arrow-up-bold-duotone";
 export { default as IconDownload } from "~icons/solar/download-bold-duotone";
-export { default as IconAlert } from "~icons/solar/exclamation-mark-bold-duotone";
 /**
  * The status glyphs in Solar's solid bold cut, one tone, so they read in a
  * status's ink and in white on its fill (ui/icon-tile/status.ts).
  */
 export { default as IconAlertBold } from "~icons/solar/exclamation-mark-bold";
-export { default as IconErrorBold } from "~icons/solar/close-bold";
-export { default as IconSuccessBold } from "~icons/solar/check-bold";
+export { default as IconAlert } from "~icons/solar/exclamation-mark-bold-duotone";
 export { default as IconEye } from "~icons/solar/eye-bold-duotone";
 export { default as IconEyeClosed } from "~icons/solar/eye-closed-bold-duotone";
 export { default as IconEyeClosedLinear } from "~icons/solar/eye-closed-linear";
