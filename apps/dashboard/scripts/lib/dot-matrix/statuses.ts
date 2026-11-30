@@ -8,13 +8,12 @@
  * once a beat (idle, as a mark at rest), gears turning (working), sparks
  * wandering (thinking), a comet round the rim (loading), an arrow flying
  * up through the grid and in again from its foot (sending), hands meeting
- * (connecting), a queue filling (queued); needs you waves from the core's
- * one lit square into its "!" and back, as a mark does, and done or failed
+ * (connecting), a queue filling (queued); needs you holds its "!" and blinks
+ * its dot, and done or failed
  * waves from it into a check or a cross once and holds.
  */
 import { orbit } from "./agents";
 import {
-  alternate,
   at,
   blink,
   ctx,
@@ -42,6 +41,7 @@ export interface Pattern {
 /** The statuses a glyph says, in the order the board shows them. */
 export const STATUSES = [
   "idle",
+  "away",
   "working",
   "thinking",
   "loading",
@@ -183,9 +183,12 @@ function queued(): Frame[] {
 /** The core's one square, as a mark at rest holds its own picture. */
 const heart = (): Levels => lightUp(N, [HEART]);
 
-/** Needs you: the core's square holds, the LEDs wave over to the "!", it holds, and they wave back. */
+/** The "!"'s dot: the foot of its column, under the gap. */
+const BANG_DOT = (N - 1) * N + Math.floor((N - 1) / 2);
+
+/** Needs you: the "!" stands lit and only its dot blinks, once a beat (the owner's word on the row badges, 2026-11-30). */
 const needs = (): Frame[] =>
-  alternate(whole(), heart(), lightUp(N, glyphCells(N, "bang")));
+  blink(lightUp(N, glyphCells(N, "bang")), [BANG_DOT]);
 
 /** Done or failed: the core's square holds, then the LEDs wave over to the mark once and it holds. */
 function drawn(kind: "check" | "cross"): Frame[] {
@@ -202,14 +205,18 @@ export const PATTERNS: Record<Status, Pattern> = {
   // idle: the core's one square blinks like a cursor once a beat, as an
   // agent's mark at rest blinks its own
   idle: { frames: blink(heart(), [HEART]), rest: 0 },
+  // away: the core's square dimmed and still, no beat: a machine that
+  // answers nothing, apart from idle's waiting cursor (the owner: "away and
+  // idle have the same animation? miss")
+  away: { frames: [{ l: lightUp(N, [HEART], 0.35), d: TEMPO.beat }], rest: 0 },
   working: { frames: working(), rest: 0 },
   thinking: { frames: thinkingOf(), rest: 2 },
   loading: { frames: loading(), rest: 0, keep: true },
   // the arrow whole in the grid, as it stands at rest
   sending: { frames: sending(), rest: N, keep: true },
   connecting: { frames: connecting(), rest: 2 },
-  // the "!" held, after the wave over to it
-  needs: { frames: needs(), rest: 1 + TEMPO.waveSteps },
+  // the "!" whole, its dot lit
+  needs: { frames: needs(), rest: 0 },
   // the line full, as the wave starts to take it
   queued: { frames: queued(), rest: CELLS - 1 },
   done: { frames: drawn("check"), rest: 1 + TEMPO.waveSteps, once: true },
