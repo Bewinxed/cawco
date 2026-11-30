@@ -4912,10 +4912,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const picked = !!asked && pickMade(asked.card, entry);
       let value: string | null = null;
       if (picked && entry) {
-        value =
-          entry.options.length > 0
-            ? entry.options.join(", ")
-            : JSON.stringify(entry.value);
+        if (entry.ownWords) {
+          value = entry.note ?? "";
+        } else {
+          value =
+            entry.options.length > 0
+              ? entry.options.join(", ")
+              : JSON.stringify(entry.value);
+        }
       }
       return {
         page: page.name,

@@ -182,6 +182,16 @@ const cardLines = (
     .join("\n");
 };
 
+/** A card's answer as a settler reads it: his pick, his own words on Other, or open. */
+const pickWords = (card: DecisionCard, entry: ChoiceEntry | undefined) => {
+  if (!(entry && pickMade(card, entry))) {
+    return "open";
+  }
+  return entry.ownWords
+    ? `answered in his own words: ${JSON.stringify(entry.note?.trim() ?? "")}`
+    : `picked ${entry.options.join(", ")}`;
+};
+
 /** A page's other cards, for context. */
 const otherLines = (page: PageCards): string[] => {
   const others = page.all.filter((card) => !page.cards.includes(card));
@@ -190,7 +200,7 @@ const otherLines = (page: PageCards): string[] => {
         `## The page “${page.row.name}”'s other cards, for context\n${others
           .map(
             (card) =>
-              `- ${card.question}: ${pickMade(card, page.state[card.id]) ? `picked ${page.state[card.id]?.options.join(", ")}` : "open"}`
+              `- ${card.question}: ${pickWords(card, page.state[card.id])}`
           )
           .join("\n")}`,
       ]
