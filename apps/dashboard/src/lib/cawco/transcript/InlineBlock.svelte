@@ -8,7 +8,8 @@
    * It has no head: a title is the program's own, where the agent wants one.
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
    * standing over its top trailing corner, in the room the block keeps
-   * above itself (`c-block-act-room`), never over its content: a short
+   * above itself (`mt-11`: the capsule's height, `control-md`'s nine
+   * steps, and the two of `space-2` under it), never over its content: a short
    * block (a sound's row, a failure's line) keeps its own controls and
    * words clear of it. The room is kept from its first word, while it is
    * still written, so nothing moves when the capsule comes. Its body is the
@@ -213,7 +214,7 @@
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:mt-10.75 w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-accent/20 motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-space-4 data-acts:mt-11 w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-accent/20 motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
