@@ -322,7 +322,14 @@ export default {
       // the .js itself (node_modules/knip/dist/util/resolve.js:6 tries .js
       // first), so it never sees the declaration read; no entry or plugin
       // names it.
-      ignoreFiles: ["public-origin.d.ts"],
+      ignoreFiles: [
+        "public-origin.d.ts",
+        // The type TypeScript reads for each piece's bones a screen imports
+        // (`allowArbitraryExtensions`: `x.bones.json` is typed by
+        // `x.bones.d.json.ts`), written by scripts/bones.ts. Knip resolves
+        // the import to the JSON itself, so it never sees the declaration read.
+        "src/lib/components/ui/skeleton/bones/*.bones.d.json.ts",
+      ],
       vite: {
         // The app's own config, and the address flow's design preview build: scripts/address-preview.vite.ts and src/lib/cawco/address/flow/public/README.md tell a person to build it.
         config: ["vite.config.ts", "scripts/address-preview.vite.ts"],

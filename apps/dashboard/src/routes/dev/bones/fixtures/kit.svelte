@@ -10,3 +10,6 @@
 >
 <Piece name="kit-card"><SkeletonPieces piece="card" /></Piece>
 <Piece name="kit-picture"><SkeletonPieces piece="picture" /></Piece>
+<!-- A framed page: its well (`data-bones-stretch`) takes the height its
+     place gives it. -->
+<Piece name="kit-frame"><SkeletonPieces piece="frame" /></Piece>
