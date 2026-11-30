@@ -19,7 +19,8 @@
  *   the skeleton repeats;
  * - per capture, where the part that takes its place's extra height stands
  *   (`data-bones-stretch`);
- * - its natural width, in a box that does not narrow it;
+ * - its natural width, in a box that does not narrow it, and its least
+ *   width, in a box as narrow as its content allows (min-content);
  * - a digest of every width's layout, so the script can tell whether two
  *   viewports draw it alike.
  *
@@ -50,7 +51,11 @@ import type {
   Wrap,
 } from "#lib/components/ui/skeleton/bones/draw.js";
 import { linePx, predict } from "#lib/components/ui/skeleton/bones/draw.js";
-import { Clips, inkLines } from "#lib/components/ui/skeleton/bones/ink.js";
+import {
+  Clips,
+  inkLines,
+  ownTexts,
+} from "#lib/components/ui/skeleton/bones/ink.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { type RunBones, snapshotRuns } from "./ink-bones.js";
 
@@ -60,6 +65,8 @@ export interface PieceCapture {
   /** One layout digest per swept width, narrowest first. */
   digests: string[];
   layers: LayerModel[];
+  /** Its least width: the narrowest its box can lay it out, its min-content. */
+  least: number;
   natural: number;
 }
 
@@ -282,17 +289,6 @@ function layersOf(samples: Shot[]): [number, number][] {
   return out;
 }
 
-function textsOf(run: Element): Text[] {
-  const texts: Text[] = [];
-  const walker = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
-  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-    if (t instanceof Text && t.data.trim()) {
-      texts.push(t);
-    }
-  }
-  return texts;
-}
-
 /** The run's lines in sight under the piece, read on the layout as it stands. */
 const linesOf = (run: Element, target: Element): number =>
   inkLines(run, new Clips(target)).length;
@@ -308,14 +304,18 @@ function setLines(
   target: Element,
   want: number
 ): (() => void) | null {
-  const texts = textsOf(run);
+  const texts = ownTexts(run);
   const kept = texts.map((t) => t.data);
   const restore = () => {
     texts.forEach((t, k) => {
       t.data = kept[k] ?? t.data;
     });
   };
-  const words = (run.textContent ?? "").trim().split(SPACES);
+  const words = texts
+    .map((t) => t.data)
+    .join(" ")
+    .trim()
+    .split(SPACES);
   let count = linesOf(run, target);
   for (let k = 0; k < MOST_WORDS && count !== want; k += 1) {
     if (count < want) {
@@ -512,7 +512,9 @@ function pitchOf(run: Element): number {
 function listOf(target: Element, base: Shot): ListModel | undefined {
   const rows = rowsOf(target);
   const [r1, r2] = rows;
-  if (rows.length !== 2 || !(r1 && r2)) {
+  // A list's skeleton repeats its first row down the column: rows laid out
+  // side by side (a grid's tiles) are no list, captured as they stand.
+  if (rows.length !== 2 || !(r1 && r2) || r2[0] < r1[1] - 0.5) {
     return undefined;
   }
   const within = (row: [number, number]) =>
@@ -719,7 +721,7 @@ async function layerAt(
 async function capturePiece(
   fixture: Fixture,
   samples: Shot[]
-): Promise<Omit<PieceCapture, "natural">> {
+): Promise<Omit<PieceCapture, "least" | "natural">> {
   const breakpoints: Record<string, Capture> = {};
   const layers: LayerModel[] = [];
   /** The layer that later stretches may be wraps of, and its first capture. */
@@ -832,15 +834,21 @@ async function capture(
   const out: Record<string, PieceCapture> = {};
   for (const f of fixtures) {
     const captured = await capturePiece(f, samples.get(f.name) ?? []);
-    f.box.style.width = "max-content";
-    if (f.settle) {
-      await read(f);
-    }
-    const natural =
-      Math.round(f.target.getBoundingClientRect().width / LAYOUT_UNIT) *
-      LAYOUT_UNIT;
+    /** The piece's width in a box sized to its content (`max-content`, `min-content`). */
+    const widthIn = async (size: string) => {
+      f.box.style.width = size;
+      if (f.settle) {
+        await read(f);
+      }
+      return (
+        Math.round(f.target.getBoundingClientRect().width / LAYOUT_UNIT) *
+        LAYOUT_UNIT
+      );
+    };
+    const natural = await widthIn("max-content");
+    const least = await widthIn("min-content");
     f.box.style.width = "";
-    out[f.name] = { ...captured, natural };
+    out[f.name] = { ...captured, least, natural };
   }
   return out;
 }

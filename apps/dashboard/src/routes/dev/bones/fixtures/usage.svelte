@@ -64,7 +64,13 @@
     resetsAt: NOW + hours * HOUR_MS,
     runsOutAt: null,
   });
-  const ring = (id: string, name: string, color: string): RingAccount =>
+  /** An account's ring in its hue, drawn in that hue's mark colour as rings.ts draws it. */
+  const ring = (
+    id: string,
+    name: string,
+    hue: "orange" | "blue",
+    color: string
+  ): RingAccount =>
     ({
       backAt: null,
       bind: "5h",
@@ -75,7 +81,7 @@
       carryUntil: NOW + 9 * HOUR_MS,
       color,
       email: `${name}@petralab.ai`,
-      hue: "orange",
+      hue,
       id,
       limitOn: null,
       month: null,
@@ -95,12 +101,12 @@
   export const TILES: LimitsTile[] = [
     {
       figure: { back: false, figure: "9h 40m", label: "left at this pace" },
-      ring: ring("acct-1", "jude", "var(--account-orange)"),
+      ring: ring("acct-1", "jude", "orange", "var(--color-mark-2)"),
       say: ["Carries new sessions until ", { figure: "Tue 02:10" }, "."],
     },
     {
       figure: { back: false, figure: "6h 5m", label: "left at this pace" },
-      ring: ring("acct-2", "studio", "var(--account-blue)"),
+      ring: ring("acct-2", "studio", "blue", "var(--color-mark-6)"),
       say: ["Takes over ", { strong: "after jude" }, "."],
     },
   ];

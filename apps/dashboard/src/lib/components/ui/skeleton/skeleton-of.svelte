@@ -236,6 +236,7 @@
     frame: "border border-current opacity-45 reduced-transparency:opacity-70",
     shape: "border border-current opacity-70 reduced-transparency:opacity-85",
     outline: "border border-current",
+    rule: "bg-current opacity-45 reduced-transparency:opacity-70",
     well: "sketch-well border border-current opacity-70 reduced-transparency:opacity-85",
     words: "flex items-center overflow-hidden whitespace-pre font-mono",
     mark: "sketch-mark",
@@ -259,9 +260,26 @@
     chevron: "sketch-pattern-chevron",
     grid: "sketch-pattern-grid",
   };
-  /** The bones' box's own look, a grid's and each copy's alike. */
+  /**
+   * The bones' own box's look, a grid's and each copy's alike. A size
+   * container's intrinsic width is the one its `contain-intrinsic` size
+   * names, at its least and at its most alike: here the piece's least width
+   * (min-content), so an auto track or a shrink-to-fit box asks no more room
+   * of the skeleton than of the piece; its natural width comes from NATURAL
+   * beside it.
+   */
   const CONTAINER =
-    "pointer-events-none relative text-sketch forced-color-adjust-none [--sketch-extra:0px] [contain-intrinsic-inline-size:var(--sketch-natural)] forced-colors:text-[CanvasText]";
+    "pointer-events-none relative text-sketch forced-color-adjust-none [--sketch-extra:0px] [contain-intrinsic-inline-size:var(--sketch-least)] forced-colors:text-[CanvasText]";
+  /**
+   * Beside the bones' own box, an empty row that is as wide as the piece's
+   * natural width where a shrink-to-fit box asks its most (max-content) and
+   * no width where it asks its least: a grid track `minmax(0, natural)`
+   * grows to its limit under a max-content constraint and holds its base
+   * under a min-content one (css-grid-1 §11.6, "Maximize Tracks"). In a box
+   * of definite width it asks nothing, and the bones take the box's width
+   * as the piece does.
+   */
+  const NATURAL = "grid h-0 grid-cols-[minmax(0,var(--sketch-natural))]";
   /** Once the content stands, the fading bones hold the width they waited at, over it. */
   const HELD =
     "group-aria-busy-false/sk:absolute group-aria-busy-false/sk:top-0 group-aria-busy-false/sk:left-0 group-aria-busy-false/sk:w-[var(--sketch-held,100%)]";
@@ -488,13 +506,21 @@
 
 <!-- A grid's copy of its item: its own size container, in its cell. -->
 {#snippet cell(from: number)}
+  <div class={fill ? "h-full" : undefined}>
+    {@render bonesOf(from)}
+  </div>
+{/snippet}
+
+<!-- The bones' own box, the size container its layers' sheet queries, and
+     the row that gives it the piece's natural width (NATURAL). -->
+{#snippet bonesOf(from: number)}
   <div
     class={[CONTAINER, fill ? "@container-size h-full" : "@container"]}
     data-bones={drawing.key}
-    style:--sketch-natural={`${drawing.natural}px`}
   >
     {@render layers(from)}
   </div>
+  <div class={NATURAL}></div>
 {/snippet}
 
 <div
@@ -506,6 +532,8 @@
   )}
   aria-busy={loading}
   data-slot="skeleton-of"
+  style:--sketch-least={bonesShown ? `${drawing.least}px` : undefined}
+  style:--sketch-natural={bonesShown ? `${drawing.natural}px` : undefined}
 >
   {#if !loading || mounted}
     <!-- The content: its own box takes no part in the layout once it has
@@ -542,30 +570,28 @@
         {/each}
       </div>
     {:else}
-      <!-- The bones' own box is the size container (with `fill`, in both
-           axes, standing over the skeleton's whole box), so a skeleton in a
-           shrink-to-fit parent holds the piece's natural width, and the
-           content beside it never stands inside the container. -->
+      <!-- The bones' box (with `fill`, standing over the skeleton's whole
+           box) holds the bones' own box, sized as the piece sizes itself
+           (CONTAINER, NATURAL): a skeleton in a shrink-to-fit parent holds
+           the piece's natural width, one in an auto track asks no more room
+           than the piece would, and the content beside it never stands
+           inside the size container. -->
       <div
         class={cn(
-          CONTAINER,
+          "pointer-events-none",
           HELD,
-          fill
-            ? "absolute inset-(--sketch-inset) @container-size"
-            : "@container"
+          fill ? "absolute inset-(--sketch-inset)" : "relative"
         )}
         aria-hidden="true"
-        data-bones={drawing.key}
         data-bones-box
         style:--sketch-inset={fill ? (inset ?? "0") : undefined}
         style:--sketch-held={held}
-        style:--sketch-natural={`${drawing.natural}px`}
         bind:this={layersBox}
         {@attach pauseAway}
         {@attach keepWidth}
       >
         {@html sheet}
-        {@render layers(0)}
+        {@render bonesOf(0)}
       </div>
     {/if}
   {/if}
