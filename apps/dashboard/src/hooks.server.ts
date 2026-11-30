@@ -13,8 +13,8 @@ import { RESTING_TAB_ICON } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
  *   `/api` (and through it the hub) or any other route with the browser's
  *   cookies; a top-level navigation from elsewhere still opens a page. The
  *   dashboard's own origin is `ownOrigin` (lib/cawco/own-origin.ts): a
- *   browser's request's `publicOrigin` (public-origin.js), the one
- *   derivation serve.js and the vite servers' `/ws` relays read, under
+ *   browser's request's `publicOrigin` (public-origin.ts), the one
+ *   derivation serve.ts and the vite servers' `/ws` relays read, under
  *   `vite dev` and `vite preview` too, where `event.url` knows the Host
  *   alone; a server load's own `fetch` (a subrequest, which carries none of
  *   the browser's headers), its URL's.

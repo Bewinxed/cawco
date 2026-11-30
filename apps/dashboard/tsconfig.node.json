@@ -8,7 +8,15 @@
     "types": ["bun"]
   },
   "include": ["*.ts", "scripts/**/*.ts", "vite/**/*.ts"],
+  // The production server's own project (tsconfig.server.json).
+  "exclude": [
+    "serve.ts",
+    "public-origin.ts",
+    "inherited-relay.ts",
+    "socket-activation.ts"
+  ],
   "references": [
+    { "path": "./tsconfig.server.json" },
     { "path": "../../packages/core" },
     { "path": "../../packages/providers" },
     { "path": "../../packages/hub" }

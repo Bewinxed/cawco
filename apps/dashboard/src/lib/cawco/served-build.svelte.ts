@@ -6,7 +6,7 @@
  *
  * The build bakes its version (the commit, `kit.version.name` in
  * vite.config.ts) into the page. The comparison is with the build the
- * dashboard's server is RUNNING, `_app/running-version.json` (serve.js),
+ * dashboard's server is RUNNING, `_app/running-version.json` (serve.ts),
  * which is the build a reload is answered with. SvelteKit's own
  * `updated.check()` reads `_app/version.json` off the disk instead, and a
  * deploy swaps the new build onto the disk before the server restarts into
@@ -14,7 +14,7 @@
  * second time.
  *
  * It runs on every socket open. The socket is relayed through the dashboard's
- * own server (serve.js), so a dashboard restart always drops it and the
+ * own server (serve.ts), so a dashboard restart always drops it and the
  * reconnect is the moment to ask.
  *
  * A build that also raises the wire (`WIRE_PROTOCOL`) is offered the same

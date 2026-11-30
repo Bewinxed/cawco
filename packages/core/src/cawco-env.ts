@@ -15,7 +15,7 @@
  * runs somewhere this module cannot be imported, not somewhere the registry
  * does not apply — being listed here is what keeps them findable:
  * `packages/hub/drizzle.config.ts` (drizzle-kit bundles it with its own loader
- * and never resolves workspace TypeScript), `apps/dashboard/serve.js` and
+ * and never resolves workspace TypeScript), `apps/dashboard/serve.ts` and
  * `vite.config.ts` (outside the app bundle), and the opencode handoff plugin
  * source in `packages/agent/src/harnesses/opencode.ts` (a string executed in
  * the opencode child process).

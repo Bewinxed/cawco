@@ -2,7 +2,4 @@
 # it must be. One file a line: its path from the repository's root, a colon,
 # and the reason. scripts/dashboard-languages-check.ts refuses any other such
 # file, and any line here without a reason or whose file is gone.
-apps/dashboard/serve.js: the production server runs under node, which loads it as written (no build step between the repository and the unit)
-apps/dashboard/public-origin.js: imported by serve.js under node, which loads it as written
-apps/dashboard/inherited-relay.js: imported by serve.js under node, which loads it as written
 apps/dashboard/src/app.html: SvelteKit's page template; its inline scripts run before the app's bundle loads, so the browser reads them as written

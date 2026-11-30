@@ -64,7 +64,7 @@ const PAGE_HEADERS = [PRESENCE_HEADER];
  *
  * Under `vite dev` or `vite preview` this process's CAWCO_HUB_URL is
  * `CAWCO_DEV_HUB_URL`, set by vite.config.ts before this module loads, and
- * absent when that is unset; the production server (serve.js) does not start
+ * absent when that is unset; the production server (serve.ts) does not start
  * without it. So no CAWCO_HUB_URL means a vite server with no hub of its own,
  * and the request is refused (`undefined`). Read on the first request, not as
  * the module loads: a build imports this module and talks to no hub.

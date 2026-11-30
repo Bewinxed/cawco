@@ -107,11 +107,9 @@ export const isServiceAction = (
 ): value is ServiceAction => SERVICE_ACTIONS.includes(value as ServiceAction);
 
 /**
- * The node the dashboard's server runs under, found on the installing shell's
- * PATH and named in the unit outright — `ExecStart=` is not a shell. The prod
- * server is node rather than the Bun running this CLI because it serves on the
- * socket its service manager passes it, and Bun 1.4.0's node:http accepts
- * `listen({ fd })` without ever answering on that socket; node does.
+ * The node the dev flavour's vite runs under (its unit says why), found on
+ * the installing shell's PATH and named in the unit outright — `ExecStart=`
+ * is not a shell.
  */
 const NODE = Bun.which("node");
 
@@ -184,7 +182,7 @@ const checkoutLayout = (
 ): Layout => {
   const hubEntry = join(root, "packages", "hub", "src", "index.ts");
   const sessiondEntry = join(root, "packages", "sessiond", "src", "main.ts");
-  const dashboardEntry = join(root, "apps", "dashboard", "serve.js");
+  const dashboardEntry = join(root, "apps", "dashboard", "serve.ts");
   return {
     root,
     hub: { command: [process.execPath, hubEntry], needs: hubEntry },
@@ -200,7 +198,7 @@ const checkoutLayout = (
       needs: cliEntry,
     },
     dashboard: {
-      command: [NODE ?? "node", dashboardEntry],
+      command: [process.execPath, dashboardEntry],
       needs: dashboardEntry,
     },
     dashboardBuild: join(root, "apps", "dashboard", "build", "handler.js"),
@@ -234,7 +232,7 @@ const isCheckout = (dir: string): boolean => {
 };
 
 /**
- * What this CLI is running from. A release when `dashboard/serve.js` sits
+ * What this CLI is running from. A release when `dashboard/serve.ts` sits
  * beside the running `cli.js` — asked first, and of the resolved path, because
  * a release runs through the link bun puts in its global bin directory. A
  * checkout when a workspace manifest is found walking up; there `Bun.main`
@@ -846,7 +844,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       environment: {
         [CAWCO_ENV.hubUrl]: readEnv(CAWCO_ENV.hubUrl) ?? hubOrigin(),
       },
-      // serve.js collects these sockets by name and never binds a port itself,
+      // serve.ts collects these sockets by name and never binds a port itself,
       // so a deploy's restart leaves the ports open the whole time.
       sockets: dashboardSockets(),
       workingDirectory: layout.dashboardCwd,
@@ -858,15 +856,10 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       cpuWeight: OWN_CPU_WEIGHT,
       processType: "Interactive",
       // A unit without its build can only crash-loop, so none is written. What
-      // is checked is the BUILD as well as the entry: `serve.js` is there in any
+      // is checked is the BUILD as well as the entry: `serve.ts` is there in any
       // checkout or release, and the thing that can actually be absent is the
       // `build/handler.js` it imports.
       check: (): void => {
-        if (!(standalone || NODE)) {
-          throw new ServiceError(
-            "the dashboard's server runs under node, and there is no node on PATH."
-          );
-        }
         needs(layout.dashboard, "dashboard server")();
         if (!existsSync(DASHBOARD_BUILD)) {
           throw new ServiceError(

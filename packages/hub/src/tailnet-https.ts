@@ -463,7 +463,7 @@ const RELAY_HOP = "tailnet dashboard relay";
 const UNCARRIED_HEADERS = ["forwarded", "x-forwarded-for"];
 const LIST_SEPARATOR = /\s*,\s*/u;
 
-/** `headers`' first hop of `name`, as public-origin.js reads it. */
+/** `headers`' first hop of `name`, as public-origin.ts reads it. */
 const firstHop = (headers: Headers, name: string): string | undefined =>
   headers.get(name)?.split(LIST_SEPARATOR)[0]?.trim() || undefined;
 
@@ -508,7 +508,7 @@ export const asReached = (request: Request): Request => {
  * dashboard's own server on loopback, saying this hop came over HTTPS at the
  * Host the browser named (`X-Forwarded-Proto`, `X-Forwarded-Host`) after any
  * hop before it, whose first the dashboard's server reads as its origin
- * (apps/dashboard public-origin.js) for its gate, its CSRF check and the
+ * (apps/dashboard public-origin.ts) for its gate, its CSRF check and the
  * page origin it tells the hub: a browser on the name is `https://<name>`,
  * one on the agent's relay `http://localhost:<port>`, as each page's Origin
  * says. Answers go back as they came, compressed or not, each chunk as it

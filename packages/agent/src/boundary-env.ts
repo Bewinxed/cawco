@@ -149,8 +149,9 @@ export const workspaceCacheEnv = (): Record<string, string> => {
     // - `npm_config_<key>`: `bun install` passes inherited `npm_config_*` to a
     //   dependency's install script and drops every inherited `npm_package_*`
     //   (it fills those from the package being installed), so this is the one
-    //   a native dependency's node-gyp sees under bun (socket-activation on a
-    //   Node with no prebuilt). npm 11 warns of it ("Unknown env config").
+    //   a native dependency's node-gyp sees under bun (one whose install
+    //   script builds when no prebuilt fits). npm 11 warns of it ("Unknown
+    //   env config").
     // - `npm_package_config_node_gyp_<key>`: "the preferred way to set options
     //   for node-gyp since npm v11", which npm passes through (run-script
     //   make-spawn-args.js: `...process.env`) and keeps once it drops the other.
