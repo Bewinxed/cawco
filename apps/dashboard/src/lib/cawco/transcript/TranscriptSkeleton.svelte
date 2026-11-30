@@ -81,7 +81,7 @@
     <div
       data-slot="well"
       style:--well-pad-block="calc(var(--spacing-space-2) + 1px)"
-      class="ms-(--well-x) py-(--well-pad-block) px-(--pad) inset-ring-(length:--edge-w) inset-ring-ui-2 rounded-sm bg-bg-2"
+      class="ms-(--well-x) py-(--well-pad-block) px-(--pad) inset-ring-(length:--edge-in) inset-ring-ui-2 rounded-sm bg-bg-2"
     >
       <div class="flex flex-col max-w-measure text-base leading-base">
         {@render line("52%")}
