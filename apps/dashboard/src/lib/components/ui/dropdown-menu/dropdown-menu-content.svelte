@@ -115,8 +115,8 @@
     data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
-      floatingSurface({ motion }),
-      "relative p-space-1 w-(--kit-anchor-width) min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
+      floatingSurface({ motion, inset: "rows" }),
+      "relative w-(--kit-anchor-width) min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
       dropdownMenuContentVariants({ width, min }),
       className
     )}
