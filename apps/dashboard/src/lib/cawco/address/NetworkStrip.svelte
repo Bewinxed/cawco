@@ -16,7 +16,14 @@
     network,
     domain,
     taken,
-  }: { network: string; domain: string; taken: boolean } = $props();
+    hub,
+  }: {
+    network: string;
+    domain: string;
+    taken: boolean;
+    /** The computer the hub runs on, by name (words.ts `hubMachine`). */
+    hub: string;
+  } = $props();
 </script>
 
 <figure class="m-0 grid gap-space-2" data-slot="network-strip">
@@ -30,7 +37,7 @@
       class="mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill border border-border-control bg-surface-raised px-space-2 py-space-1 type-meta text-ink-strong"
     >
       <IconLaptop aria-hidden="true" class="size-icon-md text-ink-muted" />
-      <span class="min-w-0 wrap-anywhere">obelisk</span>
+      <span class="min-w-0 wrap-anywhere">{hub}</span>
     </li>
     <li
       class="mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill border border-brand-solid bg-brand-wash px-space-2 py-space-1 type-meta text-brand-ink"

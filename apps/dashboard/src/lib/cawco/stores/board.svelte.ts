@@ -467,6 +467,12 @@ export function machineName(machineId: string): string {
   return hostname ? machineLabel(hostname) : machineId;
 }
 
+/** The machine this dashboard's hub runs on, as the fleet list names it; undefined until the board has read it. */
+export function hubMachineName(): string | undefined {
+  const hostname = machinesNow().find((row) => row.hostsHub)?.hostname;
+  return hostname ? machineLabel(hostname) : undefined;
+}
+
 /** The board: every machine and session the hub knows, each row read on its own, and each session's pulse. */
 export const boardStore = {
   /** The board's snapshot and the first read of the projects after it are in. */
