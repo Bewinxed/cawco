@@ -493,6 +493,11 @@
   [role="heading"] {
     text-wrap-style: balance;
   }
+  /* A name a heading isolates (a machine's, a branch's) stays whole: a
+     line never breaks it at its hyphen. */
+  :is(h1, h2, h3, h4, [role="heading"]) bdi {
+    white-space: nowrap;
+  }
 
   p,
   li {
