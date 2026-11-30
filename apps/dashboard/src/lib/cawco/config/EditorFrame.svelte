@@ -21,6 +21,7 @@
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import viewsEditorSectionsBones from "#lib/components/ui/skeleton/bones/views-editor-sections.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconTrash } from "#lib/icons.js";
   import {
@@ -227,8 +228,8 @@
         >
           <SkeletonOf
             loading={veiled}
-            name="views-editor-sections"
-            slot="views:editor-sections:{sectionSlot}"
+            bones={viewsEditorSectionsBones}
+            place="views:editor-sections:{sectionSlot}"
           />
         </div>
       </div>

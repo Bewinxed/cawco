@@ -10,6 +10,7 @@
    */
   import type { Snippet } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
+  import viewsEditorBones from "#lib/components/ui/skeleton/bones/views-editor.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { goto } from "$app/navigation";
   import EditorFrame from "./EditorFrame.svelte";
@@ -65,8 +66,8 @@
   {:else}
     <SkeletonOf
       loading={!loaded}
-      name="views-editor"
-      slot="views:editor:{section.slug}"
+      bones={viewsEditorBones}
+      place="views:editor:{section.slug}"
     >
       {#if !found}
         <div class="flex flex-auto flex-col min-w-0 min-h-0">

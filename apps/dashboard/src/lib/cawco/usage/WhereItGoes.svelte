@@ -36,6 +36,8 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import usageWhereItGoesBones from "#lib/components/ui/skeleton/bones/usage-where-it-goes.bones.json";
+  import usageWhereItGoesEmptyBones from "#lib/components/ui/skeleton/bones/usage-where-it-goes.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -393,8 +395,9 @@
     <SkeletonOf
       count={empty ? 0 : rowCount}
       loading={!view}
-      name="usage-where-it-goes"
-      slot="usage:where-it-goes"
+      bones={usageWhereItGoesBones}
+      empty={usageWhereItGoesEmptyBones}
+      place="usage:where-it-goes"
       typical={{ count: 5 }}
     >
       {#if empty && !plan}

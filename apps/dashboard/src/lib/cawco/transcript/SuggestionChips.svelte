@@ -2,6 +2,7 @@
   import { detach } from "@cawco/core/detach";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
+  import transcriptSuggestionChipsBones from "#lib/components/ui/skeleton/bones/transcript-suggestion-chips.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
@@ -188,8 +189,8 @@
       {#if shown.length > 0 || slow}
         <!-- While an ask is slow, the chips' own shape holds their place. -->
         <SkeletonOf
-          name="transcript-suggestion-chips"
-          slot="transcript:suggestion-chips"
+          bones={transcriptSuggestionChipsBones}
+          place="transcript:suggestion-chips"
           loading={slow && shown.length === 0}
         >
           <SuggestionChipRow chips={shown} onchoose={choose} />

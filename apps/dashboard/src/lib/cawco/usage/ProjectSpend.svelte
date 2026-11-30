@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { CapPeriod, OnCap } from "@cawco/core/areas";
   import type { ProjectSpend } from "@cawco/core/project-conversation";
-
   import {
     projectSpend,
     projectsStore,
@@ -21,6 +20,7 @@
     NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import usageProjectSpendBones from "#lib/components/ui/skeleton/bones/usage-project-spend.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
@@ -400,8 +400,8 @@
   {:else}
     <SkeletonOf
       loading={!spend}
-      name="usage-project-spend"
-      slot="usage:project-spend"
+      bones={usageProjectSpendBones}
+      place="usage:project-spend"
     >
       {#if spend}
         <ProjectSpendView

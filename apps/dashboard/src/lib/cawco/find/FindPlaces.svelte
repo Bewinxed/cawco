@@ -285,7 +285,7 @@
           count={3}
           phone={compact}
           reason
-          slot="find:places-wait"
+          place="find:places-wait"
         />
       </div>
     {:else}
@@ -342,7 +342,7 @@
                   count={1}
                   phone={compact}
                   reason
-                  slot="find:places-row"
+                  place="find:places-row"
                 />
               </div>
             {/if}

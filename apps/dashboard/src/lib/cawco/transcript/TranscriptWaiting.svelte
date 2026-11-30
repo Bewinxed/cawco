@@ -7,6 +7,7 @@
   holder takes it away once the rows are drawn.
 -->
 <script lang="ts">
+  import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
 
   /**
@@ -25,8 +26,8 @@
 >
   <span class="sr-only">Reading transcript…</span>
   <SkeletonOf
-    name="transcript-turns"
-    slot="transcript:turns"
+    bones={transcriptTurnsBones}
+    place="transcript:turns"
     loading
     typical={{ lines: TYPICAL_LINES }}
   />

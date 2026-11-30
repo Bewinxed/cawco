@@ -304,6 +304,8 @@
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import pickersRepoImageBones from "#lib/components/ui/skeleton/bones/pickers-repo-image.bones.json";
+  import pickersRepoRowsBones from "#lib/components/ui/skeleton/bones/pickers-repo-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { provideGlide } from "#lib/components/ui/tooltip/glide.js";
@@ -1178,8 +1180,8 @@
       <SkeletonOf
         count={rows.length}
         loading={reading}
-        name="pickers-repo-rows"
-        slot={PICKERS_REPO_ROWS_SLOT}
+        bones={pickersRepoRowsBones}
+        place={PICKERS_REPO_ROWS_SLOT}
         typical={{ count: 5 }}
       />
     </div>
@@ -1337,8 +1339,8 @@
     >
       <SkeletonOf
         loading={imageLoaded !== look.image}
-        name="pickers-repo-image"
-        slot={PICKERS_REPO_IMAGE_SLOT}
+        bones={pickersRepoImageBones}
+        place={PICKERS_REPO_IMAGE_SLOT}
       >
         <RepoImage src={look.image} />
       </SkeletonOf>

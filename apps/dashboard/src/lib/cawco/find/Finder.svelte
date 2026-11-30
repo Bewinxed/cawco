@@ -852,7 +852,7 @@
         count={item.rows}
         {phone}
         reason={item.tall}
-        slot={`find:${item.key}`}
+        place={`find:${item.key}`}
       />
     </div>
   {:else if item.t === "more"}
@@ -971,7 +971,7 @@
         data-flip
         data-flip-skeleton
       >
-        <FindRowsBones count={2} {phone} slot="find:waiting" />
+        <FindRowsBones count={2} {phone} place="find:waiting" />
       </div>
     {:else}
       {#each finder.waitingItems as item (`${item.kind}:${item.id}`)}

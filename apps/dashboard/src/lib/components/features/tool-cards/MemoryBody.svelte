@@ -6,6 +6,7 @@
     memoryHistory,
     memoryVersion,
   } from "#lib/cawco/fleet.js";
+  import pickersMemoryDocsBones from "#lib/components/ui/skeleton/bones/pickers-memory-docs.bones.json";
   /**
    * What an `admin_memory_read` or `admin_memory_write` call read or wrote, as the document it is. The
    * sentence above already names the action and the path, so none of the raw
@@ -277,8 +278,8 @@
     <SkeletonOf
       count={listed.kind === "docs" ? listed.docs.length : undefined}
       loading={listed.kind === "loading"}
-      name="pickers-memory-docs"
-      slot={PICKERS_MEMORY_DOCS_SLOT}
+      bones={pickersMemoryDocsBones}
+      place={PICKERS_MEMORY_DOCS_SLOT}
       typical={{ count: 3 }}
     >
       {#if listed.kind === "docs"}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import usageLimitsBones from "#lib/components/ui/skeleton/bones/usage-limits.bones.json";
   /**
    * The page's lead, as Rings: can you keep going, on which account, what
    * happens when it runs out, and when an account is back. It leads with
@@ -119,8 +120,8 @@
   <SkeletonOf
     count={claude ? claude.accounts.length : 0}
     loading={!read}
-    name="usage-limits"
-    slot="usage:limits"
+    bones={usageLimitsBones}
+    place="usage:limits"
     typical={{ count: 3 }}
   >
     <LimitsView

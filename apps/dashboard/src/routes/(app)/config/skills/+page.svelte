@@ -68,6 +68,10 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
+  import viewsMarketplaceListingBones from "#lib/components/ui/skeleton/bones/views-marketplace-listing.bones.json";
+  import viewsMarketplaceListingEmptyBones from "#lib/components/ui/skeleton/bones/views-marketplace-listing.empty.bones.json";
+  import viewsSkillVersionsBones from "#lib/components/ui/skeleton/bones/views-skill-versions.bones.json";
+  import viewsSkillVersionsEmptyBones from "#lib/components/ui/skeleton/bones/views-skill-versions.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconBolt,
@@ -737,8 +741,9 @@
                   count={versionsOf[row.name]?.length}
                   loading={versionsOf[row.name] === undefined &&
                     !versionsFailed[row.name]}
-                  name="views-skill-versions"
-                  slot="views:skill-versions:{row.name}"
+                  bones={viewsSkillVersionsBones}
+                  empty={viewsSkillVersionsEmptyBones}
+                  place="views:skill-versions:{row.name}"
                   typical={{ count: 2 }}
                 >
                   <PreviousVersions
@@ -877,8 +882,9 @@
                   <SkeletonOf
                     count={listings[row.name]?.length}
                     loading={reading[row.name] === true}
-                    name="views-marketplace-listing"
-                    slot="views:marketplace-listing:{row.name}"
+                    bones={viewsMarketplaceListingBones}
+                    empty={viewsMarketplaceListingEmptyBones}
+                    place="views:marketplace-listing:{row.name}"
                     typical={{ count: 3 }}
                   >
                     <MarketplaceListing

@@ -9,6 +9,7 @@
    */
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import decisionsListBones from "#lib/components/ui/skeleton/bones/decisions-list.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconClose, IconSearch } from "#lib/icons.js";
   import DecisionGroups, { rowsShown } from "./views/DecisionGroups.svelte";
@@ -71,8 +72,8 @@
   <SkeletonOf
     count={pages ? rowsShown(pages) : undefined}
     loading={pages === null}
-    name="decisions-list"
-    slot={`decisions:list:${projectId}`}
+    bones={decisionsListBones}
+    place={`decisions:list:${projectId}`}
     typical={{ count: 4 }}
   >
     {#if pages}

@@ -38,6 +38,8 @@
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
+  import decisionsWhoCrumbsBones from "#lib/components/ui/skeleton/bones/decisions-who-crumbs.bones.json";
+  import decisionsWhoHeadBones from "#lib/components/ui/skeleton/bones/decisions-who-head.bones.json";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { WhoDecides } from "./decides.svelte";
@@ -170,8 +172,8 @@
     <div class="flex flex-col gap-space-4">
       <SkeletonOf
         loading={!project}
-        name="decisions-who-crumbs"
-        slot={`decisions:who-crumbs:${projectId}`}
+        bones={decisionsWhoCrumbsBones}
+        place={`decisions:who-crumbs:${projectId}`}
       >
         <WhoCrumbs href={projectHref} {name} />
       </SkeletonOf>
@@ -181,8 +183,8 @@
       >
         <SkeletonOf
           loading={!ready}
-          name="decisions-who-head"
-          slot={`decisions:who-head:${projectId}`}
+          bones={decisionsWhoHeadBones}
+          place={`decisions:who-head:${projectId}`}
         >
           <WhoHead
             asking={who.asking !== null}

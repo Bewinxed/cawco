@@ -13,6 +13,8 @@
    */
   import { tick, untrack } from "svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
+  import transcriptDelegateTailBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.bones.json";
+  import transcriptDelegateTailEmptyBones from "#lib/components/ui/skeleton/bones/transcript-delegate-tail.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconError, IconHandoff, IconReport, IconRules } from "#lib/icons.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
@@ -330,8 +332,9 @@
   data-full={shown.length >= SLOTS || undefined}
 >
   <SkeletonOf
-    name="transcript-delegate-tail"
-    slot={`transcript:delegate-tail:${instanceId}`}
+    bones={transcriptDelegateTailBones}
+    empty={transcriptDelegateTailEmptyBones}
+    place={`transcript:delegate-tail:${instanceId}`}
     loading={waiting}
     count={Math.min(SLOTS, shown.length)}
     typical={{ count: 3 }}

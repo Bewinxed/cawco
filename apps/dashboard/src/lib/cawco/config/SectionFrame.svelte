@@ -14,6 +14,7 @@
   import { configureWords } from "@cawco/core/words/configure";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
+  import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -172,7 +173,11 @@
       {@render fault(problem)}
     {:else}
       <!-- The toolbar acts on the rows, so it arrives with them. -->
-      <SkeletonOf loading={!ready} name="views-config-rows" slot={rowsSlot}>
+      <SkeletonOf
+        loading={!ready}
+        bones={viewsConfigRowsBones}
+        place={rowsSlot}
+      >
         <div
           data-slot="slot"
           class="flex min-w-0 flex-col gap-space-4"

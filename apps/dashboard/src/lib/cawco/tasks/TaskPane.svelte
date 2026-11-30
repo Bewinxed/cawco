@@ -51,6 +51,8 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import tasksPaneDetailsBones from "#lib/components/ui/skeleton/bones/tasks-pane-details.bones.json";
+  import tasksPaneFactsBones from "#lib/components/ui/skeleton/bones/tasks-pane-facts.bones.json";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords as message } from "#lib/platform/hub-read.js";
@@ -436,8 +438,8 @@
         <div class="min-w-0 flex-auto">
           <SkeletonOf
             loading={!shown}
-            name="tasks-pane-facts"
-            slot={`tasks:pane-facts:${taskId}`}
+            bones={tasksPaneFactsBones}
+            place={`tasks:pane-facts:${taskId}`}
           >
             {#if shown}
               <TaskFacts
@@ -562,8 +564,8 @@
     {:else}
       <SkeletonOf
         loading={!shown}
-        name="tasks-pane-details"
-        slot={`tasks:pane-details:${taskId}`}
+        bones={tasksPaneDetailsBones}
+        place={`tasks:pane-details:${taskId}`}
       >
         {#if shown}
           <TaskDetails

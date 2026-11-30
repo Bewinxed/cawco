@@ -52,7 +52,13 @@ export type SuggestionPlacement = (typeof SUGGESTION_PLACEMENTS)[number];
 export function suggestionPiece(
   look: SuggestionLook,
   placement: SuggestionPlacement
-): string {
+):
+  | "find-suggestions-list"
+  | "find-suggestions-list-panel"
+  | "find-suggestions-rows"
+  | `find-suggestions-rows-${Exclude<SuggestionPlacement, "conversation">}`
+  | "find-suggestions-row"
+  | "find-suggestions-chips" {
   if (look === "list") {
     return placement === "panel"
       ? "find-suggestions-list-panel"

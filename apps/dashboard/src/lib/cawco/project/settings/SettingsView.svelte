@@ -20,6 +20,12 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import type { PieceBones } from "#lib/components/ui/skeleton/bones/draw.js";
+  import projectsSettingsAccountBones from "#lib/components/ui/skeleton/bones/projects-settings-account.bones.json";
+  import projectsSettingsGitBones from "#lib/components/ui/skeleton/bones/projects-settings-git.bones.json";
+  import projectsSettingsPlacesBones from "#lib/components/ui/skeleton/bones/projects-settings-places.bones.json";
+  import projectsSettingsTasksBones from "#lib/components/ui/skeleton/bones/projects-settings-tasks.bones.json";
+  import projectsSettingsWaitsBones from "#lib/components/ui/skeleton/bones/projects-settings-waits.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconCloudCross, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -92,6 +98,14 @@
 
   const asOfAge = $derived(formatDistanceToNow(new Date(record.asOf)));
 
+  /** Each section's bones. */
+  const SECTION_BONES: Record<SectionId, PieceBones> = {
+    tasks: projectsSettingsTasksBones,
+    places: projectsSettingsPlacesBones,
+    git: projectsSettingsGitBones,
+    account: projectsSettingsAccountBones,
+    waits: projectsSettingsWaitsBones,
+  };
   /** A section's stage still being read, if any: its skeleton stands. */
   const loadingOf = (section: SectionId): boolean =>
     SECTION_READS[section].some((stage) => loading.includes(stage));
@@ -233,8 +247,8 @@
       <!-- A section still reading stands as its piece's captured skeleton. -->
       <SkeletonOf
         loading={loadingOf(section)}
-        name="projects-settings-{section}"
-        slot="projects:settings-{section}"
+        bones={SECTION_BONES[section]}
+        place="projects:settings-{section}"
       >
         {#if section === "tasks"}
           <TasksEnter

@@ -31,6 +31,7 @@
     type SetupDelegate,
     type Stage,
   } from "#lib/cawco/project/setup-stage.js";
+  import projectsDraftColumnBones from "#lib/components/ui/skeleton/bones/projects-draft-column.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconPlus } from "#lib/icons.js";
@@ -137,8 +138,8 @@
          until the stage lands as a column of its own. -->
     <SkeletonOf
       loading
-      name="projects-draft-column"
-      slot="projects:draft-column"
+      bones={projectsDraftColumnBones}
+      place="projects:draft-column"
     />
   {/each}
   {#if adds}

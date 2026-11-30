@@ -22,6 +22,8 @@
   import { detach } from "@cawco/core/detach";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import pickersDirectoryRowsBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.bones.json";
+  import pickersDirectoryRowsEmptyBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   /** Walks a machine's filesystem over the `fs` verb so a cwd can be picked, not typed. */
   import { IconArrowUp, IconCheck, IconFolder } from "#lib/icons.js";
@@ -212,8 +214,9 @@
               <SkeletonOf
                 count={dirs.length}
                 {loading}
-                name="pickers-directory-rows"
-                slot={PICKERS_DIRECTORY_ROWS_SLOT}
+                bones={pickersDirectoryRowsBones}
+                empty={pickersDirectoryRowsEmptyBones}
+                place={PICKERS_DIRECTORY_ROWS_SLOT}
                 typical={{ count: 3 }}
               >
                 <DirectoryRows

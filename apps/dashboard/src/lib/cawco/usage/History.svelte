@@ -17,6 +17,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import usageHistoryPlotBones from "#lib/components/ui/skeleton/bones/usage-history-plot.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -276,8 +277,8 @@
             {@const i = USAGE_HARNESSES.indexOf(chart.harness)}
             <SkeletonOf
               loading={!ready}
-              name="usage-history-plot"
-              slot="usage:history-plot"
+              bones={usageHistoryPlotBones}
+              place="usage:history-plot"
             >
               <!-- One slot: the old view leaves over its top while the new one
                  waits for it, and the slot's height morphs to the new. -->

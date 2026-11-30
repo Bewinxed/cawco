@@ -151,7 +151,7 @@
       <!-- It hands its place to what the hub answers in its reveal (reflow's
            `data-flip-skeleton`). -->
       <div data-flip data-flip-skeleton>
-        <FindRowsBones count={1} {phone} slot="find:mention" />
+        <FindRowsBones count={1} {phone} place="find:mention" />
       </div>
     {/if}
   </div>

@@ -10,6 +10,8 @@
   import { needsStore } from "#lib/cawco/stores/needs.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import viewsRoutinesBones from "#lib/components/ui/skeleton/bones/views-routines.bones.json";
+  import viewsRoutinesEmptyBones from "#lib/components/ui/skeleton/bones/views-routines.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconClock } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
@@ -141,8 +143,9 @@
     <SkeletonOf
       count={page?.routines.length}
       loading={page === null}
-      name="views-routines"
-      slot="views:routines:{project.id}"
+      bones={viewsRoutinesBones}
+      empty={viewsRoutinesEmptyBones}
+      place="views:routines:{project.id}"
       typical={{ count: 3 }}
     >
       {#if page}

@@ -26,6 +26,8 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+  import pickersSidebarProjectsBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.bones.json";
+  import pickersSidebarProjectsEmptyBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
@@ -1007,8 +1009,9 @@
         <SkeletonOf
           count={orderedProjects.length}
           loading={!home.ready}
-          name="pickers-sidebar-projects"
-          {...{ slot: PICKERS_SIDEBAR_PROJECTS_SLOT }}
+          bones={pickersSidebarProjectsBones}
+          empty={pickersSidebarProjectsEmptyBones}
+          place={PICKERS_SIDEBAR_PROJECTS_SLOT}
           typical={{ count: 6 }}
         >
           {#if orderedProjects.length === 0}

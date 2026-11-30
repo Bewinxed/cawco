@@ -1,4 +1,13 @@
 <script lang="ts">
+  import {
+    deliverableKind,
+    type PostFile,
+    parsePost,
+  } from "@cawco/core/deliverables";
+  import { madeWords } from "@cawco/core/words/made";
+  import { untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   /**
    * A file a delegate handed in, read from `source`: a task's output as its
    * attempt handed it in (`outputFile`, ViewMade) or any file of the
@@ -18,15 +27,10 @@
    * file row out where the surface already heads it with the path (the file
    * card, FolderFile); a plain file keeps its row, Open being all it has.
    */
-  import {
-    deliverableKind,
-    type PostFile,
-    parsePost,
-  } from "@cawco/core/deliverables";
-  import { madeWords } from "@cawco/core/words/made";
-  import { untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
-  import { on } from "svelte/events";
+  import tasksOutputMarkdownBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown.bones.json";
+  import tasksOutputMarkdownCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown-compact.bones.json";
+  import tasksOutputPostBones from "#lib/components/ui/skeleton/bones/tasks-output-post.bones.json";
+  import tasksOutputPostCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-post-compact.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconArrowUpRight, IconDocument } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
@@ -64,8 +68,15 @@
   const kind = $derived(deliverableKind(path));
   /** Read as text here: a post and markdown. */
   const read = $derived(kind === "post" || kind === "markdown");
+  /** Each piece's bones, by its name. */
+  const BONES = {
+    "tasks-output-markdown": tasksOutputMarkdownBones,
+    "tasks-output-markdown-compact": tasksOutputMarkdownCompactBones,
+    "tasks-output-post": tasksOutputPostBones,
+    "tasks-output-post-compact": tasksOutputPostCompactBones,
+  };
   /** What its skeleton stands for: a post's card or markdown, whole or compact. */
-  const piece = $derived(
+  const piece = $derived<keyof typeof BONES>(
     `tasks-output-${kind === "post" ? "post" : "markdown"}${compact ? "-compact" : ""}`
   );
   const name = $derived(path.split("/").at(-1) ?? path);
@@ -205,8 +216,8 @@
       {:else if read}
         <SkeletonOf
           loading={content === null}
-          name={piece}
-          slot={`tasks:output:${kind}${compact ? ":compact" : ""}`}
+          bones={BONES[piece]}
+          place={`tasks:output:${kind}${compact ? ":compact" : ""}`}
         >
           <OutputText {compact} content={content ?? ""} {post} {projectId} />
         </SkeletonOf>
