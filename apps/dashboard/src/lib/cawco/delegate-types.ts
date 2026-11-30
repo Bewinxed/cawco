@@ -55,6 +55,7 @@ export const saveDelegateType = (draft: DelegateType) =>
       account: draft.account,
       connections: draft.connections,
       freshContext: draft.freshContext,
+      startingSet: draft.startingSet,
     }),
     couldNotOrAway(`save ${draft.name || "the delegate type"}`)
   );
