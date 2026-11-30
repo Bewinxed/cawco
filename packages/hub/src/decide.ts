@@ -330,34 +330,15 @@ export interface TurnChoice {
 }
 
 /**
- * What a `delegate` call of a type that builds is decided on, while a
- * session it started already owns the work (work-items.ts `warmOwner`):
- * that owner's cache and measured prices, and what a fresh session of the
- * call's type and harness pays for its first turn, dollars, as every
- * recorded one paid (db turn-usage.ts `firstTurnUsd`); null when none
- * of that type and harness has a priced first turn.
- */
-export interface DispatchFacts {
-  freshUsd: number | null;
-  now: number;
-  owner: TurnFacts["session"];
-}
-
-/**
- * What a `delegate` call does: hand the work to its warm owner, whose next
- * turn costs less than a fresh start's first turn (`handoff`, with when its
- * cache goes cold); or start the new session, its owner cold (`cold`),
- * dearer (`dearer`), or either price or its cache unknown (`unknown`). Each
- * price in dollars, null when unknown.
+ * What a `delegate` call does while a session its caller started owns the
+ * work (work-items.ts `warmOwner`): hand the work to that owner while its
+ * cache is warm (`handoff`, with when it goes cold), whatever either side
+ * costs; or start the new session, its owner cold (`cold`) or its cache
+ * unknown (`unknown`).
  */
 export type DispatchChoice =
-  | { kind: "handoff"; ownerUsd: number; freshUsd: number; until: number }
-  | {
-      kind: "start";
-      why: "cold" | "dearer" | "unknown";
-      ownerUsd: number | null;
-      freshUsd: number | null;
-    };
+  | { kind: "handoff"; until: number }
+  | { kind: "start"; why: "cold" | "unknown" };
 
 /** One priced option of moving to one account. */
 interface MoveOption {
@@ -929,29 +910,14 @@ const decideTurn = (facts: TurnFacts, trigger: TurnTrigger): TurnChoice => {
 };
 
 /**
- * A `delegate` call against the warm owner of its work, turn against turn
- * from recorded usage: the owner's next turn as its own recent turns cost
- * ({@link SessionCosts}, null until it has one), against a fresh start's
- * first turn. Handed off only while the owner's cache is warm and its turn
- * costs less; unknown starts the new session and says so.
+ * A `delegate` call against the owner of its work: the session with the
+ * work's context takes it while its cache is warm; a cold or unknown cache
+ * starts the new session, and unknown says so.
  */
-export const decideDispatch = (facts: DispatchFacts): DispatchChoice => {
-  const { owner, freshUsd } = facts;
-  const ownerUsd = owner.costs.turns > 0 ? owner.costs.nextTurnUsd : null;
-  if (owner.cache.kind === "cold") {
-    return { kind: "start", why: "cold", ownerUsd, freshUsd };
-  }
-  if (
-    owner.cache.kind === "unknown" ||
-    ownerUsd === null ||
-    freshUsd === null
-  ) {
-    return { kind: "start", why: "unknown", ownerUsd, freshUsd };
-  }
-  return ownerUsd < freshUsd
-    ? { kind: "handoff", ownerUsd, freshUsd, until: owner.cache.until }
-    : { kind: "start", why: "dearer", ownerUsd, freshUsd };
-};
+export const decideDispatch = (cache: CacheState): DispatchChoice =>
+  cache.kind === "warm"
+    ? { kind: "handoff", until: cache.until }
+    : { kind: "start", why: cache.kind };
 
 /** A person's move: their target, its cheapest shape; held only while that account can't run it at all. */
 const decideHand = (
