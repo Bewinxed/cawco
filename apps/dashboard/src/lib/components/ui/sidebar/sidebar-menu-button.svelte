@@ -7,8 +7,7 @@
     variants: {
       variant: {
         default: "hover:text-tx",
-        outline:
-          "bg-bg shadow-[0_0_0_1px_var(--color-ui-2)] hover:text-tx hover:shadow-[0_0_0_1px_var(--color-ui-2)]",
+        outline: "bg-bg ring ring-ui-2 hover:text-tx",
       },
       size: {
         default: "h-row type-label",
