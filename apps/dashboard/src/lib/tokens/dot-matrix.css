@@ -11,16 +11,17 @@
     overflow: hidden;
     contain: strict;
   }
-  /* A glyph's box (LiveDot, Spinner): a size container choosing its grid,
-   the grid's window centred in it on a whole pixel. A 12px box holds the
-   14px grid a pixel past each side, as a glyph's ink may stand past its
-   box: it lays out at its box and paints its whole grid. */
+  /* A glyph's box (LiveDot, Spinner): a container choosing its grid by its
+   width, the grid's window centred in it on a whole pixel. A 12px box
+   holds the 14px grid a pixel past each side, as a glyph's ink may stand
+   past its box: it lays out at its box and paints its whole grid. Its
+   size is its own (`contain: size`); the grid asks only its width. */
   .dm {
     position: relative;
     display: inline-block;
     flex: none;
     contain: size layout style;
-    container-type: size;
+    container-type: inline-size;
   }
   .dm > .dm-win {
     left: round(down, calc((100% - var(--dm-w)) / 2), 1px);

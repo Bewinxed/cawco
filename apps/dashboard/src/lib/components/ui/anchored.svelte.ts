@@ -40,6 +40,7 @@ import {
   anchorName,
   nameOff,
   nameOn,
+  readOwnNames,
   shiftTranslate,
   transformShifts,
 } from "@cawco/core/anchor-names";
@@ -576,6 +577,35 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     const readAgain = () => sized.readNext();
 
     /**
+     * A layer open with no anchor named (its trigger may name it only once
+     * the open has flushed, or it opened as it mounted): named among the
+     * delivery's writes, then read again on the next frame's layout. The
+     * trigger it stands on is known here, and its own names are read with
+     * the delivery's reads, so naming it among the writes reads nothing.
+     */
+    const nameInDelivery = (
+      place: Placement,
+      surface: HTMLElement | null
+    ): (() => void) => {
+      const trigger =
+        surface && !place.atPointer && (place.customAnchor ?? null) === null
+          ? triggerOf(surface)
+          : null;
+      if (trigger && anchorable(trigger)) {
+        readOwnNames(trigger);
+      }
+      return () => {
+        seek();
+        if (anchor && surface) {
+          readAgain();
+        } else {
+          due = null;
+          delete layer.dataset.placing;
+        }
+      };
+    };
+
+    /**
      * Where the browser placed it, read: where it stands of its anchor,
      * and, entering, the surface let go of its closed look into its open
      * one from there. A placing that must first write what the browser
@@ -590,16 +620,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       const place = untrack(placement);
       const surface = surfaceOf(layer);
       if (!anchor) {
-        // Its trigger may name it only once the open has flushed.
-        return () => {
-          seek();
-          if (anchor && surface) {
-            readAgain();
-          } else {
-            due = null;
-            delete layer.dataset.placing;
-          }
-        };
+        return nameInDelivery(place, surface);
       }
       if (!surface) {
         due = null;
@@ -660,13 +681,22 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       };
     };
 
-    const ask = (entering: boolean) => {
+    /**
+     * `mounting`: open as it mounts, it is named in its first delivery
+     * (`measure`'s write, before that frame paints), never in the task
+     * that mounts it: naming an anchor reads its own `anchor-name` (core
+     * `nameOn`), and read there it laid the whole page out mid-mount. It
+     * waits unseen (`data-placing`), and no press opened it.
+     */
+    const ask = (entering: boolean, mounting = false) => {
       if (entering) {
         layer.dataset.placing = "";
         // Named as it opens, so it stands on its anchor from its first
         // frame, never where a fixed box with no anchor falls (under the
         // pointer that opened it, which then pressed outside it).
-        seek();
+        if (!mounting) {
+          seek();
+        }
       }
       due = { entering: entering || !!due?.entering };
       if (!sized.readInFrame()) {
@@ -684,9 +714,21 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
 
     // The anchor the site names, again whenever it names another: a layer
     // standing open moves to it (gliding where its box asks) and reads its
-    // side there.
+    // side there. Shut, it names none: its anchor is named as it opens
+    // (`seek`), and one open with none named yet (open as it mounted) is
+    // named in its next delivery (`measure`), so no mount reads its anchor.
     $effect(() => {
-      const at = given(placement());
+      const place = placement();
+      const named = untrack(() => wasOpen && anchor !== null);
+      if (!named) {
+        untrack(() => {
+          if (wasOpen) {
+            ask(false);
+          }
+        });
+        return;
+      }
+      const at = given(place);
       if (at === undefined) {
         return;
       }
@@ -700,10 +742,10 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     });
 
     // Each open: placed, then its side read.
-    const sync = () => {
+    const sync = (mounting = false) => {
       const open = isOpen(surfaceOf(layer));
       if (open && !wasOpen) {
-        ask(true);
+        ask(true, mounting);
       }
       wasOpen = open;
     };
@@ -730,14 +772,14 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       },
     });
     sized.observe(layer);
-    const states = new MutationObserver(sync);
+    const states = new MutationObserver(() => sync());
     states.observe(layer, {
       attributes: true,
       attributeFilter: ["data-state"],
       childList: true,
       subtree: true,
     });
-    sync();
+    sync(true);
     if (!wasOpen) {
       delete layer.dataset.placing;
     }

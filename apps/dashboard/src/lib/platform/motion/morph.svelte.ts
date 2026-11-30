@@ -194,19 +194,27 @@ const changed = new Set<Box>();
  * Reads every changed container's drawn size, then its natural size, then
  * writes the tweens: no write between two reads, so the two reads lay the
  * page out once each.
+ *
+ * A container not yet laid out (its first ResizeObserver delivery still to
+ * come: one mounting, its children mounting after it) has no size to tween
+ * from, so nothing of it is read: its content lands as laid out. Read, its
+ * natural size laid the page out in the task that mounted it, for a tween
+ * that was never written (the design board's mount: 235ms of one 2s frame).
  */
 function measure() {
   const boxes = [...changed];
   changed.clear();
   const from = boxes.map((box) => box.drawn());
+  const moving = boxes.filter((_, at) => from[at] !== null);
   for (const box of boxes) {
     box.stop(true);
   }
-  const to = boxes.map((box) => box.natural());
+  const to = new Map(moving.map((box) => [box, box.natural()]));
   boxes.forEach((box, at) => {
     const start = from[at];
-    if (start) {
-      box.tween(start, to[at]);
+    const end = to.get(box);
+    if (start && end) {
+      box.tween(start, end);
     } else {
       box.stop();
     }

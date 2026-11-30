@@ -109,17 +109,42 @@ const restyled = new MutationObserver((records) => {
   }
 });
 
+/** `el`'s own anchor names, as its style computes them. */
+function ownNamesOf(el: Anchorable): string[] {
+  const own = getComputedStyle(el).getPropertyValue("anchor-name").trim();
+  return own === "" || own === "none" ? [] : own.split(NAME_LIST);
+}
+
+/** Own names read ahead of `nameOn` ({@link readOwnNames}), each taken by the naming it was read for. */
+const readAhead = new WeakMap<Anchorable, string[]>();
+
+/**
+ * `el`'s own anchor names read now, for the `nameOn` that follows to take
+ * without reading. A site that names its anchors among other writes (a
+ * kit layer, placed inside a ResizeObserver delivery) reads them with its
+ * other reads, on the layout the frame has just done: read in `nameOn`,
+ * after the writes before it, each naming laid the page out again (the
+ * design board's open layers: ten in one delivery, 66ms at 1x). An element
+ * boxes already stand on keeps the names it was first read with.
+ */
+export function readOwnNames(el: Anchorable): void {
+  if (!held.has(el)) {
+    readAhead.set(el, ownNamesOf(el));
+  }
+}
+
 /** The box named `name` stands on `el`. */
 export function nameOn(el: Anchorable, name: string): void {
   let hold = held.get(el);
   if (!hold) {
-    const own = getComputedStyle(el).getPropertyValue("anchor-name").trim();
+    const own = readAhead.get(el) ?? ownNamesOf(el);
+    readAhead.delete(el);
     hold = {
       attribute: el.hasAttribute("style"),
       given: "",
       inline: el.style.getPropertyValue("anchor-name"),
       names: new Set(),
-      own: own === "" || own === "none" ? [] : own.split(NAME_LIST),
+      own,
     };
     held.set(el, hold);
     restyled.observe(el, { attributes: true, attributeFilter: ["style"] });

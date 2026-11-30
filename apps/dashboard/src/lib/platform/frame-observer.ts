@@ -1,4 +1,3 @@
-import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 
 /**
@@ -15,9 +14,10 @@ import type { Attachment } from "svelte/attachments";
  * next frame's callbacks, it lands before that frame's layout, and that
  * layout reports what it changed, once.
  *
- * A box's size as it mounts is read by its own code, synchronously, so the
- * first frame painted is laid out from it: only the changes after that wait
- * for the frame.
+ * A box's size as it mounts is read in the first delivery after it mounts
+ * (`first`, frameSize), on the layout that frame has just done and before
+ * it paints, never in the task that mounted it: only the changes after that
+ * wait for the next frame.
  *
  * `read`, when given, runs inside the delivery itself and only reads: the
  * layout there is the one the frame has just done, so a measure taken
@@ -114,40 +114,44 @@ export interface FrameObserver {
 
 /**
  * An element's size, as a Svelte attachment: `measure` reads it and `take`
- * writes what it read into state. Both run as the element mounts, so the
- * first frame painted is laid out from it. After each resize `measure`
- * reads inside the delivery, on the layout the frame has just done, which
- * costs no layout of its own, and `take` writes in the next frame
- * (frameObserver `read`). The dashboard's one way to hold a box's size in
- * state: Svelte's dimension bindings (`bind:clientWidth` and its kin, lint:
- * none stands unexempted) are ResizeObservers that write inside the
- * delivery, and WebKit reported "ResizeObserver loop completed with
- * undelivered notifications" when what they wrote laid the page out again
- * (PaneTabs' card height, c4313c3d8). Read in the next frame's callbacks
- * instead, beside the other sites' writes, a pane's width laid the page out
- * on every frame of a rail drag (conversation-frames: 80 forced style
- * passes, 950ms at 4x).
+ * writes what it read into state. Its first size is read inside the first
+ * delivery after it mounts (`first`), on the layout the frame it mounts in
+ * has just done, and taken there, so that frame is painted from it: the
+ * root reports in that delivery too (`deliverWithRoot`), so what the take
+ * resizes is delivered again in the same frame. After each resize `measure`
+ * reads inside the delivery, which costs no layout of its own, and `take`
+ * writes in the next frame (frameObserver `read`). One mounted by what a
+ * delivery wrote (the flush after it) takes its first size in the next
+ * frame's answer: the root cannot report again in that frame, and what the
+ * take resized there would be held back as a loop. The dashboard's one way
+ * to hold a box's size in state: Svelte's dimension bindings
+ * (`bind:clientWidth` and its kin, lint: none stands unexempted) are
+ * ResizeObservers that write inside the delivery, and WebKit reported
+ * "ResizeObserver loop completed with undelivered notifications" when what
+ * they wrote laid the page out again (PaneTabs' card height, c4313c3d8).
+ * Read in the next frame's callbacks instead, beside the other sites'
+ * writes, a pane's width laid the page out on every frame of a rail drag
+ * (conversation-frames: 80 forced style passes, 950ms at 4x).
  *
- * `measure` only reads the element; `take` only writes state. Both are
- * untracked as the element mounts, so nothing they read re-runs the
- * attachment.
+ * Nothing is read as it mounts: read there, in the task that mounted it,
+ * each measure laid the page out between that task's writes (the design
+ * board's mount, a dialog's header, a sheet's and a drawer's content
+ * among its 10,600 elements; a conversation the background built, 15-31ms
+ * at 4x each, sidebar-lab settle). An element mounted where nobody sees it
+ * (a pane put away, a kept sheet at rest: `skipObserved`) has its first
+ * size read as it is shown.
  *
- * An element mounted where nobody sees it (under `data-offscreen`: a pane
- * not shown, a kept sheet at rest) is not measured
- * as it mounts: no frame of it is painted, and the read laid the page out in
- * the task that mounted it, 15-31ms at 4x CPU for each conversation the
- * background built in its first seconds (Split's width, the transcript's
- * dock room: sidebar-lab settle). Its first size comes with the next
- * delivery, as every later one does.
+ * `measure` only reads the element; `take` only writes state.
  */
 export function frameSize<T extends Element, V>(
   measure: (node: T) => V,
   take: (value: V) => void
 ): Attachment<T> {
   return (node) => {
-    if (!node.closest("[data-offscreen]")) {
-      untrack(() => take(measure(node)));
-    }
+    // Mounted by what a delivery wrote (in the flush after it), the root
+    // can no longer report in this frame: its first size comes with the
+    // next frame's answer, as a change does.
+    const inFrame = !rendering();
     let measured: { value: V } | null = null;
     const sized = frameObserver(
       () => {
@@ -161,9 +165,21 @@ export function frameSize<T extends Element, V>(
         read: () => {
           measured = { value: measure(node) };
         },
+        first: () => {
+          if (!inFrame) {
+            sized.request();
+            return;
+          }
+          const now = measured;
+          measured = null;
+          return now ? () => take(now.value) : undefined;
+        },
       }
     );
     sized.observe(node);
+    if (inFrame) {
+      deliverWithRoot();
+    }
     return () => sized.disconnect();
   };
 }
@@ -338,6 +354,14 @@ const readInNextDelivery = (site: Site) => {
 let deliveredAt: number | null = null;
 const frameTime = () => Number(document.timeline.currentTime ?? 0);
 const rendering = () => deliveredAt !== null && frameTime() === deliveredAt;
+
+/**
+ * Whether a delivery has already come in this frame's rendering (inside
+ * it, or the microtasks after it, where Svelte mounts what it wrote): a
+ * target observed now reports in a later round, and the root asked for
+ * now (`deliverWithRoot`) would come at a depth that round has passed.
+ */
+export const deliveringNow = (): boolean => rendering();
 let frameDone: MessageChannel | null = null;
 const frameDrawn = () => {
   deliveredAt = null;
