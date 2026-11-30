@@ -85,6 +85,7 @@ import { type SessionPlansDb, sessionPlansDb } from "./session-plans";
 import { type SessionTasksDb, sessionTasksDb } from "./session-tasks";
 import { type SshMachinesDb, sshMachinesDb } from "./ssh-machines";
 import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
+import { type StartRequestsDb, startRequestsDb } from "./start-requests";
 import { type StartersDb, startersDb } from "./starters";
 import { explainStatements, type StatementPlans } from "./statement-plans";
 import { type StreamRelayDb, streamRelayDb } from "./stream-relay";
@@ -200,6 +201,8 @@ interface HubStore {
   readonly stagePlaces: StagePlacesDb;
   /** A project's starters as last written, and what was done with them (project-starters.ts). */
   readonly starters: StartersDb;
+  /** Each delegate's fresh start, by its first request's tokens (start-requests.ts). */
+  readonly startRequests: StartRequestsDb;
   /**
    * Each statement the hub's connection prepares, explained once from its
    * `arm` (at listen): a scan of a large table is heard (statement-plans.ts).
@@ -396,6 +399,7 @@ const make = async (path: string): Promise<DbShape> => {
     accounts: accountsDb(db),
     areas: core.areasStore,
     turnUsage: turnUsageDb(db),
+    startRequests: startRequestsDb(db),
     usagePeriods: usagePeriodsDb(db),
     capabilityCalls: capabilityCallsDb(db),
     toolCallKeys: toolCallKeysDb(db),

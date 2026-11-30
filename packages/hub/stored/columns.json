@@ -13907,6 +13907,23 @@
       "both"
     ]
   },
+  "start_requests.cache_ttl": {
+    "type": "string",
+    "enum": [
+      "5m",
+      "1h"
+    ]
+  },
+  "start_requests.harness": {
+    "type": "string",
+    "enum": [
+      "claude",
+      "opencode",
+      "pi",
+      "codex",
+      "agy"
+    ]
+  },
   "starter_outcomes.outcome": {
     "type": "string",
     "enum": [

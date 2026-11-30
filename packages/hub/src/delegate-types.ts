@@ -65,6 +65,7 @@ export const delegateTypeBody = t.Object({
   mayStart: t.Optional(t.Array(t.String())),
   account: t.Optional(t.String()),
   connections: t.Optional(t.Array(t.String())),
+  freshContext: t.Optional(t.Boolean()),
   startingSet: t.Optional(
     t.Object({
       skills: t.Array(t.String()),

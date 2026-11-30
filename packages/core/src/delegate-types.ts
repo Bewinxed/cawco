@@ -40,6 +40,15 @@ export interface DelegateType {
   description: string;
   /** How hard the model thinks: the same {@link EffortLevel} scale every other effort control uses. */
   effort?: EffortLevel;
+  /**
+   * Its sessions earn their worth by starting from fresh context: a blind
+   * review, an advisor, a browser check, a reader or research sweep. A
+   * `delegate` call of it always starts a new session, where a call of a
+   * type that builds is refused while a warm session already owns its
+   * files and its next turn costs less (hub work-items.ts `warmOwner`).
+   * Absent: it builds.
+   */
+  freshContext?: boolean;
   harness: HarnessKind;
   /**
    * The delegate types its sessions may start, by name ({@link MayStart}):
@@ -565,6 +574,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-fable-5-2",
     effort: "high",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
@@ -574,6 +584,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-sonnet-5-5",
     effort: "medium",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
@@ -583,6 +594,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-sonnet-5-5",
     effort: "low",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
     mayStart: [],
   },

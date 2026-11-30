@@ -328,6 +328,35 @@ export interface TurnChoice {
   why: HubWord["kind"] | "own-work" | "note" | "stopped" | "cold" | "unknown";
 }
 
+/**
+ * What a `delegate` call of a type that builds is decided on, while a
+ * session it started already owns the work (work-items.ts `warmOwner`):
+ * that owner's cache, context and prices, and what a fresh session's first
+ * request costs, dollars, as its type's fresh starts measured it
+ * (fresh-start.ts `freshStartUsd`); null when unmeasured or unpriced.
+ */
+export interface DispatchFacts {
+  freshUsd: number | null;
+  now: number;
+  owner: TurnFacts["session"];
+}
+
+/**
+ * What a `delegate` call does: hand the work to its warm owner, whose next
+ * request re-reads its context for less than a fresh start writes its own
+ * (`handoff`, with when its cache goes cold); or start the new session, its
+ * owner cold (`cold`), dearer (`dearer`), or either price or its cache
+ * unknown (`unknown`). Each price in dollars, null when unknown.
+ */
+export type DispatchChoice =
+  | { kind: "handoff"; ownerUsd: number; freshUsd: number; until: number }
+  | {
+      kind: "start";
+      why: "cold" | "dearer" | "unknown";
+      ownerUsd: number | null;
+      freshUsd: number | null;
+    };
+
 /** One priced option of moving to one account. */
 interface MoveOption {
   account: FactAccount;
@@ -895,6 +924,31 @@ const decideTurn = (facts: TurnFacts, trigger: TurnTrigger): TurnChoice => {
   return cache.kind === "warm"
     ? { kind: "run", usd, why: "warm" }
     : { kind: "note", usd, why: cache.kind };
+};
+
+/**
+ * A `delegate` call against the warm owner of its work: the owner's next
+ * request priced as staying is ({@link stayPrice}), against a fresh
+ * start's. Handed off only while the owner's cache is warm and its price is
+ * known and below the fresh start's; unknown starts the new session and
+ * says so.
+ */
+export const decideDispatch = (facts: DispatchFacts): DispatchChoice => {
+  const { owner, freshUsd } = facts;
+  const ownerUsd = stayPrice({ now: facts.now, session: owner });
+  if (owner.cache.kind === "cold") {
+    return { kind: "start", why: "cold", ownerUsd, freshUsd };
+  }
+  if (
+    owner.cache.kind === "unknown" ||
+    ownerUsd === null ||
+    freshUsd === null
+  ) {
+    return { kind: "start", why: "unknown", ownerUsd, freshUsd };
+  }
+  return ownerUsd < freshUsd
+    ? { kind: "handoff", ownerUsd, freshUsd, until: owner.cache.until }
+    : { kind: "start", why: "dearer", ownerUsd, freshUsd };
 };
 
 /** A person's move: their target, its cheapest shape; held only while that account can't run it at all. */

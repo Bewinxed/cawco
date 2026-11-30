@@ -75,6 +75,7 @@ import {
   skills,
   sshMachines,
   stagePlaces,
+  startRequests,
   taskRuns,
   taskTriggers,
   treeStops,
@@ -159,6 +160,10 @@ export const OWNED_ROWS = [
   // Kept: the spend admission.ts reads of an account's window since its
   // reading (`db.turnUsage.list`), whoever spent it; pruned after 14 days.
   { column: turnUsage.instanceId, fold: "move" },
+  // Kept: a type's fresh starts price its next delegate (fresh-start.ts),
+  // whoever started fresh; pruned with turn usage. A fold keeps the
+  // survivor's own start.
+  { column: startRequests.instanceId, fold: "once" },
   { column: artifacts.instanceId, fold: "move" },
   { column: artifacts.madeBy, fold: "move" },
   { column: designProposals.instanceId, fold: "move", drop: "delete" },

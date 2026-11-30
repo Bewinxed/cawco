@@ -87,7 +87,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
-import { DAY_MS } from "@cawco/core/time";
+import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
@@ -123,6 +123,7 @@ import { ElysiaStatus, problem } from "elysia";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
 import type { DbShape } from "./db";
+import type { PublicInstanceRow } from "./db/instances";
 import {
   isBlocked,
   itemBlockOf,
@@ -143,7 +144,9 @@ import type {
   WorkItemSubmission,
   WorkOrigin,
 } from "./db/stored-types";
+import { decideDispatch, type TurnFacts } from "./decide";
 import type { designOnBase, designSection } from "./design-system";
+import { freshStartUsd } from "./fresh-start";
 import { type HeldInput, handedInputs } from "./handed-input";
 import {
   type HandedBytes,
@@ -851,6 +854,12 @@ interface WorkItemDeps extends Pick<
       taskId: string
     ) => Promise<Todo[] | ProblemsOf<ReturnType<Tasks["get"]>>>;
   };
+  /**
+   * What `row`'s next turn is priced on (server.ts `turnFactsOf`): its cache,
+   * context and measured prices, for a warm owner against a fresh start
+   * ({@link createWorkItems}'s `warmOwner`).
+   */
+  readonly turnFacts: (row: PublicInstanceRow, now: number) => TurnFacts;
   /** The delegate types a session of the project sees (the fleet's without one), read at dispatch. */
   readonly types: (projectId?: string | null) => DelegateType[];
   /**
@@ -1404,6 +1413,7 @@ export const createWorkItems = ({
   startHeld,
   tellYou,
   todos,
+  turnFacts,
   types,
   untellYou,
   untilRead,
@@ -1906,6 +1916,156 @@ export const createWorkItems = ({
       }
     }
     return undefined;
+  };
+
+  /**
+   * The session `parent` started that already holds `request`'s work, and
+   * what it holds: the newest live or reported item of `parent`'s whose
+   * owned files overlap `request.owns` in the same repository, else the
+   * item that last worked in the workspace `request.from` names. A
+   * reported item counts while its workspace stands, as a follow-up there
+   * needs it.
+   */
+  const ownerOf = (
+    request: DelegateCall,
+    parent: PublicInstanceRow,
+    projectId: string | null
+  ): { item: WorkItemRow; owns: string; workspace: string } | undefined => {
+    const standing = (item: WorkItemRow) => {
+      const [workspace] = db.workspacesNamed(item.workspaceId);
+      return workspace !== undefined && workspace.state !== "archived";
+    };
+    const owns = request.owns ?? [];
+    if (owns.length > 0) {
+      const repo = repoOfRequest(request, parent, projectId);
+      for (const { item, globs } of db.owningWorkItemsOf(parent.id)) {
+        const where = repoOfItem(item);
+        const overlap =
+          where && sameRepo(repo, where) && globsOverlap(owns, globs);
+        if (overlap && standing(item)) {
+          return { item, owns: overlap, workspace: item.workspaceId };
+        }
+      }
+    }
+    const [from] = request.from ? db.workspacesNamed(request.from.trim()) : [];
+    const [last] = from ? db.workItemsIn(from.id) : [];
+    return last &&
+      last.parentInstanceId === parent.id &&
+      (LIVE.has(last.state) || last.state === "done") &&
+      standing(last)
+      ? {
+          item: last,
+          owns: `workspace ${shortId(from.id)}`,
+          workspace: last.workspaceId,
+        }
+      : undefined;
+  };
+
+  /**
+   * THE DISPATCH PRICE (tsk-607): a `delegate` call of a type that builds,
+   * for work a session its caller started already owns ({@link ownerOf}),
+   * is refused while that owner's cache is warm and its next turn costs
+   * less than a fresh start (decide.ts `decideDispatch`), its refusal
+   * naming the owner, both prices and the call that gives it the work. A
+   * call that names a workspace already goes to its owner; a type with
+   * `freshContext` starts fresh by design. A call naming its task never
+   * comes here (work-item-calls.ts): an attempt is the task's own item,
+   * which no handoff or follow-up carries. Answers the refusal, the line a
+   * started call adds when it could not be priced, or nothing.
+   */
+  const warmOwner = (request: DelegateCall) => {
+    const held = heldWork(request);
+    if (!held) {
+      return;
+    }
+    const { owner, row, start } = held;
+    const now = Date.now();
+    const facts = turnFacts(row, now);
+    const choice = decideDispatch({
+      now,
+      owner: facts.session,
+      freshUsd: start.usd(now),
+    });
+    const link = sessionLink(row.id, boardTitle(row));
+    if (choice.kind === "handoff") {
+      return problem(409, {
+        code: "work-item-warm-owner",
+        detail: workWords.warmOwnerRefused({
+          link,
+          handle: sessionLabel(row).tag,
+          owns: owner.owns,
+          minutes: Math.max(1, Math.round((choice.until - now) / MINUTE_MS)),
+          ownerUsd: choice.ownerUsd,
+          freshUsd: choice.freshUsd,
+          fresh: start.name,
+          ...(LIVE.has(owner.item.state) ? {} : { workspace: owner.workspace }),
+        }),
+      });
+    }
+    if (choice.why !== "unknown") {
+      return;
+    }
+    const unknown = [
+      [facts.session.cache.kind === "unknown", "its cache"],
+      [choice.ownerUsd === null, "its next turn's price"],
+      [choice.freshUsd === null, start.unpriced],
+    ] as const;
+    return workWords.notPriced(
+      link,
+      owner.owns,
+      unknown.flatMap(([is, what]) => (is ? [what] : []))
+    );
+  };
+
+  /**
+   * A `delegate` call {@link warmOwner} prices, and what it is priced
+   * against: the new session it would start ({@link freshStartOf}), and the
+   * session its caller started that already holds its work ({@link
+   * ownerOf}) with that session's row. Nothing for a call that names a
+   * workspace (it goes to its owner already) or runs on the host, one that
+   * names neither owned files nor `from`, or one nobody holds the work of.
+   */
+  const heldWork = (request: DelegateCall) => {
+    const [parent] =
+      request.workspace || request.host
+        ? []
+        : db.getInstancesByIds([request.parentInstanceId]);
+    if (!(parent && (request.owns?.length || request.from))) {
+      return;
+    }
+    const projectId = parent.projectId ?? null;
+    const start = freshStartOf(request, projectId);
+    const owner = start && ownerOf(request, parent, projectId);
+    const [row] = owner ? db.getInstancesByIds([owner.item.instanceId]) : [];
+    return start && owner && row ? { start, owner, row } : undefined;
+  };
+
+  /**
+   * The new session a `delegate` call would start, as {@link warmOwner}
+   * prices it: its type's name (its harness's with none), what its first
+   * request costs, and how that price is named while unknown. Nothing for
+   * a type with `freshContext`, which always starts fresh, or a call whose
+   * type does not resolve (its start says why). A fork starts from this
+   * conversation, so no fresh start prices it.
+   */
+  const freshStartOf = (request: DelegateCall, projectId: string | null) => {
+    const resolved = resolveSpawnType(types(projectId), request);
+    if (resolved instanceof ElysiaStatus || resolved.type?.freshContext) {
+      return;
+    }
+    const { harness, model } = resolved;
+    const type = resolved.type?.name;
+    const name = type ?? harness;
+    return {
+      name,
+      unpriced: request.fork
+        ? "a fork's start price"
+        : `a fresh ${name} session's start price`,
+      usd: (now: number) =>
+        type === undefined || request.fork
+          ? null
+          : freshStartUsd(db, { type, harness, model }, now),
+    };
   };
 
   /**
@@ -5211,10 +5371,12 @@ export const createWorkItems = ({
     },
 
     /**
-     * `delegate`: {@link start}, or, while a live item owns files this one
-     * owns too, the request queued until no live item overlaps it, a chip in
-     * its parent's tray from now on under the ids its item and session take
-     * when it starts. Every other refusal is the caller's.
+     * `delegate`: refused for the warm session that already owns its work
+     * when that session's next turn costs less ({@link warmOwner}); else
+     * {@link start}, or, while a live item owns files this one owns too, the
+     * request queued until no live item overlaps it, a chip in its parent's
+     * tray from now on under the ids its item and session take when it
+     * starts. Every other refusal is the caller's.
      */
     async delegate(asked: DelegateCall) {
       // The fleet's guidance for briefing this delegate, before anything
@@ -5234,8 +5396,16 @@ export const createWorkItems = ({
       if (unclean) {
         return problem(400, { code: "work-item-clean-unfit", detail: unclean });
       }
+      const owned = warmOwner(asked);
+      if (owned instanceof ElysiaStatus) {
+        return owned;
+      }
+      const priced = owned ? ` ${owned}` : "";
       const started = await start(asked);
-      if (!(started instanceof ElysiaStatus && queuesStart(started))) {
+      if (!(started instanceof ElysiaStatus)) {
+        return { ...started, text: `${started.text}${priced}` };
+      }
+      if (!queuesStart(started)) {
         return started;
       }
       const id = crypto.randomUUID();
@@ -5257,7 +5427,7 @@ export const createWorkItems = ({
           : `${detail} It waits in your delegate tray and starts when no live item owns its files any more`;
       return {
         queued: queued.id,
-        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${until}; its report reaches you as any delegate's does.`,
+        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${until}; its report reaches you as any delegate's does.${priced}`,
       };
     },
 

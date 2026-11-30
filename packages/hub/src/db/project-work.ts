@@ -452,6 +452,16 @@ export interface WorkRowsDb {
   /** Stamps a task's attempt as sent back unmet (work_items `unmetAt`): Jev did not show its acceptance criteria met. */
   readonly markAttemptUnmet: (itemId: string) => void;
   /**
+   * The work items `parentInstanceId` delegated that own files and are
+   * live or reported (`starting`, `running`, `done`), each with its globs,
+   * newest first: whose session may already hold a new call's work
+   * (work-items.ts `warmOwner`).
+   */
+  readonly owningWorkItemsOf: (parentInstanceId: string) => {
+    globs: string[];
+    item: WorkItemRow;
+  }[];
+  /**
    * Every work item that is an attempt at one of the project's tasks, newest
    * first (dispatch.ts).
    */
@@ -795,6 +805,29 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .innerJoin(workItems, eq(workItems.id, workItemGlobs.itemId))
         .where(inArray(workItems.state, ["starting", "running"]))
         .orderBy(asc(workItems.createdAt), sql`${workItemGlobs}.rowid`)
+        .all()) {
+        const known = owning.get(item.id);
+        if (known) {
+          known.globs.push(glob);
+        } else {
+          owning.set(item.id, { item, globs: [glob] });
+        }
+      }
+      return [...owning.values()];
+    },
+    owningWorkItemsOf: (parentInstanceId) => {
+      const owning = new Map<string, { globs: string[]; item: WorkItemRow }>();
+      for (const { item, glob } of db
+        .select({ item: workItems, glob: workItemGlobs.glob })
+        .from(workItemGlobs)
+        .innerJoin(workItems, eq(workItems.id, workItemGlobs.itemId))
+        .where(
+          and(
+            eq(workItems.parentInstanceId, parentInstanceId),
+            inArray(workItems.state, ["starting", "running", "done"])
+          )
+        )
+        .orderBy(desc(workItems.createdAt), sql`${workItemGlobs}.rowid`)
         .all()) {
         const known = owning.get(item.id);
         if (known) {
