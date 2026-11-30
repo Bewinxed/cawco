@@ -3,20 +3,15 @@
  * toward the band's edge, from sharp at its foot to `--spacing-space-1` at
  * the edge. The transcript's head under the tab strip draws it (HeadFade).
  *
- * It is a stack of uniform blurs: each layer blurs the whole band and a linear
- * mask keeps only its slice, the radius doubling layer by layer toward the
- * edge (kennethnym.com/blog/progressive-blur-in-css: "each section is a div
- * that takes up the whole progressive blur area. to only blur a specific area
- * within a section ... we can use a combination of mask and linear-gradient").
- * The mask is applied after the filter, so a slice's edge is soft, not cut
+ * It is one uniform blur, the edge's, laid over the whole band, and a mask
+ * that ramps it in from the band's sharp foot to the edge on inOutCubic
+ * (the stops 0, 3.2, 25.6, 74.4, 96.8%, jh3y's easing gradients); the mask
+ * is applied after the filter, so the blur fades in rather than being cut
  * (joshwcomeau.com/css/backdrop-filter: "The masking algorithm happens after
- * the filters, in all browsers").
- *
- * The slices are bounded at inOutCubic(j / 5), j = 0…5, read from the band's
- * sharp foot up to the edge: 0, 3.2, 25.6, 74.4, 96.8, 100% (the stops of
- * jh3y's easing gradients). Layer k fades in over [q(k), q(k+1)], holds to
- * q(k+2) and fades out by q(k+3); the strongest holds to the edge. CawCoKit's
- * HeadFade carries the same slices.
+ * the filters, in all browsers"). One backdrop filter, as a glass ground
+ * draws: four stacked blurs, each masked to a slice, cost four filtered
+ * layers on every head on the page for a ramp the one mask draws (the
+ * owner's pin on the board's cost, 2026-11-30).
  *
  * Each layer must have the page behind it to blur: an ancestor that clips,
  * masks, filters or sits below full opacity is a backdrop root, and the
@@ -34,18 +29,10 @@ export interface BlurLayer {
 
 export const PROGRESSIVE_BLUR: readonly BlurLayer[] = [
   {
-    share: 1 / 8,
-    slice: "transparent 0%, #000 3.2%, #000 25.6%, transparent 74.4%",
+    share: 1,
+    slice:
+      "transparent 0%, rgb(0 0 0 / 0.032) 3.2%, rgb(0 0 0 / 0.256) 25.6%, rgb(0 0 0 / 0.744) 74.4%, rgb(0 0 0 / 0.968) 96.8%, #000 100%",
   },
-  {
-    share: 1 / 4,
-    slice: "transparent 3.2%, #000 25.6%, #000 74.4%, transparent 96.8%",
-  },
-  {
-    share: 1 / 2,
-    slice: "transparent 25.6%, #000 74.4%, #000 96.8%, transparent 100%",
-  },
-  { share: 1, slice: "transparent 74.4%, #000 96.8%" },
 ];
 
 /** A layer's backdrop blur, off the edge's token. */

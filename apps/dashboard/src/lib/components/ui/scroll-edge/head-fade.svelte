@@ -16,11 +16,11 @@
   content blurs and fades under the bar … in from the first scroll and absent
   at rest").
 
-  The blur is the app's progressive blur (progressive-blur.ts): its layers,
-  their blurs and their slices are drawn from there. The colour is one layer
-  over them, the tab's sheet through `--head-tint-ramp`: none at the band's
-  foot, the sheet whole at the edge, on inOutCubic, the curve the blur's
-  slices are bounded on, so the two arrive together. Flat at both ends: no
+  The blur is the app's progressive blur (progressive-blur.ts): one blur
+  ramped in by its mask, drawn from there. The colour is one layer over it,
+  the tab's sheet through `--head-tint-ramp`: none at the band's foot, the
+  sheet whole at the edge, on inOutCubic, the curve the blur's mask ramps
+  on, so the two arrive together. Flat at both ends: no
   line where the band starts on the rows, none where it meets the tab's foot.
   It reads the very token the tab's sheet does, so whatever changes the one
   changes the other in the same frame.
@@ -58,7 +58,7 @@
     <!-- The layer's blur and its slice (progressive-blur.ts). -->
     <div
       data-slot="layer"
-      class="absolute inset-0 opacity-0 head-fade-scrub"
+      class="invisible absolute inset-0 opacity-0 head-fade-scrub"
       style="-webkit-backdrop-filter: {layerBlur(
         layer
       )}; backdrop-filter: {layerBlur(layer)}; mask-image: {layerMask(layer)}"
@@ -67,6 +67,9 @@
   <!-- The chosen tab's sheet, over the blur, on the ramp. -->
   <div
     data-slot="layer"
-    class={["absolute inset-0 opacity-0 mask-head-tint head-fade-scrub", tint]}
+    class={[
+      "invisible absolute inset-0 opacity-0 mask-head-tint head-fade-scrub",
+      tint,
+    ]}
   ></div>
 </div>

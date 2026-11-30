@@ -14,6 +14,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { restOffscreen } from "#lib/platform/motion/rest.js";
   import Foundation from "./Foundation.svelte";
   import { type Family, framesOf, GROUPS, titleOf } from "./families.js";
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
@@ -158,8 +159,12 @@
         <p class="max-w-measure text-tx-2 type-body">{note}</p>
       {/if}
     </header>
+    <!-- Out of view, its loops stop (`data-offscreen`, motion/rest.ts): the
+         board holds every live state at once, and 228 loops ran in panes
+         nobody saw (the owner's pin on the board's cost). -->
     <div
       data-board-pane
+      {@attach restOffscreen}
       class={[
         "grid overflow-clip rounded-lg edge-flat intrinsic-auto-88 @phone:grid-cols-2",
         skipping && "content-visibility-auto",
