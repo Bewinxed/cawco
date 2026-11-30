@@ -481,6 +481,7 @@
 :where(.after\:rounded-sm)::after,
 :where(.after\:row-span-2)::after,
 :where(.after\:row-start-2)::after,
+:where(.after\:self-stretch)::after,
 :where(.after\:size-space-2)::after,
 :where(.after\:text-transparent)::after,
 :where(.after\:transition-\[background-color\])::after,

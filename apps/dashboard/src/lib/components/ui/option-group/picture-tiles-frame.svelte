@@ -72,15 +72,7 @@
         tile="shown"
         value={option.name}
       >
-        <span
-          class={[
-            "pointer-events-none grid min-w-0",
-            picture === "head" && "mt-(--tile-picture-gap)!",
-            (picture === "well" || picture === "bare" || picture === "bleed") &&
-              "mb-(--tile-picture-gap)!",
-          ]}
-          data-slot="tile-picture"
-        >
+        <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
           {#if picture === "well"}
             <span class="grid min-w-0 rounded-sm recess p-space-3">
               <LiveDotFrame
