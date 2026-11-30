@@ -58,7 +58,7 @@ export const Live = {
   },
 };
 
-/** A notice standing on a card, one line beside its action. */
+/** A notice standing on a card, one line over its action. */
 export const OnACard = {
   args: {
     surface: "card",

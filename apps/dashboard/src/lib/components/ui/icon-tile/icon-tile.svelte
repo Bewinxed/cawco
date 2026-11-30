@@ -3,19 +3,24 @@
   import { STATUS_GLYPH, type Status } from "./status.js";
 
   /**
-   * A status tile's ink: the glyph in it, the ring round it tinted with it
-   * (theme.css `lift-tint`), on its clean lifted or recessed ground.
+   * A tile's ink. A status's tile is filled with the status's solid ink, its
+   * glyph white (theme.css `lift-solid`; the owner's pick, 2026-11-30), the
+   * ring round it tinted with the ink (`lift-tint`); the accent's draws its
+   * glyph and ring in coral on its clean lifted or recessed ground.
    */
   const toneVariants = tv({
     variants: {
       tone: {
         default: "",
         muted: "text-tx-2",
-        live: "lift-tint [--lift-ink:var(--color-live)]",
+        live: "lift-solid [--lift-ink:var(--color-live)] [--lift-solid:var(--color-live-fill)]",
         accent: "lift-tint [--lift-ink:var(--color-accent)]",
-        caution: "lift-tint [--lift-ink:var(--color-caution)]",
-        success: "lift-tint [--lift-ink:var(--color-success)]",
-        danger: "lift-tint [--lift-ink:var(--color-danger)]",
+        caution:
+          "lift-solid [--lift-ink:var(--color-caution)] [--lift-solid:var(--color-caution-fill)]",
+        success:
+          "lift-solid [--lift-ink:var(--color-success)] [--lift-solid:var(--color-success-fill)]",
+        danger:
+          "lift-solid [--lift-ink:var(--color-danger)] [--lift-solid:var(--color-danger-fill)]",
       },
     },
   });

@@ -4,17 +4,15 @@
 
   /* A box on the lead grid (design.css `lead-grid`), one inset step
      (`space-3`) round its ink on every side: its status glyph's tile in the
-     lead column, its title and its line from the text keyline, its action
-     after them. The tile and the action span the words' rows, so they
-     stand on the title's line, the notice's one axis, and leave the room
-     between the title and its line the words' own; its line is trimmed to
-     its last baseline (`lead-words`' trim), so the room under it is the
-     room over the tile. It is a container (`@container/alert`): its action
-     (AlertAction) sits beside the words while the notice is wide enough to
-     hold both, and drops under them, in the words' column, once it is
-     not. */
+     lead column, its title and its line from the text keyline, each its
+     own run of words (`lead-words`), and its action under them at its
+     bottom right (AlertAction). The tile spans the words' rows, so it
+     stands on the title's line, the notice's one axis, and leaves the room
+     between the title and its line the words' own: centred on the title's
+     capitals when the title stands alone, its top on the title's cap top
+     when a line follows it (`--lead-hang`). */
   const alertVariants = tv({
-    base: "group/alert @container/alert lead-grid lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
+    base: "group/alert lead-grid lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),

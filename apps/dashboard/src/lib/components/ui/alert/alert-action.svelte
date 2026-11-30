@@ -10,14 +10,14 @@
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> = $props();
 </script>
 
-<!-- Under the words, at the start of their column, while the notice is
-     narrow; beside them from the container's `sm` width (448px of words,
-     glyph and action), on the title's line: it spans the words' rows, so it
-     shares the title's baseline (the lead grid's axis) without pushing the
-     line under the title down. -->
+<!-- Under the words at the notice's bottom right, as a dialog's footer
+     holds its buttons, at every width (the owner's pick, 2026-11-30, pin
+     107): a row of its own after the words' rows, from the text keyline to
+     the content edge, ending on that edge, one inset step under the words'
+     last baseline. -->
 <div
   class={cn(
-    "col-start-2 mt-space-2 justify-self-start @sm/alert:col-start-3 @sm/alert:row-start-1 @sm/alert:row-span-2 @sm/alert:mt-0",
+    "col-start-2 -col-end-1 row-start-3 mt-space-3 flex flex-wrap justify-end gap-space-2",
     className
   )}
   data-slot="alert-action"
