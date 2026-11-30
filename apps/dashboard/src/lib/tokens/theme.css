@@ -1194,7 +1194,11 @@
 
   &:is(.control-quiet, .control-outline) {
     --control-transitions: --control-edge, box-shadow, background-color, color;
+    --control-duration: var(--duration-base);
   }
+  /* Raised, it shows no hover layer: the pointer is still on it when it is
+     turned on, and a grey hover over the lifted ground hid the rise (the
+     owner's pin: "when it's raised i only see the gray highlight"). */
   &:is(.control-quiet, .control-outline):is(
       [aria-pressed="true"],
       [data-state="on"]
@@ -1202,6 +1206,7 @@
     --control-fill: var(--surface-ground);
     --control-on-edge: var(--edge-ink);
     --control-on-layer: transparent;
+    --control-hover: transparent;
     --control-lift: var(--edge-contact), var(--edge-step);
   }
 }
