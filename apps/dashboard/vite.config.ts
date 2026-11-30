@@ -11,6 +11,7 @@ import { documentLayers, layerFaults } from "@cawco/core/css-layers";
 import { CSS_TARGET } from "@cawco/core/css-target";
 import { linkedRebundle } from "@cawco/core/linked-rebundle";
 import { devServerWords } from "@cawco/core/words/dev-server";
+import { placedIcons } from "@cawco/icons/compiler";
 import adapter from "@sveltejs/adapter-node";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
@@ -527,7 +528,7 @@ export default defineConfig(({ command }) => {
         // is not the dashboard's).
         csrf: { trustedOrigins: ["*"] },
       }),
-      Icons({ compiler: "svelte" }),
+      Icons({ compiler: placedIcons }),
       firstPaintChunks(join(import.meta.dirname, "src/routes")),
     ],
     server: {
@@ -600,7 +601,7 @@ export default defineConfig(({ command }) => {
        */
       // The brand marks (`@cawco/icons/marks`) are a module of their own, loaded by what draws one.
       include: ["@cawco/icons", "@cawco/icons/marks", ...COMPILED_LIBRARY_DEPS],
-      rolldownOptions: { plugins: [IconsBundled({ compiler: "svelte" })] },
+      rolldownOptions: { plugins: [IconsBundled({ compiler: placedIcons })] },
       // The libraries with component sheets are compiled like the app's own
       // components, so their stylesheets pass through vendorComponentSheets
       // in dev as in the build: prebundled, their

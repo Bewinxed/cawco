@@ -22,7 +22,7 @@
   import { untrack } from "svelte";
   import { flipCaw } from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconMoreLinear } from "#lib/icons.js";
+  import { IconMore } from "#lib/icons.js";
   import CawSettings from "./CawSettings.svelte";
   import CawSettingsLayer from "./CawSettingsLayer.svelte";
   import type { CawRunsAs } from "./caw-settings";
@@ -137,7 +137,7 @@
   <BitsConfig defaultPortalTo={layer ?? undefined}>
     <BarGlass form="group">
       <BarItem
-        icon={IconMoreLinear}
+        icon={IconMore}
         label={commonWords.moreFor(projectName)}
         onclick={() => {
           open = !open;

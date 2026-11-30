@@ -56,8 +56,8 @@
   } from "#lib/components/ui/bar-glass/index.js";
   import {
     IconClose,
-    IconListRowsLinear,
-    IconMoveTabLinear,
+    IconListRows,
+    IconMoveTab,
     IconPlus,
   } from "#lib/icons.js";
   import { page } from "$app/state";
@@ -266,9 +266,9 @@
         <BarFloat tint="bg-bg-2">
           {#snippet trailing()}
             <BarGlass form="group">
-              <BarItem icon={IconListRowsLinear} label="Session details" />
+              <BarItem icon={IconListRows} label="Session details" />
               <BarItem icon={IconPlus} label="New conversation" />
-              <BarItem icon={IconMoveTabLinear} label="Open as a tab" />
+              <BarItem icon={IconMoveTab} label="Open as a tab" />
             </BarGlass>
             <BarGlass form="group">
               <BarItem icon={IconClose} label="Hide Caw" />

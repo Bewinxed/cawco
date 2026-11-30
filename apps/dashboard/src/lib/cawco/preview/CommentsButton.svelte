@@ -17,7 +17,7 @@
    */
   import { commentWords } from "@cawco/core/words/comments";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconChatLinear, IconEyeClosedLinear } from "#lib/icons.js";
+  import { IconChat, IconEyeClosed } from "#lib/icons.js";
 
   let {
     open,
@@ -94,11 +94,11 @@
   tip={label}
   tone={down ? "fail" : "muted"}
 >
-  <IconChatLinear aria-hidden="true" data-slot="bar-symbol" />
+  <IconChat aria-hidden="true" data-slot="bar-symbol" />
   {#if !pinsShown}
     <!-- ⇧C hid the pins: a closed eye on the bubble's foot corner, opposite
          the count, taking no room. -->
-    <IconEyeClosedLinear
+    <IconEyeClosed
       aria-hidden="true"
       class="pointer-events-none absolute end-space-1 bottom-space-1 size-icon-sm rounded-pill bg-bg text-tx-2"
       data-slot="pins-hidden"

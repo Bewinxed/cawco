@@ -54,10 +54,8 @@
   import {
     IconClose,
     IconMaximize,
-    IconMaximizeLinear,
     IconMinimize,
-    IconMinimizeLinear,
-    IconMoreLinear,
+    IconMore,
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { cn } from "#lib/utils.js";
@@ -531,7 +529,7 @@
   {#if expand}
     <BarItem
       aria-keyshortcuts={expanded ? "Escape" : undefined}
-      icon={expanded ? IconMinimizeLinear : IconMaximizeLinear}
+      icon={expanded ? IconMinimize : IconMaximize}
       keys={expanded ? "Esc" : undefined}
       label={expanded ? expand.backLabel : "Expand"}
       onclick={() => expand.toggle()}
@@ -708,7 +706,7 @@
                   <BarItem
                     count={moreCount?.n}
                     data-slot="more"
-                    icon={IconMoreLinear}
+                    icon={IconMore}
                     label={moreCount
                       ? `More, ${moreCount.of} ${moreCount.n} open`
                       : "More"}

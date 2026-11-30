@@ -286,6 +286,7 @@
         "@cawco/auth": "workspace:*",
         "@cawco/core": "workspace:*",
         "@cawco/design-tokens": "workspace:*",
+        "@cawco/icons": "workspace:*",
         "@cawco/preview": "workspace:*",
         "@cawco/providers": "workspace:*",
         "@elysia/eden": "2.0.0-rc.1",
@@ -338,7 +339,12 @@
     "packages/icons": {
       "name": "@cawco/icons",
       "version": "0.1.0",
+      "dependencies": {
+        "@iconify-json/solar": "1.2.13",
+      },
       "devDependencies": {
+        "@iconify/types": "2.0.0",
+        "@types/bun": "^1.4.3",
         "svelte": "5.57.2",
         "typescript": "npm:@typescript/typescript6@^6.0.2",
         "unplugin-icons": "^24.0.0",

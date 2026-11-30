@@ -64,6 +64,7 @@
 </script>
 
 <script lang="ts">
+  import { placeIconCut } from "@cawco/icons/cut";
   import { Popover as PopoverPrimitive } from "bits-ui";
   import { badgeVariants } from "#lib/components/ui/badge/index.js";
   import { cn } from "#lib/utils.js";
@@ -79,6 +80,12 @@
       /** A trigger drawn as the kit's Badge. */
       badge?: boolean;
     } = $props();
+
+  // Drawn as a Badge, or in one of its small looks (a state's 24px pill, a
+  // count): a small piece, its icons in Solar's linear cut (@cawco/icons/cut).
+  placeIconCut(() =>
+    badge || look === "state" || look === "count" ? "linear" : undefined
+  );
 </script>
 
 <PopoverPrimitive.Trigger

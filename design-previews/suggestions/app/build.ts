@@ -29,6 +29,7 @@ const { svelte, vitePreprocess } = await fromDashboard(
 );
 const tailwindcss = (await fromDashboard("@tailwindcss/vite")).default;
 const Icons = (await fromDashboard("unplugin-icons/vite")).default;
+const { placedIcons } = await fromDashboard("@cawco/icons/compiler");
 const { writeHouseFaces } = await import(
   join(DASHBOARD, "scripts/house-faces.ts")
 );
@@ -69,7 +70,7 @@ const config = {
       compilerOptions: { experimental: { async: true } },
     }),
     // The icon sets as the dashboard installs them.
-    Icons({ compiler: "svelte", collectionsNodeResolvePath: DASHBOARD }),
+    Icons({ compiler: placedIcons, collectionsNodeResolvePath: DASHBOARD }),
   ],
   resolve: { dedupe: ["bits-ui", "svelte"] },
   build: {
