@@ -129,12 +129,7 @@
     >
     <span>machines</span>
   </Popover.Trigger>
-  <Popover.Content
-    align="end"
-    class="max-w-layer-room"
-    gap="tight"
-    width="widest"
-  >
+  <Popover.Content align="end" gap="tight" width="widest">
     {#if machines.length === 0}
       <p class="type-meta py-space-3 px-space-2 text-tx-2">
         <AddMachineLink>{commonWords.noMachines}</AddMachineLink>

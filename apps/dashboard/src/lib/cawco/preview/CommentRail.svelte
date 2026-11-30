@@ -588,7 +588,7 @@
        and blur and fade under it as they scroll (HeadFade; DESIGN.md, The
        Title Bars Follow Liquid Glass Rule). -->
   <HeadFade
-    band="var(--rail-head)"
+    room="var(--rail-head)"
     tint={layout === "beside" ? "bg-bg/72" : "bg-bg"}
   />
   <div

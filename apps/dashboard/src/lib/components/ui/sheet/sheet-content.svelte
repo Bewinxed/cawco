@@ -197,7 +197,7 @@
             >{title}</SheetPrimitive.Title
           >
         {:else}
-          <HeadFade band="var(--sheet-room)" tint="bg-(--surface-ground)" />
+          <HeadFade room="var(--sheet-room)" tint="bg-(--surface-ground)" />
           <div
             class={cn(head.head(), "absolute inset-x-0 top-0 z-2 px-4 pt-4")}
             data-slot="sheet-header"

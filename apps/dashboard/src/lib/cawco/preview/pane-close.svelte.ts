@@ -2,6 +2,7 @@
  * Closing the pane: its Close, and the flight back into the tool row it opened from.
  */
 import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+import { raise } from "#lib/components/ui/top-layer.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { closeInto } from "#lib/platform/motion/share.svelte.js";
 import { goto } from "$app/navigation";
@@ -78,9 +79,9 @@ export class PaneClose {
       borderRadius: "var(--radius-lg)",
       background: "var(--color-bg)",
       pointerEvents: "none",
-      zIndex: "calc(var(--layer-float) + 10)",
     });
     document.body.append(stand);
+    raise(stand);
     const done = () => stand.remove();
     const flight = closeInto(stand, row, dur("--duration-slow"));
     if (flight) {

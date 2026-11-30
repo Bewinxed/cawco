@@ -256,7 +256,7 @@
           {#if headed}
             <!-- The header's scroll edge effect (HeadFade): what scrolls
                  beneath it blurs and fades into the body, clear at rest. -->
-            <HeadFade band="var(--dialog-room)" tint="bg-(--surface-ground)" />
+            <HeadFade room="var(--dialog-room)" tint="bg-(--surface-ground)" />
           {/if}
           <div
             data-slot="grid"

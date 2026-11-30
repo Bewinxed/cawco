@@ -631,7 +631,7 @@
        it): what scrolls beneath the head blurs and fades into the ground
        it stands on, from the first scroll; clear at rest and over a page
        in a frame, which names no timeline here. -->
-  <HeadFade band="var(--side-room)" tint={recessed ? "bg-bg-2" : "bg-bg"} />
+  <HeadFade room="var(--side-room)" tint={recessed ? "bg-bg-2" : "bg-bg"} />
   <header
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}

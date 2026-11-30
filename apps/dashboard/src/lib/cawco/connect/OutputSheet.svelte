@@ -18,9 +18,11 @@
   import type { Install } from "@cawco/core/install";
   import { connectWords } from "@cawco/core/words/connect";
   import { causeLine } from "@cawco/core/words/install";
+  import { Portal } from "bits-ui";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose, IconStop } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -118,101 +120,106 @@
   }}
 />
 
-<div
-  data-level={ownLevel}
-  class={elevatedVariants({
-    flush: true,
-    look: "side",
-    class: cn([
-      "fixed z-(--layer-float) flex flex-col timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
-      phone.current
-        ? "inset-0 data-[state=closed]:translate-y-full"
-        : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full",
-      "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0",
-    ]),
-  })}
-  role="dialog"
-  aria-modal="false"
-  data-connect-output
-  tabindex={-1}
-  {@attach focusing}
-  data-state={open ? "open" : "closed"}
-  aria-label="Output of {titleOf(install)}"
-  style="--output-head: {headHeight}px"
->
-  <!-- The bar, the step it stands at and a question asked from the bar
-     float over the output as one stack: the output runs to the sheet's top
-     beneath it, clearing it at rest by its top padding (`--output-head`,
-     the stack's height) and blurring and fading under it as it scrolls
-     (HeadFade; DESIGN.md, The Title Bars Follow Liquid Glass Rule). -->
-  <HeadFade band="var(--output-head)" tint="bg-bg-2" />
+<!-- Portalled, it stands over every layer open as it opens (top-layer.ts),
+     Add machine's window included. -->
+<Portal>
   <div
-    class="absolute inset-x-0 top-0 z-2 flex flex-col"
-    data-slot="output-head"
-    {@attach frameSize(
-      (node: HTMLElement) => node.offsetHeight,
-      (value) => {
-        headHeight = value;
-      }
-    )}
+    data-level={ownLevel}
+    class={elevatedVariants({
+      flush: true,
+      look: "side",
+      class: cn([
+        "fixed flex flex-col timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
+        phone.current
+          ? "inset-0 data-[state=closed]:translate-y-full"
+          : "inset-y-0 end-0 w-120 data-[state=closed]:translate-x-full",
+        "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0",
+      ]),
+    })}
+    role="dialog"
+    aria-modal="false"
+    data-connect-output
+    {@attach topLayer}
+    tabindex={-1}
+    {@attach focusing}
+    data-state={open ? "open" : "closed"}
+    aria-label="Output of {titleOf(install)}"
+    style="--output-head: {headHeight}px"
   >
-    <!-- One row with no ground (DESIGN.md, The Title Bars Follow Liquid Glass
-       Rule): the install's name, then Stop install and Close, each a bare
-       symbol in a glass group of its own. Where it stands is the output's
-       first line, in its content. -->
-    <header
-      data-slot="bar"
-      class="flex h-control-lg flex-none items-center gap-space-2 ps-space-4 pe-space-2"
+    <!-- The bar, the step it stands at and a question asked from the bar
+       float over the output as one stack: the output runs to the sheet's top
+       beneath it, clearing it at rest by its top padding (`--output-head`,
+       the stack's height) and blurring and fading under it as it scrolls
+       (HeadFade; DESIGN.md, The Title Bars Follow Liquid Glass Rule). -->
+    <HeadFade room="var(--output-head)" tint="bg-bg-2" />
+    <div
+      class="absolute inset-x-0 top-0 z-2 flex flex-col"
+      data-slot="output-head"
+      {@attach frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (value) => {
+          headHeight = value;
+        }
+      )}
     >
-      <h2
-        class="m-0 min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-label text-tx"
+      <!-- One row with no ground (DESIGN.md, The Title Bars Follow Liquid Glass
+         Rule): the install's name, then Stop install and Close, each a bare
+         symbol in a glass group of its own. Where it stands is the output's
+         first line, in its content. -->
+      <header
+        data-slot="bar"
+        class="flex h-control-lg flex-none items-center gap-space-2 ps-space-4 pe-space-2"
       >
-        {titleOf(install)}
-      </h2>
-      {#if install.state === "running"}
+        <h2
+          class="m-0 min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap type-label text-tx"
+        >
+          {titleOf(install)}
+        </h2>
+        {#if install.state === "running"}
+          <BarGlass form="group">
+            <BarItem
+              icon={IconStop}
+              label={connectWords.stopInstall}
+              onclick={askStop}
+            />
+          </BarGlass>
+        {/if}
         <BarGlass form="group">
           <BarItem
-            icon={IconStop}
-            label={connectWords.stopInstall}
-            onclick={askStop}
+            icon={IconClose}
+            label={connectWords.closeOutput}
+            onclick={() => connect.closeOutput()}
           />
         </BarGlass>
-      {/if}
-      <BarGlass form="group">
-        <BarItem
-          icon={IconClose}
-          label={connectWords.closeOutput}
-          onclick={() => connect.closeOutput()}
-        />
-      </BarGlass>
-    </header>
-    <p
-      data-slot="step"
-      class="m-0 flex-none overflow-clip text-ellipsis whitespace-nowrap px-space-4 pb-space-2 type-meta text-tx-2"
-      aria-live="polite"
-    >
-      {step}
-    </p>
-    <AskHere
-      asker={asks}
-      at="stop-output"
-      class="flex-none py-space-3"
-      end="var(--spacing-space-4)"
-      indent="var(--spacing-space-4)"
-    />
-  </div>
-  <div
-    bind:this={scroller}
-    class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto bg-bg-2 px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
-  >
-    {#if failed}
-      <p class="m-0 type-meta text-red">
-        The output couldn't be read. {failed}
+      </header>
+      <p
+        data-slot="step"
+        class="m-0 flex-none overflow-clip text-ellipsis whitespace-nowrap px-space-4 pb-space-2 type-meta text-tx-2"
+        aria-live="polite"
+      >
+        {step}
       </p>
-    {/if}
-    <pre
-      class="m-0 font-mono type-code whitespace-pre-wrap break-word text-tx">{lines.join(
-        "\n"
-      )}</pre>
+      <AskHere
+        asker={asks}
+        at="stop-output"
+        class="flex-none py-space-3"
+        end="var(--spacing-space-4)"
+        indent="var(--spacing-space-4)"
+      />
+    </div>
+    <div
+      bind:this={scroller}
+      class="kit-edge-fade-block min-h-0 flex-1 overflow-y-auto bg-bg-2 px-space-4 pt-(--output-head) pb-space-3 scroll-timeline-transcript-head"
+    >
+      {#if failed}
+        <p class="m-0 type-meta text-red">
+          The output couldn't be read. {failed}
+        </p>
+      {/if}
+      <pre
+        class="m-0 font-mono type-code whitespace-pre-wrap break-word text-tx">{lines.join(
+          "\n"
+        )}</pre>
+    </div>
   </div>
-</div>
+</Portal>

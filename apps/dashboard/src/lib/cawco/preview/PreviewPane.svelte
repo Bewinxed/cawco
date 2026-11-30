@@ -33,6 +33,7 @@
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import {
     IconChat,
     IconComment,
@@ -1733,11 +1734,14 @@
     <!-- A canvas stands on its own layer over the panel (CanvasStages):
          the composer of a Comment on its ink stands in a room over that
          layer, in the canvas's box, so a place the canvas says is a place
-         on it. -->
+         on it. The room stands over every layer open as the composer
+         opens (top-layer.ts). -->
     <Portal>
       <div
         data-slot="canvas-pin-room"
-        class="@container fixed z-(--layer-float) pointer-events-none left-(--frame-x) top-(--frame-y) w-(--frame-w) h-(--frame-h)"
+        data-state={pinComposer.composing ? "open" : "closed"}
+        {@attach topLayer}
+        class="@container fixed pointer-events-none left-(--frame-x) top-(--frame-y) w-(--frame-w) h-(--frame-h)"
         style:--frame-x={`${paneCanvas.canvasBox.x}px`}
         style:--frame-y={`${paneCanvas.canvasBox.y}px`}
         style:--frame-w={`${paneCanvas.canvasBox.w}px`}

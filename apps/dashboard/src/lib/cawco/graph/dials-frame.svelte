@@ -49,7 +49,7 @@
     <div class="flex h-(--frame-h) flex-col timeline-scope-transcript-head">
       <!-- The room's head floats over the face as the graph's does: the rows
          run up beneath it, clear it at rest and fade under it. -->
-      <HeadFade band="var(--face-top)" tint="bg-bg" />
+      <HeadFade room="var(--face-top)" tint="bg-bg" />
       <div
         class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
       >

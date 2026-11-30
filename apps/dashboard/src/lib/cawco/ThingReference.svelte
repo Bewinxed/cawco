@@ -17,6 +17,7 @@
    */
   import { Portal } from "bits-ui";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
   import type { ElementProps } from "./markdown-fleet";
@@ -81,10 +82,13 @@
     />
   </button>{/if}<Portal>
   {#if peek.at && thing}
-    <!-- The viewport is its room: a transcript's rows clip what stands inside them. -->
+    <!-- The viewport is its room: a transcript's rows clip what stands
+         inside them. It stands over every layer open (top-layer.ts), the
+         popover its chip stands in included. -->
     <div
-      class="pointer-events-none fixed inset-0 z-(--layer-float)"
+      class="pointer-events-none fixed inset-0"
       data-slot="reference-peek"
+      {@attach topLayer}
     >
       <div
         aria-hidden="true"

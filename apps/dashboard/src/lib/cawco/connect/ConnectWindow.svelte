@@ -24,6 +24,7 @@
   import { tick, untrack } from "svelte";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { raise } from "#lib/components/ui/top-layer.js";
   import {
     CURVE,
     dur,
@@ -238,9 +239,9 @@
       height: `${box.height}px`,
       margin: "0",
       pointerEvents: "none",
-      zIndex: "calc(var(--layer-float) + 10)",
     });
     document.body.append(copy);
+    raise(copy);
     copy
       .animate(
         [

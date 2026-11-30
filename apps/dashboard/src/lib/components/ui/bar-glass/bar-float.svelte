@@ -39,7 +39,7 @@
   } = $props();
 </script>
 
-<HeadFade band="var(--spacing-bar-float)" {tint} />
+<HeadFade room="var(--spacing-bar-float)" {tint} />
 <!-- Its glass stands as far from the surface's top as from its sides
      (theme.css `bar-inset` each way, the glass's foot on the bar's, the
      row `bar-float` tall), so a capsule in a

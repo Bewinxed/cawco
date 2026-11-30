@@ -41,6 +41,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -506,10 +507,13 @@
   reason={refusals.reason(refKey)}
 /><Portal>
   {#if pin && phone.current}
-    <!-- A phone: the thread's bottom sheet, over the conversation, standing on a keyboard. -->
+    <!-- A phone: the thread's bottom sheet, over the conversation, standing
+         on a keyboard, over every layer open as it opens (top-layer.ts). -->
     <div
-      class="pointer-events-none fixed inset-0 z-(--layer-float)"
+      class="pointer-events-none fixed inset-0"
       data-comment-chip-panel={panelId}
+      data-state={open ? "open" : "closed"}
+      {@attach topLayer}
       id={panelId}
       style:--keyboard-lift="{lift}px"
     >

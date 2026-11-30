@@ -92,13 +92,7 @@
   bind:open={expanded}
 >
   <WriteTrigger {down} icon={IconPlus} label={words.newDocument} {variant} />
-  <Popover.Content
-    align="end"
-    class="max-w-layer-room"
-    gap="form"
-    pad="form"
-    width="widest"
-  >
+  <Popover.Content align="end" gap="form" pad="form" width="widest">
     <form class="flex flex-col gap-space-3" onsubmit={create}>
       <Field
         id="memory-path"
