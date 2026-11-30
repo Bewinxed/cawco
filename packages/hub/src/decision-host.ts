@@ -92,35 +92,36 @@ const appEnv: Bun.BunPlugin = {
   },
 };
 
-/** A compiled component's import of the Svelte runtime: `import 'svelte/…'` or `from 'svelte/…'`, either quote. */
-const SVELTE_IMPORT = /(\bfrom |\bimport )["'](svelte\/[^"']+)["']/gu;
+/** A compiled component's import of the Svelte runtime: `import 'svelte/…'` or `from 'svelte'` (a Solar icon's context), either quote. */
+const SVELTE_IMPORT = /(\bfrom |\bimport )["'](svelte(?:\/[^"']+)?)["']/gu;
 
 /** The hub package's own folder: unplugin-icons finds its icon sets (`@iconify-json/*`) from it. */
 const HUB_DIR = new URL("../", import.meta.url).pathname;
 
 /**
  * The house's icons as the dashboard names them (`~icons/<set>/<name>`,
- * unplugin-icons with its Svelte compiler, vite.config.ts), for the kit parts
+ * unplugin-icons with the house's compiler, vite.config.ts), for the kit parts
  * the host draws (the button's pending check, the alert's glyph). Each icon is
- * unplugin-icons' own runes component (24.0.0, src/core/compilers/svelte.ts)
- * compiled to JS here, its `compiler` option's custom form: Bun hands a
- * plugin's module to no other plugin's loader, so bun-plugin-svelte never
- * reads the `.svelte` source the Svelte compiler option writes. Loaded on the
- * first build only.
+ * the house's component (@cawco/icons/compiler: a Solar duotone with its
+ * linear twin, drawn by where it stands) compiled to JS here, its `compiler`
+ * option's custom form: Bun hands a plugin's module to no other plugin's
+ * loader, so bun-plugin-svelte never reads the `.svelte` source the compiler
+ * writes. Loaded on the first build only.
  */
 async function iconsPlugin(): Promise<Bun.BunPlugin> {
-  const [{ default: icons }, { compile }] = await Promise.all([
-    import("unplugin-icons"),
-    import("svelte/compiler"),
-  ]);
+  const [{ default: icons }, { compile }, { placedIconComponent }] =
+    await Promise.all([
+      import("unplugin-icons"),
+      import("svelte/compiler"),
+      import("@cawco/icons/compiler"),
+    ]);
   return iconIdsOnly(
     icons.bun({
       collectionsNodeResolvePath: HUB_DIR,
       compiler: {
         extension: "js",
-        compiler: (svg: string) => {
-          const open = svg.indexOf(">", svg.indexOf("<svg "));
-          const component = `<script>const{...p}=$props()</script>${svg.slice(0, open)} {...p}>${svg.slice(open + 1)}`;
+        compiler: (svg: string, collection: string, icon: string) => {
+          const component = placedIconComponent(svg, collection, icon);
           // A plugin's module has no folder to resolve from: its Svelte
           // imports go to the runtime the host's own components use.
           return compile(component, {

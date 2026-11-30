@@ -15,6 +15,7 @@
  * theme reads `browser`); a page with no server is always in the browser.
  */
 import { fileURLToPath } from "node:url";
+import { placedIcons } from "@cawco/icons/compiler";
 import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import Icons from "unplugin-icons/vite";
@@ -34,7 +35,7 @@ export default defineConfig({
       preprocess: vitePreprocess(),
       compilerOptions: { experimental: { async: true } },
     }),
-    Icons({ compiler: "svelte" }),
+    Icons({ compiler: placedIcons }),
   ],
   resolve: {
     alias: [

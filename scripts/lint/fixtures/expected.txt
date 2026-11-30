@@ -92,11 +92,6 @@ scripts/lint/fixtures/fetch-alias-const.ts:5:9 house/no-fetch-alias
 scripts/lint/fixtures/fetch-alias.ts:2:25 house/no-fetch-alias
 scripts/lint/fixtures/design/planted-bar-menu.svelte:20:5 house/no-detached-bar-menu
 scripts/lint/fixtures/design/planted-bar-menu.svelte:33:3 house/no-detached-bar-menu
-scripts/lint/fixtures/design/planted-bar-symbol.svelte:25:16 house/bar-symbol-linear
-scripts/lint/fixtures/design/planted-bar-symbol.svelte:26:43 house/bar-symbol-linear
-scripts/lint/fixtures/design/planted-bar-symbol.svelte:27:27 house/bar-symbol-linear
-scripts/lint/fixtures/design/planted-bar-symbol.svelte:30:23 house/bar-symbol-linear
-scripts/lint/fixtures/design/planted-bar-symbol.svelte:31:24 house/bar-symbol-linear
 scripts/lint/fixtures/design/planted-control-surface.svelte:6:24 house/control-owns-surface
 scripts/lint/fixtures/design/planted-control-surface.svelte:6:42 house/control-owns-surface
 scripts/lint/fixtures/design/planted-back-close.svelte:24:3 house/back-close-symbol

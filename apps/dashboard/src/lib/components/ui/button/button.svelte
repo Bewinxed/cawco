@@ -194,6 +194,20 @@
 
   export type ButtonVariant = VariantProps<typeof buttonVariants>["variant"];
   export type ButtonSize = VariantProps<typeof buttonVariants>["size"];
+
+  /**
+   * The small sizes: at one of them, or in the 24px square (`fit`), a
+   * button is a small piece, whose icons are Solar's linear cut
+   * (@cawco/icons/cut; the owner, pin 106: "use bare solar icons not the
+   * duotone ones in small buttons/badges"). At every other size its icons
+   * take the cut of the place it stands in.
+   */
+  const SMALL: ReadonlySet<ButtonSize> = new Set<ButtonSize>([
+    "xs",
+    "sm",
+    "icon-xs",
+    "icon-sm",
+  ]);
   /** The looks a caller draws over its variant and size. */
   type ButtonLooks = Omit<
     VariantProps<typeof buttonVariants>,
@@ -267,6 +281,7 @@
 </script>
 
 <script lang="ts">
+  import { placeIconCut } from "@cawco/icons/cut";
   import PendingContent, { whileIdle } from "./pending-content.svelte";
   import RimCountdown from "./rim-countdown.svelte";
   import { armMs } from "./timing.js";
@@ -320,6 +335,10 @@
     children,
     ...restProps
   }: ButtonProps = $props();
+
+  placeIconCut(() =>
+    SMALL.has(size) || fit === "square-24" ? "linear" : undefined
+  );
 
   const classes = $derived(
     cn(

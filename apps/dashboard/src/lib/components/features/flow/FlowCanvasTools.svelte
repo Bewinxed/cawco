@@ -2,7 +2,7 @@
   import { useSvelteFlow } from "@xyflow/svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import {
-    IconMaximizeLinear,
+    IconMaximize,
     IconMinusLinear,
     IconPlus,
     IconRedoLinear,
@@ -113,12 +113,7 @@
         >{Math.round(zoom * 100)}%</span
       >{/if}
     <BarItem icon={IconPlus} label="Zoom in" onclick={() => zoomBy(zoomIn)} />
-    <BarItem
-      icon={IconMaximizeLinear}
-      keys="F"
-      label={fitLabel}
-      onclick={fit}
-    />
+    <BarItem icon={IconMaximize} keys="F" label={fitLabel} onclick={fit} />
     {#if undo || redo}
       <BarItem
         icon={IconUndoLinear}

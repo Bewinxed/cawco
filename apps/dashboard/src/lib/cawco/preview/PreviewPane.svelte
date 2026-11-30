@@ -29,21 +29,14 @@
     IconArchive,
     IconChat,
     IconComment,
-    IconCommentLinear,
     IconExternal,
-    IconExternalLinear,
     IconGlobe,
     IconInteract,
-    IconInteractLinear,
     IconLock,
     IconMonitor,
-    IconMonitorLinear,
     IconPen,
-    IconPenLinear,
     IconPhone,
-    IconPhoneLinear,
     IconRefresh,
-    IconRefreshLinear,
     IconSend,
     IconTrash,
     IconUndock,
@@ -358,9 +351,9 @@
   let rail = $state<ReturnType<typeof CommentRail>>();
   /** The mode's glyph and word, for its one-button form. */
   const MODE_GLYPHS = {
-    interact: IconInteractLinear,
-    comment: IconCommentLinear,
-    draw: IconPenLinear,
+    interact: IconInteract,
+    comment: IconComment,
+    draw: IconPen,
   } as const satisfies Record<PreviewMode, unknown>;
   const MODE_WORDS: Record<PreviewMode, string> = {
     interact: "Interact",
@@ -372,12 +365,12 @@
     {
       value: "phone",
       label: browserWords.phoneLayout,
-      icon: IconPhoneLinear,
+      icon: IconPhone,
     },
     {
       value: "desk",
       label: browserWords.deskLayout,
-      icon: IconMonitorLinear,
+      icon: IconMonitor,
     },
   ] as const;
 
@@ -710,9 +703,7 @@
      glyph and the name of the layout a press gives. -->
 {#snippet layoutCompact()}
   <BarItem
-    icon={paneBrowser.browserForm === "phone"
-      ? IconMonitorLinear
-      : IconPhoneLinear}
+    icon={paneBrowser.browserForm === "phone" ? IconMonitor : IconPhone}
     label={paneBrowser.browserForm === "phone"
       ? browserWords.toDeskLayout
       : browserWords.toPhoneLayout}
@@ -746,7 +737,7 @@
 {#snippet reloadPageBar()}
   <BarItem
     data-slot="other"
-    icon={IconRefreshLinear}
+    icon={IconRefresh}
     label={browserWords.reloadPage}
     onclick={() => paneBrowser.browserView?.reloadPage()}
   />
@@ -788,7 +779,7 @@
     <BarItem
       data-slot="other"
       href={`/artifact/${encodeURIComponent(paneSubject.artifact.id)}`}
-      icon={IconExternalLinear}
+      icon={IconExternal}
       label={previewWords.openInNewTab}
       props={{ rel: "noopener", target: "_blank" }}
     />
@@ -1016,7 +1007,7 @@
 {#snippet reloadBar()}
   <BarItem
     data-slot="other"
-    icon={IconRefreshLinear}
+    icon={IconRefresh}
     label={previewWords.reload}
     onclick={previewFrame.reloadPage}
   />

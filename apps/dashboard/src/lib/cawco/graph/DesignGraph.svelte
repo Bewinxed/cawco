@@ -79,20 +79,19 @@
     IconChevronDown,
     IconChevronLeft,
     IconChevronRight,
+    IconCompare,
     IconCompareLinear,
-    IconEyeLinear,
+    IconEye,
     IconMaximize,
     IconMonitorLinear,
     IconMoon,
-    IconMoonLinear,
     IconPause,
     IconPhoneLinear,
-    IconPlayLinear,
-    IconSunLinear,
+    IconPlay,
+    IconSun,
     IconTabletLinear,
     IconTick,
     IconTuning,
-    IconTuningLinear,
     IconWideLinear,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -1780,7 +1779,7 @@
            rise over the drawing's foot. -->
       <BarItem
         aria-disabled={move.kind === "none" || undefined}
-        icon={IconPlayLinear}
+        icon={IconPlay}
         label={move.kind === "none" && keptState
           ? words.noMove(keptState.name)
           : words.moveFace}
@@ -1836,7 +1835,7 @@
 
 {#snippet dialsItem()}
   <BarItem
-    icon={IconTuningLinear}
+    icon={IconTuning}
     label={words.dialsFace}
     onclick={() => {
       rising = rising === "dials" ? null : "dials";
@@ -1850,7 +1849,7 @@
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <BarItem icon={IconEyeLinear} label={words.stageView} {props} />
+          <BarItem icon={IconEye} label={words.stageView} {props} />
         {/snippet}
       </DropdownMenu.Trigger>
       <BarMenu label={words.stageView} rises width="regular">
@@ -1955,7 +1954,7 @@
     />
     <BarGlass form="group">
       <BarItem
-        icon={scheme === "dark" ? IconMoonLinear : IconSunLinear}
+        icon={scheme === "dark" ? IconMoon : IconSun}
         label={scheme === "dark" ? words.dark : words.light}
         onclick={() => {
           scheme = scheme === "dark" ? "light" : "dark";
@@ -1966,7 +1965,7 @@
       {/if}
       {#if canCompare}
         <BarItem
-          icon={IconCompareLinear}
+          icon={IconCompare}
           label={words.compare(compareName)}
           onclick={() => setComparing(!comparing)}
           pressed={comparing}

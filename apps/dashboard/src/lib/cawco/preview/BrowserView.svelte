@@ -68,12 +68,7 @@
     IsCoarsePointer,
     PHONE_HELD_QUERY,
   } from "#lib/hooks/is-mobile.svelte.js";
-  import {
-    IconKeyboardLinear,
-    IconMinimizeLinear,
-    IconRefresh,
-    IconRefreshLinear,
-  } from "#lib/icons.js";
+  import { IconKeyboardLinear, IconMinimize, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
@@ -1526,7 +1521,7 @@
           <BarGlass form="group">
             {#if picturing}
               <BarItem
-                icon={IconMinimizeLinear}
+                icon={IconMinimize}
                 label={browserWords.fitPage}
                 onclick={fitPage}
                 pressed={!zoomedIn}
@@ -1534,7 +1529,7 @@
               />
             {/if}
             <BarItem
-              icon={IconRefreshLinear}
+              icon={IconRefresh}
               label={browserWords.reloadPage}
               onclick={reloadPage}
               props={{ "data-slot": "browser-reload" }}
