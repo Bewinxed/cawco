@@ -748,7 +748,7 @@
 }
 @utility edge-ring {
   --edge:
-    0 0 0 1px
+    0 0 0 var(--ring-w)
       light-dark(
         oklch(
           from var(--ring, var(--edge-ink)) l c h /
@@ -1517,12 +1517,17 @@
      it). The edge ink is the interface grey ui-2 (text at low opacity, so
      it reads the same on any ground). The contact is ac52ddb91a's own,
      black at .10 by day and .50 by night under the ring; the step is one
-     2/4 layer of the ladder's ink. On a screen under 1.5 device pixels per
-     CSS pixel the ring wears its feather (a 1px blur of its own ink, three
-     times its alpha by day and twice by night) and gives back what the
-     feather adds to its own pixel (0.8 of its alpha by day, 0.92 by night),
-     so a curve keeps its ink while a straight run carries the original's.
-     From 1.5x the ring's 1px is two device pixels and needs none. */
+     2/4 layer of the ladder's ink. On a 1x screen the ring wears its
+     feather (a 1px blur of its own ink, three times its alpha by day and
+     twice by night) and gives back what the feather adds to its own pixel
+     (0.8 of its alpha by day, 0.92 by night), so a curve keeps its ink
+     while a straight run carries the original's. Only at 1x: there every
+     box stands on whole device pixels, and at a fractional scale the blur
+     is drawn from the box where it stands between pixels but cut where the
+     box is snapped to them, so its core showed past an edge that fell
+     between rows and that edge read heavier than its neighbours (the
+     owner's pin on the board, 2026-11-30). From 1.5x the ring's own pixels
+     cover a curve. */
   :root {
     --edge-ink: var(--color-ui-2);
     --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
@@ -1540,7 +1545,7 @@
        app.css): flat (the ring and its feather), a step in flow, and a
        level-2 float. */
     --edge-flat-shadow:
-      0 0 0 1px
+      0 0 0 var(--ring-w)
         light-dark(
           oklch(
             from var(--edge-ink) l c h / calc(alpha * var(--ring-share-day))
@@ -1575,9 +1580,43 @@
     --feather-share-night: 0;
     --ring-share-day: 1;
     --ring-share-night: 1;
+    /* The ring's width: one CSS pixel where that is a whole number of device
+       pixels (1x, 2x, 3x); at a fractional scale, the whole number of device
+       pixels nearest it, so it lands on whole pixel rows and columns on all
+       four sides. A 1px ring at 1.25x is 1.25 device pixels: an edge that
+       stands between pixel rows spreads over two and reads heavier than one
+       that lands on a row (the owner's pin on the board, 2026-11-30: top and
+       bottom thicker than left and right). */
+    --ring-w: 1px;
   }
 
-  @media (resolution < 1.5x) {
+  @media (1.2x <= resolution < 1.4x) {
+    :root {
+      --ring-w: 0.8px;
+    }
+  }
+  @media (1.4x <= resolution < 1.6x) {
+    :root {
+      --ring-w: calc(4px / 3);
+    }
+  }
+  @media (1.6x <= resolution < 1.9x) {
+    :root {
+      --ring-w: calc(8px / 7);
+    }
+  }
+  @media (2.2x <= resolution < 2.4x) {
+    :root {
+      --ring-w: calc(8px / 9);
+    }
+  }
+  @media (2.4x <= resolution < 2.7x) {
+    :root {
+      --ring-w: 1.2px;
+    }
+  }
+
+  @media (resolution < 1.2x) {
     :root {
       --feather-blur: 1px;
       --feather-share-day: 3;
