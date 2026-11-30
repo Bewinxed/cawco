@@ -1,9 +1,9 @@
 /**
- * `bun scripts/icon-cut-check.ts` (part of `bun run check`): no small piece
- * of the kit draws a Solar duotone. An icon in a badge, a small button or a
- * bar's item is Solar's linear cut, a separate icon (the owner, pin 106 on
- * the design system: "use bare solar icons not the duotone ones in small
- * buttons/badges"), picked by where it stands (packages/icons cut.ts and
+ * `bun scripts/icon-cut-check.ts` (part of `bun run check`): no bar item
+ * draws a Solar duotone. An icon in a bar's item is Solar's bare linear
+ * cut, a separate icon; every other place, small pieces included, keeps the
+ * bold duotone (the owner, 2026-11-30: "actually duotone looks better when
+ * small"), picked by where it stands (packages/icons cut.ts and
  * compiler.ts). It fails, naming each `file:line`, when:
  *
  * 1. a build of the house's icons sets unplugin-icons up with a compiler
@@ -11,12 +11,10 @@
  *    icons draw their duotone everywhere;
  * 2. a Solar duotone named in packages/icons has no `-linear` twin in
  *    @iconify-json/solar (the build fails on it too, later);
- * 3. a component draws icons at a small piece's size (the kit's small icon
- *    on its `svg`s or mark, a bar item's recipe, a badge's recipe) and sets
- *    no cut (`placeIconCut`, or `iconCutContext` for one it mounts by hand);
+ * 3. a component draws a bar item (its recipe, or a bar's symbol) and sets
+ *    no cut (`placeIconCut`);
  * 4. a local glyph draws a half-ink layer (`opacity=`) and reads no cut
- *    (CutGlyph, or `iconCut`), so it would stand as a duotone in a small
- *    piece;
+ *    (CutGlyph, or `iconCut`), so it would stand as a duotone in a bar;
  * 5. a rule turns an icon's layers to full ink (`svg [opacity]`), the
  *    duotone drawn as a fake of the linear cut.
  */
@@ -85,14 +83,14 @@ for (const match of read("packages/icons/src/index.ts").matchAll(ICON_ID)) {
   }
 }
 
-// 3. A component that draws icons at a small piece's size sets their cut.
-const SMALL = String.raw`\[&(_|>)svg[^]]*\]:size-icon-sm|\[--mark-size:var\(--spacing-icon-sm\)\]|barItemVariants\(|badgeVariants\(|data-slot=bar-symbol\]`;
+// 3. A component that draws a bar item sets its icons' cut.
+const BAR = String.raw`barItemVariants\(|data-slot=bar-symbol\]`;
 for (const file of new Set(
-  (await grep(SMALL, "apps/dashboard/src/**/*.svelte")).map(fileOf)
+  (await grep(BAR, "apps/dashboard/src/**/*.svelte")).map(fileOf)
 )) {
-  if (!/\b(?:placeIconCut|iconCutContext)\(/u.test(read(file))) {
+  if (!/\bplaceIconCut\(/u.test(read(file))) {
     faults.push(
-      `${file}: draws icons at a small piece's size and sets no cut: call \`placeIconCut\` (@cawco/icons/cut) so they draw Solar's linear cut`
+      `${file}: draws a bar item and sets no cut: call \`placeIconCut\` (@cawco/icons/cut) so it draws Solar's bare linear cut`
     );
   }
 }
@@ -120,16 +118,16 @@ for (const hit of await grep(
   "packages"
 )) {
   faults.push(
-    `${hit}\n    turns a duotone's half-ink layer to full ink: a small piece draws Solar's linear cut (placeIconCut), never its duotone inked`
+    `${hit}\n    turns a duotone's half-ink layer to full ink: a bar item draws Solar's linear cut (placeIconCut), never its duotone inked`
   );
 }
 
 if (faults.length > 0) {
   console.log(
-    `A small piece of the kit draws a Solar duotone:\n${faults.map((fault) => `  ${fault}`).join("\n")}`
+    `A bar item draws a Solar duotone:\n${faults.map((fault) => `  ${fault}`).join("\n")}`
   );
   process.exit(1);
 }
 console.log(
-  "icon cuts: every small piece sets Solar's linear cut, and every Solar duotone has its twin"
+  "icon cuts: every bar item sets Solar's linear cut, and every Solar duotone has its twin"
 );

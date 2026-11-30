@@ -27,7 +27,6 @@
 </script>
 
 <script lang="ts">
-  import { placeIconCut } from "@cawco/icons/cut";
   import { Toggle as TogglePrimitive } from "bits-ui";
   import { cn } from "#lib/utils.js";
 
@@ -42,10 +41,6 @@
     variant?: ToggleVariant;
     size?: ToggleSize;
   } = $props();
-
-  // Its small sizes are small pieces: their icons in Solar's linear cut
-  // (@cawco/icons/cut), as a small button's are.
-  placeIconCut(() => (size === "xs" || size === "sm" ? "linear" : undefined));
 </script>
 
 <TogglePrimitive.Root

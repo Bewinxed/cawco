@@ -18,7 +18,7 @@
    * on the same optical weight and fills with `currentColor`, so it takes the
    * ink of whatever row it lands in.
    *
-   * Inside a small piece that draws Solar's linear cut (@cawco/icons/cut: a
+   * Inside a bar item, which draws Solar's linear cut (@cawco/icons/cut: a
    * BarItem's symbol, as the project head's place) it is Iconoir's outlined
    * mark instead (packages/icons), on Solar Linear's grid and stroke, so it
    * stands in one face with the linear symbols beside it (DESIGN.md, The

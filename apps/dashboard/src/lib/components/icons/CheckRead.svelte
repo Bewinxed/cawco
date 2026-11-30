@@ -3,7 +3,7 @@
   // ships them in (DESIGN.md, The Solar Duotone Rule; the owner, 10-24: "u
   // need to draw similar style icons that are without their containers"), its
   // paths verbatim: the leading tick at full ink, the second at half.
-  // Inside a small piece (@cawco/icons/cut) it is Solar's check-read-linear,
+  // Inside a bar item (@cawco/icons/cut) it is Solar's check-read-linear,
   // verbatim.
   import type { SVGAttributes } from "svelte/elements";
   import CutGlyph from "./CutGlyph.svelte";
