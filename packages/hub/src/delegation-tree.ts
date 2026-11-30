@@ -8,6 +8,8 @@
  */
 
 import type { FilingStage } from "@cawco/core/context-filing";
+import { mayStartType } from "@cawco/core/delegate-types";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS } from "@cawco/core/time";
@@ -15,8 +17,9 @@ import type { TranscriptPage } from "@cawco/core/transcript-types";
 import type { WorkItemState } from "@cawco/core/work-items";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
+import { nextTurnPrice, type TurnFacts } from "./decide";
 import { byHandle } from "./handles";
-import type { KeepAliveRow } from "./keep-alive";
+import type { CacheState, KeepAliveRow } from "./keep-alive";
 import { sessionLabel } from "./labels";
 import type { Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
@@ -55,6 +58,28 @@ export const PAGES_READ_MOST = 40;
 /** How long an ended item stays in a `live` read. */
 const ENDED_LIVE_MS = HOUR_MS;
 
+/**
+ * What a session's next turn costs by recorded usage (decide.ts
+ * `nextTurnPrice`): its cache, its context's tokens (null when its harness
+ * reported none), and the dollars (null when unpriced).
+ */
+export interface TurnCost {
+  cache: CacheState["kind"];
+  tokens: number | null;
+  usd: number | null;
+}
+
+/**
+ * What a fresh delegate of `type` pays for its first turn on the harness
+ * it runs: the median of every recorded one and how many sessions it
+ * rests on (db turn-usage.ts `firstTurnUsd`); null with none recorded.
+ */
+export interface FreshStart {
+  first: { sessions: number; usd: number } | null;
+  harness: HarnessKind;
+  type: string;
+}
+
 export interface DelegateNode {
   cacheWarm: boolean;
   children: DelegateNode[];
@@ -77,6 +102,8 @@ export interface DelegateNode {
   plan?: { done: number; total: number };
   /** Messages handed to it that it has not read yet. */
   queued: number;
+  /** What taking it up again costs: its next turn while warm, resuming its context once cold. */
+  reentry?: TurnCost;
   /** The first line of its last report, or of why it failed. */
   report?: string;
   /**
@@ -154,6 +181,11 @@ export interface DelegatePeek {
 
 /** What one `delegate_list` read answers. */
 export interface DelegateList {
+  /**
+   * What the caller weighs before it delegates: its own next turn, and a
+   * fresh delegate's first turn for each type it may start.
+   */
+  costs: { fresh: FreshStart[]; own: TurnCost | undefined };
   delegates: DelegateNode[];
   /** The held workspaces of the tree's delegates (work-items `heldWorkspaces`). */
   held: HeldWork[];
@@ -183,6 +215,12 @@ export interface DelegationTreeDeps {
     | "workItemsOfParents"
     | "workItemTexts"
   >;
+  /**
+   * What a fresh delegate's first turn costs on the harness each runs
+   * ({@link FreshStart}), for every delegate type of `projectId` (the
+   * fleet's without one).
+   */
+  freshStarts: (projectId: string | null) => FreshStart[];
   /** Every held workspace on the fleet (work-items `heldWorkspaces`). */
   held: () => HeldWork[];
   /** While the item's landing waits (work-items `landingWaitOf`). */
@@ -219,6 +257,8 @@ export interface DelegationTreeDeps {
   ) => { stale?: true; words: string; until?: number } | undefined;
   /** Why the session's start is held at the hub (start-holds.ts `startHold`); undefined once it went. */
   startHeld: (instanceId: string) => string | undefined;
+  /** What `instanceId`'s next turn is priced on now (server.ts `turnFactsOf`); undefined for a session the hub has no row of. */
+  turnFacts: (instanceId: string, now: number) => TurnFacts | undefined;
   /** What session's workspace holds on no remote (work-items `unlanded`); throws the machine's words. */
   unlanded: (instanceId: string) => Promise<Unlanded | undefined>;
 }
@@ -354,6 +394,20 @@ export const sessionsUnder = (
 export const createDelegationTree = (deps: DelegationTreeDeps) => {
   const { db } = deps;
 
+  /** What `instanceId`'s next turn costs now ({@link TurnCost}); undefined with no row. */
+  const turnCost = (instanceId: string, now: number): TurnCost | undefined => {
+    const facts = deps.turnFacts(instanceId, now);
+    if (!facts) {
+      return;
+    }
+    const { cache, context } = facts.session;
+    return {
+      cache: cache.kind,
+      tokens: context.kind === "known" ? context.tokens : null,
+      usd: nextTurnPrice(facts),
+    };
+  };
+
   /** The project whose conversation `row` is, if it is one. */
   const ledProject = (row: InstanceRow): string | undefined =>
     row.projectId &&
@@ -456,6 +510,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
     const activity = row
       ? deps.activity(row)
       : { lastActivityAt: item.endedAt ?? item.createdAt, cacheWarm: false };
+    const reentry = turnCost(item.instanceId, Date.now());
     return {
       instanceId: item.instanceId,
       name: row ? sessionLabel(row).name : shortId(item.instanceId),
@@ -481,6 +536,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       ...pausedOf(item, row),
       ...startHeldOf(item),
       ...(plan && plan.total > 0 ? { plan } : {}),
+      ...(reentry ? { reentry } : {}),
       ...(report ? { report } : {}),
       children,
     };
@@ -551,6 +607,12 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       delegates.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
     }
     return {
+      costs: {
+        own: turnCost(caller.id, now),
+        fresh: deps
+          .freshStarts(caller.projectId ?? null)
+          .filter((start) => mayStartType(caller.mayStart, start.type)),
+      },
       delegates,
       held: deps
         .held()

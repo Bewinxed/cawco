@@ -18,6 +18,7 @@ import { shortId } from "@cawco/core/short-id";
 import { contextWords } from "@cawco/core/words/context";
 import { delegateTypesWords as delegateTypesUiWords } from "@cawco/core/words/delegate-types";
 import {
+  delegateCostWords,
   delegateWaitWords,
   delegatePeekWords as peek,
 } from "@cawco/core/words/delegates";
@@ -118,6 +119,7 @@ const nodeLines = (
     ...(node.landingWait
       ? [`${node.landingWait.words} since ${ago(node.landingWait.since, now)}`]
       : []),
+    ...(node.reentry ? [delegateCostWords.reentry(node.reentry)] : []),
   ];
   // An ended delegate's report is its headline; a live one has none yet.
   let report = live ? "" : ": no report";
@@ -261,16 +263,29 @@ export const delegateListWords = (
   const tree = answer;
   const now = Date.now();
   const roots = newestFirst(tree.delegates);
-  // The newest that fit a tool's answer (core prompt-budget.ts); the rest are counted.
+  // What the reader weighs before it delegates, from recorded usage.
+  const { own, fresh } = tree.costs;
+  const costs = lines(
+    own && delegateCostWords.own(own),
+    fresh.length > 0 &&
+      delegateCostWords.fresh(
+        fresh.map((start) =>
+          delegateCostWords.freshType(start.type, start.first)
+        )
+      )
+  );
+  // The newest that fit a tool's answer (core prompt-budget.ts) after the
+  // costs; the rest are counted.
   const shown = fitItems(
     roots,
-    TOOL_ANSWER_CHARS,
+    TOOL_ANSWER_CHARS - costs.length,
     (node) => nodeLines(node, 0, now).join("\n").length
   );
   const window = asked.since || asked.before ? " in that window" : "";
   const which =
     asked.include === "all" || window ? "" : " live or ended within the hour";
   return lines(
+    costs,
     roots.length === 0
       ? `No delegates${which}${window}.`
       : `${count(roots.length, "delegate")}${which}${window}, newest first; handoff and stop_delegate take the handle in each link:`,

@@ -10506,6 +10506,17 @@ export const createServer = (
     personWait: restsOnPerson,
     held: () => workItems.heldWorkspaces(),
     queued: (caller) => workItems.queuedOf(caller),
+    // What the caller weighs before it delegates, from recorded usage.
+    freshStarts: (projectId) =>
+      projectTypes.typesFor(projectId).map((type) => ({
+        type: type.name,
+        harness: type.harness,
+        first: db.turnUsage.firstTurnUsd(type.name, type.harness, false),
+      })),
+    turnFacts: (instanceId, now) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      return row ? turnFactsOf(row, now) : undefined;
+    },
     landingWait: (itemId) => workItems.landingWaitOf(itemId),
     machineName,
     machinePaused: (machineId) => machinePause.words(machineId),

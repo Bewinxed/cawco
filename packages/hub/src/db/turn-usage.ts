@@ -23,13 +23,14 @@ export interface TurnUsageDb {
    * and harness, forked as `forked` says, paid for its own. A session
    * counts when it started since the oldest turn kept (so its first turn is
    * kept too) and its first turn that is no keep-alive was priced, the
-   * turn's rows of every model summed. Null when none counts.
+   * turn's rows of every model summed; with how many sessions it rests on.
+   * Null when none counts.
    */
   readonly firstTurnUsd: (
     delegateType: string,
     harness: HarnessKind,
     forked: boolean
-  ) => number | null;
+  ) => { sessions: number; usd: number } | null;
   /** One account's turns over a time range, oldest first; every turn with none named. */
   readonly list: (q: {
     accountId?: string;
@@ -57,16 +58,19 @@ export interface TurnUsageDb {
   ) => void;
 }
 
-/** The middle of `values`, the mean of the two middle ones when even; null for none. */
-const median = (values: number[]): number | null => {
+/** The middle of `values` (the mean of the two middle ones when even) and how many there are; null for none. */
+const median = (values: number[]): { sessions: number; usd: number } | null => {
   const sorted = values.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  if (sorted.length === 0) {
+  const low = sorted[middle - 1];
+  const high = sorted[middle];
+  if (high === undefined) {
     return null;
   }
-  return sorted.length % 2 === 1
-    ? (sorted[middle] ?? null)
-    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+  return {
+    sessions: sorted.length,
+    usd: sorted.length % 2 === 1 || low === undefined ? high : (low + high) / 2,
+  };
 };
 
 export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
