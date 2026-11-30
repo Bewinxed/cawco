@@ -493,10 +493,14 @@
   [role="heading"] {
     text-wrap-style: balance;
   }
-  /* A name a heading isolates (a machine's, a branch's) stays whole: a
-     line never breaks it at its hyphen. */
+  /* A name a heading isolates (a machine's, a branch's) stays whole, a
+     line never breaking it at its hyphen: one box (inline-block), which
+     the heading's balancing weighs whole. Unbreakable (nowrap), it left
+     Chromium's balance one short word on the first line ("Connect /
+     studio-mac to this hub", the owner's pin: "terrible text wrapping"). */
   :is(h1, h2, h3, h4, [role="heading"]) bdi {
-    white-space: nowrap;
+    display: inline-block;
+    max-inline-size: 100%;
   }
 
   p,
