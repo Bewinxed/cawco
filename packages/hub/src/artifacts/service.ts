@@ -1089,6 +1089,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return letGoHeadless;
     },
     namedFor,
+    parks: (row) => parkedOn(row).length > 0,
     get programOf() {
       return programOf;
     },
@@ -4053,6 +4054,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return { items: rows.flatMap((row) => parkedOn(row, every)) };
   };
 
+  /** `artifact_show`'s show ({@link show}): a quick pick waits in the composer alone, so the agent's show of one leaves the panel as it is. */
+  const shownOrParked = async (
+    row: ArtifactRow,
+    panel: string,
+    card: string | null,
+    by: PanelHand
+  ): ReturnType<typeof show> =>
+    by === "agent" && parkedOn(row).length > 0
+      ? { opened: false, started: true, why: artifactToolWords.inComposer }
+      : await show(row, panel, card);
+
   /** Whether `row` is put to the person (needs.ts `asks`): not a draft, handed up or held, an option's media or gone, a pick or a judgement with its ask. */
   const putToPerson = (row: ArtifactRow): boolean => {
     const facts = withMedia(row, factsOf(row));
@@ -6075,9 +6087,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * graph or a decision page puts to them, written on it and on
      * a next version held for it, so opening that version keeps it
      * (versions.ts `promote`); the composer's list ({@link parkedOf}) is
-     * read again.
+     * read again. It stands in one place: made quick, a panel showing it
+     * closes; made enlarged from quick, its panel shows it.
      */
-    pickUpdate: (instanceId: string, id: string, pick: ArtifactPick) => {
+    pickUpdate: async (instanceId: string, id: string, pick: ArtifactPick) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
         return instance;
@@ -6102,6 +6115,19 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       // Whether it parks moved: the composer reads its list again.
       deps.needsMoved();
       wroteNow(instance, row.id);
+      const panel = row.instanceId;
+      const updated = stillThere(db.get(row.id), row.id);
+      const showing = panel !== null && deps.showing(panel) === row.id;
+      if (pick === "quick" && showing && parkedOn(updated).length > 0) {
+        deps.close(panel);
+      } else if (
+        pick === "enlarged" &&
+        row.pick === "quick" &&
+        !showing &&
+        putToPerson(updated)
+      ) {
+        await show(updated);
+      }
       const picked: { id: string; pick: ArtifactPick } = { id: row.id, pick };
       return picked;
     },
@@ -6447,7 +6473,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (row instanceof ElysiaStatus) {
         return row;
       }
-      const shown = await show(row, instance.id, "card" in at ? at.card : null);
+      const shown = await shownOrParked(
+        row,
+        instance.id,
+        "card" in at ? at.card : null,
+        by
+      );
       if (!shown.started) {
         return openProblem(shown.stop, "artifact-show-unstarted", shown.why);
       }

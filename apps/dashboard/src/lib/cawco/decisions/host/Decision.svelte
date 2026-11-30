@@ -442,7 +442,8 @@
     };
   });
 
-  const stored = $derived(picked[id]?.note ?? "");
+  /** The card's note; an answer in his own words keeps its words in the same slot (core `ownWordsEntry`), and those are Other's line, never the note. */
+  const stored = $derived(picked[id]?.ownWords ? "" : (picked[id]?.note ?? ""));
   /** The person's own words an agent recorded this card's pick from (`record_pick`); his own press replaces the pick and drops them. */
   const from = $derived(picked[id]?.from);
   let note = $state("");
@@ -503,6 +504,15 @@
     };
     fold(add, !shown, clock);
     fold(fieldBox, shown, clock);
+  });
+  // Other's line takes the note's place: its slot comes back folded as it first stood.
+  $effect(() => {
+    if (other?.open()) {
+      untrack(() => {
+        noteFirst = true;
+        noteAsked = false;
+      });
+    }
   });
   /** "Add a note": its field opens, focus in it (a key's press lands at once: a click's `detail` is 0 for a key). */
   async function askNote(event: MouseEvent) {
@@ -621,7 +631,8 @@
         {pickedFromYourLine(from)}
       </p>
     {/if}
-    {#if !host.bare}
+    <!-- Other's line is his answer in his own words, kept in the slot a note uses: while it stands, it is the card's one field. -->
+    {#if !(host.bare || other?.open())}
       <div data-slot="note">
         <!-- A ghost's ink starts inside its box: it hangs back by its padding so its first letter stands on the card's text edge, as RelayJourney's ghosts do. -->
         <div bind:this={noteAdd}>
