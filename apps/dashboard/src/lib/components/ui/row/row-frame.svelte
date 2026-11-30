@@ -8,7 +8,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
-  import { IconCpu, IconFolder, IconKey } from "#lib/icons.js";
+  import { IconFolder, IconKey, IconServer } from "#lib/icons.js";
   import { Row, RowList } from "./index.js";
 
   let { withBelow = false }: { withBelow?: boolean } = $props();
@@ -25,7 +25,7 @@
   <RowList aria-label="Machine settings">
     <Row below={withBelow ? note : undefined}>
       {#snippet lead()}
-        <IconTile icon={IconCpu} tone="muted" />
+        <IconTile icon={IconServer} tone="muted" />
       {/snippet}
       <span class="line-clip type-label text-tx">Local workstation</span>
       <span class="line-clip type-meta text-tx-2">macOS · Connected</span>

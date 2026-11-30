@@ -28,7 +28,11 @@
   const markVariants = tv({
     base: "dm-tile lead-mark lift lift-tint",
     variants: {
-      size: { row: "dm-tile-row", list: "dm-tile-list" },
+      size: {
+        dot: "dm-tile-dot",
+        row: "dm-tile-row",
+        list: "dm-tile-list",
+      },
       ink: {
         caw: "[--lift-ink:var(--color-accent)]",
         claude: "[--lift-ink:var(--color-label-orange)]",
@@ -64,8 +68,10 @@
    * `bun run dot-matrix`), in step with every other live mark, held
    * offscreen and still under reduced motion.
    *
-   * `row` is a transcript row's: 3px squares on a 4px step, a 19px mark in a
-   * 25px tile. `list` is the agent list's: 4px squares on a 6px step, a
+   * `dot` is a speaker's line's (a turn's Who), beside a name in the body
+   * size: 2px squares on a 3px step, a 14px mark in an 18px tile. `row` is
+   * a transcript row's: 3px squares on a 4px step, a 19px mark in a 25px
+   * tile. `list` is the agent list's: 4px squares on a 6px step, a
    * 28px mark in a 36px tile. It is a mark on the lead grid's axis (design.css
    * `lead-mark`): a baseline at its centre.
    *
@@ -87,7 +93,7 @@
   }: HTMLAttributes<HTMLSpanElement> & {
     /** The agent: one of `AGENT_MARKS`, or any other, which draws the neutral ring. */
     agent: string;
-    size?: "row" | "list";
+    size?: "dot" | "row" | "list";
     state?: AgentMarkState;
   } = $props();
 

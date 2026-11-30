@@ -7,20 +7,20 @@
       name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
-      icon: "cpu",
+      icon: "server",
       live: true,
     },
     {
       name: "studio-mac",
       meta: "macOS · idle since 14:02",
       badge: "Asleep",
-      icon: "cpu",
+      icon: "server",
     },
     {
       name: "kestrel",
       meta: "Linux · away since Monday",
       badge: "Away",
-      icon: "cpu",
+      icon: "server",
     },
     {
       name: "Anthropic API key",
@@ -32,7 +32,7 @@
       name: "nixbox",
       meta: "NixOS · 1 session running",
       badge: "Live",
-      icon: "cpu",
+      icon: "server",
       live: true,
     },
     {

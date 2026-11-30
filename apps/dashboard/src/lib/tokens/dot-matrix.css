@@ -92,6 +92,15 @@
       transform: var(--dm-rest);
     }
   }
+  .dm-tile-dot {
+    inline-size: 18px;
+    block-size: 18px;
+    border-radius: 3px;
+  }
+  .dm-tile-dot > .dm-win {
+    left: 2px;
+    top: 2px;
+  }
   .dm-tile-row {
     inline-size: 25px;
     block-size: 25px;
