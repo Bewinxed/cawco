@@ -375,17 +375,15 @@
           data-slot="drawer-title"
           ><MorphText text={title} wrap /></DrawerPrimitive.Title
         >
-        {#if actions}
-          <div class="flex flex-none items-center gap-space-2">
-            {@render actions()}
-          </div>
-        {/if}
-        <!-- The kit's one Close, last, after the actions. -->
-        <DrawerPrimitive.Close>
-          {#snippet child({ props })}
-            <LayerClose {props} />
-          {/snippet}
-        </DrawerPrimitive.Close>
+        <div class={head.trail()}>
+          {@render actions?.()}
+          <!-- The kit's one Close, last, after the actions. -->
+          <DrawerPrimitive.Close>
+            {#snippet child({ props })}
+              <LayerClose {props} />
+            {/snippet}
+          </DrawerPrimitive.Close>
+        </div>
       </div>
     </div>
   {:else}
