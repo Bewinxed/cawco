@@ -8,10 +8,10 @@
     base: "absolute inset-x-0 top-0 z-2 flex items-start gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))]",
     variants: {
       foot: { report: "pb-space-6" },
-      /** Its line led by the dialog's Close (ui/layer-close): its words
-          start clear of it, by its width and the header's gap. */
+      /** Its line ended by the dialog's Close (ui/layer-close): its words
+          end clear of it, by its width and the header's gap. */
       closed: {
-        true: "phone:ps-[calc(var(--spacing-space-4)+var(--spacing-control-md)+var(--spacing-space-3))] max-phone:ps-[calc(--spacing(4)+var(--spacing-control-md)+var(--spacing-space-3))]",
+        true: "phone:pe-[calc(var(--spacing-space-4)+var(--spacing-control-md)+var(--spacing-space-3))] max-phone:pe-[calc(--spacing(4)+var(--spacing-control-md)+var(--spacing-space-3))]",
       },
     },
   });
@@ -32,7 +32,7 @@
    * header by it at rest, and scrolled it blurs and fades under it
    * (HeadFade). It stands where the body's own padding put it in flow: the
    * body's inset round it, under the grabber on the phone's sheet, Close's
-   * room at its start, the grid's gap under it. A glyph for what the dialog
+   * room at its end, the grid's gap under it. A glyph for what the dialog
    * is about (`icon`), or its status's (`tone`, as Alert's), stands before
    * the title in an icon tile one step above the dialog.
    */
