@@ -4,7 +4,7 @@
  * Rule), its words are elements, and its boxes say so. A mark is an icon, a
  * glyph, an avatar, a status dot or a keycap. Centring a mark beside a line
  * box puts it on the line box's middle, which is not the words' middle
- * (Figtree's ascent and descent sit unevenly about its x-height, and Blink
+ * (the sans face's ascent and descent sit unevenly about its x-height, and Blink
  * floors the half-leading: 0.3px off in Blink, 1.25px in WebKit and Gecko
  * at 13px). The mark line trims each run of words to its x-height band so
  * the centring lands on the words' middle, and that reaches only an
@@ -12,7 +12,7 @@
  *
  * The kit's boxes that lead with a mark (a button, a badge, a chip, a menu
  * item: design.css `mark-box`) trim nothing: their words keep their line
- * boxes, whose middle is their capitals' middle in Figtree, and their marks
+ * boxes, whose middle is their capitals' middle in Geist, and their marks
  * stand on the first line by their own margins. A row on one of them needs
  * none of what follows but the box itself.
  *
