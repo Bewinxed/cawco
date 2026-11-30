@@ -43,7 +43,7 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 [--lift-ground:var(--ground)] loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 [--lift-ground:var(--ground)] loops group-data-pending/segmented:breathe motion-safe:transition-[scale] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
       "relative mark-box inline-flex h-(--item) items-center justify-center rounded-(--shape) font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },
