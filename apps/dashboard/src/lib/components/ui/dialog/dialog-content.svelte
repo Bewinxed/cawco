@@ -54,27 +54,26 @@
   /**
    * The raised body: a frame that holds Close where it stands, and the grid
    * of the caller's content that scrolls inside it, its first row (the
-   * header) kept clear of Close. Under a finger a control's touch area
-   * reaches past its box (`hitbox` sized by `touch-area`, to the 44px floor: 10.5px under the
-   * smallest), which the grid would count as content and scroll by: there
-   * the grid keeps that reach (`--hit-foot`) inside its foot, and the body
-   * gives it back from its own, so nothing moves and nothing scrolls.
-   * `flush`, for what draws its own padding, gaps and clearance (the safe
-   * area still kept on the sheet); `document`, for a document (a diff) that
-   * lays itself out in a column and scrolls in its own viewer.
+   * header) kept clear of Close. The grid carries the body's padding
+   * (`tray.body`), so its clip box is the dialog's own inner edge: a lifted
+   * control's shadow (its buttons') falls on the padding inside it, and a
+   * control's touch area under a finger (`hitbox`, 10.5px past the smallest)
+   * stays inside it without scrolling it. With the padding on the frame
+   * round it, the scroller's box ended at the footer buttons' bottom edge
+   * and cut their shadow (pin 96). `flush`, for what draws its own
+   * padding, gaps and clearance (the safe area still kept on the sheet);
+   * `document`, for a document (a diff) that lays itself out in a column
+   * and scrolls in its own viewer.
    */
   const dialogBodyVariants = tv({
     slots: {
-      frame:
-        "relative flex min-h-0 flex-1 flex-col phone:coarse:pb-[calc(var(--spacing-space-4)-var(--hit-foot))] type-body text-tx coarse:[--hit-foot:calc((var(--spacing-control-lg)-var(--spacing-space-6))/2+1px/2)] max-phone:coarse:pb-[calc(--spacing(4)+var(--safe-bottom)-var(--hit-foot))]",
-      grid: "grid min-h-0 flex-1 gap-6 overflow-y-auto overscroll-contain coarse:pb-(--hit-foot)",
+      frame: "relative flex min-h-0 flex-1 flex-col type-body text-tx",
+      grid: "grid min-h-0 flex-1 gap-6 overflow-y-auto overscroll-contain",
     },
     variants: {
       bodyPad: {
         flush: {
-          frame:
-            "p-0 phone:p-0 phone:coarse:pb-0 max-phone:px-0 max-phone:coarse:pb-(--safe-bottom) max-phone:pb-(--safe-bottom)",
-          grid: "gap-0 coarse:pb-0",
+          grid: "gap-0 p-0 phone:p-0 max-phone:px-0 max-phone:pb-(--safe-bottom)",
         },
       },
       body: { document: { grid: "flex flex-col overflow-hidden" } },
@@ -227,9 +226,8 @@
           data-headed={headed || undefined}
           data-slot="body"
           class={cn(
-            tray.body(),
             body.frame(),
-            headed && "overflow-clip timeline-scope-transcript-head phone:pt-0"
+            headed && "overflow-clip timeline-scope-transcript-head"
           )}
           style:--dialog-room={headed ? `${room.height}px` : undefined}
         >
@@ -250,8 +248,10 @@
           <div
             data-slot="grid"
             class={cn(
+              tray.body(),
               body.grid(),
-              headed && "pt-(--dialog-room) scroll-timeline-transcript-head",
+              headed &&
+                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-timeline-transcript-head",
               bodyClass
             )}
           >
