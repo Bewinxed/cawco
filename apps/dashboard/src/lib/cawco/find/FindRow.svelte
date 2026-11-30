@@ -77,6 +77,7 @@
 <div
   data-slot="slot"
   class="relative flex flex-none flex-col"
+  data-bones-row
   data-flip
   data-key={row.key}
   data-phone={phone || undefined}
