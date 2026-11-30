@@ -75,14 +75,24 @@
         <span
           class={[
             "pointer-events-none grid min-w-0",
-            picture === "head"
-              ? "mt-(--tile-picture-gap)!"
-              : "mb-(--tile-picture-gap)!",
+            picture === "head" && "mt-(--tile-picture-gap)!",
+            (picture === "well" || picture === "bare" || picture === "bleed") &&
+              "mb-(--tile-picture-gap)!",
           ]}
           data-slot="tile-picture"
         >
           {#if picture === "well"}
             <span class="grid min-w-0 rounded-sm recess p-space-3">
+              <LiveDotFrame
+                rows={[...ROWS]}
+                sizes={[option.size]}
+                view="rows"
+              />
+            </span>
+          {:else if picture === "glass"}
+            <!-- Under glass the picture spans the tile's rows (subgrid), its
+                 drawing in the first, held clear of the name by its margin. -->
+            <span class="grid min-w-0 mb-(--tile-picture-gap)">
               <LiveDotFrame
                 rows={[...ROWS]}
                 sizes={[option.size]}
