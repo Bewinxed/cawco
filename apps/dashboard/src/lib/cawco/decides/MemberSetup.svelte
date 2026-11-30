@@ -597,6 +597,7 @@
     {@render hear()}
   {:else if member && who.record?.member === member.id}
     <MemberRecord
+      member={member.id}
       now={Date.now()}
       onretry={() => who.readRecord(member.id)}
       projectId={who.projectId}
