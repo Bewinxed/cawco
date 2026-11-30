@@ -28,7 +28,7 @@
       /** Close (ui/layer-close): the kit's one layer Close, ending the
           title's line, centred on it; on the sheet, under the grabber. */
       close:
-        "absolute z-3 end-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:end-4 max-phone:top-[calc(--spacing(7)+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
+        "absolute z-3 end-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:end-4 max-phone:top-[calc(var(--spacing-space-2)*2+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
     },
   });
 
