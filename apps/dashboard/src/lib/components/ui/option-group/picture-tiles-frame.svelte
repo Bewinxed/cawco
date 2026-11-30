@@ -16,6 +16,7 @@
     picture,
     padding,
     lineGap,
+    pictureGap,
   }: {
     /** How each tile's picture stands. */
     picture: "well" | "bare" | "bleed" | "glass" | "head";
@@ -23,7 +24,11 @@
     padding: number;
     /** The room between a tile's name and its note in px (the pick page's dial). */
     lineGap: number;
+    /** The room between the picture and the words next to it in px, the line gap included (the pick page's dial). */
+    pictureGap: number;
   } = $props();
+  /** What the picture's own margin adds to the line gap the tile's grid already puts there. */
+  const pictureMargin = $derived(Math.max(0, pictureGap - lineGap));
 
   const ROWS = [
     { status: "working", words: "Release notes on build-box" },
@@ -52,6 +57,7 @@
   class="w-phone max-w-full"
   style:--tile-py="{padding}px"
   style:--tile-text-gap="{lineGap}px"
+  style:--tile-picture-gap="{pictureMargin}px"
 >
   <OptionGroup
     aria-label="Which size for the status marks in Sessions' rows?"
@@ -66,7 +72,15 @@
         tile="shown"
         value={option.name}
       >
-        <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
+        <span
+          class={[
+            "pointer-events-none grid min-w-0",
+            picture === "head"
+              ? "mt-(--tile-picture-gap)!"
+              : "mb-(--tile-picture-gap)!",
+          ]}
+          data-slot="tile-picture"
+        >
           {#if picture === "well"}
             <span class="grid min-w-0 rounded-sm recess p-space-3">
               <LiveDotFrame

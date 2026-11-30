@@ -11,7 +11,7 @@ import PictureTilesFrame from "./picture-tiles-frame.svelte";
 export default {
   title: "Kit/Picture tiles/Words on top",
   component: PictureTilesFrame,
-  args: { picture: "head", padding: 8, lineGap: 4 },
+  args: { picture: "head", padding: 8, lineGap: 4, pictureGap: 12 },
 };
 
 /** The name and its badge on top, the note under it, the picture at the foot. */
