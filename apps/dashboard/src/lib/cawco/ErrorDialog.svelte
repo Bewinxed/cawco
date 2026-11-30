@@ -8,7 +8,7 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import { IconAlert, IconCheck, IconCopy } from "#lib/icons.js";
+  import { IconCheck, IconCopy } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import RowFault from "./RowFault.svelte";
@@ -49,11 +49,8 @@
 <Dialog.Root bind:open={dialogOpen}>
   <Dialog.Content width="report">
     <div class="flex flex-col gap-space-6">
-      <Dialog.Header foot="report">
-        <Dialog.Title lead="glyph">
-          <IconAlert class="size-icon-md shrink-0 text-red" />
-          <span>{title}</span>
-        </Dialog.Title>
+      <Dialog.Header foot="report" tone="danger">
+        <Dialog.Title>{title}</Dialog.Title>
       </Dialog.Header>
 
       <pre

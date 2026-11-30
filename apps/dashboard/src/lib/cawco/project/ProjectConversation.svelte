@@ -35,7 +35,6 @@
    */
   import { HARNESSES, type HarnessKind } from "@cawco/core/harness/kinds";
   import { CAW_NO_MACHINE } from "@cawco/core/project-conversation";
-  import { commonWords } from "@cawco/core/words/common";
   import { cawPanelWords } from "@cawco/core/words/onboarding";
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -80,6 +79,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import {
     IconClose,
@@ -549,13 +549,11 @@
           <div class="contents" data-slot="tools">{@render switcher()}</div>
         {/if}
         {#if sheet}
-          <BarGlass form="group">
-            <Drawer.Close>
-              {#snippet child({ props })}
-                <BarItem icon={IconClose} label={commonWords.close} {props} />
-              {/snippet}
-            </Drawer.Close>
-          </BarGlass>
+          <Drawer.Close>
+            {#snippet child({ props })}
+              <LayerClose {props} />
+            {/snippet}
+          </Drawer.Close>
         {:else}
           <!-- Docked beside the board: its own Close, as the sheet's, the
                focus back on his seat without the ring (CawFloat's Escape). -->

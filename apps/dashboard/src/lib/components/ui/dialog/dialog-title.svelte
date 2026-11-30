@@ -2,15 +2,13 @@
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
-  /** Its callers' looks: a title led by a glyph, a step apart, the glyph
-      centred on the title's line box (`mark-line`); or a path, cut to one
+  /** Its callers' looks: a path, cut to one
       line from its start (its leaf stays, wrapped in a `<bdi>`) in the mono
       face at the label size. Read out but not drawn
       (`visible: false`) where the dialog's content names itself on screen. */
   const dialogTitleVariants = tv({
     base: "type-title",
     variants: {
-      lead: { glyph: "mark-line flex items-center gap-2" },
       look: { path: "dir-rtl truncate font-mono type-label" },
       visible: { true: "", false: "sr-only" },
     },
@@ -27,7 +25,6 @@
   let {
     ref = $bindable(null),
     class: className,
-    lead,
     look,
     visible,
     ...restProps
@@ -35,7 +32,7 @@
 </script>
 
 <DialogPrimitive.Title
-  class={cn(dialogTitleVariants({ lead, look, visible }), className)}
+  class={cn(dialogTitleVariants({ look, visible }), className)}
   data-slot="dialog-title"
   bind:ref
   {...restProps}

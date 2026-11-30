@@ -4,9 +4,11 @@
    * its scrim, drawn in place (the portal off) in a box that holds it
    * (`contain: layout`, so its fixed tray and scrim stand in the frame), its
    * header, its body and its footer's actions as the error and connect
-   * dialogs compose them. It stays open: a press outside or Esc leaves it.
+   * dialogs compose them, its header led by a machine's glyph in its tile.
+   * It stays open: a press outside or Esc leaves it.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { IconLaptop } from "#lib/icons.js";
   import * as Dialog from "./index.js";
 
   let {
@@ -39,7 +41,7 @@
       preventScroll={false}
       trapFocus={false}
     >
-      <Dialog.Header>
+      <Dialog.Header icon={IconLaptop}>
         <Dialog.Title>{title}</Dialog.Title>
       </Dialog.Header>
       <p class="text-tx-2 type-body">{line}</p>

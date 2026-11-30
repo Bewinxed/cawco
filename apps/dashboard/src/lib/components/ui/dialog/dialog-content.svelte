@@ -3,10 +3,12 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The dialog (DESIGN.md, Dialog, sheet and drawer). Past the phone line, a
-   * recess tray (18px radius, 6px padding, overlay shadow) holding a raised
-   * body (12px radius, 18px padding), 6 + 12 = 18, so the corners are
-   * concentric; it enters over --duration-slow on ease-out rising 6px and exits
+   * The dialog (DESIGN.md, Dialog, sheet and drawer). Past the phone line,
+   * one surface on the ladder (theme.css `surface`, ui/elevated's dialog):
+   * its ground, ring, night rim and layered shadow at its level, two steps
+   * above what it opens over, at the xl radius with the body's 16px
+   * padding, and what stands in it (its buttons, its header's tile) one step
+   * above it again; it enters over --duration-slow on ease-out rising 6px and exits
    * over --duration-base, and with reduced motion only the scrim fades. Under it
    * (Breakpoints: 640px), the drawer's one bottom sheet: the raised surface
    * full-bleed, flush on the screen's foot, 12px top corners, the hairline
@@ -19,21 +21,20 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl phone:bg-bg-2 phone:p-1.5 outline-none phone:motion-safe:data-closed:animate-rise-out phone:motion-safe:data-open:animate-rise-in max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
-      body: "phone:rounded-lg bg-(--surface-ground) phone:p-space-4 max-phone:px-4 max-phone:pb-[calc(--spacing(4)+var(--safe-bottom))]",
+      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:motion-safe:data-closed:animate-rise-out phone:motion-safe:data-open:animate-rise-in max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
+      body: "phone:p-space-4 max-phone:px-4 max-phone:pb-[calc(--spacing(4)+var(--safe-bottom))]",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
-      /** Close: the 30px ghost 12px from the tray body's corner; on the
-          sheet, at the trailing edge of the title's line under the grabber. */
+      /** Close (ui/layer-close): the kit's one layer Close, leading the
+          title's line, centred on it; on the sheet, under the grabber. */
       close:
-        "absolute top-3 right-3 max-phone:top-[calc(--spacing(7)+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-sm))/2)] max-phone:right-4",
+        "absolute z-3 start-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:start-4 max-phone:top-[calc(--spacing(7)+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
     },
   });
 
   /** Its callers' widths past the phone, each as they drew it: a form, a
-      report (an error's whole text), a document (a diff), Add machine (its
-      raised body `c-connect-w` wide, the tray's padding round it, so its
-      steps wrap as its height ladder was measured). Every dialog is as tall as its
+      report (an error's whole text), a document (a diff), Add machine (480px,
+      so its steps wrap as its height ladder was measured). Every dialog is as tall as its
       content up to the cap (`c-dialog-max-h`; the sheet's 85vh under the
       phone line), its body scrolling inside. */
   const dialogContentVariants = tv({
@@ -46,7 +47,7 @@
         form: "phone:max-w-128",
         report: "phone:max-w-168",
         document: "phone:max-w-320",
-        connect: "phone:max-w-[calc(--spacing(120)+2*--spacing(1.5))]",
+        connect: "phone:max-w-120",
       },
     },
   });
@@ -77,7 +78,11 @@
         },
       },
       body: { document: { grid: "flex flex-col overflow-hidden" } },
-      closed: { true: { grid: "[&>*:first-child]:pe-9" } },
+      closed: {
+        true: {
+          grid: "[&>*:first-child]:ps-[calc(var(--spacing-control-md)+var(--spacing-space-3))]",
+        },
+      },
     },
   });
 
@@ -89,13 +94,12 @@
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type { ComponentProps, Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
   import { rise } from "#lib/components/ui/elevated/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import { IconClose } from "#lib/icons.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
@@ -150,6 +154,9 @@
    * Close's room.
    */
   const room = provideHeadRoom(new HeadRoom());
+  $effect.pre(() => {
+    room.closed = showCloseButton;
+  });
   const headed = $derived(room.height !== null);
   const body = $derived(
     dialogBodyVariants({
@@ -251,20 +258,13 @@
             {@render children?.()}
           </div>
           {#if showCloseButton}
-            <DialogPrimitive.Close data-slot="dialog-close">
-              {#snippet child({ props: closeProps })}
-                <Button
-                  class={cn(tray.close(), "z-3")}
-                  size="icon-sm"
-                  variant="ghost"
-                  bind:ref={close}
-                  {...closeProps}
-                >
-                  <IconClose />
-                  <span class="sr-only">Close</span>
-                </Button>
-              {/snippet}
-            </DialogPrimitive.Close>
+            <div class={tray.close()} data-slot="dialog-close">
+              <DialogPrimitive.Close>
+                {#snippet child({ props: closeProps })}
+                  <LayerClose props={closeProps} bind:ref={close} />
+                {/snippet}
+              </DialogPrimitive.Close>
+            </div>
           {/if}
         </div>
       </div>

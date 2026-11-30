@@ -24,15 +24,13 @@
 </script>
 
 <script lang="ts">
-  import { commonWords } from "@cawco/core/words/common";
   import { Dialog as SheetPrimitive } from "bits-ui";
   import type { ComponentProps, Snippet } from "svelte";
-  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import { rise } from "#lib/components/ui/elevated/index.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { IconClose } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { mirror } from "#lib/platform/page-marks.js";
@@ -210,22 +208,13 @@
               }
             )}
           >
-            <!-- Close leads, before the title, a bare symbol in a glass
-                 group of its own (DESIGN.md, Sheet; HIG, Sheets: a
-                 single-view sheet's Cancel on the leading edge). -->
+            <!-- The kit's one Close, leading, before the title. -->
             <div class="flex flex-none">
-              <BarGlass form="group">
-                <SheetPrimitive.Close>
-                  {#snippet child({ props })}
-                    <BarItem
-                      data-slot="sheet-close"
-                      icon={IconClose}
-                      label={commonWords.close}
-                      {props}
-                    />
-                  {/snippet}
-                </SheetPrimitive.Close>
-              </BarGlass>
+              <SheetPrimitive.Close>
+                {#snippet child({ props })}
+                  <LayerClose {props} />
+                {/snippet}
+              </SheetPrimitive.Close>
             </div>
             <SheetPrimitive.Title
               class={cn(head.title(), "me-auto")}
