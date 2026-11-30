@@ -108,7 +108,7 @@ const nodeLines = (
   const facts = [
     stateWords(node, now),
     ...(live && node.machine ? [`on ${node.machine}`] : []),
-    ...(node.cacheWarm ? ["cache warm"] : ["cache cold"]),
+    `cache ${node.cache}`,
     // Its plan by its link, which the person's dashboard draws as its chip.
     ...(node.plan
       ? [planLink(node.instanceId, `plan ${node.plan.done}/${node.plan.total}`)]

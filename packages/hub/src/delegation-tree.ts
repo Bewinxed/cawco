@@ -81,7 +81,8 @@ export interface FreshStart {
 }
 
 export interface DelegateNode {
-  cacheWarm: boolean;
+  /** Its prompt cache now (keep-alive.ts `cacheState`), the one test every line of `delegate_list` reads; unknown with no row. */
+  cache: CacheState["kind"];
   children: DelegateNode[];
   /** When its newest item ended; null while it is live. */
   endedAt: string | null;
@@ -194,11 +195,8 @@ export interface DelegateList {
 }
 
 export interface DelegationTreeDeps {
-  /** A session's last activity and whether its prompt cache is still warm (server.ts `followupState`). */
-  activity: (row: KeepAliveRow) => {
-    lastActivityAt: Date;
-    cacheWarm: boolean;
-  };
+  /** A session's last activity (server.ts `followupState`). */
+  activity: (row: KeepAliveRow) => Date;
   /**
    * The session's context as its harness last reported it (the row's
    * `contextTokens`), against its model's window (server.ts
@@ -507,9 +505,9 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       (progress) => (progress && "done" in progress ? progress : undefined),
       () => undefined
     );
-    const activity = row
+    const lastActivityAt = row
       ? deps.activity(row)
-      : { lastActivityAt: item.endedAt ?? item.createdAt, cacheWarm: false };
+      : (item.endedAt ?? item.createdAt);
     const reentry = turnCost(item.instanceId, Date.now());
     return {
       instanceId: item.instanceId,
@@ -519,8 +517,8 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       machine: row ? deps.machineName(row.machineId) : "",
       workspaceId: item.workspaceId,
       ...spanOf(session),
-      lastActivityAt: activity.lastActivityAt.toISOString(),
-      cacheWarm: activity.cacheWarm,
+      lastActivityAt: lastActivityAt.toISOString(),
+      cache: reentry?.cache ?? "unknown",
       queued: db.sendsIn(item.instanceId, ["pending"]).length,
       ...waitsOf(item),
       ...(landingWait

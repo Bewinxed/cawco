@@ -10554,19 +10554,14 @@ export const createServer = (
         ...filingOf(row.id),
       };
     },
-    activity: (row) => {
-      const state = followupState(row);
-      return {
-        cacheWarm: !provenCold(row, state),
-        lastActivityAt: new Date(
-          Math.max(
-            row.updatedAt.getTime(),
-            row.lastRequestAt?.getTime() ?? 0,
-            Date.parse(state.recordedTurnAt ?? "") || 0
-          )
-        ),
-      };
-    },
+    activity: (row) =>
+      new Date(
+        Math.max(
+          row.updatedAt.getTime(),
+          row.lastRequestAt?.getTime() ?? 0,
+          Date.parse(followupState(row).recordedTurnAt ?? "") || 0
+        )
+      ),
     plan: async (instanceId) => {
       const plan = await plans.read(instanceId);
       if (plan instanceof ElysiaStatus) {
