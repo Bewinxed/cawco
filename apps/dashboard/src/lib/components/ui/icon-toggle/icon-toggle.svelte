@@ -43,9 +43,9 @@
       size="icon-sm"
       variant="ghost"
     >
-      <span class="icon-swap size-icon-md">
-        <span data-active={active}><OnIcon class="size-icon-md" /></span>
-        <span data-active={!active}><OffIcon class="size-icon-md" /></span>
+      <span class="icon-swap size-(--btn-icon)">
+        <span data-active={active}><OnIcon class="size-(--btn-icon)" /></span>
+        <span data-active={!active}><OffIcon class="size-(--btn-icon)" /></span>
       </span>
     </Button>
   {/snippet}
