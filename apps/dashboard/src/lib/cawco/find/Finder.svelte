@@ -29,7 +29,6 @@
   import { searchWords } from "@cawco/core/words/search";
   import { tick, untrack } from "svelte";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
     IconChevronLeft as ChevronLeft,
@@ -46,6 +45,7 @@
   import FindField from "./FindField.svelte";
   import FindPeek from "./FindPeek.svelte";
   import FindRow from "./FindRow.svelte";
+  import FindRowsBones from "./FindRowsBones.svelte";
   import type { FindMoment, FindResult, WaitingItem } from "./find-client";
   import {
     kindGlyph,
@@ -325,7 +325,7 @@
     | { t: "goto"; key: string; result: FindResult }
     | { t: "acts"; key: string; result: FindResult }
     | { t: "fold"; key: string; entry: Fold }
-    | { t: "skeleton"; key: string; tall: boolean }
+    | { t: "skeleton"; key: string; rows: number; tall: boolean }
     | { t: "more"; key: string; source: "names" | "said" }
     | { t: "nothing"; key: string };
   /** A section: what stands at its head, then its units (a row and what hangs from it). */
@@ -358,10 +358,10 @@
       ? [[{ t: "more", key: `more:${source}`, source }]]
       : [];
   };
-  const skeletons = (section: string, n: number, tall = false): Item[][] =>
-    Array.from({ length: n }, (_, i) => [
-      { t: "skeleton", key: `skeleton:${section}:${i}`, tall },
-    ]);
+  /** A section's wait: one place drawing `rows` rows' bones. */
+  const skeletons = (section: string, rows: number, tall = false): Item[][] => [
+    [{ t: "skeleton", key: `skeleton:${section}`, rows, tall }],
+  ];
 
   function doorway(): Section[] {
     const recent = (label: string, rows: Spoken[]): Section => ({
@@ -843,12 +843,17 @@
   {:else if item.t === "skeleton"}
     <div
       data-slot="skeleton-slot"
-      class="flex-none px-space-3 py-space-2"
+      class="flex-none"
       aria-hidden="true"
       data-flip
       data-flip-skeleton
     >
-      <Skeleton height={item.tall ? "reason-row" : "control"} />
+      <FindRowsBones
+        count={item.rows}
+        {phone}
+        reason={item.tall}
+        place={`find:${item.key}`}
+      />
     </div>
   {:else if item.t === "more"}
     {@const page = finder.morePage[item.source]}
@@ -961,21 +966,12 @@
     {:else if finder.waiting.state === "asking" || finder.waiting.state === "idle"}
       <div
         data-slot="skeleton-slot"
-        class="flex-none px-space-3 py-space-2"
+        class="flex-none"
         aria-hidden="true"
         data-flip
         data-flip-skeleton
       >
-        <Skeleton height="control" />
-      </div>
-      <div
-        data-slot="skeleton-slot"
-        class="flex-none px-space-3 py-space-2"
-        aria-hidden="true"
-        data-flip
-        data-flip-skeleton
-      >
-        <Skeleton height="control" />
+        <FindRowsBones count={2} {phone} place="find:waiting" />
       </div>
     {:else}
       {#each finder.waitingItems as item (`${item.kind}:${item.id}`)}

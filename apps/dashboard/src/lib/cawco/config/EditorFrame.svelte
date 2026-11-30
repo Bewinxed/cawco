@@ -6,29 +6,26 @@
    *
    * An editor whose parts arrive after it opens (`settling`: a document
    * editor still drawing, a history still read) stands at the height it
-   * settled at last time (cards) with skeleton rows over its sections, and
-   * shows them, all at once and in place, when they are all in: nothing in
-   * it moves while it assembles.
+   * settled at last time (cards) with its sections' captured skeleton over
+   * them (SkeletonOf, `views-editor-sections`), and shows them, all at once
+   * and in place, when they are all in: nothing in it moves while it
+   * assembles.
    *
-   * Every editor's sections also stand veiled under the skeleton for the
-   * frame after they mount: a textarea fits its text in that frame, and a
-   * section drawn before it would move down once it has. The skeleton hands
-   * its place to them in its reveal (motion/curves `reveal`), in their final
-   * places.
+   * Every editor's sections also stand mounted, unseen, under the skeleton
+   * for the frame after they mount (SkeletonOf `mounted`): a textarea fits
+   * its text in that frame, and a section drawn before it would move down
+   * once it has. The skeleton hands its place to them as they show, in
+   * their final places.
    */
   import { configureWords } from "@cawco/core/words/configure";
   import { onMount, type Snippet, untrack } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import viewsEditorSectionsBones from "#lib/components/ui/skeleton/bones/views-editor-sections.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconTrash } from "#lib/icons.js";
-  import {
-    CURVE,
-    dur,
-    motionOk,
-    reveal,
-    revealHere,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { page } from "$app/state";
   import { connectionStore } from "../hub/socket.svelte";
@@ -36,7 +33,6 @@
   import { rememberCard } from "./cards";
   import EditorFooter, { type EditorQuestion } from "./EditorFooter.svelte";
   import { hubDown } from "./hub.svelte";
-  import SkeletonRows from "./SkeletonRows.svelte";
   import { SECTIONS } from "./sections";
 
   let {
@@ -127,6 +123,8 @@
   const section = $derived(
     SECTIONS.find((entry) => entry.slug === page.url.pathname.split("/")[2])
   );
+  /** The skeleton's slot under this editor's section. */
+  const sectionSlot = $derived(section?.slug ?? "none");
 </script>
 
 <svelte:head><title>{configureWords.documentTitle(title)}</title></svelte:head>
@@ -199,35 +197,24 @@
           </span>
         {/if}
       </header>
-      <div
-        data-fill={(veiled && card !== null) || undefined}
-        data-is-fill={(veiled && card !== null) || undefined}
-        class="grid min-w-0 data-is-fill:grow data-is-fill:shrink data-is-fill:basis-0 data-is-fill:min-h-0 data-is-fill:grid-rows-(--fill-rows)"
-        style:--fill-rows="minmax(0, 1fr)"
+      <!-- The sections stand mounted under their captured skeleton while
+           they settle (a textarea fits its text in the frame after it
+           mounts), and are handed over in their final places. Held at the
+           kept height, the skeleton takes the body's room left over. -->
+      <SkeletonOf
+        class={veiled && card !== null
+          ? "min-w-0 shrink grow basis-0"
+          : "min-w-0"}
+        column
+        bones={viewsEditorSectionsBones}
+        loading={veiled}
+        mounted
+        place="views:editor-sections:{sectionSlot}"
       >
-        <div
-          data-slot="slot"
-          class="col-start-1 row-start-1 flex flex-col gap-space-4 min-w-0 data-veiled:invisible data-veiled:opacity-0"
-          data-veiled={veiled || undefined}
-          {@attach (node) => {
-            if (!veiled) {
-              revealHere(node);
-            }
-          }}
-        >
+        <div data-slot="slot" class="flex min-w-0 flex-col gap-space-4">
           {@render children()}
         </div>
-        {#if veiled}
-          <div
-            data-slot="slot"
-            aria-hidden="true"
-            class="col-start-1 row-start-1 flex flex-col gap-space-4 min-w-0"
-            out:reveal
-          >
-            <SkeletonRows fill={card !== null} />
-          </div>
-        {/if}
-      </div>
+      </SkeletonOf>
       <EditorFooter
         {canSave}
         {deleteLabel}

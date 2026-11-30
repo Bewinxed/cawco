@@ -60,6 +60,7 @@
   import { ProjectDecisions } from "#lib/cawco/decisions/decisions.svelte.js";
   import RestoreHeldAlert from "#lib/cawco/forgotten/RestoreHeldAlert.svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
+  import CawEmptyBoard from "#lib/cawco/project/CawEmptyBoard.svelte";
   import CawFloat from "#lib/cawco/project/CawFloat.svelte";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
@@ -72,7 +73,6 @@
   import SetUpBar from "#lib/cawco/project/SetUpBar.svelte";
   import SetupBoard from "#lib/cawco/project/SetupBoard.svelte";
   import SetupScene from "#lib/cawco/project/SetupScene.svelte";
-  import StarterCards from "#lib/cawco/project/StarterCards.svelte";
   import { SetupDraftSource } from "#lib/cawco/project/setup-draft.svelte.js";
   import {
     handedOver,
@@ -154,7 +154,11 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import projectsBoardColumnBones from "#lib/components/ui/skeleton/bones/projects-board-column.bones.json";
+  import projectsCalendarBones from "#lib/components/ui/skeleton/bones/projects-calendar.bones.json";
+  import projectsEmptyBoardBones from "#lib/components/ui/skeleton/bones/projects-empty-board.bones.json";
+  import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArtifactSheet,
@@ -1755,113 +1759,120 @@
 {#snippet pane(value: string)}
   {#if value.startsWith("view:")}
     {@const view = board.views.find((each) => `view:${each.name}` === value)}
-    {#if view}
-      <div class="flex flex-col gap-space-3" in:reveal>
-        {#if view.draft}
-          <!-- The tab already says `draft`; the bar says what it is and
+    <!-- A view gone from the list as its tab leaves stands as its frame's
+         skeleton. -->
+    <div class="data-waiting:h-64" data-waiting={!view || undefined}>
+      <SkeletonOf
+        bones={viewsFrameBones}
+        fill
+        loading={!view}
+        place="projects:view"
+      >
+        {#if view}
+          <div class="flex flex-col gap-space-3">
+            {#if view.draft}
+              <!-- The tab already says `draft`; the bar says what it is and
                offers the two answers, kept together on one row. -->
-          <div
-            class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
-            out:crossOut
-          >
-            <span class="type-label min-w-0 shrink grow basis-56 text-tx"
-              >{viewsWords.drafted(viewLabel(view.name))}</span
-            >
-            <div class="flex flex-none gap-space-2">
-              <Button
-                label={viewsWords.keep}
-                onclick={() => keep(view.name)}
-                pending={keeping === view.name}
-                pendingLabel={viewsWords.keeping}
-                size="sm"
-                variant="outline"
-              />
-              <Button
-                label={viewsWords.discard}
-                onclick={() => discard(view.name)}
-                pending={discarding === view.name}
-                pendingLabel={viewsWords.discarding}
-                size="sm"
-                variant="ghost"
-              />
-            </div>
-          </div>
-          {@const fault = viewFaultOf(view.name)}
-          <!-- In the bar's own inset, under its words. -->
-          <RowFault
-            again={fault?.again}
-            data-view-refusal={view.name}
-            end="var(--spacing-space-3)"
-            indent="var(--spacing-space-3)"
-            reason={fault?.reason}
-          />
-        {:else}
-          <!-- A kept view's head: its ⋯ places it on a page, as a block. -->
-          <div
-            data-slot="view-head"
-            class="mark-line flex min-h-control-sm items-center gap-space-2 px-space-1"
-          >
-            <span
-              aria-hidden="true"
-              class="grid flex-none place-items-center text-tx-2"
-              data-box><IconArtifactSheet class="size-icon-md" /></span
-            >
-            <h2
-              class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"
-            >
-              {viewLabel(view.name)}
-            </h2>
-            <span data-box>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  aria-label={commonWords.moreFor(viewLabel(view.name))}
-                  class="touch-hit"
-                  size="icon-sm"
-                  variant="ghost"
+              <div
+                class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
+                out:crossOut
+              >
+                <span class="type-label min-w-0 shrink grow basis-56 text-tx"
+                  >{viewsWords.drafted(viewLabel(view.name))}</span
                 >
-                  <IconMore />
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" class="w-auto">
-                  <DropdownMenu.Sub>
-                    <DropdownMenu.SubTrigger>
-                      <IconLayers />
-                      <span>{blocksWords.placeOnPage}</span>
-                    </DropdownMenu.SubTrigger>
-                    <DropdownMenu.SubContent class="w-auto" min="compact">
-                      {#each SHOWN_BLOCK_PAGES as target (target)}
-                        <DropdownMenu.Item
-                          onSelect={() => placeView(view.name, target)}
-                          >{BLOCK_PAGE_TITLES[target]}</DropdownMenu.Item
-                        >
-                      {/each}
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Sub>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </span>
+                <div class="flex flex-none gap-space-2">
+                  <Button
+                    label={viewsWords.keep}
+                    onclick={() => keep(view.name)}
+                    pending={keeping === view.name}
+                    pendingLabel={viewsWords.keeping}
+                    size="sm"
+                    variant="outline"
+                  />
+                  <Button
+                    label={viewsWords.discard}
+                    onclick={() => discard(view.name)}
+                    pending={discarding === view.name}
+                    pendingLabel={viewsWords.discarding}
+                    size="sm"
+                    variant="ghost"
+                  />
+                </div>
+              </div>
+              {@const fault = viewFaultOf(view.name)}
+              <!-- In the bar's own inset, under its words. -->
+              <RowFault
+                again={fault?.again}
+                data-view-refusal={view.name}
+                end="var(--spacing-space-3)"
+                indent="var(--spacing-space-3)"
+                reason={fault?.reason}
+              />
+            {:else}
+              <!-- A kept view's head: its ⋯ places it on a page, as a block. -->
+              <div
+                data-slot="view-head"
+                class="mark-line flex min-h-control-sm items-center gap-space-2 px-space-1"
+              >
+                <span
+                  aria-hidden="true"
+                  class="grid flex-none place-items-center text-tx-2"
+                  data-box><IconArtifactSheet class="size-icon-md" /></span
+                >
+                <h2
+                  class="type-label m-0 min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap text-tx"
+                >
+                  {viewLabel(view.name)}
+                </h2>
+                <span data-box>
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger
+                      aria-label={commonWords.moreFor(viewLabel(view.name))}
+                      class="touch-hit"
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <IconMore />
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content align="end" class="w-auto">
+                      <DropdownMenu.Sub>
+                        <DropdownMenu.SubTrigger>
+                          <IconLayers />
+                          <span>{blocksWords.placeOnPage}</span>
+                        </DropdownMenu.SubTrigger>
+                        <DropdownMenu.SubContent class="w-auto" min="compact">
+                          {#each SHOWN_BLOCK_PAGES as target (target)}
+                            <DropdownMenu.Item
+                              onSelect={() => placeView(view.name, target)}
+                              >{BLOCK_PAGE_TITLES[target]}</DropdownMenu.Item
+                            >
+                          {/each}
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Sub>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Root>
+                </span>
+              </div>
+              {@const fault = viewFaultOf(view.name)}
+              <!-- In the head's own inset, under its name. -->
+              <RowFault
+                again={fault?.again}
+                data-view-refusal={view.name}
+                end="var(--spacing-space-1)"
+                indent="var(--spacing-space-1)"
+                reason={fault?.reason}
+              />
+            {/if}
+            <ViewOpenUi
+              hrefOf={(id) => hrefOf(id)}
+              onopen={openOne}
+              {projectId}
+              {view}
+            />
           </div>
-          {@const fault = viewFaultOf(view.name)}
-          <!-- In the head's own inset, under its name. -->
-          <RowFault
-            again={fault?.again}
-            data-view-refusal={view.name}
-            end="var(--spacing-space-1)"
-            indent="var(--spacing-space-1)"
-            reason={fault?.reason}
-          />
         {/if}
-        <ViewOpenUi
-          hrefOf={(id) => hrefOf(id)}
-          onopen={openOne}
-          {projectId}
-          {view}
-        />
-      </div>
-    {:else}
-      <div out:revealOut>
-        <Skeleton class="w-full" height="board" radius="card" />
-      </div>
-    {/if}
+      </SkeletonOf>
+    </div>
   {:else if value === "routines" && project}
     <!-- The routines, the strip's fourth tab: a page of blocks. -->
     <ViewRoutines
@@ -1949,7 +1960,7 @@
       stages={draft.stages}
     />
   {:else if notSetUp && !adding}
-    <SetupScene act={setupAction} seat={canTalk ? setupSeat : undefined} />
+    <SetupScene act={setupAction} seat={canTalk ? cawAt80 : undefined} />
   {:else if setUpFresh && value === "board" && newIn}
     <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4">
       <SetUpBar
@@ -1960,77 +1971,45 @@
       <div class="min-h-0 flex-auto">{@render boardBody("board")}</div>
     </div>
   {:else if empty && !adding}
-    {#if !lead.project}
-      <div class="w-full" out:revealOut>
-        <Skeleton
-          class="mx-auto w-full"
-          height="chart"
-          radius="card"
-          width="chart-cap"
-        />
-      </div>
-    {:else if canTalk}
-      <!-- The project's starters are the empty board's one action (DESIGN.md,
-           The Empty Starts Work Rule): while his panel is open they are in
-           it (CawFloat); put away, they stand here and open it with their
-           words. -->
-      <div data-slot="caw-empty" class="mx-auto w-full max-w-182" in:reveal>
-        <EmptyState
-          centre="mark"
-          line={cawLine}
-          title="Nothing on the board yet"
-        >
-          {#snippet mark()}
-            <!-- He stands here instead of sitting in the head, and is the
-                 same seat at 80: a press opens his panel beside the page
-                 (CawFloat). His switch is under the head's ⋯, empty board
-                 or not. -->
-            <div
-              data-slot="caw-80"
-              class="mb-space-3 grid justify-items-center"
-              data-share="caw:{projectId}"
-              out:sitDown|global
-            >
-              <CawSeat
-                {lead}
-                {projectId}
-                projectName={project?.name ?? ""}
-                size={80}
-              />
-            </div>
-          {/snippet}
-          {#snippet action()}
-            <!-- A starter opens his panel with its words in his composer. -->
-            {#if starters.length > 0 && !lead.open}
-              <StarterCards
-                onpick={(text) => lead.ask(text, "board")}
-                {starters}
-              />
-            {/if}
-          {/snippet}
-        </EmptyState>
-      </div>
-    {:else}
-      <div class="max-w-measure" in:reveal>
-        <EmptyState
-          icon={IconToolTodo}
-          line="Add a task by hand while Caw can’t start."
-          title="Nothing on the board yet"
-        >
-          {#snippet action()}
-            <div class="flex flex-wrap items-start gap-space-2">
-              <NewTaskForm
-                oncreate={(title, stage) => board.create(title, stage)}
-                primary
-                stage={newIn ?? ""}
-                stages={stageList}
-                bind:open={adding}
-              />
-            </div>
-          {/snippet}
-        </EmptyState>
-      </div>
-    {/if}
+    <!-- Until Caw's project is read, the empty board stands as its
+         captured skeleton. -->
+    <SkeletonOf
+      loading={!lead.project}
+      bones={projectsEmptyBoardBones}
+      place="projects:empty-board:{projectId}"
+    >
+      {#if canTalk}
+        <div in:reveal>
+          <CawEmptyBoard
+            line={cawLine}
+            onstarter={(text) => lead.ask(text, "board")}
+            open={lead.open}
+            seat={cawAt80}
+            {starters}
+          />
+        </div>
+      {:else}
+        <div class="max-w-measure" in:reveal>
+          <EmptyState
+            icon={IconToolTodo}
+            line="Add a task by hand while Caw can’t start."
+            title="Nothing on the board yet"
+          >
+            {#snippet action()}
+              <div class="flex flex-wrap items-start gap-space-2">
+                <NewTaskForm
+                  oncreate={(title, stage) => board.create(title, stage)}
+                  primary
+                  stage={newIn ?? ""}
+                  stages={stageList}
+                  bind:open={adding}
+                />
+              </div>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {/if}
+    </SkeletonOf>
   {:else if value === "board"}
     <BlockPage
       {blocks}
@@ -2049,11 +2028,6 @@
       onopen={openOne}
       tasks={shownTasks}
     />
-  {:else if value === "calendar" && dateField && board.dated}
-    <!-- What the skeleton below stood for until its dates were read. -->
-    <div in:reveal>
-      <ViewCalendar field={dateField} onopen={openOne} tasks={board.dated} />
-    </div>
   {:else if value === "made"}
     <ViewMade
       hrefOf={(id) => hrefOf(id)}
@@ -2063,9 +2037,17 @@
       tasks={shownTasks}
     />
   {:else}
-    <div out:revealOut>
-      <Skeleton class="w-full" height="board" radius="card" />
-    </div>
+    <!-- What is left is the Calendar, its week standing as its skeleton
+         until the dated tasks are read. -->
+    <SkeletonOf
+      bones={projectsCalendarBones}
+      loading={!(dateField && board.dated)}
+      place="projects:calendar"
+    >
+      {#if dateField && board.dated}
+        <ViewCalendar field={dateField} onopen={openOne} tasks={board.dated} />
+      {/if}
+    </SkeletonOf>
   {/if}
 {/snippet}
 
@@ -2295,9 +2277,9 @@
   </ProjectDock>
 {/if}
 
-<!-- His seat over the setup scene, the same seat the empty board stands
-     him on (CawSeat at 80): a press opens his panel beside the page. -->
-{#snippet setupSeat()}
+<!-- His seat at 80, over the setup scene and the empty board (CawSeat):
+     a press opens his panel beside the page. -->
+{#snippet cawAt80()}
   <div
     data-slot="caw-80"
     class="grid justify-items-center"
@@ -2362,11 +2344,11 @@
         out:revealOut
       >
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}
-          <div class="flex flex-col gap-space-2 rounded-lg p-space-2 recess">
-            <Skeleton class="w-3/5" line="label" />
-            <Skeleton class="w-full" height="card" radius="chip" />
-            <Skeleton class="w-full" height="card" radius="chip" />
-          </div>
+          <SkeletonOf
+            loading
+            bones={projectsBoardColumnBones}
+            place="projects:board-column"
+          />
         {/each}
       </div>
     {:else}
@@ -2379,11 +2361,13 @@
              hands its place to the view in its reveal; one view to the next
              swaps as the lists do (leave). -->
         {#if shown === "awaiting"}
-          <div
-            class="flex min-h-0 flex-col group-view-board:flex-auto group-view-canvas:flex-auto group-view-decisions-page:flex-auto"
-            out:revealOut
-          >
-            <Skeleton class="w-full" height="board" radius="card" />
+          <div class="h-64" out:revealOut>
+            <SkeletonOf
+              bones={viewsFrameBones}
+              fill
+              loading
+              place="projects:view"
+            />
           </div>
         {:else}
           <div

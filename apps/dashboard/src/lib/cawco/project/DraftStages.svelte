@@ -31,7 +31,8 @@
     type SetupDelegate,
     type Stage,
   } from "#lib/cawco/project/setup-stage.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import projectsDraftColumnBones from "#lib/components/ui/skeleton/bones/projects-draft-column.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
@@ -111,7 +112,7 @@
 <!-- The stages in the board's order, wrapping at the board's column width:
      every stage in view on a desk, down the page on a phone. Past a phone
      every row shares one height, at least a whole stage's
-     (`c-draft-col-h`, the skeleton's), so a stage takes a skeleton's place
+     (88px), so a stage takes a skeleton's place
      and a short stage stands beside a tall one without the grid moving; on
      a phone each card is as tall as its words. -->
 <div
@@ -133,7 +134,13 @@
     />
   {/each}
   {#each Array.from({ length: coming }, (_, index) => index) as index (index)}
-    <Skeleton height="draft-column" radius="card" />
+    <!-- A stage he has still to write: its column's captured skeleton,
+         until the stage lands as a column of its own. -->
+    <SkeletonOf
+      loading
+      bones={projectsDraftColumnBones}
+      place="projects:draft-column"
+    />
   {/each}
   {#if adds}
     <button

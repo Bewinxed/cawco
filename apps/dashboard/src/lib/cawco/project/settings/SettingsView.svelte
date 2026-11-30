@@ -20,7 +20,13 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import type { PieceBones } from "#lib/components/ui/skeleton/bones/draw.js";
+  import projectsSettingsAccountBones from "#lib/components/ui/skeleton/bones/projects-settings-account.bones.json";
+  import projectsSettingsGitBones from "#lib/components/ui/skeleton/bones/projects-settings-git.bones.json";
+  import projectsSettingsPlacesBones from "#lib/components/ui/skeleton/bones/projects-settings-places.bones.json";
+  import projectsSettingsTasksBones from "#lib/components/ui/skeleton/bones/projects-settings-tasks.bones.json";
+  import projectsSettingsWaitsBones from "#lib/components/ui/skeleton/bones/projects-settings-waits.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconCloudCross, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -40,7 +46,7 @@
   import RepoGit from "./RepoGit.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import TasksEnter from "./TasksEnter.svelte";
-  import WhatWaits, { DECIDERS_COLS } from "./WhatWaits.svelte";
+  import WhatWaits from "./WhatWaits.svelte";
 
   let {
     record,
@@ -92,6 +98,14 @@
 
   const asOfAge = $derived(formatDistanceToNow(new Date(record.asOf)));
 
+  /** Each section's bones. */
+  const SECTION_BONES: Record<SectionId, PieceBones> = {
+    tasks: projectsSettingsTasksBones,
+    places: projectsSettingsPlacesBones,
+    git: projectsSettingsGitBones,
+    account: projectsSettingsAccountBones,
+    waits: projectsSettingsWaitsBones,
+  };
   /** A section's stage still being read, if any: its skeleton stands. */
   const loadingOf = (section: SectionId): boolean =>
     SECTION_READS[section].some((stage) => loading.includes(stage));
@@ -213,33 +227,6 @@
   {/if}
 {/snippet}
 
-{#snippet sectionSkeleton(section: SectionId)}
-  <!-- Each section's own shape inside its card: its rows, its field, its cards, its tiles. -->
-  <div aria-busy="true" class="flex min-w-0 flex-col gap-space-2">
-    {#if section === "places" || section === "git"}
-      {#each [0, 1, 2] as row (row)}
-        <Skeleton class="w-full" height="row" radius="chip" />
-      {/each}
-    {:else if section === "account"}
-      <Skeleton line="label" radius="text" width="label" />
-      <Skeleton class="w-full" height="control-sm" radius="chip" />
-    {:else if section === "waits"}
-      <!-- The deciders' four cards, on the lines they stand on once read. -->
-      <div class="@container/deciders">
-        <div class={["grid gap-space-3", DECIDERS_COLS]}>
-          {#each [0, 1, 2, 3] as at (at)}
-            <Skeleton height="board" radius="card" />
-          {/each}
-        </div>
-      </div>
-    {:else}
-      {#each [0, 1, 2] as at (at)}
-        <Skeleton class="w-full" height="item" radius="tile" />
-      {/each}
-    {/if}
-  </div>
-{/snippet}
-
 {#snippet card(section: SectionId)}
   {@const state = stateOf(section)}
   {@const failed = failedOf(section)}
@@ -254,64 +241,71 @@
     stateWords={words.stageState[state]}
     title={words.sections[section]}
   >
-    {#if loadingOf(section)}
-      {@render sectionSkeleton(section)}
-    {:else if failed}
+    {#if failed && !loadingOf(section)}
       {@render sectionReadFailed(section, failed.stage, failed.reason)}
-    {:else if section === "tasks"}
-      <TasksEnter
-        {hrefOf}
-        {onchange}
-        {onretry}
-        {onsync}
-        {pending}
-        {record}
-        {refused}
-        {setup}
-        {syncing}
-      />
-    {:else if section === "places"}
-      <PlacesList
-        {flow}
-        {hrefOf}
-        {movingPlaceId}
-        {onaddplace}
-        {onchange}
-        {onflow}
-        {onplace}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
-    {:else if section === "git"}
-      <RepoGit
-        {keys}
-        {onaddkey}
-        {onchange}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
-    {:else if section === "account"}
-      <AccountColumn
-        {hrefOf}
-        {onchange}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
     {:else}
-      <WhatWaits
-        {onchange}
-        onreread={() => onreread("waits")}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
+      <!-- A section still reading stands as its piece's captured skeleton. -->
+      <SkeletonOf
+        loading={loadingOf(section)}
+        bones={SECTION_BONES[section]}
+        place="projects:settings-{section}"
+      >
+        {#if section === "tasks"}
+          <TasksEnter
+            {hrefOf}
+            {onchange}
+            {onretry}
+            {onsync}
+            {pending}
+            {record}
+            {refused}
+            {setup}
+            {syncing}
+          />
+        {:else if section === "places"}
+          <PlacesList
+            {flow}
+            {hrefOf}
+            {movingPlaceId}
+            {onaddplace}
+            {onchange}
+            {onflow}
+            {onplace}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else if section === "git"}
+          <RepoGit
+            {keys}
+            {onaddkey}
+            {onchange}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else if section === "account"}
+          <AccountColumn
+            {hrefOf}
+            {onchange}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else}
+          <WhatWaits
+            {onchange}
+            onreread={() => onreread("waits")}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {/if}
+      </SkeletonOf>
     {/if}
   </SettingsSection>
 {/snippet}

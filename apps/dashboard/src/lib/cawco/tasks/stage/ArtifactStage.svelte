@@ -1,14 +1,15 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import insetBones from "#lib/components/ui/skeleton/bones/files-artifact-inset.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   /**
    * A presented artifact (`kind: "artifact"`: a page, a preview, a canvas)
    * drawn by the artifact panel's own renderer (PreviewPane, inset), as its
    * own tab draws it (routes/artifact/[id]): its own artifact, followed on
    * its own socket (artifact-session.svelte.ts), whatever its session's
-   * panel shows, which it never moves.
+   * panel shows, which it never moves. Until the hub sends its first frame
+   * it waits as the inset well's bones, and hands over to the pane there.
    */
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import { ArtifactSession } from "../../preview/artifact-session.svelte";
   import PreviewPane from "../../preview/PreviewPane.svelte";
   import { setPaneFleet } from "../../preview/pane-fleet";
@@ -32,17 +33,17 @@
 
 {#if session.refused}
   <RowFault reason={session.refused} />
-{:else if staged && drawn}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" in:reveal>
-    <PreviewPane inset instanceId={staged} />
-  </div>
 {:else}
-  <div
-    data-slot="cover"
-    aria-hidden="true"
-    class="flex-1 p-space-4 rounded-sm recess"
-    out:revealOut
+  <SkeletonOf
+    bones={insetBones}
+    class="min-w-0 flex-1"
+    column
+    fill
+    loading={!drawn}
+    place="files:artifact-stage"
   >
-    <Skeleton class="w-2/5" data-slot="block" line="body" radius="text" />
-  </div>
+    {#if staged}
+      <PreviewPane inset instanceId={staged} />
+    {/if}
+  </SkeletonOf>
 {/if}

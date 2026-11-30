@@ -1,0 +1,160 @@
+<script lang="ts" module>
+  import type { ExternalComment } from "@cawco/core/external-items";
+
+  /**
+   * One line of a task's activity: a comment, or a change its file's
+   * history holds. A change keys by its commit's sha: commit times are
+   * whole seconds, so two people making the same change in one second (you
+   * and a tracker's sync) share a time and words, never a key. A comment
+   * has no id of its own (task-file.ts): it keys by its time, to the
+   * millisecond, and its author.
+   */
+  export type ActivityLine =
+    | {
+        kind: "comment";
+        key: string;
+        at: number;
+        who: string;
+        text: string;
+        via: ExternalComment | null;
+      }
+    | { kind: "change"; key: string; at: number; who: string; text: string };
+  /** A line standing alone, or a run of changes folded under one row. */
+  export type ActivityPiece =
+    | { kind: "one"; line: ActivityLine }
+    | { kind: "fold"; key: string; lines: ActivityLine[] };
+</script>
+
+<script lang="ts">
+  /**
+   * A task's activity as TaskActivity has put it in order: each comment and
+   * change, a long run of changes folded (`pieces`), or `empty` where there
+   * is none. Each top-level row is one of the list's rows its skeleton
+   * repeats (`data-bones-row`).
+   */
+  import { externalItemWords } from "@cawco/core/words/external-items";
+  import MessageBody from "#lib/cawco/MessageBody.svelte";
+  import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { IconChevronRight, IconHistory } from "#lib/icons.js";
+  import { formatDistanceToNow } from "#lib/utils/time.js";
+
+  let { pieces, empty }: { pieces: ActivityPiece[]; empty: string } = $props();
+
+  const ago = (at: number) => formatDistanceToNow(new Date(at));
+</script>
+
+{#snippet asker(name: string)}
+  <span data-slot="who" class="type-label text-size-inherit text-tx"
+    >{name}</span
+  >
+{/snippet}
+
+{#snippet when(at: number)}
+  <time
+    class="type-meta whitespace-nowrap text-tx-2"
+    datetime={new Date(at).toISOString()}
+    title={new Date(at).toLocaleString()}>{ago(at)}</time
+  >
+{/snippet}
+
+{#snippet line(each: ActivityLine, row: boolean)}
+  {#if each.kind === "comment"}
+    <li
+      data-bones-row={row || undefined}
+      data-slot="comment"
+      class="flex flex-col gap-space-1 rounded-sm bg-bg-2 px-space-3 py-space-2"
+    >
+      <span
+        class="mark-line flex flex-wrap items-baseline gap-x-space-2 type-meta"
+        >{@render asker(each.who)}
+        {#if each.via}
+          {@const source = externalItemWords.source[each.via.source]}
+          <a
+            data-box
+            data-slot="via"
+            class="mark-line inline-flex items-center gap-space-1 self-center text-tx-2 no-underline hover:text-tx focus-inset"
+            href={each.via.url}
+            rel="noreferrer"
+            target="_blank"
+            title={externalItemWords.openOn(source)}
+            ><ProviderLogo provider={each.via.source} size="meta" /><span
+              >{source}</span
+            ></a
+          >
+        {/if}
+        {@render when(each.at)}
+        {#if each.via?.editedAt}
+          <span data-slot="edited" class="text-tx-2"
+            >{externalItemWords.edited}</span
+          >
+        {/if}</span
+      >
+      <div
+        data-slot="comment-text"
+        class="min-w-0 type-body wrap-anywhere text-tx"
+      >
+        <MessageBody source={each.text} />
+      </div>
+    </li>
+  {:else}
+    <!-- mark-line: the glyph heads words that may wrap: it stands in a mark cell, one line tall, on the first line -->
+    <li
+      data-bones-row={row || undefined}
+      data-slot="change"
+      class="grid grid-cols-(--cols) items-box-start gap-space-2 type-meta text-tx-2"
+      style:--cols="var(--spacing-icon-sm) minmax(0, 1fr) auto"
+    >
+      <span class="mark-cell"
+        ><IconHistory aria-hidden="true" class="size-icon-sm text-tx-2" /></span
+      >
+      <span data-slot="what" class="min-w-0 wrap-anywhere"
+        >{@render asker(each.who)}
+        {each.text}</span
+      >
+      {@render when(each.at)}
+    </li>
+  {/if}
+{/snippet}
+
+{#if pieces.length === 0}
+  <p class="type-meta text-tx-2">{empty}</p>
+{:else}
+  <ol class="m-0 flex list-none flex-col gap-space-2 p-0">
+    <!-- Comments are append-only: the hub puts back one taken out of the file by hand (tasks.ts strayComments). -->
+    {#each pieces as piece (piece.kind === "one" ? piece.line.key : piece.key)}
+      {#if piece.kind === "one"}
+        {@render line(piece.line, true)}
+      {:else}
+        <li data-bones-row data-slot="fold">
+          <Collapsible.Root>
+            <Collapsible.Trigger class="group w-full" look="fold">
+              <IconChevronRight
+                data-chev
+                aria-hidden="true"
+                class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+                style="--chev-turn: rotate(90deg)"
+              />
+              <span>{piece.lines.length} changes</span>
+              <span class="ms-auto type-meta whitespace-nowrap text-tx-2"
+                >{ago(piece.lines[0].at)} – {ago(
+                  piece.lines.at(-1)?.at ?? piece.lines[0].at
+                )}</span
+              >
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+              <ol
+                data-slot="inner"
+                class="m-0 flex list-none flex-col gap-space-2 pt-space-2 pr-0 pb-0 pl-space-4"
+              >
+                {#each piece.lines as each (each.key)}
+                  {@render line(each, false)}
+                {/each}
+              </ol>
+            </Collapsible.Content>
+          </Collapsible.Root>
+        </li>
+      {/if}
+    {/each}
+  </ol>
+{/if}

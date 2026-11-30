@@ -105,7 +105,8 @@
   } from "@cawco/core/words/preview-reach";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
   import {
     type FrameObserver,
@@ -844,13 +845,20 @@
   const reserved = $derived(!(screen || fault));
 </script>
 
+<!-- The frame's bones filling a box the frame's own size: its well's picture
+     takes the box's height. -->
+{#snippet bonesIn(box: string, size?: { h: string; w?: string })}
+  <div class={box} style:block-size={size?.h} style:inline-size={size?.w}>
+    <SkeletonOf bones={embedBones} fill loading place="decisions:embed" />
+  </div>
+{/snippet}
+
 {#snippet screenWait()}
   <!-- At the frame's own box: a screen's 16:10 under the same media cap, so the page stands as tall as it will when the frame comes. -->
-  <Skeleton
-    class="w-full"
-    height={screenTall === null ? "screen" : undefined}
-    style={screenTall === null ? undefined : `block-size: ${screenTall}px`}
-  />
+  {@render bonesIn(
+    screenTall === null ? "aspect-16/10 max-h-vb-80 w-full" : "w-full",
+    screenTall === null ? undefined : { h: `${screenTall}px` }
+  )}
 {/snippet}
 
 {#snippet wait()}
@@ -1063,21 +1071,21 @@
           {@render screenWait()}
         {/if}
         {#if !(screen || (shaped && drawn))}
-          <!-- A canvas waiting its turn or loading: its skeleton at its picture's own shape as the page's media knows it (`known`: what an embed of these stories said, else each story as drawn, one under another; the kit's picture where none was ever drawn), pulsing, over its frame once that holds its height; it goes in its reveal as the frame comes. -->
+          <!-- A canvas waiting its turn or loading: its bones at its picture's own shape as the page's media knows it (`known`: what an embed of these stories said, else each story as drawn, one under another; the kit's picture where none was ever drawn), over its frame once that holds its height; it goes in its reveal as the frame comes. -->
           <div class="absolute inset-0" data-slot="embed-wait" out:reveal>
             {#if tall === null && known}
               <div class="flex flex-col items-start gap-space-3">
                 {#each known.parts as part, at (at)}
-                  <Skeleton
-                    class={part.w === null ? "w-full" : undefined}
-                    style={`block-size: ${part.h}px;${part.w === null ? "" : ` inline-size: ${part.w}px;`}`}
-                  />
+                  {@render bonesIn(part.w === null ? "w-full" : "", {
+                    h: `${part.h}px`,
+                    w: part.w === null ? undefined : `${part.w}px`,
+                  })}
                 {/each}
               </div>
             {:else if tall === null}
-              <Skeleton class="w-full" height="picture" />
+              {@render bonesIn("aspect-16/10 w-full")}
             {:else}
-              <Skeleton class="w-full" style={`block-size: ${tall}px`} />
+              {@render bonesIn("w-full", { h: `${tall}px` })}
             {/if}
           </div>
         {/if}

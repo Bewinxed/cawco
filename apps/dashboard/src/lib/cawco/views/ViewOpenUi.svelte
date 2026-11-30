@@ -12,7 +12,8 @@
   import type { OpenUIError } from "@openuidev/lang-core";
   import { viewTool } from "#lib/cawco/views-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
   import { setViewContext } from "./openui/context";
@@ -53,6 +54,8 @@
   }
 
   const dropped = $derived(view.dropped.join(", "));
+  /** A Query of the view has not answered once yet. */
+  let waiting = $state(true);
 </script>
 
 <div data-slot="view-frame" class="flex min-w-0 flex-col gap-space-3">
@@ -76,25 +79,29 @@
   <!-- A view that throws as it is drawn stands as its fault face here; its
        error is the view's, never the route's (RegionBoundary). -->
   <RegionBoundary part="view">
-    <!-- Until each Query has answered once, the view stands as its skeleton:
-         its defaults (a count of 0) are never shown as the project's data. -->
-    <OpenUiRenderer
-      caw={animatedCaw}
-      class="min-w-0"
-      library={VIEW_LIBRARY}
-      label={`view "${view.name}"`}
-      onError={reported}
-      response={view.source}
-      toolProvider={tools}
-    >
-      {#snippet pending()}
-        <Skeleton
-          class="w-full"
-          data-view-pending
-          height="view"
-          radius="card"
+    <!-- Until each Query has answered once, the view's frame stands as its
+         skeleton over the program, which stays mounted under it to run
+         them: its defaults (a count of 0) are never shown as the
+         project's data. -->
+    <div class="data-waiting:h-40" data-waiting={waiting || undefined}>
+      <SkeletonOf
+        bones={viewsFrameBones}
+        fill
+        loading={waiting}
+        mounted
+        place="views:program"
+      >
+        <OpenUiRenderer
+          caw={animatedCaw}
+          class="min-w-0"
+          label={`view "${view.name}"`}
+          library={VIEW_LIBRARY}
+          onError={reported}
+          response={view.source}
+          toolProvider={tools}
+          bind:waiting
         />
-      {/snippet}
-    </OpenUiRenderer>
+      </SkeletonOf>
+    </div>
   </RegionBoundary>
 </div>

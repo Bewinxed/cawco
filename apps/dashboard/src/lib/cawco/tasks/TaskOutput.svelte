@@ -1,4 +1,13 @@
 <script lang="ts">
+  import {
+    deliverableKind,
+    type PostFile,
+    parsePost,
+  } from "@cawco/core/deliverables";
+  import { madeWords } from "@cawco/core/words/made";
+  import { untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   /**
    * A file a delegate handed in, read from `source`: a task's output as its
    * attempt handed it in (`outputFile`, ViewMade) or any file of the
@@ -18,27 +27,21 @@
    * file row out where the surface already heads it with the path (the file
    * card, FolderFile); a plain file keeps its row, Open being all it has.
    */
-  import {
-    deliverableKind,
-    type PostFile,
-    parsePost,
-  } from "@cawco/core/deliverables";
-  import { madeWords } from "@cawco/core/words/made";
-  import { untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
-  import { on } from "svelte/events";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import tasksOutputMarkdownBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown.bones.json";
+  import tasksOutputMarkdownCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown-compact.bones.json";
+  import tasksOutputPostBones from "#lib/components/ui/skeleton/bones/tasks-output-post.bones.json";
+  import tasksOutputPostCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-post-compact.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconArrowUpRight, IconDocument } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { failureWords } from "../../platform/hub-read";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
-  import MessageBody from "../MessageBody.svelte";
   import { readOutputText } from "../project-tasks";
   import MediaPlayer from "./MediaPlayer.svelte";
   import { mediaProblem } from "./media-problem";
-  import PostCard from "./PostCard.svelte";
+  import OutputText from "./OutputText.svelte";
 
   let {
     projectId,
@@ -65,6 +68,17 @@
   const kind = $derived(deliverableKind(path));
   /** Read as text here: a post and markdown. */
   const read = $derived(kind === "post" || kind === "markdown");
+  /** Each piece's bones, by its name. */
+  const BONES = {
+    "tasks-output-markdown": tasksOutputMarkdownBones,
+    "tasks-output-markdown-compact": tasksOutputMarkdownCompactBones,
+    "tasks-output-post": tasksOutputPostBones,
+    "tasks-output-post-compact": tasksOutputPostCompactBones,
+  };
+  /** What its skeleton stands for: a post's card or markdown, whole or compact. */
+  const piece = $derived<keyof typeof BONES>(
+    `tasks-output-${kind === "post" ? "post" : "markdown"}${compact ? "-compact" : ""}`
+  );
   const name = $derived(path.split("/").at(-1) ?? path);
   let content = $state<string | null>(null);
   let problem = $state<string | null>(null);
@@ -199,30 +213,14 @@
         <p class="m-0 type-meta text-red">
           {problem ?? postProblem}
         </p>
-      {:else if read && content === null}
-        <div
-          data-slot="task-output-skeleton"
-          aria-hidden="true"
-          class="flex flex-col gap-space-2"
-          out:revealOut
+      {:else if read}
+        <SkeletonOf
+          loading={content === null}
+          bones={BONES[piece]}
+          place={`tasks:output:${kind}${compact ? ":compact" : ""}`}
         >
-          <Skeleton class="w-full" line="body" />
-          <Skeleton class="w-11/12" line="body" />
-          <Skeleton class="w-3/5" line="body" />
-        </div>
-      {:else if post}
-        <div in:reveal>
-          <PostCard {compact} {post} {projectId} />
-        </div>
-      {:else if kind === "markdown" && content !== null}
-        <div
-          data-slot="markdown"
-          in:reveal
-          style:--markdown-fade={"linear-gradient(to bottom, var(--color-tx) calc(100% - var(--spacing-space-6)), transparent)"}
-          class="group-data-compact:max-h-24 group-data-compact:overflow-hidden group-data-compact:mask-(--markdown-fade)"
-        >
-          <MessageBody source={content} />
-        </div>
+          <OutputText {compact} content={content ?? ""} {post} {projectId} />
+        </SkeletonOf>
       {:else if kind === "image"}
         <button
           aria-label={madeWords.openFile(name)}

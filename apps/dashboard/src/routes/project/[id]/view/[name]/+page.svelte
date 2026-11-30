@@ -14,10 +14,11 @@
   import { viewsOf } from "#lib/cawco/views-api.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconAlert } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -134,13 +135,19 @@
         {/snippet}
       </EmptyState>
     </div>
-  {:else if view}
-    <div in:reveal>
-      <ViewOpenUi {hrefOf} onopen={open} {projectId} {view} />
-    </div>
   {:else}
-    <div out:revealOut>
-      <Skeleton class="w-full" height="board" radius="card" />
+    <!-- Until the views are read, the view's frame stands as its skeleton. -->
+    <div class="data-waiting:h-64" data-waiting={!view || undefined}>
+      <SkeletonOf
+        bones={viewsFrameBones}
+        fill
+        loading={!view}
+        place="views:alone"
+      >
+        {#if view}
+          <ViewOpenUi {hrefOf} onopen={open} {projectId} {view} />
+        {/if}
+      </SkeletonOf>
     </div>
   {/if}
 </main>

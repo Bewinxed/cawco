@@ -28,11 +28,10 @@
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    OptionGroup,
-    OptionGroupItem,
-  } from "#lib/components/ui/option-group/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
+  import projectsTieConnectionsBones from "#lib/components/ui/skeleton/bones/projects-tie-connections.bones.json";
+  import projectsTieTeamsBones from "#lib/components/ui/skeleton/bones/projects-tie-teams.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconDocument,
     IconDownload,
@@ -51,6 +50,7 @@
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import PickTiles from "./PickTiles.svelte";
   import type { SettingsRecord, TaskHome } from "./records";
+  import TieOptions from "./TieOptions.svelte";
 
   let {
     record,
@@ -597,42 +597,45 @@
                     setup.read({ kind: "connections", home: setupHome })}
                   reason={connectionsRead.reason}
                 />
-              {:else if connectionsRead?.state !== "read"}
-                <Skeleton class="w-full" height="control-sm" radius="chip" />
-              {:else if setupConnections.length === 0}
-                <!-- Said on the form's own ground, the way on beside it. -->
-                <div class="flex min-w-0 flex-wrap items-center gap-space-2">
-                  <p
-                    class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta"
-                  >
-                    {words.tasks.noConnection(setupHome)}
-                  </p>
-                  <Button
-                    href={hrefOf("connections")}
-                    label={words.tasks.openConnections}
-                    size="sm"
-                    variant="outline"
-                  />
-                </div>
               {:else}
-                <OptionGroup
-                  aria-labelledby="{uid}-connection"
-                  {disabled}
-                  value={activeConnectionId ? [activeConnectionId] : []}
+                <SkeletonOf
+                  loading={connectionsRead?.state !== "read"}
+                  bones={projectsTieConnectionsBones}
+                  place="projects:tie-connections:{setupHome}"
                 >
-                  {#each setupConnections as conn (conn.name)}
-                    <OptionGroupItem
-                      onclick={(event) => {
-                        event.preventDefault();
-                        connectionPick = conn.name;
-                      }}
-                      value={conn.name}
+                  {#if setupConnections.length === 0}
+                    <!-- Said on the form's own ground, the way on beside it. -->
+                    <div
+                      class="flex min-w-0 flex-wrap items-center gap-space-2"
                     >
-                      <span>{conn.name}</span>
-                      <span class="text-tx-2 type-meta">{conn.account}</span>
-                    </OptionGroupItem>
-                  {/each}
-                </OptionGroup>
+                      <p
+                        class="m-0 min-w-0 flex-auto text-pretty text-tx-2 type-meta"
+                      >
+                        {words.tasks.noConnection(setupHome)}
+                      </p>
+                      <Button
+                        href={hrefOf("connections")}
+                        label={words.tasks.openConnections}
+                        size="sm"
+                        variant="outline"
+                      />
+                    </div>
+                  {:else}
+                    <TieOptions
+                      {disabled}
+                      labelledby="{uid}-connection"
+                      onpick={(id) => {
+                        connectionPick = id;
+                      }}
+                      options={setupConnections.map((conn) => ({
+                        id: conn.name,
+                        name: conn.name,
+                        account: conn.account,
+                      }))}
+                      value={activeConnectionId}
+                    />
+                  {/if}
+                </SkeletonOf>
               {/if}
             </div>
 
@@ -671,30 +674,25 @@
                         })}
                       reason={teamsRead.reason}
                     />
-                  {:else if teamsRead?.state !== "read"}
-                    <Skeleton
-                      class="w-full"
-                      height="control-sm"
-                      radius="chip"
-                    />
                   {:else}
-                    <OptionGroup
-                      aria-labelledby="{uid}-team"
-                      {disabled}
-                      value={activeTeamId ? [activeTeamId] : []}
+                    <SkeletonOf
+                      loading={teamsRead?.state !== "read"}
+                      bones={projectsTieTeamsBones}
+                      place="projects:tie-teams"
                     >
-                      {#each teams as team (team.id)}
-                        <OptionGroupItem
-                          onclick={(event) => {
-                            event.preventDefault();
-                            teamPick = team.id;
-                          }}
-                          value={team.id}
-                        >
-                          <span>{team.label}</span>
-                        </OptionGroupItem>
-                      {/each}
-                    </OptionGroup>
+                      <TieOptions
+                        {disabled}
+                        labelledby="{uid}-team"
+                        onpick={(id) => {
+                          teamPick = id;
+                        }}
+                        options={teams.map((team) => ({
+                          id: team.id,
+                          name: team.label,
+                        }))}
+                        value={activeTeamId}
+                      />
+                    </SkeletonOf>
                   {/if}
                 </div>
               {/if}
@@ -746,39 +744,31 @@
                     <p class="m-0 text-pretty text-tx-2 type-meta">
                       {projectsRead.value.refused}
                     </p>
-                  {:else if projectsRead?.state !== "read"}
-                    <Skeleton
-                      class="w-full"
-                      height="control-sm"
-                      radius="chip"
-                    />
                   {:else}
-                    <OptionGroup
-                      aria-labelledby="{uid}-board"
-                      {disabled}
-                      value={[activeProject]}
+                    <SkeletonOf
+                      loading={projectsRead?.state !== "read"}
+                      bones={projectsTieBoardsBones}
+                      place="projects:tie-boards"
                     >
-                      <OptionGroupItem
-                        onclick={(event) => {
-                          event.preventDefault();
-                          githubProjectPick = NONE_PROJECT;
+                      <TieOptions
+                        {disabled}
+                        labelledby="{uid}-board"
+                        onpick={(id) => {
+                          githubProjectPick = id;
                         }}
-                        value={NONE_PROJECT}
-                      >
-                        <span>{words.tasks.githubProjectNone}</span>
-                      </OptionGroupItem>
-                      {#each githubProjects as proj (proj.id)}
-                        <OptionGroupItem
-                          onclick={(event) => {
-                            event.preventDefault();
-                            githubProjectPick = proj.id;
-                          }}
-                          value={proj.id}
-                        >
-                          <span>{proj.name}</span>
-                        </OptionGroupItem>
-                      {/each}
-                    </OptionGroup>
+                        options={[
+                          {
+                            id: NONE_PROJECT,
+                            name: words.tasks.githubProjectNone,
+                          },
+                          ...githubProjects.map((proj) => ({
+                            id: proj.id,
+                            name: proj.name,
+                          })),
+                        ]}
+                        value={activeProject}
+                      />
+                    </SkeletonOf>
                   {/if}
                 </div>
               {/if}

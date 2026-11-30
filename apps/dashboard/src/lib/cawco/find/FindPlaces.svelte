@@ -35,7 +35,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { IconSearch } from "#lib/icons.js";
   import { frameSize, sizesToContent } from "#lib/platform/frame-observer.js";
   import { track } from "#lib/platform/track.js";
@@ -50,6 +49,7 @@
     type WhoseFilter,
   } from "./conversation-find.svelte";
   import FindRow from "./FindRow.svelte";
+  import FindRowsBones from "./FindRowsBones.svelte";
   import { type Row, secretsIn } from "./find-rows";
 
   let {
@@ -280,13 +280,13 @@
       </p>
     {/if}
     {#if waiting}
-      <div
-        class="flex flex-col gap-space-2 px-space-3 py-space-2"
-        aria-busy="true"
-      >
-        {#each [0, 1, 2] as n (n)}
-          <Skeleton height="reason-row" />
-        {/each}
+      <div class="p-space-1 pt-0" aria-busy="true">
+        <FindRowsBones
+          count={3}
+          phone={compact}
+          reason
+          place="find:places-wait"
+        />
       </div>
     {:else}
       <!-- Only the rows near the view are drawn (Virtualizer, scrolling
@@ -330,7 +330,6 @@
               />
             {:else}
               <div
-                class="px-space-3 py-space-2"
                 id={placeId(find.viewId, index)}
                 aria-busy="true"
                 aria-posinset={index + 1}
@@ -339,7 +338,12 @@
                 role="option"
                 tabindex="-1"
               >
-                <Skeleton height="reason-row" />
+                <FindRowsBones
+                  count={1}
+                  phone={compact}
+                  reason
+                  place="find:places-row"
+                />
               </div>
             {/if}
           {/snippet}

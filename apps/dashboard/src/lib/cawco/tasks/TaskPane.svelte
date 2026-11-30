@@ -41,11 +41,9 @@
    * failed is read again from its source (the tracker's sync for the record
    * and Linear, the GitHub poll for the rest), and the task with it.
    */
-  import { commonWords } from "@cawco/core/words/common";
   import { type Snippet, untrack } from "svelte";
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
@@ -53,27 +51,15 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconError, IconNeedsYou, IconWorking } from "#lib/icons.js";
+  import tasksPaneDetailsBones from "#lib/components/ui/skeleton/bones/tasks-pane-details.bones.json";
+  import tasksPaneFactsBones from "#lib/components/ui/skeleton/bones/tasks-pane-facts.bones.json";
+  import tasksPaneReviewBones from "#lib/components/ui/skeleton/bones/tasks-pane-review.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import {
-    afterSkeleton,
-    reveal,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
-  import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
   import { artifactNamed } from "../artifact-names.svelte";
-
-  import { rowHref } from "../links";
   import {
-    addComment,
-    addTodo,
-    attemptWord,
-    changeTodo,
     flagsOf,
     linkTask,
     pollGitHub,
@@ -81,7 +67,6 @@
     readTask,
     reviewOf,
     type StagesView,
-    stageLabel,
     syncTracker,
     type TaskHistoryEvent,
     type TaskLinks,
@@ -90,24 +75,14 @@
     updateTask,
   } from "../project-tasks";
   import RowFault from "../RowFault.svelte";
-  import SessionMark from "../SessionMark.svelte";
-  import { sessionPlace, sessionTitle } from "../session-names.svelte";
   import PageSurface from "../side/PageSurface.svelte";
   import SideSurface from "../side/SideSurface.svelte";
   import { tickersStore } from "../stores/tickers.svelte";
-  import type { MarkStatus } from "../TreeMark.svelte";
-  import { openBeside } from "./beside.svelte";
   import { resultStamp } from "./review-stamp";
   import { setSheetCards } from "./sheet-cards";
-  import TaskActivity from "./TaskActivity.svelte";
-  import TaskExternalLinks from "./TaskExternalLinks.svelte";
-  import TaskFields from "./TaskFields.svelte";
-  import TaskLabels from "./TaskLabels.svelte";
-  import TaskNeeds from "./TaskNeeds.svelte";
-  import TaskRelations from "./TaskRelations.svelte";
+  import TaskDetails from "./TaskDetails.svelte";
+  import TaskFacts from "./TaskFacts.svelte";
   import TaskReview from "./TaskReview.svelte";
-  import TextSection from "./TextSection.svelte";
-  import TodoList from "./TodoList.svelte";
 
   let {
     projectId,
@@ -202,33 +177,6 @@
   const allowed = $derived(
     shown ? allowedFrom(shown.stage) : new Set<string>()
   );
-  /** Every label the project's tasks carry, offered when one is added. */
-  const known = $derived(
-    [...new Set(tasks.flatMap((each) => each.labels))].sort()
-  );
-  /** Its own fields; `decided` is said as its own line under the title. */
-  const fields = $derived(
-    Object.fromEntries(
-      Object.entries(shown?.extra ?? {}).filter(
-        ([key]) => key !== DECIDED_FIELD
-      )
-    )
-  );
-  /** Where a comment goes past the file (TaskActivity `reaches`). */
-  const reaches = $derived.by(() => {
-    const attempts = shown?.attempts ?? [];
-    const live = attempts.find(
-      (attempt) => attempt.state === "starting" || attempt.state === "running"
-    );
-    if (live) {
-      return {
-        kind: "live" as const,
-        session: sessionTitle(live.instanceId) ?? commonWords.itsSession,
-      };
-    }
-    const open = shown?.kind !== "done" && shown?.kind !== "dropped";
-    return attempts.length > 0 && open ? { kind: "resumes" as const } : null;
-  });
 
   /**
    * It has a review to draw: it waits on you, it has a result or outputs,
@@ -250,6 +198,22 @@
     return null;
   });
   const view = $derived(picked ?? (reviewable && !todo ? "review" : "details"));
+  /**
+   * The body it draws: its view once read; while it is read, Review where
+   * the list's row says it has one (it waits on you, a session handed in a
+   * result, it names outputs, or its newest session failed or was stopped).
+   */
+  const reviewing = $derived(
+    shown
+      ? view === "review"
+      : picked !== "details" &&
+          !todo &&
+          !!summary &&
+          (summary.kind === "you" ||
+            summary.attempts.some((attempt) => attempt.result !== null) ||
+            summary.outputs.length > 0 ||
+            ((flags.failed || flags.stopped) && !flags.live))
+  );
 
   // A new task starts clean, and is read.
   let readFor = "";
@@ -402,23 +366,6 @@
     }
   }
 
-  /** A session's status word takes its status tint; anything else has none. */
-  const TINT: Record<string, BadgeVariant> = {
-    Working: "live",
-    [commonWords.needsYou]: "attn",
-    Done: "done",
-    Failed: "fail",
-  };
-  /** And its mark the same tone. */
-  const TONE: Record<string, MarkStatus> = {
-    Working: "live",
-    [commonWords.needsYou]: "attn",
-    Done: "done",
-    Failed: "fail",
-  };
-
-  const when = (at: number) => new Date(at).toLocaleString();
-
   /**
    * The decision this task was made from (its `decided: <page>#<card>`
    * field, hub decisions.ts): the page's title and the card's question, as
@@ -457,9 +404,6 @@
       live = false;
     };
   });
-
-  /** The body's arrival is its skeleton's reveal; Review and Details trading places is not. */
-  const { arrive: arriveBody, stood: bodyStood } = afterSkeleton();
 </script>
 
 <!-- The task runs to its surface's top beneath the head floating over it
@@ -485,75 +429,25 @@
         <span data-slot="id" class="type-meta font-mono liga-none text-tx-2"
           >{taskId}</span
         >
-        {#if shown}
-          <!-- What the skeleton stood for, in its reveal. -->
-          <span
-            class="flex min-w-0 flex-auto flex-wrap items-center gap-space-2"
-            in:reveal
+        <div class="min-w-0 flex-auto">
+          <SkeletonOf
+            loading={!shown}
+            bones={tasksPaneFactsBones}
+            place={`tasks:pane-facts:${taskId}`}
           >
-            <Select.Root
-              disabled={moving}
-              onValueChange={move}
-              type="single"
-              value={shown.stage}
-            >
-              <Select.Trigger aria-label="Stage">
-                {stageLabel(shown.stage)}
-              </Select.Trigger>
-              <Select.Content>
-                {#each stages.stages as stage (stage.name)}
-                  <Select.Item
-                    disabled={stage.name !== shown.stage &&
-                      !allowed.has(stage.name)}
-                    label={stageLabel(stage.name)}
-                    value={stage.name}
-                  >
-                    <span>{stageLabel(stage.name)}</span>
-                    {#if stage.kind === "you"}
-                      <IconNeedsYou class="text-orange" />
-                    {/if}
-                  </Select.Item>
-                {/each}
-              </Select.Content>
-            </Select.Root>
-            {#if flags.live}
-              <Badge variant="live"><IconWorking /><span>Working</span></Badge>
-            {:else if flags.queued}
-              <Badge variant="secondary"><span>Queued</span></Badge>
+            {#if shown}
+              <TaskFacts
+                {allowed}
+                live={flags.live}
+                {moving}
+                onmove={move}
+                queued={flags.queued}
+                {stages}
+                task={shown}
+              />
             {/if}
-            <span class="type-meta text-tx-2 whitespace-nowrap">
-              Created
-              <time
-                datetime={new Date(shown.createdAt).toISOString()}
-                title={when(shown.createdAt)}
-                >{formatTimestamp(new Date(shown.createdAt))}</time
-              >
-              · Updated
-              <time
-                datetime={new Date(shown.updatedAt).toISOString()}
-                title={when(shown.updatedAt)}
-                >{formatDistanceToNow(new Date(shown.updatedAt))}</time
-              >
-            </span>
-            {#if shown.labels.length > 0}
-              <!-- Its labels, as the board's card draws them: facts at the
-                   line's end, never a row of their own. -->
-              <span class="flex flex-wrap gap-space-1 ms-auto">
-                {#each shown.labels as label (label)}
-                  <Badge variant="secondary"><span>{label}</span></Badge>
-                {/each}
-              </span>
-            {/if}
-          </span>
-        {:else}
-          <span class="flex" out:revealOut>
-            <Skeleton
-              class="w-(--w)"
-              style="--w: calc(var(--spacing) * 24)"
-              height="control-sm"
-            />
-          </span>
-        {/if}
+          </SkeletonOf>
+        </div>
       </div>
       {#if titleDraft !== null}
         <form
@@ -633,225 +527,58 @@
           >
         </AlertDescription>
       </Alert>
-    {:else if !shown}
-      <div
-        data-slot="task-pane-skeleton"
-        aria-hidden="true"
-        class="flex flex-col gap-space-2 mx-(--pane-inline)"
-        out:revealOut
-        {@attach bodyStood}
+    {:else if reviewing}
+      <!-- Review fills the pane, its stage band scrolling on its own: its
+           skeleton is as tall as the pane gives it. -->
+      <SkeletonOf
+        bones={tasksPaneReviewBones}
+        class="flex-auto"
+        column
+        fill
+        loading={!shown}
+        place={`tasks:pane-review:${taskId}`}
       >
-        <Skeleton class="w-full" height="plot" radius="tile" />
-        <Skeleton class="mt-space-2 w-1/3" line="label" />
-        <Skeleton class="w-full" line="body" />
-        <Skeleton class="w-11/12" line="body" />
-        <Skeleton class="w-3/5" line="body" />
-      </div>
-    {:else if view === "review"}
-      <div class="flex min-h-0 flex-auto flex-col" in:arriveBody>
-        <TaskReview
-          onchanged={took}
-          onmove={moveTo}
-          {projectId}
-          {stages}
-          task={shown}
-        />
-      </div>
-    {:else}
-      <div
-        data-slot="task-body"
-        in:arriveBody
-        class="flex flex-auto flex-col gap-space-4 pt-space-3 px-(--pane-inline) pb-space-6 border-t border-t-ui"
-      >
-        <TaskNeeds
-          ended={false}
-          onchanged={took}
-          {onopen}
-          {projectId}
-          reopenTo={stages.stages.find(
-            (stage) => stage.kind === "todo" && allowed.has(stage.name)
-          )?.name ?? null}
-          task={shown}
-          {tasks}
-        />
-
-        {#if shown.problems.length > 0}
-          <Alert variant="warning">
-            <AlertDescription>{shown.problems.join(" ")}</AlertDescription>
-          </Alert>
-        {/if}
-
-        {#if shown.links.length > 0}
-          <!-- Out by the rows' own inset, so their words stand on the pane's column and a row's hover fills the pane's inset. -->
-          <div class="-mx-space-2">
-            <TaskExternalLinks
-              comments={shown.comments}
-              links={shown.links}
-              onretry={async (each) => {
-                await (each.mode === "record" || each.source === "linear"
-                  ? syncTracker(projectId)
-                  : pollGitHub(projectId));
-                await read(taskId);
-              }}
-            />
-          </div>
-        {/if}
-
-        <TextSection
-          empty="Say what this task is for, so a session picking it up starts from it."
-          heading="Description"
-          onsave={async (description) => {
-            if (shown) {
-              took(await updateTask(projectId, shown.id, { description }));
-            }
-          }}
-          text={shown.description}
-        />
-
-        <TextSection
-          empty="List what has to be true for this task to count as done."
-          heading="Acceptance criteria"
-          onsave={async (acceptance) => {
-            if (shown) {
-              took(await updateTask(projectId, shown.id, { acceptance }));
-            }
-          }}
-          text={shown.acceptance}
-        />
-
-        <TodoList
-          linked={todo}
-          onadd={async (text, under) => {
-            if (shown) {
-              took(await addTodo(projectId, shown.id, { text, under }));
-            }
-          }}
-          onedit={async (todo, text) => {
-            if (shown) {
-              took(await changeTodo(projectId, shown.id, todo, { text }));
-            }
-          }}
-          ontick={async (todo, done) => {
-            if (shown) {
-              took(await changeTodo(projectId, shown.id, todo, { done }));
-            }
-          }}
-          todos={shown.todos}
-        />
-
-        <section class="flex flex-col gap-space-2">
-          <h3 class={sectionHeadVariants({ inset: "flush" })}>Labels</h3>
-          <TaskLabels
-            {known}
-            labels={shown.labels}
-            onchange={async (labels) => {
-              if (shown) {
-                took(await updateTask(projectId, shown.id, { labels }));
-              }
-            }}
+        {#if shown}
+          <TaskReview
+            onchanged={took}
+            onmove={moveTo}
+            {projectId}
+            {stages}
+            task={shown}
           />
-        </section>
-
-        <TaskFields
-          {fields}
-          onsave={async (change) => {
-            if (shown) {
-              took(await updateTask(projectId, shown.id, { fields: change }));
-            }
-          }}
-        />
-
-        <div class="flex flex-col gap-space-2">
-          <TaskRelations
+        {/if}
+      </SkeletonOf>
+    {:else}
+      <SkeletonOf
+        loading={!shown}
+        bones={tasksPaneDetailsBones}
+        place={`tasks:pane-details:${taskId}`}
+      >
+        {#if shown}
+          <TaskDetails
+            {allowed}
+            {edgeProblem}
+            {history}
+            {historyProblem}
+            onchanged={took}
             onlink={link}
             {onopen}
+            onretrylink={async (each) => {
+              await (each.mode === "record" || each.source === "linear"
+                ? syncTracker(projectId)
+                : pollGitHub(projectId));
+              await read(taskId);
+            }}
             {projectId}
+            rereadHistory={() => readActivity(shown.id)}
+            {stages}
+            startProblem={flags.startProblem}
             task={shown}
             {tasks}
+            {todo}
           />
-          <RowFault reason={edgeProblem} />
-        </div>
-
-        {#if shown.attempts.length > 0 || flags.startProblem}
-          <section class="flex flex-col gap-space-2">
-            <h3 class={sectionHeadVariants({ inset: "flush" })}>
-              Sessions
-              {#if shown.attempts.length > 0}
-                <span
-                  data-num
-                  data-slot="count"
-                  class="num ms-auto type-meta text-tx-2"
-                  >{shown.attempts.length}</span
-                >
-              {/if}
-            </h3>
-            <RowFault reason={flags.startProblem} />
-            <ol
-              data-slot="sessions"
-              class="flex flex-col gap-space-1 m-0 p-0 list-none"
-            >
-              {#each shown.attempts as attempt (attempt.workItemId)}
-                {@const word = attemptWord(attempt.state)}
-                <li>
-                  <a
-                    data-slot="session"
-                    class="flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 rounded-sm bg-bg-2 text-tx no-underline hover:bg-ui mark-line press-tint focus-inset"
-                    href={rowHref(attempt.instanceId)}
-                    onclick={(event) => {
-                      event.preventDefault();
-                      openBeside(attempt.instanceId, projectId, taskId);
-                    }}
-                  >
-                    <SessionMark
-                      id={attempt.instanceId}
-                      place={sessionPlace(attempt.instanceId)}
-                      status={TONE[word] ?? "idle"}
-                    />
-                    <span
-                      class="flex-initial min-w-0 overflow-clip type-label text-ellipsis whitespace-nowrap"
-                      >{sessionTitle(attempt.instanceId) ??
-                        commonWords.itsSession}</span
-                    >
-                    <Badge data-box variant={TINT[word] ?? "secondary"}>
-                      {#if word === "Failed"}
-                        <IconError />
-                      {/if}
-                      <span>{word}</span>
-                    </Badge>
-                    <time
-                      class="ms-auto type-meta text-tx-2"
-                      datetime={new Date(
-                        attempt.endedAt ?? attempt.startedAt
-                      ).toISOString()}
-                      >{formatDistanceToNow(
-                        new Date(attempt.endedAt ?? attempt.startedAt)
-                      )}</time
-                    >
-                    {#if attempt.endedHow}
-                      <span class="basis-full type-meta text-tx-2 wrap-anywhere"
-                        >{attempt.endedHow}</span
-                      >
-                    {/if}
-                  </a>
-                </li>
-              {/each}
-            </ol>
-          </section>
         {/if}
-
-        <TaskActivity
-          comments={shown.comments}
-          {history}
-          {historyProblem}
-          oncomment={async (text, id) => {
-            if (shown) {
-              took(await addComment(projectId, shown.id, text, id));
-            }
-          }}
-          {reaches}
-          rereadHistory={() => shown && readActivity(shown.id)}
-        />
-      </div>
+      </SkeletonOf>
     {/if}
   </div>
 {/snippet}

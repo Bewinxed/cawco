@@ -26,7 +26,9 @@
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pickersSidebarProjectsBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.bones.json";
+  import pickersSidebarProjectsEmptyBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.empty.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconArchive,
@@ -599,28 +601,10 @@
       ? "Caw moves while the project works"
       : "Caw holds still while the project works"
   );
-</script>
 
-{#snippet pending(rows: number)}
-  <!-- Rows where the next groups will stand, while their read is out, at the
-       height of the rows that replace them (a list row's). -->
-  <Sidebar.Group
-    aria-busy="true"
-    aria-label="Loading"
-    data-flip
-    data-flip-skeleton
-    pad="rail"
-  >
-    <div class="flex h-space-8 items-center px-space-3">
-      <Skeleton height="x-height" radius="line" type="label" width="label" />
-    </div>
-    <div class="flex flex-col gap-space-1">
-      {#each Array.from({ length: rows }, (_, row) => row) as row (row)}
-        <Skeleton class="w-full" height="control-sm" />
-      {/each}
-    </div>
-  </Sidebar.Group>
-{/snippet}
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_SIDEBAR_PROJECTS_SLOT = "pickers:sidebar-projects";
+</script>
 
 <!-- The sidebar primitives (Header, Content, Footer) expect a flex-column
      parent: an explicit wrapper, since the Shell's own `<aside>` doesn't set
@@ -700,6 +684,7 @@
       node.kind === "older" && "kit-tree-compact",
     ]}
     {...lineAttrs(item.line)}
+    data-bones-row
     data-flip="box"
     data-line-open={projectOpen(node) || undefined}
     data-session-row={node.kind === "session" ? node.row.id : undefined}
@@ -956,11 +941,11 @@
     {/if}
 
     <!-- Projects stand from the first paint, as the board was read for
-         this page (home `ready`). Until it is in hand, rows standing where
-         they will be. -->
+         this page (home `ready`). Until it is in hand, the list's bones stand
+         where its rows will be. -->
     {#if !stands(RAIL_STAGE.projects)}
       <!-- Built in a later slice (`build`). -->
-    {:else if home.ready}
+    {:else}
       <!-- Projects, the index of every project: one row each, its running
            count on its mark, which unfolds those sessions under it, grouped
            by the same kind of menu as Recent (area first). A seam and room
@@ -1021,34 +1006,41 @@
             </Tip>
           </div>
         </Sidebar.GroupLabel>
-        {#if orderedProjects.length === 0}
-          <p class="px-space-3 type-meta text-tx-2" data-flip>
-            {boardStore.machines.length === 0
-              ? sidebarWords.noProjectsNoMachines
-              : sidebarWords.noProjects}
-          </p>
-        {:else}
-          <div {@attach highlight(PILL)} {@attach echoBeat()}>
-            <!-- One flat tree, every row keyed: grouped, a section's room
+        <SkeletonOf
+          count={orderedProjects.length}
+          loading={!home.ready}
+          bones={pickersSidebarProjectsBones}
+          empty={pickersSidebarProjectsEmptyBones}
+          place={PICKERS_SIDEBAR_PROJECTS_SLOT}
+          typical={{ count: 6 }}
+        >
+          {#if orderedProjects.length === 0}
+            <p class="px-space-3 type-meta text-tx-2" data-flip>
+              {boardStore.machines.length === 0
+                ? sidebarWords.noProjectsNoMachines
+                : sidebarWords.noProjects}
+            </p>
+          {:else}
+            <div {@attach highlight(PILL)} {@attach echoBeat()}>
+              <!-- One flat tree, every row keyed: grouped, a section's room
                  between the groups at the root; ungrouped, the projects
                  a list's two pixels apart. -->
-            <ul
-              class="kit-tree kit-tree-rail flex w-full flex-col"
-              data-sidebar="menu"
-              data-slot="sidebar-menu"
-              style:--line-root-gap={projectLevels.length > 0
-                ? "var(--spacing-space-3)"
-                : "var(--spacing-space-1)"}
-            >
-              {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
-                {@render projectTreeRow(item)}
-              {/each}
-            </ul>
-          </div>
-        {/if}
+              <ul
+                class="kit-tree kit-tree-rail flex w-full flex-col"
+                data-sidebar="menu"
+                data-slot="sidebar-menu"
+                style:--line-root-gap={projectLevels.length > 0
+                  ? "var(--spacing-space-3)"
+                  : "var(--spacing-space-1)"}
+              >
+                {#each build ? build.rows(projectRows, RAIL_STAGE.projects) : projectRows as item (item.key)}
+                  {@render projectTreeRow(item)}
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </SkeletonOf>
       </Sidebar.Group>
-    {:else}
-      {@render pending(6)}
     {/if}
     {#if sheet && stands(RAIL_STAGE.machines)}
       <!-- The machines, where a phone keeps them: each with its status and

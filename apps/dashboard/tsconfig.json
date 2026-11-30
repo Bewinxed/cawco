@@ -8,6 +8,9 @@
     // writes that config, a build here would write `.svelte.js` and `.js`
     // beside every source.
     "noEmit": true,
+    // A piece's bones (`*.bones.json`) are typed by the `*.bones.d.json.ts`
+    // beside each (scripts/bones.ts), not read whole by the checker.
+    "allowArbitraryExtensions": true,
     // A leaf of the project references (scripts/check.ts): its build info
     // keeps what it checked, and the libraries it imports are read from
     // their declarations, checked in their own projects.

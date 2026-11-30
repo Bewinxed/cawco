@@ -40,12 +40,14 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import tasksLinkTitleBones from "#lib/components/ui/skeleton/bones/tasks-link-title.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconArrowUpRight, IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { formatAgeShort, formatTimestamp } from "#lib/utils/time.js";
   import { cn } from "#lib/utils.js";
   import LinkStateGlyph, { type LinkGlyph } from "./LinkStateGlyph.svelte";
+  import LinkTitle from "./LinkTitle.svelte";
 
   let {
     links,
@@ -244,16 +246,14 @@
           rel="noreferrer"
           target="_blank"
         >
-          {#if glyph === "pending"}
-            <span class="flex h-lh items-center" data-slot="link-title-bar">
-              <Skeleton class="w-4/5 max-w-ch-60" line="label" radius="text" />
-            </span>
-          {:else if link.title}
-            <span
-              class="line-clamp-2 text-pretty wrap-anywhere"
-              class:text-tx-2={glyph === "failed"}
-              title={link.title}>{link.title}</span
+          {#if glyph === "pending" || link.title}
+            <SkeletonOf
+              loading={glyph === "pending"}
+              bones={tasksLinkTitleBones}
+              place={"tasks:link-title"}
             >
+              <LinkTitle failed={glyph === "failed"} title={link.title} />
+            </SkeletonOf>
           {:else if sentence}
             <span
               class="block type-body text-pretty wrap-anywhere text-red"

@@ -59,8 +59,9 @@ interface PageCanvas extends Partial<StageMeasuring> {
 /**
  * Whether a document is ready (artifact-picture.ts `watchReadiness`): its
  * fonts loaded, its content painted, nothing of its own in flight, all of it
- * still for `settle` ms, no decision page's Preview still waiting in its
- * view (the skeleton in its well) and no picture in its view still loading.
+ * still for `settle` ms, no decision page's Preview or Canvas still waiting
+ * in its view (its bones in its well: a SkeletonOf, busy while it waits)
+ * and no picture in its view still loading.
  * A frame's painted content is its words as well.
  */
 export const documentReady = ({
@@ -75,7 +76,9 @@ export const documentReady = ({
     return box.height > 0 && box.top < innerHeight && box.bottom > 0;
   };
   const waiting = [
-    ...document.querySelectorAll('[data-slot="media"] [data-slot="skeleton"]'),
+    ...document.querySelectorAll(
+      '[data-slot="media"] [data-slot="skeleton-of"][aria-busy="true"]'
+    ),
   ].some(inView);
   // A picture not yet loaded may stand at no height, so only its place counts.
   const loading = [...document.querySelectorAll("img")].some((one) => {

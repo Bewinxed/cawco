@@ -98,16 +98,26 @@ function give(el: Anchorable, hold: Hold) {
   hold.given = el.style.getPropertyValue("anchor-name");
 }
 
-// The page wrote the element's style again: its boxes' names are given back at once.
-const restyled = new MutationObserver((records) => {
-  for (const { target } of records) {
-    const el = target as Anchorable;
-    const hold = held.get(el);
-    if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
-      give(el, hold);
-    }
+/**
+ * The page wrote the element's style again: its boxes' names are given back
+ * at once. Made on the first hold, in the browser: this module is loaded by
+ * the server's render too, which has no MutationObserver.
+ */
+let restyled: MutationObserver | undefined;
+function restyledWatch(): MutationObserver {
+  if (!restyled) {
+    restyled = new MutationObserver((records) => {
+      for (const { target } of records) {
+        const el = target as Anchorable;
+        const hold = held.get(el);
+        if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
+          give(el, hold);
+        }
+      }
+    });
   }
-});
+  return restyled;
+}
 
 /** `el`'s own anchor names, as its style computes them. */
 function ownNamesOf(el: Anchorable): string[] {
@@ -147,7 +157,10 @@ export function nameOn(el: Anchorable, name: string): void {
       own,
     };
     held.set(el, hold);
-    restyled.observe(el, { attributes: true, attributeFilter: ["style"] });
+    restyledWatch().observe(el, {
+      attributes: true,
+      attributeFilter: ["style"],
+    });
   }
   hold.names.add(name);
   give(el, hold);
