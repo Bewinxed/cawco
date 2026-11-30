@@ -214,7 +214,7 @@
               ><MorphText text={title} wrap /></SheetPrimitive.Title
             >
             <!-- The kit's one Close, last, at the trailing end. -->
-            <div class="flex flex-none">
+            <div class={head.trail()}>
               <SheetPrimitive.Close>
                 {#snippet child({ props })}
                   <LayerClose {props} />
