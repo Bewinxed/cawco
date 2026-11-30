@@ -152,7 +152,7 @@ const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
 
 /** The inks that carry a status: fail, needs you, done, live. */
-const STATUS_INKS = ["danger", "caution", "success", "live"];
+const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
 
 /** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
 const LIFT_GROUNDS: [number, string][] = [

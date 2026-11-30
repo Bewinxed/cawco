@@ -16,7 +16,7 @@
   const TONE = {
     live: "text-live",
     accent: "text-accent",
-    caution: "text-caution",
+    needs: "text-needs",
   } as const;
 
   let {
@@ -27,7 +27,7 @@
     class?: string;
     /** The avatar's side: an 18px mark beside a name, or a 32px face. */
     size?: 18 | 32;
-    /** At work (`live`), thinking (`accent`), or waiting on the person (`caution`). */
+    /** At work (`live`), thinking (`accent`), or waiting on the person (`needs`). */
     tone?: keyof typeof TONE;
   } = $props();
 
