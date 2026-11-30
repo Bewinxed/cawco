@@ -7,6 +7,10 @@
 export const projectRulesWords = {
   /** The index's line under its title, for the person who opens it. */
   indexIntro: "Rules change only when you ask.",
+  /** A skill's lessons file's title and the line under it, as memory_rule writes a new one. */
+  lessonsTitle: (skill: string) => `Lessons for ${skill}`,
+  lessonsIntro: (skill: string) =>
+    `Read before running \`${skill}\`. Rules change only when you ask.`,
   /** The index's pointer to a skill's lessons. */
   skillPointer: (skill: string, path: string) =>
     `- Before \`${skill}\`: read ${path} with folder_read.`,
@@ -21,12 +25,14 @@ export const projectRulesWords = {
 
   /** `memory_rule`'s description. */
   ruleTool:
-    "Adds, rewords or removes one of this project's rules in AGENTS.md. Use it when the person asks for a rule to change. A rule a tool can check (a banned pattern, a required name, a file that must exist) becomes that check instead: a lint rule, a hook rule or a hub refusal.",
+    "Adds, rewords, moves or removes one of this project's rules in AGENTS.md or a skill's lessons. Use it when the person asks for a rule to change. A rule a tool can check (a banned pattern, a required name, a file that must exist) becomes that check instead: a lint rule, a hook rule or a hub refusal.",
   /** `memory_rule`'s answers: what changed. */
   ruleRemoved: (id: string, path: string, text: string) =>
     `Removed ${id} from ${path} (it said: ${text}). Sessions that start from now on no longer load it.`,
   ruleReworded: (id: string, path: string) => `Reworded ${id} in ${path}.`,
   ruleAdded: (id: string, path: string) => `Added ${id} to ${path}.`,
+  ruleMoved: (id: string, from: string, to: string) =>
+    `Moved ${id} from ${from} to ${to}.`,
   /** What a rule change through memory_rule is committed as. */
   ruleCommit: (said: string) => `${said}, through memory_rule`,
   /** A memory_rule commit's body: the session that made the change at the person's word. */
@@ -35,11 +41,15 @@ export const projectRulesWords = {
   ruleRemoveSaid: (id: string) => `remove ${id}`,
   ruleAddSaid: (id: string, path: string) => `add ${id} to ${path}`,
   ruleRewordSaid: (id: string, path: string) => `reword ${id} in ${path}`,
+  ruleMoveSaid: (id: string, from: string, to: string) =>
+    `move ${id} from ${from} to ${to}`,
   /** `memory_rule`'s refusals, each one sentence saying what to do next. */
   ruleNoProject:
     "This session is in no project, so it has no rules to change: memory_rule changes the rules of the session's project.",
   ruleAskUnfit: (action: string, missing: string) =>
-    `${action} needs ${missing}: remove takes rule; reword takes rule and text; add takes text, like {"action":"add","text":"Run the checks before finishing."}.`,
+    `${action} needs ${missing}: remove takes rule; reword takes rule and text, or rule and skill to move it; add takes text, like {"action":"add","text":"Run the checks before finishing."}.`,
+  skillUnfit: (skill: string) =>
+    `${skill} is not a skill's name: lowercase letters, digits and single hyphens, with an optional plugin: prefix, as sessions invoke it, like clean-copy or code-foundations:debug; "" names AGENTS.md.`,
   ruleIdUnfit: (id: string) =>
     `${id} is not a rule id: L- and six hex characters, as AGENTS.md shows each rule, like L-28939a.`,
   ruleUnknown: (id: string) =>

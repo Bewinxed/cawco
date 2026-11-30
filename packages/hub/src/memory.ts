@@ -37,13 +37,16 @@ import {
   allLessons,
   applyLineChange,
   type Change,
+  homePath,
   INDEX_FILE,
   indexSays,
+  isSkillName,
   KNOWLEDGE_DIR,
   LESSONS_DIR,
   lessonOf,
   type MemoryFiles,
   newLessonId,
+  type RuleHome,
 } from "./memory-lessons";
 import {
   changeFolderInTurn,
@@ -174,31 +177,59 @@ const contextFor = async (projectId: string, task: BriefTask) => {
 /** A change to one of the project's rules a session makes at the person's word (`memory_rule`). */
 export type RuleAsk =
   | { action: "remove"; rule: string }
-  | { action: "reword"; rule: string; text: string; why?: string }
-  | { action: "add"; text: string; why?: string };
+  /** Its words changed (kept when `text` is absent), and moved to `to` when it names another home. */
+  | {
+      action: "reword";
+      rule: string;
+      text: string | undefined;
+      to: RuleHome | undefined;
+      why: string | undefined;
+    }
+  | { action: "add"; home: RuleHome; text: string; why: string | undefined };
 
-/** `memory_rule`'s flat input as the one change it asks for; the refusal's words when a field it needs is missing. */
+/** The home `memory_rule`'s `skill` names: none when absent, the index for "", else that skill's lessons; the refusal's words for a name no skill can have. */
+const homeOfSkill = (
+  skill: string | undefined
+): RuleHome | undefined | { unfit: string } => {
+  if (skill === undefined) {
+    return undefined;
+  }
+  const name = skill.trim();
+  if (name === "") {
+    return { at: "index" };
+  }
+  return isSkillName(name)
+    ? { at: "skill", skill: name }
+    : { unfit: projectRulesWords.skillUnfit(name) };
+};
+
+/** `memory_rule`'s flat input as the one change it asks for; the refusal's words when a field it needs is missing or unfit. */
 const ruleAskOf = (input: {
   action: RuleAsk["action"];
   rule?: string;
+  skill?: string;
   text?: string;
   why?: string;
 }): RuleAsk | string => {
   const rule = input.rule?.trim();
-  const text = input.text?.trim();
+  const text = input.text?.trim() || undefined;
   const why = input.why?.trim() || undefined;
+  const home = homeOfSkill(input.skill);
+  if (home && "unfit" in home) {
+    return home.unfit;
+  }
   switch (input.action) {
     case "remove":
       return rule
         ? { action: "remove", rule }
         : projectRulesWords.ruleAskUnfit("remove", "rule");
     case "reword":
-      return rule && text
-        ? { action: "reword", rule, text, ...(why ? { why } : {}) }
+      return rule && (text || home)
+        ? { action: "reword", rule, text, to: home, why }
         : projectRulesWords.ruleAskUnfit("reword", rule ? "text" : "rule");
     case "add":
       return text
-        ? { action: "add", text, ...(why ? { why } : {}) }
+        ? { action: "add", home: home ?? { at: "index" }, text, why }
         : projectRulesWords.ruleAskUnfit("add", "text");
     default:
       return unhandled("memory_rule action", input.action);
@@ -285,26 +316,31 @@ const ruleChange = async (files: MemoryFiles, ask: RuleAsk) => {
       if (held instanceof ElysiaStatus) {
         return held;
       }
+      const text = ask.text ?? held.line.text;
       const why = ask.why ?? held.line.why ?? undefined;
-      const unfit = await ruleWordsProblem(
-        files,
-        { text: ask.text, why },
-        ask.rule
-      );
+      const unfit = await ruleWordsProblem(files, { text, why }, ask.rule);
       if (unfit) {
         return unfit;
       }
       const change: Change = {
         kind: "reword",
         id: ask.rule,
-        text: ask.text,
+        text,
         why: why ?? null,
+        to: ask.to,
       };
-      return {
-        change,
-        subject: projectRulesWords.ruleRewordSaid(ask.rule, held.path),
-        answer: projectRulesWords.ruleReworded(ask.rule, held.path),
-      };
+      const to = ask.to ? homePath(ask.to) : held.path;
+      return to === held.path
+        ? {
+            change,
+            subject: projectRulesWords.ruleRewordSaid(ask.rule, held.path),
+            answer: projectRulesWords.ruleReworded(ask.rule, held.path),
+          }
+        : {
+            change,
+            subject: projectRulesWords.ruleMoveSaid(ask.rule, held.path, to),
+            answer: projectRulesWords.ruleMoved(ask.rule, held.path, to),
+          };
     }
     case "add": {
       const unfit = await ruleWordsProblem(
@@ -319,12 +355,14 @@ const ruleChange = async (files: MemoryFiles, ask: RuleAsk) => {
       const id = newLessonId((one) => taken.has(one));
       const change: Change = {
         kind: "add",
+        home: ask.home,
         line: { id, text: ask.text, why: ask.why ?? null, anchor: null },
       };
+      const path = homePath(ask.home);
       return {
         change,
-        subject: projectRulesWords.ruleAddSaid(id, INDEX_FILE),
-        answer: projectRulesWords.ruleAdded(id, INDEX_FILE),
+        subject: projectRulesWords.ruleAddSaid(id, path),
+        answer: projectRulesWords.ruleAdded(id, path),
       };
     }
     default:
@@ -530,6 +568,12 @@ const MEMORY_RULE_DEFINITION = defineTool(
       .string()
       .optional()
       .describe("For remove and reword: its id, like L-28939a."),
+    skill: z
+      .string()
+      .optional()
+      .describe(
+        'For add and reword: the skill whose lessons hold it, like clean-copy; "" for AGENTS.md.'
+      ),
     text: z
       .string()
       .optional()
