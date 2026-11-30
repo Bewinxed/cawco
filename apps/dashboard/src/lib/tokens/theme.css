@@ -409,16 +409,6 @@
   --color-spark: var(--pigment-spark);
   --color-paper: var(--pigment-paper);
   --color-crow-ink: var(--pigment-crow-ink);
-  /* An empty state's picture (5): an object's faces lit from above in both
-     schemes, its top the lightest and its far side the darkest, by day and
-     by night alike (a text grey would turn the light over at night), with a
-     recess and the ink of its fine lines. What stands under it is `ui`, and
-     its one colour is coral (`accent`). */
-  --color-art-lit: light-dark(var(--neutral-100), var(--base-750));
-  --color-art-face: light-dark(var(--neutral-85), var(--base-850));
-  --color-art-side: light-dark(var(--neutral-77), var(--base-900));
-  --color-art-recess: light-dark(var(--neutral-70), var(--base-950));
-  --color-art-ink: light-dark(var(--neutral-48), var(--base-700));
 
   /* =========================================================================
      Typography — 3 faces, 2 weights, 4 sizes, 3 4px-grid leadings, 2 trackings
@@ -1598,6 +1588,75 @@
 
 @utility anim-delay-* {
   animation-delay: --value(--duration-*);
+}
+
+/* An empty state's figure (ui/empty/empty-figure, drawn with the Anatomy
+   kit): its inks, worked out on the figure from the ground it stands on
+   (its surface's, else its level's), so they hold at any level. Its paper is that ground. A part's top and
+   its four sides stepped by how they face the light: by day the top is
+   white and the sides step down from the ground, by night the ground steps
+   up through the sides to the top, so the light falls from above in both.
+   Its lines in four inks from strong to faint, the text's own at the
+   strong end; its one lit part coral (`accent`), a lit solid's faces that
+   coral over its tones; the soft shadow under a part that stands on
+   another. */
+@utility figure-inks {
+  --figure-ground: var(--surface-ground, var(--ground));
+  --figure-paper: var(--figure-ground);
+  --figure-top: light-dark(
+    var(--neutral-100),
+    oklch(from var(--figure-ground) calc(l + 0.2) c h)
+  );
+  --figure-shade-3: light-dark(
+    oklch(from var(--figure-ground) calc(l - 0.02) c h),
+    oklch(from var(--figure-ground) calc(l + 0.16) c h)
+  );
+  --figure-shade-2: light-dark(
+    oklch(from var(--figure-ground) calc(l - 0.045) c h),
+    oklch(from var(--figure-ground) calc(l + 0.13) c h)
+  );
+  --figure-shade-1: light-dark(
+    oklch(from var(--figure-ground) calc(l - 0.07) c h),
+    oklch(from var(--figure-ground) calc(l + 0.1) c h)
+  );
+  --figure-shade-0: light-dark(
+    oklch(from var(--figure-ground) calc(l - 0.095) c h),
+    oklch(from var(--figure-ground) calc(l + 0.07) c h)
+  );
+  --figure-ink-hi: var(--color-tx);
+  --figure-ink-mid: light-dark(
+    var(--neutral-48),
+    oklch(from var(--base-300) l c h / 0.75)
+  );
+  --figure-ink-lo: light-dark(
+    var(--neutral-70),
+    oklch(from var(--base-300) l c h / 0.48)
+  );
+  --figure-ink-faint: light-dark(
+    var(--neutral-85),
+    oklch(from var(--base-300) l c h / 0.28)
+  );
+  --figure-lit: var(--color-accent);
+  --figure-lit-top: color-mix(
+    in oklch,
+    var(--color-accent) 40%,
+    var(--figure-top)
+  );
+  --figure-lit-shade: color-mix(
+    in oklch,
+    var(--color-accent) 70%,
+    var(--figure-shade-1)
+  );
+  --figure-glow: color-mix(in oklch, var(--color-accent) 45%, transparent);
+  --figure-halo: light-dark(
+    oklch(from var(--neutral-50) l c h / 0.3),
+    oklch(from var(--neutral-0) l c h / 0.75)
+  );
+  /* Its line weight on screen, and the blur of the shadow and of the lit
+     part's glow, in the drawing's own units. */
+  --figure-weight: 0.7px;
+  --figure-halo-blur: 6px;
+  --figure-glow-blur: 1.5px;
 }
 
 @layer theme {
