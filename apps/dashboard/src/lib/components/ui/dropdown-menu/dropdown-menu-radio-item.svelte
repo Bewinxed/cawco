@@ -42,7 +42,7 @@
 <DropdownMenuPrimitive.RadioItem
   class={cn(
     menuItemVariants(),
-    "relative cursor-default select-none pe-space-8 type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "relative cursor-default select-none type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
     row === "artifact" &&
       "min-h-control-lg mark-h-control-lg aria-busy:opacity-50",
     row === "described" && "min-h-control-lg mark-py-space-2",
@@ -56,15 +56,16 @@
   {...restProps}
 >
   {#snippet children({ checked })}
+    {@render childrenProp?.({ checked })}
     {#if !tile}
+      <!-- Its dot ends the row as the checkbox item's tick does (`mark-icon`). -->
       <span
-        class="absolute right-2 flex size-icon-md items-center justify-center pointer-events-none"
+        class="mark-icon ms-auto grid place-items-center pointer-events-none"
         data-box
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <span class={radioDot} data-on={checked}></span>
       </span>
     {/if}
-    {@render childrenProp?.({ checked })}
   {/snippet}
 </DropdownMenuPrimitive.RadioItem>
