@@ -147,7 +147,8 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "components/ui/icon-tile/icon-tile.stories.ts" },
       { file: "components/ui/alert/alert.stories.ts" },
       { file: "components/ui/live-dot/live-dot.stories.ts" },
-      { file: "components/ui/row/row-state.stories.ts", wide: true },
+      { file: "components/ui/row/row-state-glyph.stories.ts" },
+      { file: "components/ui/row/row-state-badge.stories.ts" },
       { file: "components/ui/agent-mark/agent-mark.stories.ts", wide: true },
       { file: "components/ui/spinner/spinner.stories.ts" },
       { file: "components/ui/progress/progress.stories.ts" },
@@ -183,7 +184,19 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     title: "Picks in a reply",
     families: [
       {
-        file: "components/ui/option-group/picture-tiles.stories.ts",
+        file: "components/ui/option-group/picture-tiles-well.stories.ts",
+        wide: true,
+      },
+      {
+        file: "components/ui/option-group/picture-tiles-bare.stories.ts",
+        wide: true,
+      },
+      {
+        file: "components/ui/option-group/picture-tiles-bleed.stories.ts",
+        wide: true,
+      },
+      {
+        file: "components/ui/option-group/picture-tiles-glass.stories.ts",
         wide: true,
       },
       {
