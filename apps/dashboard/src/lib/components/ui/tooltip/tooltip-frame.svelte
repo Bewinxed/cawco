@@ -5,6 +5,7 @@
    * room for it, its words and the keys that do the same.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { KbdGroup } from "#lib/components/ui/kbd/index.js";
   import { IconSessionAdd } from "#lib/icons.js";
   import * as Tooltip from "./index.js";
 
@@ -64,7 +65,7 @@
       <Tooltip.Content forceMount portalProps={{ disabled: true }} side="top">
         <span>{label}</span>
         {#if keys}
-          <kbd class="font-sans opacity-70">{keys}</kbd>
+          <KbdGroup {keys} />
         {/if}
       </Tooltip.Content>
     </Tooltip.Root>

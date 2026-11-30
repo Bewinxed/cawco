@@ -31,6 +31,7 @@
   import type { Attachment } from "svelte/attachments";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { KbdGroup } from "../kbd/index.js";
   import MorphText from "../morph-text/morph-text.svelte";
   import { type Glide, isGlideWords, type GlideWords as Words } from "./glide";
   import Root from "./tooltip.svelte";
@@ -333,6 +334,6 @@
       />{/if}</span
   >
   {#if payload.keys}
-    <kbd class="font-sans opacity-70">{payload.keys}</kbd>
+    <KbdGroup keys={payload.keys} />
   {/if}
 {/snippet}

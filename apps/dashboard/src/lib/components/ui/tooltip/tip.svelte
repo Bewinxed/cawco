@@ -14,6 +14,7 @@
    */
   import type { Snippet } from "svelte";
   import type { AnchorPair } from "../anchored.svelte.js";
+  import { KbdGroup } from "../kbd/index.js";
   import type { Glide } from "./glide";
   import Root from "./tooltip.svelte";
   import Content from "./tooltip-content.svelte";
@@ -134,7 +135,7 @@
         {label}</span
       >
       {#if keys}
-        <kbd class="font-sans opacity-70">{keys}</kbd>
+        <KbdGroup {keys} />
       {/if}
     </Content>
   </Root>

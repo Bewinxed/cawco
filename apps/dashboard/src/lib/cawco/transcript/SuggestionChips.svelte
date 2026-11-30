@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
+  import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { IconToolGeneric, IconToolMcp, IconToolSkill } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -289,7 +289,7 @@
         <span
           aria-hidden="true"
           class="inline-flex items-center gap-space-1 text-tx-2 text-sm font-normal whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
-          ><Kbd>⇧ Tab</Kbd> all</span
+          ><KbdGroup keys="⇧ Tab" /> all</span
         >
       {/if}
       {#if slow && shown.length === 0}
