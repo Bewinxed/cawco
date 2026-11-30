@@ -886,27 +886,6 @@
   color: var(--color-tx);
   @apply edge-float;
 }
-/* A tooltip's arrow: a square of its ground turned half out of its side,
-   ringed as the tooltip is, cut to its outer half (the triangle beyond the
-   diagonal through its centre, which stands inside the tooltip's edge), so
-   its ring meets the tooltip's on its two outer sides alone. A tenth past
-   the box keeps the ring in. */
-@utility tip-arrow {
-  background-color: var(--surface-ground);
-  @apply edge-float;
-  [data-side="top"] > & {
-    clip-path: polygon(110% -10%, 110% 110%, -10% 110%);
-  }
-  [data-side="bottom"] > & {
-    clip-path: polygon(-10% -10%, 110% -10%, -10% 110%);
-  }
-  [data-side="left"] > & {
-    clip-path: polygon(-10% -10%, 110% -10%, 110% 110%);
-  }
-  [data-side="right"] > & {
-    clip-path: polygon(-10% -10%, 110% 110%, -10% 110%);
-  }
-}
 @utility lift-ink {
   color: var(
     --lift-on,
