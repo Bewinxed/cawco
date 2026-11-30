@@ -36,7 +36,7 @@
 <ContextMenuPrimitive.SubTrigger
   class={cn(
     menuItemVariants(),
-    "cursor-default select-none type-label outline-hidden data-open:bg-ui data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "cursor-default select-none type-label outline-hidden shows-layer:bg-ui data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
     contextMenuSubTriggerVariants({ gap }),
     className
   )}
