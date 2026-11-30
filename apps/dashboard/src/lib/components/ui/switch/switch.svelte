@@ -1,15 +1,3 @@
-<script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
-  import { tv } from "#lib/utils.js";
-
-  /** Its callers' looks: set a hairline down, on its label's first line. */
-  const switchVariants = tv({
-    variants: { align: { "first-line": "mt-px" } },
-  });
-
-  type SwitchLooks = VariantProps<typeof switchVariants>;
-</script>
-
 <script lang="ts">
   import { Switch as SwitchPrimitive } from "bits-ui";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
@@ -19,12 +7,10 @@
     class: className,
     checked = $bindable(false),
     size = "default",
-    align,
     ...restProps
-  }: WithoutChildrenOrChild<SwitchPrimitive.RootProps> &
-    SwitchLooks & {
-      size?: "sm" | "default";
-    } = $props();
+  }: WithoutChildrenOrChild<SwitchPrimitive.RootProps> & {
+    size?: "sm" | "default";
+  } = $props();
 </script>
 
 <SwitchPrimitive.Root
@@ -53,7 +39,6 @@
     "hover:not-data-disabled:data-unchecked:bg-ui-3 active:not-data-disabled:data-unchecked:bg-ui-3",
     "data-checked:bg-accent hover:not-data-disabled:data-checked:bg-accent-surface-hover",
     "data-disabled:cursor-not-allowed data-disabled:opacity-50",
-    switchVariants({ align }),
     className
   )}
   data-size={size}
