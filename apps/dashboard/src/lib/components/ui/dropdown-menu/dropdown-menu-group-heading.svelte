@@ -15,11 +15,11 @@
 
 <!-- A group's heading, never read as one of its options: the meta role in
      muted ink (as the menu's Label), its words on the items' own inset
-     (`px-2.5`, the item's), so it stands over them and not among them (HIG,
+     (`px-menu-text`, the item's text edge), so it stands over them and not among them (HIG,
      Menus: a section's title is set apart from its items). -->
 <DropdownMenuPrimitive.GroupHeading
   class={cn(
-    "px-2.5 pt-space-2 pb-space-1 text-tx-2 type-meta data-[inset]:ps-space-8",
+    "px-menu-text coarse:px-menu-text-coarse pt-space-2 pb-space-1 text-tx-2 type-meta data-[inset]:ps-space-8",
     className
   )}
   data-inset={inset}

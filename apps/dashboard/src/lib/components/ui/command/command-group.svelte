@@ -22,7 +22,9 @@
   {...restProps}
 >
   {#if heading}
-    <CommandPrimitive.GroupHeading class="px-2 py-1.5 type-label text-tx-2">
+    <CommandPrimitive.GroupHeading
+      class="px-menu-text coarse:px-menu-text-coarse py-1.5 type-label text-tx-2"
+    >
       {heading}
     </CommandPrimitive.GroupHeading>
   {/if}
