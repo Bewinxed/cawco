@@ -86,21 +86,21 @@
         <div {...layer}>
           <div {...props}>
             {@render children?.()}
-            <!-- Its arrow: a sharp triangle of its ground on the side it
-                 opened from, pointing at its anchor's centre, ringed on its
-                 two outer edges in the tooltip's own ring (theme.css
-                 `tip-arrow`). A turned rounded square read as a nub (the
-                 owner's pins: "the sudden nipple", then "where is the
-                 tooltip's triangle"). -->
+            <!-- Its arrow (theme.css `tip-arrow`): the bubble's ground and,
+                 on its two outer edges only, the bubble's ring, its base a
+                 pixel over the bubble's edge, so bubble and arrow are one
+                 shape with one edge and, from `tip`'s filter, one shadow
+                 (Floating UI's FloatingArrow). -->
             <svg
               aria-hidden="true"
               class="tip-arrow"
               data-slot="tooltip-arrow"
-              height="6"
-              viewBox="0 0 12 6"
+              height="8"
+              viewBox="0 0 12 8"
               width="12"
             >
-              <path d="M0 0L6 5.5L12 0" />
+              <path d="M0 0H12L6 7Z" />
+              <path d="M0.857 1L6 7L11.143 1" data-edge />
             </svg>
           </div>
         </div>

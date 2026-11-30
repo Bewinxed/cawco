@@ -198,7 +198,6 @@
     aria-labelledby="{uid}-question"
     class="w-full"
     rows="own"
-    glide={false}
     layout="tiles"
     {multiple}
     readonly={!live}

@@ -34,7 +34,6 @@
   aria-labelledby={labelledby}
   bind:value={() => (value ? [value] : []), (next) => onpick(next[0] ?? null)}
   {disabled}
-  glide
 >
   {#each machines as machine (machine.id)}
     {@const Glyph = machineIcon(machine.os)}

@@ -61,8 +61,9 @@
     // Gliding, the group's pill is the pick (look "card": the picked edge
     // over the recess); the option stands over it, clear while chosen.
     group.glide && "relative z-2 control-glide",
-    // A record of a pick made: at rest under the pointer and the press.
-    group.readonly && "control-record",
+    // A record of a pick made: at rest under the pointer and the press;
+    // else an unpicked option's hover is its ring alone.
+    group.readonly ? "control-record" : "control-hint",
     group.layout === "list" &&
       "grid min-w-0 grid-cols-auto-fluid content-center items-box-start",
     group.layout === "tiles" &&
