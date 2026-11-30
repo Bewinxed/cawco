@@ -19,11 +19,11 @@
     "rounded-pill p-0.5 focus-halo",
     /* Its track's colour turns over --duration-base, and it takes the press
        every compact control takes (DESIGN.md, The Press Rule) where motion
-       is welcome. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
+       is welcome, shrinking over --duration-fast as every press does. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
        and `touch-area`'s 44px on a touch screen; the drawn track and the
        layout do not change. */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area",
-    "transition-[background-color,scale] duration-(--duration-base) ease-out",
+    "transition-[background-color,scale] duration-[var(--duration-base),var(--duration-fast)] ease-out",
     "motion-safe:active:not-data-disabled:scale-(--press-scale)",
     "aria-invalid:edge-ink-danger",
     /* Near Apple's proportions (HIG, Toggles: macOS 38 by 22 regular and
