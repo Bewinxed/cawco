@@ -1709,7 +1709,7 @@
 {#snippet tableBody(_block: string)}
   <div class="flex flex-col gap-space-3">
     {#if adding}
-      <div class="max-w-144 rounded-lg bg-bg p-space-3 shadow-sm">
+      <div class="max-w-144 rounded-lg bg-bg p-space-3 edge-flow">
         <NewTaskForm
           oncreate={(title, stage) => board.create(title, stage)}
           stage={newIn ?? ""}
@@ -1761,7 +1761,7 @@
           <!-- The tab already says `draft`; the bar says what it is and
                offers the two answers, kept together on one row. -->
           <div
-            class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg bg-bg-2 px-space-3 py-space-2 inset-ring inset-ring-ui"
+            class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
             out:crossOut
           >
             <span class="type-label min-w-0 shrink grow basis-56 text-tx"
@@ -2362,9 +2362,7 @@
         out:revealOut
       >
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}
-          <div
-            class="flex flex-col gap-space-2 rounded-lg bg-bg-2 p-space-2 inset-ring inset-ring-ui"
-          >
+          <div class="flex flex-col gap-space-2 rounded-lg p-space-2 recess">
             <Skeleton class="w-3/5" line="label" />
             <Skeleton class="w-full" height="card" radius="chip" />
             <Skeleton class="w-full" height="card" radius="chip" />

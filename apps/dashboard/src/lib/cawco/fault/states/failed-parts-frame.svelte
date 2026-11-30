@@ -58,7 +58,7 @@
     </p>
     {#if pill}
       <div
-        class="flex h-control-md max-w-(--composer-w) items-center rounded-lg border border-ui-2 bg-bg px-space-3 text-tx-2 shadow-sm type-body"
+        class="flex h-control-md max-w-(--composer-w) items-center rounded-lg bg-bg px-space-3 text-tx-2 edge-flow type-body"
       >
         Write to Claude Code
       </div>
@@ -112,7 +112,7 @@
     <div class="absolute inset-x-0 top-2/5 bottom-0 flex flex-col">
       <div
         data-preview-sheet
-        class="relative flex min-h-0 flex-1 flex-col rounded-t-lg bg-bg pt-space-3 shadow-lg"
+        class="relative flex min-h-0 flex-1 flex-col rounded-t-lg bg-bg pt-space-3 edge-float"
       >
         <span
           aria-hidden="true"

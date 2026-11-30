@@ -44,6 +44,20 @@
  *    transcript's last line under the composer's chips). A name the
  *    component's script declares from the inset counts as reading it
  *    where a tag draws with it (a style directive, `style`, `class`).
+ *  - a box's edge or shadow written by a component itself: a `shadow-sm`
+ *    (or any shadow size, `shadow-[…]`, `inset-shadow-[…]`), a ring or
+ *    inset ring in an interface grey (`ring-ui-2`, `inset-ring-ui`), or an
+ *    all-sides `border` in one (`border border-ui`). Every edge, ring and
+ *    shadow is the edge rule's (theme.css: `edge-flat`, `edge-flow`,
+ *    `edge-float`, `edge-sunk`, `edge-field`, and the recipes on them,
+ *    `lift`, `surface`, `surface-flow`, `recess`, `control`), keyed by where
+ *    a piece stands, so a change to the edges is a change to theme.css
+ *    alone (the owner, 2026-11-30). The kit's recipes (lib/tokens,
+ *    design.css, app.css's vendor glue, ui/**) are where they are written;
+ *    a dashed edge and a divider (`border-b`) stay borders; the few pieces
+ *    with no edge to take (a glyph's stroke, an image's frame in a clipped
+ *    box, a colour role's specimen, a selected swatch's ring of its own
+ *    colour, a column seam) are listed by file.
  *  These four colour rules hold in the design system's own files (the kit,
  *  the board, the motion helpers) until the app moves onto the roles:
  *  - a colour named by its hue (`text-red`, `--color-orange`): a component
@@ -68,9 +82,23 @@ import { type AST, parse } from "svelte/compiler";
 export const checkReads = ["apps/dashboard/src/"];
 
 const ROOT = resolve(import.meta.dir, "..");
+/** Where the edge rule's recipes are written: the token sheets, design.css,
+    app.css's glue for the vendors' sheets, the kit, and the board's frozen
+    comparison of the kit as it stood. */
+const EDGE_RECIPES = [
+  ":(exclude)apps/dashboard/src/lib/tokens/",
+  ":(exclude)apps/dashboard/src/design.css",
+  ":(exclude)apps/dashboard/src/app.css",
+  ":(exclude)apps/dashboard/src/lib/components/ui/",
+  ":(exclude)apps/dashboard/src/lib/design-board/today/",
+];
 const RULES: {
   name: string;
   pattern: string;
+  /** A second pattern the same line holds too. */
+  and?: string;
+  /** A pattern the line must not hold. */
+  not?: string;
   fixed?: boolean;
   exclude?: string | string[];
   /** Where it holds, when not the whole dashboard. */
@@ -141,6 +169,47 @@ const RULES: {
     ],
   },
   {
+    name: "a box's shadow is the edge rule's (theme.css edge-flow, edge-float, edge-sunk; lift, surface, recess, control), never a shadow utility of its own",
+    pattern:
+      "(^|[^-[:alnum:]])(inset-)?shadow-(2xs|xs|sm|md|lg|xl|2xl|\\[|\\()",
+    exclude: [
+      ...EDGE_RECIPES,
+      // A column seam: a divider drawn as a side shadow, so it takes no room.
+      ":(exclude)apps/dashboard/src/lib/cawco/Shell.svelte",
+      // A picked swatch's ring is its own colour round a gap (a glyph).
+      ":(exclude)apps/dashboard/src/lib/cawco/accounts/Swatches.svelte",
+    ],
+  },
+  {
+    name: "a box's edge is the edge rule's ring (theme.css edge-flat; lift, surface, recess, control), never a ring or inset ring of its own in an interface grey",
+    pattern:
+      "(^|[^-[:alnum:]])(inset-)?ring-(ui|ui-2|ui-3|line|bg-2)([^-[:alnum:]]|$)",
+    exclude: [
+      ...EDGE_RECIPES,
+      // A glyph's own strokes and cuts (an account figure's marks, the
+      // canvas grip's corner).
+      ":(exclude)apps/dashboard/src/lib/cawco/accounts/figure.ts",
+      ":(exclude)apps/dashboard/src/lib/cawco/canvas/CanvasGrip.svelte",
+      // The colour roles' specimens: each grey shown as the ring it draws.
+      ":(exclude)apps/dashboard/src/lib/design-board/Colour.svelte",
+    ],
+  },
+  {
+    name: "a box's all-sides edge is the edge rule's ring outside it (theme.css edge-flat; recess, lift, surface), never a border in an interface grey (a divider, border-b, and a dashed edge stay borders)",
+    pattern: '(^|[ "`:])border([ "`]|$)',
+    and: "(^|[^-[:alnum:]])border-(ui|ui-2|ui-3)([^-[:alnum:]]|$)",
+    not: "border-dashed",
+    exclude: [
+      ...EDGE_RECIPES,
+      // An image's frame drawn inside its clipped box, over the picture.
+      ":(exclude)apps/dashboard/src/lib/cawco/files/ArtifactCards.svelte",
+      ":(exclude)apps/dashboard/src/lib/cawco/tasks/MediaPlayer.svelte",
+      // A colour swatch's frame.
+      ":(exclude)apps/dashboard/src/lib/cawco/graph/DialChoice.svelte",
+      ":(exclude)apps/dashboard/src/lib/cawco/graph/DialRow.svelte",
+    ],
+  },
+  {
     name: "a failure is never a toast (DESIGN.md, Flow: a failure leaves the person where they were): say it where it happened, in the error formula, with its way out (RowFault, the pane's line, the composer's)",
     pattern: "(^|[^[:alnum:]_$])toast\\.(error|warning)([^[:alnum:]_$]|$)",
   },
@@ -148,7 +217,7 @@ const RULES: {
 
 const outs = await Promise.all(
   RULES.map((rule) =>
-    Bun.$`git grep --untracked -n ${rule.fixed ? "-F" : "-E"} -e ${rule.pattern} -- ${rule.only ?? ["apps/dashboard/src"]} ${rule.exclude ? [rule.exclude].flat() : []}`
+    Bun.$`git grep --untracked -n ${rule.fixed ? "-F" : "-E"} -e ${rule.pattern} ${rule.and ? ["--and", "-e", rule.and] : []} ${rule.not ? ["--and", "--not", "-e", rule.not] : []} -- ${rule.only ?? ["apps/dashboard/src"]} ${rule.exclude ? [rule.exclude].flat() : []}`
       .cwd(ROOT)
       .nothrow()
       .quiet()
@@ -390,7 +459,7 @@ for (const [i, rule] of RULES.entries()) {
 }
 console.log(
   found === 0
-    ? "style greps: no transition-all, no filter in a transition list, no has-[.class], no per-element pointer cursor, no dur-* class, no failure toast, no colour named by its hue, no palette step outside the token sheets, no colour role at a share of its own, no colour derived from a role outside the system sheets, no @keyframes that cuts and moves, no kit-tree-row without its depth, no bottom inset read off a box without data-safe-bottom"
+    ? "style greps: no transition-all, no filter in a transition list, no has-[.class], no per-element pointer cursor, no dur-* class, no failure toast, no colour named by its hue, no palette step outside the token sheets, no colour role at a share of its own, no colour derived from a role outside the system sheets, no edge, ring or shadow of a box's own outside the edge rule's recipes, no @keyframes that cuts and moves, no kit-tree-row without its depth, no bottom inset read off a box without data-safe-bottom"
     : `style greps: ${found} match${found === 1 ? "" : "es"}`
 );
 process.exit(found === 0 ? 0 : 1);

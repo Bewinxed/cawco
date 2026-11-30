@@ -85,7 +85,7 @@
 
 <a
   data-task-card
-  class="press-tint focus-inset flex flex-col gap-space-1 rounded-sm bg-bg px-space-3 pt-space-2 pb-space-3 text-tx no-underline shadow-sm transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-group-data-picked/task:hover:bg-ui not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui"
+  class="press-tint focus-inset flex flex-col gap-space-1 rounded-sm bg-bg px-space-3 pt-space-2 pb-space-3 text-tx no-underline edge-flow transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-group-data-picked/task:hover:bg-ui not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui"
   data-flip-enter={flying ? "own" : undefined}
   data-share={key}
   data-task={task.id}

@@ -7,7 +7,7 @@
     variants: {
       variant: {
         default: "hover:text-tx",
-        outline: "bg-bg ring ring-ui-2 hover:text-tx",
+        outline: "bg-bg edge-flat hover:text-tx",
       },
       size: {
         default: "h-row type-label",

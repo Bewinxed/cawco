@@ -200,7 +200,7 @@
         {#each slots as slot (slot)}
           <li
             class={[
-              "min-h-14 content-center items-start rounded-sm bg-bg px-space-4 py-space-3 shadow-sm",
+              "min-h-14 content-center items-start rounded-sm bg-bg px-space-4 py-space-3 edge-flow",
               glyphed ? "rows-grid gap-x-space-3" : "grid grid-cols-1",
             ]}
             style:--row-cols={glyphed
@@ -249,7 +249,7 @@
             <button
               data-slot="suggestion"
               class={[
-                "mark-line press-tint w-full min-h-14 content-center items-start rounded-sm bg-bg px-space-4 py-space-3 text-start text-tx shadow-sm select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
+                "mark-line press-tint w-full min-h-14 content-center items-start rounded-sm bg-bg px-space-4 py-space-3 text-start text-tx edge-flow select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
                 glyphed ? "rows-grid gap-x-space-3" : "grid grid-cols-1",
               ]}
               onclick={() => onpick(suggestion)}

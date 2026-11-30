@@ -109,7 +109,7 @@
             >
               <span
                 data-slot="tile"
-                class="inline-flex items-center justify-center flex-none size-space-6 rounded-xs bg-bg shadow-sm [&>*]:size-space-4"
+                class="inline-flex items-center justify-center flex-none size-space-6 rounded-xs bg-bg edge-flow [&>*]:size-space-4"
                 style:color={section.hue}><section.icon /></span
               >
               <span

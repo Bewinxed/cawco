@@ -30,7 +30,7 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    details recess inside it in both schemes. */
 .cawco-section-failed, .cawco-stage-failed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-space-2); inline-size: 0;
   min-inline-size: max(100%, calc(var(--spacing) * 60)); box-sizing: border-box; padding: var(--spacing-space-3); background: var(--color-bg);
-  border: 1px solid var(--color-ui); border-radius: var(--radius-sm); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); }
+  box-shadow: var(--edge-flat-shadow); border-radius: var(--radius-sm); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); }
 .cawco-section-failed-line { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-red); text-wrap: pretty; }
 /* Who is on it, under what failed: the muted ink, a calm line beside the red one. */
 .cawco-failed-fixing { margin: 0; font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx-2); text-wrap: pretty; }
@@ -164,8 +164,8 @@ html.cawco-map .cawco-column { position: absolute; inset-block-start: 0; inset-i
 .cawco-stage-failed-message { margin: 0; max-inline-size: var(--spacing-measure); font: var(--font-weight-normal) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); overflow-wrap: anywhere; }
 /* Try again: the kit's sm outline button. */
 .cawco-stage-failed button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; block-size: var(--spacing-control-sm);
-  padding-inline: var(--spacing-space-3); border: 1px solid var(--color-tx-2); border-radius: var(--radius-sm); background: var(--color-bg);
-  box-shadow: var(--shadow-sm); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
+  padding-inline: var(--spacing-space-3); border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--color-bg);
+  box-shadow: var(--edge-flow-shadow); font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-tx); cursor: pointer; }
 @media (hover: hover) { .cawco-stage-failed button:hover { background: var(--color-ui); } }
 .cawco-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;

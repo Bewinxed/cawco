@@ -81,10 +81,10 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   selection that moves cross-fades (`data-swap`) over --duration-base.
  * - `card` (the host's `data-highlight`): a grid of icon cards
  *   (updates/ChannelCards.svelte), whose pill is the channel card's
- *   selection frame, 1px brand-solid over the recess at the card's own
- *   radius, drawn over the card's border and fill and under its face
- *   (CardFace): the box's own border, inside its size, so the frame stands
- *   on the card's edge.
+ *   selection frame, a 1px coral ring over the recess at the card's own
+ *   radius, drawn over the card's ring and fill and under its face
+ *   (CardFace): outside the box, where the card's own ring stands (the
+ *   edge rule's), so the frame stands on the card's edge.
  */
 const LAYERS = `
 [data-slot^="highlight-"] {
@@ -135,7 +135,9 @@ const LAYERS = `
 }
 :host([data-highlight="card"]) :is([data-slot="highlight-pill"], [data-slot="highlight-trail"]) {
   z-index: 1;
-  border: 1px solid var(--color-accent);
+  /* The picked card's ring, where the card's own (the edge rule's, outside
+     its box) stands, in coral. */
+  box-shadow: 0 0 0 1px var(--color-accent);
   background-color: var(--color-bg-2);
 }
 `;

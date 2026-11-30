@@ -5,25 +5,27 @@
    * The hanging card's recipe, over the kit's floating surface
    * (`floatingSurface`, motion `hang`).
    *
-   * Its surface is named (`--hang-surface`) so the cut across its top edge
-   * is drawn in it; a card on another surface sets that, not `background`
-   * (`surface`). What runs on through the cut (`--hang-neck`) is the card's
-   * own surface. Its edge is drawn by `::after` rather than its border, so
-   * its top can be cut across the anchor's span and its flared foot
+   * Its surface is named (`--hang-surface`), its float's own ground at its
+   * level (theme.css `surface`), so the cut across its top edge is drawn in
+   * it; a card on another surface sets that, not `background` (`surface`).
+   * What runs on through the cut (`--hang-neck`) is the card's own surface.
+   * Its edge is its float's ring (the edge rule's, outside its box, the row
+   * above its top), so its top can be cut across the anchor's span and its
+   * flared foot
    * (`--neck-start`, `--neck-end`, `--neck-flare-start`, `--neck-flare-end`,
    * in the card's own coordinates, written from `hang`); on a flush side
    * (`data-flush`) its top corner is square and the cut stops one pixel
    * short, so the anchor's flank runs straight on into the card's side. The
    * cut (`::before`) is the card's top edge drawn again in the neck's
-   * surface, two pixels tall: a card hung at a fractional offset (the
+   * surface, two pixels tall from the ring's row: a card hung at a fractional offset (the
    * glass in Caw's settings hero) spreads its 1px edge over two device
    * rows, which a 1px cut only part covered, leaving a hairline across the
    * join. It is clipped from the flare's outer circle (`--neck-cut`, written by
    * hang's `setNeck`), so the anchor's curve runs on into the card's edge as
    * one stroke. A clip, not a mask: a mask drew the whole card's edge
    * through a buffer of its own on every paint. Its overlay shadow is cut at
-   * its top edge (room for the whole shadow past the other three), so none
-   * falls on the anchor. A card that `rises` wears all of this on its foot
+   * its ring's row above its top (room for the whole shadow past the other
+   * three), so none falls on the anchor. A card that `rises` wears all of this on its foot
    * instead: the cut, the square flush corner and the clip of its shadow,
    * and shut it stands down past its own height.
    *
@@ -37,7 +39,7 @@
    *
    * `glass`: from the top bar's glass. Its shadow is the picture the Shell
    * draws once (motion/hung-shadow) as its border-image, under its own
-   * surface (the `hung-surface` element), not a box-shadow.
+   * surface (the `hung-surface` element); its box-shadow keeps its ring.
    * A phone is the `shell` container under the desk line (`@max-desk/shell`,
    * as BarGlass reads it), never the window's: the card stands inside the
    * shell it hangs in, so it takes its form from that shell's width in the
@@ -47,7 +49,7 @@
    * out unseen.
    */
   const hangCardVariants = tv({
-    base: "relative border-0 bg-(--hang-surface) [--hang-neck:var(--hang-surface)] [--hang-surface:var(--color-bg)] before:pointer-events-none before:absolute before:left-(--gap-from) before:z-2 before:h-0.5 before:w-[calc(var(--gap-to)-var(--gap-from))] before:bg-(--hang-neck) before:[--gap-from:calc(var(--neck-start)-var(--neck-flare-start,0px))] before:[--gap-to:calc(var(--neck-end)+var(--neck-flare-end,0px))] before:[clip-path:var(--neck-cut,none)] after:pointer-events-none after:absolute after:inset-0 after:z-1 after:rounded-[inherit] after:border after:border-ui-2 data-[flush=end]:before:[--gap-to:calc(var(--neck-end)-1px)] data-[flush=start]:before:[--gap-from:1px] data-[rehearsing]:invisible",
+    base: "relative border-0 bg-(--hang-surface) [--hang-neck:var(--hang-surface)] [--hang-surface:var(--surface-ground)] before:pointer-events-none before:absolute before:left-(--gap-from) before:z-2 before:h-0.5 before:w-[calc(var(--gap-to)-var(--gap-from))] before:bg-(--hang-neck) before:[--gap-from:calc(var(--neck-start)-var(--neck-flare-start,0px))] before:[--gap-to:calc(var(--neck-end)+var(--neck-flare-end,0px))] before:[clip-path:var(--neck-cut,none)] data-[flush=end]:before:[--gap-to:calc(var(--neck-end)-1px)] data-[flush=start]:before:[--gap-from:1px] data-[rehearsing]:invisible",
     variants: {
       /**
        * Which edge meets the anchor: its top (it hangs) or its foot (it
@@ -58,15 +60,17 @@
        */
       rises: {
         false:
-          "[clip-path:inset(0_calc(-1*--spacing(30))_calc(-1*--spacing(30))_round_0_0_var(--radius-lg)_var(--radius-lg))] before:top-0 data-[flush=end]:rounded-se-none data-[flush=start]:rounded-ss-none",
-        true: "[clip-path:inset(calc(-1*--spacing(30))_calc(-1*--spacing(30))_0_round_var(--radius-lg)_var(--radius-lg)_0_0)] before:bottom-0 before:-scale-y-100 data-[flush=end]:rounded-ee-none data-[flush=start]:rounded-es-none",
+          "[clip-path:inset(-1px_calc(-1*--spacing(30))_calc(-1*--spacing(30))_round_0_0_var(--radius-lg)_var(--radius-lg))] before:-top-px data-[flush=end]:rounded-se-none data-[flush=start]:rounded-ss-none",
+        true: "[clip-path:inset(calc(-1*--spacing(30))_calc(-1*--spacing(30))_-1px_round_var(--radius-lg)_var(--radius-lg)_0_0)] before:-bottom-px before:-scale-y-100 data-[flush=end]:rounded-ee-none data-[flush=start]:rounded-es-none",
       },
       tab: {
-        true: "translate-none shadow-none will-change-auto [clip-path:path('M_0_0_Z')] before:hidden after:hidden",
+        true: "translate-none shadow-none will-change-auto [clip-path:path('M_0_0_Z')] before:hidden",
         false: "motion-safe:will-change-[translate]",
       },
+      /* On the glass its ring stays its box-shadow and its shadow is the
+         picture (motion/hung-shadow). */
       glass: {
-        true: "shadow-none",
+        true: "data-glass-card:[box-shadow:var(--edge)]",
       },
       /** The tab's menu hangs on the tab's own surface, as the session card's head is. */
       surface: { recess: "[--hang-surface:var(--color-bg-2)]" },
@@ -128,7 +132,8 @@
    * (`joined`): Caw's glass its `.join`, a tab its `.neck`.
    *
    * A card on the bar's glass (`glass`) wears the hung shadow, the picture
-   * of `--shadow-overlay-hung` the Shell draws once (motion/hung-shadow),
+   * of `--edge-float-drop` the Shell draws once (motion/hung-shadow), its
+   * ring still its own box-shadow,
    * over its own surface (`hung-surface`). It is drawn where it is
    * mounted, never portaled, so it stands in the `shell` container its site
    * gives it (the Shell's layer, a states frame's) and takes its form from

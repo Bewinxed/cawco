@@ -114,7 +114,6 @@
 )}
   <Popover.Content
     align="start"
-    frame="panel-high"
     gap="none"
     height="available"
     overflow="clip"

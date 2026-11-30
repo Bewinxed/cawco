@@ -123,7 +123,7 @@
   aria-label="Output of {titleOf(install)}"
   style:--output-head="{headHeight}px"
   class={[
-    "fixed z-(--layer-float) flex flex-col bg-bg shadow-lg timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
+    "fixed z-(--layer-float) flex flex-col bg-bg edge-float timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
     phone.current
       ? "inset-0 data-[state=closed]:translate-y-full"
       : "inset-y-0 end-0 w-120 border-s border-s-ui data-[state=closed]:translate-x-full",

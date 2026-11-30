@@ -96,7 +96,7 @@
 
 <div class="flex h-full min-h-0 flex-col gap-space-4" data-slot="setup-draft">
   <div
-    class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2 rounded-lg bg-bg-2 px-space-3 py-space-2 inset-ring inset-ring-ui"
+    class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
     data-slot="draft-bar"
     data-state={barState}
   >

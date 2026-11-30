@@ -373,13 +373,7 @@
               <span>{toolWords.notUpdated}</span>
             </Badge>
           </Popover.Trigger>
-          <Popover.Content
-            align="start"
-            frame="panel-high"
-            gap="none"
-            pad="none"
-            width="widest"
-          >
+          <Popover.Content align="start" gap="none" pad="none" width="widest">
             <header
               class="flex items-baseline gap-space-1 border-b border-ui px-space-3 py-space-2"
             >
@@ -458,13 +452,7 @@
               {/if}
             </Badge>
           </Popover.Trigger>
-          <Popover.Content
-            align="start"
-            frame="panel-high"
-            gap="none"
-            pad="none"
-            width="widest"
-          >
+          <Popover.Content align="start" gap="none" pad="none" width="widest">
             <header
               class="flex items-baseline gap-space-1 border-b border-ui px-space-3 py-space-2"
             >
@@ -513,7 +501,7 @@
             <span>Unsupported</span>
           </Badge>
         </Popover.Trigger>
-        <Popover.Content align="start" frame="panel-high" width="wide">
+        <Popover.Content align="start" width="wide">
           <p class="type-body text-tx">
             {toolStatus?.detail ?? "No install method for this platform."}
           </p>

@@ -889,8 +889,7 @@
       data-slot="tile"
       class={[
         "flex flex-col gap-space-3",
-        look === "section" &&
-          "rounded-sm border border-ui bg-bg p-space-3 shadow-sm",
+        look === "section" && "rounded-sm bg-bg p-space-3 edge-flow",
       ]}
       {@attach land(() => share)}
       {@attach morph()}

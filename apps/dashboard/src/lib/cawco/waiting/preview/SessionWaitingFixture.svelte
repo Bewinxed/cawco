@@ -332,7 +332,7 @@
       </p>
     </div>
     <div
-      class="relative m-space-2 flex w-95 flex-none flex-col overflow-clip rounded-lg bg-bg shadow-sm max-desk:m-0 max-desk:w-full max-desk:rounded-none"
+      class="relative m-space-2 flex w-95 flex-none flex-col overflow-clip rounded-lg bg-bg edge-flow max-desk:m-0 max-desk:w-full max-desk:rounded-none"
       data-caw-panel
       style:--bar-room="var(--spacing-control-lg)"
     >

@@ -89,9 +89,9 @@ const CHROME = `
     inline-size: ${ICON}px; block-size: ${ICON}px; margin: 0; padding: 0;
     translate: -50% -50%;
     display: grid; place-items: center;
-    border: 1px solid var(--color-ui-2); border-radius: 50%;
+    border: 0; border-radius: 50%;
     background: var(--color-bg); color: var(--color-tx);
-    box-shadow: var(--shadow-sm); cursor: pointer; pointer-events: auto;
+    box-shadow: var(--edge-float-shadow); cursor: pointer; pointer-events: auto;
     touch-action: none;
   }
   .ink-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

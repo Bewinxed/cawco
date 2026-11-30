@@ -268,7 +268,7 @@
          glass's do (design.css `concentric-row`), each marked by where it
          stands (placeItems). -->
     <media-container
-      class="flex h-control-md w-full min-w-0 items-center gap-space-1 rounded-pill bg-bg p-space-1 shadow-sm outline-1 -outline-offset-1 outline-ui concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4"
+      class="flex h-control-md w-full min-w-0 items-center gap-space-1 rounded-pill bg-bg p-space-1 edge-flow concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4"
       data-glass
       style:--r-outer="calc(var(--spacing-control-md) / 2)"
       {@attach placeItems}

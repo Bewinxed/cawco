@@ -3,12 +3,11 @@
   import { tv } from "#lib/utils.js";
 
   /** Its callers' looks: a least width over the kit's; or a card of its
-      own (a width, the card's corner and high shadow, its padding). */
+      own (a width and its padding); its edge and shadow are its level's. */
   const contextMenuSubContentVariants = tv({
     variants: {
       min: { standard: "min-w-52" },
       width: { wide: "w-64" },
-      frame: { "panel-high": "rounded-lg shadow-lg" },
       pad: { card: "p-3" },
     },
   });
@@ -33,7 +32,6 @@
     portalProps,
     min,
     width,
-    frame,
     pad,
     children,
     /* Off: see popover-content.svelte. */
@@ -59,7 +57,7 @@
     class={cn(
       floatingSurface(),
       "relative min-w-32 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
-      contextMenuSubContentVariants({ min, width, frame, pad }),
+      contextMenuSubContentVariants({ min, width, pad }),
       className
     )}
     data-slot="context-menu-sub-content"

@@ -60,7 +60,7 @@
 
 <article
   data-slot="record"
-  class="flex min-w-0 scroll-mt-space-4 flex-col overflow-hidden rounded-lg bg-bg shadow-sm"
+  class="flex min-w-0 scroll-mt-space-4 flex-col overflow-hidden rounded-lg bg-bg edge-flow"
   id={card.id}
 >
   {#if card.still}
@@ -224,7 +224,7 @@
                   {#if option.recommended}
                     <span
                       data-slot="tag"
-                      class="type-meta rounded-xs border border-ui px-space-1 text-tx-2"
+                      class="type-meta rounded-xs px-space-1 text-tx-2 edge-flat"
                       >{words.recommended}</span
                     >
                   {/if}

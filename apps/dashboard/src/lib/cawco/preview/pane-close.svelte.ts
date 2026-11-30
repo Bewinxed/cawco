@@ -66,7 +66,8 @@ export class PaneClose {
     const rect = pane.getBoundingClientRect();
     const stand = document.createElement("div");
     stand.setAttribute("aria-hidden", "true");
-    stand.className = "preview-close-flight";
+    // A float in flight (theme.css `edge-float`).
+    stand.className = "preview-close-flight edge-float";
     Object.assign(stand.style, {
       position: "fixed",
       left: `${rect.left}px`,
@@ -75,7 +76,6 @@ export class PaneClose {
       height: `${rect.height}px`,
       borderRadius: "var(--radius-lg)",
       background: "var(--color-bg)",
-      boxShadow: "var(--shadow-lg)",
       pointerEvents: "none",
       zIndex: "calc(var(--layer-float) + 10)",
     });

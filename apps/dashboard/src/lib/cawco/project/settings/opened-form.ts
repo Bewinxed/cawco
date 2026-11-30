@@ -10,7 +10,7 @@
 
 /** The opened form's surface and its fields' rhythm. */
 export const OPENED_FORM =
-  "flex min-w-0 flex-col gap-space-4 rounded-sm border border-ui bg-bg p-space-4 shadow-sm";
+  "flex min-w-0 flex-col gap-space-4 rounded-sm bg-bg p-space-4 edge-flow";
 
 /** One field: its label over its control. */
 export const FORM_FIELD = "flex min-w-0 flex-col gap-space-2";

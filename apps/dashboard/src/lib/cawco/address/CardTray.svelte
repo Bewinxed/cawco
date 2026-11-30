@@ -46,8 +46,8 @@
   class={[
     "relative min-w-0",
     form === "desk"
-      ? "rounded-xl bg-bg-2 p-(--tray-pad) shadow-lg"
-      : "rounded-t-lg border-t border-ui bg-bg shadow-lg",
+      ? "rounded-xl bg-bg-2 p-(--tray-pad) edge-float"
+      : "rounded-t-lg bg-bg edge-float",
   ]}
   data-form={form}
   data-step={tray.step}
@@ -99,7 +99,7 @@
       </div>
       {#if slot}
         <div
-          class="w-full min-w-0 rounded-sm border border-ui-2 bg-bg-2 p-space-3 text-start"
+          class="w-full min-w-0 rounded-sm p-space-3 text-start recess"
           data-slot="slot"
           transition:unfold
         >

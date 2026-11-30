@@ -195,7 +195,7 @@
 <section
   data-slot="limits-block-card"
   aria-labelledby="limits-title"
-  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-6 shadow-sm max-phone:p-space-4"
+  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-6 edge-flow max-phone:p-space-4"
   style:--ring-ground="var(--color-bg)"
 >
   <h2 data-slot="title" class="type-label text-tx-2" id="limits-title">

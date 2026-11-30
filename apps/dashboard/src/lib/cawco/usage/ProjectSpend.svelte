@@ -514,7 +514,7 @@
              the This month tile. -->
         <div
           data-slot="ledger"
-          class="overflow-hidden rounded-lg bg-bg shadow-sm"
+          class="overflow-hidden rounded-lg bg-bg edge-flow"
         >
           <!-- Under 640px each row is a card: its name across it, then its
                count, spend and last word; each band stays as its section's

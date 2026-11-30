@@ -55,7 +55,7 @@
 <div
   data-block-wide={wide || undefined}
   data-slot="ledger"
-  class="overflow-hidden rounded-lg bg-bg shadow-sm"
+  class="overflow-hidden rounded-lg bg-bg edge-flow"
   {@attach needsRoom}
 >
   <Table.Root fadeEdges stacks="phone" style="--card-cols: minmax(0, 1fr)">

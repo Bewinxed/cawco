@@ -390,7 +390,7 @@
     <!-- The list's frame at its size while the pages are read (The Claim Of Nothing Rule). -->
     <div
       aria-busy="true"
-      class="grid gap-y-space-3 rounded-lg bg-bg p-space-3 shadow-sm"
+      class="grid gap-y-space-3 rounded-lg bg-bg p-space-3 edge-flow"
       data-slot="list-skeleton"
     >
       <Skeleton line="label" radius="text" width="name" />
@@ -422,7 +422,7 @@
     </div>
   {:else}
     <div
-      class="grid grid-cols-(--list-cols) gap-x-space-3 rounded-lg bg-bg p-space-1 shadow-sm @max-phone/decisions:grid-cols-(--list-cols-narrow)"
+      class="grid grid-cols-(--list-cols) gap-x-space-3 rounded-lg bg-bg p-space-1 edge-flow @max-phone/decisions:grid-cols-(--list-cols-narrow)"
       data-slot="list"
       style:--list-cols={COLS}
       style:--list-cols-narrow={COLS_NARROW}

@@ -216,12 +216,12 @@
 
           {#if failed && branch.error}
             <p
-              class="mt-space-4 p-space-3 rounded-xs text-base font-normal text-red bg-bg shadow-sm whitespace-pre-wrap"
+              class="mt-space-4 p-space-3 rounded-xs text-base font-normal text-red bg-bg edge-flow whitespace-pre-wrap"
             >
               {branch.error}
             </p>
           {:else if view.report}
-            <section class="mt-space-4 p-space-3 rounded-xs bg-bg shadow-sm">
+            <section class="mt-space-4 p-space-3 rounded-xs bg-bg edge-flow">
               <h4
                 class="text-base font-medium tracking-caps uppercase text-tx-2 mb-space-2"
               >

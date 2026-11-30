@@ -72,8 +72,13 @@
          dialog on its title's line (the lead grid's text edge: the lead
          column and its gutter), so all the dialog's words start at one edge
          and the tile stands alone in its column, the owner's pick of
-         2026-11-30. The grid asks its own :has() and hands the edge down. */
-      grid: "grid min-h-0 flex-1 gap-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:calc(var(--spacing-lead)+var(--spacing-space-3))] [&>:not([data-slot=dialog-header])]:ms-(--dialog-text-edge,0px)",
+         2026-11-30. The grid asks its own :has() and hands the edge down.
+         Its one column is the scroller's width and never its content's
+         (`grid-cols-1`: minmax(0, 1fr)), so a part that cannot shrink by the
+         edge wraps inside it rather than widening the column past the
+         scroller, whose `overflow-y` scrolls the x axis too (pin 1 on the
+         edge sheet: a footer's buttons drew a scrollbar under it). */
+      grid: "grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto overscroll-contain [&:has(>[data-slot=dialog-header]_[data-slot=icon-tile])]:[--dialog-text-edge:calc(var(--spacing-lead)+var(--spacing-space-3))] [&>:not([data-slot=dialog-header])]:ms-(--dialog-text-edge,0px)",
     },
     variants: {
       bodyPad: {

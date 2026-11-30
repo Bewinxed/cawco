@@ -108,7 +108,7 @@
   <ul class="grid gap-space-3 @phone:grid-cols-2">
     {#each SPECIMENS as specimen (specimen.id)}
       <li
-        class="flex min-w-0 flex-col gap-space-3 rounded-lg p-space-3 ring ring-ui"
+        class="flex min-w-0 flex-col gap-space-3 rounded-lg p-space-3 edge-flat"
       >
         <div class="flex flex-col">
           <p class="type-label">

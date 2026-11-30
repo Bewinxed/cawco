@@ -64,34 +64,36 @@
     CheckboxLooks = $props();
 </script>
 
-<!-- Invalid shows its danger edge only while unticked: ticked or part
-     ticked, the accent fill's edge stands. -->
+<!-- Invalid shows its danger ring only while unticked: ticked or part
+     ticked, the neutral ring round its fill stands (pins 112, 113). -->
 <CheckboxPrimitive.Root
   class={cn(
     "peer relative flex size-icon-lg coarse:size-6 shrink-0 items-center",
-    "justify-center rounded-xs border focus-halo",
+    "justify-center rounded-xs border border-transparent focus-halo [--focus-border:transparent]",
     /* Drawn at 20px under a pointer and 24px under a finger, matching Switch's
        20px/24px thumb and HIG proportions, with a 16px/20px glyph; its hit
        area reaches 44px under a finger and 24px under a fine pointer
        (DESIGN.md, The 44 Touch Rule, The 24 Pointer Rule). */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area [--hit-edge:1px]",
-    /* Unticked it is a raised well on its ground (a hairline edge and a
-       contact shadow), recessed by night; ticked or part ticked it fills
-       with the accent. Under the pointer the well tints and its edge
-       firms, under a press it tints further and shrinks (DESIGN.md, Motion:
-       a compact control shrinks); a filled box lightens under the pointer. */
-    "border-ui-3 bg-bg shadow-[0_1px_2px_var(--color-shadow)]",
-    "transition-[background-color,border-color,scale] duration-(--duration-fast) ease-out",
+    /* A box that takes a tick: the edge rule's field (theme.css
+       `edge-field`), its ring over the contact shadow, recessed by night;
+       ticked or part ticked it fills with the accent inside the same
+       neutral ring. Under the pointer the box tints, under a press it tints
+       further and shrinks (DESIGN.md, Motion: a compact control shrinks);
+       a filled box lightens under the pointer. Its transparent border is
+       what forced colours draw. */
+    "bg-bg edge-field",
+    "transition-[background-color,scale] duration-(--duration-fast) ease-out",
     "dark:data-unchecked:bg-bg-2",
-    "hover:not-disabled:data-unchecked:not-aria-invalid:border-tx-3 hover:not-disabled:data-unchecked:bg-ui",
+    "hover:not-disabled:data-unchecked:bg-ui",
     "active:not-disabled:data-unchecked:bg-ui-2",
     "hover:not-disabled:not-data-unchecked:bg-accent-surface-hover",
     "motion-safe:active:not-disabled:scale-(--press-scale)",
     "disabled:cursor-not-allowed disabled:opacity-50",
     "group-data-[disabled=true]/field:opacity-50",
-    "aria-invalid:data-unchecked:not-data-[state=indeterminate]:border-danger",
-    "data-checked:border-accent data-checked:bg-accent data-checked:text-on-accent",
-    "data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-on-accent",
+    "aria-invalid:data-unchecked:not-data-[state=indeterminate]:edge-ink-danger",
+    "data-checked:bg-accent data-checked:text-on-accent",
+    "data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-on-accent",
     checkboxVariants({ reveal }),
     className
   )}

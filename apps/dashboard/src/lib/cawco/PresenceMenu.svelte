@@ -131,10 +131,8 @@
                 class={[
                   "absolute -end-px -bottom-px size-1.5 rounded-pill ring-2 ring-bg transition-[background-color,box-shadow] duration-(--duration-fast) ease-out",
                   dot === "here" && "bg-green",
-                  dot === "away" &&
-                    "bg-bg inset-ring-(length:--edge-in) inset-ring-tx-2",
-                  dot === "appearing" &&
-                    "bg-bg inset-ring-(length:--edge-in) inset-ring-orange",
+                  dot === "away" && "bg-bg inset-ring inset-ring-tx-2",
+                  dot === "appearing" && "bg-bg inset-ring inset-ring-orange",
                 ]}
               ></span>
             </span>

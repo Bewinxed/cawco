@@ -263,7 +263,7 @@
         aria-label="Archived, {archived.length} {archived.length === 1
           ? 'task'
           : 'tasks'}. Open it."
-        class="select-none press-tint mb-space-3 flex w-control-lg flex-none flex-col items-center gap-space-2 rounded-lg border-none border-current bg-bg-2 px-0 py-space-3 text-tx-2 inset-ring inset-ring-ui"
+        class="select-none press-tint mb-space-3 flex w-control-lg flex-none flex-col items-center gap-space-2 rounded-lg border-none border-current px-0 py-space-3 text-tx-2 recess"
         onclick={() => setRail(true)}
         type="button"
       >

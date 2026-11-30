@@ -276,7 +276,7 @@
   <!-- mark-line: the folder glyph heads the title and its meta as a pair in the lead column; the steps below are rows of their own. -->
   <div
     data-slot="first-run"
-    class="grid grid-cols-(--row-cols) gap-x-space-3 rounded-lg bg-bg p-space-4 shadow-sm"
+    class="grid grid-cols-(--row-cols) gap-x-space-3 rounded-lg bg-bg p-space-4 edge-flow"
     style:--row-cols="var(--spacing-row-compact) minmax(0, 1fr)"
   >
     <span class="row-span-2 mark-cell"

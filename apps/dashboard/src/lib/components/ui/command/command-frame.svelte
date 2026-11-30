@@ -17,7 +17,7 @@
   } = $props();
 </script>
 
-<div class="w-sm max-w-full overflow-clip rounded-lg border border-ui-2 bg-bg">
+<div class="w-sm max-w-full overflow-clip rounded-lg bg-bg edge-flat">
   <!-- Its first row is not scrolled into view as it mounts: drawn in place,
        that scroll reached the page around the frame (the design board,
        scrolled down to it on load). -->

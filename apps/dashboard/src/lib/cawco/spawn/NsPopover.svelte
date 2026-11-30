@@ -27,7 +27,10 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
-  import { glidePopoverVariants } from "#lib/components/ui/glide-popover/index.js";
+  import {
+    glideLevel,
+    glidePopoverVariants,
+  } from "#lib/components/ui/glide-popover/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
@@ -200,6 +203,9 @@
     }
     onchange(!open);
   }
+
+  /** A float on the ladder: two steps above what it opens from. */
+  const surfaceLevel = glideLevel();
 </script>
 
 {#if group}
@@ -270,7 +276,7 @@
               event.preventDefault();
             }
           }}
-          style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px`}
+          style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px;--surface-level:${surfaceLevel}`}
           {trapFocus}
         >
           {#snippet child({ props, open })}

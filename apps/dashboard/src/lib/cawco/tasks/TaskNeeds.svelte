@@ -341,7 +341,7 @@
       <section
         data-slot="needs"
         aria-label="Waits on"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 border border-ui rounded-sm bg-bg-2"
+        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 rounded-sm recess"
       >
         <h3
           data-slot="head"
@@ -421,7 +421,7 @@
       <section
         data-slot="needs"
         aria-label="Built on a decision that moved"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 border border-ui rounded-sm bg-bg-2"
+        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 rounded-sm recess"
       >
         <ul class="flex flex-col gap-space-1 m-0 p-0 list-none">
           {#each builtOn as moved (moved.target)}

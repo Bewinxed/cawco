@@ -194,7 +194,7 @@
     {@attach reflow()}
   >
     {#each asks as ask (ask.request.requestId)}
-      <div class="rounded-lg bg-bg shadow-lg" data-flip data-slot="setup-ask">
+      <div class="rounded-lg bg-bg edge-float" data-flip data-slot="setup-ask">
         <Prompt
           asker="Caw"
           onanswer={(result) => answer(ask, result)}

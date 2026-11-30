@@ -20,7 +20,7 @@
     <h1 class="m-0 type-title text-balance text-tx">
       {projectEndWords.forgottenTitle}
     </h1>
-    <div class="rounded-lg bg-bg px-space-4 py-space-2 shadow-sm">
+    <div class="rounded-lg bg-bg px-space-4 py-space-2 edge-flow">
       <ForgottenProjects {...props} />
     </div>
   </div>

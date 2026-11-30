@@ -137,7 +137,7 @@
   {/each}
   {#if adds}
     <button
-      class="select-none press-tint mark-line flex min-h-22 max-phone:min-h-control-md items-center justify-center gap-space-2 rounded-lg border-none bg-transparent text-tx-2 inset-ring inset-ring-ui-2 hover:bg-ui"
+      class="select-none press-tint mark-line flex min-h-22 max-phone:min-h-control-md items-center justify-center gap-space-2 rounded-lg border-none bg-transparent text-tx-2 edge-flat hover:bg-ui"
       data-slot="add-stage"
       onclick={add}
       type="button"

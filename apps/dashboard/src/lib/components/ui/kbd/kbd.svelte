@@ -3,10 +3,10 @@
   import { tv } from "#lib/utils.js";
 
   /* A key stands as the neutral badge does (ui/badge): one step above the
-     surface it is in (theme.css `lift`: that level's clean ground, the
-     ladder's ring, night rim and tightest shadow), in strong ink; on a
-     tooltip's inverted ink, one step above that ink (theme.css `tip-key`).
-     On a primary button's coral it lies flat in its wash. Its word is
+     surface it is in (theme.css `lift`: that level's clean ground and the
+     edge rule's one step), in strong ink; on a tooltip's inverted ink, one
+     step above that ink (theme.css `tip-key`). On a primary button's coral
+     it lies flat, ringed in its wash (`edge-flat`). Its word is
      trimmed to its capitals (design.css `mark-line mark-cap`) and a key's
      symbol (IconKeySymbol, keys.ts) stands at the cap height, so each sits
      centred on its cap whatever the face. */
@@ -35,7 +35,7 @@
        * (the decision host's options, as its Send).
        */
       look: {
-        key: "mark-line mark-cap in-data-[slot=tooltip-content]:tip-key group-data-[variant=default]/button:bg-transparent group-data-[variant=default]/button:shadow-none group-data-[variant=default]/button:text-on-accent group-data-[variant=default]/button:inset-ring group-data-[variant=default]/button:inset-ring-on-accent-wash",
+        key: "mark-line mark-cap in-data-[slot=tooltip-content]:tip-key group-data-[variant=default]/button:bg-transparent group-data-[variant=default]/button:edge-flat group-data-[variant=default]/button:edge-ink-on-accent-wash group-data-[variant=default]/button:text-on-accent",
         keycap:
           "inline-grid h-space-4 min-w-space-4 flex-none place-items-center font-mono text-tx leading-none group-aria-checked/option:bg-accent group-aria-checked/option:text-on-accent group-aria-pressed/option:bg-accent group-aria-pressed/option:text-on-accent group-data-chosen/option:bg-accent group-data-chosen/option:text-on-accent motion-safe:[transition:background-color_var(--duration-fast)_var(--ease-out),color_var(--duration-fast)_var(--ease-out)]",
       },

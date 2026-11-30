@@ -177,7 +177,9 @@ class Ghost {
       fill: "forwards",
     });
     requestAnimationFrame(() => {
-      node.style.boxShadow = "var(--shadow-lg)";
+      // Lifted as a float (theme.css `edge-float`), its shadow coming up.
+      node.style.removeProperty("box-shadow");
+      node.classList.add("edge-float");
     });
   }
 
@@ -199,6 +201,7 @@ class Ghost {
    * `now`. Answers once it is at rest.
    */
   async settle(aim: () => Element | null, now: number): Promise<void> {
+    this.#node.classList.remove("edge-float");
     this.#node.style.boxShadow = "none";
     const vx = this.#handX.velocity(now);
     const vy = this.#handY.velocity(now);

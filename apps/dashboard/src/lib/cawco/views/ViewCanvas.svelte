@@ -209,7 +209,7 @@
 
 <section
   aria-label="Task graph"
-  class="relative h-full min-h-70 min-w-0 overflow-hidden rounded-lg bg-bg-2 inset-ring inset-ring-ui"
+  class="relative h-full min-h-70 min-w-0 overflow-hidden rounded-lg recess"
   data-settled={eased || undefined}
   data-slot="view-canvas"
   {@attach measureCanvas}

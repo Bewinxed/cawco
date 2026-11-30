@@ -122,7 +122,7 @@
     <!-- The address, named once, large and mono: Open beside it, and Copy
          only where this page has a clipboard; elsewhere it selects whole. -->
     <div
-      class="flex min-w-0 flex-wrap items-center gap-space-2 rounded-sm border border-ui-2 bg-bg-2 py-space-2 ps-space-3 pe-space-2"
+      class="flex min-w-0 flex-wrap items-center gap-space-2 rounded-sm py-space-2 ps-space-3 pe-space-2 recess"
       data-slot="live-address"
     >
       <code

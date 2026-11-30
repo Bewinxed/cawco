@@ -98,7 +98,7 @@
 </script>
 
 {#if piece === "rows"}
-  <div class="w-full rounded-lg border border-ui bg-bg px-space-3 py-space-2">
+  <div class="w-full rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
     {#if machines.length}
       <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
@@ -131,7 +131,7 @@
   </div>
 {:else if piece === "card"}
   <div
-    class="flex w-full flex-col gap-space-2 rounded-lg border border-ui bg-bg p-space-4"
+    class="flex w-full flex-col gap-space-2 rounded-lg bg-bg p-space-4 edge-flat"
   >
     <div class="flex items-center justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
@@ -145,7 +145,7 @@
   </div>
 {:else}
   <div
-    class="flex w-full flex-col gap-space-4 rounded-lg border border-ui bg-bg p-space-4"
+    class="flex w-full flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flat"
   >
     <img
       class="aspect-16/10 w-full rounded-sm object-cover"
