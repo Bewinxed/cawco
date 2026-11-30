@@ -37,6 +37,8 @@
   /** Its root is open: only then is its portal in the body (tooltip-open.ts). */
   const open = isOpen();
 
+  const uid = $props.id();
+
   /** How far its arrow stands out of its side, which it stands off its anchor by too. */
   const ARROW = 6;
 
@@ -99,8 +101,11 @@
               viewBox="0 0 12 8"
               width="12"
             >
+              <clipPath id="{uid}-cut">
+                <rect data-cut height="8" width="16" x="-2" y="2" />
+              </clipPath>
               <path d="M0 0H12L6 7Z" />
-              <path d="M0.857 1L6 7L11.143 1" data-edge />
+              <path clip-path="url(#{uid}-cut)" d="M0 0L6 7L12 0" data-edge />
             </svg>
           </div>
         </div>

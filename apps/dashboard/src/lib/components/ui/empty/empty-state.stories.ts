@@ -19,10 +19,10 @@ export default {
 };
 
 /** An empty fleet, with the way to fill it. */
-export const Block = {};
+export const FillsAPanel = {};
 
 /** An empty strip, said in one line. */
-export const Inline = {
+export const InAList = {
   args: {
     icon: IconTaskList,
     title: "No tasks in review",

@@ -9,7 +9,7 @@ import TooltipFrame from "./tooltip-frame.svelte";
 export default {
   title: "Kit/Tooltip",
   component: TooltipFrame,
-  args: { label: "New session", keys: "⇧⌘N", room: 48 },
+  args: { label: "New session", keys: "⇧⌘N", room: 64 },
 };
 
 /** Naming a control, with its keys. */

@@ -189,13 +189,18 @@
 {#snippet frames(one: ReturnType<typeof cardOf>)}
   <div class="flex flex-wrap items-start gap-space-4">
     {#each one.frames as frame (frame.name)}
+      <!-- The caption stands on its frame's start edge: the frame takes its
+           content's own width (or the pane's, for a piece that fills it),
+           never a wider box its content centres in, so a centred piece
+           never leaves its caption standing apart (the owner's pin on the
+           empty state: "why is it not aligned to anything?"). -->
       <figure
         class={[
-          "flex max-w-full min-w-0 flex-col gap-space-2",
+          "flex max-w-full min-w-0 flex-col items-start gap-space-2",
           one.family.fill && "w-full",
         ]}
       >
-        <div class="max-w-full min-w-0">
+        <div class={["max-w-full min-w-0", one.family.fill && "self-stretch"]}>
           <frame.component {...frame.args} />
         </div>
         <figcaption class="text-tx-2 type-meta">
@@ -206,7 +211,9 @@
     {#if one.family.forced && one.frames[0]}
       {@const first = one.frames[0]}
       {#each FORCED as force (force.state)}
-        <figure class="flex max-w-full min-w-0 flex-col gap-space-2">
+        <figure
+          class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
+        >
           <div class="max-w-full min-w-0" {@attach forced(force.state)}>
             <first.component {...first.args} />
           </div>
