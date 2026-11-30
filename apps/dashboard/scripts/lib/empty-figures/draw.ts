@@ -37,6 +37,18 @@ import {
   solidSvg,
   topTicks,
 } from "../../../../../vendor/anatomy/iso-kit.mjs";
+import type {
+  Frame,
+  Knot,
+  LatheOptions,
+} from "../../../../../vendor/anatomy/lathe.mjs";
+import {
+  arcOf,
+  disc,
+  frameAlong,
+  lathe,
+  ribsOf,
+} from "../../../../../vendor/anatomy/lathe.mjs";
 
 /** One scale for the set, so the three read as instruments of one bench. */
 const SCALE = 1.26;
@@ -381,6 +393,29 @@ export function pen(P: Projection) {
     });
   return {
     at,
+    /** A frame on an axis through `o`, for the turned parts below. */
+    axis: frameAlong,
+    /** A turned part: its half-section `[s, r]` round the frame's axis (the kit's `lathe`). */
+    turn: (meridian: Knot[], F: Frame, options?: LatheOptions) =>
+      lathe(meridian, F, P, options),
+    /** A short cylinder on the axis from `s0` to `s1`: a puck, a post, a pin. */
+    puck: (
+      s0: number,
+      s1: number,
+      r: number,
+      F: Frame,
+      options?: LatheOptions
+    ) => disc(s0, s1, r, F, P, options),
+    /** Ribs along a turned part's side from `s0` to `s1`: a knurl. */
+    ribs: (F: Frame, s0: number, s1: number, r: number, count: number) =>
+      ribsOf(F, s0, s1, r, count, P),
+    /** The seen arc of a ring round the axis at `s`: a seam. */
+    arc: (
+      F: Frame,
+      s: number,
+      r: number,
+      options?: Parameters<typeof arcOf>[4]
+    ) => arcOf(F, s, r, P, options),
     box,
     inPlane,
     bench,

@@ -1,5 +1,7 @@
 /**
- * "No tasks in review" with its figure, the in-tray on its scale, the needle coming to rest on zero (Component Story Format 3, live
+ * "No tasks in review" with its figure, the review desk with nothing on its
+ * light table, its chute's flag settling down and Caw beside the glass
+ * (Component Story Format 3, live
  * components): the kit's EmptyState in a pane of its own
  * (EmptyFigureFrame), at the desk's width and a phone's.
  */
