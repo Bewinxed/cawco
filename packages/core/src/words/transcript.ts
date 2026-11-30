@@ -178,7 +178,7 @@ export const transcriptWords = {
   /** A block's Pick answered in the agent's own interface. */
   blockPickAnsweredInHarness: "Answered in the agent's own interface",
   /** A block's Pick answered in words no option has (Other, or recorded from his message): what he said, quoted. */
-  blockPickOwnWords: (words: string): string => `You said: ${words}`,
+  blockPickOwnWords: (words: string): string => `You said “${words}”`,
   /** A block's Pick he put down without an answer. */
   blockPickDismissed: "Dismissed",
   /** A block's Pick that no longer waits on him: its agent took it back, or its session ended. */
