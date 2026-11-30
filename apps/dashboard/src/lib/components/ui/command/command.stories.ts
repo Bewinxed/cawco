@@ -16,7 +16,7 @@ export default {
         heading: "Sessions",
         rows: ["Fix tray chip overflow", "Move the session list onto tabs"],
       },
-      { heading: "Machines", rows: ["buildpc-example1", "studio-mac"] },
+      { heading: "Machines", rows: ["build-box", "studio-mac"] },
     ],
   },
 };

@@ -47,5 +47,5 @@ export const Refused = {
 
 /** A field that can't be changed here. */
 export const Disabled = {
-  args: { value: "buildpc-example1", disabled: true },
+  args: { value: "build-box", disabled: true },
 };

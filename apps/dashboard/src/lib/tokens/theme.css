@@ -828,6 +828,16 @@
       oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
 }
 
+/* A code well (a tool's output, a markdown fence, a diff, a command's
+   lines): the recess, one step below the surface it stands in, and the
+   house code theme's ground (libraries.css `--code-syntax-background`) set
+   to that recessed ground, so the tokens, and a diff's shadow root, which
+   inherits it, paint on the well's own step wherever it stands. */
+@utility code-well {
+  @apply recess;
+  --code-syntax-background: var(--surface-ground);
+}
+
 /* The control surface: the one recipe every control (a button, a field, a
    select, a chip, a toggle) draws its fill, edge, lift and states with.
    A control writes none of these itself; it takes `control` and a look,

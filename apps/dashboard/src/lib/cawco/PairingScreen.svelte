@@ -71,7 +71,7 @@
           <p
             data-num
             data-slot="code"
-            class="num m-0 rounded-sm bg-bg-2 px-space-4 py-space-3 type-kpi font-(family-name:--font-mono) text-tx select-all"
+            class="num m-0 rounded-sm code-well px-space-4 py-space-3 type-kpi font-(family-name:--font-mono) text-tx select-all"
           >
             <span class="sr-only">Pairing code </span>{stage.userCode}
           </p>

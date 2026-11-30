@@ -109,13 +109,13 @@
     "refused-shared": projectTrashWords.placeShared(
       name,
       "/home/bewinxed/office",
-      "buildpc",
+      "build-box",
       "Cawco"
     ),
     "refused-agent": projectTrashWords.agentTooOld(
       name,
       "Workspace 3d062e2d",
-      "buildpc"
+      "build-box"
     ),
   });
 
@@ -319,11 +319,11 @@
     fromDisk: boolean
   ): Promise<void> {
     await beat();
-    // Balcony garden's checkout is on buildpc: deleting it with its files
-    // while buildpc is away is refused, as the hub would.
+    // Balcony garden's checkout is on build-box: deleting it with its files
+    // while build-box is away is refused, as the hub would.
     if (fromDisk && one.id === BALCONY.id) {
       throw new Error(
-        projectTrashWords.machinesAway("Balcony garden", ["buildpc"])
+        projectTrashWords.machinesAway("Balcony garden", ["build-box"])
       );
     }
     list = list.filter((each) => each.id !== one.id);

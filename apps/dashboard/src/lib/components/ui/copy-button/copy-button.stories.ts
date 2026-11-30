@@ -9,7 +9,7 @@ export default {
   title: "Kit/Copy button",
   component: CopyButton,
   args: {
-    text: "cawco pair --hub buildpc-example1.local",
+    text: "cawco pair --hub build-box.local",
     "aria-label": "Copy the pairing command",
   },
 };

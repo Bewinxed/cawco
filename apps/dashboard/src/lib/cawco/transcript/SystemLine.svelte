@@ -295,7 +295,7 @@
     <pre
       data-slot="well"
       style:--well-x="calc(var(--x-hang) - var(--spacing-space-3))"
-      class="bg-bg-2 rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{message?.content}</pre>
+      class="code-well rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{message?.content}</pre>
   </div>
 {:else if isInterrupted}
   <!-- One quiet word for a deliberate act. The colour budget is for things
@@ -443,7 +443,7 @@
           <pre
             data-slot="well"
             style:--well-x="calc(var(--x-hang) - var(--spacing-space-3))"
-            class="bg-bg-2 rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{foldCommand}</pre>
+            class="code-well rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{foldCommand}</pre>
         {:else if foldBody}
           <div class="mt-space-3 rail-hang">
             <MessageBody source={foldBody} />

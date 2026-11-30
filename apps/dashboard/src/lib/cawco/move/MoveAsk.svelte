@@ -43,7 +43,7 @@
     </Collapsible.Trigger>
     <Collapsible.Content reveal>
       <pre
-        class="mx-0 mb-0 mt-space-1 p-space-3 rounded-sm bg-bg-2 type-code text-tx whitespace-pre-wrap wrap-anywhere">{ask.details.join(
+        class="mx-0 mb-0 mt-space-1 p-space-3 rounded-sm code-well type-code text-tx whitespace-pre-wrap wrap-anywhere">{ask.details.join(
           "\n"
         )}</pre>
     </Collapsible.Content>

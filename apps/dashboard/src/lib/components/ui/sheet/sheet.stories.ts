@@ -10,7 +10,7 @@ export default {
   title: "Kit/Sheet",
   component: SheetFixture,
   args: {
-    title: "Sessions on buildpc-example1",
+    title: "Sessions on build-box",
     side: "right",
     rows: [
       "Fix tray chip overflow",

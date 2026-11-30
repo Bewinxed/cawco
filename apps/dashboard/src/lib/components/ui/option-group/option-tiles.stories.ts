@@ -14,7 +14,7 @@ export default {
     cols: 3,
     value: null,
     options: [
-      { id: "buildpc", name: "buildpc-example1", note: "Linux · 3 sessions" },
+      { id: "build-box", name: "build-box", note: "Linux · 3 sessions" },
       { id: "studio", name: "studio-mac", note: "macOS · idle" },
       {
         id: "nimbus",
@@ -33,7 +33,7 @@ export const NonePicked = {};
 export const Picked = { args: { value: "studio" } };
 
 /** Picked by its digit key. */
-export const Keyed = { args: { value: "buildpc", digits: true } };
+export const Keyed = { args: { value: "build-box", digits: true } };
 
 /** The whole pick can't change while the session starts. */
-export const Disabled = { args: { value: "buildpc", disabled: true } };
+export const Disabled = { args: { value: "build-box", disabled: true } };

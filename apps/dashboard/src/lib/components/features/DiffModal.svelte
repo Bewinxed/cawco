@@ -119,7 +119,7 @@
       </ToggleGroup.Root>
     </header>
 
-    <div class="relative flex-auto min-h-0 overflow-auto">
+    <div class="code-well relative flex-auto min-h-0 overflow-auto">
       {#key diffStyle}
         <div
           data-slot="layer"

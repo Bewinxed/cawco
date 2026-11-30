@@ -46,8 +46,8 @@
       : "Keep it running",
     menu: two ? "Open the folder the session works in" : "Open the folder",
     alert: two
-      ? "Sessions on buildpc pause while it updates its daemon"
-      : "Sessions on buildpc pause",
+      ? "Sessions on build-box pause while it updates its daemon"
+      : "Sessions on build-box pause",
     row: two ? "Anthropic API key, used by three harnesses" : "API key",
   });
 

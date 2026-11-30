@@ -12,7 +12,7 @@ export default {
   args: {
     icon: IconServerSquare,
     hue: "var(--color-label-orange)",
-    name: "buildpc-example1",
+    name: "build-box",
     meta: "Linux · 3 sessions · home",
     presence: "online",
   },

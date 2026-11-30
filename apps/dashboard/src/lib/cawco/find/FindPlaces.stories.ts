@@ -229,7 +229,7 @@ export const NothingFound = {
 export const MachineNotAnswering = {
   args: {
     find: standing(RELAY.slice(2, 7), {
-      hub: { kind: "unreached", machine: "buildpc" },
+      hub: { kind: "unreached", machine: "build-box" },
     }),
   },
 };
@@ -238,7 +238,7 @@ export const MachineNotAnswering = {
 export const MachineNeedsUpdate = {
   args: {
     find: standing(RELAY.slice(2, 7), {
-      hub: { kind: "outdated", machine: "buildpc" },
+      hub: { kind: "outdated", machine: "build-box" },
     }),
   },
 };
@@ -248,7 +248,7 @@ export const NothingLoadedAndNoAnswer = {
   args: {
     find: standing([], {
       at: null,
-      hub: { kind: "unreached", machine: "buildpc" },
+      hub: { kind: "unreached", machine: "build-box" },
     }),
   },
 };
