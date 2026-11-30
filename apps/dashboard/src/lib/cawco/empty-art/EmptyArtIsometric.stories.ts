@@ -1,11 +1,12 @@
 /**
- * The kit's EmptyState with an isometric picture (Component Story Format 3,
- * live components), in a frame of its own (empty-art-frame): one direction
+ * The kit's EmptyState with its picture drawn isometric: a dot-matrix
+ * bitmap on a slab standing on a floor of unlit dots, Caw's still beside
+ * it (Component Story Format 3, live components), in a frame of its own (EmptyArtFrame): one direction
  * for the owner's pin on the empty state ("a properly designed empty
  * states … with a gemini generated illustration or an isomorphic
  * illustration"), beside the flat one.
  */
-import EmptyArtFrame from "./empty-art-frame.svelte";
+import EmptyArtFrame from "./EmptyArtFrame.svelte";
 
 export default {
   title: "Kit/Empty state, isometric pictures",

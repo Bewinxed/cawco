@@ -83,11 +83,12 @@
    * to be empty — never while it is still being read. `mark` stands in
    * for the glyph where something drawn is the mark (Caw on an empty board).
    * `art`: a picture of what is missing in place of the glyph, for the
-   * block that fills a panel alone (never in a strip, a menu or a popover):
-   * as tall as its words stand, under half their measure wide, 12px over
-   * the title, the whole block centred as one (DESIGN.md, Alignment: "A
-   * short block alone in open room may be centred, as one block"); a step
-   * smaller under the phone line.
+   * block that fills a panel alone (never in a strip, a menu or a popover),
+   * in a 192 × 128 box as tall as its words stand, 12px over the title.
+   * It stands on the words' start edge, as a drawn mark does, and the
+   * title, the why and the action keep that one left edge at every width
+   * (the owner's pin on the pictures: "the subtitle needs to be left
+   * aligned with the title").
    * Mark, title, line and action share one start edge
    * (`emptyStateVariants`); a surface places the block, never centres its
    * lines. `centre` (DESIGN.md, The Alignment Rule): `block` centring a
@@ -103,7 +104,7 @@
   let {
     icon: Mark,
     mark,
-    art: Art,
+    art,
     title,
     line,
     action,
@@ -121,7 +122,7 @@
     (
       | { icon: Component; mark?: never; art?: never; inline?: boolean }
       | { icon?: never; mark: Snippet; art?: never; inline?: boolean }
-      | { icon?: never; mark?: never; art: Component; inline?: false }
+      | { icon?: never; mark?: never; art: Snippet; inline?: false }
     ) & {
       title: string;
       /** Why there is nothing; absent where the title and the action say it all. */
@@ -133,9 +134,6 @@
        */
       action: Snippet;
     } = $props();
-
-  /** A picture's block is centred as one, unless its caller says otherwise. */
-  const centring = $derived(centre ?? (Art ? "block" : undefined));
 </script>
 
 {#snippet why()}
@@ -197,7 +195,7 @@
   <!-- mark-line: a drawn mark stacks over the title; `inline` is a mark line through emptyStateVariants -->
   <div
     class={cn(
-      emptyStateVariants({ lead: false, inline, centre: centring, pad }),
+      emptyStateVariants({ lead: false, inline, centre, pad }),
       className
     )}
     data-slot="empty"
@@ -205,8 +203,8 @@
   >
     {#if mark}
       {@render mark()}
-    {:else if Art}
-      <Art class="mb-space-1 h-32 w-48 max-phone:h-24 max-phone:w-36" />
+    {:else if art}
+      <div class="mb-space-1 h-32 w-48 flex-none">{@render art()}</div>
     {:else if Mark}
       <!-- The 20px mark in muted ink, a step over the title; 16px and
          flush in a strip's room. -->
@@ -252,10 +250,7 @@
         </p>
       {/if}
     {/if}
-    <div
-      class={emptyActionVariants({ inline, centre: centring, actionWidth })}
-      data-box
-    >
+    <div class={emptyActionVariants({ inline, centre, actionWidth })} data-box>
       {@render action()}
     </div>
   </div>
