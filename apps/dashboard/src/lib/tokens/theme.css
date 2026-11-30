@@ -983,10 +983,9 @@
     );
   /* Its lift is the ladder's at one step: the night rim along its top and
      the two tight layers; its edge is its own border, which states turn,
-     and what of the edge's width the border leaves (half a pixel under
-     1.5x, none above) a ring outside it in the same colour. */
+     blending into its shadow (the owner's pin 111: a control keeps the 1px
+     edge, the 1.5px edge being the surfaces' alone). */
   box-shadow:
-    0 0 0 calc(var(--edge-w) - var(--box-edge)) var(--control-edge),
     var(--control-halo),
     var(
       --control-lift,
@@ -1169,9 +1168,6 @@
   &:is(:disabled, [aria-disabled="true"]) {
     --control-edge: var(--color-ui-2);
     border-style: dashed;
-    /* The dashes are its whole edge: a solid ring outside them would
-       join them into a line. */
-    --edge-w: var(--box-edge);
   }
 }
 
