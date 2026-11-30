@@ -1220,7 +1220,21 @@
   /* Compact: it shrinks under a press (`control`), unless it stands in a
      bar's glass, where it is grouped and tints as a bar item does. */
   --control-press-scale: var(--press-scale);
-  @variant glass-item {
+  /* The glass-item variant's elements, written out: theme.css stands
+     alone wherever it is read (the board reads it without variants.css). */
+  &:where([data-glass] *):not(
+      :where(
+        [data-glass]
+          :is(
+            [data-hang],
+            [role="menu"],
+            [role="listbox"],
+            [role="dialog"],
+            [data-popover]
+          )
+          *
+      )
+    ) {
     --control-press-scale: 1;
   }
   --control-on-edge: var(
