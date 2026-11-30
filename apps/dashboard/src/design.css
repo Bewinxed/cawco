@@ -2977,6 +2977,122 @@
   }
 }
 
+/* The lead grid: the kit's one layout structure for a composite row or block
+   (a list row, a section row, a notice, a dialog's header, a card's head, a
+   toast), set up as a designer sets one (layout-grid research, 2026-11-30):
+   - Keylines. The box's content edge (`--lead-inset`, its padding), then
+     the lead column (`--spacing-lead`, 24px), whose centre every leading
+     mark stands on: a tile or an avatar fills it, a bare glyph centres in
+     it. Then the gutter (`space-3`) and the text keyline, where every line
+     of words starts. Trailing badges and controls end on the content edge.
+     Adjacent boxes on the same inset share all four.
+   - One axis. The first line of the words is the row's axis: the leading
+     mark, the words' first line, and every trailing badge and control
+     stand centred on it (`align-items: first baseline`, every mark given a
+     baseline at its centre by `lead-mark`). It holds however many lines the
+     words run to, as a Swiss grid hangs every element from one line, and a
+     box one line tall is centred on that line by the same rule.
+   - Even room, measured to the ink. The words are trimmed to their cap
+     height and last baseline (`lead-words`), the way a text crop takes the
+     line's half-leading off, so the box's padding is the room a person sees
+     on every side: above the tallest thing on the first line and below
+     the lowest of the last baseline and the marks. A box takes one inset
+     step on all four sides.
+   The grid's columns are the lead, the words and, auto-placed after them,
+   whatever trails; a subgrid row (ui/row's Row, SectionRow) takes its
+   list's columns and the same alignment. */
+@utility lead-grid {
+  display: grid;
+  grid-template-columns: var(--spacing-lead) minmax(0, 1fr);
+  grid-auto-columns: auto;
+  column-gap: var(--spacing-space-3);
+  align-items: first baseline;
+  align-content: center;
+  padding: var(--lead-inset, 0px);
+}
+@utility lead-inset-* {
+  --lead-inset: --value(--spacing-*);
+}
+/* A box on the lead grid's axis without a grid of its own: a subgrid row,
+   or a flex row of a mark and its words (a dialog's header, a toast). */
+@utility lead-axis {
+  align-items: first baseline;
+  align-content: center;
+}
+/* A mark on the axis: anything without words of its own that stands on the
+   first line (an icon tile, an avatar, a glyph's cell, a cluster of
+   controls). Its content is centred in it, and a zero-width space centred
+   with it gives it a baseline: the face's ascent stands above its cap
+   height by exactly its descent (see `mark-box`), so that baseline sits
+   half a cap height below the mark's centre, as the first line's baseline
+   sits below the line's, and baseline alignment centres the mark on the
+   line (the house's glyph swap, `icon-swap`, is one). Every child takes the
+   one cell, and the space is no width and its line no height, so it takes
+   no room and no gap: a bare glyph's cell is the glyph. Its alternative
+   text is none, so it never enters the name of the control it stands in.
+   In the lead column it fills the column and centres its mark there. */
+@utility lead-mark {
+  /* A mark is never a run of words; the selector says so, and is its own. */
+  :where(&:not(.lead-words)) {
+    display: inline-grid;
+    place-items: center;
+  }
+  :where(&:not(.lead-words)) > :where(*) {
+    grid-area: 1 / 1;
+  }
+  :where(&:not(.lead-words))::before {
+    content: "\200b" / "";
+    grid-area: 1 / 1;
+    inline-size: 0;
+    line-height: 0;
+  }
+}
+/* The words of a lead-grid box: trimmed to the first line's cap height and
+   the last line's baseline, so the box's padding is the room round the
+   ink. A trim reaches only block flow (CSS Inline 3), so the lines in it
+   stack as blocks, never a flex or grid column, and a line that truncates
+   clips with `overflow: clip` (Gecko does not trim a scroll container). */
+@utility lead-words {
+  /* A run of words is never a mark; the selector says so, and is its own. */
+  :where(&:not(.lead-mark)) {
+    display: flow-root;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+/* A lead-grid row's block room, from the least height it keeps
+   (`lead-room-row`, `lead-room-control-lg`): what that height leaves round
+   the lead column's mark, halved, so a one-line row is that height with
+   everything centred on its line, and a taller row keeps the same room
+   above its first-line marks and under its last baseline. */
+@utility lead-room-* {
+  padding-block: calc((--value(--spacing-*) - var(--spacing-lead)) / 2);
+}
+/* A cluster of ghost controls on a lead-grid row's axis, taller than the
+   lead (`lead-fit-control-sm`: a row's 32px ⋯ and switch): it stands in the
+   lead's height, its excess hanging evenly into the row's room, so a row
+   keeps the one height its lead and words give it whether or not it holds
+   controls, and the controls stay centred on the axis. A ghost control's
+   box shows only under the pointer, so the room is measured to its glyph. */
+@utility lead-fit-* {
+  margin-block: calc((var(--spacing-lead) - --value(--spacing-*)) / 2);
+}
+/* The last run of a lead-grid box's words where it stands as its own grid
+   item or flex item (a notice's line, a card's meta): trimmed to its last
+   baseline, as `lead-words` trims the words it holds. */
+@utility lead-last {
+  text-box: trim-end cap alphabetic;
+}
+/* One line of a lead-grid box's words that ends in an ellipsis where it runs
+   out of room: a block, clipped rather than scrolled, so the words' trim
+   reaches it (`lead-words`). */
+@utility line-clip {
+  display: block;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The house's one glyph swap: glyphs that give way to one another in one
    cell. Every glyph a cell has shown stays mounted in it, and which one
    shows is said by `data-active` (`icon-swap`'s children; the kit's
@@ -3085,14 +3201,14 @@
      mounted then and arrives as one that was waiting would; before that,
      what the cell mounts with is simply there. */
 @utility icon-swap {
-  /* biome-ignore lint/suspicious/noDuplicateSelectors: `&` here is this @utility's own class; the rule reads every utility's `&` as one selector. */
-  :where(&) {
-    display: inline-grid;
-    place-items: center;
-  }
+  /* Its glyphs in one cell, centred, and its baseline a line of words at
+     its centre (`lead-mark`): its glyphs have none, so a box made of them
+     took its bottom edge for one, and a button whose first item it is (a
+     kit Button's slot) stood about 6px high in a row aligned on baselines
+     (PinCard's notice). */
+  @apply lead-mark;
   :where(&) > :where(*) {
     display: inline-flex;
-    grid-area: 1 / 1;
   }
   :where(&) > :where([data-active]) {
     @apply swap-move;
@@ -3117,21 +3233,6 @@
     @starting-style {
       --swap-shown: 0;
     }
-  }
-  /* Its baseline is a line of words at its centre, zero wide and zero tall:
-     its glyphs have none, so a box made of them took its bottom edge for
-     one, and a button whose first item it is (a kit Button's slot) stood
-     about 6px high in a row aligned on baselines (PinCard's notice). A
-     line's baseline stands the same distance from its centre at any
-     line-height, so it meets the words beside it, centred as it is. Its
-     alternative text is none (`/ ""`), so it never enters the name of the
-     control it stands in: read as content, it put a zero-width space
-     before every kit button's name. */
-  :where(&)::before {
-    content: "\200b" / "";
-    grid-area: 1 / 1;
-    inline-size: 0;
-    line-height: 0;
   }
 }
 
