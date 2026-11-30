@@ -31,7 +31,11 @@ export const iconTileVariants = tv({
       false: "",
     },
     size: {
-      md: "size-lead [&_svg:not([class*='size-'])]:size-icon-md",
+      /* Its glyph's ink runs from the first line's cap top to its baseline,
+         the owner's rule of 2026-11-30: the house glyphs draw 3/4 of their
+         box, so the box is 4/3 of the cap height of the words beside it
+         (`--icon-cap`, read in the tile's own face, which is the line's). */
+      md: "size-lead [&_svg:not([class*='size-'])]:size-(--icon-cap)",
       lg: "size-9 [&_svg:not([class*='size-'])]:size-icon-lg",
     },
   },
