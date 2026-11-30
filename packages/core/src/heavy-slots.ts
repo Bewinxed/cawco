@@ -7,7 +7,7 @@
  * checks). One pool for all of
  * them: what the machine has room for is one number, whoever asks.
  *
- * WHY. On 2026-10-25 obelisk (48 cores, 188 GB) ran at load 150–190 for
+ * WHY. On 2026-10-25 build-box (48 cores, 188 GB) ran at load 150–190 for
  * hours, memory PSI "full avg300" near 75%, with about 25 delegates each
  * running probe specs at once: the owner's live agent froze for up to 106 s
  * and the hub saw the machine away. Later that day, with probe runs held to
@@ -149,11 +149,11 @@ export function runInBackground(): void {
 }
 
 /**
- * Cores a slot stands for. Measured on obelisk 2026-10-25, each run's whole
+ * Cores a slot stands for. Measured on build-box 2026-10-25, each run's whole
  * process tree sampled every 0.5 s, pinned to 8 cores at nice 19:
  * composer-canvas (a scratch fleet, the dashboard build, Chromium) 84 CPU-s
  * over 51 s, 1.6 cores on average, 4.6 at its peak; `bun run check` cold
- * 301 CPU-s, warm 9. Six cores a slot is 8 slots on obelisk, and a holder's
+ * 301 CPU-s, warm 9. Six cores a slot is 8 slots on build-box, and a holder's
  * own parallelism is sized to its share ({@link coresPerRun}), so all eight
  * together reach the machine's 48 and no more.
  */
@@ -162,7 +162,7 @@ const CORES_PER_SLOT = 6;
  * GiB of memory a slot stands for: a probe run's tree peaked at 2.5 GiB
  * (4.2 in 2026-10-14's reading), a browser may reach the probe kit's
  * `BROWSER_MEMORY_CAP` (6 GiB) before it is ended, and a cold `bun run
- * check` peaked at 9.5 GiB, so 16 leaves a run room for either. On obelisk
+ * check` peaked at 9.5 GiB, so 16 leaves a run room for either. On build-box
  * memory allows 11, so its cores decide.
  */
 const GIB_PER_SLOT = 16;

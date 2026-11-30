@@ -147,7 +147,7 @@ const WATCH_MS = 10_000;
  * A failure with no sequence that a later install outlived: builds before
  * `failedSequence` wrote `failedVersion` without it and never cleared it, so a
  * machine said a build from many installs ago failed (2026-11-17: the hub,
- * niftybot and uwucloud said 6829 failed, on 8198). Without its sequence its
+ * edge-runner and cloud-runner said 6829 failed, on 8198). Without its sequence its
  * order is not known, so the last landing decides: an install of another
  * build landed after it (a rollback or an undecided trial of the failed build
  * leaves the landing on that build). Dropped at the agent's load
@@ -1522,7 +1522,7 @@ export class BinaryUpdater {
    * (`unconfirmedVersion`). Every other prune runs at an update's end, by the
    * helper of the build that was running, whose rule may be older: a machine
    * whose helper knew only `versions/` kept every runtime folder it had (on
-   * 2026-11-17 obelisk-of-light held 475, 76 GB, after 0.1.13-nightly.8241
+   * 2026-11-17 build-box held 475, 76 GB, after 0.1.13-nightly.8241
    * was applied by 8236's helper), and is cleared here with no further
    * update. Inside a pass, so no pass stages a build while it runs (a staged
    * folder is kept by its phase only once the pass writes it, `#stage`). A

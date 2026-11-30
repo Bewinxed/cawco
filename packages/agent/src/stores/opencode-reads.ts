@@ -3,7 +3,7 @@
  * never on the agent's loop: one kept read-only connection per file.
  *
  * Each database is another process's live store: OpenCode's server writes
- * it the whole time, and on obelisk it is multi-gigabyte under hundreds of
+ * it the whole time, and on build-box it is multi-gigabyte under hundreds of
  * sessions' writes. Read on the loop, every open, prepare, page read and
  * wait of it was the loop's: the sign-ins read every config tick and the
  * session listing at each reattach were the last marked sections entered in

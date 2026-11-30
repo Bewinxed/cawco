@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PALETTE =
-  "/home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/palette.mjs";
+  "/home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/palette.mjs";
 const ARGS = [
   "--seed",
   "263",

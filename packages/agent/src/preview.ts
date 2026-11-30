@@ -99,7 +99,7 @@ const PING_ASK_MS = 3000;
  * `http://localhost:<port>` (Host and Origin below), so these go: an app that
  * judges its origin by them (the dashboard's `publicOrigin`) would read
  * `https://localhost:<port>`, refuse the Origin it was given as cross-site and
- * close every WebSocket the page opens (obelisk 2026-10-15 20:11, host mode
+ * close every WebSocket the page opens (build-box 2026-10-15 20:11, host mode
  * behind Cloudflare).
  */
 const FORWARDING_HEADERS = [

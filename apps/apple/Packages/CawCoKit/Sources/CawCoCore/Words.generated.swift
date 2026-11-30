@@ -2,7 +2,7 @@
 // The words the dashboard and this app share: change one there, then run it.
 
 public enum Words {
-    /// "obelisk", "obelisk and mac", "a, b and c": names as a sentence lists them.
+    /// "build-box", "build-box and mac", "a, b and c": names as a sentence lists them.
     public static func andList(_ names: [String]) -> String {
         names.count < 2 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }
@@ -361,7 +361,7 @@ public enum Words {
 
             public static let waitingPaste = "Waiting for the pasted code"
 
-            /// The sign-in's label: "Sign in you@x.com on obelisk".
+            /// The sign-in's label: "Sign in you@x.com on build-box".
             public static func signInOn(verb: String, account: String, machine: String) -> String {
                 "\(verb) \(account) on \(machine)"
             }
@@ -386,7 +386,7 @@ public enum Words {
                 Words.andList(harnesses)
             }
 
-            /// A row's ⋯ menu's subject: "you@x.com on obelisk".
+            /// A row's ⋯ menu's subject: "you@x.com on build-box".
             public static func accountOn(account: String, machine: String) -> String {
                 "\(account) on \(machine)"
             }
@@ -4020,7 +4020,7 @@ public enum Words {
         /// The list of gh accounts, as a screen reader names it.
         public static let ghList = "gh on your machines"
 
-        /// Machines that didn't answer, as one list ("obelisk and mini").
+        /// Machines that didn't answer, as one list ("build-box and mini").
         public static func ghUnanswered(machines: String) -> String {
             "\(machines) didn't answer about gh."
         }

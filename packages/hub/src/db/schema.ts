@@ -4073,7 +4073,7 @@ export const turnCuts = sqliteTable(
       .references(() => instances.id, { onDelete: "cascade" }),
     /** When the hub sent the interrupt. */
     at: timestamp("at").notNull(),
-    /** Its cause as a line reads it: "your Stop", "obelisk's pause until 20:53". */
+    /** Its cause as a line reads it: "your Stop", "build-box's pause until 20:53". */
     cause: text("cause").notNull(),
     /** The calls running as it came, by their harness's id: a failed answer to one is the cut's. */
     calls: storedJson(z.array(z.string()))("calls").notNull(),

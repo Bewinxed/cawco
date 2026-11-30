@@ -165,7 +165,7 @@
         {dir}
         locked={false}
         {machineId}
-        machineName="obelisk-of-light"
+        machineName="build-box"
         {mode}
         {...form}
         reading=""
@@ -178,7 +178,7 @@
         {dir}
         locked={false}
         {machineId}
-        machineName="obelisk-of-light"
+        machineName="build-box"
         {mode}
         onchange={(next) => {
           popover = next ? "location" : null;

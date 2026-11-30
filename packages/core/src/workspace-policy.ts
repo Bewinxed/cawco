@@ -549,7 +549,7 @@ const SRT_PATHS = BWRAP_MAX_ARGS / BWRAP_ARGS_PER_PATH;
  * folder holds: two thirds of srt's 3,000 paths, 2,000 (6,000 words), for the
  * three lists read off the folder; the rest of the profile, which no folder
  * grows (allows, credential stores, the host's private paths), keeps 1,000
- * paths (3,000 words). That rest ran to 1,320 words on obelisk's cockpit
+ * paths (3,000 words). That rest ran to 1,320 words on build-box's cockpit
  * place on 2026-10-23 (14,370 in all, 4,350 of them linked files' denies,
  * the profile srt refused), so it has more than twice that in hand.
  *
@@ -623,7 +623,7 @@ const collapsed = (
  * Never the place's own `.git/objects`: git's objects are named by their
  * content and written once, read-only (0444), never changed in place, so a
  * write through one changes nothing anyone runs; and a local clone links
- * every one of them (git-clone(1) `--local`), 4,342 files on obelisk's
+ * every one of them (git-clone(1) `--local`), 4,342 files on build-box's
  * cockpit place from two clones left behind. At most {@link LINKED_MAX}
  * entries, the files that crowd past it denied as the dirs that hold them
  * ({@link collapsed}): srt refuses a profile past its cap whole, and the
@@ -1005,7 +1005,7 @@ export const homeToolchains = async (home: string): Promise<string[]> => {
  * its policy each look for a narrowing (agent boundary/looks.ts
  * `lookForNarrowing`, every 5 s), and the walk opened every command in every
  * PATH dir under home and read its `#!` line: about 6,600 system calls a
- * workspace a look on obelisk, the most of the agent's 87,000 reads a second
+ * workspace a look on build-box, the most of the agent's 87,000 reads a second
  * across its boundaries in use on 2026-11-19. The trees change only as those
  * dirs do, or a folder joins those a workspace writes, so the walk runs
  * again only then.

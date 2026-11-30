@@ -39,7 +39,7 @@ import {
 } from "./lib/outside-call";
 
 /** How many nightly pre-releases are kept; older ones are deleted with their tags. */
-// @limit measured: 5 builds of at most 3 GB each (a nightly's whole output, scripts/release/steps/promote.ts, 2026-10-26) fit in 15 GB, 0.8% of obelisk's 1.8 TB disk (df, 2026-11-26)
+// @limit measured: 5 builds of at most 3 GB each (a nightly's whole output, scripts/release/steps/promote.ts, 2026-10-26) fit in 15 GB, 0.8% of build-box's 1.8 TB disk (df, 2026-11-26)
 const NIGHTLIES_KEPT = 5;
 const REPO = `repos/${RELEASE_REPOSITORY}`;
 /** gh's exit for "not signed in" (cli/cli cmd/gh/main.go `exitAuth`): a refusal, not a dropped call. */

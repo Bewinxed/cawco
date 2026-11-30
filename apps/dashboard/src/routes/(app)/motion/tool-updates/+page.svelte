@@ -81,9 +81,9 @@
         block={{
           harness: "opencode",
           kind: "version",
-          machine: "obelisk-of-light",
+          machine: "build-box",
           spec: harnessSpec("opencode"),
-          why: "OpenCode 2.0.29 on obelisk-of-light isn't one CawCo runs: it runs 2.3.0.",
+          why: "OpenCode 2.0.29 on build-box isn't one CawCo runs: it runs 2.3.0.",
           firstCopy: false,
           fix: {
             phase: "running",
@@ -93,7 +93,7 @@
           },
           auto: true,
         }}
-        machineId="m-obelisk"
+        machineId="m-build-box"
         online
       />
     {/if}

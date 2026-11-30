@@ -16,7 +16,7 @@ import { cp, mkdir, readdir, rename, rm, stat, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// @limit measured: 5 builds of at most 3 GB each (a nightly's whole output, scripts/release/steps/promote.ts, 2026-10-26) fit in 15 GB, 0.8% of obelisk's 1.8 TB disk (df, 2026-11-26)
+// @limit measured: 5 builds of at most 3 GB each (a nightly's whole output, scripts/release/steps/promote.ts, 2026-10-26) fit in 15 GB, 0.8% of build-box's 1.8 TB disk (df, 2026-11-26)
 const KEPT = 5;
 const DASHBOARD = "apps/dashboard";
 

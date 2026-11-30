@@ -37,7 +37,7 @@ const names = [
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROMIUM_BIN ||
-    "/home/bewinxed/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome",
+    "/home/you/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome",
   headless: true,
   args: ["--no-sandbox", "--disable-gpu", "--force-color-profile=srgb"],
 });

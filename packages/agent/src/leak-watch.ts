@@ -85,10 +85,10 @@ const WINDOW = 6;
  * The resident memory past which one process that keeps climbing is a leak,
  * in GiB (`CAWCO_LEAK_MEMORY_GIB` to set another, a number above 0). From
  * what runs here measured: a whole probe kit run, every process together,
- * peaks around 8 GiB (composer-canvas on obelisk, 2026-10-14: 4.2 GiB peak
+ * peaks around 8 GiB (composer-canvas on build-box, 2026-10-14: 4.2 GiB peak
  * RSS over its scratch fleet, dashboard build and Chromium; the slot the old
  * heavy-run gate sized from it was twice that, 8 GiB); the largest child
- * tree on obelisk on 2026-10-13 was 4.9 GB and the largest Claude session
+ * tree on build-box on 2026-10-13 was 4.9 GB and the largest Claude session
  * 1.7 GB (sessiond cgroup.ts `CHILD_TASKS`). One process alone past what a
  * whole run reaches, still climbing, is past anything a run needs.
  */

@@ -342,7 +342,7 @@ const failed = new Map<string, { at: number; error: string }>();
  * and verified against the signed manifest: held, being fetched, or failed.
  * An ask while nothing holds or fetches it starts the one fetch every ask
  * shares: three machines of one target updating at once cost the release
- * host one download, not three (2026-10-23: obelisk and both VPSes,
+ * host one download, not three (2026-10-23: build-box and both VPSes,
  * linux-x64 each, drew three copies of one 120 MB archive at the same
  * moment). Nothing here waits on the download: a machine is answered at
  * once, and asks again while it runs.

@@ -1159,7 +1159,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
    * gate, its keep-alive check, its transcript's fan-out) and from hundreds
    * of places by one key, so each is prepared once. Built and prepared
    * afresh, drizzle's builder and SQLite's prepare were nearly all of a
-   * frame's cost: obelisk's hub, 2026-11-19, `ownedInstance` 546 of 571 ms
+   * frame's cost: build-box's hub, 2026-11-19, `ownedInstance` 546 of 571 ms
    * in drizzle's `_prepare`, `getInstancesByIds` 304 of 333 ms, at about
    * 35 frames a second. Still read each time, never kept: one row by its
    * primary key.

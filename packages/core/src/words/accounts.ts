@@ -183,7 +183,7 @@ export const accountsWords = {
     /** What a row says while its sign-in waits, the popover put away. */
     waitingCode: "Waiting for the code",
     waitingPaste: "Waiting for the pasted code",
-    /** The sign-in's label: "Sign in you@x.com on obelisk". */
+    /** The sign-in's label: "Sign in you@x.com on build-box". */
     signInOn: (verb: string, account: string, machine: string) =>
       `${verb} ${account} on ${machine}`,
     signOut: "Sign out on this machine",
@@ -204,7 +204,7 @@ export const accountsWords = {
         : `Signs out once its ${sessions === 1 ? "session rests" : `${sessions} sessions rest`}`,
     /** What a row's sign-in is for, beside the machine: "pi and OpenCode", "Codex". */
     signsInFor: (harnesses: readonly string[]) => andList(harnesses),
-    /** A row's ⋯ menu's subject: "you@x.com on obelisk". */
+    /** A row's ⋯ menu's subject: "you@x.com on build-box". */
     accountOn: (account: string, machine: string) => `${account} on ${machine}`,
     /**
      * The app's alone: a sign-out running on its row. A machine's answer

@@ -36,7 +36,7 @@ import {
   MINUTE_MS as MINUTE,
 } from "@cawco/core/time";
 
-export const OBELISK = "obelisk-of-light";
+export const BUILD_BOX = "build-box";
 export const MINI = "mac-mini";
 
 /** The stored transcripts' session ids, by what each shows. */
@@ -61,7 +61,7 @@ export function storedListing(
   behindOlder: readonly string[] = []
 ): Record<string, NeutralSessionInfo[]> {
   return {
-    [OBELISK]: [
+    [BUILD_BOX]: [
       ...behindOlder.map((sessionId, n): NeutralSessionInfo => ({
         sessionId,
         harness: "claude",

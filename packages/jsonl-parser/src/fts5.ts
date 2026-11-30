@@ -34,7 +34,7 @@ import {
  * machine. A prefix index answers a prefix of exactly its length from one
  * doclist, which FTS5 seeks to a conversation's rowids like any word's.
  *
- * Three letters only, measured on obelisk's 2,041,537 records (2026-11-19),
+ * Three letters only, measured on build-box's 2,041,537 records (2026-11-19),
  * each table built whole: its FTS data 644 MB with none, 1,096 MB with
  * '3', 1,533 MB with '2 3', 1,917 MB with '2 3 4'. The phrase matched in a
  * 41,790-record conversation, median ms with none, '3', '2 3', '2 3 4':
@@ -116,7 +116,7 @@ END;
  * and the span of rowids they hold, which FTS5 seeks its doclists to.
  * Without it the phrase was matched across the whole machine and each
  * match's row read to learn its session: "the" in a 41,790-record
- * conversation of a 2,032,817-record index (obelisk, 2026-11-19) read
+ * conversation of a 2,032,817-record index (build-box, 2026-11-19) read
  * 824,000 rows for its 500 oldest places, 696 ms; through it, every one of
  * its 18,090 places and their counts, 268 ms, "dashboard" 203 ms to 56. An
  * index by session was dropped once (75f8254006), keyed by the session's
@@ -131,7 +131,7 @@ END;
  * count of conversations read them off the index alone. Read off `docs`,
  * each match's row is a page of its own among the documents' words: on a
  * 1,000,000-record index built from this repository's text (2026-11-26,
- * interleaved runs on a loaded obelisk), an agent's search for "the" took
+ * interleaved runs on a loaded build-box), an agent's search for "the" took
  * 599 ms on `docs`, 255 ms on this index; narrowed to 40 conversations,
  * 1,187 to 493; "error" 205 to 64. It is 41 MB there, 4% of `docs`, and
  * built in 1.7 s as the writer first opens it.
@@ -640,7 +640,7 @@ interface Pass {
  * instance for each instance), so its cost grows with the square of the
  * matches: a fifteen-word query from an agent's `find`, every word required,
  * ranks the longest documents first (only they hold every word), and on
- * obelisk's 1.47M-document index its excerpts took 13.5 s of a 17 s search,
+ * build-box's 1.47M-document index its excerpts took 13.5 s of a 17 s search,
  * 1.7 s for one 738 KB document; a 33-word one took 87 s; four in a row held
  * its agent 26 minutes (2026-10-25). Cut to this, each costs what this many
  * characters cost.
@@ -820,7 +820,7 @@ const FTS_BUILD_MS = TRANSACTION_MS;
  * of the old table's pages. Each next step's are what this one took at its
  * pace for {@link FTS_BUILD_MS}, at most twice this one's and at least
  * {@link FTS_BUILD_BYTES_MIN}. In bytes, not records, since a record's
- * words run from none to a tool's whole answer (obelisk's 2,041,537
+ * words run from none to a tool's whole answer (build-box's 2,041,537
  * records hold 1.39 GB, 48 to 146 MB a hundred thousand of them), and a
  * step's cost is its bytes'. Our own call.
  */
@@ -1080,7 +1080,7 @@ export class TranscriptIndex {
    * parameter", https://www.sqlite.org/fts5.html#the_merge_command). Left as
    * the fill leaves it, every level held up to {@link FTS_USERMERGE} less one
    * segment, and the syncs after the swap merged the whole table again: on
-   * obelisk's 2,041,537 records, 2.5 GB written by one sync, 2.9 GB over
+   * build-box's 2,041,537 records, 2.5 GB written by one sync, 2.9 GB over
    * 200, where the old table wrote 105 MB.
    *
    * Where it has come is `meta`'s {@link FTS_NEXT_THROUGH}, written with each
@@ -1191,7 +1191,7 @@ export class TranscriptIndex {
   /**
    * The old table's next `bytes` of rows read, from `from`, so the swap's
    * `DROP TABLE` finds its pages in the page cache: SQLite reads every page
-   * it frees, overflow pages too, and a drop of obelisk's 643 MB held the
+   * it frees, overflow pages too, and a drop of build-box's 643 MB held the
    * writer 6.4 s read from disk and 0.25 s read from memory (2026-11-19).
    * Only its pages of terms and of sizes are large; its own shadow tables
    * are read, as an FTS5 table's may be (only writing them is refused).

@@ -193,7 +193,7 @@ const signalHeld = async (
  *    asleep or ended (workspaces.ts `holdsOf`, `archiveNow`), so a CLI still
  *    in the clone is one whose session the hub filed gone; left there, its
  *    judge gone, every call it made was refused, and the agent's next start
- *    revived the boundary for it. On obelisk (2026-10-18) a `from` cut of
+ *    revived the boundary for it. On build-box (2026-10-18) a `from` cut of
  *    held workspace bb4af2c9 closed it so, under such a CLI, and the beat
  *    exited the agent twice;
  *  - looks.ts `repairJudge`, when a judge started again still does not answer.

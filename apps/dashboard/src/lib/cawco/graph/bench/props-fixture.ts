@@ -133,7 +133,7 @@ export const SPEND_ARGS = {
 export const TASK_LONGEST: DialValues = {
   title:
     "Hub: a session's row says when the person last wrote to it, when they pressed Done, and whether its turn ended waiting on its own work",
-  assignee: "design-review delegate on obelisk-of-light",
+  assignee: "design-review delegate on build-box",
   estimate: 40,
 };
 

@@ -1,7 +1,7 @@
 /**
  * The stream relay journey's sheet (Component Story Format 3, live
  * components): every state of the guided set-up from the journey design,
- * on the owner's own setup (obelisk at 37.211.158.28 behind a router at
+ * on the owner's own setup (build-box at 37.211.158.28 behind a router at
  * 192.168.1.20, reached through outpost.bewinxed.com, the relay's name
  * turn.bewinxed.com). Each state stands twice: in Settings › Browsers at
  * 1440 and in Caw's panel or on a phone at 390. The meta's args are every
@@ -16,7 +16,7 @@ import {
 import RelayJourney from "./RelayJourney.svelte";
 
 const machine = {
-  name: "obelisk",
+  name: "build-box",
   address: "37.211.158.28",
   lan: "192.168.1.20",
 };
@@ -30,7 +30,7 @@ const PROVEN = (() => {
   return at.getTime();
 })();
 
-/** Steps 1 to 7 as they stand once the person picked obelisk. */
+/** Steps 1 to 7 as they stand once the person picked build-box. */
 const path = (
   over: Partial<Record<RelayStep["step"], RelayStep>>
 ): RelayStep[] =>
@@ -96,7 +96,7 @@ const pick = {
       step: "machine",
       state: "needs",
       choices: [
-        { machineId: "m-obelisk", online: true, ...machine },
+        { machineId: "m-build-box", online: true, ...machine },
         {
           machineId: "m-vps",
           name: "falkenstein-vps",
@@ -121,7 +121,7 @@ export const PickMachinePhone = {
 };
 
 const checking = { steps: path({}) };
-/** A · Checking: just started through the domain; obelisk ticked, the name and the runtime being checked. */
+/** A · Checking: just started through the domain; build-box ticked, the name and the runtime being checked. */
 export const Checking = { args: checking, parameters: { viewport: 1440 } };
 /** A · Checking, in Caw's panel or on a phone. */
 export const CheckingPhone = { args: checking, parameters: { viewport: 390 } };
@@ -225,7 +225,7 @@ const forwarder = {
     },
   }),
 };
-/** B · On a Mac with Colima: its ssh forwarder carries TCP alone; the grpc one to switch to, once, on obelisk. */
+/** B · On a Mac with Colima: its ssh forwarder carries TCP alone; the grpc one to switch to, once, on build-box. */
 export const ColimaForwarder = {
   args: forwarder,
   parameters: { viewport: 1440 },
@@ -395,7 +395,7 @@ export const LongNamesPhone = {
     domain: coUk,
     row: true,
     machine: {
-      name: "build-runner-eu-west-02-obelisk-backup",
+      name: "build-runner-eu-west-02-build-box-backup",
       address: "2a01:4f8:c17:3b2a:0:0:0:1",
       lan: "192.168.100.200",
     },

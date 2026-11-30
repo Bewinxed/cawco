@@ -331,7 +331,7 @@ const make = async (path: string): Promise<DbShape> => {
   // log is asked whether it holds one. A write that changes nothing they
   // read (a usage bucket, a turn's cost, a doc's update log, an UPDATE that
   // sets what was there) wakes nothing: each once wanted a board publish,
-  // 58 a second on obelisk while its sessions streamed (2026-11-19).
+  // 58 a second on build-box while its sessions streamed (2026-11-19).
   const loggedListeners: (() => void)[] = [];
   let looking = false;
   hearWrites(db.$client, () => {

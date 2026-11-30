@@ -13,7 +13,7 @@
  * (`CAWCO_ROOT_COMMIT`), the checkout its delegates are cut from. The hub's
  * own bare repositories are not it: a project's main one there is its
  * folder's, and a repository its delegates work in is held there only once
- * one is cut from it (obelisk's "cockpit" project, 2026-11-19, holds none of
+ * one is cut from it (build-box's "cockpit" project, 2026-11-19, holds none of
  * CawCo's). A fleet that does not develop CawCo has none, and files nothing. None or more than one, the `[law]` log line says why, and
  * the next break looks again, so a project added later is found. A match is
  * kept for the hub's run.

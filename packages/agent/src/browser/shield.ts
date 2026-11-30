@@ -96,7 +96,7 @@ const WATCH_MS = 5000;
  * from 5 s, doubling to a minute, six times in a row (about three minutes);
  * then it gives up, and the browser is stopped ({@link giveUpHandBack}). It
  * used to try again at every count, every 5 s, for ever: on 2026-11-19
- * obelisk's agent logged a failed hand-back of one project's browser 120
+ * build-box's agent logged a failed hand-back of one project's browser 120
  * times in 10 minutes, its Chromium down inside its running container. Our
  * call.
  */

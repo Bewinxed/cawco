@@ -599,7 +599,7 @@ const RECOVERY_BUDGET_MS = 120_000;
  * {@link RECOVERY_BUDGET_MS}. The longest wait is our call: a server that
  * has not answered in half a minute is not hurried by a faster ask, and a
  * machine's worth of sessions asking every 5 s kept a loaded machine busy
- * (2026-10-23 20:20, obelisk: 369 reattaches, 5,166 retries).
+ * (2026-10-23 20:20, build-box: 369 reattaches, 5,166 retries).
  */
 const RECOVERY_TRIES: BackoffPolicy = {
   firstMs: 1000,
@@ -728,7 +728,7 @@ const quietDir = async (): Promise<string> => {
  * The machine's opencode.json's text as OpenCode reads it: `{}` when there
  * is none, as OpenCode starts with no config of the person's (config
  * discovery skips a file not there), else the file's; null when it cannot be
- * read. A fresh machine has none (niftybot.art, 2026-11-06: only a 0.x
+ * read. A fresh machine has none (edge-runner, 2026-11-06: only a 0.x
  * `config.json`), and taking that for a malformed config left its OpenCode
  * converging nothing: every fleet MCP server "OpenCode did not load its new
  * config: malformed config", its account servers never squared.
@@ -1328,7 +1328,7 @@ const SESSION_HOMES = opencodeRecordFile("session-homes.json");
 /**
  * How long the session listing of every database is given on the agent's stores
  * thread (stores/opencode-reads.ts), ms: each database is a live OpenCode
- * server's, multi-gigabyte on obelisk, read there and never on the loop.
+ * server's, multi-gigabyte on build-box, read there and never on the loop.
  * One unanswered past it refuses the listing, saying so, rather than
  * listing a database's sessions as none. Our call.
  */
@@ -1902,7 +1902,7 @@ const serverFactsOf = (value: unknown): OpencodeServerFacts | undefined =>
 /**
  * How long one {@link privateServerRead} may take, its server's boot
  * included. Ours: `opencode api --standalone GET /api/model`, a private
- * server's boot and one read, answered in 0.9 s on obelisk (2.0.29, a fresh
+ * server's boot and one read, answered in 0.9 s on build-box (2.0.29, a fresh
  * data dir); a cold or loaded machine gets many times that.
  */
 const PRIVATE_READ_MS = 30_000;
@@ -4932,7 +4932,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    * An account's provider was listed only as a session started its server,
    * and the picker offers only what is listed, so a machine given an
    * account (a fresh one, a key added) never offered its models and none
-   * of its sessions started: niftybot.art held the fleet's OpenCode Go key
+   * of its sessions started: edge-runner held the fleet's OpenCode Go key
    * and offered OpenCode's free models alone (2026-11-06). A failure is
    * said, and the next report asks again.
    */
@@ -5793,7 +5793,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    * own words, and the session is settled asleep (session.ts: unavailable),
    * its sends owed to its next start, which asks OpenCode again whether it
    * runs it. Never retried for good: 369 sessions asked OpenCode every 5 s
-   * for an hour that it never answered (2026-10-23, obelisk).
+   * for an hour that it never answered (2026-10-23, build-box).
    */
   async #recover(
     spec: SpawnPayload,
@@ -7750,7 +7750,7 @@ async function readHomes(): Promise<Record<string, string>> {
  * another version, is said where it blocks (the machine's harness block),
  * once; the fleet's sync and reads leave its server alone, so its refusal
  * never fails the items every other harness converged
- * (niftybot.art, 2026-10-23: 141 of 141 "not set up", each with
+ * (edge-runner, 2026-10-23: 141 of 141 "not set up", each with
  * "OpenCode isn't installed on this machine").
  */
 async function runsHere(): Promise<boolean> {

@@ -83,7 +83,7 @@ process.env.DO_NOT_TRACK = "1";
 export const PROGRAM_FILE = "page.oui";
 
 /** The longest program a page may be. Our bound: 21 cards with their media are about 20 KiB. */
-// @limit measured: the largest update of a page artifact is 804 KiB, an upper bound for the program field (artifact_updates on obelisk, 2026-11-26)
+// @limit measured: the largest update of a page artifact is 804 KiB, an upper bound for the program field (artifact_updates on build-box, 2026-11-26)
 export const PROGRAM_MAX = 128 * 1024;
 
 /** Where the host page's bundle is served on every preview origin (hub decision-host.ts). */

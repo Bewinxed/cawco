@@ -525,8 +525,8 @@ const REFUSAL_REACH = new Map<string, ClaudeRefusal["reach"]>([
  *   subscription, usually because a payment is past due" for a Pro or Max
  *   credential, and "Your organization has disabled Claude subscription
  *   access for Claude Code" otherwise (2.1.311 `j2o`; 2.1.308 says the
- *   second for all). On 2026-11-04 one Max account met it on niftybot
- *   (2.1.308) and on obelisk (2.1.311), each on its own credential. Reach
+ *   second for all). On 2026-11-04 one Max account met it on edge-runner
+ *   (2.1.308) and on build-box (2.1.311), each on its own credential. Reach
  *   `account`.
  * Every other error (`server_error` among them, a refresh another of its
  * processes held as well as a server's failure) says nothing of the

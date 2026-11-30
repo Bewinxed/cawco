@@ -135,9 +135,9 @@ const BULK: Lane = { urgent: false, session: undefined };
  * would hold a heartbeat behind it as the one queue did.
  *
  * Why: a socket's frames left in one queue, so every answer waited behind
- * whatever was queued before it. While obelisk made and landed workspaces
+ * whatever was queued before it. While build-box made and landed workspaces
  * (2026-10-19), the hub's custody refresh, stops and find's reads to it
- * timed out at 10–15 s behind its traffic ("custody refresh: obelisk-of-light
+ * timed out at 10–15 s behind its traffic ("custody refresh: build-box
  * did not answer within 10 s").
  */
 const laneOf = (message: unknown, chars: number): Lane => {

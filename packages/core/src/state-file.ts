@@ -2,7 +2,7 @@
  * THE ONE WAY CawCo WRITES A FILE IT KEEPS, AND READS ONE BACK.
  *
  * A machine that loses power with a file half written keeps whatever the
- * disk held: on 2026-10-14 obelisk hung and was reset, and a workspace's
+ * disk held: on 2026-10-14 build-box hung and was reset, and a workspace's
  * `create.json` came back as 53 NUL bytes (allocated, never flushed). Every
  * spawn read every workspace's `create.json`, so that one record failed
  * every spawn on the machine.

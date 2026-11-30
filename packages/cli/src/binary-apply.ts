@@ -130,7 +130,7 @@ import { installedHubDbPath, type ServiceAction, service } from "./service";
 
 /** How long a keeper handed over to gets to answer at its own endpoint. */
 const HEALTH_MS = 45_000;
-// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on obelisk (apply.log, 2026-10-06 to 2026-11-26); three times the longest
+// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on build-box (apply.log, 2026-10-06 to 2026-11-26); three times the longest
 const MIGRATION_CAP_MS = 504_000;
 const SERVICE_TIMEOUT_MS = 120_000;
 /** How long a build has to become healthy, from the swap or from a resumed helper's start, before it is rolled back (core {@link UPDATE_TRIAL_MS}). */

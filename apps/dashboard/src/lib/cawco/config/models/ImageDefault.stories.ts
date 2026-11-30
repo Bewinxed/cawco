@@ -33,7 +33,7 @@ export default {
   parameters: { viewport: 1100 },
 };
 
-/** Nothing set: calls go to ChatGPT, which uwucloud and niftybot.art can't run. */
+/** Nothing set: calls go to ChatGPT, which cloud-runner and edge-runner can't run. */
 export const NothingSet = { args: {} };
 
 /** Every machine holds every sign-in: each provider reads ready on all four. */
@@ -41,12 +41,12 @@ export const AllReady = {
   args: { readiness: imageReadiness(READY_MACHINES, READY_ACCOUNTS) },
 };
 
-/** Antigravity chosen: installed and signed in only on obelisk-of-light. */
+/** Antigravity chosen: installed and signed in only on build-box. */
 export const Antigravity = {
   args: { value: { provider: "antigravity", model: null } },
 };
 
-/** The Gemini API on its own default model: its model setting wakes under it; the key is only on obelisk-of-light. */
+/** The Gemini API on its own default model: its model setting wakes under it; the key is only on build-box. */
 export const GeminiApi = {
   args: { value: { provider: "gemini-api", model: null } },
 };

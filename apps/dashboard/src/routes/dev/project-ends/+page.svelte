@@ -108,14 +108,14 @@
     "refused-away": projectTrashWords.machinesAway(name, ["kestrel"]),
     "refused-shared": projectTrashWords.placeShared(
       name,
-      "/home/bewinxed/office",
-      "obelisk",
+      "/home/you/office",
+      "build-box",
       "Cawco"
     ),
     "refused-agent": projectTrashWords.agentTooOld(
       name,
       "Workspace 3d062e2d",
-      "obelisk"
+      "build-box"
     ),
   });
 
@@ -301,7 +301,7 @@
       refused[one.id] = projectTrashWords.placeTaken(
         "Balcony garden",
         "Garden",
-        "/home/bewinxed/garden"
+        "/home/you/garden"
       );
       return false;
     }
@@ -319,11 +319,11 @@
     fromDisk: boolean
   ): Promise<void> {
     await beat();
-    // Balcony garden's checkout is on obelisk: deleting it with its files
-    // while obelisk is away is refused, as the hub would.
+    // Balcony garden's checkout is on build-box: deleting it with its files
+    // while build-box is away is refused, as the hub would.
     if (fromDisk && one.id === BALCONY.id) {
       throw new Error(
-        projectTrashWords.machinesAway("Balcony garden", ["obelisk"])
+        projectTrashWords.machinesAway("Balcony garden", ["build-box"])
       );
     }
     list = list.filter((each) => each.id !== one.id);

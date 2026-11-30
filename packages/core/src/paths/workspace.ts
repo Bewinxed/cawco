@@ -51,7 +51,7 @@ const SCRATCH_SOCKET_SUFFIX = "org.chromium.Chromium.XXXXXX/SingletonSocket";
  * A workspace's scratch dir, its `TMPDIR`: in {@link workspaceScratchRoot},
  * named by the id's first 8 characters, as its clone (`<repo>-<id8>`),
  * branch (`ws/<id8>`) and door dir are. `~/.cawco/tmp/<id8>` is 34 bytes
- * under `/home/bewinxed`, so a socket at {@link SCRATCH_SOCKET_SUFFIX} in it
+ * under `/home/you`, so a socket at {@link SCRATCH_SOCKET_SUFFIX} in it
  * fits {@link UNIX_SOCKET_PATH_MAX} with room for a HOME 28 bytes longer.
  * Never inside the state dir: under it the path took 71 bytes and every
  * Chromium launch in a workspace aborted.

@@ -61,7 +61,7 @@ export interface CommandOptions {
   readonly noWait?: boolean;
   /**
    * Each change of what the run waits for, as its status says it ("queued
-   * for the Mac's build slot behind …", "waiting: Omars-MacBook-Pro is
+   * for the Mac's build slot behind …", "waiting: studio-mac is
    * paused until 00:57"); null once it waits no more.
    */
   readonly onWait?: (words: string | null) => void;
@@ -78,7 +78,7 @@ export interface CommandOptions {
 /**
  * A `noWait` run ({@link CommandOptions}) that would have waited: `message`
  * is what for, as a status says it ("queued for the Mac's build slot behind …",
- * "Omars-MacBook-Pro is paused until 00:57").
+ * "studio-mac is paused until 00:57").
  */
 export class WouldWait extends Schema.TaggedError<WouldWait>()("WouldWait", {
   message: Schema.String,
@@ -173,7 +173,7 @@ export interface MachinePause {
   readonly start: () => void;
   /** When the machine's pause ends, in ms; undefined when it is not paused. */
   readonly until: (machineId: string) => number | undefined;
-  /** "Omars-MacBook-Pro is paused until 00:57"; undefined when it is not paused. */
+  /** "studio-mac is paused until 00:57"; undefined when it is not paused. */
   readonly words: (machineId: string) => string | undefined;
 }
 

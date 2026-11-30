@@ -35,7 +35,7 @@ export function machineVerdict(
   // A server waiting on a sign-in is no fault of the machine's: the
   // sign-in is the fleet's, said once in the machines card with its Sign in
   // (fleet-faults.ts `signInsWaiting`), never on each machine's row
-  // (obelisk-of-light read "sync failed" for ElevenLabs' needs-auth alone,
+  // (build-box read "sync failed" for ElevenLabs' needs-auth alone,
   // 2026-10-23).
   const broken = machineFaults(machine.machineId, machine.fleet).filter(
     (fault) => fault.cause !== "needs-auth"

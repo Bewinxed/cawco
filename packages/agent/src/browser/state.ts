@@ -382,7 +382,7 @@ const udpFree = Effect.fnUntraced(function* (port: number) {
  * UDP on every address (the media port is published on 0.0.0.0 for both,
  * container-host.ts). A probe on 127.0.0.1 alone misses a socket on another
  * address holding the port, such as a connection's ephemeral port, which
- * still refuses the runtime's 0.0.0.0 bind (r247 on obelisk: "rootlessport
+ * still refuses the runtime's 0.0.0.0 bind (r247 on build-box: "rootlessport
  * listen tcp 0.0.0.0:43012: bind: address already in use" for a slot a
  * 127.0.0.1 probe called free).
  */

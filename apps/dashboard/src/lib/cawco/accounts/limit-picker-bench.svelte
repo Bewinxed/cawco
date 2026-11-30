@@ -176,25 +176,25 @@
     sessionReservePct: null,
   });
   const ACCOUNTS: Account[] = [
-    account("jude", "jude@petralab.ai", "amber", null, 0),
-    account("bewinxed", "bewinxed@gmail.com", "blue", null, 1),
+    account("jude", "jude@example.com", "amber", null, 0),
+    account("bewinxed", "you@example.com", "blue", null, 1),
     account(
       "research",
-      "research-operations@petralab-industries.com",
+      "research-operations@example.com",
       "green",
       "Research ops",
       2
     ),
     account(
       "design",
-      "design-studio-shared-workspace@petralab-industries.com",
+      "design-studio-shared-workspace@example.com",
       "cyan",
       "Design studio and brand experiments",
       3
     ),
     account(
       "billing",
-      "ops-billing+claude-max-shared@petralab-industries.com",
+      "ops-billing+claude-max-shared@example.com",
       "violet",
       null,
       4

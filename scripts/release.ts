@@ -499,7 +499,7 @@ async function endGroup(group: Proc | undefined): Promise<void> {
   // `rig_done`) removes every rig's containers through its podman instance
   // and then its vfs storage, which takes tens of seconds; a group killed
   // while it did left its containers, pasta and aardvark-dns running
-  // (obelisk, 2026-10-15, at 5 s). So a stopped group is waited on while it
+  // (build-box, 2026-10-15, at 5 s). So a stopped group is waited on while it
   // works (core bounded.ts `readWhileLive`: its tree spending CPU time or
   // starting a process, run-captured.ts `watchTreeCpu`), and killed once it
   // has gone a quiet spell with none, or at the person's second interrupt.

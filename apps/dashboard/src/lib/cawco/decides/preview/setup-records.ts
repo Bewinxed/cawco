@@ -13,12 +13,7 @@ export const harnesses: FleetOffer["harnesses"] = [
   {
     id: "claude",
     name: "Claude Code",
-    machines: [
-      "obelisk-of-light",
-      "Omars-MacBook-Pro",
-      "niftybot.art",
-      "uwucloud",
-    ],
+    machines: ["build-box", "studio-mac", "edge-runner", "cloud-runner"],
     models: [
       { id: "default", name: "Opus 5.5 (default)", default: true },
       { id: "opus", name: "Opus 5.5", default: false },
@@ -42,7 +37,7 @@ export const harnesses: FleetOffer["harnesses"] = [
   {
     id: "opencode",
     name: "OpenCode",
-    machines: ["obelisk-of-light", "Omars-MacBook-Pro"],
+    machines: ["build-box", "studio-mac"],
     models: [
       { id: "default", name: "Flint 40B Free (default)", default: true },
       { id: "opencode/big-pickle", name: "Big Pickle", default: false },
@@ -85,7 +80,7 @@ export const harnesses: FleetOffer["harnesses"] = [
   {
     id: "pi",
     name: "pi",
-    machines: ["obelisk-of-light", "Omars-MacBook-Pro"],
+    machines: ["build-box", "studio-mac"],
     models: [
       { id: "default", name: "Claude Opus 5 (default)", default: true },
       {

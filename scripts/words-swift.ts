@@ -286,7 +286,7 @@ const ENUMS: { members: Member[]; swift: string }[] = [
 /** The helpers a word may call, and their Swift twins. */
 const HELPERS: Record<string, string> = {
   andList: [
-    '    /// "obelisk", "obelisk and mac", "a, b and c": names as a sentence lists them.',
+    '    /// "build-box", "build-box and mac", "a, b and c": names as a sentence lists them.',
     "    public static func andList(_ names: [String]) -> String {",
     '        names.count < 2 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]',
     "    }",

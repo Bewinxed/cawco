@@ -2,12 +2,12 @@
 
 ## Rendered Evidence (Step 0)
 - Screenshot: none — spec-only phase, no rendered surface exists for these artifacts.
-- Surface reviewed: `/home/bewinxed/cockpit/JOURNEY.md` (85 lines), `/home/bewinxed/cockpit/CLAUDE.md` (23 lines).
-- Cross-checked against disk: `/home/bewinxed/cockpit/apps/dashboard/src/routes/` (route inventory) and the doctrine at `/home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/references/journey/{journey.md,references/journey-stack.md,references/journey-caveats.md}`.
+- Surface reviewed: `/home/you/cockpit/JOURNEY.md` (85 lines), `/home/you/cockpit/CLAUDE.md` (23 lines).
+- Cross-checked against disk: `/home/you/cockpit/apps/dashboard/src/routes/` (route inventory) and the doctrine at `/home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/references/journey/{journey.md,references/journey-stack.md,references/journey-caveats.md}`.
 
 ## Assessment B — Deterministic Detector
-- Command attempted: `node /home/bewinxed/cockpit/scripts/detect.mjs`
-- Exit: **N/A (no rendered artifact)**. Stated explicitly, per the dispatch prompt: this phase produces two Markdown specs, not an `.html` surface, so the detector has nothing to run against. (`scripts/detect.mjs` is also not present in this repo — but that is moot: with no artifact, B is N/A regardless, not a skipped detector.) Unrelated `.html` files exist under `/home/bewinxed/cockpit/mocks/` from other phases; they are not Phase 1 artifacts and were not fed to the detector or reviewed here.
+- Command attempted: `node /home/you/cockpit/scripts/detect.mjs`
+- Exit: **N/A (no rendered artifact)**. Stated explicitly, per the dispatch prompt: this phase produces two Markdown specs, not an `.html` surface, so the detector has nothing to run against. (`scripts/detect.mjs` is also not present in this repo — but that is moot: with no artifact, B is N/A regardless, not a skipped detector.) Unrelated `.html` files exist under `/home/you/cockpit/mocks/` from other phases; they are not Phase 1 artifacts and were not fed to the detector or reviewed here.
 - Findings: N/A — no rendered artifact.
 - Opened only after Assessment A findings were frozen: N/A (nothing to open).
 
@@ -56,7 +56,7 @@ The first research subagent dispatched for this returned with no web access; ver
 
 ### DW-1.1
 PREMISE:  "`JOURNEY.md` exists at repo root with `## Job`, `## Journey`, `## IA` each complete."
-EVIDENCE: `/home/bewinxed/cockpit/JOURNEY.md` exists (14,932 bytes). `grep -n "^## "` returns exactly four headings: `8:## Job`, `30:## Journey`, `57:## IA`, `82:## Marketing spine`. `## Job` carries a job story, three job dimensions, four forces, and the school declaration (L10–26). `## Journey` carries actor/scenario/scope, a six-row six-column table, decision model, emotion curve, research basis (L32–53). `## IA` carries organization scheme, structure type, sitemap, nav labels, nav model, validation (L59–78). All three are populated, none is a stub.
+EVIDENCE: `/home/you/cockpit/JOURNEY.md` exists (14,932 bytes). `grep -n "^## "` returns exactly four headings: `8:## Job`, `30:## Journey`, `57:## IA`, `82:## Marketing spine`. `## Job` carries a job story, three job dimensions, four forces, and the school declaration (L10–26). `## Journey` carries actor/scenario/scope, a six-row six-column table, decision model, emotion curve, research basis (L32–53). `## IA` carries organization scheme, structure type, sitemap, nav labels, nav model, validation (L59–78). All three are populated, none is a stub.
 VERDICT:  **PASS**
 
 ### DW-1.2
@@ -91,7 +91,7 @@ VERDICT:  **FAIL**
 
 ### DW-1.8
 PREMISE:  "CLAUDE.md **exists at repo root** and its `## Design Context` block contains `- **Journey spec**: JOURNEY.md`."
-EVIDENCE: `/home/bewinxed/cockpit/CLAUDE.md` exists on disk (1,171 bytes). L12 is `## Design Context`; L14 within that block is exactly `- **Journey spec**: JOURNEY.md`. The block also correctly enumerates the same 7 route surfaces the sitemap covers.
+EVIDENCE: `/home/you/cockpit/CLAUDE.md` exists on disk (1,171 bytes). L12 is `## Design Context`; L14 within that block is exactly `- **Journey spec**: JOURNEY.md`. The block also correctly enumerates the same 7 route surfaces the sitemap covers.
 VERDICT:  **PASS**
 
 **All requirements met:** NO — DW-1.7 fails on one verified misattribution. 7 of 8 pass.

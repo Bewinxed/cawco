@@ -62,10 +62,10 @@ export const fleetMachine = (
 
 /** Eight machines: the CLI missing, installed, and installed on one offline. */
 export const toolFleet = (): Machine[] => [
-  fleetMachine("m-nifty", "niftybot.art", "linux", agyMissing),
-  fleetMachine("m-obelisk", "obelisk-of-light", "linux", agyInstalled),
-  fleetMachine("m-omar", "Omars-MacBook-Pro", "darwin", agyInstalled),
-  fleetMachine("m-uwu", "uwucloud", "linux", agyInstalled),
+  fleetMachine("m-nifty", "edge-runner", "linux", agyMissing),
+  fleetMachine("m-build-box", "build-box", "linux", agyInstalled),
+  fleetMachine("m-studio-mac", "studio-mac", "darwin", agyInstalled),
+  fleetMachine("m-uwu", "cloud-runner", "linux", agyInstalled),
   fleetMachine("m-hangar", "hangar", "linux", agyInstalled, false),
   fleetMachine("m-roost", "roost", "darwin", agyMissing),
   fleetMachine("m-crow", "crowsnest", "linux", agyInstalled),

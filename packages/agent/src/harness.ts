@@ -676,7 +676,7 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
   carrier: (host: CarryHost) => SessionCarry;
   /**
    * `true` when {@link listSessions} reads the harness's servers' databases
-   * on the stores thread (OpenCode's, multi-gigabyte on obelisk). The
+   * on the stores thread (OpenCode's, multi-gigabyte on build-box). The
    * register carries only the catalogs read from plain files; this one
    * follows on a beat, so no register waits on that read.
    */

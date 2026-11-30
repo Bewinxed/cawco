@@ -728,7 +728,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * The rule before read the status alone (`notRunning`: anything but
    * sleeping, stopped or failed), so a row the register's restore had just
    * filed `starting`, or one still `unknown` or `running` from before the
-   * boot, was relaunched as it owed a move, beside its own launch: obelisk,
+   * boot, was relaunched as it owed a move, beside its own launch: build-box,
    * 2026-10-23 20:16:32, 19 September sessions "relaunches on …, its
    * conversation resumed" in one second.
    */
@@ -798,7 +798,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     // turn its limit or sign-in cut is that wake: its carry-on goes now,
     // whatever its process's state, as any send does (it starts one at
     // rest, and waits for one starting to be up). Dropped here, nothing
-    // sent it again until a person wrote (obelisk, 2026-11-05 12:40).
+    // sent it again until a person wrote (build-box, 2026-11-05 12:40).
     if (!(live ?? processWorks(row))) {
       console.log(
         relaunchWords.atRest(
@@ -1079,7 +1079,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * ({@link owedOn} reads its session as on no account).
    * Deciding asks the send gate whether the session takes the compaction's
    * words (`factsFor` `compactable`), and that gate asks this: a question
-   * that decided would ask itself again without end (obelisk, 2026-11-24:
+   * that decided would ask itself again without end (build-box, 2026-11-24:
    * every reader of 593 sessions' gates recursed to the stack's limit, and
    * the hub grew to 80 GB until its watch ended it, at every start).
    */
@@ -1120,7 +1120,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * goes, as it next launches, where the decision carries it. Read from the
    * sign-ins, never written per session: a session at rest is not moved
    * before something wakes it, and an account signed out under a thousand
-   * resting sessions costs nothing until one of them does (obelisk,
+   * resting sessions costs nothing until one of them does (build-box,
    * 2026-11-24: a refusal wrote 593 such moves, and every machine's
    * register carried them all at once). Not one that runs on its machine's
    * own login while that moves into its account (`homeLoginMoveOf`): it
@@ -1279,7 +1279,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * A leave not yet decided is never one: it waits for its session's next
    * launch, which decides it ({@link owedNow}). They are taken up one at a
    * time, each carry landed before the next begins: a register never starts
-   * a carry per owed move at once (obelisk, 2026-11-24: 593 at once, each
+   * a carry per owed move at once (build-box, 2026-11-24: 593 at once, each
    * reading its session, held the hub past its watch at every start).
    * This is also how a hub restart carries out what {@link owedMoves}
    * holds: every machine registers again. A link that dropped and came

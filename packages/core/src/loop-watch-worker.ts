@@ -4,7 +4,7 @@
  * it runs on the loop it watches. The agent's, and the hub's.
  *
  * The loop's own tick says a stall once it has ended. Two never end and so
- * were never said: on 2026-10-25 obelisk's agent stopped at 12:35 and at
+ * were never said: on 2026-10-25 build-box's agent stopped at 12:35 and at
  * 13:48, its last line an ordinary one, nothing more until it was killed 45
  * and 67 minutes later, its thread on the CPU throughout, SIGTERM unheard.
  * The host forbids ptrace (kernel.yama.ptrace_scope 1), so no stack of it
@@ -23,7 +23,7 @@
  * and the process's memory. Its end is said once.
  *
  * Where the main thread sleeps names a kernel function, not what the agent
- * asked of it: obelisk's holds of 2026-10-25 slept in `os_acquire_mutex`,
+ * asked of it: build-box's holds of 2026-10-25 slept in `os_acquire_mutex`,
  * which is the NVIDIA driver's (`/proc/kallsyms`: `os_acquire_mutex
  * [nvidia]`), its system-memory pool's shrinker taken by a task in direct
  * reclaim, and "most of the stall is in no marked section". So each look
@@ -35,11 +35,11 @@
  * descriptor, and so "outside any system call" for a page fault. A hold
  * shorter than {@link SAY_MS} is said once it ends with what the looks
  * during it read, the work the loop started last (`doing`) among it: the
- * holds of 2026-11-18/19 on obelisk's hub were all under 10 s, and said no
+ * holds of 2026-11-18/19 on build-box's hub were all under 10 s, and said no
  * name while the name was in this thread's memory.
  *
  * A loop that never comes back ends its process, when the loop asked for
- * that (`LoopEnd`, the hub does): on 2026-11-04 obelisk's hub sat 18
+ * that (`LoopEnd`, the hub does): on 2026-11-04 build-box's hub sat 18
  * minutes at 100% CPU in a loop of microtasks, answering nothing and saying
  * nothing, until a person killed it. Held past its bound, this thread says
  * so with the work the loop started last (`doing`), keeps what it read in

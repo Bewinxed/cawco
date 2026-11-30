@@ -807,7 +807,7 @@ interface Moved {
 /**
  * Whether this machine may push HEAD to origin's `ref`, asked before the
  * landing queues, so a landing whose push will be refused says so before
- * its turn (2026-10-18: obelisk's GitHub credential had gone bad, and each
+ * its turn (2026-10-18: build-box's GitHub credential had gone bad, and each
  * of its items waited its turn to fail at the push with exit 128). `git
  * push --dry-run` of HEAD to `ref`, through the remote and the credential
  * the real push goes through; nothing is sent.

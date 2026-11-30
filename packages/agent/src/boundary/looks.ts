@@ -519,7 +519,7 @@ const sweepQuiet = async (): Promise<void> => {
  * Broken, it is repaired where it broke, and the agent stays up
  * ({@link repairJudge}): what is wrong is one workspace's judge, and an exit
  * cut every other workspace's call off while its start revived the same
- * state, which the next close broke again (obelisk, 2026-10-18: two exits,
+ * state, which the next close broke again (build-box, 2026-10-18: two exits,
  * one per `from` cut of held workspace bb4af2c9).
  */
 const judgesAnswer = async (procs: readonly HeldProc[]): Promise<void> => {

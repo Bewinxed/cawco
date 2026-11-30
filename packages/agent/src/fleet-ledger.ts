@@ -12,7 +12,7 @@
  * converge. Every other item's value (a server, a setting, a rule, a memory
  * document) stays in the ledger.
  *
- * Measured on obelisk-of-light on 2026-11-26: the file that held all of it
+ * Measured on build-box on 2026-11-26: the file that held all of it
  * before was 34.3 MB for 204 items. Moved, the ledger is 70 KB, and the
  * pool 2,872 files, 25.3 MB (31.7 MB on disk): 145 trees, 0.5 MB, and the
  * 2,874 files they name, 147 of them named more than once. Naming those

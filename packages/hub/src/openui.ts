@@ -44,7 +44,7 @@ process.env.OPENUI_TELEMETRY_DISABLED = "1";
 process.env.DO_NOT_TRACK = "1";
 
 /** The longest program a view may be. */
-// @limit measured: the largest update of a component artifact is 14.1 MiB, an upper bound for the view source field (artifact_updates on obelisk, 2026-11-26)
+// @limit measured: the largest update of a component artifact is 14.1 MiB, an upper bound for the view source field (artifact_updates on build-box, 2026-11-26)
 const VIEW_SOURCE_MAX = 64 * 1024;
 /** The soonest a Query may refresh itself, in seconds: a view polls the hub no faster. */
 const REFRESH_MIN_S = 30;

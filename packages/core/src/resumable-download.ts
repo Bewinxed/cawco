@@ -3,7 +3,7 @@
  * LINK. Only one that stops making progress is abandoned, and the next
  * attempt carries on from where the last one stopped.
  *
- * 2026-10-24, obelisk: nightly 5488's 117.7 MB archive came from GitHub at
+ * 2026-10-24, build-box: nightly 5488's 117.7 MB archive came from GitHub at
  * about 237 KB/s, and a deadline of 600 s on the whole body abandoned it on
  * every machine, every attempt starting again from byte 0. So no download
  * here has a deadline on its body. The body streams to a partial file beside

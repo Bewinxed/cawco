@@ -2249,7 +2249,7 @@ export class SessionSupervisor {
     // there come on unref'd timers 2 s and 7 s on, in this process: an agent
     // restarted inside them left a CLI the hub had filed asleep, which no
     // custody names again, running in its workspace's clone; the hub then
-    // closed that workspace under it (obelisk, 2026-10-18).
+    // closed that workspace under it (build-box, 2026-10-18).
     const left = await endHeld(instanceId).then(
       () => undefined,
       (error: unknown) =>
@@ -3895,7 +3895,7 @@ export class SessionSupervisor {
    *  2. DECIDE whether each claimed child is mid-turn, all at once, off the
    *     runtime ({@link KeeperCustody.turnRunning}). A running turn is in
    *     `#busy` from then on — attached or not yet.
-   *  3. ATTACH them one at a time. On obelisk this took 23 s for 138 rows
+   *  3. ATTACH them one at a time. On build-box this took 23 s for 138 rows
    *     (2026-10-01), and a busy answer that waited for it, or read `#busy`
    *     before it reached a working row, read 0 while two sessions worked.
    *

@@ -26,7 +26,7 @@ export const MAX_LIVE = 8;
 
 /**
  * What a preview is expected to take before any of its kind was measured on
- * this machine. Ours, set high on purpose: obelisk's one reading of pins'
+ * this machine. Ours, set high on purpose: build-box's one reading of pins'
  * servers (19 Nov, boundary/servers.ts) was eight Vite servers and a
  * headless Chromium in 2.3 GB, about 290 MB each, and a project the size of
  * the dashboard takes several times a starter's. 1 GiB holds either until

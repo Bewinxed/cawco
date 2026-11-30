@@ -1272,13 +1272,13 @@ const cliLinksStanding = async (
 
 /**
  * How long before a fleet row's `createdAt` an earlier agent's link of it
- * may be dated: the clone of axiom-marketplace on obelisk-of-light is dated
+ * may be dated: the clone of axiom-marketplace on build-box is dated
  * 0.4 s before its row, the hub's and the agent's writes racing.
  */
 const LINKED_BEFORE_ROW_MS = 5000;
 
 /**
- * How long after it: on obelisk-of-light the clones of six fleet
+ * How long after it: on build-box the clones of six fleet
  * marketplaces are dated 0.1 to 3.4 s after their rows, and the directory
  * marketplace prepkit-product's `lastUpdated` 43.9 s after. Those of the
  * person's own came months apart (interfaces, 77 days before its row).

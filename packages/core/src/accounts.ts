@@ -1510,7 +1510,7 @@ const accountName = (
  * {@link accountName}, and for an account with no nickname whose email
  * another account of its provider also signs in as (a personal plan and a
  * Team seat on one email), its organization after it, so each reading says
- * whose it is: "bewinxed@petralab.ai (Petralab)".
+ * whose it is: "you@example.com (Heronworks)".
  */
 export const accountNames = (
   accounts: readonly NameableAccount[]

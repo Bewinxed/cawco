@@ -123,7 +123,7 @@ const LIST_LIMIT = 2000;
 const HISTORY_DEFAULT = 50;
 // @limit measured: a page; the answer's `more` and a `skip` walk on to the next page. 200 is the most commits one page returns
 const HISTORY_LIMIT = 200;
-// @limit measured: the longest path in 15 project folders is 169 bytes (obelisk, 2026-11-26)
+// @limit measured: the longest path in 15 project folders is 169 bytes (build-box, 2026-11-26)
 const PATH_LIMIT = 1024;
 
 const HUB_NAME = "CawCo hub";
@@ -1197,7 +1197,7 @@ export const servedFile = (bytes: Blob, type: string) =>
   });
 
 /** The largest file the raw route serves: a task's video or audio output. */
-// @limit measured: the largest file in 15 project folders is 2.1 MiB (obelisk, 2026-11-26)
+// @limit measured: the largest file in 15 project folders is 2.1 MiB (build-box, 2026-11-26)
 const FOLDER_RAW_LIMIT = 256 * 1024 * 1024;
 
 /**

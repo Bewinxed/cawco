@@ -22,7 +22,7 @@ export const loopWords = {
     `its main thread is on the CPU${share === undefined ? "" : ` (${share}% of a core since the last look)`}`,
   /**
    * The main thread in uninterruptible sleep (`D`): a disk's answer, or a
-   * kernel lock (obelisk's of 2026-10-25 was the NVIDIA driver's, taken in
+   * kernel lock (build-box's of 2026-10-25 was the NVIDIA driver's, taken in
    * memory reclaim), as where it sleeps and its system call say.
    */
   uninterruptible: (where: string) =>

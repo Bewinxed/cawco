@@ -685,7 +685,7 @@ interface WorkItemDeps extends Pick<
   /** Runs the budget sweep and every wait's timer until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /**
-   * "Omars-MacBook-Pro is paused until 00:57" while the owner has paused
+   * "studio-mac is paused until 00:57" while the owner has paused
    * `machineId` (machine-pause.ts); undefined when it is not paused.
    */
   readonly machinePaused: (machineId: string) => string | undefined;
@@ -710,7 +710,7 @@ interface WorkItemDeps extends Pick<
     model: string | undefined
   ) => string | undefined;
   /**
-   * "Omars-MacBook-Pro runs a CawCo build older than its hub's, which
+   * "studio-mac runs a CawCo build older than its hub's, which
    * cannot send or take a session's inputs until it installs the hub's
    * build" while `machineId`'s connected agent does not speak this hub's
    * contract (core runtime.ts `protocolRange`): the inputs controls it
@@ -832,7 +832,7 @@ interface WorkItemDeps extends Pick<
   readonly stalled: (instanceId: string) => string | undefined;
   /**
    * Why `instanceId`'s start is held at the hub while its machine takes none
-   * ("Omars-MacBook-Pro is installing an update", start-holds.ts `startHold`);
+   * ("studio-mac is installing an update", start-holds.ts `startHold`);
    * undefined once it went. A held start goes by itself when the hold ends.
    */
   readonly startHeld: (instanceId: string) => string | undefined;
@@ -897,7 +897,7 @@ const SLEEP_WAKES = 2;
  * How long an item's session may sleep and still be woken by the sweep, when
  * its item has no minutes budget: a day (our call). A process lost to a
  * restart, a reboot or an idle sleep is found within the sweep's minutes; a
- * session asleep a day is work nobody is waiting on, and the obelisk storm's
+ * session asleep a day is work nobody is waiting on, and the build-box storm's
  * (2026-10-23) had slept for weeks.
  */
 const ASLEEP_WAKE_LIMIT_MS = DAY_MS;
@@ -2208,7 +2208,7 @@ export const createWorkItems = ({
    * failed: the sweep no longer wakes it, nothing the hub sends on its own
    * does ({@link heldFor}), and you are told in Needs you. Its parent's, its
    * project conversation's or your word to it carries the work on ({@link unhold}).
-   * 2026-10-23, obelisk: items from September asleep for weeks were woken
+   * 2026-10-23, build-box: items from September asleep for weeks were woken
    * at every sweep after each turn.
    */
   const blockAsleep = (

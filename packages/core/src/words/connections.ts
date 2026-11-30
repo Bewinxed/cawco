@@ -76,7 +76,7 @@ export const connectionsWords = {
     `Could not ask the machines about gh — ${clause}.`,
   /** The list of gh accounts, as a screen reader names it. */
   ghList: "gh on your machines",
-  /** Machines that didn't answer, as one list ("obelisk and mini"). */
+  /** Machines that didn't answer, as one list ("build-box and mini"). */
   ghUnanswered: (machines: string) => `${machines} didn't answer about gh.`,
   ghScopes: "Scopes:",
   ghScopesNone: "no scopes",

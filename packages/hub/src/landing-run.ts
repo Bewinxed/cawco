@@ -557,7 +557,7 @@ export const createLandingRun = ({
   /**
    * What an item's landing waits for, as its status says it (WorkItemSummary
    * `checkQueue`): a shared slot ("queued for …"), its machine's pause
-   * ("waiting: Omars-MacBook-Pro is paused until 00:57"), another command in
+   * ("waiting: studio-mac is paused until 00:57"), another command in
    * its folder, or its turn to land ("queued to land on main behind …");
    * null once it waits no more. Every wait between `finish_item` and the
    * item's outcome comes here: before 2026-10-16 items queued to land sat

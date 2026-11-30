@@ -1006,7 +1006,7 @@ const containersWith = async (
  * session's on every machine), then kept to this machine's and hub's. One
  * the session's label names but another owner's is said in the log, and
  * left. A runtime that does not answer (a socket that refuses this user:
- * obelisk's `/var/run/docker.sock` is root Podman's) is said, and holds
+ * build-box's `/var/run/docker.sock` is root Podman's) is said, and holds
  * nothing here.
  */
 const madeBy = async (

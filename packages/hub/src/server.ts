@@ -2881,7 +2881,7 @@ export const createServer = (
     itemEnded: (row) => itemEnded(row),
     // Live is a process its machine holds now: a session asleep is told
     // nothing, as nothing the hub does on its own wakes one (2026-10-23: a
-    // take-over of obelisk's browser woke its every sleeping session).
+    // take-over of build-box's browser woke its every sleeping session).
     liveSessions: (machineId, projectId) =>
       db
         .listInstances()
@@ -3544,7 +3544,7 @@ export const createServer = (
    * process took. Nothing the hub does on its own starts a turn in a
    * session that is not warm unless it finishes work set going there
    * (decided by the owner 2026-11-23, cockpit#8eabb628; 2026-10-23, 157
-   * September sessions on obelisk woken by browser and leak notices).
+   * September sessions on build-box woken by browser and leak notices).
    * A send that may not wake its session is kept at the hub, owed, and goes
    * to it in order when a send that may wake it arrives
    * ({@link deliverSend}, {@link releaseOwed}).
@@ -3756,7 +3756,7 @@ export const createServer = (
    * name asked as a model, Claude Code started on "pi" 2026-11-02; a model
    * OpenCode's catalog dropped, `opencode-go/deepseek-v4-flash` 2026-10-14;
    * a model asked of a machine whose OpenCode had not listed its models
-   * yet, `opencode/deepseek-v4.1-flash` on niftybot.art 2026-11-06) is
+   * yet, `opencode/deepseek-v4.1-flash` on edge-runner 2026-11-06) is
    * refused before its session is made rather than at its first turn. It
    * names the ids the harness lists, those from the asked id's provider and
    * sharing its first word first. Undefined when it lists it, and for no

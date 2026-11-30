@@ -73,7 +73,7 @@ export interface MoveAsk {
   key?: string;
   /** The lines under the title, in order. */
   lines: string[];
-  /** "Move ~/anbar to obelisk?" */
+  /** "Move ~/anbar to build-box?" */
   title: string;
 }
 
@@ -124,7 +124,7 @@ export interface MoveJob {
   lfs?: { bytes: number; files: number };
   /** While a file of at least {@link LARGE_FILE_BYTES} is in flight: the largest one. */
   lfsFile?: { bytes: number; file: string; total: number };
-  /** Once started: what moved, for the ready line ("cockpit to obelisk · snapshot cawco/move/gearbox"). */
+  /** Once started: what moved, for the ready line ("cockpit to build-box · snapshot cawco/move/gearbox"). */
   moved?: string;
   /** Bytes so far of the step in flight (`clone`, `lfs`). */
   progress?: { bytes: number; total: number };
@@ -395,7 +395,7 @@ export interface MoveCloneRequest extends MoveRemoteAuth {
   jobId: string;
   /** Install Git LFS's filters in the clone (large files follow). */
   lfs: boolean;
-  /** This machine's name in the fleet, for a refusal ("disk full on obelisk"). */
+  /** This machine's name in the fleet, for a refusal ("disk full on build-box"). */
   machine: string;
   path: string;
   snapshot: MoveSnapshotResult;

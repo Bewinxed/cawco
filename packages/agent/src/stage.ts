@@ -2148,7 +2148,7 @@ export async function ensureDesign(
  * - none when a move names a file its Vite starts its server again for
  *   (`restartsOn`, its config and env files): told one, Vite closes its
  *   server with every connection on it, the look's own among them, which
- *   reached the daemon as a bare ECONNRESET (obelisk, 2026-11-22 12:47: a
+ *   reached the daemon as a bare ECONNRESET (build-box, 2026-11-22 12:47: a
  *   new design's `added` named its vite.config.mjs). The stage is started
  *   again here instead, and waited on, and its new Vite reads every file;
  * - else every move, so a write a few milliseconds after the one before
@@ -2874,7 +2874,7 @@ export async function unpin(tree: string): Promise<void> {
  * an agent's read or the hub's serve call (`wakeSource`, `ensureStage`,
  * `ensureServed`), as a stage asleep does. Starting each that answered at the
  * restart started every pin's server and stage host again at every agent
- * start, 13 times on obelisk on 19 Nov, each a load spike of its own.
+ * start, 13 times on build-box on 19 Nov, each a load spike of its own.
  */
 const endStages = (): void => {
   for (const stage of [...stages.values()]) {

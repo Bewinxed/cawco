@@ -796,7 +796,7 @@ export interface FsPayload {
  * The most an `fs media` read carries: one picture or video the transcript
  * card reads off a machine in a single frame (`send_to_user`, `show_image`).
  */
-// @limit measured: the largest media file the hub holds is 42.0 MiB of 30,389 (obelisk, 2026-11-26)
+// @limit measured: the largest media file the hub holds is 42.0 MiB of 30,389 (build-box, 2026-11-26)
 export const MEDIA_LIMIT_BYTES = 50 * 1024 * 1024;
 
 /**
@@ -1523,14 +1523,14 @@ export interface WorkItemSummary {
   id: string;
   instanceId: string;
   /**
-   * While the machine its workspace is on is paused: "Omars-MacBook-Pro is
+   * While the machine its workspace is on is paused: "studio-mac is
    * paused until 00:57". Its session runs no turn until then. Null otherwise.
    */
   machinePaused: string | null;
   parentInstanceId: string;
   /**
    * While it waits to start: the files it owns, which a live item owns too
-   * (`src/theme/**`), and the pause of the machine it starts on ("obelisk is
+   * (`src/theme/**`), and the pause of the machine it starts on ("build-box is
    * paused until 00:57"), when that is what it waits for; null once it has
    * started. `unread`: held, never started, its kept call as stored, which
    * does not read as a delegate call (hub queued_work_items.request_unread).

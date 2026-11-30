@@ -109,7 +109,7 @@
   const MACHINES: (UpdateMachine & { os: string })[] = [
     {
       machineId: "m1",
-      hostname: "obelisk",
+      hostname: "build-box",
       os: "linux",
       status: "online",
       binaryUpdate: binary({
@@ -124,7 +124,7 @@
     },
     {
       machineId: "m2",
-      hostname: "Omars-MacBook-Pro",
+      hostname: "studio-mac",
       os: "darwin",
       status: "online",
       binaryUpdate: binary({}),
@@ -176,7 +176,7 @@
     asks: true,
     candidates: 1,
     done: false,
-    machine: { name: "obelisk", address: "37.211.158.28", lan: null },
+    machine: { name: "build-box", address: "37.211.158.28", lan: null },
     open: true,
     revision: 1,
     steps: [
@@ -237,37 +237,37 @@
   /** Five logins, two of them keys, two still lacking machines. */
   const MOVED: MovedLogin[] = [
     login(
-      account("a1", "design@petralab.ai", "anthropic", "orange"),
-      "design@petralab.ai",
-      "from Claude Code on obelisk",
+      account("a1", "design@example.com", "anthropic", "orange"),
+      "design@example.com",
+      "from Claude Code on build-box",
       0,
       5
     ),
     login(
       account("a2", "…4DEY", "anthropic", "cyan", "api_key"),
       "Anthropic key ••••4DEY",
-      "from OpenCode on Omars-MacBook-Pro",
+      "from OpenCode on studio-mac",
       2,
       4
     ),
     login(
-      account("a3", "marketing@petralab.ai", "openai", "green"),
-      "marketing@petralab.ai",
-      "from pi on obelisk",
+      account("a3", "you@example.com", "openai", "green"),
+      "you@example.com",
+      "from pi on build-box",
       0,
       3
     ),
     login(
       account("a4", "…Q2NM", "openai", "amber", "api_key"),
       "OpenAI key ••••Q2NM",
-      "from OpenCode on obelisk",
+      "from OpenCode on build-box",
       1,
       2
     ),
     login(
-      account("a5", "rand@petralab.ai", "anthropic", "blue"),
-      "rand@petralab.ai",
-      "from Claude Code on Omars-MacBook-Pro",
+      account("a5", "rand@example.com", "anthropic", "blue"),
+      "rand@example.com",
+      "from Claude Code on studio-mac",
       0,
       1
     ),
@@ -337,9 +337,9 @@
       key: "s1",
       title: "Answer a question in anbar",
       project: "anbar",
-      machine: "obelisk",
+      machine: "build-box",
       os: "linux-x64",
-      cwd: "/home/omar/anbar",
+      cwd: "/home/you/anbar",
       toolName: "AskUserQuestion",
       input: {
         questions: [
@@ -361,9 +361,9 @@
       key: "s2",
       title: "Fix tray chip overflow",
       project: "cockpit",
-      machine: "Omars-MacBook-Pro",
+      machine: "studio-mac",
       os: "darwin-arm64",
-      cwd: "/Users/omar/cockpit",
+      cwd: "/Users/you/cockpit",
       toolName: "Bash",
       input: { command: "bun run build" },
       summary: "Run bun run build in apps/dashboard",

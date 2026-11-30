@@ -587,7 +587,7 @@ async function readiness(): ReturnType<ImageProvider["readiness"]> {
  * holds at most 3, under the 14 its model takes on the Gemini API. A call
  * with 14 came back from agy 1.5.1 as "Error invalid tool call: invalid
  * arguments: - at '/ImagePaths': maxItems: got 14, want 3" (its
- * image-generator subagent's transcript, obelisk, 2026-11-05).
+ * image-generator subagent's transcript, build-box, 2026-11-05).
  */
 // @limit external: agy 1.5.1's generate_image `ImagePaths` holds at most 3 (maxItems: got 14, want 3, its subagent's transcript, 2026-11-05)
 const AGY_MAX_REFERENCES = 3;

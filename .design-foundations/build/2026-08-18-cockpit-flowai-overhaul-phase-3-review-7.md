@@ -3,7 +3,7 @@
 ## Rendered Evidence (Step 0)
 - Screenshots read: `mocks/v2-fleet.png`, `mocks/v2-dark.png`, `mocks/v2-mobile.png`, `mocks/v3-assistant.png`, `mocks/v4-transcript.png`
 - Surface: three high-fidelity mocks — fleet board (light/dark/390), assistant panel over a scrimmed board, transcript with a live `rm -rf` permission gate
-- Suite re-run by this reviewer, not taken on trust: `bash /home/bewinxed/cockpit/mocks/verify.sh` → **exit 0**, `ALL PHASE 3 CHECKS PASS`, 106 `PASS` lines, 0 `FAIL` lines. All report files regenerated at 23:00:2x by that run and read fresh.
+- Suite re-run by this reviewer, not taken on trust: `bash /home/you/cockpit/mocks/verify.sh` → **exit 0**, `ALL PHASE 3 CHECKS PASS`, 106 `PASS` lines, 0 `FAIL` lines. All report files regenerated at 23:00:2x by that run and read fresh.
 
 ## Assessment B — Deterministic Detector
 - Command: `node .../4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3g.json`

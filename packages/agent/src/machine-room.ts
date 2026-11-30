@@ -30,12 +30,12 @@
  * 61789b3255c8, https://android.googlesource.com/kernel/common/+/61789b3255c818c51a8db5530aeeeea62c259217).
  * "Some" is also only "the share of time in which at least some tasks are
  * stalled" (psi.html), one task in a capped workspace enough. So one bounded
- * workspace held every start on a machine with 100 GiB free: obelisk's
+ * workspace held every start on a machine with 100 GiB free: build-box's
  * stage-1 proof on 2026-10-23 at 1.16% beside 133 GiB available, scratch
  * fleets' delegates for 3 to 9 minutes at 13 to 63% beside 106 GB on
  * 2026-10-19. Swap's share held a start only once memory was short too, which
  * MemAvailable now says on its own: a full swap beside room is pages nothing
- * uses (obelisk's 0.5 GiB, all of it in use).
+ * uses (build-box's 0.5 GiB, all of it in use).
  *
  * A keeper whose cgroup, or one above it, has a memory limit is read under
  * that limit too: a start there gets no more than the limit leaves, however

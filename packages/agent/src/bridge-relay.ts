@@ -6,7 +6,7 @@ import { BUN_SCRIPT_ENV, bunScriptRuntime } from "./bun-runtime";
  * names, both ways, holding what a side can't take yet until it drains.
  * Every connection is its event loop's, so a canvas's burst of module
  * requests opens no process: socat with `fork` took one per connection (a
- * relay trace on obelisk: 300 GETs through the agent spawned 78 to 299).
+ * relay trace on build-box: 300 GETs through the agent spawned 78 to 299).
  */
 const RELAY = `
 const [socket, port] = process.argv.slice(-2);

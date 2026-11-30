@@ -10,7 +10,7 @@ const LOCAL_SUFFIXES = [".local", ".lan", ".home"];
 
 /**
  * How the fleet names a machine out loud: its hostname without a local-network
- * suffix ("Omars-MacBook-Pro.local" is "Omars-MacBook-Pro"). The dashboard
+ * suffix ("studio-mac.local" is "studio-mac"). The dashboard
  * shows this name, and `start_session` takes it.
  */
 export function machineLabel(hostname: string): string {
@@ -44,9 +44,9 @@ const ORDINALS = [
  * else words for a stranger, never its id. Machines that show the same name
  * (machines on one host do, a scratch fleet's all of them) are told apart by
  * their place among those in `fleet`, which the hub lists in join order: the
- * first is "obelisk-of-light", the next "obelisk-of-light (the second
+ * first is "build-box", the next "build-box (the second
  * machine with that name)". Before 2026-10-18 the next was
- * "obelisk-of-light · 2", which inside a sentence read like a count.
+ * "build-box · 2", which inside a sentence read like a count.
  */
 export function machineCalled(
   machineId: string,

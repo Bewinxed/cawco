@@ -160,7 +160,7 @@ const INJECTED = [
  * already indexed where it was said, in a session no find ever answers with
  * (hub find.ts `hubMade`). Indexed, it held every word of any long query
  * and answered first: 116 of them (13.7 MB, up to 739 KB each) were 21 of a
- * 19-word query's 24 moments on obelisk's index, and FTS5's `snippet()`
+ * 19-word query's 24 moments on build-box's index, and FTS5's `snippet()`
  * over them, quadratic in their ~7,800 matches each, was 5.6 s of its 5.9 s
  * (2026-10-25). Never indexed.
  */

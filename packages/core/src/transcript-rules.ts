@@ -2197,7 +2197,7 @@ export const newer = (
  * a send is a record of its own, `applyRecord`), so its rows are drawn once:
  * every send is placed again on every change of the transcript
  * ({@link placeSends}), and drawn afresh each time, a send's marker parsed
- * five ways over was most of a long transcript's cost (obelisk's hub,
+ * five ways over was most of a long transcript's cost (build-box's hub,
  * 2026-11-19: `sendRow` 3.1 of 3.7 s in `placeSends`, as older windows were
  * read).
  */

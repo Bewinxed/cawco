@@ -51,14 +51,14 @@ const IndexShape = z.record(
  * How many transcripts a listing reads at once. Each read holds a
  * transcript's two 64 KiB ends as bytes, as text and as parsed lines; read
  * all at once, one listing of 1,500 transcripts took the agent to 977 MB RSS,
- * and it kept 932 MB after (measured on a rig at obelisk's scale).
+ * and it kept 932 MB after (measured on a rig at build-box's scale).
  */
 const LISTING_READS = 8;
 
 /**
  * How many transcripts {@link storedTranscripts} stats at once, on the
  * stores thread. A stat holds nothing past its answer, so the reads' memory
- * bound ({@link LISTING_READS}) is not its: at that width, obelisk's 4,083
+ * bound ({@link LISTING_READS}) is not its: at that width, build-box's 4,083
  * transcripts took about 510 rounds to stat (2026-11-19). Ours.
  */
 const LISTING_STATS = 64;
@@ -103,7 +103,7 @@ const loadIndex = (): Promise<Map<string, Indexed>> => {
  * every change made meanwhile. Ours: the index only spares reads, and a
  * change lost with the process is a file read again by the next listing, by
  * its mtime and size. Written at each change, the whole index (every
- * transcript of the machine: 4,083 on obelisk) was serialised and flushed
+ * transcript of the machine: 4,083 on build-box) was serialised and flushed
  * every few seconds while any session wrote its transcript
  * ({@link readMoved}).
  */
@@ -178,7 +178,7 @@ const entriesOf = async (
  * transcript folders, a transcript `<session>.jsonl` one folder down), or
  * only in each root's folder `only`, with its mtime and size. Run on the
  * stores thread (stores/ops.ts `catalog.transcripts`): the agent's own
- * profile of a start on obelisk (2026-11-19) had this walk on the loop, its
+ * profile of a start on build-box (2026-11-19) had this walk on the loop, its
  * listing of every project folder 3.1 s of the loop's own time and the
  * listing 8.9 s in all.
  */
@@ -321,7 +321,7 @@ export function onCatalogMoved(
  * (oven-sh/bun `path_watcher.zig` `walk_and_add`, no thread): every
  * session's own folders and their `subagents` and `tool-results`, none of
  * which holds a transcript the listing reads. It was 5,355 ms of the loop at
- * obelisk's start (the agent's profile, 2026-11-19). A watch of one folder
+ * build-box's start (the agent's profile, 2026-11-19). A watch of one folder
  * is one `inotify_add_watch` (about 18 µs, measured). On macOS a watch is a
  * path in the process's one FSEventStream, recursive by nature with no
  * walk, and the stream is built anew on each watch added or closed

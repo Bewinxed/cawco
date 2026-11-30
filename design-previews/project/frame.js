@@ -259,7 +259,7 @@ const SITE_DONE = [
   ["os-1", "Start the site's folder", "Landed on main · 6d"],
 ];
 const FIRST_STARTERS = {
-  "obelisk-site": [
+  "build-box-site": [
     "What's left before the site goes live?",
     "Review what landed this week",
     "Plan the next three tasks",
@@ -330,17 +330,17 @@ const banded = new Map();
 const PROJECTS = {
   "cawco-dev": {
     name: "Cawco-Dev",
-    machine: "obelisk-of-light",
+    machine: "build-box",
     decisions: "8",
   },
   tidewater: {
     name: "tidewater",
-    machine: "obelisk-of-light",
+    machine: "build-box",
     decisions: "",
   },
-  "obelisk-site": {
-    name: "obelisk-site",
-    machine: "obelisk-of-light",
+  "build-box-site": {
+    name: "build-box-site",
+    machine: "build-box",
     decisions: "",
   },
 };
@@ -2019,7 +2019,7 @@ const enter = async (state) => {
     return;
   }
   if (state === "first") {
-    S.project = "obelisk-site";
+    S.project = "build-box-site";
     S.tasks = [...fromRows(SITE, "ready"), ...fromRows(SITE_DONE, "done")];
     place();
     drawHead(false);

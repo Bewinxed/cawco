@@ -87,7 +87,7 @@ const keeperWord = (reading: KeeperReading): KeeperWord =>
  * the build before held every session, and while each one's ring was read
  * for its attach, its listing took more than the two seconds the reading
  * gave it. Its sessions were read as held by nobody, started afresh, and
- * the starts failed with the item each one ran (obelisk, 2026-10-16 18:43).
+ * the starts failed with the item each one ran (build-box, 2026-10-16 18:43).
  */
 export class KeeperPool {
   /**

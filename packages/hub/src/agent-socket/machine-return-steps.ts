@@ -508,7 +508,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // that turn back once (`resumeCutTurn`): a session between
     // turns, its process gone, is filed asleep and stays so until
     // a person, its parent or its own wait wakes it. A reboot of
-    // obelisk (2026-10-23) restored every row marked running
+    // build-box (2026-10-23) restored every row marked running
     // whatever it was doing.
     const fresh = settled
       .filter(() => custody.state === "available")

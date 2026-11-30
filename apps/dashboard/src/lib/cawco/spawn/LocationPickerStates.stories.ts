@@ -26,7 +26,7 @@ export default {
 
 /** A repository picked: it clones into the home folder. */
 export const Picked = {
-  args: { repo: "https://github.com/petralab/agent-evals.git" },
+  args: { repo: "https://github.com/heronworks/agent-evals.git" },
 };
 
 /** A repository already cloned there: the session uses that clone. */

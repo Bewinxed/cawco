@@ -46,7 +46,7 @@ export const kind = (k) =>
  * are its prompt's; the delegate types (research, low) are the hub's.
  */
 export const PROJECT = "Cawco";
-export const MACHINE = "obelisk-of-light";
+export const MACHINE = "build-box";
 export const WF = "Reply shortlist";
 
 export const STEPS = [
@@ -226,7 +226,7 @@ const railRun = (extra) => {
   return rows.join("");
 };
 
-/** The rail: the fleet's four machines are his (obelisk-of-light, Omars-MacBook-Pro, niftybot.art, uwucloud). */
+/** The rail: the fleet's four machines are his (build-box, studio-mac, edge-runner, cloud-runner). */
 export const rail = ({
   drift = false,
 } = {}) => `<aside class="rail" aria-label="Rail">

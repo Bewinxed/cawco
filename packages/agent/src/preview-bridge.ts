@@ -67,7 +67,7 @@ export class WorkspaceDown extends PreviewStartDown {
  * owner, the user namespace its own uid made from its own; once it has joined
  * the inner one, it holds none over the owner, its parent (`cap_capable`). So
  * `nsenter --target <init> --user --net` works only on a util-linux that
- * enters both in one `setns` on a pidfd (2.40+, obelisk's 2.41.3), and fails
+ * enters both in one `setns` on a pidfd (2.40+, build-box's 2.41.3), and fails
  * on one that enters them one by one (Ubuntu 24.04's 2.39.3, stage 2's rigs:
  * `reassociate to namespace 'ns/net' failed: Operation not permitted`).
  * Here the owner is read off the network itself (`ioctl(NS_GET_USERNS)`,

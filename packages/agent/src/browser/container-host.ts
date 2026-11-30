@@ -613,7 +613,7 @@ const notFound = (error: unknown): boolean => statusOf(error) === 404;
  *
  * Every minute's tick asks whether each live browser runs (browsers.ts
  * `readBack`), and a rootless Podman's API is socket-activated: each ask
- * started `podman.service` again, once a minute on obelisk (2026-11-19, 122
+ * started `podman.service` again, once a minute on build-box (2026-11-19, 122
  * starts an hour, each about 80 ms of CPU and a "left-over process" warning
  * for the containers' pasta and rootlessport), for a container whose process
  * had run all along. A process that is gone sends the next ask to the engine.

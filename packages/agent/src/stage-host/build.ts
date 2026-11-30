@@ -224,7 +224,7 @@ export async function buildStageHost(): Promise<string> {
  * it starts (its `JSCInitialize`, src/jsc/bindings/ZigGlobalObject.cpp). On
  * a machine of 16 GB or more the limit is `(3 · e^(−2 · heap/RAM) + 1) ·
  * heap` (WebKit heap/Heap.cpp `proportionalHeapSize`, OptionsList.h
- * `heapGrowthMaxIncrease` 3): about 4× for a 1 GB stage on obelisk's RAM.
+ * `heapGrowthMaxIncrease` 3): about 4× for a 1 GB stage on build-box's RAM.
  * An edit's work (its compile, its props' checker, its section read again)
  * outlives the eden collections run while it does, so a stage climbed some
  * 30 to 50 MB of heap a round of edits, 0.9 GB to 1.5 GB and RSS 1.2 GB to

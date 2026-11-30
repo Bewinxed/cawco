@@ -636,7 +636,7 @@ const browserUrl = ({
 /** The browser address corresponding to the socket we install. */
 export const dashboardUrl = (): string => browserUrl(dashboardAddress());
 
-// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on obelisk (apply.log, 2026-10-06 to 2026-11-26); three times the longest
+// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on build-box (apply.log, 2026-10-06 to 2026-11-26); three times the longest
 const READY_TIMEOUT_MS = 504_000;
 
 /** A first machine is ready only when its complete local stack is usable. */
@@ -751,7 +751,7 @@ export const awaitFirstMachineReady = async (
  * units within one slice relative to their CPU time weight. A higher weight
  * means more CPU time" (freedesktop.org/software/systemd/man/latest/
  * systemd.resource-control.html). They use little CPU, so the weight buys
- * them their turn when they need one: on obelisk (48 cores, 2026-10-25) the
+ * them their turn when they need one: on build-box (48 cores, 2026-10-25) the
  * agent's loop was held for seconds at a time at load 140–194 from
  * delegates' work. Fifty to one against the fleet is our call. launchd has no
  * weights: there these run `Interactive` ({@link ServiceSpec.processType}),
@@ -1635,7 +1635,7 @@ export const refreshUnits = async (
 /**
  * THE UNIT REFRESH'S ONE RELOAD RULE ({@link refreshUnits},
  * {@link refreshServices}): systemd reads its unit files again
- * (`daemon-reload`, about 700 units, 0.4–0.5 s on obelisk) only when it
+ * (`daemon-reload`, about 700 units, 0.4–0.5 s on build-box) only when it
  * holds one of `units` as it read it before its file changed or went
  * (`NeedDaemonReload`). A unit file it never read is read as it is first
  * named, and one a reload already read since (a preview unit's install)

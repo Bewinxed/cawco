@@ -21,7 +21,7 @@ Colour tokens (already defined for light and dark): `--bg` page, `--raised` card
 ## Layout rules
 - Fluid width: fills its container (100%), must look right from 300px to 560px wide. No horizontal scrolling of the page; if something is wide, it wraps or scrolls inside its own `overflow-x:auto` box. Give flex/grid children that hold text `min-width:0`.
 - Height: aim for 220–420px at 560px wide. Small is good.
-- Real-looking content, never lorem ipsum: repo `github.com/you/site`, projects `site` and `launch-q4`, machines `obelisk` and `macbook`, harnesses Claude Code / OpenCode / pi, delegate types `medium` and `deep`, workspace ids like `ws-4f2a`, task ids like `tsk-142`, GitHub issue numbers like `#142`, times like `08:55`.
+- Real-looking content, never lorem ipsum: repo `github.com/you/site`, projects `site` and `launch-q4`, machines `build-box` and `macbook`, harnesses Claude Code / OpenCode / pi, delegate types `medium` and `deep`, workspace ids like `ws-4f2a`, task ids like `tsk-142`, GitHub issue numbers like `#142`, times like `08:55`.
 - Copy: calm, short, sentence case, no exclamation marks, no emoji, no jokes. Buttons are verb + object ("Approve", "Open PR", "Run now").
 
 ## Motion rules (important)

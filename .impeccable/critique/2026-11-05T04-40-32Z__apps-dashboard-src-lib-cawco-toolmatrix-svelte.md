@@ -5,15 +5,15 @@ max_score: 40
 na_heuristics: 
 p0_count: 2
 p1_count: 3
-target_identity: "file:/home/bewinxed/.worktrees/cockpit-e9ffcc8d/apps/dashboard/src/lib/cawco/ToolMatrix.svelte"
+target_identity: "file:/home/you/.worktrees/cockpit-e9ffcc8d/apps/dashboard/src/lib/cawco/ToolMatrix.svelte"
 target_fingerprint: "sha256:ad4b7a906589f05bb944b36ee9378e0a0da90c547b30b421ec64f97f595e8827"
-target_path: /home/bewinxed/.worktrees/cockpit-e9ffcc8d/apps/dashboard/src/lib/cawco/ToolMatrix.svelte
+target_path: /home/you/.worktrees/cockpit-e9ffcc8d/apps/dashboard/src/lib/cawco/ToolMatrix.svelte
 timestamp: 2026-11-05T04-40-32Z
 slug: apps-dashboard-src-lib-cawco-toolmatrix-svelte
 ---
 ## Judge
 
-**Views read.** Live dashboard (https://obelisk-of-light.tailf7f9d3.ts.net:3455/config/cli-tools, chrome-devtools, isolated context): 1440×900 at the Antigravity CLI's ledger (`judge-1440-agy.png`), 390×844 touch (`judge-390-agy.png`). 2529 not read on the live hub: the ledger is capped by Configure's column, so 2529 is read on the preview in Use.
+**Views read.** Live dashboard (https://build-box.tail0a1b2c.ts.net:3455/config/cli-tools, chrome-devtools, isolated context): 1440×900 at the Antigravity CLI's ledger (`judge-1440-agy.png`), 390×844 touch (`judge-390-agy.png`). 2529 not read on the live hub: the ledger is capped by Configure's column, so 2529 is read on the preview in Use.
 
 **Task walk.**
 - *Which machines have agy signed in?* The owner opens Command-line tools and scrolls to Antigravity CLI. Each row shows Install or ✓ 1.5.0. Nothing says signed in or out, though every machine's status carries it. The task fails: the fact is on the wire and off the screen.

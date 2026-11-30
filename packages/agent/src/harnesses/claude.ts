@@ -4425,7 +4425,7 @@ class ClaudeSession implements HarnessSession {
     // CLI's background tasks too ({@link interrupt}). Passed through to
     // `Query.interrupt`, a background shell the agent then ended in its
     // workspace (session.ts `#endWork`) was one the CLI read as failed, and
-    // its notice woke the interrupted session (delegate-kill i2, obelisk,
+    // its notice woke the interrupted session (delegate-kill i2, build-box,
     // 2026-10-20).
     [CONTROL_INTERRUPT]: () => this.interrupt(),
     // A model switch moves the effort with it: onto a model without effort,

@@ -34,7 +34,7 @@
  * (stream-so-far.ts `joined`), and go as one frame per run, ahead of any
  * other frame of the session. Partials are the one frame kind a session
  * sends a lot of, one per few tokens, each read whole on the hub's one
- * thread: obelisk's agent sent its hub 35 to 65 frames a second on
+ * thread: build-box's agent sent its hub 35 to 65 frames a second on
  * 2026-11-19, and they held the hub's loop 2 to 5 s of every minute (its
  * minute line's `frames from machine`).
  *

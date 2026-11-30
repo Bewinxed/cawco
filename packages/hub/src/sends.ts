@@ -84,7 +84,7 @@ export interface SendDelivery {
   cut?: true;
   /** Queued at the hub, and why; absent when the session has it. */
   hold?: SendHold;
-  /** With `hold: "paused"`: "Omars-MacBook-Pro is paused until 00:57". */
+  /** With `hold: "paused"`: "studio-mac is paused until 00:57". */
   pause?: string;
   /**
    * It had no process, and the send started one (core `relaunchOf`): on its
@@ -211,7 +211,7 @@ const SETTLE_SKEW_MS = 10 * 60 * 1000;
  * at once; the rest wait their turn, their deadline starting when they are
  * asked. Our call: a machine coming back with hundreds of sessions was
  * asked 471 reads in one second, and none was answered within 10 s
- * (2026-10-23 19:28:56, obelisk, the hub's own machine).
+ * (2026-10-23 19:28:56, build-box, the hub's own machine).
  */
 const SETTLE_READS_PER_MACHINE = 4;
 /** A stored entry's message's words, as it holds them: any value, or none. */
@@ -2777,7 +2777,7 @@ export const createSends = (ctx: SendsContext) => {
    * them go too. A send kept for anything else (its session at rest, its
    * machine away) is not the limit's to release, and each look at every
    * session's limit runs this: once it scanned every owed send of every
-   * machine, two hundred and more kept for sessions at rest on obelisk,
+   * machine, two hundred and more kept for sessions at rest on build-box,
    * and held the hub's loop seconds at each look (probe-kit hub-live-copy).
    */
   const releaseLimitHeld = (): void => {

@@ -453,7 +453,7 @@
       done()
     )
   );
-  /** What the stops did: "Stopped 2 sessions. 1 stops when obelisk is back."; nothing when none ran. */
+  /** What the stops did: "Stopped 2 sessions. 1 stops when build-box is back."; nothing when none ran. */
   function done(): string {
     if (rows.length === 0) {
       return "";

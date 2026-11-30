@@ -39,7 +39,7 @@ const DIR = join(dirname(DB_PATH), "favicons");
 const ICON_KEPT_MS = 7 * DAY_MS;
 const MISS_KEPT_MS = DAY_MS;
 const PAGE_CAP = 256 * 1024;
-// @limit measured: the largest favicon kept is 16.6 KiB of 27 (obelisk, 2026-11-26)
+// @limit measured: the largest favicon kept is 16.6 KiB of 27 (build-box, 2026-11-26)
 const ICON_CAP = 128 * 1024;
 // @limit external: the Fetch standard follows at most 20 redirects (https://fetch.spec.whatwg.org/#http-redirect-fetch)
 const MAX_HOPS = 20;

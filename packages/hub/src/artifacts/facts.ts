@@ -291,7 +291,7 @@ export const createFacts = (ctx: FactsContext) => {
    * as a writer), so the lane reads again only when one of them reads
    * otherwise ({@link readsOtherwise}; lane.ts `sessionsMoved`). Whether a
    * holder is over for good (server.ts `overForGood`) is most of a lane's
-   * read: per artifact, it was 1.4 of 2.0 s of obelisk's start profile on
+   * read: per artifact, it was 1.4 of 2.0 s of build-box's start profile on
    * 2026-11-19. With `kept`, a session's part it holds is taken from it,
    * not read: one artifact read again against the lane's last read
    * (service `laneMoved`), `fresh` saying whether anything was read anew.

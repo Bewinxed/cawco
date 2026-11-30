@@ -42,10 +42,10 @@ const flat = <T>(outer: Bounded<Bounded<T>>): Bounded<T> =>
  * One request of a probe is waited on while its bytes arrive (core
  * bounded.ts `readWhileLive`: its head, then each chunk), and never past the
  * trial's deadline ({@link probeHealth}'s `byMs`). A hub that answers is
- * answering, however loaded: on 2026-11-05 obelisk's hub, at load average
+ * answering, however loaded: on 2026-11-05 build-box's hub, at load average
  * 45, answered a machine's row in 0.6 to 2.2 s on its own port and in 4.2 s
- * or more through uwucloud's SSH forward. Against the 3 s this was then,
- * every attempt of uwucloud's trial of 6796 read as the hub's silence, and
+ * or more through cloud-runner's SSH forward. Against the 3 s this was then,
+ * every attempt of cloud-runner's trial of 6796 read as the hub's silence, and
  * its third rollback failed the build for good while its agent had
  * registered on it each time. A quiet spell of nothing is a hub that says
  * nothing; the verification asks again after it.

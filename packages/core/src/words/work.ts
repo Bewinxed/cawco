@@ -152,7 +152,7 @@ export const workWords = {
   },
   /**
    * A delegate whose start the hub holds while its machine takes none (hub
-   * server.ts `startHold`): `why` is the hold's sentence, "Omars-MacBook-Pro
+   * server.ts `startHold`): `why` is the hold's sentence, "studio-mac
    * is installing an update". The start goes by itself once the hold ends
    * (`flushOwedStarts`). `heldStart` opens `delegate`'s answer in place of
    * "Started …:"; `heldStartListed` is its fact on `delegate_list`'s line.

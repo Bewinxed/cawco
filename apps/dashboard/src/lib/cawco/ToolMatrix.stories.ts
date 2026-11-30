@@ -30,8 +30,8 @@ export const Fleet = { args: {} };
 export const NotInstalled = {
   args: {
     machines: [
-      fleetMachine("m-nifty", "niftybot.art", "linux", agyMissing),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyMissing),
+      fleetMachine("m-nifty", "edge-runner", "linux", agyMissing),
+      fleetMachine("m-uwu", "cloud-runner", "linux", agyMissing),
     ],
   },
 };
@@ -41,14 +41,8 @@ export const Offline = {
   args: {
     machines: [
       fleetMachine("m-hangar", "hangar", "linux", agyInstalled, false),
-      fleetMachine(
-        "m-omar",
-        "Omars-MacBook-Pro",
-        "darwin",
-        agyInstalled,
-        false
-      ),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyInstalled, false),
+      fleetMachine("m-studio-mac", "studio-mac", "darwin", agyInstalled, false),
+      fleetMachine("m-uwu", "cloud-runner", "linux", agyInstalled, false),
     ],
   },
 };
@@ -71,21 +65,21 @@ export const OneMachine = {
 export const NoUnknownHarness = {
   args: {
     machines: [
-      fleetMachine("m-obelisk", "obelisk-of-light", "linux", agyInstalled),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyInstalled),
+      fleetMachine("m-build-box", "build-box", "linux", agyInstalled),
+      fleetMachine("m-uwu", "cloud-runner", "linux", agyInstalled),
     ],
   },
 };
 
-/** obelisk-of-light reports goose, which this hub can't run. */
+/** build-box reports goose, which this hub can't run. */
 export const OneUnknownHarness = {
   args: {
     machines: [
       {
-        ...fleetMachine("m-obelisk", "obelisk-of-light", "linux", agyInstalled),
+        ...fleetMachine("m-build-box", "build-box", "linux", agyInstalled),
         unknownHarnesses: ["goose"],
       },
-      fleetMachine("m-uwu", "uwucloud", "linux", agyInstalled),
+      fleetMachine("m-uwu", "cloud-runner", "linux", agyInstalled),
     ],
   },
 };
@@ -108,7 +102,7 @@ export const ManyUnknownHarnesses = {
         ],
       },
       {
-        ...fleetMachine("m-omar", "Omars-MacBook-Pro", "darwin", agyInstalled),
+        ...fleetMachine("m-studio-mac", "studio-mac", "darwin", agyInstalled),
         unknownHarnesses: ["goose"],
       },
     ],

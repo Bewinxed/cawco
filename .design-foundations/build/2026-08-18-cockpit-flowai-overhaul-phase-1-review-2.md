@@ -3,9 +3,9 @@
 ## Rendered Evidence (Step 0)
 - Screenshot: none — spec-only phase, no rendered surface exists. Structure-level critique of the Markdown artifacts, cross-checked against the routes on disk.
 - Surface reviewed:
-  - `/home/bewinxed/cockpit/JOURNEY.md` (82 lines)
-  - `/home/bewinxed/cockpit/CLAUDE.md` (23 lines)
-  - `/home/bewinxed/cockpit/apps/dashboard/src/routes/` (route truth for the sitemap check)
+  - `/home/you/cockpit/JOURNEY.md` (82 lines)
+  - `/home/you/cockpit/CLAUDE.md` (23 lines)
+  - `/home/you/cockpit/apps/dashboard/src/routes/` (route truth for the sitemap check)
 
 ## Assessment B — Deterministic Detector
 - Command: not run.
@@ -60,7 +60,7 @@
 
 ### DW-1.1
 **PREMISE:** `JOURNEY.md` exists at repo root with `## Job`, `## Journey`, `## IA` each complete.
-**EVIDENCE:** File exists at `/home/bewinxed/cockpit/JOURNEY.md`. `grep -n "^#\+ "` returns: `8:## Job`, `28:## Journey`, `55:## IA`, `80:## Marketing spine`. Each is populated against the doctrine template — Job carries job story + F/E/S + four forces + school; Journey carries actor/scenario/scope + 6-row table + decision model + emotion curve + research basis; IA carries scheme + structure + sitemap + nav labels + nav model + validation.
+**EVIDENCE:** File exists at `/home/you/cockpit/JOURNEY.md`. `grep -n "^#\+ "` returns: `8:## Job`, `28:## Journey`, `55:## IA`, `80:## Marketing spine`. Each is populated against the doctrine template — Job carries job story + F/E/S + four forces + school; Journey carries actor/scenario/scope + 6-row table + decision model + emotion curve + research basis; IA carries scheme + structure + sitemap + nav labels + nav model + validation.
 **VERDICT:** PASS
 
 ### DW-1.2
@@ -105,7 +105,7 @@ A citation carrying a wrong title/edition or an unverifiable year does not satis
 
 ### DW-1.8
 **PREMISE:** CLAUDE.md **exists at repo root** and its `## Design Context` block contains `- **Journey spec**: JOURNEY.md`.
-**EVIDENCE:** `/home/bewinxed/cockpit/CLAUDE.md` exists (1171 bytes; untracked in git, but the requirement is existence at repo root, which is satisfied). L12 is `## Design Context`; L14 within that block is exactly `- **Journey spec**: JOURNEY.md`.
+**EVIDENCE:** `/home/you/cockpit/CLAUDE.md` exists (1171 bytes; untracked in git, but the requirement is existence at repo root, which is satisfied). L12 is `## Design Context`; L14 within that block is exactly `- **Journey spec**: JOURNEY.md`.
 **VERDICT:** PASS
 
 **All requirements met:** NO — DW-1.7 fails; DW-1.2 partial (requirement-set conflict, non-blocking).

@@ -47,7 +47,7 @@ const PYTHON_REQUEST = ">=3.9";
 // @limit owner: dependencies stay on their latest release (fleet memory, "Primitives first"); a day bounds how long a machine runs a release behind
 const UPGRADE_EVERY_MS = 24 * 60 * 60 * 1000;
 
-// @limit measured: a cold `uv pip install` of the three packages with lxml and pillow took 0.5 s to resolve and under 2 s to install on obelisk (2026-11-28); ten minutes covers a slow link fetching a Python too
+// @limit measured: a cold `uv pip install` of the three packages with lxml and pillow took 0.5 s to resolve and under 2 s to install on build-box (2026-11-28); ten minutes covers a slow link fetching a Python too
 const STEP_TIMEOUT = Duration.minutes(10);
 
 /**

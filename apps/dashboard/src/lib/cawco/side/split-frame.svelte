@@ -27,7 +27,7 @@
     "I reran it against a copy of last night's database and the same two rows were refused, both from the October import.",
     "Their owner column was empty, which the new constraint no longer allows, so the copy stops at row 48,213.",
     "Filling the column from the project each session belongs to keeps every row, and the check passes on the copy.",
-    "The preview server on the obelisk machine restarted twice while the tests ran, each time after the memory cap.",
+    "The preview server on the build-box machine restarted twice while the tests ran, each time after the memory cap.",
     "Its heap grew by about forty megabytes a run, which matches the cache of rendered frames the stage keeps.",
     "Dropping frames older than the current reach brings it back to a flat line across fifty repeats.",
     "The owner asked for the dark pass to keep the hover grey warm, so the two directions differ only in that.",

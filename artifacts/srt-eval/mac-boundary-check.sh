@@ -1,10 +1,10 @@
 #!/bin/bash
-# The macOS boundary's checks for one commit, driven from obelisk. Run from an
-# UNSANDBOXED shell on obelisk, in a checkout that has the commit:
+# The macOS boundary's checks for one commit, driven from build-box. Run from an
+# UNSANDBOXED shell on build-box, in a checkout that has the commit:
 #
 #   bash artifacts/srt-eval/mac-boundary-check.sh [COMMIT]   # default HEAD
 #
-# Prints the tool trees under home the workspace policy reads back on obelisk
+# Prints the tool trees under home the workspace policy reads back on build-box
 # (for this shell's PATH), ships COMMIT to the Mac as a tree (`git archive`
 # over `ssh mac`) into ~/.worktrees/cawco-mac-check-<sha>, installs it, and runs
 # run-mac-checks.sh there against ~/anbar-ios-fix (which has an origin;
@@ -19,7 +19,7 @@ checkout=$(cd "$here/../.." && pwd)
 commit=$(git -C "$checkout" rev-parse "${1:-HEAD}^{commit}")
 dir=.worktrees/cawco-mac-check-${commit:0:12}
 
-echo "== obelisk: tool trees the policy reads back beyond the PATH dirs"
+echo "== build-box: tool trees the policy reads back beyond the PATH dirs"
 (cd "$checkout" && bun artifacts/srt-eval/home-toolchains.ts) | sed 's/^/    /'
 
 echo

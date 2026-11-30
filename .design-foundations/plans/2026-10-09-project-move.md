@@ -38,25 +38,25 @@ Open the machines popover with `cockpit` chosen. Rows that have the project show
   ┌──────────────────────────────────────┐
   │ ✓ 💻 gearbox   linux · 2 sessions    │
   │              ~/cockpit                │
-  │   🖥 obelisk   macos · Idle           │
+  │   🖥 build-box   macos · Idle           │
   │              will clone · 340 MB      │
   │   💻 anvil     linux · Offline        │
   └──────────────────────────────────────┘
 ```
 
-Pick `obelisk`. The project chip **stays** (today it is cleared). The LocationChip shows the hub's destination on that machine, locked like any project place (`~/cockpit` by the project's default place name), and the `.reading` line turns informational:
+Pick `build-box`. The project chip **stays** (today it is cleared). The LocationChip shows the hub's destination on that machine, locked like any project place (`~/cockpit` by the project's default place name), and the `.reading` line turns informational:
 
 ```
-│ │ [🖥 obelisk ▾] [📁 cockpit ▾] [~/cockpit ▾] [∞ keeps ▾] │ │
+│ │ [🖥 build-box ▾] [📁 cockpit ▾] [~/cockpit ▾] [∞ keeps ▾] │ │
 │ └─────────────────────────────────────────────────────────┘ │
-│ cockpit isn't on obelisk yet. Start clones it from the hub  │
+│ cockpit isn't on build-box yet. Start clones it from the hub  │
 │ first (340 MB).                                             │
 ```
 
 With uncommitted work on the source machine (the hub knows, it is the remote and `gearbox` reports its status):
 
 ```
-│ cockpit isn't on obelisk yet. Start snapshots your          │
+│ cockpit isn't on build-box yet. Start snapshots your          │
 │ uncommitted work on gearbox and clones it from the hub      │
 │ first (340 MB).                                             │
 ```
@@ -66,7 +66,7 @@ One sentence, nothing about `.env`: what stays is said at the end, once (require
 Start stays enabled. The footer label is choice point A.
 
 ### 1c. Machine offline / folder exists but isn't the project
-Existing readings win (`offlineMachine`, `unreadable`). A folder that already exists at the destination and isn't a clone of the project is a fail reading: "`~/cockpit` on obelisk is already a different folder. Pick another path." (LocationChip unlocks via `onoverride`.)
+Existing readings win (`offlineMachine`, `unreadable`). A folder that already exists at the destination and isn't a clone of the project is a fail reading: "`~/cockpit` on build-box is already a different folder. Pick another path." (LocationChip unlocks via `onoverride`.)
 
 ### 1d. Phone (≤640px, vaul sheet)
 Chips wrap to two rows as they do now; the reading line wraps to two lines under them. Nothing else changes.
@@ -77,10 +77,10 @@ Chips wrap to two rows as they do now; the reading line wraps to two lines under
 │ New Session                  │
 │ ┌──────────────────────────┐ │
 │ │ Fix the tray…            │ │
-│ │ [🖥 obelisk ▾][📁 cockpit ▾]│
+│ │ [🖥 build-box ▾][📁 cockpit ▾]│
 │ │ [~/cockpit ▾] [∞ keeps ▾]  │
 │ └──────────────────────────┘ │
-│ cockpit isn't on obelisk     │
+│ cockpit isn't on build-box     │
 │ yet. Start clones it from    │
 │ the hub first (340 MB).      │
 │ ● Model …                    │
@@ -91,16 +91,16 @@ Chips wrap to two rows as they do now; the reading line wraps to two lines under
 ## 2. The session pane: the staged wait
 
 ### 2a. Leaving the modal
-Unchanged motion: `handOver("session:new", "session:move:<jobId>")`, dialog exits `ns-panel-out` over `--dur-exit`, the new tab rises from the Start button (280ms, drawer curve). The sidebar row under `cockpit` reads the first prompt's words as its title, status Working, the obelisk machine group.
+Unchanged motion: `handOver("session:new", "session:move:<jobId>")`, dialog exits `ns-panel-out` over `--dur-exit`, the new tab rises from the Start button (280ms, drawer curve). The sidebar row under `cockpit` reads the first prompt's words as its title, status Working, the build-box machine group.
 
 ### 2b. First second
-Plain `surface-recess`. No Caw, no line, no skeleton (Real Wait Rule: nothing under 1 s). The header already names the session (`cockpit · obelisk`). No composer: the session doesn't exist (`writable` false).
+Plain `surface-recess`. No Caw, no line, no skeleton (Real Wait Rule: nothing under 1 s). The header already names the session (`cockpit · build-box`). No composer: the session doesn't exist (`writable` false).
 
 ### 2c. From `--dur-wait-grace` on: Caw + the steps column
 Caw's `loading` enters (his own clip, ~0.8 s, in SessionSurface's detail area). The steps column lands after his enter under `--dur-fade`; the first step is already "done" if the hub finished snapshotting before the second passed (steps are drawn from the job's current stage, never replayed).
 
 ```
-┌ cockpit · obelisk ──────────────────────────────── Working ┐
+┌ cockpit · build-box ──────────────────────────────── Working ┐
 │                                                             │
 │                     ( Caw · loading )                       │
 │                                                             │
@@ -109,7 +109,7 @@ Caw's `loading` enters (his own clip, ~0.8 s, in SessionSurface's detail area). 
 │      ◌  Cloning from the hub                                │
 │      │  ████████████░░░░░░░░░░░░  42% · 140 of 340 MB      │
 │      ·  Installing dependencies                             │
-│      ·  Ready on obelisk                                    │
+│      ·  Ready on build-box                                    │
 │                                                             │
 │   [ Cancel ]                                                │
 └─────────────────────────────────────────────────────────────┘
@@ -120,7 +120,7 @@ Caw's `loading` enters (his own clip, ~0.8 s, in SessionSurface's detail area). 
   1. "Snapshotting your work on gearbox" → "Snapshot of your work on gearbox · 12 files", subline mono: the branch name. Omitted entirely when there's nothing uncommitted (the column starts at step 2; no "nothing to snapshot" row).
   2. "Cloning from the hub" → "Cloned · 340 MB". For a GitHub-remote project: "Fetching from GitHub" → "Fetched". Progress is choice point B.
   3. "Installing dependencies" with a mono subline naming the command the hub runs (`bun install`) → "Dependencies installed".
-  4. "Ready on obelisk" → the final line (2e).
+  4. "Ready on build-box" → the final line (2e).
 - Steps 3 and 4 are drawn muted ahead (pending dots), so the reader sees how long the list is. A clone taking minutes is the same drawing; the bar and MB are the real progress.
 - Cancel: ghost button under the column. It asks the hub to cancel the job; the tab closes and the fleet page is back (same as Continue's cancel).
 
@@ -131,27 +131,27 @@ The active step's glyph cross-fades to `close-circle` (fail), its label morphs t
 │      ✓  Snapshot of your work on gearbox · 12 files        │
 │      ✕  Cloning from the hub failed                         │
 │      │  ┌──────────────────────────────────────────────┐    │
-│      │  │ ⚠ obelisk can't reach the hub on port 7443.  │    │
+│      │  │ ⚠ build-box can't reach the hub on port 7443.  │    │
 │      │  │   fatal: unable to access 'https://hub…'      │    │
 │      │  │                       [ Cancel ] [ Retry ]   │    │
 │      │  └──────────────────────────────────────────────┘    │
 │      ·  Installing dependencies                             │
-│      ·  Ready on obelisk                                    │
+│      ·  Ready on build-box                                    │
 ```
 
 Per stage, the label and what Retry does:
 1. "Snapshotting your work on gearbox failed" — gearbox offline, or git refused (`index.lock`). Retry re-runs the snapshot.
 2. "Cloning from the hub failed" / "Fetching from GitHub failed" — unreachable, auth, disk full. Retry resumes the clone (a partial clone is removed first; said in the alert's second line when it applies: "The partial clone is removed first.").
 3. "Installing dependencies failed" — the installer's last line in mono. Retry re-runs the install only; the clone stands.
-4. "Ready on obelisk, but the session didn't start" — the spawn's own refusal (the hub's reason, as the modal shows it today). Retry re-spawns only.
+4. "Ready on build-box, but the session didn't start" — the spawn's own refusal (the hub's reason, as the modal shows it today). Retry re-spawns only.
 
-Retry: the alert folds shut (`unfold` out), the glyph cross-fades back to the spinner, the label morphs back to present tense, Caw returns under the Real Wait Rule (after 1 s, his enter again). Cancel: as 2c; a done snapshot or clone stays on disk and the hub says so in the toast: "Stopped. The clone on obelisk is kept."
+Retry: the alert folds shut (`unfold` out), the glyph cross-fades back to the spinner, the label morphs back to present tense, Caw returns under the Real Wait Rule (after 1 s, his enter again). Cancel: as 2c; a done snapshot or clone stays on disk and the hub says so in the toast: "Stopped. The clone on build-box is kept."
 
 ### 2e. Ready and the handover
 Step 4 completes and the hub spawns the session. The step's label becomes the summary line: what moved and what stayed, in one line, the stayed part naming the files by their ignore rule, not a list:
 
 ```
-│      ✓  Moved cockpit to obelisk · snapshot snap/gearbox-2026-10-07 · your .env and ignored files stay on gearbox │
+│      ✓  Moved cockpit to build-box · snapshot snap/gearbox-2026-10-07 · your .env and ignored files stay on gearbox │
 ```
 
 The handover (One Object Rule): Caw leaves within `--dur-fade`. Steps 1–3 fold shut over 280ms on ease-out (transcript row-leaving). The ready line carries `data-flip` and `reflow()` moves it to the top of the transcript column, where it is the conversation's first row: a notice row in meta type with the `check-circle` glyph, kept in history, so a reader opening the transcript later sees where the project came from. The composer arrives as it does on every live session, and the first prompt's row then arrives by the transcript's row recipe (place opens 180ms, content fades up 140ms). The tab's key goes from `move:<jobId>` to the instance id with no motion (same tab, same title).
@@ -166,12 +166,12 @@ A project whose folder has no `.git` can't move. The hub asks once, as an approv
 │      │  ┌──────────────────────────────────────────────┐    │
 │      │  │ Make ~/anbar on gearbox a repository?        │    │
 │      │  │ One commit of what's there now, then it      │    │
-│      │  │ moves to obelisk. Ignored files stay.        │    │
+│      │  │ moves to build-box. Ignored files stay.        │    │
 │      │  │                   [ Don't move ] [ Git init ] │    │
 │      │  └──────────────────────────────────────────────┘    │
 │      ·  Cloning from the hub                                │
 │      ·  Installing dependencies                             │
-│      ·  Ready on obelisk                                    │
+│      ·  Ready on build-box                                    │
 ```
 
 Git init → the card folds shut (`unfold` out), the glyph cross-fades to the spinner, "Initialising · 1 commit" → done; the column continues. Don't move → the job is cancelled (2c's cancel). "Once": once initialised it is a repository, so the card never shows again for that project; a decline is remembered on the project so the next Start on a machine without it fails fast in the modal's reading line ("anbar isn't a git repository, so it can't move. Start it on gearbox.") instead of asking again. The card reaches the phone through the same approval channel as any permission, which is why it is a stage, not a modal step (choice point C).
@@ -181,7 +181,7 @@ Caw above the column at the detail area's phone size; the column takes the full 
 
 ```
 ┌──────────────────────────┐
-│ ‹ cockpit · obelisk      │
+│ ‹ cockpit · build-box      │
 │       ( Caw · loading )  │
 │ ✓ Snapshot of your work  │
 │ │ on gearbox · 12 files  │
@@ -189,7 +189,7 @@ Caw above the column at the detail area's phone size; the column takes the full 
 │ │ ███████░░░░░░░ 42%     │
 │ │ 140 of 340 MB          │
 │ · Installing dependencies│
-│ · Ready on obelisk       │
+│ · Ready on build-box       │
 │                          │
 │ [        Cancel        ] │
 └──────────────────────────┘
@@ -231,9 +231,9 @@ Caw above the column at the detail area's phone size; the column takes the full 
 - Whether the hub knows the repo's size before the clone (it is the remote for hub projects; for GitHub-remote projects the size may be unknown, in which case the modal line drops "(340 MB)" and step 2 draws the indeterminate spinner without a bar).
 ## Addendum: large files (LFS), from the same Fable session
 
-Stage 3 "Downloading large files" after the clone, drawn only when LFS pointers resolve to objects. Same thinking-step + brand-solid bar as the clone: line 1 "31% · 640 MB of 2.1 GB" (bytes from the LFS server); line 2 a per-file row only while a file ≥50 MB is in flight: path in mono ink-muted truncated at the start, its own small bar "412 of 580 MB"; several in flight → the largest; files change by 120ms cross-fade; row unfolds out when no big file is in flight. Done: "Large files · 2.1 GB · 84 files". Failure: stage label + LFS line in the alert; hub checks free space before the stage and fails there ("disk full on obelisk: 1.4 GB free, 2.1 GB needed"); Retry resumes from fetched objects ("Resumes from 640 MB").
+Stage 3 "Downloading large files" after the clone, drawn only when LFS pointers resolve to objects. Same thinking-step + brand-solid bar as the clone: line 1 "31% · 640 MB of 2.1 GB" (bytes from the LFS server); line 2 a per-file row only while a file ≥50 MB is in flight: path in mono ink-muted truncated at the start, its own small bar "412 of 580 MB"; several in flight → the largest; files change by 120ms cross-fade; row unfolds out when no big file is in flight. Done: "Large files · 2.1 GB · 84 files". Failure: stage label + LFS line in the alert; hub checks free space before the stage and fails there ("disk full on build-box: 1.4 GB free, 2.1 GB needed"); Retry resumes from fetched objects ("Resumes from 640 MB").
 
-Large files as most of the wait (2 GB assets): (1) sizes known ahead (hub is remote + LFS server) go on the modal line "Start clones it from the hub first (340 MB, plus 2.1 GB of large files)" and on the pending step "Downloading large files · 2.1 GB" in muted ink; (2) a stage whose projected remaining passes two breaths (4 s) gains "· 3 min left" after the bytes, from the last 10 s throughput, updated once a breath — same rule for the clone stage. One Caw `loading` through all stages, nothing extra. Cancel toast: "Stopped. The clone and 640 MB of large files on obelisk are kept."
+Large files as most of the wait (2 GB assets): (1) sizes known ahead (hub is remote + LFS server) go on the modal line "Start clones it from the hub first (340 MB, plus 2.1 GB of large files)" and on the pending step "Downloading large files · 2.1 GB" in muted ink; (2) a stage whose projected remaining passes two breaths (4 s) gains "· 3 min left" after the bytes, from the last 10 s throughput, updated once a breath — same rule for the clone stage. One Caw `loading` through all stages, nothing extra. Cancel toast: "Stopped. The clone and 640 MB of large files on build-box are kept."
 
 Approval card line (first git init or import), only when files >50 MB exist, folded into the one Yes: "3 files over 50 MB (1.2 GB) go as large files, so the history stays small." "3 files" unfolds the paths in mono. Import with big files already committed raw: "3 committed files over 50 MB (1.2 GB) are moved to large files first, so the clone stays small." → step "Moving 3 files to large files · 1.2 GB" with the stage-3 bar. Fresh init step: "Initialising · 1 commit · 3 large files".
 
@@ -254,8 +254,8 @@ Open before the build spec: does the daemon forward git-lfs per-object progress 
 - B Clone progress: **Bar + MB** ("42% · 140 of 340 MB"; the same bar for large files).
 - C Git-init approval: **In the pane**, as stage 0 right after Move & start, taking attention at once. Owner: "it should be in the pane immediately taking attention after clicking 'move to start'".
 - D Card wording: **Plain + details**:
-  - title "Move ~/anbar to obelisk?";
-  - "CawCo saves the folder as it is now and copies it to obelisk. Your files on gearbox stay where they are.";
+  - title "Move ~/anbar to build-box?";
+  - "CawCo saves the folder as it is now and copies it to build-box. Your files on gearbox stay where they are.";
   - "3 big files (1.2 GB) travel separately, so the move stays quick.";
   - buttons "Don't move" / "Move it";
   - a Details fold with the git terms in mono.

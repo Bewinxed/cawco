@@ -137,7 +137,7 @@ const SHARE = coresPerRun(PLACE);
 const TSC_FLAGS = ["--builders", String(Math.min(8, SHARE)), "--checkers", "1"];
 /**
  * Checks run at once: half the cores this process may run on, 4 at least,
- * and never past the run's {@link SHARE} (6 with obelisk's eight slots
+ * and never past the run's {@link SHARE} (6 with build-box's eight slots
  * held, where it was 24 before 2026-10-25).
  */
 const AT_ONCE = Math.min(

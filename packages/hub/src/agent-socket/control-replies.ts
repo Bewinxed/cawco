@@ -135,7 +135,7 @@ export const controlReplyStagesOf = (ctx: ControlRepliesContext) => {
       // once and dropped as it came. Read on for dashboards, a late
       // transcript's pictures were stored one by one on the hub's
       // thread, and three such answers held it past its updater's
-      // 3 s (nightly 5575, obelisk, 2026-10-24 22:53:59).
+      // 3 s (nightly 5575, build-box, 2026-10-24 22:53:59).
       if (ctx.machineCalls.lateAnswer({ ...message, payload: body })) {
         return "stop";
       }

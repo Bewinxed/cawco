@@ -51196,7 +51196,7 @@
             }
           },
           "title": {
-            "description": "\"Move ~/anbar to obelisk?\"",
+            "description": "\"Move ~/anbar to build-box?\"",
             "type": "string"
           }
         },
@@ -51402,7 +51402,7 @@
             ]
           },
           "moved": {
-            "description": "Once started: what moved, for the ready line (\"cockpit to obelisk · snapshot cawco/move/gearbox\").",
+            "description": "Once started: what moved, for the ready line (\"cockpit to build-box · snapshot cawco/move/gearbox\").",
             "type": "string"
           },
           "progress": {
@@ -68336,14 +68336,14 @@
             "type": "string"
           },
           "machinePaused": {
-            "description": "While the machine its workspace is on is paused: \"Omars-MacBook-Pro is\npaused until 00:57\". Its session runs no turn until then. Null otherwise.",
+            "description": "While the machine its workspace is on is paused: \"studio-mac is\npaused until 00:57\". Its session runs no turn until then. Null otherwise.",
             "type": "string"
           },
           "parentInstanceId": {
             "type": "string"
           },
           "queued": {
-            "description": "While it waits to start: the files it owns, which a live item owns too\n(`src/theme/**`), and the pause of the machine it starts on (\"obelisk is\npaused until 00:57\"), when that is what it waits for; null once it has\nstarted. `unread`: held, never started, its kept call as stored, which\ndoes not read as a delegate call (hub queued_work_items.request_unread).",
+            "description": "While it waits to start: the files it owns, which a live item owns too\n(`src/theme/**`), and the pause of the machine it starts on (\"build-box is\npaused until 00:57\"), when that is what it waits for; null once it has\nstarted. `unread`: held, never started, its kept call as stored, which\ndoes not read as a delegate call (hub queued_work_items.request_unread).",
             "type": "object",
             "properties": {
               "owns": {

@@ -192,7 +192,7 @@ export default {
         "scripts/binary/smoke-browser.ts",
         // A Claude Code hook a person installs: scripts/hooks/README.md.
         "scripts/hooks/delegate-nudge.ts",
-        // Run on obelisk by artifacts/srt-eval/run-mac-checks.sh:192 and artifacts/srt-eval/mac-boundary-check.sh:23.
+        // Run on build-box by artifacts/srt-eval/run-mac-checks.sh:192 and artifacts/srt-eval/mac-boundary-check.sh:23.
         "artifacts/srt-eval/home-toolchains.ts",
         // Run by hand on each Codex version bump: packages/core/src/tools.ts `CODEX_VERSION`.
         "scripts/codex-protocol.ts",

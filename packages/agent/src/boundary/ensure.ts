@@ -1621,7 +1621,7 @@ const rearmOne = async (id: string): Promise<boolean> => {
 /**
  * How many workspaces are armed at once at start-up. Our call: each is a few
  * small writes and a keeper round trip or two, and a machine holds hundreds
- * of workspace folders; one at a time took 78 s for 421 on obelisk
+ * of workspace folders; one at a time took 78 s for 421 on build-box
  * (2026-10-10), against the update's 180 s window to register.
  */
 const REARM_CONCURRENCY = 16;

@@ -1,12 +1,12 @@
 <script lang="ts">
   /**
    * A machine whose fleet items didn't set up, in the machines list's own
-   * row and fault lines, with no hub: niftybot.art as the hub held it on
+   * row and fault lines, with no hub: edge-runner as the hub held it on
    * 2026-10-23, 141 of 141 items failed with one cause (OpenCode not
    * installed there; the bench gives its own words for it), beside a
    * machine whose failures have three causes (two items with one, one with
    * a long unbroken path, one with none). Both report ElevenLabs waiting on
-   * the fleet's sign-in, under every harness, as obelisk's report did: the
+   * the fleet's sign-in, under every harness, as build-box's report did: the
    * card says it once, at its head (SignInWaits). It stands on the floating surface at the machines card's width,
    * `--spacing-c-machines-w`, and no wider than the page's column (a phone's), with
    * the list's own insets (MachinesList `--fault-indent`, `--fault-end`).
@@ -100,16 +100,16 @@
   };
   const MACHINES = [
     {
-      machineId: "niftybot.art",
-      name: "niftybot.art",
+      machineId: "edge-runner",
+      name: "edge-runner",
       os: "linux",
       items: NIFTY,
       live: 0,
       fleet: REPORT,
     },
     {
-      machineId: "obelisk-of-light",
-      name: "obelisk-of-light",
+      machineId: "build-box",
+      name: "build-box",
       os: "linux",
       items: MIXED,
       live: 11,

@@ -323,7 +323,7 @@ const isUnder = (path: string, dir: string): boolean =>
 
 /**
  * The dir a package manager installed `file`'s package into: what comes
- * before its first `node_modules` (`~/.bun/install/global` on obelisk, `~`
+ * before its first `node_modules` (`~/.bun/install/global` on build-box, `~`
  * on a Mac whose bun global dir is its home).
  */
 const installedInto = (file: string): string | undefined => {
@@ -405,7 +405,7 @@ export const onNeedsAnswered = (listener: () => void): (() => void) => {
  * Asks `bin` its probe (core `needProbe`): why it can't run, none when it
  * runs. It can't run when it does not start (`runLive` throws: no
  * interpreter the kernel can load) or exits other than 0 (an `npm` whose
- * `#!/usr/bin/env node` finds no `node`: niftybot.art, "/usr/bin/env: 'node':
+ * `#!/usr/bin/env node` finds no `node`: edge-runner, "/usr/bin/env: 'node':
  * No such file or directory"). The probe runs while it lives (core
  * `runLive`: brew starts Ruby for it, and a host under load answers late);
  * one that started and went quiet a spell without answering runs: the

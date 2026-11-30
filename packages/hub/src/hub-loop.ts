@@ -1,7 +1,7 @@
 /**
  * THE HUB'S LOOP NEVER STAYS HELD. Every request, frame and timer of the hub
  * runs on one thread's loop, so work that never yields holds the whole
- * fleet: on 2026-11-04 obelisk's hub sat 18 minutes at 100% CPU in a loop of
+ * fleet: on 2026-11-04 build-box's hub sat 18 minutes at 100% CPU in a loop of
  * microtasks (a continuation advancing again and again on a machine that
  * held its starts), answered nothing, logged nothing, and stayed so until a
  * person killed it.

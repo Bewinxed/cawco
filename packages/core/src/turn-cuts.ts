@@ -24,7 +24,7 @@ export interface TurnCut {
   at: number;
   /** The calls running as it came, by their harness's id: a failed answer to one is the cut's. */
   calls: readonly string[];
-  /** Who or what cut it, in the words a line reads: "your Stop", "obelisk's pause until 20:53". */
+  /** Who or what cut it, in the words a line reads: "your Stop", "build-box's pause until 20:53". */
   cause: string;
 }
 

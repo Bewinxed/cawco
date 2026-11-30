@@ -2393,7 +2393,7 @@
         >
       {/if}
       <!-- Step 2's title is the move's question, "Move ~/code/chip to
-         obelisk?": it wraps whole, so its destination is never the part an
+         build-box?": it wraps whole, so its destination is never the part an
          ellipsis takes (DESIGN.md, Don't: "send the reader away from where
          they asked"; the question names where). The form's own names stay
          on one line. -->

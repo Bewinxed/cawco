@@ -14,7 +14,7 @@
  * sessions, work items and refusals, hundreds of milliseconds on a live
  * hub, and its askers ask per session (at-limit's `waitedOn` once per held
  * and running session in every look, find's state per keystroke): read per
- * question, it held obelisk's hub 5 to 15 s at a time on every nightly from
+ * question, it held build-box's hub 5 to 15 s at a time on every nightly from
  * 6801 on, and 6809's trial never saw the 60 s answered it needs
  * (probe-kit hub-live-copy, on a copy of that hub's database).
  *
@@ -22,7 +22,7 @@
  * session's when its end, place or plan as the last read read them moved
  * ({@link ArtifactLaneDeps.sessionMoved}), an artifact's doc when its item
  * or notice read alone moved ({@link ArtifactLaneDeps.artifactMoved}). From
- * 16:45 to 16:55 on 2026-11-19 obelisk's hub read the whole lane 165 times
+ * 16:45 to 16:55 on 2026-11-19 build-box's hub read the whole lane 165 times
  * a minute, 96 ms each: every board publish that laid a session it named (a
  * turn's tokens, its last request, a row laid unchanged) moved it, as every
  * update to an artifact's doc did, whatever it changed.

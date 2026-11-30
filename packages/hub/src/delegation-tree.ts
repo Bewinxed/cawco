@@ -72,7 +72,7 @@ export interface DelegateNode {
    * cards and asks of its own that wait on them. Its state reads `waiting`.
    */
   onPerson?: PersonWait;
-  /** While its machine is paused: "Omars-MacBook-Pro is paused until 00:57"; it runs no turn until then. */
+  /** While its machine is paused: "studio-mac is paused until 00:57"; it runs no turn until then. */
   paused?: string;
   plan?: { done: number; total: number };
   /** Messages handed to it that it has not read yet. */
@@ -89,7 +89,7 @@ export interface DelegateNode {
   stalled?: { words: string; until?: string };
   /** When its session's first item started. */
   startedAt: string;
-  /** While its start is held at the hub: "Omars-MacBook-Pro is installing an update"; it starts once that is over. */
+  /** While its start is held at the hub: "studio-mac is installing an update"; it starts once that is over. */
   startHeld?: string;
   /**
    * `stalled` while {@link stalled} says so: never `running` at its limit;

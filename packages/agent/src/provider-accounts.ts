@@ -1236,7 +1236,7 @@ const piStorePath = (): string => join(getAgentDir(), "auth.json");
 /**
  * How long a read of OpenCode's own sign-ins is given on the agent's stores
  * thread (stores/opencode-reads.ts), ms: the machine's OpenCode database is
- * another process's live store, multi-gigabyte on obelisk, and a read of it
+ * another process's live store, multi-gigabyte on build-box, and a read of it
  * waits on its disk and its writer's locks there, never on the loop. Past
  * this the read is unanswered and its caller keeps what it had. Our call:
  * five times the thread's own wait on a lock.
@@ -1326,7 +1326,7 @@ let ownRowsRead: { rows: string; stamp: string } | undefined;
  * OpenCode's are its sign-ins' ids and when each last changed, read on the
  * stores thread only when its database's files moved since the last read
  * ({@link opencodeDbStamp}): the beat asks every minute, and the database
- * is multi-gigabyte on obelisk. Undefined when that read is unanswered, so
+ * is multi-gigabyte on build-box. Undefined when that read is unanswered, so
  * nothing is taken for a change.
  */
 export const homeStoresStamp = async (): Promise<string | undefined> => {

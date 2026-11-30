@@ -25,7 +25,7 @@
  * held loop's timers before it reads them, wire-socket.ts `caughtUp`).
  *
  * Never a read: one ask a machine was slow to answer is said to whoever
- * asked and in the log, and decides nothing here (2026-10-20, obelisk: a
+ * asked and in the log, and decides nothing here (2026-10-20, build-box: a
  * 10 s transcript read of the hub's own machine, missed three times, reached
  * the owner as a fleet-watch notice; 2026-10-23, 1,433 such misses in an
  * hour while the machine beat on).

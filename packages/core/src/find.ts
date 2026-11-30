@@ -112,13 +112,13 @@ export type FindAsker = "typing" | "call";
  * with room for the sync a search may wait on first
  * ({@link TRANSCRIPT_SYNC_WAIT_MS}), which is what is left of it.
  */
-// @limit measured: what obelisk's index took to answer the person's Find as the hub saw it (GET /api/find, each machine's tookMs, 2026-11-26, a load average of 90 to 200 on 48 cores): "the" 571 to 1,117 ms, two or three words 104 to 315 ms, a rare word 9 ms
+// @limit measured: what build-box's index took to answer the person's Find as the hub saw it (GET /api/find, each machine's tookMs, 2026-11-26, a load average of 90 to 200 on 48 cores): "the" 571 to 1,117 ms, two or three words 104 to 315 ms, a rare word 9 ms
 const TRANSCRIPT_ANSWER_MS = 1500;
 
 /**
  * The longest a query of a current index takes on the machine, ms: what
  * {@link TRANSCRIPT_ANSWER_MS} is chosen from. Measured on a copy of
- * obelisk's index (1.47M documents, 2026-10-25): the 34-word query an
+ * build-box's index (1.47M documents, 2026-10-25): the 34-word query an
  * agent's `find` asked answered in 552 ms, the 16- to 20-word ones in
  * 111–318 ms, a word or two in tens of ms. Our call: the worst of those, with room.
  */
@@ -143,7 +143,7 @@ export const TRANSCRIPT_SYNC_WAIT_MS =
  * How long a question of a machine's transcript index is given there, ms,
  * from its ask (agent search/process.ts): past it, it is refused, and
  * stopped where it runs. It bounds every asker: the hub tells the machine
- * when it stops waiting sooner. A search of obelisk's 1.47M-document index
+ * when it stops waiting sooner. A search of build-box's 1.47M-document index
  * answers in under 0.8 s (jsonl-parser fts5.ts `MARKED_CHARS`). Our call.
  */
 export const TRANSCRIPT_READ_LIMIT_MS = 5000;

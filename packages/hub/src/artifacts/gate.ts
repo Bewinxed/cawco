@@ -19,7 +19,7 @@
  * does not carry and whose deletes name ids alone, so reading what it
  * changes means integrating it by hand ("getting into YJS internals",
  * /t/2229). The copy made fresh from the whole doc for every update is
- * what cost obelisk 16 of 21.5 s on one update (2026-11-19). So the copy
+ * what cost build-box 16 of 21.5 s on one update (2026-11-19). So the copy
  * is made once and kept in step: every update the doc takes, it takes
  * after it ({@link Gate.follow}); a person's update goes to the copy first,
  * and what that one transaction changed (`transaction.changed`, each map's

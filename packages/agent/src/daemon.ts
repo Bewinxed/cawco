@@ -550,7 +550,7 @@ const MEMORY_LOG_INTERVAL = Duration.millis(MEMORY_LOG_INTERVAL_MS);
  * A minute's CPU of every thread of the agent, as a share of one core, from
  * which it profiles itself (core loop-profile.ts). The agent's invariant is a
  * small fraction of a core on a machine with ordinary work; on 2026-11-19
- * obelisk's ran at 90 to 150% all day, 71% of it kernel time on Bun's pool
+ * build-box's ran at 90 to 150% all day, 71% of it kernel time on Bun's pool
  * threads. Ours: half a core is past any ordinary minute.
  */
 const AGENT_BUSY_PERCENT = 50;
@@ -1728,7 +1728,7 @@ const attach = (
     // answer to a register it holds (`admission` `waiting`) came while this
     // connection was still setting up, with nothing listening. Dropped, the
     // agent never knew it waited, heartbeated into "register first" refusals,
-    // and on Admit wrote its key and stayed on the held socket (uwucloud,
+    // and on Admit wrote its key and stayed on the held socket (cloud-runner,
     // nightly 4839).
     const early: string[] = [];
     const keepEarly = (event: MessageEvent): void => {
@@ -2478,7 +2478,7 @@ const attach = (
      * and goes to the supervisor once that session's own custody is decided
      * ({@link release}). It used to wait for the whole machine's: one OpenCode
      * server answering HTTP 500 to every request held every Claude wake on
-     * obelisk for 4.5 hours (2026-10-10).
+     * build-box for 4.5 hours (2026-10-10).
      */
     const undecided = new Map<string, MachineInbound[]>();
     /** One session's custody is decided: what waited for it goes to the supervisor, in order. */
@@ -2504,7 +2504,7 @@ const attach = (
      * envelopes go on without them: one reattach that never ended (a server
      * answering 500 for one directory, retried as unreachable) once held every
      * attempt of a machine's custody past its 120 seconds for 4.5 hours, and no
-     * Claude session there could start (obelisk, 2026-10-10). A session's own
+     * Claude session there could start (build-box, 2026-10-10). A session's own
      * envelopes go to the supervisor behind its reattach, which runs one
      * session's envelopes in order; a reattach that fails is settled
      * unavailable there, its sends owed (`recovery_unavailable`).

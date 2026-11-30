@@ -49,7 +49,7 @@ import type {
 /**
  * How long a question let go while it runs may go on holding the reader
  * while another waits, ms: about what a new reader takes to start, open the
- * index and answer (62-66 ms on a copy of obelisk's 2.04M-record index,
+ * index and answer (62-66 ms on a copy of build-box's 2.04M-record index,
  * bun 1.4.4), so a question that waits behind one let go waits at most
  * about twice what a restart would have cost it. Our call.
  */
@@ -64,7 +64,7 @@ const SILENT_MS = 30_000;
  * How long a process may take to open the index while something waits on
  * it, ms. An open reads the index's layout and its strings, and once per
  * rules version re-reads who said what (fts5.ts `#reattribute`): 986 ms on
- * obelisk's 1.47M documents. Our call: a process past this is held, never
+ * build-box's 1.47M documents. Our call: a process past this is held, never
  * still opening.
  */
 const OPEN_MS = 120_000;

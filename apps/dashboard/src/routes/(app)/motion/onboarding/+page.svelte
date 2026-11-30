@@ -446,7 +446,7 @@
       onchoose={none}
       onsignin={none}
       steps={{
-        machine: { state: "done", name: "obelisk" },
+        machine: { state: "done", name: "build-box" },
         harness: { state: "todo" },
         ownTools: { helpers: null, stepLists: null },
         ownToolsFaults: { helpers: null, stepLists: null },

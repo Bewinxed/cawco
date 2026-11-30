@@ -296,7 +296,7 @@ export interface HubSays {
  * in words, or undefined when it is elsewhere: the hub's own word
  * (`hostsHub`, its register answer: this machine's id is the hub's), or an
  * address that is this computer's: its loopback ({@link loopbackAddress}) or
- * one of its own interfaces' (obelisk's agent reached its hub at
+ * one of its own interfaces' (build-box's agent reached its hub at
  * 192.168.3.100, its own LAN address, and took 3455 from its dashboard
  * socket, 2026-10-18). The address says where the hub is only where the
  * agent reaches the hub's ports at it: a connection the hub says came

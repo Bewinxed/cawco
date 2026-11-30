@@ -39,7 +39,7 @@ export const HOOK_TIMEOUT_S = 90;
  * through when it times a hook out ("A timed-out `command`… hook doesn't
  * block the tool call", code.claude.com/docs/en/hooks#timeouts), so the hook
  * always answers first. The judge answers in under a millisecond; the hook
- * takes 2–4ms on obelisk.
+ * takes 2–4ms on build-box.
  */
 // @limit measured: HOOK_TIMEOUT_S less 10 s, so the judge answers before its hook is killed
 const HOOK_LIMIT_S = HOOK_TIMEOUT_S - 10;

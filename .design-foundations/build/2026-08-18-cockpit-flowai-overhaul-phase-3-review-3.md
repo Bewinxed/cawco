@@ -7,7 +7,7 @@
 - Harnesses I wrote for this review (independent of `mocks/*`): `/tmp/rev3/measure.mjs` (type census), `geom.mjs` (geometry + border grade), `paint2.mjs` (occlusion-aware painted-pixel contrast, both luminance polarities), `gate.mjs` (greyscale Approve/Deny), `mobile.mjs` + `v4m.mjs` + `v4chip.mjs` (overflow / occlusion / tap targets), `cin3.mjs` (composer ink), `nested.mjs` (container-level nested-cards).
 
 ## Assessment B — Deterministic Detector
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3c.json 2>/tmp/detect-p3c.err`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3c.json 2>/tmp/detect-p3c.err`
 - Exit: **0** (`"status": "ran"`, 16 rules, stderr 0 bytes)
 - Findings: **18, all `nested-cards`, all `high`**. Zero findings on the other 15 rules — no purple triplet, no generic gradient, no shadcn defaults, no uniform-alpha shadow.
 - Opened only after Assessment A findings were frozen: **YES**

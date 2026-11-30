@@ -31,7 +31,7 @@
  * the one override: the person asked for the stop outright.
  *
  * ONE RELOAD PER UPDATE. systemd's `daemon-reload` reads every unit again
- * (about 700 on obelisk, 330–470 ms each), and `enable` and `disable` run
+ * (about 700 on build-box, 330–470 ms each), and `enable` and `disable` run
  * one each unless told not to: an update ran seven. A keeper's own unit is
  * new to systemd when it starts, a file it has never loaded, and is loaded
  * as the start names it; enabling the new keeper and retiring the ones

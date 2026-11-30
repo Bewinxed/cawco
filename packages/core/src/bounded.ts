@@ -47,7 +47,7 @@ const CATCH_UP_STEP_MS = 10;
  * Bun runs a timer that came due while its loop was held before it reads
  * the sockets, so an answer that arrived in time waits behind the deadline.
  * Up to {@link CATCH_UP_MS} more is given, looked at every
- * {@link CATCH_UP_STEP_MS}. 2026-10-23 19:33, obelisk: the agent's loop held
+ * {@link CATCH_UP_STEP_MS}. 2026-10-23 19:33, build-box: the agent's loop held
  * ~75 s (its 10 s bounds said "within 84 s"), and 317 session starts were
  * stopped because the hub's answer to each credential's ACK lay unread.
  */

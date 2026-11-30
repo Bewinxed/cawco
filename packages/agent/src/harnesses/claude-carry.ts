@@ -141,7 +141,7 @@ export class ClaudeCarry implements SessionCarry {
       const outcome = outcomes[request.instanceId];
       // One already in its dir is no news: an agent's start carries every
       // conversation on the machine, thousands of lines of nothing moved
-      // (obelisk, 2026-10-23); the start's count says them.
+      // (build-box, 2026-10-23); the start's count says them.
       if (
         outcome?.state === "carried" &&
         outcome.entries === 0 &&

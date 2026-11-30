@@ -358,7 +358,7 @@ export const modelAdmitted = (
  * (its default, Claude Code's aliases and full model names). Any other
  * model on a list not read yet is refused as unread, and one read empty
  * as listing none: a model no list admits never starts to fail at its
- * first send (niftybot.art's fresh OpenCode, `opencode/deepseek-v4.1-flash`,
+ * first send (edge-runner's fresh OpenCode, `opencode/deepseek-v4.1-flash`,
  * 2026-11-06). A model from a provider it lists nothing from says that
  * provider has no sign-in or key there; any other names what it does list,
  * those from the asked id's provider and sharing its first word first. The

@@ -4,9 +4,9 @@
  *
  * - the dashboard's stores, fed through their own writers (a story's
  *   `beforeEach` imports this, so its frame has stores of its own): the
- *   project's machine `obelisk` with Claude Code, Codex and OpenCode
+ *   project's machine `build-box` with Claude Code, Codex and OpenCode
  *   installed and `kestrel` away; three Claude accounts signed in on
- *   obelisk, each with its catalog;
+ *   build-box, each with its catalog;
  * - what the conversation started that still runs, as the hub's
  *   `initiated` lists it;
  * - the fleet's defaults per kind and a project's own, resolved as the
@@ -42,7 +42,7 @@ import { accountsState } from "../stores/accounts.svelte";
 import { holdMachines, type Machine } from "../stores/board.svelte";
 import type { CawRunsAs, TriggerSettingsView } from "./caw-settings";
 
-export const MACHINE = { id: "obelisk", name: "obelisk" };
+export const MACHINE = { id: "build-box", name: "build-box" };
 export const INSTALLED: HarnessKind[] = ["claude", "codex", "opencode"];
 
 const NOW = Date.now();
@@ -63,7 +63,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "jude",
-    email: "jude@petralab.ai",
+    email: "jude@example.com",
     hue: "amber",
     label: null,
     order: 0,
@@ -71,7 +71,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "research",
-    email: "research-operations@petralab-industries.com",
+    email: "research-operations@example.com",
     hue: "green",
     label: "Research ops",
     order: 1,
@@ -79,7 +79,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "design",
-    email: "design-studio-shared-workspace@petralab-industries.com",
+    email: "design-studio-shared-workspace@example.com",
     hue: "cyan",
     label: "Design studio",
     order: 2,
@@ -143,9 +143,9 @@ const machine = (id: string, online: boolean): Machine => ({
 const RUNNING: CawRunning[] = [
   {
     id: "a41",
-    cwd: "/home/bewinxed/.worktrees/cockpit-a41",
+    cwd: "/home/you/.worktrees/cockpit-a41",
     kind: "attempt",
-    machineId: "obelisk",
+    machineId: "build-box",
     offline: false,
     parentId: null,
     taskId: "tsk-288",
@@ -154,9 +154,9 @@ const RUNNING: CawRunning[] = [
   },
   {
     id: "d41a",
-    cwd: "/home/bewinxed/.worktrees/cockpit-d41a",
+    cwd: "/home/you/.worktrees/cockpit-d41a",
     kind: "delegate",
-    machineId: "obelisk",
+    machineId: "build-box",
     offline: false,
     parentId: "a41",
     taskId: null,
@@ -165,7 +165,7 @@ const RUNNING: CawRunning[] = [
   },
   {
     id: "a47",
-    cwd: "/home/bewinxed/.worktrees/cockpit-a47",
+    cwd: "/home/you/.worktrees/cockpit-a47",
     kind: "attempt",
     machineId: "kestrel",
     offline: true,
@@ -178,7 +178,7 @@ const RUNNING: CawRunning[] = [
 
 /** Seeds the machines and the accounts, as the hub's snapshot would. */
 export function seedCawSettings(): void {
-  holdMachines([machine("obelisk", true), machine("kestrel", false)]);
+  holdMachines([machine("build-box", true), machine("kestrel", false)]);
   const ids = ACCOUNTS.map((one) => one.id);
   accountsState.accounts = {
     access: [],

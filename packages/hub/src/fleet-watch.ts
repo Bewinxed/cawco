@@ -978,7 +978,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       // CawCo's word that a machine was slow or away is the machine's
       // state, not the session's loop: never counted here. A machine lost
       // for good is said once, by its contact rule (machine-contact.ts).
-      // 2026-10-20, obelisk: one 10 s read of the hub's own machine, missed
+      // 2026-10-20, build-box: one 10 s read of the hub's own machine, missed
       // three times, reached the owner as "Same error 3 times".
       if (isMachineSilence(text)) {
         continue;

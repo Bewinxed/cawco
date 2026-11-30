@@ -45,7 +45,7 @@ export default {
     row: row("conversation:9f997798", "bun run check", {
       glyph: Working,
       breathes: true,
-      meta: ["obelisk", "cockpit"],
+      meta: ["build-box", "cockpit"],
       state: { tone: "live", word: "Working" },
     }),
   },
@@ -63,7 +63,7 @@ export const LongTitleWithMoment = {
       "Fix the Jump row's long title drawing over its meta line, and a seek landing on the row rather than the words",
       {
         glyph: Idle,
-        meta: ["Delegate", "obelisk", "cockpit"],
+        meta: ["Delegate", "build-box", "cockpit"],
         reason: {
           source: "agent",
           parts: [

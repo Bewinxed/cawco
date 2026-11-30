@@ -91,7 +91,7 @@ export const BringBackRefused = {
             reason: projectTrashWords.placeTaken(
               "Balcony garden",
               "Garden",
-              "/home/bewinxed/garden"
+              "/home/you/garden"
             ),
             standing: true,
           }

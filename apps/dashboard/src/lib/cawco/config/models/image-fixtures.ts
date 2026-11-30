@@ -1,7 +1,7 @@
 /**
  * The fleet as Models CawCo uses › Images reads it, for its stories and its
- * bench (`/dev/models`): the owner's four machines (obelisk-of-light,
- * Omars-MacBook-Pro, niftybot.art, uwucloud) with the accounts and the
+ * bench (`/dev/models`): the owner's four machines (build-box,
+ * studio-mac, edge-runner, cloud-runner) with the accounts and the
  * Antigravity CLI each holds. Shaped as the hub answers them (core
  * protocol `AgentRow`, `/api/accounts`); every value is made up here.
  */
@@ -33,27 +33,22 @@ const machine = (
 });
 
 /**
- * As it stands today: ChatGPT on three of four (uwucloud holds no login),
- * Antigravity on one (the Mac hasn't it, niftybot.art has it and no
- * Antigravity account, uwucloud's is installing), the Gemini API on one (obelisk-of-light's key).
+ * As it stands today: ChatGPT on three of four (cloud-runner holds no login),
+ * Antigravity on one (the Mac hasn't it, edge-runner has it and no
+ * Antigravity account, cloud-runner's is installing), the Gemini API on one (build-box's key).
  */
 export const MACHINES: ImageMachine[] = [
-  machine(
-    "d04ca118428001f1",
-    "obelisk-of-light",
-    "linux-x64",
-    agy("installed")
-  ),
+  machine("d04ca118428001f1", "build-box", "linux-x64", agy("installed")),
   machine(
     "271a214a5d568e4c",
-    "Omars-MacBook-Pro.local",
+    "studio-mac.local",
     "darwin-arm64",
     agy("missing")
   ),
-  machine("b106e1516d863601", "niftybot.art", "linux-x64", agy("installed")),
+  machine("b106e1516d863601", "edge-runner", "linux-x64", agy("installed")),
   machine(
     "50b2e0c25123cc41",
-    "uwucloud",
+    "cloud-runner",
     "linux-arm64",
     agy("installing"),
     "offline"
@@ -78,14 +73,14 @@ export const ACCOUNTS: ImageAccounts = {
       provider: "openai-codex",
       kind: "oauth",
       label: "Personal",
-      email: "omar@petralab.dev",
+      email: "you@example.com",
     },
     {
       id: BOT,
       provider: "openai-codex",
       kind: "oauth",
       label: null,
-      email: "bots@niftybot.art",
+      email: "bots@example.com",
     },
     {
       id: KEY,
@@ -99,7 +94,7 @@ export const ACCOUNTS: ImageAccounts = {
       provider: "antigravity",
       kind: "oauth",
       label: null,
-      email: "omar@petralab.dev",
+      email: "you@example.com",
     },
   ],
   readings: [

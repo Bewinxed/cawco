@@ -3,7 +3,7 @@
  * and counts the rest. Every sentence that names things reads this.
  */
 
-/** "obelisk", "obelisk and mac", "a, b and c": names as a sentence lists them. */
+/** "build-box", "build-box and mac", "a, b and c": names as a sentence lists them. */
 export const andList = (names: readonly string[]): string =>
   names.length < 2
     ? (names[0] ?? "")

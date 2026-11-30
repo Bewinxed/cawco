@@ -176,7 +176,7 @@ export const createStartHolds = (
   /**
    * How far apart the hub's own launches on one machine go: a register's
    * restores, a relaunch onto another account, the starts a machine was
-   * owed while it took none. obelisk's boot of 2026-10-23 started 19
+   * owed while it took none. build-box's boot of 2026-10-23 started 19
    * relaunches in one second, about 240 Claude Code processes with what else
    * woke, load around 143; one launch at a time keeps a boot's handful of
    * cut turns from landing on the machine at once.

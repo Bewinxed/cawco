@@ -55,10 +55,10 @@ const REFRESH_MS = 5 * 60_000;
 
 /**
  * One read's limit. Ours: OpenCode's own is 10 s, which the 5.6 MB catalog
- * missed on obelisk several times a day (its log, 2026-10-13/14); a minute
+ * missed on build-box several times a day (its log, 2026-10-13/14); a minute
  * outlasts a slow link without holding a session's start for long.
  */
-// @limit measured: OpenCode's own 10 s missed the 5.6 MB catalog on obelisk several times a day (its log, 2026-10-13 and 14)
+// @limit measured: OpenCode's own 10 s missed the 5.6 MB catalog on build-box several times a day (its log, 2026-10-13 and 14)
 const FETCH_TIMEOUT_MS = 60_000;
 
 /** One refresh's reads: three, the later ones after a moment (2–4 s, then 4–8 s). Ours. */

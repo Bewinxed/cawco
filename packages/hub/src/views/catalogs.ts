@@ -23,7 +23,7 @@ import type { HubLifetimeShape } from "../lifetime";
  * when the notice's Try again is the person's. The machine's listing goes
  * on past the bound it answered within and fills its index (agent
  * catalog-index.ts), so the next ask is quick. Our call. Seen 2026-11-19:
- * Claude on obelisk, starved at a restart by every dashboard reopening its
+ * Claude on build-box, starved at a restart by every dashboard reopening its
  * conversations at once, listed its 4,083 transcripts a moment after its
  * 10 s ran out, and the notice stood until someone pressed Try again.
  */
@@ -88,7 +88,7 @@ export const createCatalogs = (deps: CatalogsDeps) => {
    * Lists `machineId`'s stored sessions again, as one listing however many
    * ask while it runs. A harness that did not list in time, or whose
    * listing threw, keeps the sessions it listed last, and is said by name
-   * ("claude on obelisk didn't answer within 10 s", "… couldn't list its
+   * ("claude on build-box didn't answer within 10 s", "… couldn't list its
    * sessions: …"): never read as having none.
    */
   const listing = (machineId: string) =>

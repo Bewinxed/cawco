@@ -31,9 +31,9 @@ const whenWords = (wait: MoveWait): string => {
 
 export const owedMoveWords = {
   /**
-   * The menu's line for a move that waits: "Moves to jude@petralab.ai when
+   * The menu's line for a move that waits: "Moves to jude@example.com when
    * this turn ends", and with a model picked meanwhile, "Moves to
-   * jude@petralab.ai on Opus 4.5 when this turn ends". Going now, it is
+   * jude@example.com on Opus 4.5 when this turn ends". Going now, it is
    * "Moving to …".
    */
   moving: (to: string, model: string | undefined, wait: MoveWait): string =>

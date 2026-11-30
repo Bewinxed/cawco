@@ -30,7 +30,7 @@
     cwd,
     dir: cwd.split("/").pop(),
     harness: "claude",
-    machine: { id: "obelisk", name: "obelisk-of-light" },
+    machine: { id: "build-box", name: "build-box" },
     project: null,
     children: { count: 0, needsYou: 0 },
     lastReport: null,
@@ -42,11 +42,11 @@
   });
 
   const SESSIONS = [
-    conversation(SESSION, "Fix tray chip overflow", "/home/bewinxed/cockpit"),
+    conversation(SESSION, "Fix tray chip overflow", "/home/you/cockpit"),
     conversation(
       LONG_SESSION,
       "Move the sign-in for stored transcripts onto the hub so a machine that was offline when the session ended can still open its conversation",
-      "/home/bewinxed/harbourline"
+      "/home/you/harbourline"
     ),
   ];
 

@@ -88,7 +88,7 @@ export const settleGonePlaces = async (): Promise<void> => {
  * workspace before its own is rewritten (ensure.ts `hookArmed`).
  *
  * Nothing else waits on it: the agent registers and takes custody of other
- * sessions meanwhile (it took 78 s on obelisk with 421 folders, one at a
+ * sessions meanwhile (it took 78 s on build-box with 421 folders, one at a
  * time, and the update nearly rolled back). The workspaces whose boundary
  * runs, on any keeper, read once from the keepers' listing, and in which a
  * session's process is attached or a command is on its way in

@@ -1,6 +1,6 @@
 /**
  * "Private office" as the hub held it on 2026-11-04: its Caw and three
- * delegates running on obelisk (Caw and one delegate mid-turn), its
+ * delegates running on build-box (Caw and one delegate mid-turn), its
  * checkout there and a second on kestrel. The end tray's stories and its
  * preview (`/dev/project-ends`) draw from it.
  */
@@ -13,7 +13,7 @@ import type { StopJob, StopRow } from "./stop-work.svelte";
 export const NAME = "Private office";
 
 export const MACHINES: Record<string, string> = {
-  m1: "obelisk",
+  m1: "build-box",
   m2: "kestrel",
 };
 
@@ -24,7 +24,7 @@ const row = (
   state: StopRow["state"] = "running"
 ): StopRow => ({
   s: {
-    cwd: "/home/bewinxed/office",
+    cwd: "/home/you/office",
     id,
     machineId: "m1",
     offline: false,
@@ -45,7 +45,7 @@ const row = (
 export const RUNNING: StopRow[] = [
   row("caw", "Caw"),
   row("d1", "Download HMC OneDrive BI and Documents", { parentId: "caw" }),
-  row("d2", "Map Omar's HMC work mailbox", { parentId: "caw" }),
+  row("d2", "Map Sam's HMC work mailbox", { parentId: "caw" }),
   row("d3", "Extract HMC Inbox 2020-2022", { parentId: "d2" }),
 ];
 
@@ -75,21 +75,21 @@ export const ACTIVITY: Record<string, Activity> = {
 };
 
 const PLACES: StopJob["places"] = [
-  // Inside two live projects' home folder, as on obelisk: named, it stays.
+  // Inside two live projects' home folder, as on build-box: named, it stays.
   {
     machineId: "m1",
     made: false,
-    path: "/home/bewinxed/office",
+    path: "/home/you/office",
     within: [
       { id: "hyucksfield", name: "HyucksField" },
-      { id: "obeliskcel", name: "OBELISKCEL CHUDMAXXING" },
+      { id: "kestrelcel", name: "KESTRELCEL CHUDMAXXING" },
     ],
   },
   // A move's clone onto another machine: CawCo made it, so it goes.
   {
     machineId: "m2",
     made: true,
-    path: "/Users/omar/Documents/office-archive-2026",
+    path: "/Users/you/Documents/office-archive-2026",
     within: [],
   },
 ];

@@ -123,7 +123,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * ONE LAUNCH IN FLIGHT PER SESSION. A launch carries the credential minted
    * for it ({@link bounded}), and minting replaces the one hash the hub
    * accepts for the session, so a second launch while one is still on its
-   * way leaves the first holding a dead credential: on obelisk (2026-10-10) a
+   * way leaves the first holding a dead credential: on build-box (2026-10-10) a
    * session sleeping behind a held custody was woken again by every minute's
    * owed sweep, and when custody let go its machine ran 76 launches oldest
    * first, each refused 401 ("Invalid session credential"). So from its mint

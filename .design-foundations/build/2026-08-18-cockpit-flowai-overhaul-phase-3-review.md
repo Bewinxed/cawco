@@ -26,7 +26,7 @@ itself passes or partials; the blocker is a rendering failure the DW list does n
 
 ## Assessment B — Deterministic Detector
 
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3.json`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3.json`
 - Exit: **0 (ran)** · 16 rules · stderr empty
 - Findings: **18 total, 100% `nested-cards` (High)**. Zero hits on the other 15 rules.
 - Opened only after Assessment A findings were frozen: **YES**

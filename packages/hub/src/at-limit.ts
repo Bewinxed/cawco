@@ -1681,7 +1681,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * dropped. Read as it stands when its turn comes ({@link serially}): one an
    * earlier decision ended (it moved the session, or carried it on at its
    * reset) is not looked at. Two looks side by side once each moved the
-   * same session (obelisk, 2026-11-05 12:40:30: a move re-reading 1,000k
+   * same session (build-box, 2026-11-05 12:40:30: a move re-reading 1,000k
    * tokens cold, 3 s after the first).
    */
   const lookAt = async (
