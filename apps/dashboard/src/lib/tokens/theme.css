@@ -537,13 +537,17 @@
     1
   );
   /* =========================================================================
-     Shared Mechanics — 4 constants
+     Shared Mechanics — 5 constants
      ========================================================================= */
 
   --blur-glass: 20px;
   --press-scale: 0.97;
   --pop-scale: 0.92;
   --breath-floor: 0.77;
+  /* An unlit dot of the dot-matrix language (tokens/dot-matrix.css): its
+     ink's share, lit and unlit dots the same square told apart by ink
+     alone; 20% by night (below). */
+  --dot-off: 16%;
 }
 
 @theme inline {
@@ -1437,10 +1441,12 @@
   :root.dark,
   [data-scheme="dark"] {
     --breath-floor: 0.66;
+    --dot-off: 20%;
   }
 
   [data-scheme="light"] {
     --breath-floor: 0.77;
+    --dot-off: 16%;
   }
 
   @media (pointer: coarse), (width < 640px) {

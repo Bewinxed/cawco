@@ -1,179 +1,397 @@
 /**
- * `bun run dot-matrix`: writes src/lib/tokens/dot-matrix.css, the dot-matrix
- * status glyphs' strips (B · Micro-glyph, the owner's pick on artifact
- * 5b3d81ce), from their frames (scripts/lib/dot-matrix). With `--check`
- * (part of `bun run check`) it writes nothing and fails when the committed
- * file is not what the frames make.
+ * `bun run dot-matrix`: writes src/lib/tokens/dot-matrix.css, every piece
+ * of the kit's one dot-matrix language (scripts/lib/dot-matrix/language.ts,
+ * the live agent avatars' direction A, the owner's pick on artifact
+ * 1bca6125): the agent marks (ui/agent-mark), the status glyphs (LiveDot,
+ * Spinner), the ring round an avatar (DotTracer) and the progress bar. With
+ * `--check` (part of `bun run check`) it writes nothing and fails when the
+ * committed file is not what the frames make.
  *
- * Each glyph is a strip of its distinct frames, one under the next, drawn
- * as a mask (an SVG in a data URL: white dots at each cell's level) over a
- * fill of the element's own ink, so it takes `currentColor` in any tree,
- * a shadow root's or a canvas frame's, with no `<use>` to reach across and
- * no markup of its own. A clip one frame tall shows one frame; the strip
- * steps by `transform` from frame to frame (`steps(1, end)` at each stop),
- * so a frame costs the compositor a move and the page no paint or layout.
- * Under the lit strip stands the grid's unlit dots, at 18% of the ink by
- * day and 22% by night. A glyph is a size container: under 14px it draws the
- * 3×3 grid, from 14px the 4×4 (both strips are in it; the one not drawn is
- * `display: none`, so it runs nothing).
- *
- * The avatar's corner tracer is the same engine on a strip of the ring's
- * frames, in a box as wide as the avatar plus its ring.
+ * Each animated piece is a strip of its distinct frames, one under the
+ * next, in a window one frame in size: the strip steps by `transform` from
+ * frame to frame (`steps(1, end)` at each stop), so a frame costs the
+ * compositor a move and the page no paint or layout. The strip draws two
+ * masks (SVGs in data URLs, so it reaches a shadow root's or a canvas
+ * frame's tree with no `<use>` to cross) over the element's own ink: the
+ * lit squares at their levels, and under them the unlit squares at the ink's
+ * `--dot-off` share (theme.css), each frame drawing its own. Every square
+ * stands on whole CSS pixels, so on whole device pixels at 1x and 2x.
  */
 import { formatText } from "../../../scripts/fmt";
-import { PATTERNS, type Pattern, STATUSES } from "./lib/dot-matrix/patterns";
-import { clusterGeo, type Dot, relayFrames } from "./lib/dot-matrix/tracers";
+import {
+  AGENT_STATES,
+  AGENTS,
+  type AgentState,
+  agentFrames,
+} from "./lib/dot-matrix/agents";
+import {
+  at,
+  blink,
+  type Frame,
+  fine,
+  GEOMETRY,
+  type Geometry,
+  type Levels,
+  quantise,
+  sideOf,
+} from "./lib/dot-matrix/language";
+import { PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
+import { RINGS, ringSide } from "./lib/dot-matrix/tracer";
 import { writeOrCheck } from "./lib/generated";
 
 const OUT = "src/lib/tokens/dot-matrix.css";
-// Below this a glyph draws the 3×3 grid, every dot still legible.
-const GRID_STEP = "14px";
+const MARKS = "src/lib/tokens/agent-mark.css";
 
 const fixed = (v: number, digits = 3) => Number(v.toFixed(digits));
 const percent = (v: number) => `${fixed(v * 100, 4)}%`;
 
 /** An SVG as a CSS `url()`, escaped for a data URL. */
-const svgUrl = (viewBox: string, body: string) =>
-  `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' viewBox='${viewBox}' preserveAspectRatio='none' fill='white'>${body}</svg>`
+const svgUrl = (w: number, h: number, dot: number, body: string) =>
+  `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='${dot}'>${body}</svg>`
     .replaceAll("#", "%23")
     .replaceAll("<", "%3C")
     .replaceAll(">", "%3E")}")`;
 
-const circle = (cx: number, cy: number, r: number, level = 1) =>
-  `<circle cx='${fixed(cx, 2)}' cy='${fixed(cy, 2)}' r='${fixed(r, 2)}'${level < 1 ? ` fill-opacity='${level}'` : ""}/>`;
+/**
+ * Squares of side `dot` at each [x, y] (their top left corners), as one
+ * path: each a stroke `dot` wide and `dot` long through its middle, reached
+ * by a relative move from the end of the one before.
+ */
+function squares(cells: [number, number][], dot: number): string {
+  let d = "";
+  let end: [number, number] | null = null;
+  for (const [x, y] of cells) {
+    const mid = y + dot / 2;
+    d += end ? `m${x - end[0]} ${mid - end[1]}h${dot}` : `M${x} ${mid}h${dot}`;
+    end = [x + dot, mid];
+  }
+  return d;
+}
 
-interface Strip {
+interface StripSpec {
+  /** Dots across and down. */
+  cols: number;
+  frames: Frame[];
+  geometry: Geometry;
+  /** Its class, and its keyframes' name. */
+  id: string;
+  /** Keeps moving under reduced motion. */
+  keep?: boolean;
+  /** Plays once and holds its last frame. */
+  once?: boolean;
+  /** Where in its loop it starts, as a share of the loop: a list of them never beats in unison. */
+  phase?: number;
+  /** The cells it draws at all (a ring draws only its rim); every cell when absent. */
+  present?: Levels;
+  /** Levels stepped in twentieths (a slow ramp), not the language's levels. */
+  ramp?: boolean;
+  /** The picture it holds under reduced motion. */
+  rest: Levels;
+  rows: number;
+  /** Its silhouette: a cell of it keeps no unlit square under it while it is lit. */
+  shape: Levels;
+  /** Draws its unlit squares (a piece over a track that has its own does not). */
+  unlit?: boolean;
+}
+
+interface Made {
   css: string[];
+  frames: number;
+  /** Its frame's size, in px. */
+  h: number;
+  /** One loop, in ms. */
+  time: number;
+  w: number;
 }
 
 /**
- * A strip's rules: its custom properties and mask on its class, and its
- * keyframes, each stop a frame's place in the strip, held to the next.
+ * A strip's rules: its window's size, its masks, its custom properties and
+ * its keyframes, each stop a frame's place in the strip, held to the next.
  */
-function strip(
-  name: string,
-  frames: { l: number[]; d: number }[],
-  draw: (levels: number[], row: number) => string,
-  view: (count: number) => string,
-  rest: number,
-  once: boolean
-): Strip {
-  const key = (l: number[]) => l.map((v) => fixed(v, 2)).join(",");
-  const distinct: number[][] = [];
+function strip(spec: StripSpec): Made {
+  const { cols, rows, geometry: g } = spec;
+  const q = (v: number) => (spec.ramp ? fine(v) : quantise(v));
+  const key = (l: Levels) => l.map(q).join(",");
+  const distinct: Levels[] = [];
   const index = new Map<string, number>();
-  const order = frames.map((f) => {
-    const k = key(f.l);
+  const add = (l: Levels) => {
+    const k = key(l);
     const known = index.get(k);
     if (known !== undefined) {
       return known;
     }
     index.set(k, distinct.length);
-    distinct.push(f.l);
+    distinct.push(l.map(q));
     return distinct.length - 1;
-  });
+  };
+  const order = spec.frames.map((f) => add(f.l));
+  const rest = add(spec.rest);
   const count = distinct.length;
-  const body = distinct.map((levels, row) => draw(levels, row)).join("");
-  const total = frames.reduce((sum, f) => sum + f.d, 0);
-  const shift = (frame: number) =>
-    `translateY(${fixed((-frame / count) * 100, 5)}%)`;
-  let t = 0;
-  const stops = order.map((frame, i) => {
-    const stop = `  ${percent(t / total)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`;
-    t += frames[i]?.d ?? 0;
-    return stop;
+  const w = sideOf(cols, g);
+  const h = sideOf(rows, g);
+  const byLevel = new Map<number, [number, number][]>();
+  const unlit: [number, number][] = [];
+  distinct.forEach((l, fi) => {
+    for (let c = 0; c < cols * rows; c += 1) {
+      if (spec.present && !at(spec.present, c)) {
+        continue;
+      }
+      const x = (c % cols) * g.pitch;
+      const y = fi * h + Math.floor(c / cols) * g.pitch;
+      const v = at(l, c);
+      // a cell outside the shape keeps its unlit square under whatever
+      // lights it for a moment, so it brightens from the grid's dot
+      if (spec.unlit !== false && (v <= 0 || at(spec.shape, c) <= 0)) {
+        unlit.push([x, y]);
+      }
+      if (v > 0) {
+        byLevel.set(v, [...(byLevel.get(v) ?? []), [x, y]]);
+      }
+    }
   });
-  const end = once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
-  stops.push(`  100% { transform: ${shift(end)}; }`);
+  const lit = [...byLevel]
+    .sort(([a], [b]) => a - b)
+    .map(
+      ([v, cells]) =>
+        `<path d='${squares(cells, g.dot)}'${v < 1 ? ` stroke-opacity='${v}'` : ""}/>`
+    )
+    .join("");
+  const time = spec.frames.reduce((sum, f) => sum + f.d, 0);
+  const shift = (frame: number) => `translateY(${-frame * h}px)`;
+  const props = [
+    `  --dm-w: ${w}px;`,
+    `  --dm-h: ${h}px;`,
+    `  --dm-frames: ${count};`,
+    `  --dm-rest: ${shift(rest)};`,
+    `  --dm-lit: ${svgUrl(w, h * count, g.dot, lit)};`,
+  ];
+  if (spec.unlit !== false) {
+    props.push(
+      `  --dm-unlit: ${svgUrl(w, h * count, g.dot, `<path d='${squares(unlit, g.dot)}'/>`)};`
+    );
+  }
+  const keyframes: string[] = [];
+  if (count > 1) {
+    props.push(`  --dm-time: ${fixed(time, 0)}ms;`, `  --dm-anim: ${spec.id};`);
+    if (spec.phase) {
+      props.push(`  --dm-phase: ${spec.phase};`);
+    }
+    let t = 0;
+    const stops = order.map((frame, i) => {
+      const stop = `  ${percent(t / time)} { transform: ${shift(frame)}; animation-timing-function: steps(1, end); }`;
+      t += spec.frames[i]?.d ?? 0;
+      return stop;
+    });
+    const end = spec.once ? (order.at(-1) ?? 0) : (order[0] ?? 0);
+    stops.push(`  100% { transform: ${shift(end)}; }`);
+    keyframes.push(`@keyframes ${spec.id} {`, ...stops, "}");
+  }
   return {
-    css: [
-      `.${name} {`,
-      `  --dm-frames: ${count};`,
-      `  --dm-time: ${fixed(total, 0)}ms;`,
-      `  --dm-rest: ${fixed((-(order[rest] ?? 0) / count) * 100, 5)}%;`,
-      `  animation-name: ${name};`,
-      `  mask-image: ${svgUrl(view(count), body)};`,
-      "}",
-      `@keyframes ${name} {`,
-      ...stops,
-      "}",
-    ],
+    css: [`.${spec.id} {`, ...props, "}", ...keyframes],
+    frames: count,
+    time: count > 1 ? fixed(time, 0) : 0,
+    w,
+    h,
   };
 }
 
-/** A grid pattern's strip: each lit cell a dot of radius .37 at its level. */
-function gridStrip(status: string, pattern: Pattern): Strip {
-  const { n } = pattern;
-  return strip(
-    `dm-${n}-${status}`,
-    pattern.frames,
-    (levels, row) =>
-      levels
-        .map((level, c) => {
-          const lit = fixed(level, 2);
-          return lit > 0
-            ? circle(
-                (c % n) + 0.5,
-                row * n + Math.floor(c / n) + 0.5,
-                0.37,
-                lit
-              )
-            : "";
+const made: { piece: string; size: string; frames: number; time: number }[] =
+  [];
+const take = (piece: string, m: Made) => {
+  made.push({ piece, size: `${m.w}×${m.h}px`, frames: m.frames, time: m.time });
+  return m.css;
+};
+const ones = (n: number) => new Array<number>(n).fill(1);
+
+// ───────────────────────────── the agent marks
+
+/** The mark's padding and corner in its tile, per size. */
+const TILE = {
+  row: { pad: 3, radius: 3 },
+  list: { pad: 4, radius: 5 },
+} as const;
+
+/** Idle's blink at its own point in the beat for each agent. */
+const phaseOf = (i: number) => fixed((i * 0.29) % 1, 2);
+
+/** Each size's tile round the mark: the mark at its padding, its corner. */
+const tileCss = (["row", "list"] as const).flatMap((size) => {
+  const tile = sideOf(5, GEOMETRY[size]) + 2 * TILE[size].pad;
+  return [
+    `.dm-tile-${size} {`,
+    `  inline-size: ${tile}px;`,
+    `  block-size: ${tile}px;`,
+    `  border-radius: ${TILE[size].radius}px;`,
+    "}",
+    `.dm-tile-${size} > .dm-win {`,
+    `  left: ${TILE[size].pad}px;`,
+    `  top: ${TILE[size].pad}px;`,
+    "}",
+  ];
+});
+
+const agentCss = (["row", "list"] as const).flatMap((size) =>
+  AGENTS.flatMap((agent, i) =>
+    AGENT_STATES.flatMap((state: AgentState) => {
+      const { frames, shape } = agentFrames(agent, state);
+      return take(
+        `Agent mark, ${size}, ${agent.key}, ${state}`,
+        strip({
+          id: `dm-a-${size}-${agent.key}-${state}`,
+          cols: 5,
+          rows: 5,
+          geometry: GEOMETRY[size],
+          frames,
+          shape,
+          ramp: state === "idle" || state === "needs" || state === "failed",
+          rest: state === "thinking" ? (frames[0]?.l ?? shape) : shape,
+          phase: state === "idle" ? phaseOf(i) : undefined,
         })
-        .join(""),
-    (count) => `0 0 ${n} ${n * count}`,
-    pattern.rest,
-    Boolean(pattern.once)
-  );
-}
+      );
+    })
+  )
+);
 
-/** A grid's unlit dots, radius .2. */
-function gridBase(n: number): string[] {
-  const dots = Array.from({ length: n * n }, (_, c) =>
-    circle((c % n) + 0.5, Math.floor(c / n) + 0.5, 0.2)
-  ).join("");
-  return [
-    `.dm-base-${n} {`,
-    `  mask-image: ${svgUrl(`0 0 ${n} ${n}`, dots)};`,
-    "}",
-  ];
-}
+// ───────────────────────────── the status glyphs
 
-/** The corner tracer for an avatar of side `av`: its box, its unlit ring and its strip. */
-function tracer(av: number, geometry: Parameters<typeof clusterGeo>): string[] {
-  const g = clusterGeo(...geometry);
-  const { levels, d } = relayFrames(g);
-  const lit = (dots: Dot[], row: number, l: number[]) =>
-    dots
-      .map((dot, j) => {
-        const level = fixed(l[j] ?? 0, 2);
-        return level > 0
-          ? circle(dot.x, row * g.box + dot.y, dot.r, level)
-          : "";
+/** Each glyph grid a box can draw, and the least box width it is drawn from. */
+const GLYPH_GRIDS = [
+  { name: "3", n: 3, geometry: GEOMETRY.row },
+  { name: "4", n: 4, geometry: GEOMETRY.row },
+  { name: "4l", n: 4, geometry: GEOMETRY.list },
+] as const;
+
+const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
+  STATUSES.flatMap((status) => {
+    const p = PATTERNS[n][status];
+    return take(
+      `Status glyph, ${n}×${n} ${geometry === GEOMETRY.row ? "row" : "list"}, ${status}`,
+      strip({
+        id: `dm-${name}-${status}`,
+        cols: n,
+        rows: n,
+        geometry,
+        frames: p.frames,
+        shape: ones(n * n),
+        rest: p.frames[p.rest]?.l ?? [],
+        once: p.once,
+        ramp: status === "needs" || status === "done" || status === "failed",
       })
-      .join("");
-  const ring = strip(
-    `dm-tracer-${av}`,
-    levels.map((l) => ({ l, d })),
-    (l, row) => lit(g.dots, row, l),
-    (count) => `0 0 ${g.box} ${g.box * count}`,
-    0,
-    false
-  );
-  const unlit = g.dots.map((dot) => circle(dot.x, dot.y, dot.r * 0.5)).join("");
-  const inset = (g.box - av) / 2;
+    );
+  })
+);
+
+// ───────────────────────────── the ring round an avatar
+
+const ringCss = ([18, 32] as const).flatMap((av) => {
+  const r = RINGS[av];
   return [
-    `.dm-tracer-box-${av} {`,
-    `  inset: ${fixed(-inset, 2)}px;`,
+    `.dm-ring-box-${av} {`,
+    `  left: ${-r.out}px;`,
+    `  top: ${-r.out}px;`,
     "}",
-    `.dm-tracer-base-${av} {`,
-    `  mask-image: ${svgUrl(`0 0 ${g.box} ${g.box}`, unlit)};`,
-    "}",
-    ...ring.css,
+    ...take(
+      `Ring round a ${av}px avatar (${ringSide(r)}px box)`,
+      strip({
+        id: `dm-ring-${av}`,
+        cols: r.n,
+        rows: r.n,
+        geometry: r.geometry,
+        frames: r.frames,
+        shape: r.shape,
+        present: r.shape,
+        rest: r.frames[0]?.l ?? r.shape,
+      })
+    ),
   ];
-}
+});
+
+// ───────────────────────────── the progress bar
+
+const BAR = GEOMETRY.row;
+const BAR_H = sideOf(2, BAR);
+/** One column of the bar's two rows: the tile its track and its fill repeat. */
+const barTile = svgUrl(
+  BAR.pitch,
+  BAR_H,
+  BAR.dot,
+  `<path d='${squares(
+    [
+      [0, 0],
+      [0, BAR.pitch],
+    ],
+    BAR.dot
+  )}'/>`
+);
+
+const barCss = [
+  "/* The bar: two rows of squares as wide as its box allows whole columns,",
+  "   the last ending on a square. Its fill lights whole columns, as many as",
+  "   the share done covers (`--dm-share`, 0 to 1). */",
+  ".dm-bar {",
+  "  position: absolute;",
+  "  left: 0;",
+  "  top: 0;",
+  `  block-size: ${BAR_H}px;`,
+  `  inline-size: calc(round(down, 100% + ${BAR.pitch - BAR.dot}px, ${BAR.pitch}px) - ${BAR.pitch - BAR.dot}px);`,
+  `  --dm-lit-w: round(down, calc((100% + ${BAR.pitch - BAR.dot}px) * var(--dm-share, 0)), ${BAR.pitch}px);`,
+  "}",
+  ".dm-bar-track,",
+  ".dm-bar-lit {",
+  "  position: absolute;",
+  "  left: 0;",
+  "  top: 0;",
+  "  block-size: 100%;",
+  `  mask-image: ${barTile};`,
+  `  mask-size: ${BAR.pitch}px ${BAR_H}px;`,
+  "  mask-repeat: repeat-x;",
+  "}",
+  ".dm-bar-track {",
+  "  inline-size: 100%;",
+  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  "}",
+  ".dm-bar-lit {",
+  "  inline-size: var(--dm-lit-w);",
+  "  background-color: currentColor;",
+  "}",
+  "/* Its leading edge, the column after the fill, blinks like an idle",
+  "   mark's cursor; the track draws its unlit squares. */",
+  ".dm-bar > .dm-win {",
+  "  left: var(--dm-lit-w);",
+  "  top: 0;",
+  "}",
+  ".dm-bar .dm-strip::before {",
+  "  content: none;",
+  "}",
+  ...take(
+    "Progress bar's leading edge",
+    strip({
+      id: "dm-bar-edge",
+      cols: 1,
+      rows: 2,
+      geometry: BAR,
+      frames: blink([0, 0], [0, 1]),
+      shape: [0, 0],
+      rest: [0, 0],
+      ramp: true,
+      unlit: false,
+    })
+  ),
+];
+
+// ───────────────────────────── shared rules
 
 const SHARED = [
-  "/* A glyph: one frame tall, a size container choosing its grid. */",
+  "/* A window one frame of its strip in size. */",
+  ".dm-win {",
+  "  position: absolute;",
+  "  inline-size: var(--dm-w);",
+  "  block-size: var(--dm-h);",
+  "  overflow: hidden;",
+  "  contain: strict;",
+  "}",
+  "/* A glyph's box (LiveDot, Spinner): a size container choosing its grid,",
+  "   the grid's window centred in it on a whole pixel. */",
   ".dm {",
   "  position: relative;",
   "  display: inline-block;",
@@ -182,120 +400,137 @@ const SHARED = [
   "  contain: strict;",
   "  container-type: size;",
   "}",
-  "/* The tracer's box round its avatar, which stands `relative`. */",
-  ".dm-tracer {",
-  "  position: absolute;",
-  "  overflow: hidden;",
-  "  contain: strict;",
+  ".dm > .dm-win {",
+  "  left: round(down, calc((100% - var(--dm-w)) / 2), 1px);",
+  "  top: round(down, calc((100% - var(--dm-h)) / 2), 1px);",
+  "}",
+  "/* An agent's tile: the mark's window at the tile's padding. */",
+  ".dm-tile {",
+  "  position: relative;",
+  "  flex: none;",
+  "}",
+  "/* The ring's box round its avatar, which stands `relative`. */",
+  ".dm-ring {",
   "  pointer-events: none;",
   "}",
-  "/* The unlit dots, at a share of the ink. */",
-  ".dm-base {",
+  "/* The strip, stepped by transform; a loop stands where the wall clock",
+  "   does in it (`--loop-at`, motion/in-step), at its own phase. */",
+  ".dm-strip {",
+  "  position: absolute;",
+  "  left: 0;",
+  "  top: 0;",
+  "  inline-size: 100%;",
+  "  block-size: calc(var(--dm-frames) * var(--dm-h));",
+  "  will-change: transform;",
+  "  animation-name: var(--dm-anim, none);",
+  "  animation-duration: var(--dm-time, 0s);",
+  "  animation-iteration-count: infinite;",
+  "  animation-fill-mode: both;",
+  "  animation-delay: calc(var(--loop-at, 0s) - var(--dm-time, 0s) * var(--dm-phase, 0));",
+  "}",
+  ".dm-strip::before,",
+  ".dm-strip::after {",
+  '  content: "";',
   "  position: absolute;",
   "  inset: 0;",
-  "  background-color: light-dark(",
-  "    color-mix(in oklab, currentColor 18%, transparent),",
-  "    color-mix(in oklab, currentColor 22%, transparent)",
-  "  );",
   "  mask-size: 100% 100%;",
   "  mask-repeat: no-repeat;",
   "}",
-  "/* The lit strip, stepped by transform; a loop stands where the wall",
-  "   clock does in it (`--loop-at`, motion/in-step), a one-shot from 0. */",
-  ".dm-strip {",
-  "  position: absolute;",
-  "  inset-inline: 0;",
-  "  top: 0;",
-  "  block-size: calc(var(--dm-frames) * 100%);",
+  "/* The unlit squares, at the ink's off share; the lit ones over them. */",
+  ".dm-strip::before {",
+  "  background-color: color-mix(in oklab, currentColor var(--dot-off), transparent);",
+  "  mask-image: var(--dm-unlit);",
+  "}",
+  ".dm-strip::after {",
   "  background-color: currentColor;",
-  "  mask-size: 100% 100%;",
-  "  mask-repeat: no-repeat;",
-  "  will-change: transform;",
-  "  animation-duration: var(--dm-time);",
-  "  animation-iteration-count: infinite;",
-  "  animation-fill-mode: both;",
-  "  animation-delay: var(--loop-at, 0s);",
+  "  mask-image: var(--dm-lit);",
   "}",
   ".dm-once {",
   "  animation-iteration-count: 1;",
   "  animation-delay: 0s;",
   "}",
-  `@container (width < ${GRID_STEP}) {`,
-  "  .dm-grid-4 {",
-  "    display: none;",
-  "  }",
-  "}",
-  `@container (width >= ${GRID_STEP}) {`,
-  "  .dm-grid-3 {",
-  "    display: none;",
-  "  }",
-  "}",
+  "/* Each grid from the least box it fits in. */",
+  ...GLYPH_GRIDS.flatMap((grid, i) => {
+    const fits = (k: number) => {
+      const one = GLYPH_GRIDS[k];
+      return one ? sideOf(one.n, one.geometry) : null;
+    };
+    const from = i === 0 ? null : fits(i);
+    const to = fits(i + 1);
+    const query = [
+      from === null ? "" : `${from}px <= width`,
+      to === null ? "" : `width < ${to}px`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    const others = GLYPH_GRIDS.filter((one) => one !== grid)
+      .map((one) => `.dm-at-${one.name}`)
+      .join(", ");
+    return [
+      `@container (${query.replace(" and ", ") and (")}) {`,
+      `  ${others} {`,
+      "    display: none;",
+      "  }",
+      "}",
+    ];
+  }),
   "/* Less motion: each holds its rest frame, but an indeterminate spinner",
   "   keeps turning (The Reduced Motion Rule). */",
   "@media (prefers-reduced-motion: reduce) {",
   "  .dm-strip:not(.dm-keep) {",
   "    animation: none;",
-  "    transform: translateY(var(--dm-rest));",
+  "    transform: var(--dm-rest);",
   "  }",
   "}",
 ];
 
-/**
- * The progress bar's two rows of dots on a 4px pitch, one 4 by 8px tile
- * repeated along the bar, so it fills any width with no measure: the
- * track's unlit dots and the window its lit fill shows through.
- */
-const BAR = [
-  ".dm-bar-track,",
-  ".dm-bar-lit {",
-  "  position: absolute;",
-  "  inset: 0;",
-  "  mask-size: 4px 8px;",
-  "  mask-repeat: repeat-x;",
-  "}",
-  ".dm-bar-track {",
-  "  background-color: light-dark(",
-  "    color-mix(in oklab, currentColor 18%, transparent),",
-  "    color-mix(in oklab, currentColor 22%, transparent)",
-  "  );",
-  `  mask-image: ${svgUrl("0 0 1 2", circle(0.5, 0.5, 0.2) + circle(0.5, 1.5, 0.2))};`,
-  "}",
-  ".dm-bar-lit {",
-  "  overflow: hidden;",
-  `  mask-image: ${svgUrl("0 0 1 2", circle(0.5, 0.5, 0.37) + circle(0.5, 1.5, 0.37))};`,
-  "}",
+const HEAD = [
+  "/* Generated by `bun run dot-matrix` (scripts/dot-matrix.ts) from the",
+  "   language's frames. Do not edit: change the frames, or the script, and",
+  "   rebuild. */",
+  "",
 ];
 
-const rules = [
-  ...SHARED,
-  ...BAR,
-  ...gridBase(3),
-  ...gridBase(4),
-  ...([3, 4] as const).flatMap((n) =>
-    STATUSES.flatMap((status) => gridStrip(status, PATTERNS[n][status]).css)
-  ),
-  ...tracer(18, [18, 5, 2.5, 2.7, 2.5, 1.9, 5, 3]),
-  ...tracer(32, [32, 9, 3.5, 3, 2.5, 2.1, 7, 5]),
-];
-
-const made = await formatText(
+/** The shared rules, the glyphs, the ring and the bar: every page's. */
+const shared = await formatText(
   OUT,
   [
-    "/* Generated by `bun run dot-matrix` (scripts/dot-matrix.ts) from the",
-    "   glyphs' frames. Do not edit: change the frames, or the script, and",
-    "   rebuild. */",
-    "",
+    ...HEAD,
     "@layer components {",
-    ...rules,
+    ...SHARED,
+    ...tileCss,
+    ...glyphCss,
+    ...ringCss,
+    ...barCss,
     "}",
     "",
   ].join("\n")
 );
+/** The agent marks: loaded with the component that draws them. */
+const marks = await formatText(
+  MARKS,
+  [...HEAD, "@layer components {", ...agentCss, "}", ""].join("\n")
+);
+
+if (process.argv.includes("--table")) {
+  for (const one of made) {
+    console.log(
+      `${one.piece}\t${one.size}\t${one.frames} frames\t${one.time}ms`
+    );
+  }
+}
 
 await writeOrCheck({
-  made,
+  made: shared,
   name: "dot-matrix",
   out: OUT,
-  standing: `the glyphs' strips, as their frames make them (${STATUSES.length} statuses on two grids, two tracers)`,
+  standing: `the glyphs', the ring's and the bar's strips, as the language's frames make them`,
+  stale: "is unlike what the frames make",
+});
+await writeOrCheck({
+  made: marks,
+  name: "dot-matrix",
+  out: MARKS,
+  standing: `the agent marks' strips, as the language's frames make them (${made.length} strips in all)`,
   stale: "is unlike what the frames make",
 });
