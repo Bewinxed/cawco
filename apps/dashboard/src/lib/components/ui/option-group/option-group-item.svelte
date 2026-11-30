@@ -31,6 +31,7 @@
     value,
     digit,
     tile = "words",
+    picture = "well",
     disabled = false,
     class: className,
     onclick,
@@ -45,7 +46,25 @@
     digit?: number;
     /** In a `tiles` group: its name over its note, a picture filling a square tile, or a picture over its name and note (`shown`, its first child, `data-slot="tile-picture"`). */
     tile?: "words" | "picture" | "shown";
+    /**
+     * A `shown` tile's picture (three ways put to the owner, pin 12): in the
+     * well its drawing brings, over the words (`well`, today's); straight on the tile's
+     * ground, on the words' text edge (`bare`); across the tile's top, flush
+     * with its edges (`bleed`); or filling the tile, the words on a glass
+     * strip over its foot (`glass`).
+     */
+    picture?: "well" | "bare" | "bleed" | "glass";
   } = $props();
+
+  /** A `shown` tile's picture slot, by its look (its first child, `data-slot="tile-picture"`). */
+  const PICTURE = {
+    well: "[&>[data-slot=tile-picture]]:mb-space-1",
+    bare: "[&>[data-slot=tile-picture]]:mb-space-2",
+    bleed:
+      "overflow-clip [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-mt-(--mark-py) [&>[data-slot=tile-picture]]:mb-space-1 [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:py-space-3",
+    glass:
+      "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]]:pb-16 [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground",
+  } as const;
 
   const group = useOptionGroup();
   $effect(() => group.register(value));
@@ -75,7 +94,10 @@
             // tile's at one height (the group's rows, shared by subgrid),
             // a step clear of the name.
             tile === "shown"
-              ? "row-span-3 [&>[data-slot=tile-picture]]:mb-space-1 [&>[data-slot=tile-picture]]:self-stretch [&>[data-slot=tile-picture]]:justify-self-stretch"
+              ? [
+                  "row-span-3 [&>[data-slot=tile-picture]]:self-stretch [&>[data-slot=tile-picture]]:justify-self-stretch",
+                  PICTURE[picture],
+                ]
               : "row-span-2",
           ]),
     className
