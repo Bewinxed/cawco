@@ -92,7 +92,7 @@
     view?: ArtifactsView;
     /** The artifact on show in the session's panel. */
     chosen?: string | null;
-    /** Skeleton cards standing for a list still read. */
+    /** Skeleton cards standing for the masonry still read (the list's rows wait as their captured skeleton, FilesList). */
     ghosts?: number;
     onpick: (artifact: ArtifactSummary) => void;
   } = $props();
@@ -324,36 +324,7 @@
   {@attach echoBeat()}
   {@attach reflow()}
 >
-  {#if ghosts > 0 && view === "list"}
-    <!-- The Claim Of Nothing Rule: rows as they will stand, the attachments'
-         skeleton row (FilesList). -->
-    {#each Array.from({ length: ghosts }, (_, i) => i) as i (i)}
-      <div
-        aria-hidden="true"
-        class="flex min-h-control-lg items-center gap-space-3 ps-(--lead-pad) pe-space-3"
-        data-files-ghost
-      >
-        <span
-          class="grid w-row-compact flex-none place-items-center text-tx-2"
-          data-box><Skeleton cell="glyph" radius="text" /></span
-        >
-        <Skeleton
-          class="w-(--name-w)"
-          height="x-height"
-          radius="line"
-          style="--name-w: {[46, 34, 58][i % 3]}%"
-          type="label"
-        />
-        <Skeleton
-          class="ms-auto"
-          height="x-height"
-          radius="line"
-          type="meta"
-          width="age"
-        />
-      </div>
-    {/each}
-  {:else if ghosts > 0}
+  {#if ghosts > 0}
     <!-- The Claim Of Nothing Rule: cards as they will stand, the pane's
          well and a caption line, in the masonry's own columns. -->
     {#each Array.from({ length: ghosts }, (_, i) => i) as i (i)}
@@ -390,6 +361,7 @@
           })
         : "select-none relative col-start-(--lane) row-end-(--span) grid min-w-0 grid-cols-1 gap-space-1 rounded-lg border-none border-current bg-transparent px-space-1 pt-space-1 pb-space-2 text-start text-tx focus-inset"}
       data-artifact={artifact.id}
+      data-bones-row={view === "list" || undefined}
       data-files-card
       data-flip
       data-needs-you={waiting ? "" : undefined}

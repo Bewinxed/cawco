@@ -47,8 +47,8 @@
    *
    * Until the pane holds the doc nothing is counted or claimed empty (The
    * Claim Of Nothing Rule): the rows' plain surface inside
-   * `--duration-loop` (The Real Wait Rule), then skeleton rows, which the
-   * first read replaces in one cross-fade; or the read's fault on its line
+   * `--duration-loop` (The Real Wait Rule), then the rows' captured
+   * skeleton (SkeletonOf), which hands over to the first read in place; or the read's fault on its line
    * with Try again (RowFault). While a link of the comments' stands lost the
    * same fault line stands over the rows, which keep their last read.
    */
@@ -56,7 +56,6 @@
   import { previewWords } from "@cawco/core/words/preview";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import { MediaQuery } from "svelte/reactivity";
   import RegionBoundary from "#lib/cawco/RegionBoundary.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import {
@@ -66,26 +65,19 @@
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import PendingContent from "#lib/components/ui/button/pending-content.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
-    IconAgent,
     IconClose,
-    IconDocument,
     IconMore,
     IconPlus,
-    IconRefresh,
     IconSearch,
     IconSort,
-    IconSuccess,
-    IconUser,
   } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-  import { formatAgeShort } from "#lib/utils/time.js";
   import {
     crossIn,
     crossOut,
@@ -94,22 +86,17 @@
     easeOut,
     lifting,
     motionOk,
-    reveal,
-    revealOut,
   } from "../../platform/motion/curves.svelte";
   import { unfold } from "../../platform/motion/fold.svelte";
   import { ListSwap } from "../../platform/motion/list-swap.svelte";
   import type { ListHold } from "./artifact-doc";
   import {
-    attachedTo,
-    lastActivity,
     type RailList,
     type RailSort,
-    STRIP,
     searched,
     sortedPins,
   } from "./comment-rows";
-  import PinDot from "./PinDot.svelte";
+  import PinRow, { type PinBack } from "./PinRow.svelte";
 
   let {
     pins,
@@ -197,9 +184,6 @@
     sort?: RailSort;
     scroll?: number;
   } = $props();
-
-  /** No Resolve on a row under a finger. */
-  const coarse = new MediaQuery("(pointer: coarse)");
 
   let query = $state("");
   /** What the rows are searched for: the query once it has rested `--duration-fast`. */
@@ -463,71 +447,11 @@
 
   /** The rows come back where they were read: the rail shut and open again keeps its scroll. */
   const keepScroll = (read: HTMLElement) => {
-    if (read.parentElement) {
-      read.parentElement.scrollTop = untrack(() => scroll);
+    // The rows' box, which they now stand in through their skeleton
+    // (SkeletonOf): its attachment ran as it mounted, before theirs.
+    if (rowsBox?.contains(read)) {
+      rowsBox.scrollTop = untrack(() => scroll);
     }
-  };
-
-  /**
-   * A row's words, each word of the query marked in the selection ink: the
-   * runs between the hits joined into one text each, so the row's name reads
-   * as its words do, spaces and all.
-   */
-  const WORD_AT = /([\p{L}\p{N}]+)/u;
-  const segments = (text: string) => {
-    if (marked.length === 0) {
-      return [{ text, hit: false }];
-    }
-    const runs: { text: string; hit: boolean }[] = [];
-    for (const part of text.split(WORD_AT).filter(Boolean)) {
-      const hit = marked.some((word) => part.toLowerCase().startsWith(word));
-      const last = runs.at(-1);
-      if (last && !last.hit && !hit) {
-        last.text += part;
-      } else {
-        runs.push({ text: part, hit });
-      }
-    }
-    return runs;
-  };
-
-  /** Where the query's first word starts in `text`, as a row marks it (a word starting with it); -1 for none. */
-  const firstHit = (text: string): number => {
-    let at = 0;
-    for (const part of text.split(WORD_AT)) {
-      if (marked.some((word) => part.toLowerCase().startsWith(word))) {
-        return at;
-      }
-      at += part.length;
-    }
-    return -1;
-  };
-  /** How far into a line a match may stand before the line starts near it instead, characters. Our call: under a line of the rail. */
-  const HIT_LEAD = 40;
-  /** `text`, starting a few words before its first match when that stands further in than a clamped line shows. */
-  const aroundHit = (text: string): string => {
-    const at = firstHit(text);
-    if (at <= HIT_LEAD) {
-      return text;
-    }
-    const from = text.lastIndexOf(" ", at - HIT_LEAD / 2);
-    return `…${text.slice(from > 0 ? from + 1 : at)}`;
-  };
-  /**
-   * What a row's words line says: the comment's first words, or, while a
-   * search finds the comment by words further in (in them past what two
-   * lines show, or in a reply), the passage holding the first match, so
-   * every row a search shows marks what it was found by.
-   */
-  const wordsOf = (pin: Pin, first: string): string => {
-    if (marked.length === 0) {
-      return first;
-    }
-    if (firstHit(first) >= 0) {
-      return aroundHit(first);
-    }
-    const holding = pin.thread.find((entry) => firstHit(entry.text) >= 0);
-    return holding ? aroundHit(holding.text) : first;
   };
 
   /** A pill's dot: the agent at work on it, else an answer unread, else none. */
@@ -600,7 +524,7 @@
   }
 
   /** What a row says on its line 3, if anything. */
-  const backOf = (pin: Pin) => {
+  const backOf = (pin: Pin): PinBack => {
     // Held to send with the others: marked Unsent (the owner's pick, "When
     // does the agent hear a comment?", 2026-10-26).
     if (pinHeld(pin)) {
@@ -631,198 +555,22 @@
      the comments round it stand (RegionBoundary). -->
 {#snippet boundedRow(pin: Pin)}
   <RegionBoundary as="li" face="line" part="comment">
-    {@render row(pin)}
+    <PinRow
+      back={backOf(pin)}
+      chosen={pin.id === current}
+      focused={pin.id === focused}
+      leave={rowOut}
+      {marked}
+      need={needOf(pin)}
+      {onhover}
+      {onopen}
+      {onresolve}
+      onretry={onretrypin}
+      {pin}
+      retrying={retrying.has(pin.id)}
+      title={pin.movedAt ? said.offPage(awayOf(pin.id)) : pinName(pin)}
+    />
   </RegionBoundary>
-{/snippet}
-
-{#snippet row(pin: Pin)}
-  {@const attached = attachedTo(pin)}
-  {@const back = backOf(pin)}
-  {@const gone = !!pin.movedAt}
-  {@const chosen = pin.id === current}
-  {@const need = needOf(pin)}
-  {@const firstWords =
-    pin.thread[0]?.text.trim() || attached.map((one) => one.name).join(", ")}
-  <li class="group/row relative" out:rowOut>
-    <!-- The row is the comment and the press that opens its thread; Resolve
-         stands over its end. Its headline (what the spot is called) leads
-         at the body's size and weight 500, the comment's words under it in
-         the row ink, the last word and age in meta: each part keeps its
-         dress (The Row Dress Rule), its thread open too, where the row
-         stands on the hover's ground with a hairline line inside its edge, so no level merges into a
-         wash and the pin keeps its own ground. The hover is the item's
-         (`group-hover/row`), so it stays while the pointer is on Resolve. -->
-    <button
-      data-slot="pin-row"
-      aria-current={chosen || undefined}
-      data-focused={pin.id === focused || undefined}
-      data-moved={gone || undefined}
-      class="flex min-h-control-lg w-full items-start gap-space-2 rounded-sm border-none bg-transparent px-space-2 py-space-2 text-start transition-[background-color] duration-(--duration-fast) ease-out not-active:not-aria-current:group-hover/row:bg-ui focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:not-aria-current:bg-ui-2 aria-current:bg-ui aria-current:not-focus-visible:outline-1 aria-current:not-focus-visible:-outline-offset-1 aria-current:not-focus-visible:outline-ui-2 aria-current:not-focus-visible:outline-solid"
-      data-pin-row={pin.number}
-      onblur={() => onhover(null)}
-      onclick={(event) =>
-        onopen(pin.id, event.detail === 0 ? "key" : "pointer")}
-      onfocus={() => onhover(pin.id)}
-      onpointerenter={() => onhover(pin.id)}
-      onpointerleave={() => onhover(null)}
-      type="button"
-    >
-      <!-- What needs him leads the row, nothing else (the owner's pick on
-           pin 52: the pin's number gave a quarter of the row to what a
-           press on the row shows better, its pin lit on the page): the
-           needs-you dot while an answer or a change waits on him, the live
-           dot while the agent works, the held ring while it waits to go.
-           The cell stands on every row, one dot wide, so every title starts
-           at one x. -->
-      <span
-        class="flex h-lh w-1.5 flex-none items-center type-body"
-        data-slot="need"
-      >
-        {#if need}<PinDot dot={need} inline />{/if}
-        {#if need === "live"}<span class="sr-only">{said.working}</span>{/if}
-      </span>
-      <span class="flex min-w-0 flex-1 flex-col">
-        <span class="flex min-w-0 items-baseline gap-space-2" data-line="place">
-          <span
-            data-slot="title"
-            class={[
-              "min-w-0 truncate font-medium type-body",
-              gone ? "text-tx-2" : "text-tx",
-            ]}
-            >{#each segments(gone ? said.offPage(awayOf(pin.id)) : pinName(pin)) as part, at (at)}{#if part.hit}<mark
-                  class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
-                >{:else}{part.text}{/if}{/each}</span
-          >
-          <span
-            data-slot="age"
-            class={[
-              "ms-auto flex-none transition-opacity duration-(--duration-fast) ease-out type-meta num not-coarse:group-focus-within/row:opacity-0 not-coarse:group-hover/row:opacity-0",
-              "text-tx-2",
-            ]}>{formatAgeShort(Date.parse(lastActivity(pin)))}</span
-          >
-        </span>
-        {#if firstWords}
-          <span
-            data-line="words"
-            class={[
-              "mt-space-1 line-clamp-2 text-pretty wrap-anywhere type-body",
-              "text-tx",
-            ]}
-            >{#each segments(wordsOf(pin, firstWords)) as part, at (at)}{#if part.hit}<mark
-                  class="rounded-xs bg-accent/20 text-inherit">{part.text}</mark
-                >{:else}{part.text}{/if}{/each}</span
-          >
-        {/if}
-        {#if attached.length > 0}
-          <!-- mark-line: a strip of thumbs and one count, no words beside a mark -->
-          <span
-            class="mt-space-1 flex items-center gap-space-1"
-            data-attach-strip
-          >
-            {#each attached.slice(0, STRIP) as one (one.ref)}
-              {#if one.kind === "image"}
-                <img
-                  alt={one.name}
-                  class="size-icon-lg flex-none rounded-xs object-cover edge-flat"
-                  data-thumb
-                  src={one.ref}
-                />
-              {:else}
-                <span
-                  class="grid size-icon-lg flex-none place-items-center rounded-xs text-tx-2 recess"
-                  data-thumb
-                  title={one.name}
-                  ><IconDocument aria-hidden="true" class="size-icon-sm" /><span
-                    class="sr-only">{one.name}</span
-                  ></span
-                >
-              {/if}
-            {/each}
-            {#if attached.length > STRIP}
-              <span class={["type-meta num", "text-tx-2"]} data-slot="more"
-                >+{attached.length - STRIP}</span
-              >
-            {/if}
-          </span>
-        {/if}
-        {#if back?.kind === "notSent"}
-          <span
-            class={[
-              "mt-space-1 line-clamp-2 text-pretty wrap-anywhere type-meta",
-              "text-red",
-            ]}
-            data-line="back"
-            data-not-sent="">{said.notSent(back.why)}</span
-          >
-        {:else if back?.kind === "held"}
-          <span
-            class={["mt-space-1 type-meta", "text-tx-2"]}
-            data-line="back"
-            data-held="">{said.unsent}</span
-          >
-        {:else if back?.kind === "said"}
-          {@const Speaker = back.by === "agent" ? IconAgent : IconUser}
-          <span
-            class={[
-              "mt-space-1 flex min-w-0 items-center gap-space-1 mark-line type-meta",
-              back.unread ? "text-tx" : "text-tx-2",
-            ]}
-            data-line="back"
-            data-unread={back.unread || undefined}
-            ><span class="sr-only"
-              >{back.by === "agent" ? "Agent: " : "You: "}</span
-            ><span
-              aria-hidden="true"
-              class={[
-                "grid size-icon-sm flex-none place-items-center",
-                back.by === "you" && "text-accent",
-              ]}
-              data-box
-              data-speaker={back.by}><Speaker class="size-icon-sm" /></span
-            ><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-              >{#if back.unread}<span
-                  class="font-medium text-orange"
-                  data-slot="new-answer">{`${said.newAnswer} · `}</span
-                >{/if}{#each segments(marked.length > 0 ? aroundHit(back.text) : back.text) as part, at (at)}{#if part.hit}<mark
-                    class="rounded-xs bg-accent/20 text-inherit"
-                    >{part.text}</mark
-                  >{:else}{part.text}{/if}{/each}</span
-            ></span
-          >
-        {/if}
-      </span>
-    </button>
-    {#if back?.kind === "notSent"}
-      <!-- Try again, one press, on a desk and under a finger alike. -->
-      <div class="flex justify-end px-space-2 pb-space-1">
-        <Button
-          aria-label={said.retryComment(pin.number)}
-          data-slot="pin-retry"
-          onclick={() => onretrypin(pin.id)}
-          pending={retrying.has(pin.id)}
-          size="sm"
-          variant="secondary"
-        >
-          <PendingContent icon={IconRefresh} pending={retrying.has(pin.id)} />
-          <span>{said.tryAgain}</span>
-        </Button>
-      </div>
-    {/if}
-    {#if !coarse.current}
-      <span
-        class="absolute end-space-1 top-space-1 opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-      >
-        <Button
-          aria-label={pin.resolvedAt ? said.reopen : said.resolve}
-          icon={IconSuccess}
-          onclick={() => onresolve(pin.id, !pin.resolvedAt)}
-          size="icon-sm"
-          title={pin.resolvedAt ? said.reopen : said.resolve}
-          variant="ghost"
-        />
-      </span>
-    {/if}
-  </li>
 {/snippet}
 
 <!-- The orders the rows come in, as radio items: Sort's menu, or More's
@@ -1187,38 +935,6 @@
   >
     {#if hold === "quiet"}
       <!-- Inside the wait's grace: its plain surface (The Real Wait Rule). -->
-    {:else if hold === "reading"}
-      <div
-        data-slot="pin-list-reading"
-        aria-label={words.readingComments}
-        class="px-space-2 py-space-2"
-        role="status"
-        out:revealOut
-      >
-        <!-- Each stands for the row most comments are (The Row Dress Rule): its
-             place and age, its words, nothing back yet; at that row's height,
-             so the list holds still as it lands. -->
-        {#each [0, 1, 2] as skeleton (skeleton)}
-          <span
-            class="flex min-h-control-lg items-start gap-space-2 px-space-2 py-space-2"
-            data-slot="skeleton-row"
-          >
-            <span class="w-1.5 flex-none"></span>
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="flex min-w-0 items-start gap-space-2">
-                <Skeleton class="w-3/5" line="label" radius="text" />
-                <Skeleton
-                  class="ms-auto"
-                  line="meta"
-                  radius="text"
-                  width="age"
-                />
-              </span>
-              <Skeleton class="mt-space-1 w-17/20" line="body" radius="text" />
-            </span>
-          </span>
-        {/each}
-      </div>
     {:else if failed !== null}
       <RowFault
         data-pin-list-failed
@@ -1227,68 +943,78 @@
         reason={words.commentsNotRead(failed)}
       />
     {:else}
-      <div
-        data-slot="pin-list-read"
-        class="px-space-2 py-space-2"
-        in:reveal
-        {@attach keepScroll}
+      <!-- Reading, the rows most comments are as their skeleton (The Row
+           Dress Rule), at that row's height, so the list holds still as it
+           lands; SkeletonOf hands over to the rows in place. -->
+      <SkeletonOf
+        count={shown.length}
+        loading={hold === "reading"}
+        name="files-comment-rows"
+        slot="files:comment-rows"
+        typical={{ count: 3 }}
       >
-        {#if searchedGroups}
-          {#if searchedGroups.length > 0}
-            {#each searchedGroups as group (group.value)}
-              <!-- The list each hit is in, named over its hits. -->
-              <h3
-                class="m-0 px-space-2 pt-space-2 pb-space-1 text-tx-2 type-meta first:pt-0"
-                data-slot="hits-in"
+        <div
+          data-slot="pin-list-read"
+          class="px-space-2 py-space-2"
+          {@attach keepScroll}
+        >
+          {#if searchedGroups}
+            {#if searchedGroups.length > 0}
+              {#each searchedGroups as group (group.value)}
+                <!-- The list each hit is in, named over its hits. -->
+                <h3
+                  class="m-0 px-space-2 pt-space-2 pb-space-1 text-tx-2 type-meta first:pt-0"
+                  data-slot="hits-in"
+                >
+                  {group.name} <span class="num">{group.pins.length}</span>
+                </h3>
+                <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
+                  {#each group.pins as pin (pin.id)}
+                    {@render boundedRow(pin)}
+                  {/each}
+                </ol>
+              {/each}
+            {:else}
+              <p
+                data-slot="pin-list-empty"
+                class="m-0 px-space-2 py-space-3 text-tx type-label"
               >
-                {group.name} <span class="num">{group.pins.length}</span>
-              </h3>
-              <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
-                {#each group.pins as pin (pin.id)}
-                  {@render boundedRow(pin)}
-                {/each}
-              </ol>
-            {/each}
+                {said.noMatch(asked.trim())}
+              </p>
+            {/if}
           {:else}
-            <p
-              data-slot="pin-list-empty"
-              class="m-0 px-space-2 py-space-3 text-tx type-label"
-            >
-              {said.noMatch(asked.trim())}
-            </p>
-          {/if}
-        {:else}
-          <!-- Another list chosen swaps the lists as the app swaps a view
+            <!-- Another list chosen swaps the lists as the app swaps a view
                (motion/list-swap, the model list's and the home's switch):
                the old one leaves the way the choice moved from, held where it
                stood over this box's top, the new one comes in from the side
                it moved toward; an empty list swaps the same way. -->
-          <div class="relative">
-            {#key filter}
-              <div
-                class="animate-(--swap)"
-                style:--swap={listSwap.rowAnim(0)}
-                out:listSwap.leaveView
-              >
-                {#if shown.length > 0}
-                  <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
-                    {#each shown as pin (pin.id)}
-                      {@render boundedRow(pin)}
-                    {/each}
-                  </ol>
-                {:else}
-                  <p
-                    data-slot="pin-list-empty"
-                    class="m-0 px-space-2 py-space-3 text-tx type-label"
-                  >
-                    {filter === "open" ? said.noneOpen : said.noneResolved}
-                  </p>
-                {/if}
-              </div>
-            {/key}
-          </div>
-        {/if}
-      </div>
+            <div class="relative">
+              {#key filter}
+                <div
+                  class="animate-(--swap)"
+                  style:--swap={listSwap.rowAnim(0)}
+                  out:listSwap.leaveView
+                >
+                  {#if shown.length > 0}
+                    <ol class="m-0 flex list-none flex-col gap-space-1 p-0">
+                      {#each shown as pin (pin.id)}
+                        {@render boundedRow(pin)}
+                      {/each}
+                    </ol>
+                  {:else}
+                    <p
+                      data-slot="pin-list-empty"
+                      class="m-0 px-space-2 py-space-3 text-tx type-label"
+                    >
+                      {filter === "open" ? said.noneOpen : said.noneResolved}
+                    </p>
+                  {/if}
+                </div>
+              {/key}
+            </div>
+          {/if}
+        </div>
+      </SkeletonOf>
     {/if}
   </div>
 </aside>
