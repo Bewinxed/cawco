@@ -441,8 +441,7 @@
               : 'did not install'} on {where}"
             look="mark"
           >
-            <Badge size="cell" variant="destructive">
-              <IconWarningTriangle class="size-icon-sm shrink-0" />
+            <Badge icon={IconWarningTriangle} size="cell" variant="destructive">
               {#if outdated}
                 <code data-slot="num" class="num type-code"
                   >{toolStatus?.version}</code

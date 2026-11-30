@@ -254,10 +254,11 @@
                 >{sessionTitle(attempt.instanceId) ??
                   commonWords.itsSession}</span
               >
-              <Badge data-box variant={TINT[word] ?? "secondary"}>
-                {#if word === "Failed"}
-                  <IconError />
-                {/if}
+              <Badge
+                data-box
+                icon={word === "Failed" ? IconError : undefined}
+                variant={TINT[word] ?? "secondary"}
+              >
                 <span>{word}</span>
               </Badge>
               <time
