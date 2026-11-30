@@ -1,16 +1,16 @@
 <script lang="ts" module>
   /** A machine as a row shows it. */
   export interface PieceMachine {
-    /** What it is or how it stands, in words: on screen for a kind (a key's "Primary"), said to a screen reader beside its glyph for a state. */
+    /** What it is or how it stands, in words: its badge's words, beside its state's glyph for a state. */
     badge: string;
     icon: "server" | "key" | "folder";
     meta: string;
     name: string;
     /**
-     * Its state, shown as the kit's live glyph rather than a word badge
-     * (the owner's pins on the board: "always prefer the visual indicators
-     * rather than the badges"): at work, idle, or away (idle in the
-     * caution ink).
+     * Its state, as a badge holding the state's live glyph and its words at
+     * the badge's own width, on the row's end edge (the owner's pick on the
+     * row state, 2026-11-30: "stick with right aligned"): at work, idle,
+     * away or needing you.
      */
     state?: "live" | "idle" | "away" | "needs";
   }
@@ -107,7 +107,6 @@
     session = CAPTURE_SESSION,
     file = CAPTURE_FILE,
     page = CAPTURE_PAGE,
-    stateLook = "glyph",
   }: {
     /** Which piece. */
     piece: PieceName;
@@ -119,17 +118,10 @@
     file?: PieceFile;
     /** The framed page. */
     page?: PiecePage;
-    /**
-     * How a state is said: its live glyph alone, its word kept for a screen
-     * reader; or a badge holding the glyph and its word at its own width,
-     * the list's badges on the row's end edge (`badge`, the owner's pick on
-     * the row state, 2026-11-30).
-     */
-    stateLook?: "glyph" | "badge";
   } = $props();
 
   const ICON = { server: IconServer, key: IconKey, folder: IconFolder };
-  /** Each state's live glyph. */
+  /** Each state's live glyph, as its badge draws it. */
   const GLYPH = {
     live: "working",
     idle: "idle",
@@ -158,17 +150,11 @@
             <span class="line-clip type-label text-tx">{machine.name}</span>
             <span class="line-clip type-meta text-tx-2">{machine.meta}</span>
             {#snippet trail()}
-              {#if machine.state && stateLook !== "glyph"}
+              {#if machine.state}
                 <Badge
                   status={GLYPH[machine.state]}
                   variant={BADGE[machine.state]}
                   ><span>{machine.badge}</span></Badge
-                >
-              {:else if machine.state}
-                <span class="mark-line" data-box title={machine.badge}
-                  ><LiveDot size="md" status={GLYPH[machine.state]} /><span
-                    class="sr-only">{machine.badge}</span
-                  ></span
                 >
               {:else}
                 <Badge variant="secondary"><span>{machine.badge}</span></Badge>
@@ -195,17 +181,9 @@
   >
     <div class="flex items-baseline-last justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
-      {#if stateLook !== "glyph"}
-        <Badge status="working" variant="live"
-          ><span>{session.status}</span></Badge
-        >
-      {:else}
-        <span class="mark-line self-center" data-box title={session.status}
-          ><LiveDot size="md" status="working" /><span class="sr-only"
-            >{session.status}</span
-          ></span
-        >
-      {/if}
+      <Badge status="working" variant="live"
+        ><span>{session.status}</span></Badge
+      >
     </div>
     <p class="text-tx-2 type-body">{session.summary}</p>
     <div class="flex gap-space-2">

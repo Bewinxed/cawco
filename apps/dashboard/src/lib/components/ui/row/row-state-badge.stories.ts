@@ -10,7 +10,6 @@ import RowStateFrame from "./row-state-frame.svelte";
 export default {
   title: "Kit/Row state",
   component: RowStateFrame,
-  args: { stateLook: "badge" },
 };
 
 /** Every state a badge at its own width, on the row's end edge. */
