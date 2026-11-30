@@ -230,13 +230,15 @@
         src={still}
       />
     {:else}
-      <!-- mark-line: the glyph stands above the page's title -->
+      <!-- As tall as its title, never a screen's 16:10: a replaced block is
+           folded to its first rows (InlineBlock), and an empty screen-sized
+           box there left the fold blank, its title below it. -->
       <div
-        class="grid aspect-16/10 w-full place-items-center content-center gap-space-1 rounded-sm bg-surface-recess px-space-3 text-ink-muted"
+        class="mark-line flex w-full min-w-0 items-center gap-space-2 rounded-sm bg-surface-recess px-space-3 py-space-2 text-ink-muted"
         data-slot="page-still"
       >
-        <IconArtifactPageLinear class="size-icon-md" />
-        <span class="type-meta text-center wrap-anywhere">{title}</span>
+        <IconArtifactPageLinear class="size-icon-md flex-none" />
+        <span class="min-w-0 type-meta wrap-anywhere">{title}</span>
       </div>
     {/if}
   {:else}

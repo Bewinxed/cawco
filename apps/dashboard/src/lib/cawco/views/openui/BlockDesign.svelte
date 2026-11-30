@@ -133,13 +133,15 @@
 
 {#snippet drawing(direction: ParkedDirection)}
   {#if media.still}
-    <!-- mark-line: the glyph stands above the design's name -->
+    <!-- As tall as its name, never a screen's 16:10: a replaced block is
+         folded to its first rows (InlineBlock), and an empty screen-sized
+         box there left the fold blank, its name below it. -->
     <div
-      class="grid aspect-16/10 w-full place-items-center content-center gap-space-1 rounded-md bg-surface-recess px-space-3 text-ink-muted"
+      class="mark-line flex w-full min-w-0 items-center gap-space-2 rounded-md bg-surface-recess px-space-3 py-space-2 text-ink-muted"
       data-slot="design-still"
     >
-      <IconArtifactPageLinear class="size-icon-md" />
-      <span class="type-meta text-center wrap-anywhere"
+      <IconArtifactPageLinear class="size-icon-md flex-none" />
+      <span class="min-w-0 type-meta wrap-anywhere"
         >{transcriptWords.blockDesignStill(direction.name)}</span
       >
     </div>
