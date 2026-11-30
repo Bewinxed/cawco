@@ -2,11 +2,12 @@
   /**
    * The one Close of a layer that stands over the page (a dialog, a sheet,
    * a drawer): a bare close symbol in a glass group of its own, at the
-   * leading end of the layer's header line, before its title (HIG, Sheets:
-   * a single-view sheet's Cancel on the leading edge of its top toolbar;
-   * Toolbars: "Group … critical actions like Done, Close, or Save in
-   * dedicated … sections"). It takes the layer primitive's own Close props
-   * (`props`, from its `child` snippet), so each layer's library closes it,
+   * trailing end of the layer's header line, last after its title and any
+   * actions (DESIGN.md: a bar's trailing group runs actions on the view,
+   * More, the prominent action, Close; HIG, Toolbars: "Group … critical
+   * actions like Done, Close, or Save in dedicated … sections"). It takes
+   * the layer primitive's own Close props (`props`, from its `child`
+   * snippet), so each layer's library closes it,
    * and it says it is open only by the trigger's word (`shows-layer`), never
    * by the open layer it stands in.
    */

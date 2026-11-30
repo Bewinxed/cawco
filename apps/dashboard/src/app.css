@@ -758,6 +758,26 @@
     [data-description] {
     line-height: inherit;
   }
+  /* Every word and mark a toast draws takes the kit's inks, whatever scheme
+     sonner's own theme names (`data-sonner-theme` follows the page, so a
+     toast in a pane of the other scheme kept sonner's #3f3f3f line): the
+     title and icon `tx`, the line `tx-2`, the close button the kit's
+     quiet control on the toast's own ground. */
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title],
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] {
+    @apply text-tx;
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    [data-description] {
+    @apply text-tx-2;
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    [data-close-button] {
+    @apply border-ui-2 bg-(--surface-ground) text-tx-2 hover:bg-ui hover:text-tx;
+  }
   /* Motion on the kit's scale. Sonner has no timing options, so its
      transitions are restated here.
      - Enter: from --spacing-space-2 short of its place on the side of the edge it

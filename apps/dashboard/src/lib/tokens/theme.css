@@ -185,6 +185,10 @@
   --spacing-icon-sm: calc(var(--spacing) * 3);
   --spacing-icon-md: calc(var(--spacing) * 4);
   --spacing-icon-lg: calc(var(--spacing) * 5);
+  /* A key's symbol (IconKeySymbol): its 16-unit grid's 2-to-14 band at the
+     cap height of the words beside it, whatever the face; a length of the
+     face, off the 4px grid, so outside the spacing scale. */
+  --icon-cap: calc(4cap / 3);
 
   --spacing-control-sm: calc(var(--spacing) * 8);
   --spacing-control-md: calc(var(--spacing) * 9);
@@ -323,33 +327,6 @@
     transparent,
     oklch(from var(--neutral-93) l c h / 0.07)
   );
-  /* The lens a segmented control lays over its picked segment (Liquid
-     Glass, the owner's pins of 2026-11-24 and pin 65): a see-through glass
-     the track shows through, clear white by day and smoked by night; the
-     sheen down from its top; the bright line along its top edge; the faint
-     line inside its bottom edge; and the solid fill it takes where the
-     reader asks for less transparency or more contrast, a step above the
-     track in either scheme. */
-  --color-lens: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.46),
-    oklch(from var(--neutral-100) l c h / 0.12)
-  );
-  --color-lens-sheen: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.5),
-    oklch(from var(--neutral-100) l c h / 0.1)
-  );
-  --color-lens-shine: light-dark(
-    var(--neutral-100),
-    oklch(from var(--neutral-100) l c h / 0.24)
-  );
-  --color-lens-low: light-dark(
-    oklch(from var(--neutral-0) l c h / 0.05),
-    oklch(from var(--neutral-100) l c h / 0.05)
-  );
-  --color-lens-solid: light-dark(
-    var(--neutral-100),
-    color-mix(in oklab, var(--base-200) 16%, var(--base-950))
-  );
   --color-shadow: light-dark(
     oklch(from var(--neutral-30) l c h / 0.09),
     oklch(from var(--neutral-18) l c h / 0.55)
@@ -395,6 +372,24 @@
     oklch(from var(--neutral-100) l c h / 0.2),
     oklch(from var(--base-black) l c h / 0.2)
   );
+  /* A key on a tooltip's inverted ink (theme.css `tip-key`): one step
+     lighter than that ink, ringed and rimmed in its scale. */
+  --color-tip-key: light-dark(
+    oklch(from var(--neutral-17) calc(l + 0.1) c h),
+    oklch(from var(--base-200) calc(l + 0.08) c h)
+  );
+  --color-tip-key-ring: light-dark(
+    oklch(from var(--neutral-100) l c h / 0.14),
+    oklch(from var(--neutral-0) l c h / 0.16)
+  );
+  --color-tip-key-rim: light-dark(
+    oklch(from var(--neutral-100) l c h / 0.12),
+    oklch(from var(--neutral-100) l c h / 0.7)
+  );
+  --color-tip-key-shadow: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.5),
+    oklch(from var(--neutral-0) l c h / 0.22)
+  );
   /* Brand art pigments (3): mascot, favicon, OG art. */
   --color-spark: var(--pigment-spark);
   --color-paper: var(--pigment-paper);
@@ -415,6 +410,10 @@
     "Atkinson Hyperlegible Mono Variable",
     "Atkinson Hyperlegible Mono Variable Fallback", ui-monospace, "SF Mono",
     monospace;
+  /* The sans face's cap height, of the em (Atkinson Hyperlegible Next's 668
+     of 1000, which its Mono shares): `mono-figure` brings the mono face's
+     capitals to it. */
+  --cap-height-sans: 0.668;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -802,6 +801,18 @@
     inset 0 1px 0 var(--color-rim),
     0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
     0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+}
+/* One step above a tooltip's ground: the tooltip is the page's ink
+   inverted, no level on the ladder, so its key takes a ground of its own a
+   step lighter than that ink, ringed and rimmed in the ink's scale under
+   the tightest shadow, its word in the tooltip's own ink (bg). */
+@utility tip-key {
+  background-color: var(--color-tip-key);
+  color: var(--color-bg);
+  box-shadow:
+    0 0 0 1px var(--color-tip-key-ring),
+    inset 0 1px 0 var(--color-tip-key-rim),
+    0 1px 1px var(--color-tip-key-shadow);
 }
 @utility lift-ink {
   color: light-dark(
@@ -1238,49 +1249,6 @@
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     --control-fill: var(--color-bg);
     --control-default-edge: var(--color-tx-2);
-  }
-}
-
-/* A segmented control's lens (ui/segmented): a pane of glass over the
-   track. Its fill is translucent with a sheen falling from its top, what
-   is under it shows through blurred and saturated, and its bevel is a
-   bright line along its top edge, a faint one inside its bottom edge, a
-   fine edge round it and a soft lift under it. Pressed, it clears a little
-   as it swells. Where Chromium draws an SVG filter in a backdrop
-   (segmented `refraction.ts`), its edge also bends what is under it as a
-   convex squircle of glass does: `--lens-bend-rest` names that filter,
-   `--lens-bend-pressed` the stronger one a press takes, and the blur
-   eases to leave the bend readable. Solid, with no blur or bend, where the
-   reader asks for less transparency or more contrast, and in forced
-   colours. */
-@utility lens {
-  --lens-refraction: var(--lens-bend-rest,);
-  background-color: var(--color-lens);
-  background-image: linear-gradient(
-    to bottom,
-    var(--color-lens-sheen),
-    transparent 60%
-  );
-  backdrop-filter: blur(var(--lens-blur, var(--spacing)))
-    var(--lens-refraction,) saturate(1.6);
-  box-shadow:
-    inset 0 1px 0 var(--color-lens-shine),
-    inset 0 -1px 0 var(--color-lens-low),
-    0 0 0 var(--edge-w) var(--color-ui),
-    0 1px 2px var(--color-shadow),
-    0 2px 6px var(--color-shadow);
-
-  &[data-pressed] {
-    --lens-refraction: var(--lens-bend-pressed,);
-    background-color: oklch(from var(--color-lens) l c h / calc(0.7 * alpha));
-  }
-
-  @media (prefers-contrast: more),
-    (prefers-reduced-transparency: reduce),
-    (forced-colors: active) {
-    background-color: var(--color-lens-solid);
-    background-image: none;
-    backdrop-filter: none;
   }
 }
 
