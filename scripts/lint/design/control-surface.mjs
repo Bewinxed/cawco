@@ -13,7 +13,8 @@
 // - a state's fill: `background-color` or `background-image` under a
 //   hover, focus, press, open, chosen or current variant;
 // - a press that moves it: `scale`, `translate` or `transform` under a
-//   press variant.
+//   press variant. A compact control's shrink under a press is the
+//   surface's own (`control` with `control-toggle`), so no caller writes one.
 //
 // A class that styles another element (a `file:` button, a `before:`, a
 // descendant's `[&_x]:`) is that element's, and stands.

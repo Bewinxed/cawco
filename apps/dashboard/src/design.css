@@ -2120,7 +2120,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-control-press {
   transition:
@@ -2129,7 +2129,7 @@
     color var(--duration-fast) var(--ease-out),
     --tw-gradient-from var(--duration-fast) var(--ease-out),
     --tw-gradient-to var(--duration-fast) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-control-slide {
   transition:
@@ -2149,7 +2149,7 @@
   transition:
     background-color var(--duration-slow) var(--ease-out),
     color var(--duration-slow) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-frame-end-first {
   transition:
@@ -3450,7 +3450,7 @@
 @utility pressable {
   --tw-sort: transition-property;
   transition:
-    transform var(--duration-base) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 
   @media (prefers-reduced-motion: no-preference) {

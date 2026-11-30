@@ -961,7 +961,13 @@
    shadow (the owner, 2026-11-30). A transparent 1px border keeps the box's
    layout (a mark box takes it off its height) and is what forced colours
    draw; the fill runs under it to the box's outer curve.
-   Nothing scales: a press is the next layer step.
+   A press is the next layer step; a compact control (`control-toggle`:
+   a button, a toggle, an icon toggle) also shrinks to --press-scale over
+   --duration-fast on --ease-out, with motion allowed, never disabled or
+   busy, never in a bar's glass or on a control that opens a layer
+   (`--press-scale` is 1 there, design.css), as DESIGN.md's Motion says (the
+   press-scale and press-clock cards, 2026-11-30). The shrink is the
+   recipe's own `scale`, so no caller writes a press transform.
 
    The state layer is a layer of its own (`::before`, under the content in
    the control's own stacking context, over its fill and inside its edge)
@@ -1065,14 +1071,16 @@
   /* A look adds to what transitions through a variable, never by setting
      the property, so no look's rule has to outrank this one in Tailwind's
      order of utilities. */
-  transition-property: var(
-    --control-transitions,
-    --control-edge,
-    box-shadow,
-    color
-  );
-  transition-duration: var(--control-duration, var(--duration-fast));
-  transition-timing-function: var(--ease-spring);
+  --control-clock: var(--control-duration, var(--duration-fast))
+    var(--ease-spring);
+  transition:
+    var(
+      --control-transitions,
+      --control-edge var(--control-clock),
+      box-shadow var(--control-clock),
+      color var(--control-clock)
+    ),
+    scale var(--duration-fast) var(--ease-out);
 
   /* Its own layer open, by the trigger's own word; never the
      `data-state="open"` bits-ui puts on every part inside an open layer
@@ -1122,6 +1130,15 @@
     --control-layer: var(--control-press, var(--color-ui-2));
     --control-layer-shown: 1;
     --control-layer-on: var(--control-layer);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:is(:active, [data-pressed]):not(
+        :disabled,
+        [aria-disabled="true"],
+        [aria-busy="true"]
+      ) {
+      scale: var(--control-press-scale, 1);
+    }
   }
   &:focus-visible,
   &:has(:focus-visible) {
@@ -1200,6 +1217,12 @@
    Ground, ring and shadow move on the control's duration, each once and
    one way per step. */
 @utility control-toggle {
+  /* Compact: it shrinks under a press (`control`), unless it stands in a
+     bar's glass, where it is grouped and tints as a bar item does. */
+  --control-press-scale: var(--press-scale);
+  @variant glass-item {
+    --control-press-scale: 1;
+  }
   --control-on-edge: var(
     --control-rest-edge,
     var(--control-default-edge, var(--edge-ink))
@@ -1207,7 +1230,9 @@
   --control-on-layer: var(--control-press, var(--color-ui-2));
 
   &:is(.control-quiet, .control-outline) {
-    --control-transitions: --control-edge, box-shadow, background-color, color;
+    --control-transitions:
+      --control-edge var(--control-clock), box-shadow var(--control-clock),
+      background-color var(--control-clock), color var(--control-clock);
     --control-duration: var(--duration-base);
     --control-hover: transparent;
     --control-press: var(--color-ui);
@@ -1437,7 +1462,9 @@
    red fill"; it stays filled once pressed). Taken with an intent. */
 @utility control-reveal {
   --control-rest-edge: var(--control-default-edge, var(--edge-ink));
-  --control-transitions: --control-edge, box-shadow, background-color, color;
+  --control-transitions:
+    --control-edge var(--control-clock), box-shadow var(--control-clock),
+    background-color var(--control-clock), color var(--control-clock);
   --control-duration: var(--duration-base);
 
   @media (hover: hover) {
