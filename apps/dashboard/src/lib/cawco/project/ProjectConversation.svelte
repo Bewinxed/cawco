@@ -60,7 +60,7 @@
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
-  import TranscriptSkeleton from "#lib/cawco/transcript/TranscriptSkeleton.svelte";
+  import TranscriptWaiting from "#lib/cawco/transcript/TranscriptWaiting.svelte";
   import SessionDetails from "#lib/cawco/workspace/SessionDetails.svelte";
   import {
     Alert,
@@ -624,7 +624,7 @@
     {:else if !(fresh || boardStore.liveRead)}
       <!-- The fleet's first snapshot is not in: whether the project has a
            conversation is not known yet, so nothing claims it has none. -->
-      <TranscriptSkeleton />
+      <TranscriptWaiting />
     {:else}
       <!-- The hero's own block: what fades out in it (its foot fade, its
            composer's parts) plays only when it is put away by its own

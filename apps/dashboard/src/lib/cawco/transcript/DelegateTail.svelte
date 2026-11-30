@@ -1,10 +1,5 @@
 <script lang="ts" module>
-  /** A row the tail adds after the transcript's own: the question waiting, or the failure. */
-  export interface TailNote {
-    key: string;
-    kind: "ask" | "asked" | "fail";
-    text: string;
-  }
+  export type { TailNote } from "./DelegateTailView.svelte";
 </script>
 
 <script lang="ts">
@@ -16,32 +11,19 @@
    * slot while the top row dissolves under the mask; rows that come faster
    * than one lift queue and play back to back, so the tail never skips.
    */
-  import { type Component, tick, untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
+  import { tick, untrack } from "svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import {
-    IconCpu,
-    IconError,
-    IconHandoff,
-    IconReport,
-    IconRules,
-  } from "#lib/icons.js";
-  import {
-    afterSkeleton,
-    CURVE,
-    dur,
-    motionOk,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
-  import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
-
-  import { entrance } from "../hover-entrance";
-  import MessageBody from "../MessageBody.svelte";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { IconError, IconHandoff, IconReport, IconRules } from "#lib/icons.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { sessionAnswer, sessionFacts } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import type { Message } from "../types";
+  import DelegateTailView, {
+    type TailRow as Row,
+    type TailNote,
+  } from "./DelegateTailView.svelte";
 
   let {
     instanceId,
@@ -50,21 +32,6 @@
     instanceId: string;
     note?: TailNote | null;
   } = $props();
-
-  type Row =
-    | {
-        key: string;
-        kind: "tool";
-        icon: Component;
-        color: string;
-        verb: string;
-        arg: string;
-        live: boolean;
-      }
-    | { key: string; kind: "reason" }
-    | { key: string; kind: "say" | "stream"; text: string }
-    | { key: string; kind: "peer"; icon: Component; lead: string; name: string }
-    | TailNote;
 
   /** A failed call's glyph ink, the transcript's (ToolGroup `.glyph.err`). */
   const FAILED_INK = "text-red";
@@ -218,20 +185,6 @@
   /* ---- the tail's motion ---------------------------------------------- */
 
   /**
-   * The rows or the facts come by the skeleton's reveal only where its
-   * skeleton stood and the panel holding the tail has come in: while it is
-   * still coming in (HoverPanel, hover-entrance.ts) the skeleton and what
-   * it stood for swap at once, part of its one entrance, never a second
-   * motion a frame behind it.
-   */
-  const { arrive: afterIt, stood } = afterSkeleton();
-  const comingIn = entrance();
-  const arrive = (node: Element): TransitionConfig =>
-    comingIn() ? { duration: 0 } : afterIt(node);
-  const leave = (node: HTMLElement): TransitionConfig =>
-    comingIn() ? { duration: 0 } : revealOut(node);
-
-  /**
    * The keys on screen, oldest first: SLOTS of them, one more while it
    * leaves. A tail already in the store is there from the first frame.
    */
@@ -240,18 +193,18 @@
   );
   /**
    * The tail's height in rows: as many as it holds, up to six, so a delegate
-   * that has done one thing is one row, not one row under five empty ones;
-   * three while its skeleton stands in for the transcript on its way.
+   * that has done one thing is one row, not one row under five empty ones.
+   * While its transcript is on its way the tail is as high as its skeleton,
+   * which stands in the shape this delegate's tail last landed in.
    */
   const slots = $derived.by(() => {
     if (shown.length > 0) {
       return Math.min(SLOTS, shown.length);
     }
-    if (answer) {
-      return 1;
-    }
-    return loading ? 3 : 0;
+    return answer ? 1 : 0;
   });
+  /** Nothing to show yet, and the read that brings it is under way. */
+  const waiting = $derived(loading && shown.length === 0);
 
   /** The last data each key had, for a row drawn on its way out. */
   const last = new Map<string, Row>(
@@ -363,127 +316,30 @@
 <!-- As high as its rows, six at most, the top 24px dissolving once it is
      full: a row leaving at the top fades out through the mask as the stack
      lifts. The stack stands on the tail's foot and spills over its top, in
-     the flow, so the widest row is the tail's width (the panel sizes to it). -->
+     the flow, so the widest row is the tail's width (the panel sizes to it).
+     While its transcript is on its way, its skeleton sets its height. -->
 <div
-  class="flex flex-col justify-end h-(--tail-h) overflow-hidden text-tx data-full:mask-(--tail-fade)"
+  class={[
+    "flex flex-col justify-end overflow-hidden text-tx data-full:mask-(--tail-fade)",
+    !waiting && "h-(--tail-h)",
+  ]}
   style:--row="calc(var(--spacing) * 6)"
   style:--slots={slots}
   style:--tail-h="calc(var(--row) * var(--slots))"
   style:--tail-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--row))"}
   data-full={shown.length >= SLOTS || undefined}
 >
-  {#if shown.length}
-    <div
-      data-slot="column"
-      class="flex-none flex flex-col"
-      bind:this={column}
-      in:arrive
-    >
-      {#each shown as key (key)}
-        {@const row = dataOf(key)}
-        <div
-          data-slot="row"
-          class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 text-sm whitespace-nowrap kind-ask:text-orange kind-asked:text-tx-2 kind-fail:text-red"
-          data-delegate-tail-kind={row?.kind}
-          data-kind={row?.kind}
-        >
-          {#if row?.kind === "tool"}
-            {@const Icon = row.icon}
-            <span
-              class={[
-                "flex-none size-icon-md grid place-items-center",
-                row.color,
-                row.live && "breathe loops",
-              ]}
-              {@attach loopInStep}
-              data-box><Icon class="size-icon-md block" /></span
-            >
-            {#if row.verb}
-              <span class="flex-none font-medium">{row.verb}</span>
-            {/if}
-            <span
-              class="flex-initial min-w-0 overflow-clip text-ellipsis font-(family-name:--font-mono) text-tx-2"
-              >{row.arg}</span
-            >
-          {:else if row?.kind === "reason"}
-            <span
-              class="flex-none size-icon-md grid place-items-center text-tx-2"
-              data-box><IconCpu class="size-icon-md block" /></span
-            >
-            <span class="flex-none font-normal text-tx-2">Reasoning</span>
-          {:else if row?.kind === "say"}
-            <span
-              data-slot="text"
-              class="flex-initial min-w-0 overflow-clip text-ellipsis"
-              >{row.text}</span
-            >
-          {:else if row?.kind === "stream"}
-            <!-- The line being written, one line tall however the message
-                 renders. -->
-            <span
-              data-slot="text"
-              class="flex-initial min-w-0 overflow-clip text-ellipsis"
-              data-box><MessageBody source={row.text} streaming /></span
-            >
-          {:else if row?.kind === "peer"}
-            {@const Icon = row.icon}
-            <span
-              class="flex-none size-icon-md grid place-items-center text-tx-2"
-              data-box><Icon class="size-icon-md block" /></span
-            >
-            <span class="flex-none font-normal text-tx-2">{row.lead}</span>
-            <span
-              data-slot="text"
-              class="flex-initial min-w-0 overflow-clip text-ellipsis"
-              >{row.name}</span
-            >
-          {:else if row}
-            <span
-              data-slot="text"
-              class="flex-initial min-w-0 overflow-clip text-ellipsis"
-              >{row.text}</span
-            >
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {:else if answer}
-    <!-- Its facts as the hub has them: state, project, role, machine, age. -->
-    <p
-      data-slot="facts"
-      class="m-0 flex-none h-(--row) flex items-center min-w-0 text-sm text-tx-2"
-      in:arrive
-    >
-      <span class="min-w-0 truncate">{sessionFacts(answer)}</span>
-    </p>
-  {:else if loading}
-    <!-- Its transcript is on the way: three rows' worth of the house skeleton. -->
-    <div
-      data-slot="column"
-      aria-label="Loading its transcript"
-      class="flex-none flex flex-col"
-      role="status"
-      out:leave
-      {@attach stood}
-    >
-      <div
-        data-slot="row"
-        class="flex-none h-(--row) flex items-center gap-space-2 min-w-0 text-sm whitespace-nowrap"
-      >
-        <Skeleton class="w-2/3" line="meta" />
-      </div>
-      <div
-        data-slot="row"
-        class="flex-none h-(--row) flex items-center gap-space-2 min-w-0 text-sm whitespace-nowrap"
-      >
-        <Skeleton class="w-1/2" line="meta" />
-      </div>
-      <div
-        data-slot="row"
-        class="flex-none h-(--row) flex items-center gap-space-2 min-w-0 text-sm whitespace-nowrap"
-      >
-        <Skeleton class="w-3/4" line="meta" />
-      </div>
-    </div>
-  {/if}
+  <SkeletonOf
+    name="transcript-delegate-tail"
+    slot={`transcript:delegate-tail:${instanceId}`}
+    loading={waiting}
+    count={Math.min(SLOTS, shown.length)}
+    typical={{ count: 3 }}
+  >
+    <DelegateTailView
+      facts={answer ? sessionFacts(answer) : undefined}
+      rows={shown.map((key) => ({ key, row: dataOf(key) }))}
+      bind:column
+    />
+  </SkeletonOf>
 </div>

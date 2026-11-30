@@ -169,7 +169,7 @@
   import { parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
   import Transcript from "./transcript/Transcript.svelte";
-  import TranscriptSkeleton from "./transcript/TranscriptSkeleton.svelte";
+  import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
   import { trayHasChips } from "./transcript/tray.svelte";
   import { setVoice } from "./turn/voice";
   import type { WaitingAsk } from "./waiting/rows";
@@ -2163,7 +2163,7 @@
           in:crossIn
           out:reveal
         >
-          <TranscriptSkeleton />
+          <TranscriptWaiting />
         </div>
       {/if}
     </div>
@@ -2245,7 +2245,7 @@
   {:else}
     <!-- No session in the store yet: the same placeholder the transcript
          area shows, so the two loading moments look like one. -->
-    <TranscriptSkeleton />
+    <TranscriptWaiting />
   {/if}
   <!-- The move's wait: the whole pane until the session starts, then over
        its transcript until that has drawn, fading from over it (design
