@@ -10,7 +10,7 @@ import PictureTilesFrame from "./picture-tiles-frame.svelte";
 export default {
   title: "Kit/Picture tiles/In a well",
   component: PictureTilesFrame,
-  args: { picture: "well" },
+  args: { picture: "well", padding: 8, lineGap: 4 },
 };
 
 /** Today's: the picture in a well of its own, over the words. */

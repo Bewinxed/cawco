@@ -10,7 +10,7 @@ import PictureTilesFrame from "./picture-tiles-frame.svelte";
 export default {
   title: "Kit/Picture tiles/Edge to edge",
   component: PictureTilesFrame,
-  args: { picture: "bleed" },
+  args: { picture: "bleed", padding: 8, lineGap: 4 },
 };
 
 /** The picture across the tile's top, flush with its edges, the words below. */
