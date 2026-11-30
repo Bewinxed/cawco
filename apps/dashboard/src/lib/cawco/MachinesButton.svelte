@@ -22,7 +22,7 @@
    */
   import { machineLabel } from "@cawco/core/machine-names";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconServerLinear } from "#lib/icons.js";
+  import { IconServer } from "#lib/icons.js";
   import { barGlass } from "./bar-glass.svelte";
   import { connect } from "./connect/installs.svelte";
   import { home } from "./home/home-state.svelte";
@@ -100,7 +100,7 @@
   data-glass-opens="machines"
   data-machines
   expanded={barGlass.open === "machines"}
-  icon={IconServerLinear}
+  icon={IconServer}
   {label}
   layout="desk"
   onclick={() => barGlass.toggle("machines")}

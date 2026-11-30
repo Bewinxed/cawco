@@ -1,14 +1,14 @@
 <script lang="ts">
   /**
-   * A determinate progress bar in the dot-matrix language of the status
-   * glyphs (tokens/dot-matrix.css, the owner's pick on pin 77): two rows of
-   * pinpoint dots on a 4px pitch, 8px tall, as wide as its row with no
-   * measure. The unlit dots stand under a window of lit dots, and the fill
-   * behind that window slides to the share done (`translate`, over
-   * --duration-slow on --ease-out). While the work runs (above 0 and under
-   * the whole), the two or three columns at its leading edge shimmer, a
-   * loop on opacity in step with every other live mark (motion/in-step),
-   * held offscreen (motion/rest.ts) and still under reduced motion.
+   * A determinate progress bar in the kit's dot-matrix language
+   * (tokens/dot-matrix.css): an LED bar of two rows of 3px squares on a 4px
+   * step, 7px tall, as many whole columns as its row's width holds, with no
+   * measure. Its fill lights whole columns, as many as the share done
+   * covers, and moves a column at a time as the value does. While the work
+   * runs (above 0 and under the whole), the column at its leading edge
+   * blinks like an idle mark's cursor, a 2s beat in step with every other
+   * live mark (motion/in-step), held offscreen (motion/rest.ts) and dark
+   * under reduced motion.
    */
   import { Progress as ProgressPrimitive } from "bits-ui";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
@@ -22,36 +22,30 @@
     ...restProps
   }: WithoutChildrenOrChild<ProgressPrimitive.RootProps> = $props();
 
-  const share = $derived(
-    Math.min(100, Math.max(0, (100 * (value ?? 0)) / (max || 1)))
-  );
-  const running = $derived(share > 0 && share < 100);
+  const share = $derived(Math.min(1, Math.max(0, (value ?? 0) / (max || 1))));
+  const running = $derived(share > 0 && share < 1);
   const step = inStep();
 </script>
 
 <ProgressPrimitive.Root
-  class={cn("relative block h-2 w-full text-accent", className)}
+  class={cn("relative block h-1.75 w-full text-accent", className)}
   data-slot="progress"
   {max}
   {value}
   bind:ref
   {...restProps}
 >
-  <span aria-hidden="true" class="dm-bar-track"></span>
-  <span aria-hidden="true" class="dm-bar-lit">
-    <span
-      class="relative block size-full translate-x-(--progress-off) bg-current transition-[translate] duration-(--duration-slow) ease-out"
-      data-slot="progress-indicator"
-      style:--progress-off={`${share - 100}%`}
-    >
-      {#if running}
-        <span
-          class="loops absolute inset-y-0 end-0 w-3 animate-pulse bg-linear-to-r from-transparent to-bg [animation-delay:var(--loop-at)] motion-reduce:hidden"
-          data-slot="progress-frontier"
-          style:--loop-at={step.delay}
-          {@attach step.keep}
-        ></span>
-      {/if}
-    </span>
+  <span aria-hidden="true" class="dm-bar" style:--dm-share={share}>
+    <span class="dm-bar-track"></span>
+    <span class="dm-bar-lit" data-slot="progress-indicator"></span>
+    {#if running}
+      <span
+        class="dm-win dm-bar-edge"
+        data-slot="progress-frontier"
+        style:--loop-at={step.delay}
+      >
+        <span class="dm-strip loops" {@attach step.keep}></span>
+      </span>
+    {/if}
   </span>
 </ProgressPrimitive.Root>

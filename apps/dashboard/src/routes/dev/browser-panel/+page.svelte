@@ -42,9 +42,13 @@
    */
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
+    IconExternal,
     IconExternalLinear,
+    IconMonitor,
     IconMonitorLinear,
+    IconPhone,
     IconPhoneLinear,
+    IconRefresh,
     IconRefreshLinear,
   } from "#lib/icons.js";
   import { page } from "$app/state";
@@ -87,9 +91,9 @@
     {
       value: "phone",
       label: browserWords.phoneLayout,
-      icon: IconPhoneLinear,
+      icon: IconPhone,
     },
-    { value: "desk", label: browserWords.deskLayout, icon: IconMonitorLinear },
+    { value: "desk", label: browserWords.deskLayout, icon: IconMonitor },
   ] as const;
 
   /** What the view says on neko's socket. */
@@ -514,7 +518,7 @@
 {/snippet}
 {#snippet reloadBar()}
   <BarItem
-    icon={IconRefreshLinear}
+    icon={IconRefresh}
     label={browserWords.reloadPage}
     onclick={() => view?.reloadPage()}
   />
@@ -543,7 +547,7 @@
 {/snippet}
 {#snippet layoutCompact()}
   <BarItem
-    icon={form === "phone" ? IconMonitorLinear : IconPhoneLinear}
+    icon={form === "phone" ? IconMonitor : IconPhone}
     label={form === "phone"
       ? browserWords.toDeskLayout
       : browserWords.toPhoneLayout}
@@ -569,7 +573,7 @@
   >
 {/snippet}
 {#snippet openBar()}
-  <BarItem icon={IconExternalLinear} label="Open in new tab" />
+  <BarItem icon={IconExternal} label="Open in new tab" />
 {/snippet}
 {#snippet openMenu()}
   <DropdownMenu.Item

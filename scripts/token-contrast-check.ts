@@ -145,6 +145,8 @@ const S = {
     "a key on a tooltip: the tooltip's word ink (bg) on its lifted ground (theme.css tip-key)",
   toast:
     "a toast's words: a float two steps up the ladder, its title tx and its line tx-2 in both schemes (app.css, sonner's toasts)",
+  statusTile:
+    "a status's icon tile: its white glyph on the status's solid fill (icon-tile.svelte, theme.css lift-solid; a glyph is non-text 3:1, WCAG 2.2 SC 1.4.11)",
 };
 
 /** A ground: an interface grey is translucent, so it is measured over the page. */
@@ -152,7 +154,7 @@ const groundOf = (name: string): string[] =>
   name.startsWith("ui") ? ["bg", name] : [name];
 
 /** The inks that carry a status: fail, needs you, done, live. */
-const STATUS_INKS = ["danger", "caution", "success", "live"];
+const STATUS_INKS = ["danger", "caution", "needs", "success", "live"];
 
 /** The surface ladder's ground at each level a badge takes (theme.css `surface-ground`). */
 const LIFT_GROUNDS: [number, string][] = [
@@ -190,6 +192,15 @@ const PAIRS: Pair[] = [
       source: S.badges,
     })),
   ]),
+  // A status's icon tile: its white glyph on the status's solid fill, in
+  // both schemes (theme.css `lift-solid`).
+  ...STATUS_INKS.map((ink) => ({
+    label: `on-fill on a ${ink} tile`,
+    fg: "on-fill",
+    bg: [`${ink}-fill`],
+    floor: UI,
+    source: S.statusTile,
+  })),
   // A key on a tooltip's inverted ink: the tooltip's words (bg) on the
   // key's lifted ground (theme.css tip-key).
   {

@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none [&_svg_[opacity]]:opacity-100",
+    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
@@ -24,7 +24,7 @@
            (the dot drawn before its children) unless a glyph leads it.
            Every status badge is its ink on a tint of that ink (owner,
            2026-11-24: "colored badges with matching text color"). */
-        attn: "lift-tint [--lift-ink:var(--color-caution)]",
+        attn: "lift-tint [--lift-ink:var(--color-needs)]",
         done: "lift-tint [--lift-ink:var(--color-success)]",
         fail: "lift-tint [--lift-ink:var(--color-danger)]",
         /* A release note's section (Caw's panel's surface brief, Update notice: "New in
@@ -44,7 +44,7 @@
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
         "attn-count":
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-caution)]",
+          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-needs)]",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**
@@ -119,6 +119,7 @@
 </script>
 
 <script lang="ts">
+  import { placeIconCut } from "@cawco/icons/cut";
   import type { Component } from "svelte";
   import type { HTMLAnchorAttributes, SVGAttributes } from "svelte/elements";
   import { cn, type WithElementRef } from "#lib/utils.js";
@@ -148,10 +149,14 @@
        * A glyph before its words, built as a Button's is: the small icon,
        * a tighter pad on its side than the words' (the glyph's square
        * stands as far from the edge as from the top), the words centred on
-       * their capitals. It takes the badge's ink.
+       * their capitals. It takes the badge's ink, and Solar's linear cut, as
+       * every icon inside a badge does (@cawco/icons/cut).
        */
       icon?: Component<SVGAttributes<SVGSVGElement>>;
     } = $props();
+
+  // A small piece: its icons in Solar's linear cut (the owner, pin 106).
+  placeIconCut(() => "linear");
 
   /**
    * One step above the surface it stands in (theme.css `lift`, in CSS

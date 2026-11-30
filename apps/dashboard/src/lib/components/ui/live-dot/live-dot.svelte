@@ -5,14 +5,16 @@
 
   /**
    * The live mark (DESIGN.md, Status dot; Live work breathes): a dot-matrix
-   * glyph of what is going on (B · Micro-glyph, the owner's pick on artifact
-   * 5b3d81ce), beside the words that say it, or on a speaker's mark where
-   * its answer will come; never a status on its own: what it means is said
-   * in words, on screen or to a screen reader. A 3×3 grid at 12px, a 4×4
-   * from 16px, each status its own sequence: gears turning (working), a
-   * wandering cluster (thinking), a comet (loading), hands meeting
-   * (connecting), an exclamation (needs you), a queue filling (queued), and
-   * a check or a cross drawn once (done, failed).
+   * glyph of what is going on, in the kit's one dot-matrix language
+   * (tokens/dot-matrix.css, the live agent marks' direction A), beside the
+   * words that say it, or on a speaker's mark where its answer will come;
+   * never a status on its own: what it means is said in words, on screen or
+   * to a screen reader. Square dots on whole pixels: a 3×3 grid (11px) in
+   * its 12px box, a 4×4 (15px) at 16px, a 4×4 of larger squares (22px) at
+   * 24px, each status its own sequence: gears turning (working), sparks
+   * wandering (thinking), a comet (loading), hands meeting (connecting), an
+   * "!" waving out and back (needs you), a queue filling (queued), and a
+   * check or a cross waved in once (done, failed).
    */
   const liveDotVariants = tv({
     base: "inline-block flex-none",
@@ -28,6 +30,7 @@
         muted: "text-tx-2",
         accent: "text-accent",
         caution: "text-caution",
+        needs: "text-needs",
         success: "text-success",
         danger: "text-danger",
       },
@@ -58,7 +61,7 @@
     thinking: "accent",
     loading: "live",
     connecting: "muted",
-    needs: "caution",
+    needs: "needs",
     queued: "muted",
     done: "success",
     failed: "danger",

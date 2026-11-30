@@ -76,11 +76,11 @@
     IconAgent,
     IconClose,
     IconDocument,
-    IconMoreLinear,
+    IconMore,
     IconPlus,
     IconRefresh,
     IconSearch,
-    IconSortLinear,
+    IconSort,
     IconSuccess,
     IconUser,
   } from "#lib/icons.js";
@@ -1002,7 +1002,7 @@
                     {#snippet child({ props })}
                       <BarItem
                         data-slot="more"
-                        icon={IconMoreLinear}
+                        icon={IconMore}
                         label={said.more}
                         {props}
                         bind:ref={searchButton}
@@ -1059,7 +1059,7 @@
                     {#snippet child({ props })}
                       <BarItem
                         data-slot="sort"
-                        icon={IconSortLinear}
+                        icon={IconSort}
                         label={said.sort}
                         {props}
                       />

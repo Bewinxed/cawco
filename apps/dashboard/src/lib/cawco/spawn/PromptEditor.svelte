@@ -1,5 +1,6 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { iconCutContext } from "@cawco/icons/cut";
   /**
    * The first-prompt editor (§1.4, §2.3): a contenteditable that grows from
    * `c-row-h` to `c-prompt-grown-h`, detects `@` / `/` at the caret and inserts chips. The prompt
@@ -193,7 +194,15 @@
     mark.className = "inline-flex [&>svg]:size-icon-sm";
     mark.style.color = item.hue ?? "";
     chip.append(mark);
-    chips.set(chip, mount(item.icon, { target: mark, props: item.props }));
+    // A chip is a small piece: its icon in Solar's linear cut.
+    chips.set(
+      chip,
+      mount(item.icon, {
+        target: mark,
+        props: item.props,
+        context: iconCutContext("linear"),
+      })
+    );
     const label = document.createElement("span");
     label.textContent = item.label;
     chip.append(label);

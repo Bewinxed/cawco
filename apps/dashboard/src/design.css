@@ -2985,10 +2985,16 @@
      Adjacent boxes on the same inset share all four.
    - One axis. The first line of the words is the row's axis: the leading
      mark, the words' first line, and every trailing badge and control
-     stand centred on it (`align-items: first baseline`, every mark given a
-     baseline at its centre by `lead-mark`). It holds however many lines the
-     words run to, as a Swiss grid hangs every element from one line, and a
-     box one line tall is centred on that line by the same rule.
+     stand on it (`align-items: first baseline`, every mark given a
+     baseline by `lead-mark`), as a Swiss grid hangs every element from one
+     line. A box one line tall centres its marks on that line's capitals.
+     A box whose words run past one line hangs them from it: each mark's
+     top, and each trailing badge's or control's, stands on the first
+     line's cap top (the owner's rule of 2026-11-30, pins 103 and 108). A
+     box's words run past one line when it says so in its structure: a
+     second run inside its words (`lead-words`), or a second item of words
+     after them (`lead-words`, `lead-last`). The box hands that down as
+     `--lead-hang` (`start`), which each of its marks takes.
    - Even room, measured to the ink. The words are trimmed to their cap
      height and last baseline (`lead-words`), the way a text crop takes the
      line's half-leading off, so the box's padding is the room a person sees
@@ -2999,39 +3005,60 @@
    whatever trails; a subgrid row (ui/row's Row, SectionRow) takes its
    list's columns and the same alignment. */
 @utility lead-grid {
+  @apply lead-axis;
   display: grid;
   grid-template-columns: var(--spacing-lead) minmax(0, 1fr);
   grid-auto-columns: auto;
   column-gap: var(--spacing-space-3);
-  align-items: first baseline;
-  align-content: center;
   padding: var(--lead-inset, 0px);
 }
 @utility lead-inset-* {
   --lead-inset: --value(--spacing-*);
+}
+/* Whether a lead-grid box's marks hang from its first line's cap top
+   (`start`) or centre on its capitals (`auto`, the mark's own centring).
+   Not inherited: a box sets it, and only the marks that stand in the box
+   take it (`inherit`), so a mark further in (a button's glyph in a notice)
+   keeps its own centring. */
+@property --lead-hang {
+  syntax: "auto | start";
+  inherits: false;
+  initial-value: auto;
+}
+/* What a cluster taller than the lead (`lead-fit-*`) stands out of the
+   lead's height by, on each side: its mark hangs from the lead's band in
+   it, as a tile does. Not inherited, as `--lead-hang`. */
+@property --lead-fit-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 /* A box on the lead grid's axis without a grid of its own: a subgrid row,
    or a flex row of a mark and its words (a dialog's header, a toast). */
 @utility lead-axis {
   align-items: first baseline;
   align-content: center;
-  /* Words that run to a second line (a name over its note): the lead and
-     the trail stand with their tops on the first line's cap top, the
-     owner's rule of 2026-11-30 (pin 103), since the words are trimmed to
-     their cap height (`lead-words`). One line keeps them centred on it. */
-  &:has(> .lead-words > :nth-child(2)) {
-    align-items: start;
+  --lead-hang: auto;
+  &:has(
+    > .lead-words > :nth-child(2),
+    > .lead-words ~ :is(.lead-words, .lead-last)
+  ) {
+    --lead-hang: start;
   }
 }
 /* A mark on the axis: anything without words of its own that stands on the
    first line (an icon tile, an avatar, a glyph's cell, a cluster of
-   controls). Its content is centred in it, and a zero-width space centred
-   with it gives it a baseline: the face's ascent stands above its cap
-   height by exactly its descent (see `mark-box`), so that baseline sits
-   half a cap height below the mark's centre, as the first line's baseline
-   sits below the line's, and baseline alignment centres the mark on the
-   line (the house's glyph swap, `icon-swap`, is one). Every child takes the
-   one cell, and the space is no width and its line no height, so it takes
+   controls). Its content is centred in it, and a zero-width space in its
+   cell, trimmed to the cap height and baseline of the face it stands in,
+   gives it a baseline one cap height under that space's top. Set at the
+   cell's middle (the box's one line), the space's baseline sits half a
+   cap height below the mark's centre, as the line's sits below its
+   capitals' middle, and baseline alignment centres the mark on the line's
+   capitals (the house's glyph swap, `icon-swap`, is one). Set at the
+   cell's top (`--lead-hang: start`, words that run past one line), its
+   baseline sits one cap height below the mark's top, which baseline
+   alignment stands on the first line's cap top. Every child takes the one
+   cell, and the space is no width and no taller than a cap, so it takes
    no room and no gap: a bare glyph's cell is the glyph. Its alternative
    text is none, so it never enters the name of the control it stands in.
    In the lead column it fills the column and centres its mark there. */
@@ -3040,27 +3067,45 @@
   :where(&:not(.lead-words)) {
     display: inline-grid;
     place-items: center;
+    --lead-hang: inherit;
   }
   :where(&:not(.lead-words)) > :where(*) {
     grid-area: 1 / 1;
   }
   :where(&:not(.lead-words))::before {
+    --lead-hang: inherit;
+    --lead-fit-room: inherit;
     content: "\200b" / "";
     grid-area: 1 / 1;
+    align-self: var(--lead-hang);
+    margin-block: var(--lead-fit-room);
     inline-size: 0;
     line-height: 0;
+    text-box: trim-both cap alphabetic;
   }
 }
 /* The words of a lead-grid box: trimmed to the first line's cap height and
    the last line's baseline, so the box's padding is the room round the
    ink. A trim reaches only block flow (CSS Inline 3), so the lines in it
    stack as blocks, never a flex or grid column, and a line that truncates
-   clips with `overflow: clip` (Gecko does not trim a scroll container). */
+   clips with `overflow: clip` (Gecko does not trim a scroll container).
+   Where a box's words stand as more than one item (a notice's title and
+   its line), the first is trimmed at its cap height only and the last at
+   its baseline only, so the room between them stays their lines' own. */
 @utility lead-words {
   /* A run of words is never a mark; the selector says so, and is its own. */
   :where(&:not(.lead-mark)) {
     display: flow-root;
     text-box: trim-both cap alphabetic;
+  }
+  :where(&:not(.lead-mark):has(~ .lead-words)) {
+    text-box: trim-start cap alphabetic;
+  }
+  :where(.lead-words ~ &:not(.lead-mark)) {
+    text-box: trim-end cap alphabetic;
+  }
+  :where(.lead-words ~ &:not(.lead-mark):has(~ .lead-words)) {
+    text-box: normal;
   }
 }
 
@@ -3076,9 +3121,12 @@
    lead (`lead-fit-control-sm`: a row's 32px ⋯ and switch): it stands in the
    lead's height, its excess hanging evenly into the row's room, so a row
    keeps the one height its lead and words give it whether or not it holds
-   controls, and the controls stay centred on the axis. A ghost control's
-   box shows only under the pointer, so the room is measured to its glyph. */
+   controls, and the controls stay centred on the axis, or, where the words
+   run past one line, hang the lead's band in them from the first line's
+   cap top, as a tile does (`--lead-fit-room`). A ghost control's box shows
+   only under the pointer, so the room is measured to its glyph. */
 @utility lead-fit-* {
+  --lead-fit-room: calc((--value(--spacing-*) - var(--spacing-lead)) / 2);
   margin-block: calc((var(--spacing-lead) - --value(--spacing-*)) / 2);
 }
 /* The last run of a lead-grid box's words where it stands as its own grid

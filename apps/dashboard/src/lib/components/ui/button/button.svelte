@@ -34,7 +34,7 @@
       },
       size: {
         default: "h-9 mark-h-9",
-        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
+        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
@@ -47,8 +47,7 @@
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
         icon: "size-9",
-        "icon-xs":
-          "size-6 [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
+        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-icon-sm",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[&_svg:not([class*='size-'])]:size-4.5",
         "icon-lg": "size-11",
@@ -195,6 +194,20 @@
 
   export type ButtonVariant = VariantProps<typeof buttonVariants>["variant"];
   export type ButtonSize = VariantProps<typeof buttonVariants>["size"];
+
+  /**
+   * The small sizes: at one of them, or in the 24px square (`fit`), a
+   * button is a small piece, whose icons are Solar's linear cut
+   * (@cawco/icons/cut; the owner, pin 106: "use bare solar icons not the
+   * duotone ones in small buttons/badges"). At every other size its icons
+   * take the cut of the place it stands in.
+   */
+  const SMALL: ReadonlySet<ButtonSize> = new Set<ButtonSize>([
+    "xs",
+    "sm",
+    "icon-xs",
+    "icon-sm",
+  ]);
   /** The looks a caller draws over its variant and size. */
   type ButtonLooks = Omit<
     VariantProps<typeof buttonVariants>,
@@ -268,6 +281,7 @@
 </script>
 
 <script lang="ts">
+  import { placeIconCut } from "@cawco/icons/cut";
   import PendingContent, { whileIdle } from "./pending-content.svelte";
   import RimCountdown from "./rim-countdown.svelte";
   import { armMs } from "./timing.js";
@@ -321,6 +335,10 @@
     children,
     ...restProps
   }: ButtonProps = $props();
+
+  placeIconCut(() =>
+    SMALL.has(size) || fit === "square-24" ? "linear" : undefined
+  );
 
   const classes = $derived(
     cn(

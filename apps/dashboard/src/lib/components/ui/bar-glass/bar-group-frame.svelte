@@ -13,17 +13,15 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import {
-    IconChatLinear,
-    IconFolderLinear,
-    IconInteractLinear,
-    IconMoreLinear,
-    IconPenLinear,
-    IconPinLinear,
+    IconChat,
+    IconFolder,
+    IconInteract,
+    IconMore,
+    IconPen,
+    IconPin,
     IconRefresh,
-    IconRefreshLinear,
     IconSearch,
     IconTuning,
-    IconTuningLinear,
   } from "#lib/icons.js";
   import { BarGlass, BarItem, BarSegments } from "./index.js";
 
@@ -31,17 +29,17 @@
   const MODES: readonly {
     value: Mode;
     label: string;
-    icon: typeof IconPinLinear;
+    icon: typeof IconPin;
     keys: string;
   }[] = [
     {
       value: "interact",
       label: "Interact",
-      icon: IconInteractLinear,
+      icon: IconInteract,
       keys: "V",
     },
-    { value: "comment", label: "Comment", icon: IconPinLinear, keys: "C" },
-    { value: "draw", label: "Draw", icon: IconPenLinear, keys: "D" },
+    { value: "comment", label: "Comment", icon: IconPin, keys: "C" },
+    { value: "draw", label: "Draw", icon: IconPen, keys: "D" },
   ];
 
   let {
@@ -86,19 +84,9 @@
       <div class="flex items-center gap-2">
         <BarGlass form="group">
           <BarItem icon={IconSearch} label="Search" tip={false} />
-          <BarItem
-            count={3}
-            icon={IconFolderLinear}
-            label="Files, 3"
-            tip={false}
-          />
-          <BarItem
-            icon={IconTuningLinear}
-            label="Inspect"
-            pressed
-            tip={false}
-          />
-          <BarItem icon={IconMoreLinear} label="More" tip={false} />
+          <BarItem count={3} icon={IconFolder} label="Files, 3" tip={false} />
+          <BarItem icon={IconTuning} label="Inspect" pressed tip={false} />
+          <BarItem icon={IconMore} label="More" tip={false} />
         </BarGlass>
         {@render modes()}
       </div>
@@ -107,21 +95,21 @@
         {#if holds === "three" || holds === "selected"}
           <BarItem icon={IconSearch} label="Search" tip={false} />
           <BarItem
-            icon={IconTuningLinear}
+            icon={IconTuning}
             label="Inspect"
             pressed={holds === "selected"}
             tip={false}
           />
-          <BarItem icon={IconRefreshLinear} label="Reload" tip={false} />
+          <BarItem icon={IconRefresh} label="Reload" tip={false} />
         {:else if holds === "counted"}
           <BarItem
             {count}
-            icon={IconChatLinear}
+            icon={IconChat}
             label={`Comments, ${count} open`}
             {pressed}
             tip={false}
           />
-          <BarItem icon={IconRefreshLinear} label="Reload" tip={false} />
+          <BarItem icon={IconRefresh} label="Reload" tip={false} />
         {:else}
           <Button aria-label="Reload" size="icon-sm" variant="ghost">
             <IconRefresh />

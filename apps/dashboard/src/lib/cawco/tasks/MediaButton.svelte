@@ -9,6 +9,7 @@
    * `label`, read out and in its tooltip, which joins its glass's one
    * tooltip where it stands in a BarGlass.
    */
+  import { placeIconCut } from "@cawco/icons/cut";
   import type { Component } from "svelte";
   import { barItemVariants } from "#lib/components/ui/bar-glass/index.js";
   import { glideHere } from "#lib/components/ui/tooltip/glide.js";
@@ -29,6 +30,9 @@
 
   const glide = glideHere();
   const look = barItemVariants();
+  // A bar item by its recipe: its symbol in Solar's linear cut, as a
+  // BarItem's is (@cawco/icons/cut).
+  placeIconCut(() => "linear");
 </script>
 
 <Tip {glide} {label} side="top">
