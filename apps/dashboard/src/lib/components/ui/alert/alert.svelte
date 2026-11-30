@@ -8,9 +8,8 @@
      own run of words (`lead-words`), and its action under them at its
      bottom right (AlertAction). The tile spans the words' rows, so it
      stands on the title's line, the notice's one axis, and leaves the room
-     between the title and its line the words' own: centred on the title's
-     capitals when the title stands alone, its top on the title's cap top
-     when a line follows it (`--lead-hang`). */
+     between the title and its line the words' own: its top on the title's
+     cap top whether a line follows it or not (`--lead-hang`). */
   const alertVariants = tv({
     base: "group/alert lead-grid lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
