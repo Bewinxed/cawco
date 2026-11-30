@@ -1411,6 +1411,14 @@
   --control-hover: transparent;
 }
 
+/* A record of a pick already made (a read-only option group's option): its
+   look at rest under the pointer and the press, the chosen one still
+   marked, since a press changes nothing. */
+@utility control-record {
+  --control-hover: transparent;
+  --control-press: transparent;
+}
+
 /* Open, it draws no layer: its words and chevron say it is open. */
 @utility control-open-clear {
   --control-open: transparent;

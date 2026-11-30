@@ -8,6 +8,8 @@ export interface OptionGroupProps {
   /** How the options stand (option-group.svelte `optionGroupVariants`). */
   layout: () => "chips" | "list" | "tiles";
   multiple: () => boolean;
+  /** A record of a pick already made: no press changes it. */
+  readonly: () => boolean;
   /** Writes the chosen set back to the root's `value`. */
   setValue: (value: string[]) => void;
   value: () => string[];
@@ -27,6 +29,7 @@ export class OptionGroupState {
   options = $state<string[]>([]);
   readonly multiple = $derived.by(() => this.#props.multiple());
   readonly disabled = $derived.by(() => this.#props.disabled());
+  readonly readonly = $derived.by(() => this.#props.readonly());
   readonly layout = $derived.by(() => this.#props.layout());
   readonly glide = $derived.by(() => this.#props.glide());
   readonly value = $derived.by(() => this.#props.value());
@@ -55,7 +58,7 @@ export class OptionGroupState {
    * it (it never toggles off); several toggle the option in or out.
    */
   pick(option: string): void {
-    if (this.disabled) {
+    if (this.disabled || this.readonly) {
       return;
     }
     if (!this.multiple) {

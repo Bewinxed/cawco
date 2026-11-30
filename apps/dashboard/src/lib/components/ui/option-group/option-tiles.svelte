@@ -21,6 +21,7 @@
   import type { Snippet } from "svelte";
   import OptionGroup from "./option-group.svelte";
   import OptionGroupItem from "./option-group-item.svelte";
+  import { tileTracks } from "./tiles.js";
 
   let {
     value = $bindable(),
@@ -51,11 +52,9 @@
     wraps?: boolean;
   } = $props();
 
-  /** The grid's tracks: `cols` equal ones; with `wraps`, one filling the row where `cols` would stand under the least width (the clamp turns from 0 to the row's whole width there). */
+  /** The grid's tracks: `cols` equal ones; with `wraps`, one filling the row where `cols` would stand under the least width (tiles.ts). */
   const tracks = $derived(
-    wraps
-      ? `repeat(auto-fit, minmax(max(calc((100% - ${cols - 1} * var(--spacing-space-2)) / ${cols}), clamp(0px, calc((${cols} * calc(var(--spacing) * 40) + ${cols - 1} * var(--spacing-space-2) - 100%) * 999), 100%)), 1fr))`
-      : `repeat(${cols}, minmax(0, 1fr))`
+    wraps ? tileTracks(cols) : `repeat(${cols}, minmax(0, 1fr))`
   );
 </script>
 
