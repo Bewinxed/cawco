@@ -42,6 +42,44 @@ function still(node: HTMLElement, write: () => void): () => void {
   return () => cancelAnimationFrame(frame);
 }
 
+/** A field's first fit, in the three steps every field of a delivery takes together. */
+interface FirstFit {
+  /** Lays the twin's text out at the field's height. */
+  land: (natural: number) => void;
+  /** The twin's height, its text laid out. */
+  read: () => number;
+  /** The twin takes the field's shape and text. */
+  write: () => void;
+}
+
+/** The first fits written in this delivery, made once its writes have run. */
+const firstFits: FirstFit[] = [];
+
+/**
+ * Every field's first fit of the delivery at once: every twin shaped and
+ * written, then every twin read (one layout for all), then every field
+ * fitted. Each field read on its own laid the page out again under the
+ * writes of the fields before it (the design board's mount: 12 layouts).
+ */
+function fitFirsts(): void {
+  const now = firstFits.splice(0);
+  for (const one of now) {
+    one.write();
+  }
+  const naturals = now.map((one) => one.read());
+  now.forEach((one, at) => {
+    one.land(naturals[at] ?? 0);
+  });
+}
+
+/** A field's first fit, made with every other of its delivery's once that delivery's writes have run. */
+function fitFirst(fit: FirstFit): void {
+  firstFits.push(fit);
+  if (firstFits.length === 1) {
+    queueMicrotask(fitFirsts);
+  }
+}
+
 /**
  * What lays a textarea's words out, which its mirror takes from it: its
  * face, its spacing, its wrapping and its border's widths (drawn clear).
@@ -449,9 +487,9 @@ export function autosize(
           };
         },
         // The first fit, in the frame the field mounts in: the field read
-        // on the layout that frame has just done, then among the
-        // delivery's writes the twin takes its shape and text, is read
-        // (the twin alone laid out again), and the field is fitted, still.
+        // on the layout that frame has just done, then, once the delivery's
+        // writes have run, the twin takes its shape and text, is read with
+        // every other field's (`fitFirsts`), and the field is fitted, still.
         // The root reports in this round, so the field's new height is
         // delivered in the next. Mounted by what a delivery wrote, it
         // waits for the next frame's answer instead.
@@ -461,16 +499,17 @@ export function autosize(
             return;
           }
           mount = false;
-          return () => {
-            shape(now.field);
-            writeText();
-            fitted = wrote;
-            landStill({
-              at: wrote,
-              field: now.field,
-              natural: twin.offsetHeight,
+          return () =>
+            fitFirst({
+              write: () => {
+                shape(now.field);
+                writeText();
+                fitted = wrote;
+              },
+              read: () => twin.offsetHeight,
+              land: (height) =>
+                landStill({ at: wrote, field: now.field, natural: height }),
             });
-          };
         },
       }
     );
