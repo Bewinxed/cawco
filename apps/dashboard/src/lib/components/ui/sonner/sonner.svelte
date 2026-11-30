@@ -3,6 +3,7 @@
     Toaster as Sonner,
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
+  import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { STATUS_GLYPH } from "#lib/components/ui/icon-tile/status.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
@@ -11,6 +12,13 @@
   import { cn } from "#lib/utils.js";
 
   let { ...restProps }: SonnerProps = $props();
+
+  /**
+   * A toast's action and cancel as the kit Button draws them, in the
+   * neutral look at the small size (the owner's pick): the one
+   * place their look is said.
+   */
+  const TOAST_BUTTON = buttonVariants({ variant: "outline", size: "sm" });
 
   let layer = $state<HTMLDivElement>();
 
@@ -151,16 +159,17 @@
     toastOptions={{
       ...restProps.toastOptions,
       class: cn("pointer-events-auto", restProps.toastOptions?.class),
-      /* A toast's action and cancel reach 44 under a finger (DESIGN.md,
-         The 44 Touch Rule), their drawn size unchanged. */
+      /* A toast's action and cancel are the kit Button (TOAST_BUTTON):
+         its sizes, its 44 under a finger, its press, a step above the
+         toast on the control surface. */
       classes: {
         ...restProps.toastOptions?.classes,
         actionButton: cn(
-          "hitbox pointer-coarse:hitbox:touch-area",
+          TOAST_BUTTON,
           restProps.toastOptions?.classes?.actionButton
         ),
         cancelButton: cn(
-          "hitbox pointer-coarse:hitbox:touch-area",
+          TOAST_BUTTON,
           restProps.toastOptions?.classes?.cancelButton
         ),
       },

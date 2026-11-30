@@ -727,16 +727,19 @@
    svelte-sonner draws them). Its own sheet stands in the `vendor` layer
    (vite.config.ts, vendorComponentSheets), so these win by layer. */
 @layer components {
-  /* The kit's floating surface, over sonner's own box: a mark box
-     (design.css `mark-box`), its glyph (sonner's `data-icon` cell, as
-     big as its icon) on its title's first line, its title and line on the
+  /* A toast is a float on the surface ladder (theme.css `surface`, as a
+     popover's card and a dialog are): two steps above the page it opens
+     over (ui/elevated's float), its ground, ring, night rim and layered
+     shadow that level's, in place of sonner's own fill, edge and shadow;
+     its buttons stand a step above it (sonner.svelte). It is a mark box
+     (design.css `mark-box`), its glyph (sonner's `data-icon` cell, as big
+     as its icon) on its title's first line, its title and line on the
      toast's own line height. */
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
-    @apply mark-box mark-py-space-3;
-    /* Sonner's 1px edge, which the room beside its glyph takes in. */
-    --box-edge: 1px;
+    @apply surface mark-box mark-py-space-3;
+    --surface-level: 2;
+    border: 0;
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
       var(--font-sans);
   }
@@ -755,21 +758,6 @@
     [data-description] {
     line-height: inherit;
   }
-  /* The toast's action and cancel buttons: the label role, an item's radius,
-     and the press every control gives. */
-  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
-    border-radius: var(--radius-sm);
-    font: var(--font-weight-medium) var(--text-base) / var(--leading-base)
-      var(--font-sans);
-    transition: transform var(--duration-base) var(--ease-out);
-
-    @media (prefers-reduced-motion: no-preference) {
-      &:active {
-        transform: scale(var(--press-scale));
-      }
-    }
-  }
-
   /* Motion on the kit's scale. Sonner has no timing options, so its
      transitions are restated here.
      - Enter: from --spacing-space-2 short of its place on the side of the edge it
