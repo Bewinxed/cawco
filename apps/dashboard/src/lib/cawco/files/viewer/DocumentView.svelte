@@ -10,8 +10,11 @@
    * timeline the head's scroll edge effect plays on (SideSurface). The
    * pages stand on the card's well with a hairline edge,
    * fitted to the card's width but never past their own size, so the words
-   * keep the size they were written at on a wide card; the page under the
-   * view's top is counted at the foot.
+   * keep the size they were written at on a wide card. The page under the
+   * view's top is counted in a capsule of glass floating over the view's
+   * leading foot, as a deck's controls float (DeckView), never a bar across
+   * it; the scroller pads its foot by the same room as its top, so the last
+   * page scrolls clear of the glass.
    *
    * The library's comment cards are never drawn: they stand outside the
    * fitted page in the library's own look. What the document holds to
@@ -24,6 +27,7 @@
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { DocxDocument, DocxScrollViewer } from "@silurus/ooxml/docx";
   import { untrack } from "svelte";
+  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { DocChange, DocNote, DocReview } from "./file-viewer";
@@ -44,8 +48,8 @@
   const SIDE_PX = 16;
 
   let doc = $state<DocxDocument | null>(null);
-  /** A box the head's room tall (`--side-room`), read for the viewer's top padding, which it takes in px. */
-  let headRoom = $state<HTMLElement>();
+  /** A box the head's room tall (`--side-room`), read for the viewer's top and foot padding, which it takes in px. */
+  let sideRoom = $state<HTMLElement>();
   let page = $state(0);
   let pages = $state(0);
 
@@ -157,7 +161,8 @@
       background: "transparent",
       pageShadow: "0 0 0 1px var(--color-ui)",
       gap: SIDE_PX,
-      paddingTop: untrack(() => headRoom?.offsetHeight ?? 0) + SIDE_PX,
+      paddingTop: untrack(() => sideRoom?.offsetHeight ?? 0) + SIDE_PX,
+      paddingBottom: untrack(() => sideRoom?.offsetHeight ?? 0) + SIDE_PX,
       refitOnResize: false,
       onVisiblePageChange: (top, total) => {
         page = top + 1;
@@ -198,18 +203,22 @@
     <div
       aria-hidden="true"
       class="pointer-events-none invisible absolute inset-x-0 top-0 h-(--side-room)"
-      bind:this={headRoom}
+      bind:this={sideRoom}
     ></div>
     {#if doc}
       <div class="absolute inset-0" {@attach mount(doc)}></div>
     {/if}
+    {#if pages > 0}
+      <!-- The page's place, glass over the view's leading foot (DeckView's
+           `deck-tools`: the same inset, the same capsule). -->
+      <div class="absolute start-space-2 bottom-space-2 z-2 flex">
+        <BarGlass flare="end" form="group">
+          <span
+            class="flex-none px-space-1 type-meta num whitespace-nowrap text-tx"
+            data-slot="page-count">{fileCardWords.pageOf(page, pages)}</span
+          >
+        </BarGlass>
+      </div>
+    {/if}
   </div>
-  {#if pages > 0}
-    <p
-      class="m-0 flex-none border-t border-ui px-space-4 py-space-2 type-meta num text-tx-2"
-      data-slot="page-count"
-    >
-      {fileCardWords.pageOf(page, pages)}
-    </p>
-  {/if}
 </div>
