@@ -126,7 +126,9 @@
         </div>
         <div class="flex min-h-control-lg flex-wrap items-center gap-space-3">
           {#if specimen.id === "fold"}
-            <Collapsible.Root bind:open={foldOpen}>
+            <!-- The fold on a line of its own, what stands after it below:
+                 opening, it moves down with the fold frame by frame. -->
+            <Collapsible.Root bind:open={foldOpen} class="basis-full">
               <Collapsible.Trigger class="group" look="fold">
                 <IconChevronRight
                   aria-hidden="true"
@@ -184,6 +186,7 @@
               label="Send"
               onclick={send}
               pending={sending}
+              pendingGlyph="sending"
               pendingLabel="Sending"
               size="sm"
               words={["Send", "Sending", "Sent"]}

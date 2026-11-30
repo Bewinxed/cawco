@@ -226,6 +226,8 @@
       pending?: boolean;
       /** What the label says while pending ("Saving…"); unchanged if unset. */
       pendingLabel?: string;
+      /** The glyph its slot plays while pending: the spinner's comet (default), or `sending`, an arrow flying out of the 5×5, for an action that sends. */
+      pendingGlyph?: "loading" | "sending";
       /**
        * Every wording `label` and `pendingLabel` take in the run this
        * button starts (a stop tray's confirm: "Stop 3 and turn off",
@@ -306,6 +308,7 @@
     icon,
     pending = false,
     pendingLabel,
+    pendingGlyph,
     words,
     failed = false,
     progress,
@@ -423,6 +426,7 @@
       {icon}
       {label}
       {pending}
+      {pendingGlyph}
       {pendingLabel}
       {progress}
       {words}

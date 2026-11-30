@@ -493,10 +493,14 @@
   [role="heading"] {
     text-wrap-style: balance;
   }
-  /* A name a heading isolates (a machine's, a branch's) stays whole: a
-     line never breaks it at its hyphen. */
+  /* A name a heading isolates (a machine's, a branch's) stays whole, a
+     line never breaking it at its hyphen: one box (inline-block), which
+     the heading's balancing weighs whole. Unbreakable (nowrap), it left
+     Chromium's balance one short word on the first line ("Connect /
+     studio-mac to this hub", the owner's pin: "terrible text wrapping"). */
   :is(h1, h2, h3, h4, [role="heading"]) bdi {
-    white-space: nowrap;
+    display: inline-block;
+    max-inline-size: 100%;
   }
 
   p,
@@ -3009,14 +3013,11 @@
      mark, the words' first line, and every trailing badge and control
      stand on it (`align-items: first baseline`, every mark given a
      baseline by `lead-mark`), as a Swiss grid hangs every element from one
-     line. A box one line tall centres its marks on that line's capitals.
-     A box whose words run past one line hangs them from it: each mark's
-     top, and each trailing badge's or control's, stands on the first
-     line's cap top (the owner's rule of 2026-11-30, pins 103 and 108). A
-     box's words run past one line when it says so in its structure: a
-     second run inside its words (`lead-words`), or a second item of words
-     after them (`lead-words`, `lead-last`). The box hands that down as
-     `--lead-hang` (`start`), which each of its marks takes.
+     line: each mark's top, and each trailing badge's or control's, stands
+     on the first line's cap top, however many lines the words run to (the
+     owner's rule of 2026-11-30, pins 103, 108, 12 and 27: "the icon
+     container's top border is not aligned to the header"). The box hands
+     that down as `--lead-hang` (`start`), which each of its marks takes.
    - Even room, measured to the ink. The words are trimmed to their cap
      height and last baseline (`lead-words`), the way a text crop takes the
      line's half-leading off, so the box's padding is the room a person sees
@@ -3037,8 +3038,8 @@
 @utility lead-inset-* {
   --lead-inset: --value(--spacing-*);
 }
-/* Whether a lead-grid box's marks hang from its first line's cap top
-   (`start`) or centre on its capitals (`auto`, the mark's own centring).
+/* A lead-grid box's marks hang from its first line's cap top (`start`);
+   anything else centres on its capitals (`auto`, the mark's own centring).
    Not inherited: a box sets it, and only the marks that stand in the box
    take it (`inherit`), so a mark further in (a button's glyph in a notice)
    keeps its own centring. */
@@ -3060,22 +3061,56 @@
 @utility lead-axis {
   align-items: first baseline;
   align-content: center;
-  --lead-hang: auto;
-  &:has(
-    > .lead-words > :nth-child(2),
-    > .lead-words ~ :is(.lead-words, .lead-last)
-  ) {
-    --lead-hang: start;
-  }
+  --lead-hang: start;
 }
-/* A head whose title may run past one line (a dialog's): its mark hangs
-   from the title's cap top whatever its length, since CSS cannot see a
-   line break; centred on one line's capitals, a 24px tile stood above the
-   title's top (the owner's pin on the dialog: "the container is STILL not
-   aligned to the top of the header text"). */
-@utility lead-hang {
-  &.lead-axis {
-    --lead-hang: start;
+/* The kit's accordion (ui/collapsible's Content; transitions.dev's
+   accordion): a track of one row that grows from 0fr to its body's height
+   (1fr) and back, so no height is measured and what stands after it moves
+   with it frame by frame. The body clips while it is shut or moving and
+   fades with it; once open it shows what reaches past it (a focus ring, a
+   shadow), turning visible after the grow and clipped the moment it
+   shuts. It opens over --duration-slow and shuts over --duration-base, on
+   --ease-out; a body built by the opening (`data-enter`) grows from
+   nothing as it mounts. */
+@utility fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-base) var(--ease-out);
+  & > [data-slot="collapsible-clip"] {
+    min-block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      overflow 0s allow-discrete;
+  }
+  &[data-open] {
+    grid-template-rows: 1fr;
+    transition-duration: var(--duration-slow);
+  }
+  &[data-open] > [data-slot="collapsible-clip"] {
+    overflow: visible;
+    opacity: 1;
+    transition:
+      opacity var(--duration-slow) var(--ease-out),
+      overflow 0s var(--duration-slow) allow-discrete;
+  }
+  &[data-open][data-enter] {
+    @starting-style {
+      grid-template-rows: 0fr;
+    }
+  }
+  &[data-open][data-enter] > [data-slot="collapsible-clip"] {
+    @starting-style {
+      overflow: clip;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    & > [data-slot="collapsible-clip"] {
+      transition: none;
+    }
   }
 }
 /* A toggle's glyph that turns as it is turned on (a pin pushed in upright),

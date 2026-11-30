@@ -4,8 +4,10 @@
  * unlit the same size, at a status dot's size (2px on 3px, 14px) beside a
  * line of words and at a row's (3px on 4px, 19px) from 19px, the owner's
  * pin on the board: "why don't these match the agent marks". Each status
- * plays on the language's levels and tempo: gears turning (working), sparks
- * wandering (thinking), a comet round the rim (loading), hands meeting
+ * plays on the language's levels and tempo: the core's square blinking
+ * once a beat (idle, as a mark at rest), gears turning (working), sparks
+ * wandering (thinking), a comet round the rim (loading), an arrow flying
+ * up through the grid and in again from its foot (sending), hands meeting
  * (connecting), a queue filling (queued); needs you waves from the core's
  * one lit square into its "!" and back, as a mark does, and done or failed
  * waves from it into a check or a cross once and holds.
@@ -14,6 +16,7 @@ import { orbit } from "./agents";
 import {
   alternate,
   at,
+  blink,
   ctx,
   type Frame,
   glyphCells,
@@ -38,9 +41,11 @@ export interface Pattern {
 
 /** The statuses a glyph says, in the order the board shows them. */
 export const STATUSES = [
+  "idle",
   "working",
   "thinking",
   "loading",
+  "sending",
   "connecting",
   "needs",
   "queued",
@@ -89,6 +94,39 @@ function working(): Frame[] {
 
 /** Loading: the comet round the rim, the inner ring breathing as it turns each corner. */
 const loading = (): Frame[] => orbit(ctx(N, lightUp(N, [...RIM, ...INNER])), 0);
+
+/** An arrow pointing up: its head over a stem two rows long. */
+const ARROW: [number, number][] = [
+  [2, 0],
+  [1, 1],
+  [2, 1],
+  [3, 1],
+  [0, 2],
+  [2, 2],
+  [4, 2],
+  [2, 3],
+  [2, 4],
+];
+
+/**
+ * Sending: the arrow flies up out of the grid a row a step, a dim trail
+ * where it was, and comes in again from the foot, as a send goes out.
+ */
+function sending(): Frame[] {
+  const placed = (top: number, level: number): [number, number][] =>
+    ARROW.flatMap(([x, y]): [number, number][] => {
+      const row = y + top;
+      return row >= 0 && row < N ? [[row * N + x, level]] : [];
+    });
+  const frames: Frame[] = [];
+  for (let top = N; top > -N; top -= 1) {
+    frames.push({
+      l: litWith([...placed(top + 1, 0.45), ...placed(top, 1)]),
+      d: 2 * TEMPO.step,
+    });
+  }
+  return frames;
+}
 
 /** Thinking: sparks wander the whole grid, each leaving an afterglow. */
 const thinkingOf = (): Frame[] =>
@@ -161,9 +199,14 @@ function drawn(kind: "check" | "cross"): Frame[] {
 
 /** Every status's pattern on the 5×5 grid. */
 export const PATTERNS: Record<Status, Pattern> = {
+  // idle: the core's one square blinks like a cursor once a beat, as an
+  // agent's mark at rest blinks its own
+  idle: { frames: blink(heart(), [HEART]), rest: 0 },
   working: { frames: working(), rest: 0 },
   thinking: { frames: thinkingOf(), rest: 2 },
   loading: { frames: loading(), rest: 0, keep: true },
+  // the arrow whole in the grid, as it stands at rest
+  sending: { frames: sending(), rest: N, keep: true },
   connecting: { frames: connecting(), rest: 2 },
   // the "!" held, after the wave over to it
   needs: { frames: needs(), rest: 1 + TEMPO.waveSteps },

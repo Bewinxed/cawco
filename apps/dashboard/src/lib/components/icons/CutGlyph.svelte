@@ -1,6 +1,6 @@
 <script lang="ts">
   // The box a local glyph drawn in two cuts stands in (CheckRead, Info,
-  // Plug, Subagent): Solar's 24px grid in unplugin's 1.2em box, its linear
+  // Plug, Plus, Subagent): Solar's 24px grid in unplugin's 1.2em box, its linear
   // face inside a bar's item (@cawco/icons/cut) and its duotone face
   // everywhere else, as each Solar icon's
   // component draws its two cuts (packages/icons compiler.ts).

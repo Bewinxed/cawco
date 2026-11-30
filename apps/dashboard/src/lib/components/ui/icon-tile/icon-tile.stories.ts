@@ -5,13 +5,13 @@
  * kit's glyph for it (status.ts), empty and chosen. The meta's args are every story's; a story's own args are what it
  * changes.
  */
-import { IconCpu, IconFolder, IconPlus } from "#lib/icons.js";
+import { IconFolder, IconPlus, IconServer } from "#lib/icons.js";
 import IconTileFrame from "./icon-tile-frame.svelte";
 
 export default {
   title: "Kit/Icon tile",
   component: IconTileFrame,
-  args: { icon: IconCpu },
+  args: { icon: IconServer },
 };
 
 /** Raised one step above the page, and above a panel. */

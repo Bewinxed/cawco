@@ -478,6 +478,7 @@
                 label="Send ours"
                 onclick={() => settle(fault.key, "push")}
                 pending={settling[fault.key] === "push"}
+                pendingGlyph="sending"
                 pendingLabel="Sending…"
                 size="xs"
                 variant="outline"
