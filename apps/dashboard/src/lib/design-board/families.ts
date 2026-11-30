@@ -201,23 +201,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     title: "Picks in a reply",
     families: [
       {
-        file: "components/ui/option-group/picture-tiles-well.stories.ts",
-        wide: true,
-      },
-      {
-        file: "components/ui/option-group/picture-tiles-bare.stories.ts",
-        wide: true,
-      },
-      {
-        file: "components/ui/option-group/picture-tiles-bleed.stories.ts",
-        wide: true,
-      },
-      {
-        file: "components/ui/option-group/picture-tiles-glass.stories.ts",
-        wide: true,
-      },
-      {
-        file: "components/ui/option-group/picture-tiles-head.stories.ts",
+        file: "components/ui/option-group/picture-tiles.stories.ts",
         wide: true,
       },
       {

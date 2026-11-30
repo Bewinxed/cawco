@@ -1,34 +1,14 @@
 <script lang="ts">
   /**
    * Two option tiles that each show their answer (OptionGroup `tiles`,
-   * OptionGroupItem `tile="shown"`), in a frame of their own (their states
-   * file's): the status marks in Sessions' rows at 12px and at 24px, each
-   * tile's picture in one of the ways a picture can stand in a tile
-   * (`picture`), the larger one recommended. The tiles' padding and the
-   * room between a tile's name and note are its args, the pick page's dials.
+   * OptionGroupItem `tile="shown"`, the picture under glass), in a frame of
+   * their own (their states file's): the status marks in Sessions' rows at
+   * 12px and at 24px, the larger one recommended.
    */
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import LiveDotFrame from "#lib/components/ui/live-dot/live-dot-frame.svelte";
   import { OptionGroup, OptionGroupItem, tileTracks } from "./index.js";
-
-  let {
-    picture,
-    padding,
-    lineGap,
-    pictureGap,
-  }: {
-    /** How each tile's picture stands. */
-    picture: "well" | "bare" | "bleed" | "glass" | "head";
-    /** The tiles' padding in px (the pick page's dial). */
-    padding: number;
-    /** The room between a tile's name and its note in px (the pick page's dial). */
-    lineGap: number;
-    /** The room between the picture and the words next to it in px, the line gap included (the pick page's dial). */
-    pictureGap: number;
-  } = $props();
-  /** What the picture's own margin adds to the line gap the tile's grid already puts there. */
-  const pictureMargin = $derived(Math.max(0, pictureGap - lineGap));
 
   const ROWS = [
     { status: "working", words: "Release notes on build-box" },
@@ -53,12 +33,7 @@
   const tracks = tileTracks(2, "calc(var(--spacing) * 64)");
 </script>
 
-<div
-  class="w-phone max-w-full"
-  style:--tile-py="{padding}px"
-  style:--tile-text-gap="{lineGap}px"
-  style:--tile-picture-gap="{pictureMargin}px"
->
+<div class="w-phone max-w-full">
   <OptionGroup
     aria-label="Which size for the status marks in Sessions' rows?"
     layout="tiles"
@@ -66,34 +41,9 @@
     style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
   >
     {#each OPTIONS as option (option.name)}
-      <OptionGroupItem
-        class="gap-y-(--tile-text-gap) mark-py-(--tile-py)"
-        {picture}
-        tile="shown"
-        value={option.name}
-      >
+      <OptionGroupItem tile="shown" value={option.name}>
         <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
-          {#if picture === "well"}
-            <span class="grid min-w-0 rounded-sm recess p-space-3">
-              <LiveDotFrame
-                rows={[...ROWS]}
-                sizes={[option.size]}
-                view="rows"
-              />
-            </span>
-          {:else if picture === "glass"}
-            <!-- Under glass the picture spans the tile's rows (subgrid), its
-                 drawing in the first, held clear of the name by its margin. -->
-            <span class="grid min-w-0 mb-(--tile-picture-gap)">
-              <LiveDotFrame
-                rows={[...ROWS]}
-                sizes={[option.size]}
-                view="rows"
-              />
-            </span>
-          {:else}
-            <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
-          {/if}
+          <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
         </span>
         <span
           class="flex w-full min-w-0 items-baseline justify-between gap-space-2 justify-self-stretch"
