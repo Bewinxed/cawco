@@ -70,7 +70,7 @@ const EACCES = [
   "npm error If you believe this might be a permissions issue, please double-check the",
   "npm error permissions of the file and its containing directories, or try running",
   "npm error the command again as root/Administrator.",
-  "npm error A complete log of this run can be found in: /home/omar/.npm/_logs/2026-11-14T08_41_02_118Z-debug-0.log",
+  "npm error A complete log of this run can be found in: /home/sam/.npm/_logs/2026-11-14T08_41_02_118Z-debug-0.log",
 ].join("\n");
 const failed = (id: string, from: string): ToolStatus => ({
   id,
@@ -135,25 +135,25 @@ const machine = (
 });
 
 const eight = (): Machine[] => [
-  machine("m-nifty", "niftybot.art", "linux-x64", {
+  machine("m-media", "media-box", "linux-x64", {
     claude: ok("claude", CC, 40),
     opencode: ok("opencode", "2.3.0", 13),
     pi: ok("pi", "1.4.0"),
     antigravity: missing("antigravity"),
   }),
-  machine("m-obelisk", "obelisk-of-light", "linux-x64", {
+  machine("m-build-box", "build-box", "linux-x64", {
     claude: ok("claude", CC, 40),
     opencode: updating("opencode", "2.0.29", "2.3.0"),
     pi: ok("pi", "1.4.0"),
     antigravity: agy(),
   }),
-  machine("m-omar", "Omars-MacBook-Pro", "darwin-arm64", {
+  machine("m-studio", "studio-mac", "darwin-arm64", {
     claude: ok("claude", CC_BEFORE, undefined, "person"),
     opencode: own("opencode", "2.0.29"),
     pi: ok("pi", "1.4.0"),
     antigravity: agy(),
   }),
-  machine("m-uwu", "uwucloud", "linux-x64", {
+  machine("m-cloud", "cloud-runner", "linux-x64", {
     claude: ok("claude", CC, 40),
     opencode: failed("opencode", "2.0.29"),
     pi: ok("pi", "1.4.0"),
@@ -200,16 +200,18 @@ const eight = (): Machine[] => [
 export function fleet(which: string | null): Machine[] {
   const all = eight();
   if (which === "one") {
-    return all.filter((one) => one.machineId === "m-uwu");
+    return all.filter((one) => one.machineId === "m-cloud");
   }
   if (which === "current") {
     return all
       .filter(
         (one) =>
-          !["m-hangar", "m-roost", "m-uwu", "m-obelisk"].includes(one.machineId)
+          !["m-hangar", "m-roost", "m-cloud", "m-build-box"].includes(
+            one.machineId
+          )
       )
       .map((one) =>
-        one.machineId === "m-omar"
+        one.machineId === "m-studio"
           ? {
               ...one,
               tools: { ...one.tools, opencode: ok("opencode", "2.3.0", 3) },

@@ -7,8 +7,14 @@
    * part or the role's own utility; every colour is a role, pointing at the
    * palette (theme.css).
    */
+  import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+
+  /** A line of code, drawn by the product's own code well. */
+  const CODE = `const machine = "build-box";
+await deploy(machine, { retries: 3, dry: false });
+// The house code theme, as every code block draws it.`;
 
   /** The statuses: what a thing's state means. */
   const STATUSES = [
@@ -41,9 +47,7 @@
     </figcaption>
     <div class="overflow-clip rounded-lg ring ring-ui bg-bg">
       <div class="flex flex-col gap-space-1 p-space-4">
-        <p class="text-tx type-label">
-          tx · Deploy the hub to obelisk-of-light
-        </p>
+        <p class="text-tx type-label">tx · Deploy the hub to build-box</p>
         <p class="text-tx-2 type-body">tx-2 · Started 2 min ago by Caw</p>
         <p class="text-tx-3 type-meta">tx-3 · Placeholder, disabled, faint</p>
       </div>
@@ -100,21 +104,7 @@
         </li>
       {/each}
     </ul>
-    <pre
-      class="overflow-x-auto rounded-lg bg-(--code-syntax-background) p-space-3 text-(--code-syntax-foreground) type-code"><span
-        class="text-(--code-syntax-token-keyword)">const</span
-      > machine = <span class="text-(--code-syntax-token-string)"
-        >"obelisk-of-light"</span
-      >;
-<span class="text-(--code-syntax-token-keyword)">await</span> <span
-        class="text-(--code-syntax-token-function)">deploy</span
-      >(machine, {"{"} retries: <span
-        class="text-(--code-syntax-token-constant)">3</span
-      >, dry: <span class="text-(--code-syntax-token-constant)">false</span
-      > {"}"});
-<span class="text-(--code-syntax-token-comment)"
-        >// The house code theme, as every code block draws it.</span
-      ></pre>
+    <OutputBlock language="ts" text={CODE} />
     <div class="flex items-center gap-space-3">
       <Button>Deploy</Button>
       <span class="text-tx-2 type-meta">accent · the one act on a view</span>

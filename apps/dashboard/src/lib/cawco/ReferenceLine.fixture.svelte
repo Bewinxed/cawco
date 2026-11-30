@@ -29,7 +29,7 @@
     cwd,
     dir: cwd.split("/").pop(),
     harness: "claude",
-    machine: { id: "obelisk", name: "obelisk-of-light" },
+    machine: { id: "build-box", name: "build-box" },
     project: null,
     children: { count: 0, needsYou: 0 },
     lastReport: null,

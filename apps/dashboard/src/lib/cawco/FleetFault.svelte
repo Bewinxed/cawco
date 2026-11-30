@@ -395,7 +395,7 @@
         {#if group.faults[0]?.detail}
           {#if group.cause === "unknown"}
             <pre
-              class="max-h-48 overflow-auto rounded-sm border border-ui bg-bg-2 p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx">{group
+              class="max-h-48 overflow-auto rounded-sm code-well p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx">{group
                 .faults[0].detail}</pre>
           {:else}
             <button
@@ -419,7 +419,7 @@
               {#each shown as fault (fault.scope + fault.key)}
                 {#if fault.detail}
                   <pre
-                    class="max-h-48 overflow-auto rounded-sm border border-ui bg-bg-2 p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx"><span
+                    class="max-h-48 overflow-auto rounded-sm code-well p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx"><span
                       class="block text-tx-2">{faultLabel(fault)}</span
                     >{fault.detail}</pre>
                 {/if}

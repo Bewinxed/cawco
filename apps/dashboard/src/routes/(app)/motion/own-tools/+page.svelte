@@ -109,7 +109,7 @@
       onrelay={none}
       onsignin={none}
       steps={{
-        machine: { state: "done", name: "obelisk" },
+        machine: { state: "done", name: "build-box" },
         harness: { state: "done", harness: "Claude Code" },
         ownTools: chosen,
         ownToolsFaults: faults,

@@ -12,7 +12,7 @@ export default {
   args: {
     icon: IconServerSquare,
     hue: "var(--color-label-orange)",
-    name: "obelisk-of-light",
+    name: "build-box",
     meta: "Linux · 3 sessions · home",
     presence: "online",
   },

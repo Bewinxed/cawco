@@ -20,7 +20,7 @@
       action="Restart now"
       icon={IconInfo}
       line="The daemon restarts in about a minute; nothing running is lost."
-      title="Sessions on obelisk pause while it updates"
+      title="Sessions on build-box pause while it updates"
     />
   </figure>
 </div>

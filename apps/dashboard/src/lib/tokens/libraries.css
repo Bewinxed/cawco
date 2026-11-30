@@ -9,7 +9,10 @@
        palette names (the --code-syntax- prefix), on the syntax token
        DESIGN.md gives it, drawn from the palette's hues (theme.css) at the
        lightness a syntax token takes. On the root because every code surface reads them:
-       a transcript's well, and a diff, whose shadow root inherits them. */
+       a transcript's well, and a diff, whose shadow root inherits them.
+       The ground here is a sheet's with no surface ladder (a design
+       folder's page); in the dashboard each code well
+       sets it to its own recessed ground (theme.css `code-well`). */
     --code-syntax-foreground: var(--color-tx);
     --code-syntax-background: var(--color-bg-2);
     --code-syntax-token-keyword: light-dark(

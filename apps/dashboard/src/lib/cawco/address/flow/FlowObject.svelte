@@ -67,7 +67,7 @@
   </div>
 {:else if flow.step === "answers"}
   <p
-    class="m-0 min-w-0 rounded-sm border border-ui-2 bg-bg-2 px-space-3 py-space-4 text-start type-title font-mono wrap-anywhere text-tx select-all"
+    class="m-0 min-w-0 rounded-sm code-well px-space-3 py-space-4 text-start type-title font-mono wrap-anywhere text-tx select-all"
     data-slot="answers-address"
   >
     {flow.address}
@@ -112,7 +112,7 @@
   >
     <IconLock aria-label="Secure" class="size-icon-md flex-none text-green" />
     <p
-      class="m-0 min-w-0 flex-1 rounded-sm border border-ui-2 bg-bg-2 px-space-3 py-space-4 text-start type-label font-mono wrap-anywhere text-tx select-all"
+      class="m-0 min-w-0 flex-1 rounded-sm code-well px-space-3 py-space-4 text-start type-label font-mono wrap-anywhere text-tx select-all"
     >
       {flow.secureAddress}
     </p>

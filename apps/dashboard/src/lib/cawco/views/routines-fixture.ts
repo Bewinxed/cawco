@@ -296,17 +296,17 @@ export const CHECK_GATED: Routine = {
     approved: true,
     machines: [
       {
-        machine: "obelisk-of-light",
+        machine: "build-box",
         checkedAt: now - 2 * HOUR_MS,
         outcome: "quiet",
         said: null,
         wokeAt: now - 26 * HOUR_MS,
       },
       {
-        machine: "uwucloud",
+        machine: "cloud-runner",
         checkedAt: now - 2 * HOUR_MS,
         outcome: "failed",
-        said: "The command could not be run: uwucloud stopped answering (timeout).",
+        said: "The command could not be run: cloud-runner stopped answering (timeout).",
         wokeAt: null,
       },
     ],
@@ -317,7 +317,7 @@ export const CHECK_GATED: Routine = {
       26 * HOUR_MS,
       4,
       "delivered",
-      "3 new CVEs on obelisk-of-light: filed tsk-14 for openssl 3.0.13 (CVE-2024-5535); libexpat and zlib have no fix yet."
+      "3 new CVEs on build-box: filed tsk-14 for openssl 3.0.13 (CVE-2024-5535); libexpat and zlib have no fix yet."
     ),
   ],
   runsTotal: 1,

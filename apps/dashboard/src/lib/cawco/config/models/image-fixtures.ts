@@ -1,7 +1,7 @@
 /**
  * The fleet as Models CawCo uses › Images reads it, for its stories and its
- * bench (`/dev/models`): the owner's four machines (obelisk-of-light,
- * Omars-MacBook-Pro, niftybot.art, uwucloud) with the accounts and the
+ * bench (`/dev/models`): the owner's four machines (build-box,
+ * studio-mac, media-box, cloud-runner) with the accounts and the
  * Antigravity CLI each holds. Shaped as the hub answers them (core
  * protocol `AgentRow`, `/api/accounts`); every value is made up here.
  */
@@ -38,32 +38,32 @@ const machine = (
 });
 
 /**
- * As it stands today: ChatGPT on three of four (uwucloud holds no login),
- * Antigravity on one (the Mac hasn't it, niftybot.art's is signed out,
- * uwucloud's is installing), the Gemini API on one (obelisk-of-light's key).
+ * As it stands today: ChatGPT on three of four (cloud-runner holds no login),
+ * Antigravity on one (the Mac hasn't it, media-box's is signed out,
+ * cloud-runner's is installing), the Gemini API on one (build-box's key).
  */
 export const MACHINES: ImageMachine[] = [
   machine(
     "d04ca118428001f1",
-    "obelisk-of-light",
+    "build-box",
     "linux-x64",
     agy("installed", "signed-in")
   ),
   machine(
     "271a214a5d568e4c",
-    "Omars-MacBook-Pro.local",
+    "studio-mac.local",
     "darwin-arm64",
     agy("missing")
   ),
   machine(
     "b106e1516d863601",
-    "niftybot.art",
+    "media-box",
     "linux-x64",
     agy("installed", "signed-out")
   ),
   machine(
     "50b2e0c25123cc41",
-    "uwucloud",
+    "cloud-runner",
     "linux-arm64",
     agy("installing"),
     "offline"
@@ -87,14 +87,14 @@ export const ACCOUNTS: ImageAccounts = {
       provider: "openai-codex",
       kind: "oauth",
       label: "Personal",
-      email: "omar@petralab.dev",
+      email: "sam@example.dev",
     },
     {
       id: BOT,
       provider: "openai-codex",
       kind: "oauth",
       label: null,
-      email: "bots@niftybot.art",
+      email: "bots@example.dev",
     },
     {
       id: KEY,

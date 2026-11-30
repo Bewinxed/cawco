@@ -140,7 +140,7 @@
   }
 
   // The hub's place: every turn is loaded here, so the engine's answer adds
-  // none; a machine that does not answer is obelisk, as a real one is named.
+  // none; a machine that does not answer is build-box, as a real one is named.
   /** What the engine answers for this conversation: every place, each by its stored record. */
   const ENGINE = SAID.flatMap((s, n): Omit<FindPlace, "n">[] => {
     const text = wordsOf(s);
@@ -167,7 +167,7 @@
   }).map((place, n): FindPlace => ({ ...place, n }));
 
   // The hub's place: every turn is loaded here, so the engine's places are
-  // each the transcript's own; a machine that does not answer is obelisk,
+  // each the transcript's own; a machine that does not answer is build-box,
   // as a real one is named. One window holds every place.
   askPlacesWith((_viewId, _words, window): Promise<Read<FindPlacesAnswer>> => {
     const kept = ENGINE.filter(
@@ -182,7 +182,7 @@
       ok: true,
       value: {
         counts,
-        machine: { heard, id: "obelisk", name: "obelisk" },
+        machine: { heard, id: "build-box", name: "build-box" },
         offset: 0,
         places: heard === "answered" ? kept : [],
         through: Date.now(),

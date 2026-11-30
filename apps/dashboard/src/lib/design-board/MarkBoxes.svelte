@@ -46,8 +46,8 @@
       : "Keep it running",
     menu: two ? "Open the folder the session works in" : "Open the folder",
     alert: two
-      ? "Sessions on obelisk pause while it updates its daemon"
-      : "Sessions on obelisk pause",
+      ? "Sessions on build-box pause while it updates its daemon"
+      : "Sessions on build-box pause",
     row: two ? "Anthropic API key, used by three harnesses" : "API key",
   });
 

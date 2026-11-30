@@ -132,8 +132,8 @@
     host: asked === "local" || real ? "local" : "container",
     key: "project:northwind",
     lastUsedAt: Date.now(),
-    machineId: "obelisk",
-    machineName: "obelisk",
+    machineId: "build-box",
+    machineName: "build-box",
     name: "Northwind's browser",
     ...(origin ? { origin } : {}),
     projectId: "northwind",
@@ -151,8 +151,8 @@
       : null,
   });
   const machine = {
-    machineId: "obelisk",
-    name: "obelisk",
+    machineId: "build-box",
+    name: "build-box",
     online: asked !== "away",
   };
   /** The layout switch, in the mode's place while the person holds the browser (PreviewPane's rule). */

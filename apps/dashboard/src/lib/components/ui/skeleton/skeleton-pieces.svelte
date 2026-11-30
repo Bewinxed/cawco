@@ -29,14 +29,14 @@
   /** Two of the same row: a list is captured with two, its skeleton one row repeated. */
   export const CAPTURE_MACHINES: PieceMachine[] = [
     {
-      name: "obelisk-of-light",
+      name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "cpu",
       live: true,
     },
     {
-      name: "obelisk-of-light",
+      name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "cpu",
@@ -45,7 +45,7 @@
   ];
 
   export const CAPTURE_SESSION: PieceSession = {
-    title: "Deploy the hub to obelisk-of-light",
+    title: "Deploy the hub to build-box",
     status: "Working",
     summary: "Started 2 min ago by Caw on main, 3 files changed so far.",
   };

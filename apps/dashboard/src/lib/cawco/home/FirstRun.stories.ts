@@ -1,7 +1,7 @@
 /**
  * First run on the fleet board (Component Story Format 3, live
  * components): the steps to a first project on the owner's own fleet
- * (obelisk, Claude Code), from a fresh hub to the first project, the
+ * (build-box, Claude Code), from a fresh hub to the first project, the
  * fleet's helpers and step lists and the usability feedback question asked
  * in place on the way. The meta's
  * args are every story's; a story's own args are what it changes.
@@ -11,9 +11,9 @@ import FirstRun from "./FirstRun.svelte";
 
 const none = () => undefined;
 
-/** obelisk online, nothing else done yet: what each story changes it from. */
+/** build-box online, nothing else done yet: what each story changes it from. */
 const FRESH: FirstRunState = {
-  machine: { state: "done", name: "obelisk" },
+  machine: { state: "done", name: "build-box" },
   harness: { state: "todo" },
   ownTools: { helpers: null, stepLists: null },
   ownToolsFaults: { helpers: null, stepLists: null },
@@ -22,7 +22,7 @@ const FRESH: FirstRunState = {
   project: false,
 };
 
-/** Signed in with Claude Code on obelisk. */
+/** Signed in with Claude Code on build-box. */
 const SIGNED_IN: FirstRunState = {
   ...FRESH,
   harness: { state: "done", harness: "Claude Code" },
@@ -52,7 +52,7 @@ export default {
   parameters: { viewport: 1212 },
 };
 
-/** obelisk has just joined: Caw arrives, step 1 ticks, sign-in is next. */
+/** build-box has just joined: Caw arrives, step 1 ticks, sign-in is next. */
 export const Arrived = { args: { arrived: true } };
 
 /** A fresh hub with no machine: Caw asleep, Add machine is the one thing to do. */
@@ -62,10 +62,10 @@ export const Fresh = {
   },
 };
 
-/** obelisk joined and went offline: step 1 names it and says how it ticks. */
+/** build-box joined and went offline: step 1 names it and says how it ticks. */
 export const Offline = {
   args: {
-    steps: { ...FRESH, machine: { state: "offline", name: "obelisk" } },
+    steps: { ...FRESH, machine: { state: "offline", name: "build-box" } },
   },
 };
 
@@ -77,7 +77,7 @@ export const SignInFailed = {
       harness: {
         state: "failed",
         reason:
-          "Claude Code on obelisk didn't finish signing in (the browser window closed). Sign in again; nothing else has changed.",
+          "Claude Code on build-box didn't finish signing in (the browser window closed). Sign in again; nothing else has changed.",
       },
     },
   },
@@ -142,7 +142,7 @@ export const ProjectNext = {
   },
 };
 
-/** On a phone: obelisk just joined. */
+/** On a phone: build-box just joined. */
 export const ArrivedPhone = {
   args: { arrived: true },
   parameters: { viewport: 390 },

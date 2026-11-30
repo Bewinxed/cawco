@@ -228,7 +228,7 @@
             {#if outputShown}
               <pre
                 id="tool-output-{machineId}-{spec.id}"
-                class="flex-none rounded-xs bg-bg-2 px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+                class="flex-none rounded-xs code-well px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
                 transition:unfold>{update.output}</pre>
             {/if}
           {/if}

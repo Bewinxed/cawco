@@ -47,5 +47,5 @@ export const Refused = {
 
 /** A field that can't be changed here. */
 export const Disabled = {
-  args: { value: "obelisk-of-light", disabled: true },
+  args: { value: "build-box", disabled: true },
 };

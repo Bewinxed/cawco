@@ -33,8 +33,7 @@ export const LongName = {
   args: {
     icon: IconFolder,
     hue: "var(--color-label-yellow)",
-    label:
-      "The folder and branch this session starts from, on obelisk-of-light",
+    label: "The folder and branch this session starts from, on build-box",
     wrap: true,
   },
 };

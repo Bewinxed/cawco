@@ -17,7 +17,7 @@ export default {
   component: AlertFrame,
   args: {
     icon: IconInfo,
-    title: "Sessions on obelisk pause while it updates",
+    title: "Sessions on build-box pause while it updates",
     line: "The daemon restarts in about a minute; nothing running is lost.",
   },
 };

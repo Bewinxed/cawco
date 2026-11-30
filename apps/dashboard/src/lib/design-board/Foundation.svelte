@@ -107,7 +107,7 @@
   const ROLE: Record<string, { sample: string; use: string }> = {
     "type-kpi": { sample: "14,280", use: "A figure read at a glance" },
     "type-title": {
-      sample: "Deploy the hub to obelisk-of-light",
+      sample: "Deploy the hub to build-box",
       use: "The head of a screen, sheet or card",
     },
     "type-label": {
@@ -198,7 +198,7 @@
                   {@attach probe(shelf.kind, name)}
                 >
                   {shelf.kind === "leading"
-                    ? "The session on obelisk-of-light finished its checks and waits for your review."
+                    ? "The session on build-box finished its checks and waits for your review."
                     : "Move the session to studio-mac"}
                 </span>
                 <span class="text-tx-2 type-meta">

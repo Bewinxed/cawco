@@ -96,13 +96,13 @@
   const TRANSCRIPT = "Transcript";
   const REPLIES = [
     [
-      "The deploy to **obelisk-of-light** finished, and all 14 checks passed. Two things changed since the last run:",
+      "The deploy to **build-box** finished, and all 14 checks passed. Two things changed since the last run:",
       "",
       "1. The hub now restarts `cawco-hub` only after its migrations land, so a session no longer sees a half-written database.",
       "2. The board reads `--font-sans` and `--font-mono` from one place, so a pair changes every role at once.",
       "",
       "```ts",
-      'const machine = "obelisk-of-light";',
+      'const machine = "build-box";',
       "await deploy(machine, { retries: 3, timeoutMs: 90_000 });",
       "// 0O 1lI 5S 8B: every glyph apart",
       "```",

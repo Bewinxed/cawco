@@ -101,15 +101,15 @@ export const fleetMachine = (
 
 /** Eight machines, one in each sign-in state a status reaches. */
 export const signinFleet = (): Machine[] => [
-  fleetMachine("m-nifty", "niftybot.art", "linux", agyMissing),
+  fleetMachine("m-media", "media-box", "linux", agyMissing),
+  fleetMachine("m-build-box", "build-box", "linux", agyStatus("signed-out")),
+  fleetMachine("m-studio", "studio-mac", "darwin", agyStatus("signed-in")),
   fleetMachine(
-    "m-obelisk",
-    "obelisk-of-light",
+    "m-cloud",
+    "cloud-runner",
     "linux",
-    agyStatus("signed-out")
+    agyStatus("unknown", AGY_UNREAD)
   ),
-  fleetMachine("m-omar", "Omars-MacBook-Pro", "darwin", agyStatus("signed-in")),
-  fleetMachine("m-uwu", "uwucloud", "linux", agyStatus("unknown", AGY_UNREAD)),
   fleetMachine("m-hangar", "hangar", "linux", agyStatus("signed-out"), false),
   fleetMachine("m-roost", "roost", "darwin", agyStatus("signed-out")),
   fleetMachine("m-crow", "crowsnest", "linux", agyStatus("signed-out")),

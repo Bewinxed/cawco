@@ -34,19 +34,9 @@ export const EveryState = { args: {} };
 export const AllSignedIn = {
   args: {
     machines: [
-      fleetMachine(
-        "m-obelisk",
-        "obelisk-of-light",
-        "linux",
-        agyStatus("signed-in")
-      ),
-      fleetMachine(
-        "m-omar",
-        "Omars-MacBook-Pro",
-        "darwin",
-        agyStatus("signed-in")
-      ),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyStatus("signed-in")),
+      fleetMachine("m-build-box", "build-box", "linux", agyStatus("signed-in")),
+      fleetMachine("m-studio", "studio-mac", "darwin", agyStatus("signed-in")),
+      fleetMachine("m-cloud", "cloud-runner", "linux", agyStatus("signed-in")),
     ],
   },
 };
@@ -55,8 +45,8 @@ export const AllSignedIn = {
 export const NotInstalled = {
   args: {
     machines: [
-      fleetMachine("m-nifty", "niftybot.art", "linux", agyMissing),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyMissing),
+      fleetMachine("m-media", "media-box", "linux", agyMissing),
+      fleetMachine("m-cloud", "cloud-runner", "linux", agyMissing),
     ],
   },
 };
@@ -66,17 +56,12 @@ export const Unknown = {
   args: {
     machines: [
       fleetMachine(
-        "m-uwu",
-        "uwucloud",
+        "m-cloud",
+        "cloud-runner",
         "linux",
         agyStatus("unknown", AGY_UNREAD)
       ),
-      fleetMachine(
-        "m-obelisk",
-        "obelisk-of-light",
-        "linux",
-        agyStatus("unknown")
-      ),
+      fleetMachine("m-build-box", "build-box", "linux", agyStatus("unknown")),
     ],
   },
 };
@@ -93,15 +78,15 @@ export const Offline = {
         false
       ),
       fleetMachine(
-        "m-omar",
-        "Omars-MacBook-Pro",
+        "m-studio",
+        "studio-mac",
         "darwin",
         agyStatus("signed-in"),
         false
       ),
       fleetMachine(
-        "m-uwu",
-        "uwucloud",
+        "m-cloud",
+        "cloud-runner",
         "linux",
         agyStatus("unknown", AGY_UNREAD),
         false
@@ -128,31 +113,26 @@ export const OneMachine = {
 export const NoUnknownHarness = {
   args: {
     machines: [
-      fleetMachine(
-        "m-obelisk",
-        "obelisk-of-light",
-        "linux",
-        agyStatus("signed-in")
-      ),
-      fleetMachine("m-uwu", "uwucloud", "linux", agyStatus("signed-out")),
+      fleetMachine("m-build-box", "build-box", "linux", agyStatus("signed-in")),
+      fleetMachine("m-cloud", "cloud-runner", "linux", agyStatus("signed-out")),
     ],
   },
 };
 
-/** obelisk-of-light reports goose, which this hub can't run. */
+/** build-box reports goose, which this hub can't run. */
 export const OneUnknownHarness = {
   args: {
     machines: [
       {
         ...fleetMachine(
-          "m-obelisk",
-          "obelisk-of-light",
+          "m-build-box",
+          "build-box",
           "linux",
           agyStatus("signed-in")
         ),
         unknownHarnesses: ["goose"],
       },
-      fleetMachine("m-uwu", "uwucloud", "linux", agyStatus("signed-out")),
+      fleetMachine("m-cloud", "cloud-runner", "linux", agyStatus("signed-out")),
     ],
   },
 };
@@ -176,8 +156,8 @@ export const ManyUnknownHarnesses = {
       },
       {
         ...fleetMachine(
-          "m-omar",
-          "Omars-MacBook-Pro",
+          "m-studio",
+          "studio-mac",
           "darwin",
           agyStatus("signed-out")
         ),

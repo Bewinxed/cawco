@@ -239,7 +239,7 @@
         {#if proposed}
           <pre
             data-slot="args"
-            class="max-h-48 m-0 py-space-2 px-space-3 overflow-auto border border-ui-2 rounded-sm bg-bg-2 type-meta font-mono liga-none whitespace-pre-wrap wrap-anywhere">{action.args}</pre>
+            class="max-h-48 m-0 py-space-2 px-space-3 overflow-auto code-well rounded-sm type-meta font-mono liga-none whitespace-pre-wrap wrap-anywhere">{action.args}</pre>
         {/if}
         <RowFault reason={actionProblem[action.id] ?? null} />
         <div

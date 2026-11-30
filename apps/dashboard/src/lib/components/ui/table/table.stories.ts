@@ -12,7 +12,7 @@ export default {
     label: "Machines",
     columns: ["Machine", "System", "Sessions", "Last seen"],
     rows: [
-      ["obelisk-of-light", "Linux", "3", "Now"],
+      ["build-box", "Linux", "3", "Now"],
       ["studio-mac", "macOS", "0", "2 hours ago"],
       ["nimbus-build-02", "Linux", "1", "Now"],
     ],

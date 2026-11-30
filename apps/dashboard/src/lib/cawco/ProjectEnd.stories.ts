@@ -4,7 +4,7 @@
  * "Forget project…" or "Delete project…" is pressed. StopTrayView draws it
  * from its job in stop-work.svelte.ts; these are its steps with the records the
  * hub held for "Private office" on 2026-11-04 (its Caw and three delegates
- * running on obelisk, its checkout and a second on kestrel). Turning its
+ * running on build-box, its checkout and a second on kestrel). Turning its
  * Caw off is the same tray, each row checked to stop.
  */
 
@@ -134,20 +134,20 @@ export const RefusedShared = {
     refusal: projectTrashWords.placeShared(
       NAME,
       "/home/bewinxed/office",
-      "obelisk",
+      "build-box",
       "Cawco"
     ),
   }),
 };
 
-/** Refused: obelisk's agent predates deleting a workspace, so its clone stayed. */
+/** Refused: build-box's agent predates deleting a workspace, so its clone stayed. */
 export const RefusedOldAgent = {
   args: tray({
     kind: "delete",
     refusal: projectTrashWords.notRemoved(
       NAME,
       "Workspace 3d062e2d",
-      "obelisk",
+      "build-box",
       "its machine kept the clone: its agent predates deleting a project for good"
     ),
   }),

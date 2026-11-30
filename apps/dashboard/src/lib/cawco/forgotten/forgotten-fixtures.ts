@@ -106,11 +106,11 @@ export const BALCONY = named(
   [
     {
       machineId: "m1",
-      machineName: "obelisk",
+      machineName: "build-box",
       // A folder the person named: it stays on disk.
       made: false,
       path: "/home/bewinxed/garden",
-      // Its folder sits inside a live project's whole home folder, as on obelisk.
+      // Its folder sits inside a live project's whole home folder, as on build-box.
       within: [{ id: "hyucksfield", name: "HyucksField" }],
     },
   ]

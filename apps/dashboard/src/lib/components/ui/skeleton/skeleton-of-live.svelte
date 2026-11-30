@@ -4,7 +4,7 @@
   /** The machines a fleet's list shows, in the order they joined. */
   const FLEET: PieceMachine[] = [
     {
-      name: "obelisk-of-light",
+      name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "cpu",

@@ -174,7 +174,7 @@
               {#if line.state.kind === "failed" && opened[line.machineId]}
                 <pre
                   id={outputId}
-                  class="m-0 max-h-56 overflow-auto rounded-xs bg-bg-2 px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+                  class="m-0 max-h-56 overflow-auto rounded-xs code-well px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
                   transition:unfold>{line.state.output}</pre>
               {/if}
               {#if refused}

@@ -3,9 +3,9 @@
    * CODEX SIGN-IN — Configure › Accounts with a ChatGPT account open, from
    * fixtures, no hub: Codex's own sign-in as a row of its own under each
    * machine that runs Codex (the owner's pick "A row per sign-in",
-   * 2026-11-17). niftybot.art is signed in for both, obelisk-of-light for
+   * 2026-11-17). media-box is signed in for both, build-box for
    * pi and OpenCode with its Codex sign-in open and its code waiting,
-   * Omars-MacBook-Pro offline, uwucloud runs pi alone and is signed out.
+   * studio-mac offline, cloud-runner runs pi alone and is signed out.
    * `?theme=light|dark` sets the scheme; `?open=none` puts the popover away.
    *
    * The Codex routes are answered here as the hub answers them (`fetch` for
@@ -65,20 +65,10 @@
     harnesses: harnesses.map(report),
   });
   const MACHINES: Machine[] = [
-    machine("m-nifty", "niftybot.art", ["claude", "pi", "opencode", "codex"]),
-    machine("m-obelisk", "obelisk-of-light", [
-      "claude",
-      "pi",
-      "opencode",
-      "codex",
-    ]),
-    machine(
-      "m-omar",
-      "Omars-MacBook-Pro",
-      ["claude", "opencode", "codex"],
-      false
-    ),
-    machine("m-uwu", "uwucloud", ["claude", "pi"]),
+    machine("m-media", "media-box", ["claude", "pi", "opencode", "codex"]),
+    machine("m-build-box", "build-box", ["claude", "pi", "opencode", "codex"]),
+    machine("m-studio", "studio-mac", ["claude", "opencode", "codex"], false),
+    machine("m-cloud", "cloud-runner", ["claude", "pi"]),
   ];
 
   const account = (
@@ -168,8 +158,8 @@
     catalogs: [],
     codexLeaving: [],
     codexSignins: [
-      { accountId: "acc-maya", machineId: "m-nifty" },
-      { accountId: "acc-maya", machineId: "m-omar" },
+      { accountId: "acc-maya", machineId: "m-media" },
+      { accountId: "acc-maya", machineId: "m-studio" },
     ],
     credit: [],
     pending: [],
@@ -177,26 +167,26 @@
     rebalances: [],
     routing: [],
     signins: [
-      signin("acc-maya", "m-nifty", "signed-in"),
-      signin("acc-maya", "m-obelisk", "signed-in"),
-      signin("acc-maya", "m-omar", "signed-in"),
-      signin("acc-maya", "m-uwu", "signed-out"),
+      signin("acc-maya", "m-media", "signed-in"),
+      signin("acc-maya", "m-build-box", "signed-in"),
+      signin("acc-maya", "m-studio", "signed-in"),
+      signin("acc-maya", "m-cloud", "signed-out"),
     ],
   };
 
-  // obelisk-of-light's Codex sign-in is open, its code waiting.
+  // build-box's Codex sign-in is open, its code waiting.
   writeJson(
     "cawco:account-signin",
     {
       on:
         page.url.searchParams.get("open") === "none"
           ? null
-          : "acc-maya:m-obelisk:codex",
+          : "acc-maya:m-build-box:codex",
     },
     "session"
   );
   const own = () => Promise.resolve(MAYA.id);
-  const codex = codexFlow(own, MAYA.id, "m-obelisk");
+  const codex = codexFlow(own, MAYA.id, "m-build-box");
   codex.expiresAt = NOW + 12 * MINUTE_MS + 41_000;
 
   /** The bench's hub, at the Codex routes and the accounts read alone. */
@@ -269,7 +259,7 @@
     // The code shown at first is waited on as the hub's kept one is.
     codex.resume({
       accountId: MAYA.id,
-      machineId: "m-obelisk",
+      machineId: "m-build-box",
       codex: true,
       challenge: {
         expiresAt: codex.expiresAt,
