@@ -443,6 +443,48 @@ function glideFrom(layer: HTMLElement, from: DOMRect): void {
   }
 }
 
+/**
+ * Layers placed at their open, waiting for their closed look to take the
+ * side they opened on before they let go of it: their style is taken once,
+ * for all of them, after the writes of every layer placed in the same
+ * delivery, then each lets go of its closed look (`data-placing`) and says
+ * where it stands. Each read on its own restyled the page under the writes
+ * of the layers before it (the design board's mount: 17 restyles, 85ms).
+ */
+const opening: {
+  detail: Placed;
+  layer: HTMLElement;
+  surface: HTMLElement;
+}[] = [];
+
+/** Lets go of every layer waiting in `opening`, after one style pass. */
+function letGoOpening(): void {
+  const now = opening.splice(0);
+  const [first] = now;
+  if (!first) {
+    return;
+  }
+  // Its closed look takes the side before it opens from it: one read styles
+  // the whole page, every waiting surface with it.
+  getComputedStyle(first.surface).getPropertyValue("translate");
+  for (const { layer, detail } of now) {
+    delete layer.dataset.placing;
+    layer.dispatchEvent(new CustomEvent<Placed>(PLACED, { detail }));
+  }
+}
+
+/** `layer` lets go of its closed look once the delivery's layers are all written. */
+function letGoOnceStyled(
+  layer: HTMLElement,
+  surface: HTMLElement,
+  detail: Placed
+): void {
+  opening.push({ layer, surface, detail });
+  if (opening.length === 1) {
+    queueMicrotask(letGoOpening);
+  }
+}
+
 /** The name moved from one anchor to the next. */
 function rename(
   from: Anchorable | null,
@@ -671,13 +713,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         surface.dataset.align = align;
         meetAt(surface, meet);
         if (job.entering) {
-          // Its closed look takes the side before it opens from it.
-          getComputedStyle(surface).getPropertyValue("translate");
-          delete layer.dataset.placing;
+          letGoOnceStyled(layer, surface, { box, side });
+        } else {
+          layer.dispatchEvent(
+            new CustomEvent<Placed>(PLACED, { detail: { box, side } })
+          );
         }
-        layer.dispatchEvent(
-          new CustomEvent<Placed>(PLACED, { detail: { box, side } })
-        );
       };
     };
 

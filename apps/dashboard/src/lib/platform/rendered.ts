@@ -10,7 +10,8 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  * content-visibility property to hidden"
  * (https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility).
  * The platform's event for skipped content, `contentvisibilityautostatechange`,
- * fires only for `content-visibility: auto`, and a skipped subtree fires no
+ * fires only for `content-visibility: auto`, and is heard for every ancestor
+ * that skips the element or draws it again; a skipped subtree fires no
  * ResizeObserver; an IntersectionObserver reports it as not intersecting and
  * reports it again the frame it is rendered (measured in WebKit and
  * Chromium). Not intersecting, the element counts as skipped only when
@@ -34,6 +35,9 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
  *
  * `change` hears each edge: the first only when it is not rendered.
  */
+/** Not rendered also where an ancestor's `content-visibility: auto` skips it. */
+const SKIPPED: CheckVisibilityOptions = { contentVisibilityAuto: true };
+
 export function watchRendered(
   node: Element,
   change: (rendered: boolean) => void
@@ -78,13 +82,34 @@ export function watchRendered(
       turn(laidOut);
       return;
     }
-    turn(node.checkVisibility());
+    turn(node.checkVisibility(SKIPPED));
   });
   shown.observe(node);
+  // An ancestor `content-visibility: auto` starts or stops skipping: an edge
+  // no observer reports where the element stays out of view (the design
+  // board's sections, skipped once each has been drawn), and before it
+  // highlight read the rows of every skipped section it was told of,
+  // laying each out again (90 forced layouts in the board's mount frame).
+  const skips = (event: Event) => {
+    if (
+      "skipped" in event &&
+      typeof event.skipped === "boolean" &&
+      event.target instanceof Node &&
+      event.target.contains(node)
+    ) {
+      turn(!event.skipped);
+    }
+  };
+  document.addEventListener("contentvisibilityautostatechange", skips, true);
   return {
     stop: () => {
       shown.disconnect();
       sized.disconnect();
+      document.removeEventListener(
+        "contentvisibilityautostatechange",
+        skips,
+        true
+      );
     },
   };
 }
