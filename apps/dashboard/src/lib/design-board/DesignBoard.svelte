@@ -19,8 +19,19 @@
   import "./type-pairs/type-pairs.css";
   import { PAIRS, type Pair, slugOf, TODAY } from "./type-pairs/pairs.js";
 
-  /** The Sans + Mono pair the whole board is set in (its switcher's). */
-  let { pair = TODAY }: { pair?: Pair } = $props();
+  let {
+    pair = TODAY,
+    nightEdge = "Today",
+  }: {
+    /** The Sans + Mono pair the whole board is set in (its switcher's). */
+    pair?: Pair;
+    /**
+     * The dark scheme's edge on a floating surface (a popover, a menu, a
+     * dialog, a sheet, a toast): the ring as it is, or a stronger one that
+     * reads as a line against the float's own fill (theme.css `surface`).
+     */
+    nightEdge?: "Today" | "Stronger";
+  } = $props();
 
   const SCHEMES = [
     { scheme: "light", label: "Light" },
@@ -264,7 +275,12 @@
   </ul>
 {/snippet}
 
-<div class="flex h-dvh bg-bg text-tx" data-board data-pair={slugOf(pair)}>
+<div
+  class="flex h-dvh bg-bg text-tx"
+  data-board
+  data-pair={slugOf(pair)}
+  style:--night-edge={nightEdge === "Stronger" ? 1 : undefined}
+>
   <nav
     aria-label="Sections"
     class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui p-space-4 max-desk:hidden"
