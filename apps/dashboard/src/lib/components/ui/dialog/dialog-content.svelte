@@ -8,8 +8,12 @@
    * its ground, ring, night rim and layered shadow at its level, two steps
    * above what it opens over, at the xl radius with the body's 16px
    * padding, and what stands in it (its buttons, its header's tile) one step
-   * above it again; it enters over --duration-slow on ease-out rising 6px and exits
-   * over --duration-base, and with reduced motion only the scrim fades. Under it
+   * above it again; it enters over --duration-slow on ease-out, fading in and
+   * rising --spacing-space-2 from its @starting-style, and leaves the same way
+   * over --duration-base, as transitions on `data-state`, so a close caught
+   * mid-open (or an open mid-close) turns back from where it is; with reduced
+   * motion it only fades. Its rise is `transform`, apart from the `translate`
+   * that centres it. Under it
    * (Breakpoints: 640px), the drawer's one bottom sheet: the raised surface
    * full-bleed, flush on the screen's foot, 12px top corners, the hairline
    * on its top edge, the grabber, the content 16px in from the sides and
@@ -21,7 +25,7 @@
    */
   export const dialogTrayVariants = tv({
     slots: {
-      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:motion-safe:data-closed:animate-rise-out phone:motion-safe:data-open:animate-rise-in max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
+      tray: "surface fixed phone:top-1/2 phone:left-1/2 z-(--layer-float) flex phone:max-h-dvh-85 w-full phone:max-w-112 phone:-translate-x-1/2 phone:-translate-y-1/2 flex-col phone:rounded-xl outline-none phone:transition-opacity phone:duration-(--duration-slow) phone:ease-out phone:data-closed:opacity-0 phone:starting:data-open:opacity-0 phone:data-closed:duration-(--duration-base) phone:motion-safe:[transition-property:opacity,transform] phone:motion-safe:data-closed:[transform:translateY(var(--spacing-space-2))] phone:motion-safe:starting:data-open:[transform:translateY(var(--spacing-space-2))] max-phone:inset-x-0 max-phone:bottom-0 max-phone:max-h-vh-85 max-phone:w-full max-phone:rounded-t-lg max-phone:motion-reduce:data-closed:animate-fade-out max-phone:motion-reduce:data-closed:anim-dur-fast max-phone:motion-reduce:data-open:animate-fade-in max-phone:motion-reduce:data-open:anim-dur-fast max-phone:motion-safe:data-closed:animate-sheet-out max-phone:motion-safe:data-open:animate-sheet-in",
       body: "phone:p-space-4 max-phone:px-4 max-phone:pb-[calc(--spacing(4)+var(--safe-bottom))]",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
