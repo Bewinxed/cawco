@@ -12,15 +12,20 @@
   import type { Snippet } from "svelte";
   import InlineBlockConversation from "#lib/cawco/transcript/inline-block-conversation-frame.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Switch } from "#lib/components/ui/switch/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import Foundation from "./Foundation.svelte";
   import { type Family, framesOf, GROUPS, titleOf } from "./families.js";
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
+  import "./guides.css";
   import "./type-pairs/type-pairs.css";
   import { PAIRS, type Pair, slugOf, TODAY } from "./type-pairs/pairs.js";
 
   /** The Sans + Mono pair the whole board is set in (its switcher's). */
   let { pair = TODAY }: { pair?: Pair } = $props();
+
+  /** The layout guides drawn over the kit's lead-grid pieces (guides.css). */
+  let guides = $state(false);
 
   const SCHEMES = [
     { scheme: "light", label: "Light" },
@@ -264,7 +269,12 @@
   </ul>
 {/snippet}
 
-<div class="flex h-dvh bg-bg text-tx" data-board data-pair={slugOf(pair)}>
+<div
+  class="flex h-dvh bg-bg text-tx"
+  data-board
+  data-guides={guides || undefined}
+  data-pair={slugOf(pair)}
+>
   <nav
     aria-label="Sections"
     class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui p-space-4 max-desk:hidden"
@@ -284,12 +294,18 @@
         {@render index()}
       </div>
     </details>
-    <header class="flex flex-col gap-space-1">
-      <h1 class="type-kpi">CawCo design system</h1>
-      <p class="text-tx-2 type-body">
-        Semantic roles, shared scales, and core kit components in their states,
-        light and dark side by side.
-      </p>
+    <header class="flex flex-wrap items-end justify-between gap-space-4">
+      <div class="flex flex-col gap-space-1">
+        <h1 class="type-kpi">CawCo design system</h1>
+        <p class="text-tx-2 type-body">
+          Semantic roles, shared scales, and core kit components in their
+          states, light and dark side by side.
+        </p>
+      </div>
+      <label class="flex items-center gap-space-2 type-label">
+        <Switch bind:checked={guides} />
+        Layout guides
+      </label>
     </header>
 
     {#snippet transcript()}
