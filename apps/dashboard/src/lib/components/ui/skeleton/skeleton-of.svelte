@@ -372,10 +372,10 @@
             {/each}
           </div>
           <div
-            class="sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden in-data-away:[animation-play-state:paused] group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
+            class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden in-data-away:[animation-play-state:paused] group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
           >
             <div
-              class="sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 in-data-away:[animation-play-state:paused] forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
+              class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 in-data-away:[animation-play-state:paused] forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
             >
               {@render lines(
                 layer.items.filter((it) => it.kind !== "frame"),

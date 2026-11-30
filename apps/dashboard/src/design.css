@@ -2399,9 +2399,20 @@
 /* The hand-over: each bone fades a step after the one before it in reading
    order (`--sketch-at`), counted from the first on screen
    (`--sketch-from-at`); at once
-   with less motion. */
+   with less motion. Faded out, the pane is hidden for good: held at
+   opacity 0 it kept its backdrop blur on the compositor for as long as the
+   content stood (`visibility` turns at the fade's end). */
+@keyframes sketch-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 @utility animate-sketch-out {
-  animation: fade-out var(--duration-base) var(--ease-out) both;
+  animation: sketch-out var(--duration-base) var(--ease-out) both;
   animation-delay: calc(
     max(0, var(--sketch-at) - var(--sketch-from-at)) * var(--duration-fast) / 4
   );
@@ -2615,9 +2626,12 @@
     background-color: var(--color-bg-2);
   }
 }
+/* Hidden at rest (the layer's own `invisible`), not only clear: a clear
+   layer kept its backdrop blur on the compositor with nothing under it. */
 @keyframes head-fade {
   to {
     opacity: 1;
+    visibility: visible;
   }
 }
 @keyframes kit-tip-in {
