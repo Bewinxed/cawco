@@ -1,18 +1,19 @@
 /**
- * A row's state, one of the two ways the owner picks between (his thought
- * on the live state: "a badge with the live indicator inside it… where the
- * badges widths we try to make them align"; the other is row-state-glyph.stories.ts): a badge holding the glyph and its word, every badge of a list one width (RowList `evenTrail`).
- * Drawn on the machine list and the session card together, as the kit's
- * skeletons stand for them (skeleton-pieces), at a list's measure
- * (RowStateFrame). Component Story Format 3, live components.
+ * A row's state as a badge holding its glyph and word, each badge at its
+ * own width on the list's right edge (the owner liked the badges; the empty
+ * room a one-width column left in the short ones read wrong, his pin on the
+ * row state pick). The other way he picks between is
+ * row-state-quiet.stories.ts. Drawn on the machine list and the session card
+ * together, as the kit's skeletons stand for them (skeleton-pieces), at a
+ * list's measure (RowStateFrame). Component Story Format 3, live components.
  */
 import RowStateFrame from "./row-state-frame.svelte";
 
 export default {
-  title: "Kit/Row state/Badge with the glyph",
+  title: "Kit/Row state/Badges at their own width",
   component: RowStateFrame,
   args: { stateLook: "badge" },
 };
 
-/** Each state as a badge holding its glyph and word, every badge of the list one width. */
+/** Every state a badge at its own width, the badges on one right edge. */
 export const BadgeWithGlyph = {};

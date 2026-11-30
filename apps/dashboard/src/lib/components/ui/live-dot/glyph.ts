@@ -5,6 +5,7 @@
  */
 export type GlyphStatus =
   | "idle"
+  | "away"
   | "working"
   | "thinking"
   | "loading"

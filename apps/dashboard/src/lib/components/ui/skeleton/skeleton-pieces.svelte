@@ -121,11 +121,13 @@
     page?: PiecePage;
     /**
      * How a state is said: its live glyph alone, its word kept for a screen
-     * reader (today's); or a badge holding the glyph and its word, every
-     * badge of a list one width (tried beside it, the owner's thought on
-     * the live state).
+     * reader (today's); a badge holding the glyph and its word at its own
+     * width, every badge on the list's right edge (`badge`); or that badge
+     * only for a state that asks something of the person (live, needs you),
+     * a resting state its glyph and word bare and muted (`quiet`), the two
+     * drawn for the owner to pick between.
      */
-    stateLook?: "glyph" | "badge";
+    stateLook?: "glyph" | "badge" | "quiet";
   } = $props();
 
   const ICON = { server: IconServer, key: IconKey, folder: IconFolder };
@@ -133,7 +135,7 @@
   const GLYPH = {
     live: "working",
     idle: "idle",
-    away: "idle",
+    away: "away",
     needs: "needs",
   } as const;
   /** Each state's badge, as a badge says it. */
@@ -143,12 +145,14 @@
     away: "secondary",
     needs: "attn",
   } as const;
+  /** A resting state, which asks nothing of the person. */
+  const RESTING = new Set(["idle", "away"]);
 </script>
 
 {#if piece === "rows"}
   <div class="w-full rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
     {#if machines.length}
-      <RowList aria-label="Machines" evenTrail={stateLook === "badge"}>
+      <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
           {@const mark = ICON[machine.icon]}
           <Row data-bones-row>
@@ -158,19 +162,18 @@
             <span class="line-clip type-label text-tx">{machine.name}</span>
             <span class="line-clip type-meta text-tx-2">{machine.meta}</span>
             {#snippet trail()}
-              {#if machine.state && stateLook === "badge"}
+              {#if machine.state && stateLook !== "glyph"}
                 <Badge
                   status={GLYPH[machine.state]}
-                  variant={BADGE[machine.state]}
-                  ><span>{machine.badge}</span></Badge
+                  variant={stateLook === "quiet" && RESTING.has(machine.state)
+                    ? "ghost"
+                    : BADGE[machine.state]}><span>{machine.badge}</span></Badge
                 >
               {:else if machine.state}
                 <span class="mark-line" data-box title={machine.badge}
-                  ><LiveDot
-                    size="md"
-                    status={GLYPH[machine.state]}
-                    tone={machine.state === "away" ? "caution" : undefined}
-                  /><span class="sr-only">{machine.badge}</span></span
+                  ><LiveDot size="md" status={GLYPH[machine.state]} /><span
+                    class="sr-only">{machine.badge}</span
+                  ></span
                 >
               {:else}
                 <Badge variant="secondary"><span>{machine.badge}</span></Badge>
@@ -197,7 +200,7 @@
   >
     <div class="flex items-center justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
-      {#if stateLook === "badge"}
+      {#if stateLook !== "glyph"}
         <Badge status="working" variant="live"
           ><span>{session.status}</span></Badge
         >
