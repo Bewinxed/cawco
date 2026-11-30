@@ -46,9 +46,7 @@
 <!-- The skeleton's box and the box it holds its content in continue the
      route's column, so the editor's own scroll and held footer stand as
      they do outside it. -->
-<div
-  class="relative flex flex-auto flex-col min-w-0 min-h-0 [&>[data-slot=skeleton-of]]:flex [&>[data-slot=skeleton-of]]:flex-auto [&>[data-slot=skeleton-of]]:flex-col [&>[data-slot=skeleton-of]]:min-h-0 [&>[data-slot=skeleton-of]>.flow-root]:flex [&>[data-slot=skeleton-of]>.flow-root]:flex-auto [&>[data-slot=skeleton-of]>.flow-root]:flex-col [&>[data-slot=skeleton-of]>.flow-root]:min-h-0"
->
+<div class="relative flex flex-auto flex-col min-w-0 min-h-0">
   {#if !loaded && problem}
     <EditorFrame
       canSave={false}
@@ -65,6 +63,8 @@
     </EditorFrame>
   {:else}
     <SkeletonOf
+      class="flex-auto"
+      column
       loading={!loaded}
       bones={viewsEditorBones}
       place="views:editor:{section.slug}"

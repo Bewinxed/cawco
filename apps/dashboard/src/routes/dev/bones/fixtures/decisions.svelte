@@ -14,6 +14,7 @@
   import KindList from "#lib/cawco/decides/KindList.svelte";
   import MemberRecordLines from "#lib/cawco/decides/MemberRecordLines.svelte";
   import {
+    facts,
     fleetRoutes,
     kinds,
     members,
@@ -25,6 +26,7 @@
     skills,
     types,
   } from "#lib/cawco/decides/preview/setup-records.js";
+  import Roster from "#lib/cawco/decides/Roster.svelte";
   import WhoCrumbs from "#lib/cawco/decides/WhoCrumbs.svelte";
   import WhoHead from "#lib/cawco/decides/WhoHead.svelte";
   import DecisionGroups from "#lib/cawco/decisions/views/DecisionGroups.svelte";
@@ -89,6 +91,9 @@
     )
   );
   const named = (ids: string[]) => ids;
+
+  /** The Advisor's card alone, holding its two kinds: the roster's item. */
+  const advisor = members.filter((member) => member.id === "advisor");
 
   /** Two pages alike, each waiting on his picks. */
   const waiting = (name: string): DecisionPageSummary => ({
@@ -156,6 +161,24 @@
   <div class="@container/kinds">
     <KindList {named} who={kindsWho} />
   </div>
+</Piece>
+<!-- One member's card, the roster's grid item: the narrowest line holds one
+     card as narrow as its column's least (70 steps). -->
+<Piece name="decisions-roster-member" narrowest={280}>
+  <Roster
+    asking={null}
+    cols="grid-cols-1"
+    facts={(member) => facts[member.id] ?? null}
+    fault={null}
+    {fleetRoutes}
+    {kinds}
+    members={advisor}
+    onhand={() => Promise.resolve(false)}
+    onputback={() => Promise.resolve(false)}
+    own={[]}
+    {project}
+    routes={fleetRoutes}
+  />
 </Piece>
 <Piece name="decisions-member-record">
   <MemberRecordLines now={NOW} projectId="cawco-dev" record={busy} />
