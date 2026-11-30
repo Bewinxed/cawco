@@ -34,6 +34,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconChevronLeft, IconSend } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -51,8 +52,8 @@
     sendDecision,
   } from "./decisions-api";
   import PageFrame from "./PageFrame.svelte";
-  import RecordCard from "./RecordCard.svelte";
   import StatePill from "./StatePill.svelte";
+  import RecordGrid from "./views/RecordGrid.svelte";
   import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
 
   let {
@@ -330,14 +331,22 @@
       <p class="type-body py-space-4 text-tx-2" role="alert">
         {words.unread(unread)}
       </p>
-    {:else if decided && read?.record}
-      <!-- The record on the page's own grid: two across on a desk, one under;
-           the cards stretch to their row, their content at its top. -->
-      <div class="grid grid-cols-1 gap-space-3 desk:grid-cols-2" in:reveal>
-        {#each read.record.cards as each (each.id)}
-          <RecordCard card={each} {hrefOf} {onopentask} {taskOf} />
-        {/each}
-      </div>
+    {:else if read ? decided : summary !== undefined && isDecided(summary)}
+      <!-- The record, its skeleton while a page the list had decided is read. -->
+      <SkeletonOf
+        loading={read === null}
+        name="decisions-record"
+        slot={`decisions:record:${projectId}:${name}`}
+      >
+        {#if read?.record}
+          <RecordGrid
+            cards={read.record.cards}
+            {hrefOf}
+            {onopentask}
+            {taskOf}
+          />
+        {/if}
+      </SkeletonOf>
     {:else if read?.artifactId}
       <PageFrame
         artifactId={read.artifactId}

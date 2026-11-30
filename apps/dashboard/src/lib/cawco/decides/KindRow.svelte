@@ -85,6 +85,7 @@
 <li
   bind:this={row}
   class="col-span-full grid lead-axis min-w-0 grid-cols-subgrid gap-y-space-2 border-b border-ui py-space-3 last:border-b-0"
+  data-bones-row
   data-kind-row={kind.id}
 >
   <IconTile

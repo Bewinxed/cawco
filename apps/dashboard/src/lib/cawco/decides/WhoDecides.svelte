@@ -39,9 +39,11 @@
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconFolder, IconGlobe } from "#lib/icons.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { WhoDecides } from "./decides.svelte";
   import KindsOfChoice from "./KindsOfChoice.svelte";
+  import WhoCrumbs from "./WhoCrumbs.svelte";
+  import WhoHead from "./WhoHead.svelte";
   import WhoRoster from "./WhoRoster.svelte";
 
   let { projectId }: { projectId: string | null } = $props();
@@ -166,81 +168,29 @@
     class="min-w-0 flex-auto overflow-y-auto pt-space-4 pr-space-6 pb-space-6 pl-space-6 max-desk:px-space-4 max-phone:py-space-4"
   >
     <div class="flex flex-col gap-space-4">
-      <nav
-        aria-label={decidesWords.crumbs}
-        class="flex flex-wrap items-baseline justify-between gap-x-space-4 gap-y-space-1 type-label"
+      <SkeletonOf
+        loading={!project}
+        name="decisions-who-crumbs"
+        slot={`decisions:who-crumbs:${projectId}`}
       >
-        <ol
-          class="m-0 flex min-w-0 list-none flex-wrap items-baseline gap-x-space-2 p-0"
-        >
-          <li class="min-w-0">
-            <a
-              class="text-tx-2 wrap-anywhere can-hover:hover:text-tx focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
-              href="/config/decides">{decidesWords.fleet}</a
-            >
-          </li>
-          <li aria-hidden="true" class="text-tx-2">/</li>
-          <li class="min-w-0">
-            {#if project}
-              <a
-                class="text-tx wrap-anywhere can-hover:hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
-                href={projectHref}>{name}</a
-              >
-            {:else}
-              <Skeleton line="label" radius="text" width="name" />
-            {/if}
-          </li>
-        </ol>
-        <a
-          class="flex-none text-accent underline-offset-2 can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
-          href="{projectHref}?view=decisions">{decidesWords.decisions}</a
-        >
-      </nav>
+        <WhoCrumbs href={projectHref} {name} />
+      </SkeletonOf>
       <div
         class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
         style:--head-cols="minmax(0, 1fr) auto"
       >
-        <header class="flex min-w-0 flex-col gap-space-2">
-          {#if project}
-            <h1 class="m-0 type-title text-balance text-tx wrap-anywhere">
-              {decidesWords.title(name)}
-            </h1>
-          {:else}
-            <Skeleton line="title" radius="text" width="title" />
-          {/if}
-          {#if ready}
-            <p class="m-0 type-body text-pretty text-tx-2">
-              {who.own.length === 0
-                ? decidesWords.follows(name)
-                : decidesWords.except(name, who.own.length)}
-              {#if who.own.length > 0}
-                <button
-                  aria-disabled={who.asking !== null || undefined}
-                  class="text-accent underline underline-offset-2 can-hover:hover:not-aria-disabled:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs aria-disabled:text-tx-2"
-                  onclick={() => {
-                    if (who.asking === null) {
-                      who.useFleet(who.own);
-                    }
-                  }}
-                  type="button"
-                  >{decidesWords.putAllBack(who.own.length)}</button
-                >
-              {/if}
-            </p>
-            <ul
-              class="m-0 flex list-none flex-wrap items-center gap-x-space-4 gap-y-space-1 p-0 type-meta text-tx-2"
-            >
-              <li class="mark-line flex items-center gap-x-space-1">
-                <IconGlobe aria-hidden="true" class="size-icon-sm" />
-                <span>{decidesWords.followsFleet}</span>
-              </li>
-              <li class="mark-line flex min-w-0 items-center gap-x-space-1">
-                <IconFolder aria-hidden="true" class="size-icon-sm flex-none" />
-                <span class="wrap-anywhere">{decidesWords.own(name)}</span>
-              </li>
-            </ul>
-          {/if}
-        </header>
+        <SkeletonOf
+          loading={!ready}
+          name="decisions-who-head"
+          slot={`decisions:who-head:${projectId}`}
+        >
+          <WhoHead
+            asking={who.asking !== null}
+            {name}
+            onputback={() => who.useFleet(who.own)}
+            own={who.own}
+          />
+        </SkeletonOf>
         <KindsOfChoice {named} {who} />
       </div>
       {@render roster()}
