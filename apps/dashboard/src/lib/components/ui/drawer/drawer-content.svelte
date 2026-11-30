@@ -357,9 +357,13 @@
       <HeadFade band="var(--sheet-room)" tint="bg-bg" />
     </div>
     <!-- The grabber and the header, one stack over
-         the content (`absolute z-2`), its height the sheet's room. -->
+         the content (`absolute z-2`), its height the sheet's room. It
+         stands on the surface's top edge (`top-space-2`, the surface's
+         inset); a side sheet's header row stands space-2 under it, and a
+         bottom sheet's grabber keeps that space-2 above itself as its own
+         margin (grabberVariants), as the dialog's sheet's grabber does. -->
     <div
-      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-4 pt-space-2"
+      class="absolute inset-x-0 top-space-2 z-2 flex flex-col px-4 pt-space-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:pt-0"
       data-slot="drawer-head"
       {@attach frameSize(
         (node: HTMLElement) => node.offsetHeight,
