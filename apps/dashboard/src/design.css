@@ -2087,27 +2087,40 @@
 }
 
 /* Component transitions composed from the seven durations and four curves. */
+/* A part that comes up out of a blur (an ask card's parts, a fold's body):
+   with less motion only its fade runs, and its blur and its slide turn at
+   once, so it fades in sharp and in place (each caller had said so by hand,
+   or not at all). */
 @utility transition-fade-blur {
   transition:
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-fade-slide-blur {
   transition:
     opacity var(--duration-base) var(--ease-out),
     translate var(--duration-slow) var(--ease-drawer),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-fold-fade {
   transition:
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-tint-press {
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-control-press {
   transition:
@@ -2116,7 +2129,7 @@
     color var(--duration-fast) var(--ease-out),
     --tw-gradient-from var(--duration-fast) var(--ease-out),
     --tw-gradient-to var(--duration-fast) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
+    transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-control-slide {
   transition:
@@ -2136,12 +2149,6 @@
   transition:
     background-color var(--duration-slow) var(--ease-out),
     color var(--duration-slow) var(--ease-out),
-    transform var(--duration-base) var(--ease-out);
-}
-@utility transition-pick-card {
-  transition:
-    border-color var(--duration-base) var(--ease-out),
-    background-color var(--duration-base) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
 @utility transition-frame-end-first {
@@ -2244,17 +2251,20 @@
   animation: thinking-lemniscate calc(calc(var(--duration-loop) * 2) * 3)
     var(--ease-in-out) infinite both;
 }
+/* The thinking light's two slides (the band and the words held still in
+   it): movement, so they run only with motion allowed, whoever draws them
+   (a thinking step drew them under reduced motion too). */
 @utility animate-thinking-sheen {
-  animation: thinking-sheen calc(var(--duration-loop) * 2) var(--ease-in-out)
-    infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: thinking-sheen calc(var(--duration-loop) * 2) var(--ease-in-out)
+      infinite;
+  }
 }
 @utility animate-thinking-sheen-hold {
-  animation: thinking-sheen-hold calc(var(--duration-loop) * 2)
-    var(--ease-in-out) infinite;
-}
-@utility animate-step-shimmer {
-  animation: step-shimmer calc(var(--duration-loop) * 2) var(--ease-in-out)
-    infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: thinking-sheen-hold calc(var(--duration-loop) * 2)
+      var(--ease-in-out) infinite;
+  }
 }
 @utility animate-row-flash {
   animation: row-flash calc(var(--duration-base) * 3) var(--ease-out) both;
@@ -2405,16 +2415,15 @@
 /* The hand-over: each bone fades a step after the one before it in reading
    order (`--sketch-at`), counted from the first on screen
    (`--sketch-from-at`); at once
-   with less motion. Faded out, the pane is hidden for good: held at
-   opacity 0 it kept its backdrop blur on the compositor for as long as the
-   content stood (`visibility` turns at the fade's end). */
+   with less motion. Faded out, the bones are unmounted (skeleton-of's
+   hand-over ends once every fade has), so the fade is opacity alone and
+   runs on the compositor. */
 @keyframes sketch-out {
   from {
     opacity: 1;
   }
   to {
     opacity: 0;
-    visibility: hidden;
   }
 }
 @utility animate-sketch-out {
@@ -2445,10 +2454,6 @@
 
 @utility animate-cell-swap {
   animation: cell-swap var(--duration-fast) var(--ease-out);
-}
-@utility animate-arrive-late {
-  animation: fade-in var(--duration-fast) var(--ease-out) var(--duration-fast)
-    both;
 }
 @utility animate-finish {
   animation: finish calc(var(--duration-base) * 2) var(--ease-out);
@@ -2518,14 +2523,6 @@
 @keyframes thinking-sheen-hold {
   to {
     transform: translateX(200%);
-  }
-}
-@keyframes step-shimmer {
-  from {
-    background-position: 0% 0;
-  }
-  to {
-    background-position: 100% 0;
   }
 }
 @keyframes row-flash {
@@ -2882,18 +2879,28 @@
    Every declaration is at no specificity, so a component's own layout
    class wins over the box's. */
 @utility mark-icon {
+  /* A mark cell carries the lead grid's mark baseline (`lead-mark`, as a
+     button's glyph slot, `icon-swap`, does): its glyph centred in it, and a
+     baseline half a cap height under its centre, where the words' baseline
+     stands beside it. A mark has no baseline of its own, so a box led by
+     one took the mark's bottom edge for its own baseline: a badge led by
+     its 6px Needs you dot stood 1px low beside its words' baseline, and one
+     led by a 12px glyph 2px high (its frame 22px tall against 21px). */
+  @apply lead-mark;
   /* A mark is never a box of words; the selector says so, and is its own. */
   :where(&:not(.mark-box)) {
     flex: none;
     margin-block: calc((1lh - var(--mark-size)) / 2);
     margin-inline: calc((1cap - var(--mark-size)) / 2);
   }
-  /* A dot-matrix glyph (`.dm`, dot-glyph.svelte) lights its LEDs to its
-     box's edges and a pixel past them, where an icon's drawing sits inside
-     its box: so it takes its whole box beside the words, not a cap height's
-     width, and the room from its LEDs to the words is the box's gap, as the
-     room round the words is, not the gap less its overhang. */
-  :where(&.dm:not(.mark-box)) {
+  /* A cell of a dot-matrix glyph (`data-dm`: a `.dm`, dot-glyph.svelte, in
+     it) lights its LEDs to its box's edges and a pixel past them, where an
+     icon's drawing sits inside its box: so it takes its whole box beside the
+     words, not a cap height's width, and the room from its LEDs to the
+     words is the box's gap, as the room round the words is, not the gap
+     less its overhang. The glyph stands in a cell, never as the mark
+     itself: its layout containment gives it no baseline to carry. */
+  :where(&[data-dm]:not(.mark-box)) {
     margin-inline: 0;
   }
   :where(&):where(:not([class*="size-"])) {
@@ -3443,7 +3450,7 @@
 @utility pressable {
   --tw-sort: transition-property;
   transition:
-    transform var(--duration-base) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 
   @media (prefers-reduced-motion: no-preference) {
@@ -3459,10 +3466,14 @@
    kAffectsImportantProperty). A colour change, so it runs under every motion
    preference. The kit Toggle's on step, `surface-pressed`. By day, muted ink
    on it is 3.93:1 and a selected row's coral ink 4.12:1, so those inks go
-   strong for as long as it is held (8.90:1); night keeps its inks. */
+   strong for as long as it is held (8.90:1); night keeps its inks.
+   A press is one step past the hover fill: `ui-2` past the usual `ui`; a
+   caller whose hover is already `ui-2` (an unpicked segment, a bar item)
+   says its press is `ui-3` (`--press-fill`), as a press that landed on its
+   hover's own fill changed nothing a person could see. */
 @utility press-tint {
   &:is(:active, [data-pressed], #\#):not(:disabled, [aria-disabled="true"]) {
-    background-color: var(--color-ui-2);
+    background-color: var(--press-fill, var(--color-ui-2));
   }
   @variant light {
     &:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) {
@@ -4019,9 +4030,6 @@
 @utility animate-rise-in {
   animation: rise-in var(--duration-slow) var(--ease-out) backwards;
 }
-@utility animate-rise-out {
-  animation: rise-out var(--duration-base) var(--ease-out) both;
-}
 @keyframes fade-out {
   to {
     opacity: 0;
@@ -4045,12 +4053,6 @@
 }
 @keyframes rise-in {
   from {
-    opacity: 0;
-    transform: translateY(var(--spacing-space-2));
-  }
-}
-@keyframes rise-out {
-  to {
     opacity: 0;
     transform: translateY(var(--spacing-space-2));
   }

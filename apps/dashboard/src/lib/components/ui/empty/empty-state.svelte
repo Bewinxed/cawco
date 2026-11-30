@@ -18,11 +18,11 @@
    * transcript's start edge (--spacing-space-6, --spacing-space-4 under the desk line).
    */
   const emptyStateVariants = tv({
-    base: "flex py-space-6 text-start",
+    base: "py-space-6 text-start",
     variants: {
       lead: {
-        true: "lead-axis lead-hang gap-space-3",
-        false: "flex-col items-start gap-space-2",
+        true: "lead-grid lead-hang",
+        false: "flex flex-col items-start gap-space-2",
       },
       inline: {
         true: "mark-line flex-row flex-wrap items-center gap-x-space-2 gap-y-space-1 py-0",
@@ -177,7 +177,7 @@
       </p>
       {#if line}
         <p
-          class="mark-text mt-space-2 max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          class="mt-space-2 max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
           data-slot="empty-line"
         >
           {@render why()}
@@ -243,7 +243,7 @@
       </p>
       {#if line}
         <p
-          class="mark-text max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          class="max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
           data-slot="empty-line"
         >
           {@render why()}

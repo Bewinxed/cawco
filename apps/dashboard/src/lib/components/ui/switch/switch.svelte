@@ -1,15 +1,3 @@
-<script lang="ts" module>
-  import type { VariantProps } from "tailwind-variants";
-  import { tv } from "#lib/utils.js";
-
-  /** Its callers' looks: set a hairline down, on its label's first line. */
-  const switchVariants = tv({
-    variants: { align: { "first-line": "mt-px" } },
-  });
-
-  type SwitchLooks = VariantProps<typeof switchVariants>;
-</script>
-
 <script lang="ts">
   import { Switch as SwitchPrimitive } from "bits-ui";
   import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
@@ -19,12 +7,10 @@
     class: className,
     checked = $bindable(false),
     size = "default",
-    align,
     ...restProps
-  }: WithoutChildrenOrChild<SwitchPrimitive.RootProps> &
-    SwitchLooks & {
-      size?: "sm" | "default";
-    } = $props();
+  }: WithoutChildrenOrChild<SwitchPrimitive.RootProps> & {
+    size?: "sm" | "default";
+  } = $props();
 </script>
 
 <SwitchPrimitive.Root
@@ -33,11 +19,11 @@
     "rounded-pill p-0.5 focus-halo",
     /* Its track's colour turns over --duration-base, and it takes the press
        every compact control takes (DESIGN.md, The Press Rule) where motion
-       is welcome. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
+       is welcome, shrinking over --duration-fast as every press does. Its hit area (`hitbox`) is `pointer-area`'s 24px on a pointer device
        and `touch-area`'s 44px on a touch screen; the drawn track and the
        layout do not change. */
     "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area",
-    "transition-[background-color,scale] duration-(--duration-base) ease-out",
+    "transition-[background-color,scale] duration-[var(--duration-base),var(--duration-fast)] ease-out",
     "motion-safe:active:not-data-disabled:scale-(--press-scale)",
     "aria-invalid:edge-ink-danger",
     /* Near Apple's proportions (HIG, Toggles: macOS 38 by 22 regular and
@@ -53,7 +39,6 @@
     "hover:not-data-disabled:data-unchecked:bg-ui-3 active:not-data-disabled:data-unchecked:bg-ui-3",
     "data-checked:bg-accent hover:not-data-disabled:data-checked:bg-accent-surface-hover",
     "data-disabled:cursor-not-allowed data-disabled:opacity-50",
-    switchVariants({ align }),
     className
   )}
   data-size={size}

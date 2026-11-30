@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
@@ -35,15 +35,15 @@
         "note-improved": "lift-tint ink-live",
         "note-fixed": "lift-tint ink-caution",
         link: "bg-transparent text-accent underline-offset-4 hover:underline",
-        /* A count of what is set in its control's own hue (a filter's
-           active count): the brand ink over its tint. A count, so in
-           tabular figures (The Tabular Figure Rule) and at least square. */
-        brand: "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-accent",
+        /* What is set in its control's own hue (a filter's active count,
+           a recommended option's tag): the brand ink over its tint. Its
+           ink alone: a count's shape is its size's (`tally`), so a tag of
+           words in this ink keeps the room every badge's words have. */
+        brand: "lift-tint ink-accent",
         /* A count of what waits on the person (a settings section's
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
-        "attn-count":
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-needs",
+        "attn-count": "lift-tint ink-needs",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**
@@ -61,9 +61,9 @@
         "cell-tall":
           "h-auto min-h-6 mark-py-space-1 items-start whitespace-normal text-start",
         count:
-          "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] type-meta tabular-nums",
-        /** A count standing in its row (a filter's, a section's faults): at least square, its figures in the meta role and tabular widths, centred. */
-        tally: "min-w-icon-lg px-space-1 type-meta tabular-nums",
+          "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] tabular-nums",
+        /** A count standing in its row (a filter's, a section's faults): at least square, its figures in tabular widths, centred, with the room round them every badge's words have (`mark-box`). */
+        tally: "min-w-icon-lg tabular-nums",
         /**
          * A control's count, the usual notification badge on its glyph's
          * top trailing corner (HIG, Tab bars: "a badge — a red oval
@@ -102,9 +102,9 @@
       },
       /** Its glyph and words a hairline apart. */
       gap: { tight: "gap-space-1" },
-      /** A row's meta tag: the recess with no edge, meta size at body weight, muted ink held. */
+      /** A row's meta tag: the recess with no edge, at body weight, muted ink held; its words in the meta role and the room round them every badge's are (`mark-box`). */
       kind: {
-        meta: "rounded-xs bg-bg-2 px-space-2 py-px font-normal text-tx-2 text-sm",
+        meta: "bg-bg-2 font-normal text-tx-2",
       },
     },
     defaultVariants: {
@@ -113,6 +113,7 @@
   });
 
   export type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
+  export type BadgeSize = VariantProps<typeof badgeVariants>["size"];
   /** The looks a caller draws over its variant. */
   type BadgeLooks = Omit<VariantProps<typeof badgeVariants>, "variant">;
 </script>
@@ -187,15 +188,23 @@
   bind:this={ref}
   {...restProps}
 >
-  {#if Icon}
-    <Icon aria-hidden="true" data-icon="inline-start" />
-  {:else if status}
-    <LiveDot class="mark-icon text-current" {status} />
-  {:else if variant === "attn"}
+  {#if Icon || status || variant === "attn"}
+    <!-- Its mark in the mark box's cell (design.css `mark-icon`), whatever
+         the mark: the cell gives the badge its words' baseline. -->
     <span
       aria-hidden="true"
-      class="mark-icon rounded-pill bg-caution [--mark-size:--spacing(1.5)]"
-      data-slot="badge-dot"
-    ></span>
+      class="mark-icon"
+      data-dm={(!Icon && status !== undefined) || undefined}
+      data-slot="badge-mark"
+    >
+      {#if Icon}
+        <Icon class="size-full" />
+      {:else if status}
+        <LiveDot class="size-full text-current" {status} />
+      {:else}
+        <span class="size-1.5 rounded-pill bg-caution" data-slot="badge-dot"
+        ></span>
+      {/if}
+    </span>
   {/if}<!-- no space between: a count's words are its children's alone -->{@render children?.()}
 </svelte:element>

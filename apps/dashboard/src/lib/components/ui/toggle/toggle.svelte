@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   const toggleVariants = tv({
-    base: "control control-toggle group/toggle mark-box hitbox pointer-coarse:hitbox:touch-area inline-flex items-center justify-center whitespace-nowrap rounded-sm glass-item:concentric-at text-tx type-label [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "control control-toggle group/toggle mark-box hitbox pointer-coarse:hitbox:touch-area inline-flex items-center justify-center whitespace-nowrap rounded-sm glass-item:concentric-at text-tx type-label [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       variant: {
         default: "control-quiet",
@@ -11,8 +11,8 @@
       },
       size: {
         default: "h-control-md min-w-control-md mark-h-control-md",
-        xs: "h-space-6 min-w-space-6 mark-h-space-6 type-meta [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm",
-        sm: "h-control-sm min-w-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:min-w-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:--spacing(4.5)] glass-item:[&_svg:not([class*='size-'])]:size-4.5",
+        xs: "h-6 min-w-6 mark-h-6 [--mark-size:var(--spacing-icon-sm)]",
+        sm: "h-control-sm min-w-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:min-w-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:--spacing(4.5)]",
         lg: "h-control-lg min-w-control-lg mark-h-control-lg",
       },
     },

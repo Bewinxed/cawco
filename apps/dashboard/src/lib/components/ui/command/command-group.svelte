@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Command as CommandPrimitive, useId } from "bits-ui";
+  import { menuHeadingVariants } from "#lib/components/ui/menu-item/index.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -22,9 +23,9 @@
   {...restProps}
 >
   {#if heading}
-    <CommandPrimitive.GroupHeading
-      class="px-(--menu-text) coarse:px-(--menu-text-coarse) py-1.5 type-label text-tx-2"
-    >
+    <!-- The floating surfaces' one section heading (menu-item
+         `menuHeadingVariants`), as a dropdown menu's group heading. -->
+    <CommandPrimitive.GroupHeading class={menuHeadingVariants()}>
       {heading}
     </CommandPrimitive.GroupHeading>
   {/if}

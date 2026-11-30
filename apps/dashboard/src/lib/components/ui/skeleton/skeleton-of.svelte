@@ -306,14 +306,16 @@
     item.kind === "words" ? `${(-0.06 * item.hpx).toFixed(2)}px` : undefined;
 
   /**
-   * Off screen the light holds still, so a skeleton nobody sees costs
-   * nothing: its sweep pauses while its box is out of the window.
+   * Off screen the light goes, so a skeleton nobody sees costs nothing:
+   * its box is marked `data-offscreen` while it is out of the window, and
+   * the house's rest rule takes its sweep (`loops`) off the animation path
+   * (design.css, motion/rest.ts), as every loop out of view.
    */
   function pauseAway(node: HTMLElement) {
     inView = drawnByServer.has(node);
     const seen = new IntersectionObserver(([entry]) => {
       inView = entry?.isIntersecting === true;
-      node.toggleAttribute("data-away", !inView);
+      node.toggleAttribute("data-offscreen", !inView);
     });
     seen.observe(node);
     return () => seen.disconnect();
@@ -488,10 +490,10 @@
         {/each}
       </div>
       <div
-        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden in-data-away:[animation-play-state:paused] group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
+        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
       >
         <div
-          class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 in-data-away:[animation-play-state:paused] forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
+          class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
         >
           {@render lines(
             layer.items.filter((it) => it.kind !== "frame"),

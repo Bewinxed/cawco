@@ -31,7 +31,14 @@
 
 <Toggle aria-label={words} {disabled} {pressed} {size} {variant}>
   {#if Icon}
-    <Icon class="glyph-turn" data-box data-icon="inline-start" />
+    <!-- The glyph turns in a cell of its own: Chrome runs no independent
+         `rotate` on an svg on the compositor
+         (SVG_TARGET_HAS_INDEPENDENT_TRANSFORM_PROPERTY), so turned on the
+         svg itself it ran on the main thread; the cell is an HTML box, the
+         mark box's mark (`mark-icon`), and the svg fills it. -->
+    <span class="glyph-turn mark-icon" data-icon="inline-start"
+      ><Icon class="block size-full" /></span
+    >
   {/if}
   {words}
 </Toggle>

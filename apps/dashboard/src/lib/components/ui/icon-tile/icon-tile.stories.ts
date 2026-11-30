@@ -40,5 +40,5 @@ export const Empty = { args: { empty: true, icon: IconPlus } };
 /** The chosen one of a set: inverted. */
 export const Chosen = { args: { chosen: true } };
 
-/** Large, as an empty state holds it. */
+/** Large, as a card that adds the thing holds it. */
 export const Large = { args: { size: "lg", icon: IconFolder } };

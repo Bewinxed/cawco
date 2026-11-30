@@ -279,11 +279,13 @@
 
 <!-- The icon slot: its icon at rest, the spinner while its work runs, the
      ring for work that counts, the check or the cross when it ends. Beside
-     the words, it closes while it stands empty (an icon that comes and
-     goes, or a button that says its work in words of its own), so the
-     words stand centred alone, and opens on the morph's clock as a glyph
-     comes, the row re-centring as it does; the button's width is the
-     cell's and never changes. With no icon at rest and no room kept it
+     the words it keeps its room, and while it stands empty (an icon that
+     comes and goes, or a button that says its work in words of its own)
+     the row it leads stands back by half that room (`data-slot-empty`), so
+     the words stand centred alone; as a glyph comes the row slides on the
+     morph's clock to centre the two, its `translate` the compositor's, and
+     nothing is laid out again. The button's width is the cell's and never
+     changes. With no icon at rest and no room kept it
      stays out of the row for good and draws what it shows over the button
      while the label fades. -->
 {#snippet slot(inRow: boolean)}
@@ -291,10 +293,9 @@
     class={[
       "w-(--btn-icon) flex-none",
       inRow
-        ? "ms-(--slot-trim) me-[calc(var(--slot-trim)+var(--btn-gap))] [--slot-trim:calc((1cap-var(--btn-icon))/2)] transition-[width,margin-inline] duration-(--duration-slow) ease-spring data-empty:ms-0 data-empty:me-0 data-empty:w-0 motion-reduce:transition-off"
+        ? "ms-(--slot-trim) me-[calc(var(--slot-trim)+var(--btn-gap))] [--slot-trim:calc((1cap-var(--btn-icon))/2)]"
         : "data-over:absolute data-over:inset-0 data-over:w-auto",
     ]}
-    data-empty={(inRow && shows === null) || undefined}
     data-over={!beside || undefined}
     data-slot="btn-slot"
     {inPlace}
@@ -395,7 +396,8 @@
                 beside && "ps-[calc(1cap+var(--btn-gap))]",
               ]}>{one.text}</span
             >{/each}<span
-            class="col-start-1 row-start-1 flex items-baseline justify-center contain-inline-size"
+            class="col-start-1 row-start-1 flex items-baseline justify-center transition-[translate] duration-(--duration-slow) ease-spring contain-inline-size motion-reduce:transition-off data-slot-empty:-translate-x-[calc((1cap+var(--btn-gap))/2)] rtl:data-slot-empty:translate-x-[calc((1cap+var(--btn-gap))/2)]"
+            data-slot-empty={(beside && shows === null) || undefined}
             >{#if beside}{@render slot(true)}{/if}<span
               ><MorphText {clock} text={drawnText} /></span
             ></span

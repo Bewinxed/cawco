@@ -277,7 +277,7 @@ function laptop() {
   const face = LAPTOP.x + LAPTOP.w;
   const mid = LAPTOP.y + LAPTOP.d / 2;
   out.push(
-    `<path class="fig-glow" d="${frontRect(face + 0.1, mid + 2.6, mid - 2.6, 0, 2.2, 1.1)}"/>`
+    `<path class="fig-glow loops" d="${frontRect(face + 0.1, mid + 2.6, mid - 2.6, 0, 2.2, 1.1)}"/>`
   );
   out.push(
     `<path class="fig-lens" d="${frontRect(face + 0.1, mid + 1.4, mid - 1.4, 0.65, 1.15, 0.25)}"/>`

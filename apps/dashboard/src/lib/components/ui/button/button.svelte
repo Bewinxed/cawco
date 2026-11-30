@@ -10,7 +10,7 @@
   import { cn, tv, type WithElementRef } from "#lib/utils.js";
 
   export const buttonVariants = tv({
-    base: "group/button mark-box [--mark-r:var(--radius-sm)] [--btn-icon:var(--mark-size)] [--btn-gap:var(--mark-gap)] hitbox pointer-coarse:hitbox:touch-area inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm control control-toggle glass-item:concentric-at font-medium type-body text-tx leading-none tracking-tight [--hit-edge:1px] [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "group/button mark-box [--mark-r:var(--radius-sm)] [--btn-icon:var(--mark-size)] [--btn-gap:var(--mark-gap)] hitbox pointer-coarse:hitbox:touch-area inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm control control-toggle glass-item:concentric-at font-medium type-body text-tx leading-none tracking-tight [--hit-edge:1px] [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       /* Its look on the control surface (theme.css `control`): every
          edge, fill and state is the surface's, set by these names. */
@@ -33,24 +33,24 @@
         link: "control-quiet control-steady text-accent underline-draw",
       },
       size: {
-        default: "h-9 mark-h-9",
-        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm",
+        default: "h-control-md mark-h-control-md",
+        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)]",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
            the glyph centred inside its edge, and a count it still says kept
            that inset from the glyph and the edge. */
-        sm: "h-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:mark-h-row-compact in-form-compact:min-w-control-sm type-label",
-        lg: "h-11 mark-h-11",
+        sm: "h-control-sm mark-h-control-sm glass-item:h-row-compact glass-item:mark-h-row-compact glass-item:[--mark-size:--spacing(4.5)] in-form-compact:min-w-control-sm type-label",
+        lg: "h-control-lg mark-h-control-lg",
         /* A control standing in a composer shell (the composer's surface brief, Composer:
            "34px Attach … and Send/Stop … each at the concentric 4px
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
-        icon: "size-9",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-icon-sm",
+        icon: "size-control-md",
+        "icon-xs": "size-6 [--mark-size:var(--spacing-icon-sm)]",
         "icon-sm":
-          "size-control-sm glass-item:size-row-compact glass-item:[&_svg:not([class*='size-'])]:size-4.5",
-        "icon-lg": "size-11",
+          "size-control-sm glass-item:size-row-compact glass-item:[--mark-size:--spacing(4.5)]",
+        "icon-lg": "size-control-lg",
         "icon-composer": "size-control-md",
       },
       /* The looks its callers draw over a variant, each as they drew it. */

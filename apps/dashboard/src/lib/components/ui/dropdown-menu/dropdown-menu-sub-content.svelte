@@ -54,7 +54,7 @@
     data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
-      floatingSurface(),
+      floatingSurface({ inset: "rows" }),
       "relative w-auto min-w-36 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
       dropdownMenuSubContentVariants({ width, min }),
       className

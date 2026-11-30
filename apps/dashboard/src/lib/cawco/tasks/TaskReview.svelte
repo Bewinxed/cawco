@@ -390,8 +390,8 @@
         >
         {#if ended && newest}
           {#if newest.state === "failed"}
-            <Badge data-box variant="fail"
-              ><IconError /><span>Failed</span></Badge
+            <Badge data-box icon={IconError} variant="fail"
+              ><span>Failed</span></Badge
             >
           {:else}
             <Badge data-box variant="secondary"><span>Stopped</span></Badge>

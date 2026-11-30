@@ -68,8 +68,8 @@
     data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
-      floatingSurface({ motion }),
-      "relative p-space-1 min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
+      floatingSurface({ motion, inset: "rows" }),
+      "relative min-w-48 origin-(--kit-origin) overflow-y-auto overflow-x-hidden outline-none",
       className
     )}
     data-slot="context-menu-content"

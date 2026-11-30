@@ -79,7 +79,7 @@ const centreOf = (tab: Element) => {
 /** Log tapped: the lens glides to it from Files. */
 export const PickedLog = {
   args: EVEN,
-  from: "Even",
+  from: "EvenWidths",
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(canvas.getByText("Log"));
     await userEvent.wait(SETTLED_MS);
@@ -89,7 +89,7 @@ export const PickedLog = {
 /** Files held down: the lens swells a little past the track. */
 export const PressedAndHeld = {
   args: EVEN,
-  from: "Even",
+  from: "EvenWidths",
   play: async ({ canvas, userEvent }: Play) => {
     const files = canvas.getByText("Files");
     pointer("pointerdown", files, centreOf(files));
@@ -100,7 +100,7 @@ export const PressedAndHeld = {
 /** The lens dragged from Files to Diff and let go there: Diff is chosen. */
 export const DraggedToDiff = {
   args: EVEN,
-  from: "Even",
+  from: "EvenWidths",
   play: async ({ canvas, userEvent }: Play) => {
     const files = canvas.getByText("Files");
     const start = centreOf(files);

@@ -18,7 +18,7 @@
 <SelectPrimitive.Item
   class={cn(
     menuItemVariants(),
-    "relative w-full cursor-default select-none whitespace-nowrap pe-space-8 type-label outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "relative w-full cursor-default select-none whitespace-nowrap type-label outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-menu-item
@@ -28,17 +28,17 @@
   {...restProps}
 >
   {#snippet children({ selected, highlighted })}
-    <span
-      class="absolute end-2 flex size-icon-md items-center justify-center"
-      data-box
-    >
-      <IconTick class={tickVariants({ clock: "menu" })} data-on={selected} />
-    </span>
     <!-- The item's own words and marks, straight on its mark box. -->
     {#if childrenProp}
       {@render childrenProp({ selected, highlighted })}
     {:else}
       <span>{label || value}</span>
     {/if}
+    <!-- Its tick ends the row as a mark of the row's own box (`mark-icon`):
+         its side room is the words', at a finger's height too, and it stands
+         where a dropdown item's and a command item's tick stand. -->
+    <span class="mark-icon ms-auto grid place-items-center" data-box>
+      <IconTick class={tickVariants({ clock: "menu" })} data-on={selected} />
+    </span>
   {/snippet}
 </SelectPrimitive.Item>
