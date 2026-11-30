@@ -46,14 +46,19 @@
     tone,
     box,
     reveal,
+    status = "loading",
     ...restProps
-  }: HTMLAttributes<HTMLSpanElement> & SpinnerLooks = $props();
+  }: HTMLAttributes<HTMLSpanElement> &
+    SpinnerLooks & {
+      /** What it plays: the comet round the rim, or a send's arrow flying out. */
+      status?: "loading" | "sending";
+    } = $props();
 </script>
 
 <DotGlyph
   aria-label={ariaLabel}
   class={cn(spinnerVariants({ tone, box, reveal }), className)}
   {role}
-  status="loading"
+  {status}
   {...restProps}
 />

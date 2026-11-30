@@ -1,8 +1,7 @@
 /**
  * The kit's LiveDot (Component Story Format 3, live components) in a frame
  * of its own (live-dot-frame): each status's dot-matrix glyph at 12, 16 and
- * 24px, the 12px glyph in a row beside its words, and the ring
- * round an avatar. The meta's args are every story's; a story's own args
+ * 24px, and the 12px glyph in a row beside its words. The meta's args are every story's; a story's own args
  * are what it changes.
  */
 import LiveDotFrame from "./live-dot-frame.svelte";
@@ -45,6 +44,3 @@ export const InARow = {
     words: "Running checks on studio-mac",
   },
 };
-
-/** The ring, outside an 18px mark beside a name and a 32px face. */
-export const Corners = { args: { view: "tracers" } };

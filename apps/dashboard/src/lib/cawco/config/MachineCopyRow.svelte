@@ -118,6 +118,7 @@
             label={words.sendOurs}
             onclick={onsend}
             pending={settle === "push"}
+            pendingGlyph="sending"
             pendingLabel={words.sending}
             size="sm"
             variant="outline"

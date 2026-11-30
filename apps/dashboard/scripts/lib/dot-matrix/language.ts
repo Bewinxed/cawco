@@ -2,7 +2,7 @@
  * The kit's one dot-matrix language (the live avatars' direction A, the
  * owner's pick on artifact 1bca6125, board pin 80), shared by every piece
  * the generator draws: the agent marks, the status glyphs (LiveDot,
- * Spinner), the avatar's corner ring (DotTracer) and the progress bar.
+ * Spinner) and the progress bar.
  *
  * - Geometry. Every dot is a square on whole CSS pixels, lit and unlit the
  *   same size and place, told apart by ink alone: the unlit dot is the ink

@@ -110,6 +110,7 @@ export const Sending = {
     icon: IconSend,
     label: "Send",
     pending: true,
+    pendingGlyph: "sending",
     pendingLabel: "Sending",
   },
 };
