@@ -212,6 +212,10 @@ export const GROUPS: { title: string; families: Family[] }[] = [
         wide: true,
       },
       {
+        file: "components/ui/option-group/picture-tiles-head.stories.ts",
+        wide: true,
+      },
+      {
         file: "cawco/transcript/InlineBlock.stories.ts",
         wide: true,
         fill: true,

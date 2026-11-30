@@ -15,7 +15,7 @@
     picture,
   }: {
     /** How each tile's picture stands. */
-    picture: "well" | "bare" | "bleed" | "glass";
+    picture: "well" | "bare" | "bleed" | "glass" | "head";
   } = $props();
 
   const ROWS = [

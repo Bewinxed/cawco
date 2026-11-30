@@ -51,9 +51,11 @@
      * well its drawing brings, over the words (`well`, today's); straight on the tile's
      * ground, on the words' text edge (`bare`); across the tile's top, flush
      * with its edges (`bleed`); or filling the tile, the words on a glass
-     * strip over its foot (`glass`).
+     * strip over its foot (`glass`); or under its words, the name with its
+     * badge in the top row and the note beneath, the picture in a well at
+     * the foot (`head`, the Apple settings card's order).
      */
-    picture?: "well" | "bare" | "bleed" | "glass";
+    picture?: "well" | "bare" | "bleed" | "glass" | "head";
   } = $props();
 
   /** A `shown` tile's picture slot, by its look (its first child, `data-slot="tile-picture"`). */
@@ -64,6 +66,7 @@
       "overflow-clip [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-mt-(--mark-py) [&>[data-slot=tile-picture]]:mb-space-1 [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:py-space-3",
     glass:
       "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]]:pb-16 [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground",
+    head: "[&>:nth-child(2)]:row-start-1 [&>:nth-child(3)]:row-start-2 [&>[data-slot=tile-picture]]:row-start-3 [&>[data-slot=tile-picture]]:mt-space-2 [&>[data-slot=tile-picture]]:rounded-sm [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:p-space-3",
   } as const;
 
   const group = useOptionGroup();
