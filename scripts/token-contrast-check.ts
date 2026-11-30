@@ -141,6 +141,8 @@ const S = {
   glyphs: "status roles (theme.css)",
   breath: "DESIGN.md, Motion: live marks breathe; token breath-floor",
   nest: "token nest ('about 2.3:1 to 2.5:1')",
+  toast:
+    "a toast's words: a float two steps up the ladder, its title tx and its line tx-2 in both schemes (app.css, sonner's toasts)",
 };
 
 /** A ground: an interface grey is translucent, so it is measured over the page. */
@@ -186,6 +188,15 @@ const PAIRS: Pair[] = [
       source: S.badges,
     })),
   ]),
+  // A toast's title and its line, on its level-2 ground (app.css), whatever
+  // scheme sonner's own theme names.
+  ...["tx", "tx-2"].map((ink) => ({
+    label: `${ink} on a toast (level 2)`,
+    fg: ink,
+    bg: ["light-dark({neutral-100}, {base-900})"],
+    floor: TEXT,
+    source: S.toast,
+  })),
   // The interface grey's words, on the page.
   {
     label: "tx on ui over bg",
