@@ -55,12 +55,9 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
-  import Skeleton from "#lib/components/ui/skeleton/skeleton.svelte";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconChevronDown,
-    IconChevronRight,
-    IconDocument,
     IconFiles,
     IconLayers,
     IconListRows,
@@ -78,7 +75,6 @@
   } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import Rail from "#lib/platform/motion/Rail.svelte";
-  import { formatAgeShort } from "#lib/utils/time.js";
   import { searchArtifacts } from "../artifact-api";
 
   import FindField from "../find/FindField.svelte";
@@ -89,6 +85,7 @@
   import { previewsStore } from "../stores/previews.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import ArtifactCards from "./ArtifactCards.svelte";
+  import AttachmentRows from "./AttachmentRows.svelte";
   import {
     type ArtifactCard,
     type ArtifactsView,
@@ -771,25 +768,7 @@
          holds its skeleton, its read, and the "N more" sign over its foot;
          `relative` pins the view leaving (revealOut). -->
     <div class="relative flex min-h-0 flex-auto flex-col">
-      {#if artifacts === null}
-        {#if artifactsGhost}
-          <div
-            aria-busy="true"
-            aria-label="Reading artifacts"
-            class="min-h-0 flex-auto -me-space-2 overflow-hidden pe-space-2"
-            data-files-wait="artifacts"
-            role="status"
-            out:revealOut
-          >
-            <ArtifactCards
-              cards={[]}
-              ghosts={view === "list" ? 2 : GHOST_CARDS}
-              {onpick}
-              {view}
-            />
-          </div>
-        {/if}
-      {:else if artifacts.length === 0}
+      {#if artifacts?.length === 0}
         <!-- A region with nothing made offers to ask for it, on the same
              line, wrapping under the words when the line is short. -->
         <div
@@ -805,7 +784,7 @@
             variant="ghost"
           />
         </div>
-      {:else if shownHits && cards.length === 0}
+      {:else if artifacts && shownHits && cards.length === 0}
         <p
           class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
           data-files-none
@@ -813,7 +792,18 @@
         >
           {filesWords.noArtifactsMatch(shownHits.q)}
         </p>
-      {:else}
+      {:else if artifacts === null && artifactsGhost && view === "thumbnails"}
+        <div
+          aria-busy="true"
+          aria-label="Reading artifacts"
+          class="min-h-0 flex-auto -me-space-2 overflow-hidden pe-space-2"
+          data-files-wait="artifacts"
+          role="status"
+          out:revealOut
+        >
+          <ArtifactCards cards={[]} ghosts={GHOST_CARDS} {onpick} {view} />
+        </div>
+      {:else if artifacts || artifactsGhost}
         <!-- Each region's own scroll, with the house fade at its foot while
              more is below, at its full length on every width as Caw's panel
              has it. It pads its end into an equal negative margin (The 44
@@ -821,16 +811,26 @@
              so a row's Show in conversation keeps its touch area in the
              scroller's own box, the cards and rows still end on their head's
              trailing edge, and the scroller (and its scrollbar) ends on the
-             card's edge, never past it. -->
+             card's edge, never past it. The list's rows wait as their
+             skeleton past the wait's grace (SkeletonOf hands over in place). -->
         <div
           aria-busy={searching || undefined}
           class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
+          data-files-wait={artifacts ? undefined : "artifacts"}
           id="{uid}-artifacts-scroll"
           in:reveal
           {@attach measured("artifacts", "[data-files-card]")}
         >
-          <ArtifactCards {cards} {chosen} {onpick} {view} />
+          <SkeletonOf
+            count={cards.length}
+            loading={artifacts === null}
+            name="files-artifact-rows"
+            slot="files:artifact-rows"
+            typical={{ count: 2 }}
+          >
+            <ArtifactCards {cards} {chosen} {onpick} {view} />
+          </SkeletonOf>
         </div>
         {@render moreSign("artifacts")}
       {/if}
@@ -848,45 +848,7 @@
     />
   {:else}
     <div class="relative flex min-h-0 flex-auto flex-col">
-      {#if attachments === null}
-        {#if attachmentsGhost}
-          <div
-            aria-busy="true"
-            aria-label="Reading attachments"
-            class="min-h-0 flex-auto -me-space-2 overflow-hidden pe-space-2"
-            data-files-wait="attachments"
-            role="status"
-            out:revealOut
-          >
-            <!-- A row as it will stand (The Claim Of Nothing Rule: the
-                 skeleton at the real layout's size). -->
-            {#each [0.46, 0.34] as share (share)}
-              <div
-                class="flex min-h-control-lg items-center gap-space-3 ps-(--lead-pad) pe-space-3"
-              >
-                <span
-                  class="grid w-row-compact flex-none place-items-center text-tx-2"
-                  data-box><Skeleton cell="glyph" radius="text" /></span
-                >
-                <Skeleton
-                  class="w-(--name-w)"
-                  height="x-height"
-                  radius="line"
-                  style="--name-w: {share * 100}%"
-                  type="label"
-                />
-                <Skeleton
-                  class="ms-auto"
-                  height="x-height"
-                  radius="line"
-                  type="meta"
-                  width="age"
-                />
-              </div>
-            {/each}
-          </div>
-        {/if}
-      {:else if attachments.length === 0}
+      {#if attachments?.length === 0}
         <!-- The Empty Starts Work Rule's by-hand way: a person sends
              attachments, so the composer's own Attach is offered. -->
         <div
@@ -902,7 +864,7 @@
             variant="ghost"
           />
         </div>
-      {:else if attachmentHits.length === 0}
+      {:else if attachments && attachmentHits.length === 0}
         <p
           class="type-meta flex min-h-control-sm items-center px-space-3 wrap-anywhere text-tx-2"
           data-files-none
@@ -910,117 +872,34 @@
         >
           {filesWords.noAttachmentsMatch(asked)}
         </p>
-      {:else}
+      {:else if attachments || attachmentsGhost}
+        <!-- The rows' own scroll: their skeleton past the wait's grace, the
+             rows as they land (SkeletonOf hands over in place). -->
         <div
           class="kit-edge-fade-block fade-len-row min-h-0 flex-auto -me-space-2 overflow-y-auto overscroll-contain pe-space-2 scrollbar-thin scrollbar-thumb-ui-2 scrollbar-track-transparent"
           data-files-scroll
+          data-files-wait={attachments ? undefined : "attachments"}
           id="{uid}-attachments-scroll"
           in:reveal
           {@attach measured("attachments", "[data-files-row]")}
           {@attach highlight({ rows: "[data-files-row]" })}
         >
-          <ul class="relative pb-space-6">
-            {#each attachmentHits as file (file.id)}
-              <!-- Every row stands on one grid with the heads: its mark
-                   centred in one 28px lead column, so every name starts on
-                   one text column; its Show in conversation at the row's
-                   end. -->
-              <li
-                class="group/row relative grid grid-cols-1 rounded-sm [&>*]:col-start-1 [&>*]:row-start-1"
-                data-files-row
-              >
-                {#if file.open.kind === "file"}
-                  {#if file.open.href}
-                    <a
-                      class={menuItemVariants({
-                        class:
-                          "relative flex min-h-control-lg w-full items-center gap-space-3 border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
-                      })}
-                      data-menu-item
-                      download={file.name}
-                      href={file.open.href}
-                      title={file.name}
-                    >
-                      {@render attachmentFace(file)}
-                    </a>
-                  {:else}
-                    <!-- Its harness's copy names only the first characters
-                         of its hash: the hub can't serve it, so it is a
-                         plain row, and Show in conversation still finds
-                         where it was sent. -->
-                    <span
-                      class={menuItemVariants({
-                        class:
-                          "relative flex min-h-control-lg w-full cursor-default items-center gap-space-3 border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
-                      })}
-                      data-menu-item
-                      title={file.name}
-                    >
-                      {@render attachmentFace(file)}
-                    </span>
-                  {/if}
-                {:else}
-                  <button
-                    class={menuItemVariants({
-                      class:
-                        "relative flex min-h-control-lg w-full items-center gap-space-3 border-none border-current bg-transparent ps-(--lead-pad) pe-(--row-end) text-start text-tx no-underline select-none focus-inset",
-                    })}
-                    data-menu-item
-                    onclick={(event) =>
-                      openAttachment(file, event.currentTarget)}
-                    title={file.name}
-                    type="button"
-                  >
-                    {@render attachmentFace(file)}
-                  </button>
-                {/if}
-                <!-- Show in conversation: the kit's ghost icon button at the
-                     row's end, shown on the row's hover and focus, and always
-                     under a finger. -->
-                <Button
-                  aria-label="Show {file.name} in conversation"
-                  class="relative me-space-1 self-center justify-self-end"
-                  data-files-show
-                  icon={IconChevronRight}
-                  onclick={() => onshow(file)}
-                  reveal="row-reach"
-                  size="icon-xs"
-                  title="Show in conversation"
-                  tone="muted"
-                  variant="ghost"
-                />
-              </li>
-            {/each}
-          </ul>
+          <SkeletonOf
+            count={attachmentHits.length}
+            loading={attachments === null}
+            name="files-attachment-rows"
+            slot="files:attachment-rows"
+            typical={{ count: 2 }}
+          >
+            <AttachmentRows
+              files={attachmentHits}
+              onopen={openAttachment}
+              {onshow}
+            />
+          </SkeletonOf>
         </div>
         {@render moreSign("attachments")}
       {/if}
     </div>
   {/if}
-{/snippet}
-
-{#snippet attachmentFace(file: AttachmentRow)}
-  <span
-    class="grid size-row-compact flex-none place-items-center overflow-clip text-tx-2"
-    data-box
-  >
-    {#if file.picture}
-      <img
-        alt=""
-        class="size-row-compact max-w-none rounded-sm bg-bg-2 object-cover -outline-offset-1 outline-1 outline-tx/10"
-        decoding="async"
-        loading="lazy"
-        src={file.picture}
-      />
-    {:else}
-      <IconDocument aria-hidden="true" class="size-icon-md" />
-    {/if}
-  </span>
-  <span class="flex min-w-0 flex-auto flex-col">
-    <span class="type-label min-w-0 truncate">{file.name}</span>
-    <span class="type-meta truncate text-tx-2"
-      >{file.kind} · {file.who}{#if file.at !== null}
-        · <span class="num">{formatAgeShort(file.at)}</span>{/if}</span
-    >
-  </span>
 {/snippet}
