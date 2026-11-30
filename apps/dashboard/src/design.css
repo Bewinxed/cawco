@@ -3948,7 +3948,9 @@
    opened it: `position-visibility`'s initial value in every engine
    (Chromium and WebKit spell it `anchor-visible`, Firefox
    `anchors-visible`), so it is left unwritten. Its surface fills it as a column, so a cap on the box (the
-   fallbacks below) caps the surface, which scrolls what it holds. */
+   fallbacks below) caps the surface, which scrolls what it holds. Portalled,
+   it stands in the top layer (top-layer.ts), where its z-index has no say;
+   drawn in place (a design frame's), it stands on `--layer-float`. */
 @layer components {
   [data-kit-layer] {
     position: fixed;
@@ -3960,6 +3962,23 @@
     & > [data-state] {
       min-block-size: 0;
     }
+  }
+}
+
+/* A layer in the top layer (top-layer.ts) keeps the look its classes give
+   it: the UA's popover centring, edge, padding, fill and scroller undone,
+   under every class. */
+@layer base {
+  [popover] {
+    inset: auto;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
   }
 }
 

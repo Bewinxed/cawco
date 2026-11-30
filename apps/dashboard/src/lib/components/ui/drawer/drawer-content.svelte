@@ -69,6 +69,7 @@
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
@@ -294,7 +295,7 @@
          go at once; closing, the sheet lets presses through to the page
          (floating-presence `pressable`). -->
     {#snippet child({ props, open })}
-      <div {...props} style:pointer-events={pressable(open)}>
+      <div {...props} style:pointer-events={pressable(open)} {@attach topLayer}>
         {@render body()}
       </div>
     {/snippet}

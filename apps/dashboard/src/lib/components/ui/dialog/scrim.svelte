@@ -8,6 +8,7 @@
    * scrim only while none stands under it (scrim-stack).
    */
   import { scrimMark } from "#lib/platform/page-marks.js";
+  import { topLayer } from "../top-layer.js";
   import { scrimStack } from "./scrim-stack.js";
 
   let { props, open }: { props: Record<string, unknown>; open: boolean } =
@@ -19,4 +20,5 @@
   style:pointer-events={pressable(open)}
   {@attach scrimMark}
   {@attach scrimStack}
+  {@attach topLayer}
 ></div>

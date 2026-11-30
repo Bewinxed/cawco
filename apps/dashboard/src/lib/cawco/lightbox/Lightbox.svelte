@@ -27,6 +27,7 @@
    * well.
    */
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { IconClose } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
@@ -168,7 +169,11 @@
       restoreScrollDelay={0}
     >
       {#snippet child({ props, open })}
-        <div {...props} style:pointer-events={pressable(open)}>
+        <div
+          {...props}
+          style:pointer-events={pressable(open)}
+          {@attach topLayer}
+        >
           {@render docView()}
         </div>
       {/snippet}
