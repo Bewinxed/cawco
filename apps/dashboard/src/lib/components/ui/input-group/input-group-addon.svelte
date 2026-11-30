@@ -3,20 +3,20 @@
   import { tv } from "#lib/utils.js";
 
   const inputGroupAddonVariants = tv({
-    base: "flex h-auto cursor-text select-none items-center justify-center gap-2 py-2 text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-md",
+    base: "flex h-auto cursor-text select-none items-center justify-center gap-space-2 py-space-2 text-tx-2 type-label group-data-[disabled=true]/input-group:opacity-50 [&>svg:not([class*='size-'])]:size-icon-md",
     variants: {
       align: {
-        "inline-start": "order-first pl-3 has-[>button]:-ml-space-1",
+        "inline-start": "order-first ps-space-3 has-[>button]:-ms-space-1",
         /* In a bar's search capsule, under a finger, its button stands
            clear of the field before it and its touch area reaches across
            that gap (not the bar's gap round the capsule), so each takes 44
            wide to the midpoint between them (The 44 Touch Rule). */
         "inline-end":
-          "order-last pr-3 has-[>button]:-mr-space-1 coarse:in-data-[look=bar]:has-[>button]:ps-space-6 coarse:in-data-[look=bar]:has-[>button]:hit-gap-x-space-6",
+          "order-last pe-space-3 has-[>button]:-me-space-1 coarse:in-data-[look=bar]:has-[>button]:ps-space-6 coarse:in-data-[look=bar]:has-[>button]:hit-gap-x-space-6",
         "block-start":
-          "order-first w-full justify-start px-3 pt-3 [.border-b]:pb-3",
+          "order-first w-full justify-start px-space-3 pt-space-3 [.border-b]:pb-space-3",
         "block-end":
-          "order-last w-full justify-start px-3 pb-3 [.border-t]:pt-3",
+          "order-last w-full justify-start px-space-3 pb-space-3 [.border-t]:pt-space-3",
       },
       /**
        * `unit`: a figure's unit after it, in the figure's own role, muted (a dial's "px");
