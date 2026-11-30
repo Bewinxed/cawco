@@ -179,7 +179,11 @@
    * (WebCore html.css) are left unpainted where they stand (Blink takes an
    * author `opacity` there but not `display`), so a press on them still
    * opens the list; Gecko draws none. The field keeps the glyph's room
-   * itself (`pe-space-8`), so typed text stops before it in every engine.
+   * itself (`pe-space-8`), so typed text stops a `space-1` before it in
+   * every engine. The glyph ends its words' inset (`space-3`) inside the
+   * field's edge, as a select's and a native select's do: the area has no
+   * edge of its own, so the glyph stands in a box laid on the field's
+   * inside.
    */
   const suggests = $derived(!!restProps.list);
   /** Its classes: with an area, the caller's placement sizes the area and
@@ -229,11 +233,13 @@
   >
     {@render control()}
     {#if suggests}
-      <IconUnfold
-        aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 right-space-3 size-icon-md -translate-y-1/2 text-tx-2"
-        data-slot="input-suggests"
-      />
+      <!-- The field's inside, its edge's hairline in from the area. -->
+      <span aria-hidden="true" class="pointer-events-none absolute inset-px">
+        <IconUnfold
+          class="absolute top-1/2 end-space-3 size-icon-md -translate-y-1/2 text-tx-2"
+          data-slot="input-suggests"
+        />
+      </span>
     {/if}
   </FieldArea>
 {:else}
