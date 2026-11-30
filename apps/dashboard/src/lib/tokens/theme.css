@@ -733,11 +733,10 @@
 @utility surface {
   @apply surface-ground;
   background-color: var(--surface-ground);
-  /* Its ring by night on a float (level 2 and up) when the design board's
-     Night edge dial asks for it (`--night-edge: 1`; unset, 0, it is the
-     ring as it is): the ink's share steps to --color-ui-3's at level 2 and
-     0.05 more each level up, so the edge stands about 1.4:1 above the
-     float's own fill at every level, as the day edge does above the page. */
+  /* Its ring by night on a float (level 2 and up): the ink's share steps to
+     --color-ui-3's at level 2 and 0.05 more each level up, so the edge
+     stands about 1.35:1 above the float's own fill at every level, as the
+     day edge does above the page (token-contrast holds levels 2 and 3). */
   box-shadow:
     0 0 0 var(--edge-w)
       light-dark(
@@ -745,8 +744,7 @@
         oklch(
           from var(--color-ui-2) l c h /
             calc(
-              alpha + var(--night-edge, 0) *
-                clamp(0, var(--surface-level) - 1, 1) *
+              alpha + clamp(0, var(--surface-level) - 1, 1) *
                 (0.064 + 0.05 * max(0, var(--surface-level) - 2))
             )
         )
