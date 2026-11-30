@@ -83,6 +83,9 @@ export const artifactToolWords = {
   /** A create for its maker's own reading (`reading`, hub artifacts/versions.ts `handOver`) opened nothing: it is the maker's to read. */
   keptForReading:
     "Kept in your own panel for your reading, not opened: read it with artifact_read. The person and the session you report to never get it, and it is deleted when your work item ends.",
+  /** A create of a quick pick (hub artifacts/versions.ts `ownShown`): it waits in the person's composer, and the panel stays as it was. */
+  inComposer:
+    "Waiting on the person in their composer, where a quick pick is made; their panel stays as it was.",
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is the maker of another delegation tree, still at work, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameTaken: (what: string, by: string) =>
     `The panel this goes to already holds ${what}, made by ${by}, which is outside your delegation tree and still at work: create yours under another name.`,
@@ -233,7 +236,7 @@ export const artifactToolWords = {
    * `pick` and in {@link artifactToolWords.pickUnsaid}.
    */
   pickJudged:
-    "quick: made in the composer, for a value or a control judged in a few real components (a colour, a font, a radius), or a few short plain questions. enlarged: made in the panel, for whole screens, layouts and flows, or a difference that needs room to see.",
+    "Judge it by size: the composer is a strip under the chat, as narrow as a phone (390px). quick, made there alone: every card, with each option's picture or preview, reads whole at that width, as a few short plain questions or a value seen in a small real component (a colour, a radius). enlarged, made in the panel alone: any option needs room, as a whole screen, a layout, a flow, a wide picture, or a difference too fine to see small.",
   /** A create or update that leaves a pick waiting on the person with no `pick` named, `what` the pick ("Its directions"). */
   pickUnsaid: (what: string, made: boolean) =>
     `${what} wait on the person's pick: name where it is made with pick. ${artifactToolWords.pickJudged} Nothing was ${made ? "made" : "changed"}.`,

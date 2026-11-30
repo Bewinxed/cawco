@@ -31,6 +31,8 @@ export interface VersionsContext {
     kind: ArtifactRow["kind"],
     name: string
   ) => ArtifactRow | undefined;
+  /** Whether `row` waits on the person in its session's composer: a pick its agent judged quick, put to him (service `parkedOn`). */
+  parks: (row: ArtifactRow) => boolean;
   programOf: (row: ArtifactRow) => string | undefined;
   /** Whether a session writes `row` as one of its delegation tree (access.ts `sharesWith`). */
   sharesWith: (instance: InstanceRow, row: ArtifactRow) => boolean;
@@ -89,7 +91,8 @@ export const createVersions = (ctx: VersionsContext) => {
   /**
    * A create into its maker's own panel, marked as its maker's own reading
    * (`meta.reading`) or not, anew by each create: a reading is readied and
-   * never shown; any other is shown, then readied ({@link handOver}).
+   * never shown; a quick pick waits in the composer alone, never the panel
+   * too; any other is shown, then readied ({@link handOver}).
    */
   const ownShown = async <Unready>(
     row: ArtifactRow,
@@ -105,12 +108,11 @@ export const createVersions = (ctx: VersionsContext) => {
         }
       });
     }
-    const shown = reading
-      ? ({
-          opened: false,
-          started: true,
-          why: artifactToolWords.keptForReading,
-        } as const)
+    const kept = reading
+      ? artifactToolWords.keptForReading
+      : ctx.parks(row) && artifactToolWords.inComposer;
+    const shown = kept
+      ? ({ opened: false, started: true, why: kept } as const)
       : await ctx.show(row);
     const unready = await ready?.();
     return unready === undefined ? shown : unready;
