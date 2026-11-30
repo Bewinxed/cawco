@@ -261,7 +261,7 @@ sheet.textContent = `
   .rect[data-bare] { outline-offset:calc(var(--spacing) * 0.5); }
   .rect[data-rest] { outline-style:none; }
   .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + var(--spacing-c-target-stroke))); background:none; }
-  .label { position:fixed; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-surface-raised); color:var(--color-ink-strong); font:var(--type-meta); border:1px solid var(--color-border-control); box-shadow:var(--shadow-tile); }
+  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-surface-raised); color:var(--color-ink-strong); font:var(--type-meta); border:1px solid var(--color-border-control); box-shadow:var(--shadow-tile); }
 `;
 const layer = document.createElement("div");
 layer.className = "layer";
@@ -406,7 +406,47 @@ function drawsBox(el: Element): boolean {
   );
 }
 
-/** The one target drawn: the chosen pin's element, else the element under the pointer in Comment mode; and its label in Comment mode. */
+/**
+ * What {@link paint} read of the target it drew last, kept while that
+ * target stands: whether it draws a box of its own, its four corners (none
+ * for the page's root or body, which keeps the sheet's own), and the
+ * label's words once asked. A move over the same element, a scroll and a
+ * frame that moved draw it again from these: each read of them is a
+ * computed style, and read after a write it made the page compute its
+ * style again, once per move.
+ */
+let looked: {
+  bare: boolean;
+  corners: string[] | null;
+  el: Element;
+  words: string | null;
+} | null = null;
+
+/** `el`'s look as the outline takes it ({@link looked}), read once while it stands; `rect` its box on screen. */
+function lookOf(el: Element, rect: DOMRect): NonNullable<typeof looked> {
+  if (looked?.el === el) {
+    return looked;
+  }
+  const doc = el.ownerDocument;
+  const root = el === doc.body || el === doc.documentElement;
+  looked = {
+    el,
+    bare: !(root || drawsBox(el)),
+    corners: root
+      ? null
+      : (embeds.read(el)?.remote.corners ?? cornersOf(el, rect)),
+    words: null,
+  };
+  return looked;
+}
+
+/**
+ * The one target drawn: the chosen pin's element, else the element under
+ * the pointer in Comment mode; and its label in Comment mode. Everything it
+ * reads (the target's box, its look, the anchor name it holds of its own)
+ * is read before anything is written, so the page lays out and computes its
+ * style at most once for it, on the layout the frame has already.
+ */
 function paint() {
   // The draft's element as the page holds it now: drawn again, the one there takes its outline.
   const drafted = drafting && !drafting.parked ? draftEl() : null;
@@ -416,31 +456,45 @@ function paint() {
       : null;
   const chosen = drafted?.isConnected ? drafted : pinned;
   const target = chosen ?? (commenting() && !composing() ? hovered : null);
-  highlight.hidden = !target;
-  const doc = target?.ownerDocument;
-  const root =
-    !!target && (target === doc?.body || target === doc?.documentElement);
-  // The label names what rests under the pointer; a chosen target carries none.
-  label.hidden = !(target && commenting() && !chosen);
   if (!target) {
+    looked = null;
     anchorTarget(null);
+    highlight.hidden = true;
+    label.hidden = true;
     return;
   }
-  const rect = outlineOver(target);
+  // Reads.
+  const rect = rectOf(target);
+  const look = lookOf(target, rect);
+  // The label names what rests under the pointer; a chosen target carries none.
+  const named = commenting() && !chosen;
+  if (named) {
+    look.words ??= labelOf(target);
+  }
+  const anchored = anchorable(target);
+  // Writes. The anchor first: a new anchor reads its own names (anchor-names.ts) before any write of this paint.
+  anchorTarget(anchored ? target : null);
+  const doc = target.ownerDocument;
+  const root = target === doc.body || target === doc.documentElement;
+  highlight.hidden = false;
   highlight.toggleAttribute("data-root", root);
-  highlight.toggleAttribute("data-bare", !(root || drawsBox(target)));
+  highlight.toggleAttribute("data-bare", look.bare);
   highlight.toggleAttribute("data-rest", !(root || chosen));
-  if (label.hidden) {
+  outlineAt(anchored, rect, look.corners);
+  label.hidden = !named;
+  if (!named) {
     return;
   }
-  label.textContent = labelOf(target);
+  label.textContent = look.words;
   // The label stays at a measured place, drawn again with every move of the
   // pointer it follows: above its target, held inside the viewport. An
   // anchored label held no such place: the anchor's scroll compensation
   // moves it after layout, past any clamp, and Chromium and Firefox left it
-  // above the viewport's top.
-  label.style.left = `${Math.max(0, Math.min(rect.x, innerWidth - label.offsetWidth))}px`;
-  label.style.top = `${Math.max(0, rect.y - label.offsetHeight)}px`;
+  // above the viewport's top. It stands at the viewport's origin and is moved
+  // by `translate`, whose percentages are its own box's: clamped against its
+  // own width and height there, its place is laid out with it, never read
+  // back from it.
+  label.style.translate = `max(0px, min(${rect.x}px, calc(100vw - 100%))) max(0px, calc(${rect.y}px - 100%))`;
 }
 
 const CORNERS = [
@@ -453,40 +507,40 @@ const CORNERS = [
 /** The element of this page's document the highlight stands on by its anchor; none while it stands at a measured box, or nowhere. */
 let targetOn: Anchorable | null = null;
 
-/** The highlight's anchor moved to `el`, or let go of. */
+/** The highlight's anchor moved to `el`, or let go of: the new element named before the old one lets its name go, so the new one reads its own names on the style as it stood. */
 function anchorTarget(el: Anchorable | null) {
   if (el === targetOn) {
     return;
   }
-  if (targetOn) {
-    nameOff(targetOn, TARGET_ANCHOR);
-  }
+  const was = targetOn;
   targetOn = el;
   if (el) {
     nameOn(el, TARGET_ANCHOR);
+  }
+  if (was) {
+    nameOff(was, TARGET_ANCHOR);
   }
   highlight.part.toggle(TARGET_PART, !!el);
 }
 
 /**
- * Lays the highlight over `el`, its corners concentric with `el`'s: each
- * corner takes `el`'s own computed radius (scaled as a frame or a transform
- * draws it), `--radius-xs` its floor, so a square block is never a hard
- * square; the line, at offset 0 on the border box, follows those corners
- * exactly. The page as a whole (its root or body) keeps the sheet's own
- * corners. Returns the box, in the top viewport's px.
+ * Lays the highlight over its target, its corners concentric with the
+ * target's (`corners`, {@link cornersOf}; none for the page as a whole,
+ * which keeps the sheet's own corners): the line, at offset 0 on the border
+ * box, follows those corners exactly.
  *
  * An element of this page's document (an embed's stand-in among them) is
- * the highlight's anchor, so it stays on it as the page loads, lays out and
- * scrolls. One of a same-origin frame's document is out of reach of this
- * document's names: the highlight stands at its box, measured through the
- * frames, and is laid again as they scroll, resize and load
- * (`framesChanged`).
+ * the highlight's anchor (`anchored`), so it stays on it as the page loads,
+ * lays out and scrolls. One of a same-origin frame's document is out of
+ * reach of this document's names: the highlight stands at its box (`rect`,
+ * in the top viewport's px), measured through the frames, and is laid again
+ * as they scroll, resize and load (`framesChanged`).
  */
-function outlineOver(el: Element): DOMRect {
-  const rect = rectOf(el);
-  const anchored = anchorable(el);
-  anchorTarget(anchored ? el : null);
+function outlineAt(
+  anchored: boolean,
+  rect: DOMRect,
+  corners: string[] | null
+): void {
   Object.assign(
     highlight.style,
     anchored
@@ -498,18 +552,9 @@ function outlineOver(el: Element): DOMRect {
           height: `${rect.height}px`,
         }
   );
-  const doc = el.ownerDocument;
-  if (el === doc.body || el === doc.documentElement) {
-    for (const corner of CORNERS) {
-      highlight.style[corner] = "";
-    }
-    return rect;
-  }
-  const corners = embeds.read(el)?.remote.corners ?? cornersOf(el, rect);
   for (const [i, corner] of CORNERS.entries()) {
-    highlight.style[corner] = corners[i] ?? "";
+    highlight.style[corner] = corners?.[i] ?? "";
   }
-  return rect;
 }
 
 /**
@@ -1127,6 +1172,9 @@ function takeTheme(said: unknown) {
     // The tokens' dark values that no colour carries (the breath's floor)
     // stand on `:host(.dark)` (tokens.ts).
     host.classList.toggle("dark", said === "dark");
+    if (said !== drawnIn) {
+      chrome.forgetTokens();
+    }
     themed();
     // What the overlay paints with tokens read as it is drawn, the pills
     // (pins.ts paintOf: their inks and their breath's floor), the ink's
@@ -2854,7 +2902,12 @@ function labelOf(el: Element): string {
 
 /** The element under the pointer in Comment mode, drawn at rest unless a chosen one stands ({@link paint}); none clears it. */
 function hover(el: Element | null) {
-  hovered = el?.isConnected ? el : null;
+  const next = el?.isConnected ? el : null;
+  // The same element under a pointer that moved on it: drawn as it stands.
+  if (next === hovered) {
+    return;
+  }
+  hovered = next;
   paint();
 }
 
@@ -2886,34 +2939,53 @@ function pointed(
   });
 }
 
+/** Where the pointer last moved in Comment mode, viewport px, while a frame to look there is asked for. */
+let pointerAt: { x: number; y: number } | null = null;
+
+/**
+ * What the pointer rests on in Comment mode, looked for once a frame at
+ * its latest place ({@link pointerAt}): the hit test and the outline's
+ * reads take the layout the frame has, and moves between two frames are
+ * one look. Looked for in each move, every move laid the page out and
+ * computed its style again, the outline's writes of the last one between.
+ */
+function lookWherePointed() {
+  const at = pointerAt;
+  pointerAt = null;
+  if (!(at && commenting())) {
+    return;
+  }
+  const el = contentAt(at.x, at.y);
+  // Over an option's pick a press picks, so nothing stands to be pinned there.
+  const picking = !!el && !!optionOf(el);
+  layer.classList.toggle("picking", picking);
+  if (picking) {
+    pointing += 1;
+    hover(null);
+    return;
+  }
+  // Over an embed, nothing of this page's stands while its answer comes:
+  // the target its last answer named stays, or none.
+  if (embeds.bridged(el) && !(hovered && embeds.read(hovered)?.frame === el)) {
+    hover(null);
+  }
+  pointed(el, at.x, at.y, (found) => {
+    if (commenting()) {
+      hover(found);
+    }
+  });
+}
+
 window.addEventListener(
   "mousemove",
   (event) => {
     if (!commenting()) {
       return;
     }
-    const el = contentAt(event.clientX, event.clientY);
-    // Over an option's pick a press picks, so nothing stands to be pinned there.
-    const picking = !!el && !!optionOf(el);
-    layer.classList.toggle("picking", picking);
-    if (picking) {
-      pointing += 1;
-      hover(null);
-      return;
+    if (!pointerAt) {
+      requestAnimationFrame(lookWherePointed);
     }
-    // Over an embed, nothing of this page's stands while its answer comes:
-    // the target its last answer named stays, or none.
-    if (
-      embeds.bridged(el) &&
-      !(hovered && embeds.read(hovered)?.frame === el)
-    ) {
-      hover(null);
-    }
-    pointed(el, event.clientX, event.clientY, (found) => {
-      if (commenting()) {
-        hover(found);
-      }
-    });
+    pointerAt = { x: event.clientX, y: event.clientY };
   },
   true
 );

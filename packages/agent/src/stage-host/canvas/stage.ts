@@ -831,6 +831,30 @@ export function bootStage(page: Page): Mode {
   const tell = <Type extends StageAnswer>(type: Type, body: PageBody<Type>) =>
     dispatchEvent(new CustomEvent(type, { detail: body }));
 
+  /** The head's room over the page's top, px (`--stage-room`, {@link STAGE_ROOM}): read once, then kept as the panel says it. */
+  let headRoom: number | null = null;
+  /**
+   * Whether each of the drawing's scrollers has its top under the head,
+   * read the first time it scrolls and kept until the page is laid out
+   * anew for a reason of its own (a resize, the head's room, another
+   * drawing). Read on every scroll, each one laid the page out and
+   * computed its style ahead of the frame, the scroll's own frame included.
+   */
+  let underHeadOf = new WeakMap<Element, boolean>();
+  const underHead = (scroller: Element): boolean => {
+    let under = underHeadOf.get(scroller);
+    if (under === undefined) {
+      headRoom ??= tokenPx(STAGE_ROOM_VAR);
+      under = scroller.getBoundingClientRect().top < headRoom;
+      underHeadOf.set(scroller, under);
+    }
+    return under;
+  };
+  const relaidUnderHead = () => {
+    underHeadOf = new WeakMap();
+  };
+  addEventListener("resize", relaidUnderHead, { passive: true });
+
   // The stage's scroll: the page's own, or a scroller of the drawing's
   // whose top stands under the head (a whole screen's, which scrolls
   // inside itself beneath it, page-style.ts). The scroll edge effect under
@@ -853,10 +877,7 @@ export function bootStage(page: Page): Mode {
           return;
         }
         if (at !== whole) {
-          if (
-            !drawing.contains(at) ||
-            at.getBoundingClientRect().top >= tokenPx(STAGE_ROOM_VAR)
-          ) {
+          if (!(drawing.contains(at) && underHead(at))) {
             return;
           }
           if (at.scrollTop > 0) {
@@ -1095,9 +1116,9 @@ export function bootStage(page: Page): Mode {
       return live;
     };
     // Another states file in the drawing's place (a design's directions):
-    // the two cross-fade as one change.
+    // the drawing fades through to it as one change.
     const crossing = !!live && live.section !== target.section && moving();
-    const { into } = crossing ? crossFade(swap) : swap();
+    const { into } = crossing ? await fadeThrough(swap) : swap();
     await frameTick();
     if (into.error) {
       holdHeight(false);
@@ -1630,6 +1651,8 @@ export function bootStage(page: Page): Mode {
     if (!live || frame.hidden) {
       return;
     }
+    // The room read before any write here (it is kept for this task): read after them, it laid the page out to answer.
+    roomNow();
     const slot = slotOf(live.story);
     if (slot === "window") {
       laidAtWindow(live);
@@ -1719,14 +1742,8 @@ export function bootStage(page: Page): Mode {
     drawnWidth = drawn;
     standsAsScreen(atWindow ? fitKey(live) : null);
     const scale = scaleOf(drawn);
-    // The window's own width inside its scroller's gutters: at the window, the one the delivery found.
-    const inside = atWindow ? windowAcross : windowRoom();
     const laidOut: StageLaid = {
-      need: Math.ceil(
-        drawn * scale + 2 * tokenPx(GUTTER) + windowWidth() - inside
-      ),
       tall: Math.ceil(drawing.offsetHeight * scale),
-      fit,
       scale,
     };
     const said = JSON.stringify(laidOut);
@@ -1799,6 +1816,8 @@ export function bootStage(page: Page): Mode {
     if (!live) {
       return;
     }
+    // The room read before the writes below, and kept for the task ({@link roomNow}).
+    roomNow();
     dress(drawing, live);
     if (against) {
       dressAgainst(against);
@@ -1907,39 +1926,36 @@ export function bootStage(page: Page): Mode {
     matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
   /**
-   * The drawing swapped under a picture of the one it replaces, which then
-   * fades out over it, one --duration-fade on --ease-crossfade: two states
-   * trading places where they stand. The picture is the old drawing's DOM
-   * copied as it stands (inert, hidden from a reader), laid over the frame
-   * at its box, so the swap holds no frame back; it goes once faded. A
-   * same-document view transition held the page's frames for its capture
-   * (press to paint 22 ms → 58 ms on the address tray) and, framed in the
-   * panel, crashed the page's renderer on its third flip in Chromium 1255.
+   * Another states file swapped into the drawing's place, one change on
+   * the one live drawing: its frame fades out over half a --duration-fade, the
+   * next is mounted in it, and it fades in over the other half, on
+   * --ease-crossfade. Nothing else is drawn for it. A copy of the old
+   * drawing laid over the new one to fade out doubled the page (every
+   * element, every animation) for the length of the fade; a same-document
+   * view transition held the page's frames for its capture (press to paint
+   * 22 ms → 58 ms on the address tray) and, framed in the panel, crashed the
+   * page's renderer on its third flip in Chromium 1255.
    */
-  function crossFade(swap: () => Live): Live {
-    const leaving = drawing.cloneNode(true);
-    if (!(leaving instanceof HTMLElement)) {
-      return swap();
-    }
-    leaving.toggleAttribute("inert", true);
-    leaving.setAttribute("aria-hidden", "true");
-    leaving.classList.add("cawco-stage-leaving");
-    leaving.style.setProperty("--leave-x", `${drawing.offsetLeft}px`);
-    leaving.style.setProperty("--leave-y", `${drawing.offsetTop}px`);
-    leaving.style.setProperty("--leave-w", `${drawing.offsetWidth}px`);
-    frame.append(leaving);
-    const swapped = swap();
-    const fade = leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: page.style.duration("--duration-fade", 200),
-      easing:
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--ease-crossfade")
-          .trim() || "ease-in-out",
+  async function fadeThrough(swap: () => Live): Promise<Live> {
+    const half = page.style.duration("--duration-fade", 200) / 2;
+    const easing =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--ease-crossfade")
+        .trim() || "ease-in-out";
+    // On the drawing's frame, never the drawing: what the drawing's own subtree runs is its component's, read and landed as it mounts ({@link restOf}).
+    const out = frame.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: half,
+      easing,
       fill: "forwards",
     });
-    const gone = () => leaving.remove();
-    fade.addEventListener("finish", gone);
-    fade.addEventListener("cancel", gone);
+    await out.finished.catch(() => undefined);
+    const swapped = swap();
+    // In the same task as the swap: the frame after it draws the new drawing already fading in.
+    frame.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: half,
+      easing,
+    });
+    out.cancel();
     return swapped;
   }
 
@@ -2104,7 +2120,7 @@ export function bootStage(page: Page): Mode {
 
   /** Reduced motion's Play: the end state fades in where it stands (DESIGN.md, The Reduced Motion Rule). */
   function fadeIn(): void {
-    drawing.animate([{ opacity: 0 }, { opacity: 1 }], {
+    frame.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: page.style.duration("--duration-fade", 200),
       easing: "linear",
     });
@@ -2155,6 +2171,8 @@ export function bootStage(page: Page): Mode {
         STAGE_ROOM_VAR,
         `${said.px}px`
       );
+      headRoom = said.px;
+      relaidUnderHead();
     }
   });
 
@@ -2483,6 +2501,7 @@ export function bootStage(page: Page): Mode {
     if (page.measuring) {
       layoutRead.disconnect();
     }
+    relaidUnderHead();
     for (const entry of entries) {
       const [box] = entry.contentBoxSize;
       if (entry.target === document.body && box) {
@@ -2495,14 +2514,22 @@ export function bootStage(page: Page): Mode {
     layoutRead.observe(document.body);
     layoutRead.observe(drawing);
   }
-  // At a width of its own the drawing is laid out again for the window's
-  // room. At the page's own window CSS lays it out in the layout that
+  // At the page's own window CSS lays the drawing out in the layout that
   // resizes the window, and the delivery that follows reads it: relaid
   // here, each step of a split's drag read the window's width and wrote
   // the drawing's ahead of the frame's own layout.
+  // At a width of his pick or the story's own, only the scale and the gutter
+  // follow the room ({@link laid}); the drawing is dressed at its width
+  // again only where that width is the room's own (no pick, no form: the
+  // desk's up to the room).
   addEventListener("resize", () => {
-    if (!adapting()) {
+    if (!live || adapting()) {
+      return;
+    }
+    if (view.widths?.[0] === undefined && !live.story.form) {
       relay();
+    } else {
+      laid();
     }
   });
   // Each layer the drawing opens collides with the drawing, as with the app's window at its width.

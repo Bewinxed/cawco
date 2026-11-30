@@ -110,10 +110,16 @@ export class PreviewFrame {
   );
 
   /**
-   * The frame the current one replaces, kept mounted so its paint bridges a
-   * new revision's load until the replacement stands drawn. Only while no
-   * cover is drawn: a Reload or Try again drops it at once, and so does the
-   * stage's cover as it waits (StageCover).
+   * The load whose page the frame holds drawn: a new revision's page loads
+   * into the same frame, and until it stands drawn the frame stays shown,
+   * the browser holding its paint of the page it replaces (Chromium's paint
+   * holding keeps a same-origin navigation's old paint until the new
+   * document first paints). Null while the frame holds nothing drawn: a
+   * Reload or Try again drops it at once, and so does the stage's cover as
+   * it waits (StageCover). One page, one document: a second frame kept
+   * mounted to bridge the load held a second whole copy of the page, every
+   * element and animation of it, in the person's browser beside the one
+   * loading.
    */
   standing = $state<string | null>(null);
 
@@ -142,26 +148,13 @@ export class PreviewFrame {
       `${this.#deps.previewReach.paneOrigin}${this.#deps.previewReach.framePlace}`
   );
 
-  /**
-   * The address the standing frame ({@link standing}) last held as the
-   * current one. It keeps it while the next one loads: given the new
-   * address, it would load the new page too, a second copy beside the one
-   * it bridges for.
-   */
-  #standingSrc = $state<string | null>(null);
+  /** The frame's load (its key) and its address; none while it waits to be shown. */
+  readonly frame = $derived.by((): { key: string; src: string } | null =>
+    this.unloaded ? null : { key: this.frameKey, src: this.src }
+  );
 
-  /** Each frame by its key, with its own address: the one it replaces (while it stands) and the current one. */
-  readonly frames = $derived.by((): { key: string; src: string }[] => {
-    if (this.unloaded) {
-      return [];
-    }
-    const current = { key: this.frameKey, src: this.src };
-    return this.standing === null ||
-      this.standing === this.frameKey ||
-      this.#standingSrc === null
-      ? [current]
-      : [{ key: this.standing, src: this.#standingSrc }, current];
-  });
+  /** The load the frame last navigated for, and the address it went to: a new load at the same address navigates it again ({@link frame}). */
+  #navigated: { key: string; src: string } | null = null;
 
   /**
    * Try again after a frame failure: reload the frame, the failed one gone
@@ -358,13 +351,22 @@ export class PreviewFrame {
   constructor(deps: PreviewFrameDeps) {
     this.#deps = deps;
     this.unloaded = untrack(() => !this.#deps.onScreen());
-    // The frame shown keeps the address it holds: the one it stands on
-    // once the next frame loads ({@link frames}).
+    // A new load (a revision, a Reload) at the address the frame already
+    // holds navigates it again: the address alone changed, the frame's own
+    // `src` navigates it.
     $effect(() => {
-      const { src } = this;
-      if (this.standing === this.frameKey) {
-        this.#standingSrc = src;
-      }
+      const { frame, iframe } = this;
+      untrack(() => {
+        if (!(frame && iframe)) {
+          this.#navigated = frame;
+          return;
+        }
+        const was = this.#navigated;
+        this.#navigated = frame;
+        if (was && was.key !== frame.key && was.src === frame.src) {
+          iframe.src = frame.src;
+        }
+      });
     });
     $effect(() => {
       if (this.#deps.paneSubject.isCanvas) {
@@ -562,25 +564,21 @@ export class PreviewFrame {
     });
   }
 
-  /** The current frame's page stands drawn ({@link loaded}): the cover lifts, and the frame it replaced goes. */
+  /** The current load's page stands drawn ({@link loaded}): the cover lifts. */
   #shown() {
     this.loaded = true;
     this.standing = this.frameKey;
   }
 
   /**
-   * Frame `key` was made: one made for the frame that stands in for the
-   * next (the frames moved into another box, the design graph's stage or
-   * out of it) holds no paint of the page it stood for, so it bridges
-   * nothing and goes.
+   * The frame was made: one made afresh (moved into another box, the
+   * design graph's stage or out of it) holds no paint of the page yet, so
+   * it is shown once its page is drawn.
    */
-  made(key: string) {
-    if (key !== this.frameKey && key === this.standing) {
-      this.standing = null;
-    }
-    if (key === this.frameKey) {
-      this.#taking();
-    }
+  made() {
+    this.standing = null;
+    this.#navigated = this.frame;
+    this.#taking();
   }
 
   /**

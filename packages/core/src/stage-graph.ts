@@ -454,17 +454,13 @@ export interface StageReached {
 
 /**
  * Page → pane: how the drawing is laid out, after it mounts and whenever
- * its width changes. `need`: the page's width for the drawing whole (its
- * width, the page's gutters and its scroller's), which the panel's split
- * gives the stage; `tall`: the drawing's height; `fit`: the drawing's own
- * width where it stands narrower than the width it was laid out at;
- * `scale`: how much it is scaled down to stand whole (both as they stand
- * scaled).
+ * it changes: `tall`, the drawing's height, and `scale`, how much it is
+ * scaled down to stand whole (both as they stand scaled). The panel's split
+ * never waits on it: the stage takes the width the split gives it, and the
+ * drawing follows that width in the same layout.
  */
 export const STAGE_LAID = "cawco:stage-laid";
 export interface StageLaid {
-  fit: number | null;
-  need: number;
   /** How much the drawing is scaled down to stand whole on the stage (a width picked wider than it); 1 at 1:1. */
   scale: number;
   tall: number;
@@ -706,14 +702,11 @@ export function stageReachedOf(value: unknown): StageReached | null {
 /** A {@link StageLaid} as it crossed the frame; null when it is none. */
 export function stageLaidOf(value: unknown): StageLaid | null {
   const said = isRecord(value) ? value : null;
-  const need = finite(said?.need);
   const tall = finite(said?.tall);
   const scale = finite(said?.scale);
-  return said && need !== null && need >= 0 && tall !== null
+  return said && tall !== null
     ? {
-        need,
         tall,
-        fit: finite(said.fit),
         scale: scale !== null && scale > 0 && scale <= 1 ? scale : 1,
       }
     : null;

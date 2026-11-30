@@ -1165,40 +1165,38 @@
   {/if}
 {/snippet}
 
-<!-- The page's frame (and, while a new one loads, the one it replaces): in
-     the well, or in a component artifact's design graph's stage. -->
+<!-- The page's one frame: in the well, or in a component artifact's design
+     graph's stage. A new revision loads into it, its paint held until the
+     new page stands drawn. -->
 {#snippet frameTags()}
-  {#each previewReach.paneOrigin ? previewFrame.frames : [] as { key, src } (key)}
-    {@const current = key === previewFrame.frameKey}
+  {#if previewReach.paneOrigin && previewFrame.frame}
+    {@const { key, src } = previewFrame.frame}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
     <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
     <iframe
-      data-ready={!current || previewFrame.loaded || undefined}
+      data-ready={previewFrame.loaded ||
+        previewFrame.standing !== null ||
+        undefined}
       class="absolute inset-x-0 top-(--page-top) block h-(--page-h) w-full scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-control) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}
       style:--page-h="calc(100% - var(--page-top))"
       allow="clipboard-write"
-      inert={!current}
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
-        if (key === previewFrame.frameKey) {
-          previewFrame.loadedFrame(key);
-          previewFrame.announce();
-        }
+        previewFrame.loadedFrame(key);
+        previewFrame.announce();
       }}
       {src}
       data-scheme={paneSubject.themedFrame ? theme.resolved : undefined}
       title={sideWords.preview}
       {@attach (node) => {
-        if (key === previewFrame.frameKey) {
-          previewFrame.iframe = node;
-        }
+        previewFrame.iframe = node;
       }}
-      {@attach () => untrack(() => previewFrame.made(key))}
+      {@attach () => untrack(() => previewFrame.made())}
     ></iframe>
-  {/each}
+  {/if}
 {/snippet}
 
 <!-- The page in the well, and what stands over it: the panel's and an
