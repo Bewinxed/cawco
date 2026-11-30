@@ -2,8 +2,8 @@
   /**
    * The kit's LiveDot in a frame of its own (its states file's): one
    * status at each size it stands at (12px on a 3×3 grid, 16 and 24px on a
-   * 4×4), the 12px glyph beside a row's words as rows set it, or the corner
-   * tracer round an 18px mark beside a name and a 32px face.
+   * 4×4), the 12px glyph beside a row's words as rows set it, or the ring
+   * round an 18px mark beside a name and a 32px face.
    */
   import { IconAgent } from "#lib/icons.js";
   import DotTracer from "./dot-tracer.svelte";
@@ -16,7 +16,7 @@
     words = "",
   }: {
     status?: GlyphStatus;
-    /** One status at each size, beside a row's words, or the corner tracers. */
+    /** One status at each size, beside a row's words, or the rings. */
     view?: "sizes" | "row" | "tracers";
     /** The row's words. */
     words?: string;

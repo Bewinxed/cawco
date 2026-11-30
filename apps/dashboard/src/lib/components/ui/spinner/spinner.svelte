@@ -3,11 +3,12 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The spinner (DESIGN.md, Spinner): the dot-matrix loading glyph (B ·
-   * Micro-glyph, the owner's pick on artifact 5b3d81ce), a comet that surges
-   * and brakes round the grid's rim, its centre warming with its speed: 4×4
-   * at 16px and 24px, 3×3 at 12px. It keeps turning under reduced motion
-   * (The Reduced Motion Rule: an indeterminate spinner keeps turning).
+   * The spinner (DESIGN.md, Spinner): the dot-matrix loading glyph in the
+   * kit's dot-matrix language (tokens/dot-matrix.css), a comet running
+   * round the grid's rim a dot a step while its core breathes: a 4×4 of 3px
+   * squares (15px) in its 16px box, a 4×4 of 4px squares (22px) at 24px,
+   * a 3×3 (11px) at 12px. It keeps turning under reduced motion (The
+   * Reduced Motion Rule: an indeterminate spinner keeps turning).
    */
   const spinnerVariants = tv({
     base: "size-icon-md",

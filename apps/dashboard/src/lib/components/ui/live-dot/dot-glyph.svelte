@@ -1,12 +1,16 @@
 <script lang="ts">
   /**
-   * One dot-matrix status glyph (tokens/dot-matrix.css): the 3×3 grid under
-   * 14px and the 4×4 from there, each its unlit dots under a strip of its
-   * lit frames, stepped by transform in the element's own ink. Sized by its
-   * caller's class. A loop stands where the wall clock does in it
-   * (motion/in-step), carries `loops` so a glyph nobody sees holds still
-   * (motion/rest.ts), and holds its rest frame under reduced motion unless
-   * it keeps turning; a done or failed mark draws in once from its start.
+   * One dot-matrix status glyph in the kit's dot-matrix language
+   * (tokens/dot-matrix.css): square dots on whole pixels, lit and unlit
+   * told apart by ink. Its box is its caller's class; it draws the largest
+   * grid that fits, centred on a whole pixel: a 3×3 of 3px squares (11px)
+   * in a 12px box, a 4×4 of them (15px) from 15px, and a 4×4 of 4px squares
+   * on a 6px step (22px) from 22px. Each grid is a window on a strip of its
+   * frames, stepped by transform in the element's own ink. A loop stands
+   * where the wall clock does in it (motion/in-step), carries `loops` so a
+   * glyph nobody sees holds still (motion/rest.ts), and holds its rest
+   * frame under reduced motion unless it keeps turning; a done or failed
+   * mark waves in once from its start.
    */
   import type { HTMLAttributes } from "svelte/elements";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
@@ -19,16 +23,11 @@
     ...rest
   }: HTMLAttributes<HTMLSpanElement> & { status: GlyphStatus } = $props();
 
+  /** The grids a box can draw, smallest first (dot-matrix.ts GLYPH_GRIDS). */
+  const GRIDS = ["3", "4", "4l"] as const;
+
   const step = inStep();
   const once = $derived(ONCE.has(status));
-  const strip = (n: 3 | 4) =>
-    cn(
-      "dm-strip",
-      `dm-grid-${n}`,
-      `dm-${n}-${status}`,
-      once ? "dm-once" : "loops",
-      KEEPS.has(status) && "dm-keep"
-    );
 </script>
 
 <span
@@ -38,8 +37,16 @@
   {...rest}
   style:--loop-at={once ? undefined : step.delay}
 >
-  <span class="dm-base dm-base-3 dm-grid-3"></span>
-  <span class={strip(3)} {@attach step.keep}></span>
-  <span class="dm-base dm-base-4 dm-grid-4"></span>
-  <span class={strip(4)} {@attach step.keep}></span>
+  {#each GRIDS as grid (grid)}
+    <span class="dm-win dm-at-{grid} dm-{grid}-{status}">
+      <span
+        class={cn(
+          "dm-strip",
+          once ? "dm-once" : "loops",
+          KEEPS.has(status) && "dm-keep"
+        )}
+        {@attach step.keep}
+      ></span>
+    </span>
+  {/each}
 </span>
