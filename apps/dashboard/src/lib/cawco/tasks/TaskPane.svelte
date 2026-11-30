@@ -53,13 +53,9 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import tasksPaneDetailsBones from "#lib/components/ui/skeleton/bones/tasks-pane-details.bones.json";
   import tasksPaneFactsBones from "#lib/components/ui/skeleton/bones/tasks-pane-facts.bones.json";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import tasksPaneReviewBones from "#lib/components/ui/skeleton/bones/tasks-pane-review.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import {
-    afterSkeleton,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
   import { artifactNamed } from "../artifact-names.svelte";
@@ -202,8 +198,6 @@
     return null;
   });
   const view = $derived(picked ?? (reviewable && !todo ? "review" : "details"));
-  /** Review's arrival is its skeleton's reveal; Review and Details trading places is not. */
-  const { arrive: arriveReview, stood: reviewStood } = afterSkeleton();
   /**
    * The body it draws: its view once read; while it is read, Review where
    * the list's row says it has one (it waits on you, a session handed in a
@@ -534,8 +528,17 @@
         </AlertDescription>
       </Alert>
     {:else if reviewing}
-      {#if shown}
-        <div class="flex min-h-0 flex-auto flex-col" in:arriveReview>
+      <!-- Review fills the pane, its stage band scrolling on its own: its
+           skeleton is as tall as the pane gives it. -->
+      <SkeletonOf
+        bones={tasksPaneReviewBones}
+        class="flex-auto"
+        column
+        fill
+        loading={!shown}
+        place={`tasks:pane-review:${taskId}`}
+      >
+        {#if shown}
           <TaskReview
             onchanged={took}
             onmove={moveTo}
@@ -543,24 +546,8 @@
             {stages}
             task={shown}
           />
-        </div>
-      {:else}
-        <!-- Review fills the pane, its stage band scrolling on its own: its
-             shape is the pane's height, which no capture holds. -->
-        <div
-          data-slot="task-pane-skeleton"
-          aria-hidden="true"
-          class="flex flex-col gap-space-2 mx-(--pane-inline)"
-          out:revealOut
-          {@attach reviewStood}
-        >
-          <Skeleton class="w-full" height="plot" radius="tile" />
-          <Skeleton class="mt-space-2 w-1/3" line="label" />
-          <Skeleton class="w-full" line="body" />
-          <Skeleton class="w-11/12" line="body" />
-          <Skeleton class="w-3/5" line="body" />
-        </div>
-      {/if}
+        {/if}
+      </SkeletonOf>
     {:else}
       <SkeletonOf
         loading={!shown}

@@ -481,40 +481,6 @@ export function revealOn(
   });
 }
 
-/**
- * The reveal for content whose own block does not swap with its skeleton's
- * (the rows of an `{#each}` inside the branch that replaces the skeleton,
- * whose local intros never play as that branch comes): `stood`, attached to
- * the skeleton, marks that it stood; `arrive`, as `in:arrive|global` on what
- * comes, is {@link reveal} in the frame the skeleton went and nothing at any
- * other time (a popover opening on content already read).
- */
-export function afterSkeleton(): {
-  arrive: (node: Element) => TransitionConfig;
-  stood: (node: Element) => void;
-} {
-  let stood = false;
-  let clearing = false;
-  return {
-    stood: () => {
-      stood = true;
-    },
-    arrive: (node) => {
-      if (!stood) {
-        return { duration: 0 };
-      }
-      if (!clearing) {
-        clearing = true;
-        requestAnimationFrame(() => {
-          stood = false;
-          clearing = false;
-        });
-      }
-      return reveal(node);
-    },
-  };
-}
-
 /** {@link revealOn}'s arrival, for an attachment: content unveiled where its skeleton stood. */
 export function revealHere(node: Element): void {
   revealOn(node, "in");

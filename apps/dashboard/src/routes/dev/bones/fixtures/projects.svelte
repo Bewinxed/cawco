@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { ViewTask } from "@cawco/core/views";
   import type { TaskSummary } from "#lib/cawco/project-tasks.js";
 
   /** A moment fixed for every mock time: the fixture reads no clock. */
@@ -56,6 +57,40 @@ The hub ships from \`main\` once every check below is green and the changelog na
 - Build the binary for Linux and macOS, and smoke-test each on a fresh machine.
 - Write the release notes: what changed, what to do after updating, and what is known to be broken.`;
 
+  /** The Calendar's week: a fixed one, its tasks placed on it by their `due`. */
+  const WEEK = new Date(Date.UTC(2026, 9, 12, 9, 0));
+  const dated = (
+    id: string,
+    title: string,
+    due: string,
+    kind: ViewTask["kind"]
+  ): ViewTask => ({
+    dates: { due: Date.parse(due) },
+    fields: { due },
+    id,
+    kind,
+    labels: [],
+    liveAttempt: false,
+    needsYou: kind === "you",
+    number: Number(id.slice(4)),
+    rank: null,
+    stage: "Doing",
+    title,
+    todos: { done: 0, total: 0 },
+    type: null,
+    waits: [],
+  });
+  const DATED: ViewTask[] = [
+    dated(
+      "tsk-41",
+      "Postcode lookup on the address step",
+      "2026-10-13T10:00:00Z",
+      "active"
+    ),
+    dated("tsk-44", "Review the checkout copy", "2026-10-14T14:00:00Z", "you"),
+    dated("tsk-47", "Ship the address step", "2026-10-16", "done"),
+  ];
+
   const TEXT = `[hub]
 listen = "0.0.0.0:3455"
 data = "~/.cawco/hub"
@@ -86,6 +121,7 @@ to = "/mnt/backup/cawco"`;
   import TieOptions from "#lib/cawco/project/settings/TieOptions.svelte";
   import WhatWaits from "#lib/cawco/project/settings/WhatWaits.svelte";
   import TaskColumn from "#lib/cawco/tasks/TaskColumn.svelte";
+  import ViewCalendar from "#lib/cawco/views/ViewCalendar.svelte";
   import Piece from "../Piece.svelte";
 
   const none = () => undefined;
@@ -125,6 +161,11 @@ to = "/mnt/backup/cawco"`;
     />
   </div>
 {/snippet}
+
+<!-- The Calendar tab: a fixed week, so every capture draws the same. -->
+<Piece name="projects-calendar">
+  <ViewCalendar field="due" onopen={none} tasks={DATED} today={WEEK} />
+</Piece>
 
 <Piece name="projects-empty-board">
   <CawEmptyBoard
