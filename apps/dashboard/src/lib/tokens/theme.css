@@ -250,6 +250,7 @@
      both schemes, since its night ink is too light to hold white. */
   --color-danger-fill: var(--red-47);
   --color-caution-fill: var(--orange-50);
+  --color-needs-fill: var(--yellow-49);
   --color-success-fill: var(--green-48);
   --color-live-fill: var(--cyan-48);
   --color-on-fill: var(--neutral-100);
