@@ -25,8 +25,27 @@
    * write a frame after a width change has landed (a masonry whose lanes a
    * frameObserver counts from its width); every other piece is read the
    * moment its width is set.
+   *
+   * With `?compare` in the page's address (and `pieces=a,b` to narrow it),
+   * each piece stands beside its own skeleton instead, both in boxes of the
+   * column's width, the skeleton over an unseen copy of the piece so a
+   * filling piece takes the piece's height: a reader judges each skeleton
+   * against what lands in its place, at any viewport width.
    */
   import type { Snippet } from "svelte";
+  import type { PieceBones } from "#lib/components/ui/skeleton/bones/draw.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { page } from "$app/state";
+
+  /** Every piece's bones, by name: this bench alone reads them all. */
+  const BONES = Object.fromEntries(
+    Object.values(
+      import.meta.glob<PieceBones>(
+        "../../../lib/components/ui/skeleton/bones/*.bones.json",
+        { eager: true, import: "default" }
+      )
+    ).map((piece) => [piece.name, piece])
+  );
 
   let {
     name,
@@ -41,12 +60,53 @@
     settle?: boolean;
     children: Snippet;
   } = $props();
+
+  const query = page.url.searchParams;
+  const comparing = query.has("compare");
+  const asked = query.get("pieces")?.split(",");
+  const shown = $derived(!asked || asked.includes(name));
+  const bones = $derived(BONES[name]);
+  /** A piece whose height its place sets: its skeleton fills the piece's box. */
+  const stretches = $derived(
+    bones?.sets.some((set) =>
+      Object.values(set.breakpoints).some((capture) => capture.stretch)
+    ) ?? false
+  );
 </script>
 
-<div
-  data-bones-narrowest={narrowest}
-  data-bones-piece={name}
-  data-bones-settle={settle ? "" : undefined}
->
-  <div>{@render children()}</div>
-</div>
+{#if comparing}
+  {#if shown && bones}
+    <section class="flex w-full flex-col gap-space-2" data-compare={name}>
+      <h2 class="m-0 type-label">{name}</h2>
+      <div
+        class="grid w-full grid-cols-2 items-start gap-space-4 max-phone:grid-cols-1"
+      >
+        <div class="min-w-0" data-compare-side="loaded">
+          {@render children()}
+        </div>
+        <div class="grid min-w-0" data-compare-side="skeleton">
+          <div class="invisible col-start-1 row-start-1" aria-hidden="true">
+            {@render children()}
+          </div>
+          <div class="col-start-1 row-start-1">
+            <SkeletonOf
+              {bones}
+              fill={stretches}
+              loading
+              place={`dev:compare:${name}`}
+              typical={{ count: 2 }}
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  {/if}
+{:else}
+  <div
+    data-bones-narrowest={narrowest}
+    data-bones-piece={name}
+    data-bones-settle={settle ? "" : undefined}
+  >
+    <div>{@render children()}</div>
+  </div>
+{/if}
