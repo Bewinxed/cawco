@@ -596,6 +596,8 @@ const gated: Gated[] = [
   inDashboard("scripts/screen-edges.ts", "--check"),
   // The dot-matrix glyphs' strips, as their frames make them.
   inDashboard("scripts/dot-matrix.ts", "--check"),
+  // The empty states' figures, as their drawings make them.
+  inDashboard("scripts/empty-figures.ts", "--check"),
   // The surface ladder's levels and the lifted inks, as theme.css makes them.
   inDashboard("scripts/tokens.ts", "--check"),
   // The web app manifest's colours are the theme's, as the tokens make them.
