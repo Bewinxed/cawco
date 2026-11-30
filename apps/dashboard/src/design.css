@@ -3064,6 +3064,19 @@
     --lead-hang: start;
   }
 }
+/* A toggle's glyph that turns as it is turned on (a pin pushed in upright),
+   on the elastic spring, and back as it is turned off; with less motion it
+   stands turned at once (the owner's pin on the toggle: "u should animate
+   the icon too when pinning"). */
+@utility glyph-turn {
+  transition: rotate var(--duration-slow) var(--ease-elastic);
+  :is([aria-pressed="true"], [data-state="on"]) > & {
+    rotate: var(--glyph-turn, -45deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
 /* A mark box that hangs its side room into the gutter it stands in, so
    its first mark or word stands on the gutter's edge, where the heading
    over it starts: a sheet's row under the sheet's title (the owner's pin

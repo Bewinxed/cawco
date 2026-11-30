@@ -31,7 +31,7 @@
 
 <Toggle aria-label={words} {disabled} {pressed} {size} {variant}>
   {#if Icon}
-    <Icon data-box data-icon="inline-start" />
+    <Icon class="glyph-turn" data-box data-icon="inline-start" />
   {/if}
   {words}
 </Toggle>

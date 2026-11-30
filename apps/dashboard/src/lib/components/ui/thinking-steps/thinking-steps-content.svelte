@@ -13,5 +13,4 @@
   class={className}
   data-slot="thinking-steps-content"
   fade
-  reveal
 />

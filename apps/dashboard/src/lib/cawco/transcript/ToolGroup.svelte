@@ -697,7 +697,6 @@
                 <Collapsible.Content
                   entering={!openAtMount.has(callId(m))}
                   id={body}
-                  reveal
                 >
                   <!-- The body exists only while the call is open (and folding
                      shut): bits-ui keeps a closed Content's children mounted,

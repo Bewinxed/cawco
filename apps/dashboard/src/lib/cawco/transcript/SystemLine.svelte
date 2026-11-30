@@ -226,7 +226,7 @@
           {@render harnessHead(harness)}
           {@render chevron()}
         </Collapsible.Trigger>
-        <Collapsible.Content reveal>
+        <Collapsible.Content>
           <!-- The report hangs at the text column under the line that opens
                it, and keeps MessageBody's own 74ch measure. -->
           <div class="mt-space-3 rail-hang">
@@ -438,7 +438,7 @@
         {@render foldHead()}
         {@render chevron()}
       </Collapsible.Trigger>
-      <Collapsible.Content reveal>
+      <Collapsible.Content>
         {#if foldCommand}
           <pre
             data-slot="well"
