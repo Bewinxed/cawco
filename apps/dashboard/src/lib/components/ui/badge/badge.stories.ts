@@ -91,33 +91,6 @@ export const FixedWithIcon = {
   args: { variant: "note-fixed", icon: IconBug, words: "Fixed" },
 };
 
-/** Each status filled with its solid ink, its words and glyph white (tried on the owner's pin). */
-export const LiveFilled = {
-  args: { variant: "live-solid", icon: IconCpu, words: "Working" },
-};
-export const NeedsYouFilled = {
-  args: { variant: "attn-solid", words: "Needs you" },
-};
-export const DoneFilled = {
-  args: { variant: "done-solid", icon: IconSuccess, words: "Landed" },
-};
-export const FailedFilled = {
-  args: { variant: "fail-solid", icon: IconError, words: "Checks failed" },
-};
-export const NewFilled = {
-  args: { variant: "note-new-solid", icon: IconStars, words: "New" },
-};
-export const ImprovedFilled = {
-  args: {
-    variant: "note-improved-solid",
-    icon: IconGraphUp,
-    words: "Improved",
-  },
-};
-export const FixedFilled = {
-  args: { variant: "note-fixed-solid", icon: IconBug, words: "Fixed" },
-};
-
 /** A badge one step above the page, and the same one step above a panel. */
 export const OnPanel = {
   args: { variant: "secondary", words: "2 hours ago", onPanel: true },
