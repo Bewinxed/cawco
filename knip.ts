@@ -163,6 +163,7 @@ export default {
         "scripts/route-answers-check.ts",
         // scripts/check.ts
         "scripts/icon-imports-check.ts",
+        "scripts/icon-cut-check.ts",
         // scripts/check.ts
         "scripts/docker-client-check.ts",
         // scripts/check.ts, beside docker-client-check.ts

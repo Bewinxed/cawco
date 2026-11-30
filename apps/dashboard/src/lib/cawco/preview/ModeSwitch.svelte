@@ -10,11 +10,7 @@
   import { type PreviewMode, previewMode } from "@cawco/core/comments/model";
   import { previewWords } from "@cawco/core/words/preview";
   import { BarSegments } from "#lib/components/ui/bar-glass/index.js";
-  import {
-    IconCommentLinear,
-    IconInteractLinear,
-    IconPenLinear,
-  } from "#lib/icons.js";
+  import { IconComment, IconInteract, IconPen } from "#lib/icons.js";
 
   let {
     mode,
@@ -30,21 +26,21 @@
     {
       value: "interact",
       label: previewWords.modes.interact,
-      icon: IconInteractLinear,
+      icon: IconInteract,
       keys: "V",
       tip: previewWords.modeTips.interact,
     },
     {
       value: "comment",
       label: previewWords.modes.comment,
-      icon: IconCommentLinear,
+      icon: IconComment,
       keys: "C",
       tip: previewWords.modeTips.comment,
     },
     {
       value: "draw",
       label: previewWords.modes.draw,
-      icon: IconPenLinear,
+      icon: IconPen,
       keys: "D",
       tip: previewWords.modeTips.draw,
     },

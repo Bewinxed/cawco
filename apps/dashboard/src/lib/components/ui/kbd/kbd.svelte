@@ -52,6 +52,7 @@
 </script>
 
 <script lang="ts">
+  import { placeIconCut } from "@cawco/icons/cut";
   import type { HTMLAttributes } from "svelte/elements";
   import { IconKeySymbol } from "#lib/icons.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
@@ -75,6 +76,10 @@
     } = $props();
 
   const named = $derived(name === undefined ? undefined : keyNamed(name));
+
+  // A small piece, a badge's size: an icon among its children is Solar's
+  // linear cut (@cawco/icons/cut).
+  placeIconCut(() => "linear");
 </script>
 
 <!-- mark-line: the key look is the mark line itself (kbdVariants' `mark-line mark-cap`), a keycap's digit stands alone -->

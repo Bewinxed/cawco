@@ -42,7 +42,7 @@
     IconExternal,
     IconFolder,
     IconFork,
-    IconMaximizeLinear,
+    IconMaximize,
     IconStop,
     IconTick,
   } from "#lib/icons.js";
@@ -371,7 +371,7 @@
         <BarGlass form="group">
           <BarItem
             href={target.href}
-            icon={IconMaximizeLinear}
+            icon={IconMaximize}
             label={peekWords.open}
           />
         </BarGlass>

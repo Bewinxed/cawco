@@ -76,12 +76,10 @@
   import {
     IconChat,
     IconExternal,
-    IconExternalLinear,
     IconInteract,
     IconPen,
     IconPin,
     IconRefresh,
-    IconRefreshLinear,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
@@ -549,13 +547,13 @@
   >
 {/snippet}
 {#snippet reloadBar()}
-  <BarItem icon={IconRefreshLinear} label="Reload" onclick={() => undefined} />
+  <BarItem icon={IconRefresh} label="Reload" onclick={() => undefined} />
 {/snippet}
 {#snippet reloadMenu()}
   <DropdownMenu.Item><IconRefresh /><span>Reload</span></DropdownMenu.Item>
 {/snippet}
 {#snippet openBar()}
-  <BarItem href="#open" icon={IconExternalLinear} label="Open in new tab" />
+  <BarItem href="#open" icon={IconExternal} label="Open in new tab" />
 {/snippet}
 {#snippet openMenu()}
   <DropdownMenu.Item

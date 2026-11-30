@@ -6,7 +6,7 @@
     "noEmit": false,
     "emitDeclarationOnly": true,
     "outDir": "../../.tsbuild/packages/icons",
-    "types": ["unplugin-icons/types/svelte"]
+    "types": ["bun", "unplugin-icons/types/svelte"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules"]

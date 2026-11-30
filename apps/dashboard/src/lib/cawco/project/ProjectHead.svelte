@@ -65,17 +65,16 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArchive,
-    IconChatAddLinear,
+    IconChatAdd,
     IconColumns,
     IconDeleteForGood,
     IconFilter,
-    IconFolderLinear,
+    IconFolder,
     IconFork,
-    IconForkLinear,
     IconInfo,
-    IconMaximizeLinear,
-    IconMinimizeLinear,
-    IconMoreLinear,
+    IconMaximize,
+    IconMinimize,
+    IconMore,
     IconPlus,
     IconSettings,
     IconSparkles,
@@ -298,14 +297,9 @@
       tip={placeTip}
     >
       {#if primary && machine}
-        <OsMark
-          data-slot="bar-symbol"
-          aria-hidden="true"
-          face="linear"
-          os={machine.os}
-        />
+        <OsMark data-slot="bar-symbol" aria-hidden="true" os={machine.os} />
       {:else}
-        <IconFolderLinear data-slot="bar-symbol" aria-hidden="true" />
+        <IconFolder data-slot="bar-symbol" aria-hidden="true" />
       {/if}
     </BarItem>
   </div>
@@ -331,7 +325,7 @@
            conversation, the caret in his composer. -->
       <BarItem
         data-new-session
-        icon={IconChatAddLinear}
+        icon={IconChatAdd}
         label={projectWords.askCaw}
         layout="wide"
         onclick={() => lead.newConversation()}
@@ -340,7 +334,7 @@
         <BarItem
           aria-haspopup="dialog"
           data-spin-off
-          icon={IconForkLinear}
+          icon={IconFork}
           label={projectWords.spinOff}
           layout="wide"
           onclick={(event) => spinOff(event.currentTarget)}
@@ -351,7 +345,7 @@
       <BarItem
         aria-keyshortcuts={fullSize.on ? "Escape" : undefined}
         data-full-size
-        icon={fullSize.on ? IconMinimizeLinear : IconMaximizeLinear}
+        icon={fullSize.on ? IconMinimize : IconMaximize}
         label={fullSize.on ? projectWords.exitFullSize : projectWords.fullSize}
         onclick={() => fullSize.toggle()}
         pressed={fullSize.on}
@@ -361,7 +355,7 @@
           {#snippet child({ props })}
             <BarItem
               data-head-more
-              icon={IconMoreLinear}
+              icon={IconMore}
               label={commonWords.moreFor(project.name)}
               {props}
               bind:ref={more}
