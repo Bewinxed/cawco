@@ -378,8 +378,10 @@
           label={sendLabel}
           pending={sending}
         />{#if !spent}<KbdGroup aria-hidden="true" data-box
-            ><Kbd reach="keyboard">{modifier}</Kbd><Kbd reach="keyboard">↵</Kbd
-            ></KbdGroup
+            ><Kbd name={modifier} reach="keyboard" /><Kbd
+              name="↵"
+              reach="keyboard"
+            /></KbdGroup
           >{/if}</Button
       >
     </div>

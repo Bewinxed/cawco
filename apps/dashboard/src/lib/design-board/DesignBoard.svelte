@@ -16,7 +16,7 @@
   import Foundation from "./Foundation.svelte";
   import { type Family, framesOf, GROUPS, titleOf } from "./families.js";
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
-  import "./type-pairs/type-pairs.css";
+  import "./type-pairs/faces.css";
   import { PAIRS, type Pair, slugOf, TODAY } from "./type-pairs/pairs.js";
 
   let {

@@ -2,8 +2,9 @@ import { tv } from "#lib/utils.js";
 
 /**
  * A sheet's one bar, drawn by the kit from the sheet's `title` (Drawer and
- * Sheet Content): Close leading, a bare symbol in its glass group (BarItem),
- * then the title in the title role (DESIGN.md, Sheet). It draws no ground: no
+ * Sheet Content): the title in the title role, its actions, and Close last
+ * at the trailing end, a bare symbol in its glass group (BarItem; DESIGN.md:
+ * a bar's trailing group ends with Close). It draws no ground: no
  * fill, hairline or shadow of its own (DESIGN.md, The Title Bars Follow
  * Liquid Glass Rule). It floats over the sheet's content, whose scroller
  * runs to the sheet's top beneath it, clears it at rest by the sheet's room

@@ -15,6 +15,6 @@
 
 <span class="inline-flex items-center gap-space-1">
   {#each keys as key (key)}
-    <Kbd>{key}</Kbd>
+    <Kbd name={key} />
   {/each}
 </span>
