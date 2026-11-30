@@ -125,6 +125,7 @@ const typeOf = (
     ...(mayStart.length > 0 ? { mayStart } : {}),
     ...(row.account ? { account: row.account } : {}),
     ...(connections.length > 0 ? { connections } : {}),
+    ...(row.freshContext ? { freshContext: true } : {}),
     ...(row.startsWithAll
       ? {}
       : { startingSet: { skills: of("skill"), servers: of("server") } }),
@@ -238,6 +239,7 @@ export const makeDelegateTypes = (
       // No set: its sessions start with everything installed, as the person
       // who saved it with none chose.
       startsWithAll: draft.startingSet === undefined,
+      freshContext: draft.freshContext === true,
     };
     db.transaction((tx) => {
       tx.insert(delegateTypes)

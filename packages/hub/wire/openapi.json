@@ -7680,6 +7680,9 @@
                     ],
                     "type": "string"
                   },
+                  "freshContext": {
+                    "type": "boolean"
+                  },
                   "harness": {
                     "enum": [
                       "agy",
@@ -42457,6 +42460,10 @@
           "effort": {
             "$ref": "#/components/schemas/DelegateTypeEffort",
             "description": "How hard the model thinks: the same {@link EffortLevel} scale every other effort control uses."
+          },
+          "freshContext": {
+            "description": "Its sessions earn their worth by starting from fresh context: a blind\nreview, an advisor, a browser check, a reader or research sweep. A\n`delegate` call of it always starts a new session, where a call of a\ntype that builds is refused while a warm session already owns its\nfiles and its next turn costs less (hub work-items.ts `warmOwner`).\nAbsent: it builds.",
+            "type": "boolean"
           },
           "harness": {
             "$ref": "#/components/schemas/HarnessKind"

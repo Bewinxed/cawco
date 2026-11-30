@@ -438,6 +438,7 @@ const DelegateTypeShape = z.object({
   denyTools: z.array(z.string()).optional(),
   description: z.string(),
   effort: EffortLevelShape.optional(),
+  freshContext: z.boolean().optional(),
   harness: HarnessKindShape,
   mayStart: MayStartShape.optional(),
   model: z.string(),

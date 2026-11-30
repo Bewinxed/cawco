@@ -402,7 +402,7 @@ import { tagStoredSend } from "./db/tag-markers";
 import { refOf as linkRefOf, viaOf as linkViaOf } from "./db/task-links";
 import { undoable } from "./db/trash";
 import { githubReposOf } from "./db/watches";
-import { decide, type TurnChoice } from "./decide";
+import { decide, type TurnChoice, type TurnFacts } from "./decide";
 import { decidesFileWith, decidesRoutes, type HarnessOffer } from "./decides";
 import { DECIDES_FILE, decidesTable } from "./decides-file";
 import { refiledStatements } from "./decision-program";
@@ -8681,6 +8681,8 @@ export const createServer = (
     },
     // A session's project's catalog: its own types shadow the fleet's.
     types: (projectId?: string | null) => projectTypes.typesFor(projectId),
+    // A warm owner's next turn, priced against a fresh start (`warmOwner`).
+    turnFacts: (row, now) => turnFactsOf(row, now),
     placeAhead: placeItem,
     // A `delegate` call's session (a routine's run and a design check's
     // verifier among them); Caw's, when he made the call.
@@ -10213,6 +10215,26 @@ export const createServer = (
     };
   };
   /**
+   * What `row`'s next turn is decided and priced on (decide.ts
+   * `TurnFacts`): its cache now, its context, and its own measured prices.
+   */
+  const turnFactsOf = (
+    row: ReturnType<typeof db.getInstancesByIds>[number],
+    now: number
+  ): TurnFacts => {
+    const context = contextSize(
+      row.contextTokens ?? lastRequestContext.get(row.id) ?? null
+    );
+    return {
+      now,
+      session: {
+        cache: cacheState(row, followupState(row), now),
+        context,
+        costs: sessionCostsOf(db, row, context, now),
+      },
+    };
+  };
+  /**
    * The one decision (decide.ts) on a turn a send from `origin` would start
    * in `instanceId`, by what its words are (hub-words.ts `hubWordOf`): its
    * cache now, whether it waits on its own work (its last turn ended
@@ -10228,26 +10250,12 @@ export const createServer = (
     if (!row) {
       return;
     }
-    const now = Date.now();
-    const context = contextSize(
-      row.contextTokens ?? lastRequestContext.get(row.id) ?? null
-    );
-    return decide(
-      {
-        now,
-        session: {
-          cache: cacheState(row, followupState(row), now),
-          context,
-          costs: sessionCostsOf(db, row, context, now),
-        },
-      },
-      {
-        kind: "hub-turn",
-        word: hubWordOf(origin),
-        ownWork: row.wakesItself || liveWorkOf(db, row),
-        personStopped: db.personStopped(row.id),
-      }
-    );
+    return decide(turnFactsOf(row, Date.now()), {
+      kind: "hub-turn",
+      word: hubWordOf(origin),
+      ownWork: row.wakesItself || liveWorkOf(db, row),
+      personStopped: db.personStopped(row.id),
+    });
   };
   /** Whether `instanceId`'s prompt cache is warm now (keep-alive.ts `cacheState`): false when it is cold or unknown. */
   const cacheWarm = (instanceId: string): boolean => {
@@ -12079,6 +12087,10 @@ export const createServer = (
     const gone = db.turnUsage.prune();
     if (gone > 0) {
       console.info(`[usage] pruned ${gone} turns past retention`);
+    }
+    const starts = db.startRequests.prune();
+    if (starts > 0) {
+      console.info(`[usage] pruned ${starts} fresh starts past retention`);
     }
   };
   pruneTurnUsage();

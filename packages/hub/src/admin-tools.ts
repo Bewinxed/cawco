@@ -549,6 +549,12 @@ export function adminTools() {
           .object({ skills: z.array(z.string()), servers: z.array(z.string()) })
           .optional()
           .describe(STARTING_SET_DESCRIPTION),
+        freshContext: z
+          .boolean()
+          .optional()
+          .describe(
+            "true for a type whose sessions are worth starting fresh (a blind review, an advisor, a browser check, a reader or research sweep): delegate never sends its work to a warm owner. Default false: it builds."
+          ),
       },
       async (
         {
@@ -564,6 +570,7 @@ export function adminTools() {
           connections,
           account,
           startingSet,
+          freshContext,
         },
         on
       ) => {
@@ -594,6 +601,7 @@ export function adminTools() {
             connections,
             account,
             startingSet,
+            freshContext,
           }),
         });
         return saved instanceof ElysiaStatus
