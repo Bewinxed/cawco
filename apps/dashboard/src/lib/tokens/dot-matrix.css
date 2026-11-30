@@ -119,6 +119,181 @@
     left: 4px;
     top: 4px;
   }
+  .dm-5d-idle {
+    --dm-w: 14px;
+    --dm-h: 14px;
+    --dm-frames: 3;
+    --dm-rest: translateY(0px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M6 21h2' stroke-opacity='0.45'/%3E%3Cpath d='M6 7h2'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 42' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='2'%3E%3Cpath d='M0 1h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m4 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 2h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2m-14 3h2m1 0h2m1 0h2m1 0h2m1 0h2'/%3E%3C/svg%3E");
+    --dm-time: 2000ms;
+    --dm-anim: dm-5d-idle;
+  }
+  @keyframes dm-5d-idle {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    2.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    7.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    12.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    15% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    17.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    22.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    25% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    27.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    32.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    35% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    37.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    42.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    45% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    47.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    52.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    55% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    57.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    62.5% {
+      transform: translateY(-14px);
+      animation-timing-function: steps(1, end);
+    }
+    65% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    67.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    72.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    75% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    77.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    82.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    85% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    87.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    92.5% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    95% {
+      transform: translateY(-28px);
+      animation-timing-function: steps(1, end);
+    }
+    97.5% {
+      transform: translateY(-14px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
+    }
+  }
   .dm-5d-working {
     --dm-w: 14px;
     --dm-h: 14px;
@@ -844,6 +1019,181 @@
     }
     100% {
       transform: translateY(-70px);
+    }
+  }
+  .dm-5-idle {
+    --dm-w: 19px;
+    --dm-h: 19px;
+    --dm-frames: 3;
+    --dm-rest: translateY(0px);
+    --dm-lit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M8 28.5h3' stroke-opacity='0.45'/%3E%3Cpath d='M8 9.5h3'/%3E%3C/svg%3E");
+    --dm-unlit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 57' preserveAspectRatio='none' shape-rendering='crispEdges' stroke='white' stroke-width='3'%3E%3Cpath d='M0 1.5h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m5 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 3h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3m-19 4h3m1 0h3m1 0h3m1 0h3m1 0h3'/%3E%3C/svg%3E");
+    --dm-time: 2000ms;
+    --dm-anim: dm-5-idle;
+  }
+  @keyframes dm-5-idle {
+    0% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    2.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    7.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    10% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    12.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    15% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    17.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    20% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    22.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    25% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    27.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    30% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    32.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    35% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    37.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    40% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    42.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    45% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    47.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    50% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    52.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    55% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    57.5% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    60% {
+      transform: translateY(0px);
+      animation-timing-function: steps(1, end);
+    }
+    62.5% {
+      transform: translateY(-19px);
+      animation-timing-function: steps(1, end);
+    }
+    65% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    67.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    70% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    72.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    75% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    77.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    80% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    82.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    85% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    87.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    90% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    92.5% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    95% {
+      transform: translateY(-38px);
+      animation-timing-function: steps(1, end);
+    }
+    97.5% {
+      transform: translateY(-19px);
+      animation-timing-function: steps(1, end);
+    }
+    100% {
+      transform: translateY(0px);
     }
   }
   .dm-5-working {

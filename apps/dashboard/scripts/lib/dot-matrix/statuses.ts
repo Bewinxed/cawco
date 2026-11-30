@@ -4,7 +4,8 @@
  * unlit the same size, at a status dot's size (2px on 3px, 14px) beside a
  * line of words and at a row's (3px on 4px, 19px) from 19px, the owner's
  * pin on the board: "why don't these match the agent marks". Each status
- * plays on the language's levels and tempo: gears turning (working), sparks
+ * plays on the language's levels and tempo: the core's square blinking
+ * once a beat (idle, as a mark at rest), gears turning (working), sparks
  * wandering (thinking), a comet round the rim (loading), an arrow flying
  * up through the grid and in again from its foot (sending), hands meeting
  * (connecting), a queue filling (queued); needs you waves from the core's
@@ -15,6 +16,7 @@ import { orbit } from "./agents";
 import {
   alternate,
   at,
+  blink,
   ctx,
   type Frame,
   glyphCells,
@@ -39,6 +41,7 @@ export interface Pattern {
 
 /** The statuses a glyph says, in the order the board shows them. */
 export const STATUSES = [
+  "idle",
   "working",
   "thinking",
   "loading",
@@ -198,6 +201,9 @@ function drawn(kind: "check" | "cross"): Frame[] {
 
 /** Every status's pattern on the 5×5 grid. */
 export const PATTERNS: Record<Status, Pattern> = {
+  // idle: the core's one square blinks like a cursor once a beat, as an
+  // agent's mark at rest blinks its own
+  idle: { frames: blink(heart(), [HEART]), rest: 0 },
   working: { frames: working(), rest: 0 },
   thinking: { frames: thinkingOf(), rest: 2 },
   loading: { frames: loading(), rest: 0, keep: true },
