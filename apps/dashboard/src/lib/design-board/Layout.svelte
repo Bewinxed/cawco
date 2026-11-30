@@ -8,6 +8,7 @@
    * graph's width switch shows them.
    */
   import RowFrame from "#lib/components/ui/row/row-frame.svelte";
+  import theme from "../tokens/theme.css?raw";
 
   const LAYERS = [
     {
@@ -32,13 +33,14 @@
     },
   ];
 
-  /** Writes each plane's z-index, read off its element, under its name. */
-  const zOf = (node: HTMLElement) => {
-    const tag = node.querySelector<HTMLElement>("[data-z]");
-    if (tag) {
-      tag.textContent = `${tag.dataset.z} · z ${getComputedStyle(node).zIndex}`;
-    }
-  };
+  /**
+   * A plane's z-index as its token declares it in the theme: the value
+   * every layer of the product stands on, read from the source, never off
+   * the drawn element (a computed-style read laid the board out as it
+   * mounted).
+   */
+  const zOf = (token: string) =>
+    theme.match(new RegExp(`--layer-${token}:\\s*([^;]+);`, "u"))?.[1]?.trim();
 </script>
 
 <div class="flex flex-col gap-space-6">
@@ -54,10 +56,11 @@
           style:--surface-level={LAYERS.length - index}
           style:--plane-x={`calc(${LAYERS.length - 1 - index} * var(--spacing-space-8))`}
           style:--plane-y={`calc(${LAYERS.length - 1 - index} * (var(--spacing-space-8) + var(--spacing-space-4)))`}
-          {@attach zOf}
         >
           <p class="type-label">{layer.name}</p>
-          <p class="text-tx-2 tabular-nums type-meta" data-z={layer.token}></p>
+          <p class="text-tx-2 tabular-nums type-meta">
+            {layer.token} · z {zOf(layer.token)}
+          </p>
         </div>
       {/each}
     </div>

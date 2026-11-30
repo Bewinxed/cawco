@@ -7,9 +7,15 @@
  * trigger. What hangs from the glass in
  * its markup (a card, a menu, a dialog) is no item of it. Only the items
  * drawn are counted: a wrapper's `hidden`, a breakpoint's `display: none`
- * and an item an `{#if}` took away all move the ends, read again on every
- * change of the glass's markup and, in the next frame (frameObserver), of
- * any item's size.
+ * and an item an `{#if}` took away all move the ends.
+ *
+ * Which items are drawn is read inside a ResizeObserver delivery
+ * (frameObserver `inside`), on the layout the frame has just done, and the
+ * places written there, in that frame's paint: at the glass's mount (each
+ * item's first report), on any item's change of size (shown or hidden is
+ * one), and, asked for, on every change of the glass's markup. Read as it
+ * mounted, `checkVisibility` laid the page out in the task that mounted it
+ * (the design board's mount: 66ms at 1x, 573ms at 4x).
  */
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
@@ -46,8 +52,26 @@ function placeOf(index: number, count: number): GlassAt {
 /** Marks every item of `glass` with its place, and again on each change; the returned function stops it. */
 export function placeItems(glass: HTMLElement): () => void {
   let parts: HTMLElement[] = [];
-  const sizes = frameObserver(() => mark());
-  const mark = () => {
+  const sizes = frameObserver(null, {
+    inside: () => {
+      const drawn = parts.filter((el) => el.checkVisibility());
+      const places = parts.map((el): [HTMLElement, GlassAt | null] => [
+        el,
+        drawn.includes(el) ? placeOf(drawn.indexOf(el), drawn.length) : null,
+      ]);
+      return () => {
+        for (const [el, at] of places) {
+          if (at === null) {
+            el.removeAttribute("data-glass-at");
+          } else if (el.dataset.glassAt !== at) {
+            el.dataset.glassAt = at;
+          }
+        }
+      };
+    },
+  });
+  /** The glass's items as its markup holds them now, each observed: an item put in reports in the next delivery. */
+  const collect = () => {
     const now = partsOf(glass);
     for (const gone of parts.filter((el) => !now.includes(el))) {
       sizes.unobserve(gone);
@@ -57,19 +81,15 @@ export function placeItems(glass: HTMLElement): () => void {
       sizes.observe(added);
     }
     parts = now;
-    const drawn = now.filter((el) => el.checkVisibility());
-    for (const el of now) {
-      const at = drawn.includes(el)
-        ? placeOf(drawn.indexOf(el), drawn.length)
-        : null;
-      if (at === null) {
-        el.removeAttribute("data-glass-at");
-      } else if (el.dataset.glassAt !== at) {
-        el.dataset.glassAt = at;
-      }
-    }
   };
-  const changes = new MutationObserver(mark);
+  // A change of markup that resizes no item (one taken out, the ends moving
+  // to its neighbours) is read in the delivery all the same.
+  const changes = new MutationObserver(() => {
+    collect();
+    if (!sizes.readInFrame()) {
+      sizes.readNext();
+    }
+  });
   changes.observe(glass, {
     subtree: true,
     childList: true,
@@ -77,7 +97,7 @@ export function placeItems(glass: HTMLElement): () => void {
     attributeFilter: ["hidden", "class", "style"],
   });
   sizes.observe(glass);
-  mark();
+  collect();
   return () => {
     changes.disconnect();
     sizes.disconnect();

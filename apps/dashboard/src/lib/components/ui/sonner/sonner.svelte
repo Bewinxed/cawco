@@ -8,6 +8,7 @@
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
   import { cn } from "#lib/utils.js";
 
@@ -156,6 +157,9 @@
     style="--normal-bg: var(--color-bg); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2);"
     theme={theme.current}
     {...restProps}
+    dir={restProps.dir && restProps.dir !== "auto"
+      ? restProps.dir
+      : pageDirection()}
     toastOptions={{
       ...restProps.toastOptions,
       class: cn("pointer-events-auto", restProps.toastOptions?.class),
