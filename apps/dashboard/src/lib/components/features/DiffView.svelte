@@ -2,11 +2,12 @@
   /**
    * A diff inline, in a box up to 400px tall, with a button that opens it
    * full size. The library draws nothing until its highlighter has loaded
-   * (the first diff of a page waits for it), so the box stands a skeleton at
-   * the height the rows will take (the hunks' rows at the library's 20px
-   * line, under the cap) and hands its place to the rows in its reveal once
-   * they have drawn; any difference in height tweens. A diff that fails to draw says
-   * why in the box, with a retry.
+   * (the first diff of a page waits for it), so the body stands its
+   * skeleton at the height the rows will take (the hunks' rows at the
+   * library's 20px line, under the cap), the rows drawn unseen under it,
+   * and hands its place to them once they have drawn; any difference in
+   * height tweens. A diff that fails to draw says why in the box, with a
+   * retry.
    */
   import {
     type FileDiffMetadata,
@@ -14,16 +15,12 @@
     parseDiffFromFile,
   } from "@pierre/diffs";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconAlert, IconMaximize } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    crossIn,
-    crossOut,
-    reveal,
-    revealHere,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import DiffModal from "./DiffModal.svelte";
   import { fileName, languageOf } from "./diff-language";
@@ -52,8 +49,6 @@
    * to stand in for.
    */
   let drawn = $state(isHighlighterLoaded());
-  /** The rows stood veiled under the skeleton, so their unveiling is its reveal. */
-  let underSkeleton = false;
   let failure = $state<string | null>(null);
   /** Bumped by Retry: the box is drawn again from scratch. */
   let attempt = $state(0);
@@ -134,9 +129,8 @@
     </Button>
   </div>
 
-  <!-- The skeleton and the rows share one cell: the rows lay out under it
-       unseen, and it hands its place to them in its reveal (motion/curves
-       `reveal`) where it stood. -->
+  <!-- The rows lay out unseen under the skeleton, at the height they will
+       take, and it hands its place to them once they have drawn. -->
   <div data-slot="body" class="relative grid" {@attach morph()}>
     {#if failure}
       <div
@@ -152,36 +146,26 @@
         >
       </div>
     {:else}
-      {#key attempt}
-        <div
-          class="row-start-1 col-start-1 min-w-0 overflow-auto data-veiled:invisible data-veiled:opacity-0"
-          style:max-block-size={cap}
-          data-veiled={!drawn || undefined}
-          {@attach draw(attempt)}
-          {@attach (node) => {
-            if (!drawn) {
-              underSkeleton = true;
-            } else if (underSkeleton) {
-              underSkeleton = false;
-              revealHere(node);
-            }
-          }}
-        ></div>
-      {/key}
-      {#if !drawn}
-        <div
-          class="row-start-1 col-start-1 min-w-0"
-          aria-label="Loading diff"
-          role="status"
-          out:reveal
+      <div
+        class="row-start-1 col-start-1 min-w-0"
+        style:height={drawn ? undefined : `${expected}px`}
+      >
+        <SkeletonOf
+          bones={pickersDiffBones}
+          fill
+          loading={!drawn}
+          mounted
+          place="pickers:diff"
         >
-          <Skeleton
-            class="w-full"
-            radius="flush"
-            style="height: {expected}px"
-          />
-        </div>
-      {/if}
+          {#key attempt}
+            <div
+              class="min-w-0 overflow-auto"
+              style:max-block-size={cap}
+              {@attach draw(attempt)}
+            ></div>
+          {/key}
+        </SkeletonOf>
+      </div>
     {/if}
   </div>
 </div>

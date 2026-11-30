@@ -104,6 +104,33 @@
       18 * HOUR_MS
     ),
   ];
+  /** A diff's rows as the library draws them: its number, `+`, `-` or a space, the line. Twenty rows fill the 400px cap. */
+  const DIFF: [number, " " | "+" | "-", string][] = [
+    [12, " ", "export function sendBack(task: TaskView): SendBack | null {"],
+    [13, " ", '  if (task.kind !== "you") {'],
+    [14, " ", "    return null;"],
+    [15, " ", "  }"],
+    [
+      16,
+      "-",
+      '  const stage = task.stages.find((one) => one.kind === "todo");',
+    ],
+    [16, "+", "  const open = stagesBefore(task.stage).filter(movableByYou);"],
+    [17, "+", "  const stage = open.at(-1);"],
+    [18, " ", "  if (!stage) {"],
+    [19, " ", "    return null;"],
+    [20, " ", "  }"],
+    [21, "-", '  return { by: "nobody", stage: stage.name };'],
+    [21, "+", '  const by = task.liveAttempt ? "attempt" : runsOf(stage);'],
+    [22, "+", "  return { by, stage: stage.name };"],
+    [23, " ", "}"],
+    [24, " ", ""],
+    [25, " ", "/** Who takes a task up in a stage it is sent back to. */"],
+    [26, "-", 'function runsOf(stage: Stage): "start" | "nobody" {'],
+    [26, "+", 'export function runsOf(stage: Stage): "start" | "nobody" {'],
+    [27, " ", '  return stage.hooks.runs ? "start" : "nobody";'],
+    [28, " ", "}"],
+  ];
   const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640"><rect width="1280" height="640" fill="#2a2a32"/><circle cx="640" cy="320" r="160" fill="#c8c8d0"/></svg>'
   )}`;
@@ -195,6 +222,26 @@
 <Piece name="pickers-directory-rows.empty"
   ><DirectoryRows dirs={[]} onpick={never} /></Piece
 >
+
+<!-- A diff's body, its rows at the library's 20px line: as tall as its
+     place gives it (`data-bones-stretch`, SkeletonOf's `fill`), its rows
+     cut where the place ends. -->
+<Piece name="pickers-diff">
+  <div class="flex flex-col font-mono text-sm" data-bones-stretch>
+    {#each DIFF as [line, sign, code], k (k)}
+      <div
+        class={[
+          "flex h-5 items-center gap-space-3 whitespace-pre",
+          sign === "+" && "bg-green/10",
+          sign === "-" && "bg-red/10",
+        ]}
+      >
+        <span class="w-8 flex-none text-end text-tx-2 num">{line}</span>
+        <span class="min-w-0 truncate">{sign} {code}</span>
+      </div>
+    {/each}
+  </div>
+</Piece>
 
 <Piece name="pickers-memory-docs"><MemoryDocs docs={DOCS} /></Piece>
 

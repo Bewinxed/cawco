@@ -83,10 +83,6 @@
     ToolNotFoundError,
   } from "@openuidev/lang-core";
   import { untrack } from "svelte";
-  import {
-    afterSkeleton,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { reportError } from "../../error-report.js";
   import type { FaultCaw } from "../../fault/caw";
   import FaultBoundary from "../../fault/FaultBoundary.svelte";
@@ -98,7 +94,7 @@
     isStreaming = false,
     toolProvider = null,
     class: className,
-    pending: pendingContent,
+    waiting = $bindable(false),
     caw,
     cardOf = () => null,
     onParseResult,
@@ -114,11 +110,11 @@
     toolProvider?: OpenUIToolProvider | null;
     class?: string;
     /**
-     * Drawn instead of the program until each of its Queries has answered
-     * once, so a Query's defaults are never shown as its data. Without it,
-     * the program draws at once with the defaults.
+     * A Query has not answered once yet, so what the program draws holds its
+     * defaults, never its data: a host that must not show them binds it and
+     * stands its skeleton over the program while it is true.
      */
-    pending?: Snippet;
+    waiting?: boolean;
     /** Caw as the host's bundle draws him, on an element's fault face (fault/caw.ts). */
     caw: FaultCaw;
     /**
@@ -488,9 +484,9 @@
           !querySnapshot.__openui_refetching.includes(statementId))
     )
   );
-
-  /** The view's arrival is its pending skeleton's reveal, and only that. */
-  const { arrive: arriveView, stood: viewStood } = afterSkeleton();
+  $effect.pre(() => {
+    waiting = unanswered;
+  });
 </script>
 
 {#snippet renderNode(value: unknown)}
@@ -527,15 +523,8 @@
   {/if}
 {/snippet}
 
-{#if pendingContent && unanswered}
-  <!-- The pending content (a skeleton) hands its place to the view in the
-       skeleton's reveal (motion/curves). -->
-  <div out:revealOut {@attach viewStood}>
-    {@render pendingContent()}
-  </div>
-{:else if evaluated}
+{#if evaluated}
   <div
-    in:arriveView
     data-open-ui-renderer-class={className}
     aria-busy={loading}
     class={className}

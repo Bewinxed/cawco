@@ -6,6 +6,7 @@
     memoryHistory,
     memoryVersion,
   } from "#lib/cawco/fleet.js";
+  import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
   import pickersMemoryDocsBones from "#lib/components/ui/skeleton/bones/pickers-memory-docs.bones.json";
   /**
    * What an `admin_memory_read` or `admin_memory_write` call read or wrote, as the document it is. The
@@ -20,10 +21,9 @@
    * row for it (`fleet_memory_history`, read through the Configure editor's
    * own routes), found by the call's time.
    */
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import DiffView from "../DiffView.svelte";
   import MemoryDocs, { type ListedDoc } from "./MemoryDocs.svelte";
   import MemoryWell from "./MemoryWell.svelte";
@@ -236,32 +236,41 @@
   class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ml-(--x-hang) min-w-0"
 >
   {#if (writes && written !== undefined) || removes}
-    {#if before.kind === "loading"}
-      <div out:revealOut>
-        <Skeleton class="w-full" height="block" />
-      </div>
-    {:else if before.kind === "missing"}
-      <p class="text-base text-tx-2" role="alert" in:reveal>
-        The version this {removes ? "removed" : "replaced"} can't be shown:
-        {before.why}.
-      </p>
-    {:else if before.kind === "unchanged"}
-      <p
-        data-slot="memory-body-label"
-        class="text-base font-medium text-tx-2"
-        in:reveal
+    <!-- Until the version it replaced is read, the diff's body stands as
+         its skeleton. -->
+    <div
+      class="data-loading:h-20 data-loading:overflow-clip data-loading:rounded-sm"
+      data-loading={before.kind === "loading" || undefined}
+    >
+      <SkeletonOf
+        bones={pickersDiffBones}
+        fill
+        loading={before.kind === "loading"}
+        place="pickers:memory-diff"
       >
-        Saved unchanged: the content matched what was there.
-      </p>
-    {:else}
-      <div class="min-w-0" in:reveal>
-        <DiffView
-          filePath={diffPath}
-          newContent={removes ? "" : (written ?? "")}
-          oldContent={before.kind === "version" ? before.content : ""}
-        />
-      </div>
-    {/if}
+        {#if before.kind === "missing"}
+          <p class="text-base text-tx-2" role="alert">
+            The version this {removes ? "removed" : "replaced"} can't be shown:
+            {before.why}.
+          </p>
+        {:else if before.kind === "unchanged"}
+          <p
+            data-slot="memory-body-label"
+            class="text-base font-medium text-tx-2"
+          >
+            Saved unchanged: the content matched what was there.
+          </p>
+        {:else if before.kind !== "loading"}
+          <div class="min-w-0">
+            <DiffView
+              filePath={diffPath}
+              newContent={removes ? "" : (written ?? "")}
+              oldContent={before.kind === "version" ? before.content : ""}
+            />
+          </div>
+        {/if}
+      </SkeletonOf>
+    </div>
     {#if footer}
       <span data-slot="foot" class="type-code text-tx-2 num">{footer}</span>
     {/if}

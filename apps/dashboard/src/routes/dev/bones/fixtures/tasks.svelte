@@ -18,6 +18,7 @@
   import OutputText from "#lib/cawco/tasks/OutputText.svelte";
   import TaskDetails from "#lib/cawco/tasks/TaskDetails.svelte";
   import TaskFacts from "#lib/cawco/tasks/TaskFacts.svelte";
+  import TaskReview from "#lib/cawco/tasks/TaskReview.svelte";
   import Piece from "../Piece.svelte";
 
   const PROJECT = "pantry-rewrite";
@@ -117,6 +118,43 @@
   };
   const tasks: TaskSummary[] = [];
 
+  /** The same task in Review: its session handed in its words and what to check. */
+  const reviewed: TaskView = {
+    ...task,
+    attempts: [
+      {
+        endedAt: UPDATED,
+        endedHow: null,
+        headline: "Moved the postcode lookup first on the address step.",
+        instanceId: "a3f9c2e1-5b7d-4e60-9c1a-2d8e4f6b0a17",
+        result: {
+          artifacts: [],
+          at: UPDATED,
+          check: [
+            "The address step at 390 wide: lookup, house list and Continue on one screen.",
+            "Manual entry one tap under the field.",
+          ],
+          summary:
+            "The address step is one screen now: the postcode lookup leads, the house list follows, and Continue stays in view at 390 wide. Manual entry is one tap away under the field, and a signed-in shopper's saved addresses stand above it.\n\nThe lookup answers in under 200 ms for 94% of last week's postcodes; the rest fall through to manual entry.",
+        },
+        startedAt: CREATED,
+        state: "done",
+        waitedOn: [],
+        workItemId: "wi-7c21",
+      },
+    ],
+    kind: "you",
+    needsYou: true,
+    sendBack: { by: "attempt", stage: "Doing" },
+    stage: "Review",
+  };
+  /** Its stage band takes the height the pane gives Review. */
+  const stretchStage = (node: HTMLElement) => {
+    node
+      .querySelector(`#stage-${reviewed.id}`)
+      ?.setAttribute("data-bones-stretch", "");
+  };
+
   const you = { id: null, mover: null, name: "you" };
   /** Its history: two moves alike, the rows its list's skeleton repeats. */
   const history: TaskHistoryEvent[] = [CREATED, UPDATED].map((at, k) => ({
@@ -182,6 +220,24 @@
       {task}
       {tasks}
       todo={null}
+    />
+  </div>
+</Piece>
+
+<!-- Review in a pane of a fixed height, as the task pane holds it: its
+     stage band takes the room (`data-bones-stretch`, SkeletonOf's `fill`). -->
+<Piece name="tasks-pane-review">
+  <div
+    class="@container/task-frame flex h-120 flex-col"
+    style:--pane-inline="var(--spacing-space-3)"
+    {@attach stretchStage}
+  >
+    <TaskReview
+      onchanged={noop}
+      onmove={async () => reviewed}
+      projectId={PROJECT}
+      {stages}
+      task={reviewed}
     />
   </div>
 </Piece>
