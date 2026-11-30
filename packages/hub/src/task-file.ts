@@ -1116,7 +1116,7 @@ const isComments = (heading: string): boolean =>
 /**
  * A comment entry's heading: `### <name> · <mover>[ · <id>] · <ISO time>`;
  * for one carried from an outside source, `### <login> · <source> · <its
- * URL> · <ISO time>` (`### bewinxed · github · https://github.com/acme/app/
+ * URL> · <ISO time>` (`### robinvale · github · https://github.com/acme/app/
  * issues/1#issuecomment-6401439683 · 2026-10-25T09:12:00.000Z`).
  */
 const COMMENT_HEADING = /^###\s+(.+)$/u;

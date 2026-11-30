@@ -18,7 +18,7 @@ being violated:
 - **UI** = renders derived truth, never invents state, every action rides the ledger.
 - The one split still owed is **sessiond**: process custody out of the churny agent, so agent
   deploys stop costing sessions. Built in wave D per
-  `/tmp/claude-1000/-home-bewinxed-cawco/1f058869-e130-41f4-98cc-8db5aa6003d5/scratchpad/sessiond-design.md`
+  `/tmp/claude-1000/-home-you-cawco/1f058869-e130-41f4-98cc-8db5aa6003d5/scratchpad/sessiond-design.md`
   (the design doc IS the spec; leaves cite its sections).
 
 ## Contracts (frozen before fan-out; leaves build against these exactly)

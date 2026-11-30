@@ -11,7 +11,7 @@
  *   (@cawco/providers registry.ts `itemOfUrl`), so a hub rebuilt from the files alone knows every
  *   link.
  * - **The comment** is one `## Comments` entry whose heading names its
- *   source and URL (`### bewinxed · github · <url> · <time>`, hub
+ *   source and URL (`### robinvale · github · <url> · <time>`, hub
  *   task-file.ts), and a row of `external_comments` keyed by the source's
  *   own id, so it is filed once and an edit rewrites it in place.
  */

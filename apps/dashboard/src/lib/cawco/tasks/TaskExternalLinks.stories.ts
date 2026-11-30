@@ -32,7 +32,7 @@ const actor = (
   memberId: null,
 });
 
-const BEWINXED = actor("Bewinxed", 9_145_989);
+const ROBINVALE = actor("robinvale", 9_145_989);
 const RICH = actor("Rich-Harris", 1_162_160, "Rich Harris");
 const OTTO = actor("ottomated", 31_470_743);
 const ELLIOTT = actor("eltigerchino", 43_825_290, "Tee Ming");
@@ -58,7 +58,7 @@ const record: ExternalRef = {
     "Give Caw read and write over a project's dispatch settings and the gaps found wiring GitHub",
   state: "open",
   stateName: "Open",
-  author: BEWINXED,
+  author: ROBINVALE,
   labels: ["github"],
   mode: "record",
   updatedAt: Date.UTC(2026, 9, 29, 14, 10),
@@ -190,7 +190,7 @@ const recordComments: TaskComment[] = [
   carried(
     record,
     "6401439683",
-    BEWINXED,
+    ROBINVALE,
     Date.UTC(2026, 9, 25, 18, 25),
     "Hook test: this comment should reach tsk-127 on the CawCo board by itself."
   ),
@@ -204,7 +204,7 @@ const recordComments: TaskComment[] = [
   carried(
     record,
     "6402871190",
-    BEWINXED,
+    ROBINVALE,
     Date.UTC(2026, 9, 29, 11, 5),
     "Agreed. Caw writes them through the same door the dashboard does, so a refusal reads the same in both places.",
     Date.UTC(2026, 9, 29, 11, 20)

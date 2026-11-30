@@ -233,7 +233,7 @@ const ASKS = {
     kind: "permission",
     agent: "vouchers",
     command: "git push",
-    consequence: "Pushes 3 commits to bewinxed/tidewater",
+    consequence: "Pushes 3 commits to robinvale/tidewater",
     wait: 12,
   },
 };
@@ -893,7 +893,7 @@ const askSection = (task) => {
     return `<div class="ask-sec" role="group" aria-labelledby="ask-q" data-slot="ask">
       <p class="ask-who" id="ask-q">${task.agent} asks to run a command</p>
       <pre class="cmd"><code>git push origin vouchers/taster-sessions</code></pre>
-      <p class="review-check">Pushes 3 commits to github.com/bewinxed/tidewater.</p>
+      <p class="review-check">Pushes 3 commits to github.com/robinvale/tidewater.</p>
       <div class="peer">
         <button class="btn sm deny" type="button" data-answer="Denied: git push">${use("close-l")}<span>Deny</span></button>
         <button class="btn sm approve" type="button" data-answer="Approved: git push">${use("tick-l")}<span>Approve</span></button>

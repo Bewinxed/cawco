@@ -26,9 +26,10 @@ export const hubMachine = (device: NetworkDevice): string =>
  * profiles by that id, each with its `LoginName` (tailscale ipn/ipnstate
  * ipnstate.go: "User map[tailcfg.UserID]tailcfg.UserProfile", read as
  * `st.User[ps.UserID].LoginName`), so the command is whole and needs no
- * placeholder.
+ * placeholder. No hub reads it yet: the drawing's user is a mock, beside
+ * its mock networks (tray.svelte.ts NETWORKS).
  */
-export const HEADSCALE_USER = "bewinxed";
+export const HEADSCALE_USER = "robin";
 
 /** A press the tray offers: its words, what it does, whether it opens another page. */
 export interface Press {

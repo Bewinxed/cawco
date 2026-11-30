@@ -32,8 +32,8 @@ const ANSWERS = [
 ] as const;
 export type MockAnswer = (typeof ANSWERS)[number];
 
-const BEWINXED: GhRepoOwner = {
-  login: "bewinxed",
+const ROBINVALE: GhRepoOwner = {
+  login: "robinvale",
   kind: "user",
   avatarUrl:
     "data:image/jpeg;base64,/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIACgAKAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AKfgHRLS+vr+XULcPNHIFVJB90Y9K9Gk8N6SIt32KNmA6lc15d4Be7vriSSw1BhO64ePjcm08E7s5BB/SvR7mO+vbaGzuLx1YuVd0O0t6dK5nfqdsPhPJ/GWmwWHii3FtGsKy4GR8qk55qM2ciKpeaABhlcyDkdK7bxJoVlYtZyXYE0cLvKQB1UIxx+gPvivMDrlvLO006SiIY2RoOwwAuT0474P0px5nZIyqxSdzYFpk83Nv/33/wDWp32Nf+fm3/77P+FYFzrVy6wr5PloARHmMKSOvJAyevU1B/adz/eX8qu0u5jbyL3gXXBoviS3uSdkEx8qViRwD/8AXxXsLalrF3sliFtHbiTfGjDLNwO/FeIQaColX529ST/SvRfD9lNd2UkFvqZj42ujqWKd8ryOtRK1z0YUKsaXtHHQzviVrT3otbXAUo2ZthyAef6VlLZaPHpcV8DGW8pUc5GzPQk575rU1y1sbSJLGBvOdXLyyn+JumK46fRpZHdbe6McDHJiOcA/SqpyWxVTLa84KpFb9BmpTQEx4ULjIyBgGs/zovWrWo2xtHSS5ieWDJBMbYPse+Ko+fpP/Ptef9/1/wDiauCdjjxMHCpZo7NBwXzzn9Kt209xZs8ltIUZlxke9VU+4fpVhPuioSPv1CM48sldERGRuPBNRMoB4qc/dX6VC3f6UGr1IpYlkVo3AKFcMD3qn/ZNj/zwStBv4vpUVBy1aFObvKKZ/9k=",
@@ -64,13 +64,19 @@ export const repo = (
 /** The repositories, latest updated first. */
 const REPOS: GhRepo[] = [
   repo(
-    BEWINXED,
+    ROBINVALE,
     "cockpit",
     "Caw&Co: one board for every machine, project and agent session",
     true,
     8 * MINUTE
   ),
-  repo(BEWINXED, "bewinxed.com", "Personal site and writing", false, 3 * HOUR),
+  repo(
+    ROBINVALE,
+    "personal-site",
+    "Personal site and writing",
+    false,
+    3 * HOUR
+  ),
   repo(
     HERONWORKS,
     "agent-evals",
@@ -79,7 +85,7 @@ const REPOS: GhRepo[] = [
     18 * HOUR
   ),
   repo(
-    BEWINXED,
+    ROBINVALE,
     "backlot",
     "Film studio MCP: shots, takes, cast and LoRAs",
     true,
@@ -87,20 +93,20 @@ const REPOS: GhRepo[] = [
   ),
   repo(HERONWORKS, "heronworks.ai", "Marketing site", false, 3 * DAY),
   repo(
-    BEWINXED,
+    ROBINVALE,
     "hairline",
     "Hairline icon set, drawn on a 24px grid with 1.5px strokes",
     false,
     7 * DAY
   ),
   repo(
-    BEWINXED,
+    ROBINVALE,
     "mcp-server-snoonu",
     "Order from Snoonu through an MCP server",
     false,
     15 * DAY
   ),
-  repo(BEWINXED, "dotfiles", null, false, 22 * DAY),
+  repo(ROBINVALE, "dotfiles", null, false, 22 * DAY),
   repo(
     HERONWORKS,
     "infra",
@@ -109,7 +115,7 @@ const REPOS: GhRepo[] = [
     29 * DAY
   ),
   repo(
-    BEWINXED,
+    ROBINVALE,
     "a-very-long-repository-name-that-keeps-going-for-testing-truncation",
     "Kept to check that long names truncate instead of pushing the row wider than the popover",
     false,
@@ -154,7 +160,7 @@ const QUARRY_CARD = svg(
  * account in the hundreds, as a long-used gh lists them.
  */
 const MORE_OWNERS: [GhRepoOwner, number][] = [
-  [BEWINXED, 117],
+  [ROBINVALE, 117],
   [
     { login: "ProcreationAI", kind: "org", avatarUrl: avatar("P", "#7c3aed") },
     64,
@@ -423,11 +429,11 @@ export async function reposOf(machineId: string): Promise<MachineRepos> {
 
 /** The mock machine's folders: `~` and what is under it; a git checkout's origin by its path. */
 const FOLDERS: Record<string, string[]> = {
-  "~": ["cockpit", "bewinxed.com", "code", "dotfiles", "Downloads", ".config"],
+  "~": ["cockpit", "personal-site", "code", "dotfiles", "Downloads", ".config"],
   "~/code": ["backlot", "experiments", "hairline"],
   "~/code/experiments": [],
   "~/cockpit": ["apps", "packages", "design"],
-  "~/bewinxed.com": ["src", "public"],
+  "~/personal-site": ["src", "public"],
   "~/dotfiles": [],
   "~/Downloads": [],
   "~/.config": ["gh", "git"],
@@ -435,12 +441,12 @@ const FOLDERS: Record<string, string[]> = {
   "~/code/hairline": ["icons"],
 };
 const ORIGINS: Record<string, string> = {
-  "~/cockpit": "git@github.com:bewinxed/cockpit.git",
-  "~/bewinxed.com": "https://github.com/bewinxed/bewinxed.com",
+  "~/cockpit": "git@github.com:robinvale/cockpit.git",
+  "~/personal-site": "https://github.com/robinvale/personal-site",
   // A folder of the same name holding another repository: the clone can't go there.
   "~/dotfiles": "https://gitlab.com/someone-else/dotfiles.git",
-  "~/code/backlot": "git@github.com:bewinxed/backlot.git",
-  "~/code/hairline": "git@github.com:bewinxed/hairline.git",
+  "~/code/backlot": "git@github.com:robinvale/backlot.git",
+  "~/code/hairline": "git@github.com:robinvale/hairline.git",
 };
 const TRAILING = /\/+$/u;
 const CONFIG = /\/\.git\/config$/u;

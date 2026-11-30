@@ -360,7 +360,7 @@ const commentLine = (comment: TaskComment, now: number): string =>
     ? `- ${comment.via.author.login} on ${externalItemWords.source[comment.via.source]}, ${ago(comment.at, now)}: ${excerpt(comment.text, 600)} ${comment.via.url}`
     : `- ${comment.author.name}, ${ago(comment.at, now)}: ${excerpt(comment.text, 600)}`;
 
-/** One external item a task links: `GitHub issue #12 “Title”, Open, by bewinxed: <url>`, its record marked. */
+/** One external item a task links: `GitHub issue #12 “Title”, Open, by robinvale: <url>`, its record marked. */
 const linkLine = (link: ExternalRef): string => {
   const words = externalItemWords;
   const state =

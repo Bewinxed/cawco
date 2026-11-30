@@ -42981,7 +42981,7 @@
             "$ref": "#/components/schemas/ExternalActorKind"
           },
           "login": {
-            "description": "`bewinxed` on GitHub; a Linear user's name. A comment's heading names them by it.",
+            "description": "`robinvale` on GitHub; a Linear user's name. A comment's heading names them by it.",
             "type": "string"
           },
           "memberId": {
