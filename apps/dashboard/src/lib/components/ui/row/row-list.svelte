@@ -3,7 +3,9 @@
    * Canonical list container for aligned rows (`ui/row`): declares the shared
    * column tracks once (`rows-grid`) and scopes a `@container/rows` query so
    * every `Row` inside inherits the exact same lead, body, and trailing rails
-   * via `grid-template-columns: subgrid` (`row-cells`).
+   * via `grid-template-columns: subgrid` (`row-cells`): the lead grid's
+   * (design.css `lead-grid`) lead column, gutter, words and trail, its
+   * content edge the list's own.
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -31,7 +33,7 @@
     "@container/rows rows-grid gap-x-space-3 gap-y-space-1 m-0 p-0 list-none",
     className
   )}
-  style:--row-cols={cols}
+  style:--row-cols={cols ?? "var(--spacing-lead) minmax(0, 1fr) auto"}
   {...rest}
 >
   {@render children()}

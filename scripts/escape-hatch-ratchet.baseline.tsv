@@ -737,7 +737,7 @@ suppression	biome-ignore lint/suspicious/noBitwiseOperators	packages/preview/src
 suppression	biome-ignore lint/suspicious/noBitwiseOperators	scripts/lint/switch-exhaustiveness.ts	1
 suppression	biome-ignore lint/suspicious/noControlCharactersInRegex	packages/core/src/process-identity.ts	1
 suppression	biome-ignore lint/suspicious/noControlCharactersInRegex	packages/hub/src/project-edit.ts	1
-suppression	biome-ignore lint/suspicious/noDuplicateSelectors	apps/dashboard/src/design.css	2
+suppression	biome-ignore lint/suspicious/noDuplicateSelectors	apps/dashboard/src/design.css	1
 suppression	biome-ignore lint/suspicious/noDuplicateSelectors	apps/dashboard/src/lib/cawco/spawn/ns-theme.css	3
 suppression	biome-ignore lint/suspicious/noEmptyBlockStatements	packages/agent/src/fleet.ts	4
 suppression	biome-ignore lint/suspicious/noEmptyBlockStatements	packages/agent/src/harnesses/claude.ts	3

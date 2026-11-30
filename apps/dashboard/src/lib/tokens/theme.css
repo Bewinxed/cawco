@@ -171,7 +171,7 @@
   --layer-top: 160;
 
   /* =========================================================================
-     Spacing & Sizes — 4px base, 6 rhythm steps, 9 semantic sizes
+     Spacing & Sizes — 4px base, 6 rhythm steps, 10 semantic sizes
      ========================================================================= */
 
   --spacing: 0.25rem;
@@ -195,6 +195,11 @@
   --spacing-control-lg: calc(var(--spacing) * 11);
 
   --spacing-row-compact: calc(var(--spacing) * 7);
+  /* The lead column of a composite row or block (design.css `lead-grid`):
+     the column every leading mark centres in, and the size of an icon tile
+     or an avatar there, so the words after any mark start on one text
+     keyline. */
+  --spacing-lead: calc(var(--spacing) * 6);
   --spacing-row: calc(var(--spacing) * 10);
 
   --spacing-measure: 72ch;

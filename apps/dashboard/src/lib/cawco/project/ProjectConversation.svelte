@@ -679,7 +679,7 @@
               style:--off-bottom={"calc(var(--spacing-space-4) + var(--safe-bottom))"}
               in:crossIn
             >
-              <Alert layout="row" role="status" surface="card">
+              <Alert role="status" surface="card">
                 <AlertDescription>{CAW_NO_MACHINE}</AlertDescription>
                 <AlertAction>
                   <Button

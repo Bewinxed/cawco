@@ -66,7 +66,7 @@
     /** A glyph that says no status, drawn in the tile's ink; a status
         tone draws its own when this is left out. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
-    size?: "sm" | "md" | "lg";
+    size?: "md" | "lg";
     tone?: IconTileTone;
   } = $props();
 
