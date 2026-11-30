@@ -146,7 +146,6 @@ import type {
 } from "./db/stored-types";
 import { decideDispatch, type TurnFacts } from "./decide";
 import type { designOnBase, designSection } from "./design-system";
-import { freshStartUsd } from "./fresh-start";
 import { type HeldInput, handedInputs } from "./handed-input";
 import {
   type HandedBytes,
@@ -1965,7 +1964,8 @@ export const createWorkItems = ({
    * THE DISPATCH PRICE (tsk-607): a `delegate` call of a type that builds,
    * for work a session its caller started already owns ({@link ownerOf}),
    * is refused while that owner's cache is warm and its next turn costs
-   * less than a fresh start (decide.ts `decideDispatch`), its refusal
+   * less than a fresh start's first turn, both as recorded usage prices
+   * them (decide.ts `decideDispatch`), its refusal
    * naming the owner, both prices and the call that gives it the work. A
    * call that names a workspace already goes to its owner; a type with
    * `freshContext` starts fresh by design. A call naming its task never
@@ -1984,7 +1984,7 @@ export const createWorkItems = ({
     const choice = decideDispatch({
       now,
       owner: facts.session,
-      freshUsd: start.usd(now),
+      freshUsd: start.usd(),
     });
     const link = sessionLink(row.id, boardTitle(row));
     if (choice.kind === "handoff") {
@@ -2006,8 +2006,8 @@ export const createWorkItems = ({
       return;
     }
     const unknown = [
-      [facts.session.cache.kind === "unknown", "its cache"],
-      [choice.ownerUsd === null, "its next turn's price"],
+      [facts.session.cache.kind === "unknown", "its cache state is unknown"],
+      [choice.ownerUsd === null, "it has no priced turn yet"],
       [choice.freshUsd === null, start.unpriced],
     ] as const;
     return workWords.notPriced(
@@ -2043,28 +2043,27 @@ export const createWorkItems = ({
   /**
    * The new session a `delegate` call would start, as {@link warmOwner}
    * prices it: its type's name (its harness's with none), what its first
-   * request costs, and how that price is named while unknown. Nothing for
-   * a type with `freshContext`, which always starts fresh, or a call whose
-   * type does not resolve (its start says why). A fork starts from this
-   * conversation, so no fresh start prices it.
+   * turn costs as every recorded one of its type and harness cost (a fork's
+   * as the recorded forks'), and how that price is named while unknown.
+   * Nothing for a type with `freshContext`, which always starts fresh, or a
+   * call whose type does not resolve (its start says why).
    */
   const freshStartOf = (request: DelegateCall, projectId: string | null) => {
     const resolved = resolveSpawnType(types(projectId), request);
     if (resolved instanceof ElysiaStatus || resolved.type?.freshContext) {
       return;
     }
-    const { harness, model } = resolved;
+    const { harness } = resolved;
     const type = resolved.type?.name;
     const name = type ?? harness;
+    const forked = request.fork === true;
     return {
       name,
-      unpriced: request.fork
-        ? "a fork's start price"
-        : `a fresh ${name} session's start price`,
-      usd: (now: number) =>
-        type === undefined || request.fork
+      unpriced: `no ${forked ? "forked" : "fresh"} ${name} session on ${harness} has a priced first turn yet`,
+      usd: () =>
+        type === undefined
           ? null
-          : freshStartUsd(db, { type, harness, model }, now),
+          : db.turnUsage.firstTurnUsd(type, harness, forked),
     };
   };
 

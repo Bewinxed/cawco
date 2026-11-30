@@ -22,7 +22,6 @@ import {
   noteOutOfCredit,
 } from "../account-marks";
 import { briefingsObserve } from "../briefings";
-import { noteStartRequest } from "../fresh-start";
 import type { HubContext } from "../hub-context";
 import { outlivesSession, unreadFields } from "../pending";
 import { type FrameAnswer, type FrameRun, onSessionFrame } from "./frame-run";
@@ -557,17 +556,6 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
           // the turn's result (a sum over its requests) can't say.
           const { usage } = neutral.message;
           if (typeof usage?.input_tokens === "number") {
-            // A turn's first request: a delegate's fresh start, when it
-            // is one, is kept to price the next (fresh-start.ts).
-            if (!ctx.lastRequestContext.has(message.instanceId)) {
-              noteStartRequest(
-                ctx.db,
-                message.instanceId,
-                usage,
-                neutral.message.model,
-                new Date()
-              );
-            }
             ctx.lastRequestContext.set(
               message.instanceId,
               usage.input_tokens +
