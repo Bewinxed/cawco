@@ -3064,6 +3064,14 @@
     --lead-hang: start;
   }
 }
+/* A mark box that hangs its side room into the gutter it stands in, so
+   its first mark or word stands on the gutter's edge, where the heading
+   over it starts: a sheet's row under the sheet's title (the owner's pin
+   on the drawer: the rows "don't even line up the text with the header").
+   Its fill under the pointer overhangs the edge by that room. */
+@utility mark-hang {
+  margin-inline: calc(var(--mark-gap) * -1);
+}
 /* A mark on the axis: anything without words of its own that stands on the
    first line (an icon tile, an avatar, a glyph's cell, a cluster of
    controls). Its content is centred in it, and a zero-width space in its

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   /**
    * The kit's Drawer in a frame of its own (its states file's): a bottom
    * sheet open at its head, contained in a layer the frame's size (the
@@ -15,8 +16,8 @@
   }: {
     /** Its title. */
     title: string;
-    /** What it lists. */
-    rows: string[];
+    /** What it lists: each row's words and its glyph. */
+    rows: { label: string; icon: Component }[];
     /** The frame's height, px. */
     height: number;
   } = $props();
@@ -47,12 +48,14 @@
       >
         <div
           class={[
-            "flex min-h-0 flex-col gap-space-1 overflow-y-auto p-space-4",
+            "-mx-4 flex min-h-0 flex-col gap-space-1 overflow-y-auto p-4",
             Drawer.scroller,
           ]}
         >
-          {#each rows as row (row)}
-            <Button align="row" variant="ghost">{row}</Button>
+          {#each rows as row (row.label)}
+            <Button align="row" class="mark-hang" variant="ghost"
+              ><row.icon />{row.label}</Button
+            >
           {/each}
         </div>
       </Drawer.Content>
