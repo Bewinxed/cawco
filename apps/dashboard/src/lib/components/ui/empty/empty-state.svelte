@@ -3,9 +3,14 @@
   import { tv } from "#lib/utils.js";
 
   /**
-   * The block (DESIGN.md, Empty): mark, title, why and one action on one
-   * start edge, 7px apart, with 21px of block padding; never centred line
-   * by line. `inline`: the same claim in a strip's room, the mark, then
+   * The block: its glyph in the lead column and its title, why and one
+   * action on the text keyline beside it (design.css `lead-grid`), the
+   * glyph hanging from the title's cap top, as a row's lead and a dialog's
+   * tile stand (the owner's pin on the empty state: "the icon is in a row,
+   * then the header is in another row, then the button is in another row";
+   * `lead`). A drawn mark (Caw on an empty board) stands over the words
+   * instead, all on one start edge, 7px apart, with 21px of block padding;
+   * never centred line by line. `inline`: the same claim in a strip's room, the mark, then
    * what is missing and why as one sentence on one line, the action beside
    * it while there is room and under it when there is not, so the sentence
    * keeps its line. `pad`, its callers' looks: standing in a pane, a pane's
@@ -13,8 +18,12 @@
    * transcript's start edge (--spacing-space-6, --spacing-space-4 under the desk line).
    */
   const emptyStateVariants = tv({
-    base: "flex flex-col items-start gap-space-2 py-space-6 text-start",
+    base: "flex py-space-6 text-start",
     variants: {
+      lead: {
+        true: "lead-axis lead-hang gap-space-3",
+        false: "flex-col items-start gap-space-2",
+      },
       inline: {
         true: "mark-line flex-row flex-wrap items-center gap-x-space-2 gap-y-space-1 py-0",
       },
@@ -116,67 +125,117 @@
     } = $props();
 </script>
 
-<!-- mark-line: the block stacks its mark above the title; `inline` is a mark line through emptyStateVariants -->
-<div
-  class={cn(emptyStateVariants({ inline, centre, pad }), className)}
-  data-slot="empty"
-  {...restProps}
->
-  {#if mark}
-    {@render mark()}
-  {:else if Mark}
-    <!-- The 20px mark in muted ink, a step over the title; 16px and
-         flush in a strip's room. -->
-    <Mark
-      aria-hidden="true"
-      class={inline
-        ? "size-icon-md flex-none text-tx-2"
-        : "mb-space-1 size-icon-lg text-tx-2"}
-      data-slot="empty-mark"
-    />
+{#snippet why()}
+  {#if typeof line === "string"}
+    {line}
+  {:else if line}
+    {@render line()}
   {/if}
-  {#snippet why()}
-    {#if typeof line === "string"}
-      {line}
-    {:else if line}
-      {@render line()}
-    {/if}
-  {/snippet}
-  {#if inline}
-    <!-- One sentence: what is missing, then why, in meta. -->
-    <p
-      class="mark-text min-w-0 flex-[1_1_auto] type-meta text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
-    >
-      <span
-        class="max-w-ch-60 type-meta font-medium tracking-tight text-tx text-balance"
-        data-slot="empty-title">{title}</span
+{/snippet}
+
+{#if Mark && !inline}
+  <!-- On the lead grid: the glyph in the lead column, hanging from the
+       title's cap top; the title, the why and the action on the text
+       keyline, stacked as blocks so the words keep their cap trim; the
+       action in a box of its own (`flow-root`) that the trim leaves whole.
+       Centred (`block`), the whole group stands on the room's axis, its
+       lines still on one start edge. -->
+  <div
+    class={cn(
+      emptyStateVariants({ lead: true, pad }),
+      centre && "mx-auto w-fit max-w-full",
+      className
+    )}
+    data-slot="empty"
+    {...restProps}
+  >
+    <!-- In the title's face, so the axis reads the title's cap. -->
+    <span class="lead-mark type-title">
+      <Mark
+        aria-hidden="true"
+        class="size-icon-lg text-tx-2"
+        data-slot="empty-mark"
+      />
+    </span>
+    <div class="lead-words min-w-0">
+      <p
+        class="max-w-ch-60 type-title text-tx text-balance wrap-anywhere"
+        data-slot="empty-title"
       >
+        {title}
+      </p>
       {#if line}
-        <span aria-hidden="true">·</span>
-        <span data-slot="empty-line">{@render why()}</span>
+        <p
+          class="mark-text mt-space-2 max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          data-slot="empty-line"
+        >
+          {@render why()}
+        </p>
       {/if}
-    </p>
-  {:else}
-    <!-- The title in the title role, the why in muted body, each at the
+      <div class={cn(emptyActionVariants({ actionWidth }), "flow-root mt-space-4")} data-box>
+        {@render action()}
+      </div>
+    </div>
+  </div>
+{:else}
+  <!-- mark-line: a drawn mark stacks over the title; `inline` is a mark line through emptyStateVariants -->
+  <div
+    class={cn(
+      emptyStateVariants({ lead: false, inline, centre, pad }),
+      className
+    )}
+    data-slot="empty"
+    {...restProps}
+  >
+    {#if mark}
+      {@render mark()}
+    {:else if Mark}
+      <!-- The 20px mark in muted ink, a step over the title; 16px and
+         flush in a strip's room. -->
+      <Mark
+        aria-hidden="true"
+        class={inline
+          ? "size-icon-md flex-none text-tx-2"
+          : "mb-space-1 size-icon-lg text-tx-2"}
+        data-slot="empty-mark"
+      />
+    {/if}
+    {#if inline}
+      <!-- One sentence: what is missing, then why, in meta. -->
+      <p
+        class="mark-text min-w-0 flex-[1_1_auto] type-meta text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+      >
+        <span
+          class="max-w-ch-60 type-meta font-medium tracking-tight text-tx text-balance"
+          data-slot="empty-title">{title}</span
+        >
+        {#if line}
+          <span aria-hidden="true">·</span>
+          <span data-slot="empty-line">{@render why()}</span>
+        {/if}
+      </p>
+    {:else}
+      <!-- The title in the title role, the why in muted body, each at the
          short reading measure (DESIGN.md, Empty: "up to 60ch"); a name with
          no break in it (a view's, a filter's) breaks rather than pushing
          the block past its column. -->
-    <p
-      class="max-w-ch-60 type-title text-tx text-balance wrap-anywhere"
-      data-slot="empty-title"
-    >
-      {title}
-    </p>
-    {#if line}
       <p
-        class="mark-text max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
-        data-slot="empty-line"
+        class="max-w-ch-60 type-title text-tx text-balance wrap-anywhere"
+        data-slot="empty-title"
       >
-        {@render why()}
+        {title}
       </p>
+      {#if line}
+        <p
+          class="mark-text max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          data-slot="empty-line"
+        >
+          {@render why()}
+        </p>
+      {/if}
     {/if}
-  {/if}
-  <div class={emptyActionVariants({ inline, centre, actionWidth })} data-box>
-    {@render action()}
+    <div class={emptyActionVariants({ inline, centre, actionWidth })} data-box>
+      {@render action()}
+    </div>
   </div>
-</div>
+{/if}
