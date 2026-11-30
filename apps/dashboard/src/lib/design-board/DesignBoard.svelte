@@ -140,11 +140,17 @@
   ];
 </script>
 
+<!-- A section is a container only where what it holds asks its width (a
+     foundation's views, `@phone:`): a container's subtree is styled again
+     at every width it is laid out at, and all 39 sections were containers.
+     Its two schemes stand side by side from 640px by their own grid, each
+     at least half the phone tier (`grid-cols-fit-80`), as the phone tier's
+     query had them. -->
 {#snippet shell(title: string, pane: Snippet, note?: string, major = false)}
   <section
     class={[
-      "@container flex break-inside-avoid flex-col gap-space-3",
-      major ? "mb-space-8" : "mb-space-4",
+      "flex break-inside-avoid flex-col gap-space-3",
+      major ? "@container mb-space-8" : "mb-space-4",
     ]}
     aria-label={title}
     id={anchorOf(title)}
@@ -166,7 +172,7 @@
       data-board-pane
       {@attach restOffscreen}
       class={[
-        "grid overflow-clip rounded-lg edge-flat intrinsic-auto-88 @phone:grid-cols-2",
+        "grid grid-cols-fit-80 overflow-clip rounded-lg edge-flat intrinsic-auto-88",
         skipping && "content-visibility-auto",
       ]}
     >

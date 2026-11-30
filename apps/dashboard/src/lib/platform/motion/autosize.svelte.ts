@@ -1,45 +1,45 @@
-import { frameObserver } from "../frame-observer";
+import {
+  deliveringNow,
+  deliverWithRoot,
+  frameObserver,
+} from "../frame-observer";
 import { type GrowTarget, growCut } from "./grow-cut";
 
 /**
  * A fit that measures in the next frame's callbacks, once however often it
- * is asked for before then. A change of state — a mount, a value swapped
- * in — never measures in the task that made it: that task has just written
- * the page, and reading layout back there makes the browser lay it out
- * mid-task (a swipe's release paid 30ms for it). A frame's callbacks run
- * before its style and layout, so the first frame painted is already the
- * fitted one. A `still` fit lands with the field's own transition off: the
- * size is the text's, not a change to watch. The transition comes back a
- * frame later, once that frame's style has taken the new size.
+ * is asked for before then. A change of state (a value swapped in) never
+ * measures in the task that made it: that task has just written the page,
+ * and reading layout back there makes the browser lay it out mid-task (a
+ * swipe's release paid 30ms for it). A frame's callbacks run before its
+ * style and layout, so the frame painted is already the fitted one.
  */
-function nextFrame(node: HTMLElement, fit: (watched: boolean) => void) {
+function nextFrame(fit: () => void) {
   let frame = 0;
-  let unstill = 0;
-  let still = false;
   return {
-    request(instant: boolean) {
-      still ||= instant;
-      if (frame) {
-        return;
-      }
-      frame = requestAnimationFrame(() => {
+    request() {
+      frame ||= requestAnimationFrame(() => {
         frame = 0;
-        const watched = !still;
-        if (still) {
-          still = false;
-          node.style.transition = "none";
-          unstill = requestAnimationFrame(() => {
-            node.style.transition = "";
-          });
-        }
-        fit(watched);
+        fit();
       });
     },
     cancel() {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(unstill);
     },
   };
+}
+
+/**
+ * Lands `write` with `node`'s own transition off: the size it writes is the
+ * text's, not a change to watch. The transition comes back a frame later,
+ * once that frame's style has taken the new size. Returns the cancel.
+ */
+function still(node: HTMLElement, write: () => void): () => void {
+  node.style.transition = "none";
+  write();
+  const frame = requestAnimationFrame(() => {
+    node.style.transition = "";
+  });
+  return () => cancelAnimationFrame(frame);
 }
 
 /**
@@ -149,6 +149,14 @@ export function heightRunOf(field: HTMLElement): Animation | null {
  * composer, lent to whichever conversation its swipe lands on) glides to
  * the new text's size as it does for a typed line. Only the first fit, on
  * mount, lands still, so the first frame painted is already the fitted one.
+ * It is made in the delivery of the frame the field mounts in, never in the
+ * task that mounted it: the field is read on the layout that frame has just
+ * done, and among the delivery's writes the twin takes its shape and text,
+ * is read (the twin alone laid out again) and the field is fitted, before
+ * the frame paints.
+ * Read in the frame's callbacks instead, every field on a page laid it out
+ * again between its writes (the design board's mount: 6 fields, 88ms at
+ * 1x, 665ms at 4x).
  *
  * - `held`: while it says so, a new value keeps the size the field has, and
  *   the field glides to the value's size once let go; typing fits.
@@ -384,6 +392,29 @@ export function autosize(
     let refit = false;
     /** A key has changed the text since the last fit: it fits even while held. */
     let typed = false;
+    /** The first fit is still to come. */
+    let mount = true;
+    /** Mounted before this frame's delivery: the first fit is made in it (`inside`). */
+    const inFrame = !deliveringNow();
+    /** Cancels the frame that gives the first fit's transition back. */
+    let unstill: (() => void) | undefined;
+    /** The first fit: the field at its text's height, no one watching it come. */
+    const landStill = (now: Seen) => {
+      unstill = still(node, () => fit(now.natural, now.field.cap, false));
+    };
+    /**
+     * A fit from a frame's answer; the first one still, where no delivery
+     * of the mount's frame made it (a field mounted by what a delivery
+     * wrote).
+     */
+    const fitTo = (now: Seen, shown: boolean) => {
+      if (mount) {
+        mount = false;
+        landStill(now);
+        return;
+      }
+      fit(now.natural, now.field.cap, shown);
+    };
     const sizes = frameObserver(
       () => {
         const now = seen;
@@ -407,7 +438,7 @@ export function autosize(
         const shown = !refit;
         refit = false;
         typed = false;
-        fit(now.natural, now.field.cap, shown);
+        fitTo(now, shown);
       },
       {
         read: () => {
@@ -415,6 +446,30 @@ export function autosize(
             at: wrote,
             field: readField(),
             natural: twin.offsetHeight,
+          };
+        },
+        // The first fit, in the frame the field mounts in: the field read
+        // on the layout that frame has just done, then among the
+        // delivery's writes the twin takes its shape and text, is read
+        // (the twin alone laid out again), and the field is fitted, still.
+        // The root reports in this round, so the field's new height is
+        // delivered in the next. Mounted by what a delivery wrote, it
+        // waits for the next frame's answer instead.
+        inside: () => {
+          const now = seen;
+          if (!(mount && now && inFrame) || held()) {
+            return;
+          }
+          mount = false;
+          return () => {
+            shape(now.field);
+            writeText();
+            fitted = wrote;
+            landStill({
+              at: wrote,
+              field: now.field,
+              natural: twin.offsetHeight,
+            });
           };
         },
       }
@@ -434,8 +489,8 @@ export function autosize(
       });
     };
     // A change no key made, measured in the next frame's callbacks, before
-    // that frame's layout. The first lands still, its first frame fitted.
-    const framed = nextFrame(node, (watched) => {
+    // that frame's layout.
+    const framed = nextFrame(() => {
       const field = readField();
       shape(field);
       writeText();
@@ -443,20 +498,30 @@ export function autosize(
       // It fits the field's whole text, a key's change in it too.
       fitted = wrote;
       typed = false;
-      fit(seen.natural, field.cap, watched);
+      fit(seen.natural, field.cap, true);
     });
-    let mounting = true;
     $effect(() => {
       value();
       fold(natural);
       if (held()) {
         return;
       }
+      if (mount) {
+        // The first fit is a delivery's (`inside`), asked for again if the
+        // field was held as it mounted. Mounted by what a delivery wrote,
+        // it is the frames' answers' (`fitTo`), from the text written here.
+        if (!inFrame) {
+          writeText();
+        }
+        if (!sizes.readInFrame()) {
+          sizes.readNext();
+        }
+        return;
+      }
       // A keystroke's change is already on its way (`typing`).
       if (!typed) {
-        framed.request(mounting);
+        framed.request();
       }
-      mounting = false;
     });
     // Heard before the field's own listeners (a capture on the target runs
     // first): a value binding's write re-runs the effect above within its
@@ -468,11 +533,15 @@ export function autosize(
     node.addEventListener("input", typing, { capture: true });
     sizes.observe(twin);
     sizes.observe(node, { box: "border-box" });
+    if (inFrame) {
+      deliverWithRoot();
+    }
     return () => {
       node.removeEventListener("input", typing, { capture: true });
       cancelAnimationFrame(frame);
       sizes.disconnect();
       framed.cancel();
+      unstill?.();
       grow?.stop();
       twin.remove();
       node.removeAttribute("data-autosize");
@@ -510,10 +579,10 @@ export function autowidth(value: () => unknown) {
         Number.parseFloat(style.borderInlineEndWidth);
       node.style.width = `${Math.ceil(twin.getBoundingClientRect().width + pad + 2)}px`;
     };
-    const later = nextFrame(node, fit);
+    const later = nextFrame(fit);
     $effect(() => {
       value();
-      later.request(false);
+      later.request();
     });
     node.addEventListener("input", fit);
     return () => {
