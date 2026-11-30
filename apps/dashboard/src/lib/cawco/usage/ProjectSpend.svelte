@@ -2,7 +2,6 @@
   import type { CapPeriod, OnCap } from "@cawco/core/areas";
   import type { ProjectSpend } from "@cawco/core/project-conversation";
 
-  import StatTile from "#lib/cawco/StatTile.svelte";
   import {
     projectSpend,
     projectsStore,
@@ -22,14 +21,10 @@
     NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import * as Table from "#lib/components/ui/table/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    appear,
-    reveal,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { appear } from "#lib/platform/motion/curves.svelte.js";
+  import ProjectSpendView from "./ProjectSpendView.svelte";
 
   /**
    * One project's spend (fable-lead-switch.md §2): five tiles — today, this
@@ -200,77 +195,201 @@
       capSaving = false;
     }
   }
-
-  const STATE_WORD: Record<string, string> = {
-    done: "landed",
-    failed: "failed",
-    cancelled: "stopped",
-    running: "working",
-    starting: "working",
-  };
 </script>
 
-{#snippet band(title: string, count: string, last: string)}
-  <!-- A ledger section's title row: what it lists, its count, its spend
-       and its last word. -->
-  <Table.Header section>
-    <Table.Row variant="band">
-      <!-- biome-ignore-start lint/a11y/noHeaderScope: Table.Head renders a real <th> -->
-      <Table.Head variant="band" scope="col">{title}</Table.Head>
-      <Table.Head
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 32)"
-        variant="band"
-        scope="col">{count}</Table.Head
+{#snippet capAction()}
+  {#if onCapLine}
+    <span class="type-meta shrink grow basis-full text-tx-2">{onCapLine}</span>
+  {/if}
+  <Popover.Root bind:open={capOpen}>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <!-- The tile says Budget; the button only what it does, named
+                 whole for a reader that hears it on its own. -->
+        <Button
+          {...props}
+          aria-label={cap ? "Change budget" : "Set budget"}
+          size="sm"
+          variant="outline">{cap ? "Change" : "Set"}</Button
+        >
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Content
+      align="start"
+      class="max-w-(--cap-max-w)"
+      style="--cap-max-w: calc(100vw - 2 * var(--spacing-space-4))"
+      width="wide"
+    >
+      <form
+        class="flex flex-col gap-space-3"
+        onsubmit={(event) => {
+          event.preventDefault();
+          saveCap();
+        }}
       >
-      <Table.Head
-        edge="end"
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 24)"
-        variant="band"
-        scope="col">Spent</Table.Head
-      >
-      <Table.Head
-        data-col-last
-        edge="end"
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 24)"
-        variant="band"
-        scope="col">{last}</Table.Head
-      >
-      <!-- biome-ignore-end lint/a11y/noHeaderScope: Table.Head renders a real <th> -->
-    </Table.Row>
-  </Table.Header>
+        <p data-slot="note" class="type-meta text-tx-2">
+          What {projectName} may spend, its Caw and its attempts together. Leave it
+          empty for no limit.
+        </p>
+        <label
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          >Dollars
+          <Input
+            inputmode="decimal"
+            placeholder="20.00"
+            bind:value={capAmount}
+          /></label
+        >
+        <div
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+        >
+          <span>Each</span>
+          <Tabs
+            onValueChange={(next) => {
+              if (next === "day" || next === "month") {
+                capPeriod = next;
+              }
+            }}
+            value={capPeriod}
+          >
+            <TabsList aria-label="Budget period">
+              <TabItem label="Day" value="day" />
+              <TabItem label="Month" value="month" />
+            </TabsList>
+          </Tabs>
+        </div>
+        <label
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          for="cap-on"
+          >When it is reached
+          <NativeSelect class="w-full" id="cap-on" bind:value={capOnCap}>
+            <NativeSelectOption value=""
+              >Fleet default · {fleetDefault}</NativeSelectOption
+            >
+            <NativeSelectOption value="pause"
+              >{ON_CAP_LABEL.pause}</NativeSelectOption
+            >
+            <NativeSelectOption value="quiet"
+              >{ON_CAP_LABEL.quiet}</NativeSelectOption
+            >
+            <NativeSelectOption value="both"
+              >{ON_CAP_LABEL.both}</NativeSelectOption
+            >
+          </NativeSelect>
+        </label>
+        {#if capRefused}
+          <p
+            data-slot="refused"
+            class="type-meta text-red"
+            role="alert"
+            in:appear
+          >
+            {capRefused}
+          </p>
+        {/if}
+        <div class="flex justify-end gap-space-2">
+          {#if cap}
+            <Button
+              label="Remove"
+              onclick={() => saveCap(true)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            />
+          {/if}
+          <Button
+            label="Save"
+            pending={capSaving}
+            pendingLabel="Saving…"
+            size="sm"
+            type="submit"
+          />
+        </div>
+      </form>
+    </Popover.Content>
+  </Popover.Root>
 {/snippet}
 
-{#snippet summaryRow(label: string, amount: number)}
-  <Table.Row data-project-spend-row class="relative" variant="stacks">
-    <Table.Cell variant="ledger-stacks" class="@max-phone/table:col-span-full"
-      ><span
-        data-slot="name"
-        class="type-label block truncate text-tx no-underline">{label}</span
-      ></Table.Cell
-    >
-    <Table.Cell
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 32)"
-    ></Table.Cell>
-    <Table.Cell
-      data-num
-      edge="end"
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 24)">{usd(amount)}</Table.Cell
-    >
-    <Table.Cell
-      data-col-last
-      edge="end"
-      variant="ledger-stacks"
-      class="w-(--w)"
-      style="--w: calc(var(--spacing) * 24)"
-    ></Table.Cell>
-  </Table.Row>
+{#snippet budgetAction()}
+  <Popover.Root bind:open={budgetOpen}>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          aria-label={spend?.budget
+            ? "Change the attempt limit"
+            : "Set the attempt limit"}
+          size="sm"
+          variant="outline">{spend?.budget ? "Change" : "Set"}</Button
+        >
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Content align="start">
+      <form
+        class="flex flex-col gap-space-3"
+        onsubmit={(event) => {
+          event.preventDefault();
+          saveBudget();
+        }}
+      >
+        <p data-slot="note" class="type-meta text-tx-2">
+          What one attempt at a task may spend before it stops. Leave a field
+          empty for no limit.
+        </p>
+        <label
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          >Dollars
+          <Input
+            inputmode="decimal"
+            placeholder="2.00"
+            bind:value={amount}
+          /></label
+        >
+        <label
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          >Turns
+          <Input
+            inputmode="numeric"
+            placeholder="40"
+            bind:value={turns}
+          /></label
+        >
+        <label
+          data-slot="project-spend-field"
+          class="type-meta flex flex-col gap-space-1 text-tx-2"
+          >Minutes
+          <Input
+            inputmode="numeric"
+            placeholder="30"
+            bind:value={minutes}
+          /></label
+        >
+        {#if budgetRefused}
+          <p
+            data-slot="refused"
+            class="type-meta text-red"
+            role="alert"
+            in:appear
+          >
+            {budgetRefused}
+          </p>
+        {/if}
+        <Button
+          class="self-end"
+          label="Save"
+          pending={saving}
+          pendingLabel="Saving…"
+          size="sm"
+          type="submit"
+        />
+      </form>
+    </Popover.Content>
+  </Popover.Root>
 {/snippet}
 
 <section aria-label="{projectName}'s spend" class="flex flex-col gap-space-4">
@@ -278,324 +397,26 @@
     <p data-slot="note" class="type-meta text-tx-2" role="alert">
       The spend for {projectName} could not be read: {refused}
     </p>
-  {:else if !spend}
-    <div class="flex flex-col gap-space-4" out:revealOut>
-      <div class="grid grid-cols-stat-tiles gap-space-3">
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <Skeleton height="stat" radius="tile" />
-        {/each}
-      </div>
-      <Skeleton height="chart" radius="card" />
-    </div>
   {:else}
-    <!-- What the skeleton stood for, in its reveal. -->
-    <div class="flex flex-col gap-space-4" in:reveal>
-      <div class="grid grid-cols-stat-tiles gap-space-3">
-        <StatTile label="Today" value={usd(spend.todayUsd)} />
-        <StatTile label="This month" value={usd(spend.monthUsd)} />
-        <StatTile
-          label="Caw, this month"
-          unit={leadOn === false ? "events off" : undefined}
-          value={usd(spend.caw.monthUsd)}
+    <SkeletonOf
+      loading={!spend}
+      name="usage-project-spend"
+      slot="usage:project-spend"
+    >
+      {#if spend}
+        <ProjectSpendView
+          {budgetAction}
+          {budgetLine}
+          {capAction}
+          {capTone}
+          capUnit={cap ? `this ${cap.period} · ${share}%` : undefined}
+          capValue={cap ? `${usd(cap.spentUsd)} / ${usd(cap.usd)}` : "None"}
+          {leadOn}
+          {projectId}
+          {projectName}
+          {spend}
         />
-        <StatTile
-          label="Budget"
-          tone={capTone}
-          unit={cap ? `this ${cap.period} · ${share}%` : undefined}
-          value={cap ? `${usd(cap.spentUsd)} / ${usd(cap.usd)}` : "None"}
-        >
-          {#snippet action()}
-            {#if onCapLine}
-              <span class="type-meta shrink grow basis-full text-tx-2"
-                >{onCapLine}</span
-              >
-            {/if}
-            <Popover.Root bind:open={capOpen}>
-              <Popover.Trigger>
-                {#snippet child({ props })}
-                  <!-- The tile says Budget; the button only what it does, named
-                       whole for a reader that hears it on its own. -->
-                  <Button
-                    {...props}
-                    aria-label={cap ? "Change budget" : "Set budget"}
-                    size="sm"
-                    variant="outline">{cap ? "Change" : "Set"}</Button
-                  >
-                {/snippet}
-              </Popover.Trigger>
-              <Popover.Content
-                align="start"
-                class="max-w-(--cap-max-w)"
-                style="--cap-max-w: calc(100vw - 2 * var(--spacing-space-4))"
-                width="wide"
-              >
-                <form
-                  class="flex flex-col gap-space-3"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    saveCap();
-                  }}
-                >
-                  <p data-slot="note" class="type-meta text-tx-2">
-                    What {projectName} may spend, its Caw and its attempts together.
-                    Leave it empty for no limit.
-                  </p>
-                  <label
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                    >Dollars
-                    <Input
-                      inputmode="decimal"
-                      placeholder="20.00"
-                      bind:value={capAmount}
-                    /></label
-                  >
-                  <div
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                  >
-                    <span>Each</span>
-                    <Tabs
-                      onValueChange={(next) => {
-                        if (next === "day" || next === "month") {
-                          capPeriod = next;
-                        }
-                      }}
-                      value={capPeriod}
-                    >
-                      <TabsList aria-label="Budget period">
-                        <TabItem label="Day" value="day" />
-                        <TabItem label="Month" value="month" />
-                      </TabsList>
-                    </Tabs>
-                  </div>
-                  <label
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                    for="cap-on"
-                    >When it is reached
-                    <NativeSelect
-                      class="w-full"
-                      id="cap-on"
-                      bind:value={capOnCap}
-                    >
-                      <NativeSelectOption value=""
-                        >Fleet default · {fleetDefault}</NativeSelectOption
-                      >
-                      <NativeSelectOption value="pause"
-                        >{ON_CAP_LABEL.pause}</NativeSelectOption
-                      >
-                      <NativeSelectOption value="quiet"
-                        >{ON_CAP_LABEL.quiet}</NativeSelectOption
-                      >
-                      <NativeSelectOption value="both"
-                        >{ON_CAP_LABEL.both}</NativeSelectOption
-                      >
-                    </NativeSelect>
-                  </label>
-                  {#if capRefused}
-                    <p
-                      data-slot="refused"
-                      class="type-meta text-red"
-                      role="alert"
-                      in:appear
-                    >
-                      {capRefused}
-                    </p>
-                  {/if}
-                  <div class="flex justify-end gap-space-2">
-                    {#if cap}
-                      <Button
-                        label="Remove"
-                        onclick={() => saveCap(true)}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      />
-                    {/if}
-                    <Button
-                      label="Save"
-                      pending={capSaving}
-                      pendingLabel="Saving…"
-                      size="sm"
-                      type="submit"
-                    />
-                  </div>
-                </form>
-              </Popover.Content>
-            </Popover.Root>
-          {/snippet}
-        </StatTile>
-        <StatTile label="Each attempt" value={budgetLine}>
-          {#snippet action()}
-            <Popover.Root bind:open={budgetOpen}>
-              <Popover.Trigger>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    aria-label={spend?.budget
-                      ? "Change the attempt limit"
-                      : "Set the attempt limit"}
-                    size="sm"
-                    variant="outline">{spend?.budget ? "Change" : "Set"}</Button
-                  >
-                {/snippet}
-              </Popover.Trigger>
-              <Popover.Content align="start">
-                <form
-                  class="flex flex-col gap-space-3"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    saveBudget();
-                  }}
-                >
-                  <p data-slot="note" class="type-meta text-tx-2">
-                    What one attempt at a task may spend before it stops. Leave
-                    a field empty for no limit.
-                  </p>
-                  <label
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                    >Dollars
-                    <Input
-                      inputmode="decimal"
-                      placeholder="2.00"
-                      bind:value={amount}
-                    /></label
-                  >
-                  <label
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                    >Turns
-                    <Input
-                      inputmode="numeric"
-                      placeholder="40"
-                      bind:value={turns}
-                    /></label
-                  >
-                  <label
-                    data-slot="project-spend-field"
-                    class="type-meta flex flex-col gap-space-1 text-tx-2"
-                    >Minutes
-                    <Input
-                      inputmode="numeric"
-                      placeholder="30"
-                      bind:value={minutes}
-                    /></label
-                  >
-                  {#if budgetRefused}
-                    <p
-                      data-slot="refused"
-                      class="type-meta text-red"
-                      role="alert"
-                      in:appear
-                    >
-                      {budgetRefused}
-                    </p>
-                  {/if}
-                  <Button
-                    class="self-end"
-                    label="Save"
-                    pending={saving}
-                    pendingLabel="Saving…"
-                    size="sm"
-                    type="submit"
-                  />
-                </form>
-              </Popover.Content>
-            </Popover.Root>
-          {/snippet}
-        </StatTile>
-      </div>
-
-      {#if spend.monthUsd > 0 || spend.attempts.length > 0}
-        <!-- This month's ledger: the attempts, the project's
-             conversations, every other session, and their total, which is
-             the This month tile. -->
-        <div
-          data-slot="ledger"
-          class="overflow-hidden rounded-lg bg-bg edge-flow"
-        >
-          <!-- Under 640px each row is a card: its name across it, then its
-               count, spend and last word; each band stays as its section's
-               title. -->
-          <Table.Root
-            layout="ledger"
-            stacks="phone"
-            style="--card-cols: minmax(0, 1fr) auto auto"
-          >
-            {#if spend.attempts.length > 0}
-              {@render band("Attempts", "Tries", "Now")}
-              <Table.Body>
-                {#each spend.attempts as attempt (attempt.taskId)}
-                  <Table.Row
-                    data-project-spend-row
-                    class="relative"
-                    variant="stacks"
-                  >
-                    <Table.Cell
-                      variant="ledger-stacks"
-                      class="@max-phone/table:col-span-full"
-                    >
-                      <a
-                        data-slot="name"
-                        class="type-label block truncate text-tx no-underline after:absolute after:inset-0"
-                        href="/project/{encodeURIComponent(
-                          projectId
-                        )}?task={attempt.taskId}"
-                        >{attempt.title}<span
-                          data-slot="id"
-                          class="type-code liga-none ms-space-2 text-tx-2"
-                          >{attempt.taskId}</span
-                        ></a
-                      >
-                    </Table.Cell>
-                    <Table.Cell
-                      data-num
-                      variant="ledger-stacks"
-                      class="w-(--w)"
-                      style="--w: calc(var(--spacing) * 32)"
-                      >{attempt.attempts}
-                      {attempt.attempts === 1
-                        ? "attempt"
-                        : "attempts"}</Table.Cell
-                    >
-                    <Table.Cell
-                      data-num
-                      edge="end"
-                      variant="ledger-stacks"
-                      class="w-(--w)"
-                      style="--w: calc(var(--spacing) * 24)"
-                      >{usd(attempt.usd)}</Table.Cell
-                    >
-                    <Table.Cell
-                      data-col-last
-                      edge="end"
-                      variant="ledger-stacks"
-                      class="w-(--w)"
-                      style="--w: calc(var(--spacing) * 24)"
-                      >{STATE_WORD[attempt.state] ?? attempt.state}</Table.Cell
-                    >
-                  </Table.Row>
-                {/each}
-              </Table.Body>
-            {/if}
-            <Table.Body>
-              {#if spend.caw.monthUsd > 0}
-                {@render summaryRow("Conversations", spend.caw.monthUsd)}
-              {/if}
-              {#if spend.others.monthUsd > 0}
-                {@render summaryRow("Other sessions", spend.others.monthUsd)}
-              {/if}
-              {@render summaryRow("This month", spend.monthUsd)}
-            </Table.Body>
-          </Table.Root>
-        </div>
-      {:else}
-        <p data-slot="note" class="type-meta text-tx-2">
-          No spend on {projectName} yet. The first wake or attempt shows up here.
-        </p>
       {/if}
-    </div>
+    </SkeletonOf>
   {/if}
 </section>
