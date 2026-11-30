@@ -60,13 +60,13 @@
 
   /** A `shown` tile's picture slot, by its look (its first child, `data-slot="tile-picture"`). */
   const PICTURE = {
-    well: "[&>[data-slot=tile-picture]]:mb-space-1",
-    bare: "[&>[data-slot=tile-picture]]:mb-space-2",
+    well: "[&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-1))",
+    bare: "[&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-2))",
     bleed:
-      "overflow-clip [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-mt-(--mark-py) [&>[data-slot=tile-picture]]:mb-space-1 [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:py-space-3",
+      "overflow-clip [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-mt-(--mark-py) [&>[data-slot=tile-picture]]:mb-(--tile-picture-gap,var(--spacing-space-1)) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:py-space-3",
     glass:
       "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground",
-    head: "[&>:nth-child(2)]:row-start-1 [&>:nth-child(3)]:row-start-2 [&>[data-slot=tile-picture]]:row-start-3 [&>[data-slot=tile-picture]]:mt-space-2 [&>[data-slot=tile-picture]]:rounded-sm [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:p-space-3",
+    head: "[&>:nth-child(2)]:row-start-1 [&>:nth-child(3)]:row-start-2 [&>[data-slot=tile-picture]]:row-start-3 [&>[data-slot=tile-picture]]:mt-(--tile-picture-gap,var(--spacing-space-2)) [&>[data-slot=tile-picture]]:rounded-sm [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:p-space-3",
   } as const;
 
   const group = useOptionGroup();
