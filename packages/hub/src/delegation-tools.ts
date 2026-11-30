@@ -706,7 +706,7 @@ export function handoffTools(view: ToolView) {
     handoffTool(
       "delegate",
       "Bounded work run by a new session in its own workspace with fresh context, which reports back once the hub has landed its commits. " +
-        "Use it for self-contained work (pieces run at once, a multi-file build, a sweep whose raw output would flood your context, a check made blind to the work); work that needs this conversation, like tracing a cause or a small edit, you do yourself.",
+        "Use it for substantial self-contained work that no warm session already holds: pieces run at once, a multi-file build, a sweep whose raw output would flood your context, a check made blind to the work.",
       {
         prompt: z
           .string()
@@ -1575,12 +1575,15 @@ export function handoffInstructions(
   // every delegate pays a fresh session's start-up reading (claude.com,
   // "Building agents: When to fold subagents into your main agent loop",
   // 2026-10-22; the owner's pick on decision page delegation-by-context,
-  // 2026-11-30).
+  // 2026-11-30). A menial edit stays with the session that holds it, and a
+  // fresh delegate takes only substantial work (the owner's notes on
+  // decision page delegate-small-edits, 2026-11-30: judge before dispatching,
+  // never a new delegate for a menial task).
   // Claude Code cuts a server's instructions at 4,096 characters
   // (code.claude.com/docs/en/mcp, "For MCP server authors"), so what the
   // seat must read comes first and the block stays well inside the cap.
   return [
-    "This session orchestrates: it plans and decides, does the work that needs this conversation itself, and delegates self-contained work, each with a concrete deliverable. `owns` keeps two items from overlapping; a screen goes to one delegate whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
+    "This session orchestrates: it plans and decides, makes what this conversation already holds itself (tracing a cause, a menial edit), and delegates substantial self-contained work, each with a concrete deliverable. `owns` keeps two items from overlapping; a screen's design session owns it whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
     "When a delegate call is refused, read the refusal and fix the call (another type, a missing field, a narrower brief), then call again. When no type fits or the refusal stands, tell the person with its error; bulk exploration still goes to a delegate once one can run.",
     `${naming}${loading}${images}`,
   ].join("\n\n");
