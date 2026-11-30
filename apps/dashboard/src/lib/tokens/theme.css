@@ -557,22 +557,10 @@
   --default-transition-duration: var(--duration-fast);
   --default-transition-timing-function: var(--ease-out);
 
-  --animate-spin: spin var(--duration-loop) linear infinite;
-  --animate-pulse: pulse var(--duration-loop) var(--ease-in-out) infinite;
   --animate-breath: breath calc(var(--duration-loop) * 2) var(--ease-in-out)
     infinite;
   --animate-ping: ping var(--duration-loop) var(--ease-out) 3 forwards;
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out) backwards;
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.5;
-    }
-  }
   @keyframes breath {
     50% {
       opacity: var(--breath-floor);
