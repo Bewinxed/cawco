@@ -65,14 +65,12 @@
 </script>
 
 <script lang="ts">
-  import { commonWords } from "@cawco/core/words/common";
   import type { ComponentProps, Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
-  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { IconClose } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { mirror } from "#lib/platform/page-marks.js";
   import { visible } from "#lib/platform/visible-viewport.svelte.js";
@@ -361,18 +359,12 @@
     >
       {@render grabbed()}
       <div class={head.head()} data-slot="drawer-header">
-        <!-- Close leads, before the title, a bare symbol in a glass group of
-             its own (DESIGN.md, Sheet; HIG, Sheets: a single-view sheet's
-             Cancel on the leading edge of its top toolbar; Toolbars: "Group …
-             critical actions like Done, Close, or Save in dedicated …
-             sections"). -->
-        <BarGlass form="group">
-          <DrawerPrimitive.Close>
-            {#snippet child({ props })}
-              <BarItem icon={IconClose} label={commonWords.close} {props} />
-            {/snippet}
-          </DrawerPrimitive.Close>
-        </BarGlass>
+        <!-- The kit's one Close, leading, before the title. -->
+        <DrawerPrimitive.Close>
+          {#snippet child({ props })}
+            <LayerClose {props} />
+          {/snippet}
+        </DrawerPrimitive.Close>
         <DrawerPrimitive.Title
           class={cn(head.title(), "me-auto", titleHidden && "sr-only")}
           data-slot="drawer-title"

@@ -5,11 +5,21 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex flex-col gap-2 pb-6 phone:px-space-4 phone:pt-space-4 phone:pe-[calc(var(--spacing-space-4)+--spacing(9))] max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))] max-phone:pe-[calc(--spacing(4)+--spacing(9))]",
-    variants: { foot: { report: "pb-space-6" } },
+    base: "absolute inset-x-0 top-0 z-2 flex items-start gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))]",
+    variants: {
+      foot: { report: "pb-space-6" },
+      /** Its line led by the dialog's Close (ui/layer-close): its words
+          start clear of it, by its width and the header's gap. */
+      closed: {
+        true: "phone:ps-[calc(var(--spacing-space-4)+var(--spacing-control-md)+var(--spacing-space-3))] max-phone:ps-[calc(--spacing(4)+var(--spacing-control-md)+var(--spacing-space-3))]",
+      },
+    },
   });
 
-  type DialogHeaderLooks = VariantProps<typeof dialogHeaderVariants>;
+  type DialogHeaderLooks = Omit<
+    VariantProps<typeof dialogHeaderVariants>,
+    "closed"
+  >;
 </script>
 
 <script lang="ts">
@@ -22,10 +32,18 @@
    * header by it at rest, and scrolled it blurs and fades under it
    * (HeadFade). It stands where the body's own padding put it in flow: the
    * body's inset round it, under the grabber on the phone's sheet, Close's
-   * room at its end, the grid's gap under it.
+   * room at its start, the grid's gap under it. A glyph for what the dialog
+   * is about (`icon`), or its status's (`tone`, as Alert's), stands before
+   * the title in an icon tile one step above the dialog.
    */
+  import type { Component } from "svelte";
   import type { Attachment } from "svelte/attachments";
-  import type { HTMLAttributes } from "svelte/elements";
+  import type { HTMLAttributes, SVGAttributes } from "svelte/elements";
+  import {
+    IconTile,
+    type IconTileTone,
+    TONE_STATUS,
+  } from "#lib/components/ui/icon-tile/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
   import { headRoom } from "./head-room.svelte.js";
@@ -34,10 +52,18 @@
     ref = $bindable(null),
     class: className,
     foot,
+    icon,
+    tone = "default",
     children,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> &
-    DialogHeaderLooks = $props();
+    DialogHeaderLooks & {
+      /** A glyph for what the dialog is about, in its tile. */
+      icon?: Component<SVGAttributes<SVGSVGElement>>;
+      /** Its status, whose glyph (icon-tile status.ts) its tile draws
+          when it is given none. */
+      tone?: IconTileTone;
+    } = $props();
 
   const room = headRoom();
   const sized: Attachment<HTMLElement> = (node) => {
@@ -55,11 +81,16 @@
 </script>
 
 <div
-  class={cn(dialogHeaderVariants({ foot }), className)}
+  class={cn(dialogHeaderVariants({ foot, closed: room.closed }), className)}
   data-slot="dialog-header"
   bind:this={ref}
   {@attach sized}
   {...restProps}
 >
-  {@render children?.()}
+  {#if icon || TONE_STATUS[tone]}
+    <IconTile {icon} {tone} />
+  {/if}
+  <div class="flex min-w-0 flex-1 flex-col gap-2">
+    {@render children?.()}
+  </div>
 </div>

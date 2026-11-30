@@ -8,6 +8,8 @@ import { createContext } from "svelte";
  */
 export class HeadRoom {
   height = $state<number | null>(null);
+  /** Whether the dialog draws its Close, which leads the header's line. */
+  closed = $state(false);
 }
 
 export const [headRoom, provideHeadRoom] = createContext<HeadRoom>();
