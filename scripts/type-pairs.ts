@@ -34,6 +34,17 @@
  *   The board's specimen reads which of its glyphs a face lacks from it,
  *   and `mono-figure` takes the sans face's cap height from the pair's rule.
  *
+ * - Timeless (Timeless Type Family 1.094, the owner's own download,
+ *   2026-11-30) is served as its foundry made it: its licence lets an app
+ *   embed the fonts, with LICENSE.pdf beside them, and forbids modifying
+ *   them, so its variable WOFF2s stand uncut in `type-pairs/timeless/`
+ *   (never deleted by this script), read here for their ranges and
+ *   measures. Its Sans is set at the owner's playground cut (Grotesk, the
+ *   STYL axis at its default 0, no alternates, weight 300: his link's
+ *   restored controls) for body and UI with Geist Mono for code; its
+ *   second pair sets Timeless Serif (and its italic) in the title and kpi
+ *   roles besides.
+ *
  *   bun scripts/type-pairs.ts   download (cached under $XDG_CACHE_HOME), cut, write
  */
 import { createHash } from "node:crypto";
@@ -49,6 +60,7 @@ import { join } from "node:path";
 import { createFontStack } from "@capsizecss/core";
 import arial from "@capsizecss/metrics/arial";
 import courierNew from "@capsizecss/metrics/courierNew";
+import timesNewRoman from "@capsizecss/metrics/timesNewRoman";
 import { fromBuffer } from "@capsizecss/unpack";
 import { create, type Font } from "fontkit";
 import subsetFont from "subset-font";
@@ -88,7 +100,8 @@ interface FaceFile {
   weight?: number;
 }
 
-type Role = "sans" | "mono";
+/** What a face is set as: a fallback is a local face of the same kind. */
+type Role = "sans" | "mono" | "serif";
 
 interface FaceSource {
   family: string;
@@ -162,6 +175,58 @@ const RECURSIVE_LICENCE = {
   from: RECURSIVE,
   member: "ArrowType-Recursive-1.085/LICENSE.txt",
 };
+
+/** A face served uncut from the pair's folder, as its foundry made it (Timeless: its licence forbids modifying it). */
+interface UncutFace {
+  family: string;
+  /** Its upright file and, when it has one, its italic, in `type-pairs/<dir>/`. */
+  file: string;
+  italic?: string;
+  role: Role;
+  short: string;
+}
+
+/** A pair set in uncut faces: its sans (and display), the house's Geist Mono for code. */
+interface UncutPair {
+  /** The faces' folder under type-pairs/, which this script never deletes. */
+  dir: string;
+  /** A face for the title and kpi roles. */
+  display?: UncutFace;
+  sans: UncutFace;
+  slug: string;
+  /** The UI weights the pair sets: normal and medium (the owner's cut is 300). */
+  weights: { medium: number; normal: number };
+}
+
+const TIMELESS_SANS: UncutFace = {
+  family: "Pair Timeless Sans",
+  short: "Timeless Sans Grotesk",
+  role: "sans",
+  file: "TimelessSansVF.woff2",
+};
+
+/** The uncut pairs, after the cut ones in the dial's order. */
+const UNCUT: readonly UncutPair[] = [
+  {
+    slug: "timeless",
+    dir: "timeless",
+    sans: TIMELESS_SANS,
+    weights: { normal: 300, medium: 400 },
+  },
+  {
+    slug: "timeless-serif",
+    dir: "timeless",
+    sans: TIMELESS_SANS,
+    display: {
+      family: "Pair Timeless Serif",
+      short: "Timeless Serif",
+      role: "serif",
+      file: "TimelessSerifVF.woff2",
+      italic: "TimelessSerifItalicVF.woff2",
+    },
+    weights: { normal: 300, medium: 400 },
+  },
+];
 
 /** The pairs after today's, in the dial's order. */
 const PAIRS: readonly PairSource[] = [
@@ -465,6 +530,13 @@ async function measuresOf(sfnt: Uint8Array): Promise<Measures> {
 
 const CAMEL = /[A-Z]/gu;
 
+/** Each role's local face and its metric-alike, Capsize's measures of it. */
+const LOCAL = {
+  sans: { local: arial, alike: ["Liberation Sans", "Arimo"] },
+  mono: { local: courierNew, alike: ["Liberation Mono", "Cousine"] },
+  serif: { local: timesNewRoman, alike: ["Liberation Serif", "Tinos"] },
+} as const;
+
 /** The local fallback rule of `family` (Capsize names it `<family> Fallback`), sized to it from `sfnt`. */
 async function fallbackRule(
   family: string,
@@ -472,11 +544,7 @@ async function fallbackRule(
   sfnt: Uint8Array
 ): Promise<string> {
   const own = await fromBuffer(Buffer.from(sfnt));
-  const local = role === "sans" ? arial : courierNew;
-  const alike =
-    role === "sans"
-      ? ["Liberation Sans", "Arimo"]
-      : ["Liberation Mono", "Cousine"];
+  const { local, alike } = LOCAL[role];
   const { fontFaces } = createFontStack(
     [{ ...own, familyName: family }, local],
     { fontFaceFormat: "styleObject" }
@@ -653,6 +721,48 @@ async function cutFace(
   };
 }
 
+/** An uncut face's rules and record, read from its folder: each file's range as it holds it, its weights its own axis's. */
+async function uncutFace(
+  dir: string,
+  face: UncutFace
+): Promise<{ rules: string[]; record: FaceRecord }> {
+  const files = [
+    { file: face.file, style: "normal" },
+    ...(face.italic ? [{ file: face.italic, style: "italic" }] : []),
+  ];
+  const rules: string[] = [];
+  const held: number[] = [];
+  const woff2: Record<string, number> = {};
+  for (const { file, style } of files) {
+    const bytes = readFileSync(join(OUT, dir, file));
+    const font = fontOf(bytes);
+    const { wght } = font.variationAxes;
+    const points = heldBy(font);
+    held.push(...points);
+    woff2[style] = bytes.length;
+    rules.push(`@font-face {
+  font-family: "${face.family}";
+  font-style: ${style};
+  font-display: swap;
+  font-weight: ${wght ? `${wght.min} ${wght.max}` : "400"};
+  src: url("./${dir}/${file}") format("woff2");
+  unicode-range: ${unicodeRange(pairsOf(points))};
+}`);
+  }
+  const upright = readFileSync(join(OUT, dir, face.file));
+  rules.push(await fallbackRule(face.family, face.role, upright));
+  return {
+    rules,
+    record: {
+      family: face.family,
+      short: face.short,
+      measures: await measuresOf(upright),
+      ranges: pairsOf(held),
+      woff2,
+    },
+  };
+}
+
 /** Today's faces, read from the house files: what of the three cuts they hold. */
 async function todayOf(
   file: string,
@@ -671,20 +781,48 @@ async function todayOf(
   };
 }
 
-/** A pair's rule: the board set in it (`data-pair`), or held in it (`data-pair-hold`). */
+/**
+ * Where a pair sets the board: picked (`data-pair`) or held (its hold
+ * button down). A cut pair's hold button is set in its pair besides, its
+ * cut pieces small; an uncut pair's is not, so its whole files are
+ * fetched only once it is picked or held.
+ */
+const placesOf = (slug: string, today: boolean, uncut: boolean) => [
+  ...(today ? [] : [`[data-board][data-pair="${slug}"]`]),
+  `[data-board]:has([data-pair-hold="${slug}"]:active)`,
+  ...(uncut ? [] : [`[data-pair-hold="${slug}"]`]),
+];
+
+/** A pair's rule: its faces (a display face for the title and kpi roles, theme.css `type-title`, `type-kpi`) and, for an uncut pair, its own UI weights. */
 const pairRule = (
-  slug: string,
-  sans: FaceRecord,
-  mono: FaceRecord,
-  today: boolean
-) => `  ${today ? "" : `[data-board][data-pair="${slug}"],\n  `}[data-board]:has([data-pair-hold="${slug}"]:active),
-  [data-pair-hold="${slug}"] {
-    --font-sans: "${sans.family}", "${sans.family} Fallback", ui-sans-serif, system-ui, sans-serif;
+  places: string[],
+  { sans, mono, display, weights }: PairRecord
+) => `  ${places.join(",\n  ")} {
+    --font-sans: "${sans.family}", "${sans.family} Fallback", ui-sans-serif, system-ui, sans-serif;${
+      display
+        ? `
+    --font-display: "${display.family}", "${display.family} Fallback", ui-serif, serif;`
+        : ""
+    }
     --font-mono: "${mono.family}", "${mono.family} Fallback", ui-monospace, monospace;
-    --cap-height-sans: ${sans.measures.capHeight};
+    --cap-height-sans: ${sans.measures.capHeight};${
+      weights
+        ? `
+    --font-weight-normal: ${weights.normal};
+    --font-weight-medium: ${weights.medium};`
+        : ""
+    }
   }`;
 
-const records: Record<string, { sans: FaceRecord; mono: FaceRecord }> = {
+/** A pair as pairs.json keeps it. */
+interface PairRecord {
+  display?: FaceRecord;
+  mono: FaceRecord;
+  sans: FaceRecord;
+  weights?: { medium: number; normal: number };
+}
+
+const records: Record<string, PairRecord> = {
   today: {
     sans: await todayOf("Geist.ttf", "Geist Variable", "Geist"),
     mono: await todayOf("GeistMono.ttf", "Geist Mono Variable", "Geist Mono"),
@@ -699,7 +837,31 @@ for (const pair of PAIRS) {
   faceRules.push(...sans.rules, ...mono.rules);
   records[pair.slug] = { sans: sans.record, mono: mono.record };
 }
+const written = new Set<string>();
+for (const pair of UNCUT) {
+  const made: FaceRecord[] = [];
+  for (const face of [pair.sans, ...(pair.display ? [pair.display] : [])]) {
+    const one = await uncutFace(pair.dir, face);
+    if (!written.has(face.family)) {
+      written.add(face.family);
+      faceRules.push(...one.rules);
+    }
+    made.push(one.record);
+  }
+  const [sans = fail(`${pair.slug} has no sans face.`), display] = made;
+  records[pair.slug] = {
+    sans,
+    mono: records.today.mono,
+    ...(display ? { display } : {}),
+    weights: pair.weights,
+  };
+}
 
+const uncutSlugs = new Set(UNCUT.map((pair) => pair.slug));
+const placed = Object.entries(records).map(([slug, record]) => ({
+  places: placesOf(slug, slug === "today", uncutSlugs.has(slug)),
+  record,
+}));
 const css = `/* Written by scripts/type-pairs.ts (it says where each face comes from
    and how it is cut); edit that, then run \`bun run type-pairs\`.
 
@@ -713,9 +875,7 @@ const css = `/* Written by scripts/type-pairs.ts (it says where each face comes 
 ${faceRules.join("\n")}
 
 @layer components {
-${Object.entries(records)
-  .map(([slug, { sans, mono }]) => pairRule(slug, sans, mono, slug === "today"))
-  .join("\n")}
+${placed.map(({ places, record }) => pairRule(places, record)).join("\n")}
 }
 `;
 const cssPath = join(OUT, "faces.css");
@@ -725,12 +885,17 @@ writeFileSync(
   jsonPath,
   await formatText(jsonPath, `${JSON.stringify(records)}\n`)
 );
-for (const [slug, { sans, mono }] of Object.entries(records)) {
-  const kb = (record: FaceRecord) =>
-    Object.entries(record.woff2)
+for (const [slug, record] of Object.entries(records)) {
+  const { sans, mono } = record;
+  const kb = (face: FaceRecord) =>
+    Object.entries(face.woff2)
       .map(([cut, bytes]) => `${cut} ${(bytes / 1024).toFixed(1)} KB`)
       .join(", ");
   console.log(
-    `${slug}: ${sans.short} cap ${sans.measures.capHeight} (${kb(sans)}) · ${mono.short} cap ${mono.measures.capHeight} (${kb(mono)})`
+    `${slug}: ${[sans, ...(record.display ? [record.display] : []), mono]
+      .map(
+        (face) => `${face.short} cap ${face.measures.capHeight} (${kb(face)})`
+      )
+      .join(" · ")}`
   );
 }

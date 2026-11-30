@@ -7,6 +7,11 @@
  * faces.css (scripts/type-pairs.ts writes it) sets `--font-sans`,
  * `--font-mono` and the sans face's cap height from them, so every type
  * role and component reads the pair as the product would.
+ *
+ * The Timeless pairs (the owner's pick of a face to try, 2026-11-30) set
+ * Timeless Sans at his cut (Grotesk, weight 300) in every role but code,
+ * which stays Geist Mono; the second sets Timeless Serif in the title and
+ * kpi roles besides (its `display` face).
  */
 import measured from "./pairs.json" with { type: "json" };
 
@@ -21,6 +26,16 @@ export const PAIRS = [
     short: "Space Grotesk",
   },
   { name: "Host Grotesk + Fira Code", slug: "host", short: "Host Grotesk" },
+  {
+    name: "Timeless Sans + Geist Mono",
+    slug: "timeless",
+    short: "Timeless Sans",
+  },
+  {
+    name: "Timeless Sans + Serif titles + Geist Mono",
+    slug: "timeless-serif",
+    short: "Timeless Serif titles",
+  },
 ] as const;
 
 export type Pair = (typeof PAIRS)[number]["name"];
@@ -39,8 +54,10 @@ export interface PairFace {
   short: string;
 }
 
-/** The pair's sans and mono faces. */
-export const facesOf = (pair: Pair): { mono: PairFace; sans: PairFace } =>
+/** The pair's sans and mono faces, and its display face when it sets one. */
+export const facesOf = (
+  pair: Pair
+): { display?: PairFace; mono: PairFace; sans: PairFace } =>
   measured[slugOf(pair)];
 
 /** Whether `face` draws `char` itself, rather than a face after it in the stack. */

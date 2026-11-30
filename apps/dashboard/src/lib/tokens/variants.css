@@ -339,12 +339,16 @@
 @custom-variant pair-hold-iosevka (&[data-pair-hold="iosevka"]);
 @custom-variant pair-hold-recursive (&[data-pair-hold="recursive"]);
 @custom-variant pair-hold-space (&[data-pair-hold="space"]);
+@custom-variant pair-hold-timeless (&[data-pair-hold="timeless"]);
+@custom-variant pair-hold-timeless-serif (&[data-pair-hold="timeless-serif"]);
 @custom-variant pair-hold-today (&[data-pair-hold="today"]);
 @custom-variant pair-host (&[data-pair="host"]);
 @custom-variant pair-inter (&[data-pair="inter"]);
 @custom-variant pair-iosevka (&[data-pair="iosevka"]);
 @custom-variant pair-recursive (&[data-pair="recursive"]);
 @custom-variant pair-space (&[data-pair="space"]);
+@custom-variant pair-timeless (&[data-pair="timeless"]);
+@custom-variant pair-timeless-serif (&[data-pair="timeless-serif"]);
 @custom-variant pane-state-collapsing (&[data-pane-state="collapsing"]);
 @custom-variant pane-state-expanding (&[data-pane-state="expanding"]);
 @custom-variant phase-active (&[data-phase="active"]);
