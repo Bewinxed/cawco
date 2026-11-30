@@ -978,7 +978,7 @@
     style:width="{measured.line.width}px"
   >
     <span
-      class="mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill bg-bg-2 inset-ring-(length:--edge-in) inset-ring-ui text-sm font-medium text-tx whitespace-nowrap"
+      class="mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill recess text-sm font-medium text-tx whitespace-nowrap"
       {@attach measureChip}
     >
       <IconSearch aria-hidden="true" class="flex-none size-icon-sm text-tx-2" />

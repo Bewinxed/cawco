@@ -187,7 +187,6 @@
     class="w-(--kit-anchor-width)"
     customAnchor={anchor}
     data-sessions-flyover
-    frame="raised"
     gap="none"
     overflow="clip"
     onCloseAutoFocus={keepFocus}

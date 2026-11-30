@@ -212,7 +212,7 @@
      the title across the card, then id, stage, to-dos and age. -->
 <div
   data-slot="ledger"
-  class="group/ledger overflow-hidden rounded-lg bg-bg shadow-sm"
+  class="group/ledger overflow-hidden rounded-lg bg-bg edge-flow"
   data-pickable={onpick ? "" : undefined}
   style:--card-cols={onpick ? "auto auto auto 1fr auto" : "auto auto 1fr auto"}
 >

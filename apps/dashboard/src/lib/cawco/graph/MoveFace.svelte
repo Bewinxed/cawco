@@ -952,7 +952,7 @@
   >
     <span
       aria-hidden="true"
-      class="absolute inset-y-0 start-(--from) w-(--wide) rounded-pill border border-ui-2 bg-bg"
+      class="absolute inset-y-0 start-(--from) w-(--wide) rounded-pill bg-bg edge-flat"
       style:--from="{(viewFrom / scale) * 100}%"
       style:--wide="{(viewSpan / scale) * 100}%"
     ></span>
@@ -1148,7 +1148,7 @@
                     figure(Math.round(length))
                   )}
                   class={[
-                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx shadow-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 coarse:w-space-3",
+                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx edge-flow focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 coarse:w-space-3",
                     (handle < viewFrom || handle > viewTo) && "invisible",
                   ]}
                   data-slot="playhead-head"

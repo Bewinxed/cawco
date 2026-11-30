@@ -8,8 +8,8 @@
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
            stands one step above the surface it is in (`lift`, set by the
-           component): that level's clean ground, the ladder's ring and night
-           rim and its tightest shadow. A status badge keeps that clean ground
+           component): that level's clean ground and the edge rule's one step
+           (theme.css `edge-flow`). A status badge keeps that clean ground
            and wears its own ink and a subtle tinted ring (`lift-tint`). */
         default: "text-tx",
         /* Kept for its callers: every lifted badge now takes the ground a
@@ -88,24 +88,24 @@
          * as a held row's pill is.
          */
         corner:
-          "pointer-events-none absolute top-[calc(var(--count-foot,0%)_-_var(--spacing-icon-md)_/_2)] start-[calc(50%_+_var(--count-glyph)_/_2_-_var(--spacing-icon-md)_/_2)] h-icon-md min-w-icon-md rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:border data-[look=held]:border-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
+          "pointer-events-none absolute top-[calc(var(--count-foot,0%)_-_var(--spacing-icon-md)_/_2)] start-[calc(50%_+_var(--count-glyph)_/_2_-_var(--spacing-icon-md)_/_2)] h-icon-md min-w-icon-md rounded-pill bg-tx px-space-1 type-label text-bg tabular-nums data-[look=attn]:bg-bg-2 data-[look=attn]:text-caution data-[look=held]:edge-flat data-[look=held]:edge-ink-tx-2 data-[look=held]:bg-bg data-[look=held]:text-tx",
       },
       /** Its figures in tabular widths (DESIGN.md, The Tabular Figure Rule). */
       figures: { tabular: "tabular-nums" },
-      /** Its ink, alone or with its edge in the same ink (an outline badge). */
+      /** Its ink, alone or with its ring tinted in the same ink (an outline badge). */
       tone: {
         success: "text-success",
         muted: "text-tx-2",
         subtle: "text-tx-2",
-        "success-edge": "border-success text-success",
-        "warning-edge": "border-caution text-caution",
-        "muted-edge": "border-ui-2 text-tx-2",
+        "success-edge": "lift-tint [--lift-ink:var(--color-success)]",
+        "warning-edge": "lift-tint [--lift-ink:var(--color-caution)]",
+        "muted-edge": "text-tx-2",
       },
       /** Its glyph and words a hairline apart. */
       gap: { tight: "gap-space-1" },
       /** A row's meta tag: the recess with no edge, meta size at body weight, muted ink held. */
       kind: {
-        meta: "rounded-xs border-transparent bg-bg-2 px-space-2 py-px font-normal text-tx-2 text-sm",
+        meta: "rounded-xs bg-bg-2 px-space-2 py-px font-normal text-tx-2 text-sm",
       },
     },
     defaultVariants: {

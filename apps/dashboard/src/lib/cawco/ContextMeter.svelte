@@ -132,7 +132,7 @@
     {/if}
   </Popover.Trigger>
 
-  <Popover.Content align="end" frame="panel" pad="none" side="top">
+  <Popover.Content align="end" pad="none" side="top">
     <div
       class="mark-line flex items-center gap-2 border-b border-ui-2 px-3 py-2.5"
     >

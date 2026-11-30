@@ -1148,7 +1148,6 @@
         align="start"
         class="w-(--usage-pop-w)"
         collisionPadding={8}
-        frame="panel"
         gap="none"
         onOpenAutoFocus={keepFocus}
         pad="none"

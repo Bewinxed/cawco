@@ -104,7 +104,7 @@
         <IconPalette class="size-icon-md" />
         <span>Customize</span>
       </ContextMenu.SubTrigger>
-      <ContextMenu.SubContent frame="panel-high" pad="card" width="wide">
+      <ContextMenu.SubContent pad="card" width="wide">
         <div class="flex items-center justify-between pb-2 pl-space-1">
           <span class="type-label text-tx-2">Colour</span>
           {#if pickedHue !== undefined}

@@ -53,7 +53,7 @@
   }
 </script>
 
-<div data-slot="ledger" class="overflow-hidden rounded-lg bg-bg shadow-sm">
+<div data-slot="ledger" class="overflow-hidden rounded-lg bg-bg edge-flow">
   <Table.Root fadeEdges ghostRows="tbody tr">
     <Table.Header>
       {#each table.getHeaderGroups() as group (group.id)}

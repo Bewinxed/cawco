@@ -161,7 +161,7 @@
     <div
       data-board-pane
       class={[
-        "grid overflow-clip rounded-lg ring ring-ui intrinsic-auto-88 @phone:grid-cols-2",
+        "grid overflow-clip rounded-lg edge-flat intrinsic-auto-88 @phone:grid-cols-2",
         skipping && "content-visibility-auto",
       ]}
     >

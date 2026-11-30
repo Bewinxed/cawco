@@ -18,14 +18,14 @@
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),
-           with the same clean ground, ring, night rim and tight shadow as
-           Badge; a status notice keeps that ground and wears its own ink
-           and a subtle tinted ring (`lift-tint`). */
+           with the same clean ground and the edge rule's one step as Badge;
+           a status notice keeps that ground and the neutral ring and wears
+           its status in its ink and its tile (pin 109). */
         default: "text-tx",
-        destructive: "lift-tint [--lift-ink:var(--color-danger)]",
-        warning: "lift-tint [--lift-ink:var(--color-caution)]",
-        success: "lift-tint [--lift-ink:var(--color-success)]",
-        info: "lift-tint [--lift-ink:var(--color-live)]",
+        destructive: "lift-ink [--lift-ink:var(--color-danger)]",
+        warning: "lift-ink [--lift-ink:var(--color-caution)]",
+        success: "lift-ink [--lift-ink:var(--color-success)]",
+        info: "lift-ink [--lift-ink:var(--color-live)]",
       },
       /** A notice on a card: the card's corner, sharing the lifted surface. */
       surface: {

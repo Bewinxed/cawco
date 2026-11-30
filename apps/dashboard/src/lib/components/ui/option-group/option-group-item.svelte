@@ -95,11 +95,9 @@
     <span
       aria-hidden="true"
       class={[
-        "mark-icon grid size-icon-md place-items-center border transition-[border-color,background-color] duration-(--duration-fast) ease-out",
+        "mark-icon grid size-icon-md place-items-center border border-transparent edge-field transition-[background-color] duration-(--duration-fast) ease-out",
         group.multiple ? "rounded-xs" : "rounded-pill",
-        chosen
-          ? ["border-accent bg-accent", group.multiple && "text-on-accent"]
-          : "border-ui-3 bg-bg",
+        chosen ? ["bg-accent", group.multiple && "text-on-accent"] : "bg-bg",
       ]}
       data-slot="option-mark"
     >

@@ -34,7 +34,7 @@
       ? words.listedCaption(table.days)
       : words.unlistedCaption(table.days)}
   </p>
-  <div class="overflow-hidden rounded-sm border border-ui bg-bg">
+  <div class="overflow-hidden rounded-sm bg-bg edge-flat">
     <Table.Root aria-labelledby={captionId} layout="ledger">
       <Table.Header>
         <Table.Row variant="band">

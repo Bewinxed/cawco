@@ -88,7 +88,7 @@
 <div
   data-slot="perms"
   aria-label={spawnWords.permissionModes}
-  class="group relative grid gap-space-1 rounded-sm border border-ui-2 bg-bg p-space-1 shadow-sm data-embedded:rounded-none data-embedded:border-none data-embedded:border-current data-embedded:bg-transparent data-embedded:p-0 data-embedded:shadow-none"
+  class="group relative grid gap-space-1 rounded-sm bg-bg p-space-1 edge-flow data-embedded:rounded-none data-embedded:border-none data-embedded:border-current data-embedded:bg-transparent data-embedded:p-0 data-embedded:shadow-none"
   data-embedded={embedded || undefined}
   role="radiogroup"
   tabindex="-1"

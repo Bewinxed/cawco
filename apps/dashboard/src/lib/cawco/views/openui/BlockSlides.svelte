@@ -98,10 +98,7 @@
 >
   <!-- Its slides stand in the kit's well, so a slide reads as one, and the
        tallest one's room is the well's. -->
-  <div
-    class="min-w-0 overflow-clip rounded-sm border border-ui-2 bg-bg-2"
-    data-slot="slides-well"
-  >
+  <div class="min-w-0 overflow-clip rounded-sm recess" data-slot="slides-well">
     {#if media.still}
       <div class="min-w-0 p-space-4">{@render renderNode(slides[0])}</div>
     {:else}

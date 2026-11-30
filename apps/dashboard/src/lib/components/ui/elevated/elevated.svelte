@@ -3,16 +3,17 @@
 
   /**
    * The three surfaces on the ladder. A panel stands in the page's flow and
-   * rises one step; a float (a popover's or a menu's card) and a dialog open
-   * over what they come from and rise two.
+   * rises one step, edged as a step (`surface-flow`); a float (a popover's
+   * or a menu's card) and a dialog open over what they come from and rise
+   * two, edged as a float (`surface`).
    */
   const elevatedVariants = tv({
-    base: "surface relative",
+    base: "relative",
     variants: {
       look: {
-        panel: "rounded-lg p-space-4",
-        float: "rounded-lg p-space-2",
-        dialog: "rounded-xl p-space-4",
+        panel: "surface-flow rounded-lg p-space-4",
+        float: "surface rounded-lg p-space-2",
+        dialog: "surface rounded-xl p-space-4",
       },
     },
     defaultVariants: { look: "float" },

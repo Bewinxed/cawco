@@ -56,7 +56,7 @@
         <span
           data-slot="step-number"
           aria-hidden="true"
-          class="box-border grid size-full place-items-center rounded-pill border border-ui-2 type-meta leading-none num before:content-data-n"
+          class="grid size-full place-items-center rounded-pill type-meta leading-none num before:content-data-n edge-flat"
           data-n={n}
         ></span>
       {/if}

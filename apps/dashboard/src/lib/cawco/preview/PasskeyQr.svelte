@@ -118,7 +118,7 @@
   >
     <!-- mark-line: the icon is in the title row, not beside the card's body -->
     <div
-      class="flex w-full max-w-95 flex-col items-center gap-space-4 rounded-xl border border-ui bg-bg p-space-4 shadow-sm"
+      class="flex w-full max-w-95 flex-col items-center gap-space-4 rounded-xl bg-bg p-space-4 edge-flow"
       data-slot="passkey-qr-card"
     >
       <!-- Title with key icon. -->
@@ -136,7 +136,7 @@
       <!-- Inline QR code: the raised surface behind it, the modules in
              ink-strong, as the house's PhoneQr draws its own. -->
       <svg
-        class="block size-48 flex-none rounded-sm bg-bg text-tx shadow-sm"
+        class="block size-48 flex-none rounded-sm bg-bg text-tx edge-flow"
         aria-label={passkeyWords.qrCode}
         role="img"
         viewBox="0 0 {code.size} {code.size}"

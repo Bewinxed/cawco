@@ -135,7 +135,7 @@
   <button
     data-att-btn
     aria-label="Attach a file or image"
-    class="select-none touch-hit hit-edge-hair size-control-md flex-none grid place-items-center concentric-xs border border-ui-2 bg-bg text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out motion-safe:transition-[background-color,color,scale] hover:bg-ui hover:text-tx motion-safe:active:scale-(--press-scale) group-inert/ctrls:border-tx-2 group-inert/ctrls:shadow-sm"
+    class="select-none touch-hit hit-edge-hair size-control-md flex-none grid place-items-center concentric-xs bg-bg text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out motion-safe:transition-[background-color,color,scale] hover:bg-ui hover:text-tx motion-safe:active:scale-(--press-scale) group-inert/ctrls:edge-ink-tx-2 group-inert/ctrls:edge-flow edge-flat"
     onclick={() => input?.click()}
     type="button"
   >

@@ -64,7 +64,9 @@
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >
-  <div class="flex min-h-0 w-xs max-w-full flex-col rounded-lg bg-bg shadow-lg">
+  <div
+    class="flex min-h-0 w-xs max-w-full flex-col rounded-lg bg-bg edge-float"
+  >
     <CommentRail
       down={null}
       focused={null}

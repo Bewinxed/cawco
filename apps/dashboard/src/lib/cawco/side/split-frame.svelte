@@ -61,7 +61,7 @@
 
 {#snippet card()}
   <div
-    class="flex h-full flex-col gap-space-3 rounded-lg bg-bg p-space-4 shadow-md"
+    class="flex h-full flex-col gap-space-3 rounded-lg bg-bg p-space-4 edge-float"
   >
     <h2 class="type-title text-tx">Plan</h2>
     <p class="text-tx-2 type-body">

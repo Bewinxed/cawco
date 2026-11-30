@@ -9,8 +9,8 @@
  * ("canUseShadowBlur: renderingMode() == RenderingMode::Unaccelerated",
  * WebKit GraphicsContextCG.cpp), so CG's own shadow blurs the card; the Skia
  * port does the same (GraphicsContextSkia `drawOutsetShadow`). The panel is
- * painted into a fresh layer on every open, so `--shadow-overlay-hung`'s
- * 48px blur over the whole card was most of the frame its slide started on
+ * painted into a fresh layer on every open, so the hung shadow's then 48px
+ * blur over the whole card was most of the frame its slide started on
  * (Playwright WebKit 26.6, 390×844 at 3x: 75–80 ms; without the shadow,
  * 25–30 ms).
  *
@@ -30,8 +30,8 @@
  *
  * The card's top is cut at its anchor's foot (HangCard), so the picture
  * starts at the card's top edge and has nothing above it. A card shorter
- * than its top and bottom runs together (120px for the hung token: a 12px
- * corner, a 48px blur, 18px down) has no stretch along its sides, and the
+ * than its top and bottom runs together (a 12px corner and its shadow's
+ * reach, about 30px for a level-2 float's) has no stretch along its sides, and the
  * border-image draws its slices that much smaller (CSS Backgrounds,
  * border-image-width: all of them scale down until they fit): the shadow
  * is drawn up to that much tighter round it, under a surface that is the

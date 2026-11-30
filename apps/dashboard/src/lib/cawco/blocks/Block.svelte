@@ -126,7 +126,7 @@
        twice (its head and body hidden). -->
   <header
     data-slot="block-head"
-    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-space-2 rounded-sm px-space-1 select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:bg-bg data-block-preview:px-space-3 data-block-preview:shadow-lg"
+    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-space-2 rounded-sm px-space-1 select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:bg-bg data-block-preview:px-space-3 data-block-preview:edge-float"
     {@attach dragHead(drag, () => ({ block: id, page }))}
   >
     <span
@@ -215,7 +215,7 @@
   <div
     data-card={card || undefined}
     data-slot="block-body"
-    class="flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden data-card:rounded-lg data-card:bg-bg data-card:shadow-sm"
+    class="flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden data-card:rounded-lg data-card:bg-bg data-card:edge-flow"
   >
     {@render children()}
   </div>

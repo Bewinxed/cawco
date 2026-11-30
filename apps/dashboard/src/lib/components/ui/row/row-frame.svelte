@@ -21,9 +21,7 @@
   >
 {/snippet}
 
-<div
-  class="w-full max-w-sm rounded-lg border border-ui bg-bg px-space-3 py-space-2"
->
+<div class="w-full max-w-sm rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
   <RowList aria-label="Machine settings">
     <Row below={withBelow ? note : undefined}>
       {#snippet lead()}

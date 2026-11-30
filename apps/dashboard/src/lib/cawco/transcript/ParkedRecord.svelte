@@ -117,7 +117,7 @@
       : words.decisionFrom(asker)}
   <section
     aria-label={title}
-    class="ms-(--x-rail) mt-space-4 rounded-lg border border-ui-2 bg-bg py-space-3 ps-(--hitl-start) pe-space-3 shadow-sm"
+    class="ms-(--x-rail) mt-space-4 rounded-lg bg-bg py-space-3 ps-(--hitl-start) pe-space-3 edge-flow"
     data-frame
     data-slot="hitl"
     data-parked-record={item.kind}

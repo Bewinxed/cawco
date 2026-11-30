@@ -6,12 +6,12 @@
  */
 
 /**
- * A section's card: the raised surface on the visible edge, its heading and
- * groups a space-4 apart. Its padding holds its border inside it, so its
- * content stands a space-4 in from the card's outer edge.
+ * A section's card: raised a step in the page's flow (theme.css
+ * `edge-flow`), its heading and groups a space-4 apart, its content a
+ * space-4 in from its edge.
  */
 export const SECTION_CARD =
-  "flex min-w-0 flex-col gap-space-4 rounded-lg border border-ui-2 bg-bg p-[calc(var(--spacing-space-4)_-_1px)]";
+  "flex min-w-0 flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flow";
 
 /** One group in a card: its label over its controls. */
 export const CARD_GROUP = "flex min-w-0 flex-col gap-space-2";

@@ -67,6 +67,7 @@
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
+  import { rise } from "#lib/components/ui/elevated/index.js";
   import { pressable } from "#lib/components/ui/floating-presence.js";
   import { LayerClose } from "#lib/components/ui/layer-close/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -241,6 +242,17 @@
    * whose host or content draws its head (`hosted`, `ownHead`) draws none
    * of this.
    */
+  /** Its step on the surface ladder (ui/elevated), held on its own box
+      (vaul writes its style) for its surface, drawn on ::before, to read. */
+  const surfaceLevel = rise();
+  $effect(() => {
+    const node = ref;
+    if (!node) {
+      return;
+    }
+    return holdStyle(node, { "--surface-level": String(surfaceLevel) });
+  });
+
   const floats = $derived(!(hosted || ownHead));
   let room = $state(0);
   $effect(() => {
@@ -254,9 +266,12 @@
 
 <DrawerPortal {...portalProps}>
   <DrawerOverlay />
-  <!-- The surface is drawn on ::before, inset from the sheet's box. A bottom
-       sheet's is full-bleed: edge to edge and flush on the screen's foot,
-       its corners rounded and its hairline drawn along the top edge only.
+  <!-- The surface is drawn on ::before, inset from the sheet's box: a float
+       on the ladder (theme.css `surface`) at its level's ground, ringed and
+       shadowed as a float (pin 114: on the page's own ground it read as no
+       layer at all). A bottom sheet's is full-bleed: edge to edge and flush
+       on the screen's foot, its top corners rounded, its ring past the
+       screen's edges but along its top.
        Its foot keeps the safe area clear, the same for every sheet. Under
        reduced motion it fades in and out over --duration-fast instead of
        sliding (DESIGN.md, Sheet: "with reduced motion it fades over
@@ -264,7 +279,7 @@
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
     class={cn(
-      "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex h-auto flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:border before:border-ui-2 before:bg-bg data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none data-[vaul-drawer-direction=bottom]:before:border-x-0 data-[vaul-drawer-direction=bottom]:before:border-b-0",
+      "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex h-auto flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),
       hosted &&
         "absolute inset-0 z-1 m-0 h-full max-h-none w-full p-0 outline-off before:hidden data-[vaul-drawer-direction=bottom]:pb-0",

@@ -882,7 +882,7 @@
           <li>
             <button
               data-slot="connections-page-card"
-              class="select-none mark-line press-tint type-label flex size-full min-h-14 items-center gap-space-2 rounded-lg border-none border-current bg-bg p-space-3 text-start text-tx shadow-sm transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+              class="select-none mark-line press-tint type-label flex size-full min-h-14 items-center gap-space-2 rounded-lg border-none border-current bg-bg p-space-3 text-start text-tx edge-flow transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               onclick={() => startAdding(service)}
               type="button"
             >

@@ -42,7 +42,7 @@
   {#each made as task (task.id)}
     <li
       data-slot="tile"
-      class="flex min-w-0 flex-col gap-space-2 rounded-lg bg-bg p-space-2 shadow-sm data-open:inset-ring data-open:inset-ring-ui-2"
+      class="flex min-w-0 flex-col gap-space-2 rounded-lg bg-bg p-space-2 edge-flow data-open:edge-ink-tx-3"
       data-open={task.id === open || undefined}
     >
       <a

@@ -177,7 +177,7 @@
   >
     <div
       data-slot="tile"
-      class="relative grid rounded-sm border border-ui bg-bg p-space-3 shadow-sm"
+      class="relative grid rounded-sm bg-bg p-space-3 edge-flow"
     >
       {#key view}
         <div

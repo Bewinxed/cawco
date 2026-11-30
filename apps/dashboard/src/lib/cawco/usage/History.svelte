@@ -220,7 +220,7 @@
 <section
   data-slot="history-card"
   aria-labelledby="history-title"
-  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-4 shadow-sm max-phone:p-space-4"
+  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flow max-phone:p-space-4"
 >
   <header
     data-slot="head"

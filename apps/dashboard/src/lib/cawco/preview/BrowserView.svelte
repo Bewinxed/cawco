@@ -1378,7 +1378,7 @@
          the field the person tapped stands over the keyboard. -->
     <div
       bind:this={screenBox}
-      class="relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden in-data-framed:rounded-sm in-data-framed:border in-data-framed:border-ui not-in-data-framed:not-in-data-fill:in-data-[form=phone]:rounded-xl not-in-data-framed:not-in-data-fill:in-data-[form=phone]:border not-in-data-framed:not-in-data-fill:in-data-[form=phone]:border-ui not-in-data-framed:not-in-data-fill:in-data-[form=phone]:shadow-md"
+      class="relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden in-data-framed:rounded-sm not-in-data-framed:not-in-data-fill:in-data-[form=phone]:rounded-xl not-in-data-framed:not-in-data-fill:in-data-[form=phone]:edge-float in-data-framed:edge-flat"
       data-slot="browser-screen"
       style:--keyboard-shift="{-keyboardShift}px"
       style:--screen-h="{screen.h}px"
@@ -1471,7 +1471,7 @@
              pressed, or a step at a time by the arrow keys. -->
         <button
           aria-label={browserWords.overview}
-          class="absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs border border-tx-2 bg-bg p-0 shadow-sm"
+          class="absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 bg-bg p-0 edge-flow"
           data-slot="browser-overview"
           onkeydown={overviewKey}
           onpointerdown={overviewAt}

@@ -37,13 +37,13 @@
 </script>
 
 <div
-  class="group flex h-full min-h-22 flex-col rounded-sm bg-bg p-space-2 shadow-sm"
+  class="group flex h-full min-h-22 flex-col rounded-sm bg-bg p-space-2 edge-flow"
   data-tone={tone}
   {...rest}
 >
   <div
     data-slot="well"
-    class="flex min-w-0 flex-auto flex-col justify-between gap-space-1 rounded-sm bg-bg-2 p-2.5 inset-ring inset-ring-ui"
+    class="flex min-w-0 flex-auto flex-col justify-between gap-space-1 rounded-sm p-2.5 recess"
   >
     <span class="min-w-0 type-label text-tx-2">{label}</span>
     <span class="flex flex-wrap items-baseline gap-x-space-2">

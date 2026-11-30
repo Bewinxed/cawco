@@ -257,7 +257,7 @@
        its bar floating over the conversation as ProjectConversation's does. -->
   <div class="absolute inset-0 flex justify-end bg-bg-2 text-tx">
     <div
-      class="relative flex min-h-0 w-95 m-space-6 flex-col overflow-hidden rounded-lg bg-bg shadow-sm max-phone:m-0 max-phone:w-full max-phone:rounded-none"
+      class="relative flex min-h-0 w-95 m-space-6 flex-col overflow-hidden rounded-lg bg-bg edge-flow max-phone:m-0 max-phone:w-full max-phone:rounded-none"
     >
       <div
         class="relative flex h-full min-h-0 flex-auto flex-col"

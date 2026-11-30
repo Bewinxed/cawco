@@ -979,7 +979,8 @@
   /**
    * The shadow of every card hanging from the glass (HangCard `glass`),
    * drawn ahead of any press (motion/hung-shadow): a picture of
-   * `--shadow-overlay-hung` round its corners, the glass's trailing flank
+   * a level-2 float's shadow (theme.css `--edge-float-drop`) round its
+   * corners, the glass's trailing flank
    * square (HangCard's `glass` recipe), drawn again for a new scheme or
    * device ratio.
    */
@@ -989,7 +990,7 @@
     const corner = Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--radius-lg")
     );
-    hangShadow("[data-glass-card]", "--shadow-overlay-hung", [
+    hangShadow("[data-glass-card]", "--edge-float-drop", [
       corner,
       0,
       corner,
@@ -1458,7 +1459,7 @@
 
 <a
   data-slot="skip"
-  class="sr-only z-(--z) rounded-sm bg-bg px-space-4 py-space-2 shadow-sm focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4"
+  class="sr-only z-(--z) rounded-sm bg-bg px-space-4 py-space-2 edge-flow focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4"
   style:--z="calc(var(--layer-top) - 10)"
   href="#main-content">Skip to content</a
 >

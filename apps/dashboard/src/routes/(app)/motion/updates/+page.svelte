@@ -346,7 +346,7 @@
   <h1 class="type-title">Channel cards</h1>
   <section
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 shadow-sm"
+    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="cards-stable"
   >
     <p class="type-meta mb-space-2 text-tx-2">
@@ -356,7 +356,7 @@
   </section>
   <section
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 shadow-sm"
+    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="cards-nightly"
   >
     <p class="type-meta mb-space-2 text-tx-2">
@@ -368,7 +368,7 @@
   <h1 class="type-title">Update cell, rows 1 to 13</h1>
   <section
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 shadow-sm"
+    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="table"
   >
     <UpdateTable machines={ROWS} policy={OFF} />

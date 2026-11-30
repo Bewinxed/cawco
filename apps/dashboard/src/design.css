@@ -391,10 +391,6 @@
     /* The nest line's old name, which the app still reads (theme.css
        `--color-nest`), until the app moves onto the roles. */
     --nest-ink: var(--color-nest);
-    --shadow-overlay-hung:
-      0 calc(var(--spacing) * 4.5) calc(var(--spacing) * 12)
-        var(--color-shadow-far),
-      0 2px calc(var(--spacing) * 1.5) var(--color-shadow);
     --well-x: calc(var(--spacing) * 0.125);
     --composer-panel: calc(
       var(--spacing) * 8.5 + var(--spacing-space-2) * 2 + 2px
@@ -2054,25 +2050,26 @@
     oklch(from var(--color-tx) l c h / 0)
   );
 }
-@utility shadow-overlay-hung {
-  box-shadow: var(--shadow-overlay-hung);
-}
+/* A tab's cast on the tab behind it: the edge rule's tier ink, sideways. */
 @utility shadow-tab-start {
-  box-shadow: -2px 0 calc(var(--spacing) * 1.25) -1px var(--color-shadow-far);
+  box-shadow: -2px 0 calc(var(--spacing) * 1.25) -1px var(--edge-tier-ink);
 }
 @utility shadow-tab-end {
-  box-shadow: 2px 0 calc(var(--spacing) * 1.25) -1px var(--color-shadow-far);
+  box-shadow: 2px 0 calc(var(--spacing) * 1.25) -1px var(--edge-tier-ink);
 }
 @utility shadow-tab-start-chosen {
   box-shadow: -2px 0 calc(var(--spacing) * 1.25) -1px
-    light-dark(var(--color-shadow-far), transparent);
+    light-dark(var(--edge-tier-ink), transparent);
 }
 @utility shadow-tab-end-chosen {
   box-shadow: 2px 0 calc(var(--spacing) * 1.25) -1px
-    light-dark(var(--color-shadow-far), transparent);
+    light-dark(var(--edge-tier-ink), transparent);
 }
+/* A drawn shape's step shadow (an svg pill's), as a filter: the edge rule's
+   contact and step. */
 @utility drop-shadow-near {
-  filter: drop-shadow(0 2px var(--spacing-space-1) var(--color-shadow));
+  filter: drop-shadow(0 1px 1px var(--edge-contact-ink))
+    drop-shadow(0 2px 2px var(--edge-step-ink));
 }
 
 /* Component transitions composed from the seven durations and four curves. */

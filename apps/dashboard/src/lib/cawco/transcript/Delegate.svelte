@@ -476,14 +476,14 @@
         {#if started}
           <span
             data-slot="kind"
-            class="mark-text flex-none text-sm font-normal text-tx border border-ui rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap"
+            class="mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap edge-flat"
             data-box
             style:--kind-py="calc((1lh - 1ex) / 2)">session</span
           >
         {:else if type}
           <span
             data-slot="kind"
-            class="mark-text flex-none text-sm font-normal text-tx border border-ui rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap"
+            class="mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap edge-flat"
             data-box
             style:--kind-py="calc((1lh - 1ex) / 2)">{type}</span
           >
@@ -642,7 +642,7 @@
           {#if report}
             <section
               data-delegate-failed={report.failed || undefined}
-              class="group/report mt-space-4 p-space-3 rounded-xs bg-bg shadow-sm"
+              class="group/report mt-space-4 p-space-3 rounded-xs bg-bg edge-flow"
               data-failed={report.failed || undefined}
             >
               <h4

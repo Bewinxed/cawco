@@ -73,7 +73,7 @@
   data-slot="add"
   aria-label={words.signInService(service.label)}
   class={cn(
-    "mb-space-4 flex max-w-measure flex-col gap-space-3 rounded-sm border border-ui bg-bg p-space-3 shadow-sm",
+    "mb-space-4 flex max-w-measure flex-col gap-space-3 rounded-sm bg-bg p-space-3 edge-flow",
     className
   )}
   {onsubmit}

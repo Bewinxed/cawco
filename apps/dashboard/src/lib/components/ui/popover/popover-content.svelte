@@ -51,7 +51,7 @@
       room its site gives, `--pop-w`), a capped height (the kit's, or the
       room its site measures, `--pop-max-h`), what it does with more than it
       holds (scrolls, or clips what scrolls inside it), its padding and the
-      gap between what it holds, a card's frame, and the New Session form's
+      gap between what it holds, and the New Session form's
       look: the form's theme, recessed under its raised body as the dialog's
       card is (spawn/NewSessionPopover). */
   const popoverContentVariants = tv({
@@ -86,11 +86,6 @@
         tight: "gap-space-1",
         snug: "gap-space-2",
         form: "gap-3",
-      },
-      frame: {
-        panel: "rounded-lg shadow-md",
-        "panel-high": "rounded-lg shadow-lg",
-        raised: "shadow-sm",
       },
       look: { "new-session": "ns-theme bg-bg-2" },
     },
@@ -137,7 +132,6 @@
     overflow,
     pad,
     gap,
-    frame,
     look,
     motion,
     forceMount = false,
@@ -287,7 +281,6 @@
         overflow,
         pad,
         gap,
-        frame,
         look,
       }),
       /* Its least and greatest width both, so whatever width its site

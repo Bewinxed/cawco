@@ -519,7 +519,7 @@
       {#if mounted}
         <!-- Expanded, the card meets the split's edges (SideSurface), so the
              page is drawn at the full width; its inset goes on the slide's
-             clock. An inset on every side as deep as the card's drop (shadow-md,
+             clock. An inset on every side as deep as the card's drop (edge-float,
              space-4), so the pane, which paneforge clips to its box, never
              cuts the shadow: the card reads as floating. The handle's drag
              is moved by that inset onto the card's leading edge (the owner,

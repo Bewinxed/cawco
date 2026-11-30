@@ -103,7 +103,7 @@
 
 <section
   aria-label={setupWords.draftStage(stage.name)}
-  class="group/col flex flex-col gap-space-1 rounded-lg bg-bg-2 p-space-1 inset-ring inset-ring-ui"
+  class="group/col flex flex-col gap-space-1 rounded-lg p-space-1 recess"
   data-kind={stage.kind}
   data-share="stage:{stage.name}"
   data-slot="draft-column"

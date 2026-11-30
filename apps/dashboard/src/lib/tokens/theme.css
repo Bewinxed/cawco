@@ -304,9 +304,8 @@
   /* The page's own layers: a veil of the ground laid over what stands
      behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
      thumb); a nest line (a tree's, a task edge's); a 10% edge round an
-     image, pure black or white so no tint fringes it; the three shadow inks
-     the elevations cast, the one ink each layer of the surface ladder's
-     shadow lays, and the light rim a raised surface wears by night. */
+     image, pure black or white so no tint fringes it; and the one ink each
+     layer of a shadow lays (the edge rule, below). */
   --color-veil: light-dark(
     oklch(from var(--neutral-95) l c h / 0.72),
     oklch(from var(--base-black) l c h / 0.72)
@@ -327,22 +326,6 @@
   --color-image-edge: light-dark(
     oklch(from var(--neutral-0) l c h / 0.1),
     oklch(from var(--neutral-100) l c h / 0.1)
-  );
-  --color-rim: light-dark(
-    transparent,
-    oklch(from var(--neutral-93) l c h / 0.07)
-  );
-  --color-shadow: light-dark(
-    oklch(from var(--neutral-30) l c h / 0.09),
-    oklch(from var(--neutral-18) l c h / 0.55)
-  );
-  --color-shadow-strong: light-dark(
-    oklch(from var(--neutral-30) l c h / 0.14),
-    oklch(from var(--neutral-18) l c h / 0.66)
-  );
-  --color-shadow-far: light-dark(
-    oklch(from var(--neutral-30) l c h / 0.2),
-    oklch(from var(--neutral-18) l c h / 0.76)
   );
   --color-shadow-ink: light-dark(
     oklch(from var(--neutral-0) l c h / 0.11),
@@ -378,7 +361,7 @@
     oklch(from var(--base-black) l c h / 0.2)
   );
   /* A key on a tooltip's inverted ink (theme.css `tip-key`): one step
-     lighter than that ink, ringed and rimmed in its scale. */
+     lighter than that ink, ringed in its scale over its contact shadow. */
   --color-tip-key: light-dark(
     oklch(from var(--neutral-17) calc(l + 0.1) c h),
     oklch(from var(--base-200) calc(l + 0.08) c h)
@@ -386,10 +369,6 @@
   --color-tip-key-ring: light-dark(
     oklch(from var(--neutral-100) l c h / 0.14),
     oklch(from var(--neutral-0) l c h / 0.16)
-  );
-  --color-tip-key-rim: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.12),
-    oklch(from var(--neutral-100) l c h / 0.7)
   );
   --color-tip-key-shadow: light-dark(
     oklch(from var(--neutral-0) l c h / 0.5),
@@ -433,7 +412,8 @@
   --tracking-caps: 0.05em;
 
   /* =========================================================================
-     Shape & Elevation — 5 radii (4px grid + pill), 3 shadows
+     Shape — 5 radii (4px grid + pill). Edges and shadows are the edge rule's
+     (outside @theme, below), so no component names a shadow of its own
      ========================================================================= */
 
   --radius-xs: 4px;
@@ -442,18 +422,8 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
 
-  /* Tailwind's bare `ring` is the in-flow edge (--edge-in): 1px, blending into its shadow. */
-  --default-ring-width: var(--edge-in);
-
-  --shadow-sm:
-    0 1px 3px var(--color-shadow), 0 1px 1px var(--color-shadow),
-    inset 0 0 0 1px var(--color-rim);
-  --shadow-md:
-    0 3px 10px var(--color-shadow-strong), 0 1px 2px var(--color-shadow),
-    inset 0 0 0 1px var(--color-rim);
-  --shadow-lg:
-    0 18px 48px var(--color-shadow-far), 0 2px 6px var(--color-shadow),
-    inset 0 0 0 1px var(--color-rim);
+  /* Tailwind's bare `ring` is a flat edge's width, the edge rule's ring. */
+  --default-ring-width: 1px;
 
   /* =========================================================================
      Motion — 4 durations, 5 curves
@@ -634,16 +604,11 @@
    Flexoki's next base step at each level (950, 900, 850, 800, then 750 from
    level 5). Each step is a nested mix whose weight is 0% or 100% at an
    integer level, so a level lands exactly on its step.
-   Its shadow falls straight down (x = 0), from light overhead: a translucent
-   ring for its edge, the rim along its top (by night), and tiered layers of
-   one ink, each twice the offset and blur of the one before (designing
-   shadows, Josh W. Comeau). Level 1 casts the two tightest (1/2, 2/4), and
-   each level after adds the next (4/8, 8/16, 16/32), level 5 and up reaching
-   32/64. A layer stands at its ink times its weight times its gate, 0
-   under its level and 1 from it; the two tight layers take a little less
-   ink and the wide ones their full share, so each level reads deeper than
-   the one under it, and the wide layers draw in by a negative spread so
-   the shadow pools under the surface instead of spreading past its sides. What stands inside a surface
+   Its edge and shadow are the edge rule's (`edge-float`, below): the
+   ring over its contact shadow, then tiered layers of one ink falling
+   straight down (x = 0), from light overhead, each twice the offset and
+   blur of the one before (designing shadows, Josh W. Comeau), each level
+   reading deeper than the one under it. What stands inside a surface
    without rising (a dialog's body, a fade over its head) takes its ground
    from --surface-ground, which the surface computes at its own level. */
 @property --surface-level {
@@ -731,89 +696,190 @@
   );
 }
 
-@utility surface {
-  @apply surface-ground;
-  background-color: var(--surface-ground);
-  /* Its ring by night on a float (level 2 and up): the ink's share steps to
-     --color-ui-3's at level 2 and 0.05 more each level up, so the edge
-     stands about 1.35:1 above the float's own fill at every level, as the
-     day edge does above the page (token-contrast holds levels 2 and 3). */
-  box-shadow:
-    0 0 0 var(--edge-w)
+/* The edge rule: every edge, ring and shadow in the kit, keyed by where a
+   piece stands (its level, and whether it sits in the page's flow or floats
+   over it). Its base is ac52ddb91a's, the owner's: a translucent 1px ring
+   laid over a contact shadow, so the edge darkens where the shadow falls
+   under it and fades on top, one line and never a border over a shadow
+   (the owner, 2026-11-30: "the way we did it originally was with a ring
+   that blended with the shadow"). No line is drawn inside a piece's top.
+
+   The ring is `--ring`'s ink (each recipe names it; the edge ink when none
+   does), drawn outside the box. On a screen under 1.5 device pixels per
+   CSS pixel a 1px curve splits its pixel over two at half ink, so a corner
+   reads fainter than its sides (pin 97): there the ring wears a feather, a
+   1px blur of its own ink, which fills the curve's half-covered pixels, and
+   the ring gives back what the feather adds to its own pixel, so a
+   straight run carries the original's ink. Measured in Chromium, WebKit
+   and Firefox against ac52ddb91a and the 1.5px edge it replaces (the
+   design board's edge sheet, 2026-11-30).
+
+     -1  in flow    `edge-sunk`   ring, the contact inside its top
+      0  in flow    `edge-flat`   ring
+     +1  in flow    `edge-flow`   ring, contact, one 2/4 step
+     +1  a field    `edge-field`  ring, contact
+      2+ floating   `edge-float`  ring (by night stepped per level), contact,
+                                  step, then the ladder's tiers by level
+
+   The ground is the ladder's (`surface`, `surface-flow`, `lift`,
+   `recess`); these carry the edge alone, for what draws its own ground. */
+@property --ring {
+  syntax: "*";
+  inherits: false;
+}
+@property --edge {
+  syntax: "*";
+  inherits: false;
+}
+@utility edge-ring {
+  --edge:
+    0 0 0 1px
       light-dark(
-        var(--color-ui-2),
         oklch(
-          from var(--color-ui-2) l c h /
-            calc(
-              alpha + clamp(0, var(--surface-level) - 1, 1) *
-                (0.064 + 0.05 * max(0, var(--surface-level) - 2))
-            )
+          from var(--ring, var(--edge-ink)) l c h /
+            calc(alpha* var(--ring-share-day))
+        ),
+        oklch(
+          from var(--ring, var(--edge-ink)) l c h /
+            calc(alpha* var(--ring-share-night))
         )
       ),
-    inset 0 1px 0 var(--color-rim),
-    0 1px 2px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(0.75 * clamp(0, var(--surface-level), 1) * alpha)
-      ),
-    0 2px 4px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(0.75 * clamp(0, var(--surface-level), 1) * alpha)
-      ),
-    0 4px 8px -1px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(0.85 * clamp(0, var(--surface-level) - 1, 1) * alpha)
-      ),
+    0 0 var(--feather-blur)
+      light-dark(
+        oklch(
+          from var(--ring, var(--edge-ink)) l c h /
+            calc(alpha* var(--feather-share-day))
+        ),
+        oklch(
+          from var(--ring, var(--edge-ink)) l c h /
+            calc(alpha* var(--feather-share-night))
+        )
+      );
+}
+@utility edge-flat {
+  @apply edge-ring;
+  box-shadow: var(--edge);
+}
+@utility edge-sunk {
+  @apply edge-ring;
+  box-shadow: var(--edge), var(--edge-contact-in);
+}
+@utility edge-field {
+  @apply edge-ring;
+  box-shadow: var(--edge), var(--edge-contact);
+}
+@utility edge-flow {
+  @apply edge-ring;
+  box-shadow: var(--edge), var(--edge-contact), var(--edge-step);
+}
+/* A float's level is its ladder level, 2 where it says none. By night its
+   ground is lighter than the page, so its ring takes ui-3's share at level
+   2 and 0.05 more a level, to stand about 1.35:1 against its own fill (the
+   owner's pick, e67e6acfc7; token-contrast holds levels 2 and 3). */
+@utility edge-float {
+  --float-level: max(var(--surface-level), 2);
+  --ring: light-dark(
+    var(--edge-ink),
+    oklch(
+      from var(--edge-ink) l c h /
+        calc(alpha + 0.064 + 0.05 * (var(--float-level) - 2))
+    )
+  );
+  @apply edge-ring;
+  box-shadow:
+    var(--edge),
+    var(--edge-contact),
+    var(--edge-step),
+    0 4px 8px -1px var(--edge-tier-ink),
     0 8px 16px -2px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(0.95 * clamp(0, var(--surface-level) - 2, 1) * alpha)
+          calc(0.95 * clamp(0, var(--float-level) - 2, 1) * alpha)
       ),
     0 16px 32px -4px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(1 * clamp(0, var(--surface-level) - 3, 1) * alpha)
+          calc(clamp(0, var(--float-level) - 3, 1) * alpha)
       ),
     0 32px 64px -6px
       oklch(
         from var(--color-shadow-ink) l c h /
-          calc(1 * clamp(0, var(--surface-level) - 4, 1) * alpha)
+          calc(clamp(0, var(--float-level) - 4, 1) * alpha)
       );
+}
+
+/* A ring's ink by its state, on any piece the rule draws (a picked card's
+   coral, a held pill's strong ink): `edge-ink-accent`, `edge-ink-tx-2`;
+   `edge-ink-none` takes the ring away and leaves the shadow. */
+@utility edge-ink-* {
+  --ring: --value(--color-*);
+}
+@utility edge-ink-none {
+  --ring: transparent;
+}
+/* A part that runs on into its neighbour (a well in a run of wells): its
+   ring and inner shade stop flush on that side, so the run reads as one. */
+@utility edge-open-top {
+  --edge-cut-top: 0px;
+  --edge-contact-in: 0 0 #0000;
+  clip-path: inset(
+    var(--edge-cut-top, -4px) -4px var(--edge-cut-bottom, -4px) -4px
+  );
+}
+@utility edge-open-bottom {
+  --edge-cut-bottom: 0px;
+  clip-path: inset(
+    var(--edge-cut-top, -4px) -4px var(--edge-cut-bottom, -4px) -4px
+  );
+}
+
+/* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
+   toast, at its level's ground. */
+@utility surface {
+  @apply surface-ground;
+  background-color: var(--surface-ground);
+  @apply edge-float;
+}
+
+/* A panel in the page's flow (a card), one step above what it stands in,
+   wherever that is: the ladder's ground at its level and a step's edge, never
+   a float's deeper shadow. */
+@utility surface-flow {
+  @apply surface-ground;
+  background-color: var(--surface-ground);
+  @apply edge-flow;
 }
 
 /* One step of lift (a badge, an alert): the ground one level above the
    surface it stands in (`--surface-offset: 1`, read in CSS alone), with the
-   ladder's ring, its night rim and the two tight layers level 1 of the
-   ladder casts. Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
+   edge rule's one step (`edge-flow`). Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
    level: by night each level above the first lightens the ink by 0.05 and
    takes 12% of its chroma, as the ground lightens a Flexoki step under it,
    so a light ink never clips out of the screen's gamut and darkens. `lift-tint`
-   keeps the clean lifted ground and tints the 1px ring with that ink, for a
-   status said in colour without a pastel wash. */
+   keeps the clean lifted ground and tints the ring with that ink, for a
+   status said in colour without a pastel wash: a badge's or a tile's on a
+   clean ground (pin 75), never a notice's (pin 109) nor round a fill of
+   its own colour (pins 112, 113). */
 @utility lift {
   /* One step up; a thumb in a recessed track sets `--lift-offset: 0` to
      stand on the surface's own ground (the owner's recessed/base pick). */
   --surface-offset: var(--lift-offset, 1);
   @apply surface-ground;
   background-color: var(--surface-ground);
-  box-shadow:
-    0 0 0 var(--edge-in) var(--lift-ring, var(--color-ui-2)),
-    inset 0 1px 0 var(--color-rim),
-    0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
-    0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+  @apply edge-flow;
+  --ring: var(--lift-ring, var(--edge-ink));
 }
 /* One step above a tooltip's ground: the tooltip is the page's ink
    inverted, no level on the ladder, so its key takes a ground of its own a
-   step lighter than that ink, ringed and rimmed in the ink's scale under
-   the tightest shadow, its word in the tooltip's own ink (bg). */
+   step lighter than that ink, the edge rule's ring in the ink's scale over
+   its contact shadow, its word in the tooltip's own ink (bg). */
 @utility tip-key {
   background-color: var(--color-tip-key);
   color: var(--color-bg);
+  --ring: var(--color-tip-key-ring);
+  @apply edge-ring;
   box-shadow:
-    0 0 0 1px var(--color-tip-key-ring),
-    inset 0 1px 0 var(--color-tip-key-rim),
+    var(--edge),
     0 1px 1px var(--color-tip-key-shadow);
 }
 @utility lift-ink {
@@ -847,17 +913,15 @@
    surface it stands in (`--surface-offset: -1`), so on the page it is the
    recess under it (level -1: bg-2 by day, the page's black by night), in a
    panel the page's ground, in a dialog a panel's. It is sunk, not raised:
-   the ladder's ring (or a tint's, `lift-tint`) and a soft shadow inside its
-   top edge, no rim and no shadow under it. Its words take `lift-ink` at
+   the edge rule's ring (or a tint's, `lift-tint`) over the contact shadow
+   inside its top edge (`edge-sunk`), no shadow under it. Its words take `lift-ink` at
    the ink as it is. */
 @utility recess {
   --surface-offset: -1;
   @apply surface-ground;
   background-color: var(--surface-ground);
-  box-shadow:
-    0 0 0 var(--edge-in) var(--lift-ring, var(--color-ui-2)),
-    inset 0 1px 2px
-      oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+  @apply edge-sunk;
+  --ring: var(--lift-ring, var(--edge-ink));
 }
 
 /* A code well (a tool's output, a markdown fence, a diff, a command's
@@ -877,11 +941,11 @@
 
    The fill is one colour, and every state is a translucent layer over it
    (`--control-layer`), so a hover or a press never changes the fill's own
-   colour and never paints twice. The edge is the 1px border, its outermost
-   pixel, painted over the fill, which runs under it (`border-box`): the fill
-   and the edge share one outer curve, so no rim of fill shows outside the
-   edge and its corners keep the box's radius. Forced colours draw it as
-   any border.
+   colour and never paints twice. The edge is the edge rule's ring outside
+   the box, over the contact shadow (`edge-flow`), never a border over a
+   shadow (the owner, 2026-11-30). A transparent 1px border keeps the box's
+   layout (a mark box takes it off its height) and is what forced colours
+   draw; the fill runs under it to the box's outer curve.
    Nothing scales: a press is the next layer step.
 
    The state layer is a layer of its own (`::before`, under the content in
@@ -898,9 +962,9 @@
    secondary look):
    --control-fill          the fill at rest              bg
    --control-intent        an intent's ink (danger...)   none
-   --control-default-edge  the edge with no intent       ui-3
+   --control-default-edge  the edge with no intent       the edge ink
    --control-rest-edge     the edge, over any intent     (intent, else default)
-   --control-lift          the shadow outside it         a contact shadow
+   --control-lift          the shadow outside it         the edge rule's step
    --control-hover         the layer under the pointer   ui
    --control-press         the layer while pressed       ui-2
    --control-open          the layer while it is open    (press)
@@ -930,14 +994,14 @@
 @utility control {
   --control-edge: var(
     --control-rest-edge,
-    var(--control-intent, var(--control-default-edge, var(--color-ui-3)))
+    var(--control-intent, var(--control-default-edge, var(--edge-ink)))
   );
   --control-layer: var(--control-hover, var(--color-ui));
   --control-layer-shown: 0;
   /* Its edge's width, which a mark box at a control's height takes off its
      padding (design.css `mark-h-*`). */
   --box-edge: 1px;
-  border: var(--box-edge) solid var(--control-edge);
+  border: var(--box-edge) solid transparent;
   background-clip: border-box;
   /* Lifted one step above the surface it stands in, as a badge is: its
      ground is the ladder's next level unless its look fills it otherwise. */
@@ -954,20 +1018,14 @@
      (`--control-layer-before: none`, a field's): a variable, so no look's
      rule has to outrank this one in Tailwind's order of utilities. On
      ::before: a control's ::after is its tap area (`hitbox`). */
-  /* The layer fills the control's padding box on the edge's own inner
-     curve: it stands over the border box with a transparent border of the
-     edge's width and paints inside it (`background-clip: padding-box`), so
-     the browser rounds it by the outer radius less the edge, as it rounds
-     the edge's inside. Laid at `inset: 0` with the outer radius, its
-     corners stood a pixel in from the edge's curve and showed a sliver of
-     fill at each corner (owner, 2026-11-24). */
+  /* The layer fills the whole box, the transparent border's band included,
+     on the box's own outer curve, as the fill does: laid over the border
+     box with the box's radius. */
   &::before {
     content: var(--control-layer-before, "");
     position: absolute;
-    inset: -1px;
+    inset: calc(var(--box-edge) * -1);
     z-index: -1;
-    border: 1px solid transparent;
-    background-clip: padding-box;
     border-radius: inherit;
     background-color: var(--control-layer);
     opacity: var(--control-layer-shown);
@@ -981,18 +1039,13 @@
       var(--control-focus-ink, var(--color-accent)) 35%,
       transparent
     );
-  /* Its lift is the ladder's at one step: the night rim along its top and
-     the two tight layers; its edge is its own border, which states turn,
-     blending into its shadow (the owner's pin 111: a control keeps the 1px
-     edge, the 1.5px edge being the surfaces' alone). */
+  /* Its edge is the edge rule's ring in --control-edge, which its states
+     turn, over its lift: the rule's one step unless a look says another. */
+  --ring: var(--control-edge);
+  @apply edge-ring;
   box-shadow:
-    var(--control-halo),
-    var(
-      --control-lift,
-      inset 0 1px 0 var(--color-rim),
-      0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
-      0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha))
-    );
+    var(--edge), var(--control-halo),
+    var(--control-lift, var(--edge-contact), var(--edge-step));
   /* A look adds to what transitions through a variable, never by setting
      the property, so no look's rule has to outrank this one in Tailwind's
      order of utilities. */
@@ -1060,7 +1113,7 @@
   & .control:focus-visible {
     --control-edge: var(
       --control-rest-edge,
-      var(--control-intent, var(--control-default-edge, var(--color-ui-3)))
+      var(--control-intent, var(--control-default-edge, var(--edge-ink)))
     );
     --control-halo: 0 0 #0000;
   }
@@ -1081,15 +1134,12 @@
 }
 
 /* The looks: each only sets the control's variables. */
-/* Filled in the intent's colour (coral with none), its edge a darker ring
-   on the fill and a light line inside its top; the layers darken it. */
+/* Filled in the intent's colour (coral with none), its ring the neutral
+   edge ink, never its own colour round itself (pins 112, 113); the layers
+   darken it. */
 @utility control-primary {
   --control-fill: var(--control-intent, var(--color-accent));
-  --control-rest-edge: oklch(from var(--neutral-0) l c h / 0.14);
-  --control-lift:
-    inset 0 1px 0 oklch(from var(--neutral-100) l c h / 0.16),
-    0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
-    0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+  --control-rest-edge: var(--edge-ink);
   --control-hover: oklch(from var(--neutral-0) l c h / 0.08);
   --control-press: oklch(from var(--neutral-0) l c h / 0.16);
   --control-current: oklch(from var(--neutral-0) l c h / 0.08);
@@ -1107,7 +1157,7 @@
 @utility control-toggle {
   --control-on-edge: var(
     --control-rest-edge,
-    var(--control-default-edge, var(--color-ui-3))
+    var(--control-default-edge, var(--edge-ink))
   );
   --control-on-layer: var(--control-press, var(--color-ui-2));
 }
@@ -1115,7 +1165,7 @@
 /* A setting that cannot change where it is shown: sunk, steady. */
 @utility control-static {
   --control-fill: var(--color-bg-2);
-  --control-default-edge: var(--color-ui);
+  --control-lift: var(--edge-contact-in);
   --control-hover: transparent;
   --control-press: transparent;
 }
@@ -1151,8 +1201,14 @@
   &:focus-visible {
     outline: 2px solid transparent;
     outline-offset: 2px;
-    border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px var(--color-accent-halo);
+    /* A piece the edge rule draws turns its ring coral and keeps it (its
+       border, kept for forced colours, stays clear: `--focus-border`); one
+       with a border of its own turns that. */
+    --ring: var(--color-accent);
+    border-color: var(--focus-border, var(--color-accent));
+    box-shadow:
+      var(--edge, 0 0 #0000),
+      0 0 0 3px var(--color-accent-halo);
   }
 }
 @utility focus-fill {
@@ -1163,10 +1219,12 @@
   }
 }
 
-/* Off, a dashed edge in place of the ring: a tile that cannot be picked. */
+/* Off, a dashed edge in place of the ring: a tile that cannot be picked.
+   Its border, transparent at rest, draws the dashes; the ring goes. */
 @utility control-dashed-off {
   &:is(:disabled, [aria-disabled="true"]) {
-    --control-edge: var(--color-ui-2);
+    --control-edge: transparent;
+    border-color: var(--edge-ink);
     border-style: dashed;
   }
 }
@@ -1182,9 +1240,10 @@
    stepping to muted ink (DESIGN.md, The Caret Rule), with no halo and no
    hover fill. */
 @utility control-field {
-  /* It takes typing, not a press: it stands on its lifted ground with a
-     contact shadow only, no rim, so it never reads as a button. */
-  --control-lift: 0 1px 2px var(--color-shadow);
+  /* It takes typing, not a press: it stands on its lifted ground with the
+     contact shadow alone (the edge rule's field), so it never reads as a
+     button. */
+  --control-lift: var(--edge-contact);
   --control-hover: var(--control-field-hover, transparent);
   --control-press: var(--control-field-hover, transparent);
   --control-focus-halo: 0 0 #0000;
@@ -1242,7 +1301,6 @@
    or less transparency. */
 @utility control-glass {
   --control-fill: color-mix(in oklab, var(--color-bg) 72%, transparent);
-  --control-default-edge: var(--color-ui);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     --control-fill: var(--color-bg);
@@ -1268,14 +1326,14 @@
    a destructive action (owner, 2026-11-24: "when hovered, need to show a
    red fill"; it stays filled once pressed). Taken with an intent. */
 @utility control-reveal {
-  --control-rest-edge: var(--control-default-edge, var(--color-ui-3));
+  --control-rest-edge: var(--control-default-edge, var(--edge-ink));
   --control-transitions: --control-edge, box-shadow, background-color, color;
   --control-duration: var(--duration-base);
 
   @media (hover: hover) {
     &:hover:not(:disabled, [aria-disabled="true"]:not([aria-busy="true"])) {
       --control-fill: var(--control-intent, var(--color-accent));
-      --control-rest-edge: oklch(from var(--neutral-0) l c h / 0.14);
+      --control-rest-edge: var(--edge-ink);
       --control-hover: transparent;
       --control-press: oklch(from var(--neutral-0) l c h / 0.16);
       color: var(--color-on-accent);
@@ -1286,7 +1344,7 @@
       [aria-disabled="true"]:not([aria-busy="true"])
     ) {
     --control-fill: var(--control-intent, var(--color-accent));
-    --control-rest-edge: oklch(from var(--neutral-0) l c h / 0.14);
+    --control-rest-edge: var(--edge-ink);
     --control-hover: transparent;
     --control-press: oklch(from var(--neutral-0) l c h / 0.16);
     color: var(--color-on-accent);
@@ -1411,26 +1469,77 @@
 }
 
 @layer theme {
-  /* The edge's width: every kit edge (the ladder's ring, a lift's, a recess's,
-     Tailwind's bare `ring`, a control's border with its ring) draws it. A 1px
-     edge is one device pixel on a screen under 1.5 device pixels per CSS
-     pixel: a straight run fills that pixel, but a curve splits it over two
-     at about half ink, so a corner reads fainter than its sides. Half a
-     pixel more keeps the curve whole and leaves the straight run's own
-     pixel as it was; from 1.5x up the 1px edge already covers the curve.
-     Border widths snap to whole device pixels (css-values-4) and a
-     box-shadow's spread does not, so the extra half is always a ring. */
+  /* The edge rule's values (its utilities: `edge-ring` and the roles after
+     it). The edge ink is the interface grey ui-2 (text at low opacity, so
+     it reads the same on any ground). The contact is ac52ddb91a's own,
+     black at .10 by day and .50 by night under the ring; the step is one
+     2/4 layer of the ladder's ink. On a screen under 1.5 device pixels per
+     CSS pixel the ring wears its feather (a 1px blur of its own ink, three
+     times its alpha by day and twice by night) and gives back what the
+     feather adds to its own pixel (0.8 of its alpha by day, 0.92 by night),
+     so a curve keeps its ink while a straight run carries the original's.
+     From 1.5x the ring's 1px is two device pixels and needs none. */
   :root {
-    --edge-w: 1px;
-    /* The edge of a piece standing in the flow (a lift, a recess, a
-       control): 1px at every density, blending into its shadow; only
-       floating surfaces take --edge-w's extra half (the owner's pin 111). */
-    --edge-in: 1px;
+    --edge-ink: var(--color-ui-2);
+    --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
+    --edge-step-ink: oklch(
+      from var(--color-shadow-ink) l c h / calc(0.75 * alpha)
+    );
+    --edge-tier-ink: oklch(
+      from var(--color-shadow-ink) l c h / calc(0.85 * alpha)
+    );
+    --edge-contact: 0 1px 2px var(--edge-contact-ink);
+    --edge-contact-in: inset 0 1px 2px var(--edge-contact-ink);
+    --edge-step: 0 2px 4px var(--edge-step-ink);
+    /* The rule's stacks in the edge ink, whole, for a sheet that draws a
+       box the kit's classes cannot reach (a vendor's editor or calendar,
+       app.css): flat (the ring and its feather), a step in flow, and a
+       level-2 float. */
+    --edge-flat-shadow:
+      0 0 0 1px
+        light-dark(
+          oklch(
+            from var(--edge-ink) l c h / calc(alpha * var(--ring-share-day))
+          ),
+          oklch(
+            from var(--edge-ink) l c h / calc(alpha * var(--ring-share-night))
+          )
+        ),
+      0 0 var(--feather-blur)
+        light-dark(
+          oklch(
+            from var(--edge-ink) l c h / calc(alpha * var(--feather-share-day))
+          ),
+          oklch(
+            from var(--edge-ink) l c h /
+              calc(alpha * var(--feather-share-night))
+          )
+        );
+    --edge-flow-shadow:
+      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step);
+    --edge-sunk-shadow: var(--edge-flat-shadow), var(--edge-contact-in);
+    --edge-float-shadow:
+      var(--edge-flat-shadow), var(--edge-contact), var(--edge-step),
+      0 4px 8px -1px var(--edge-tier-ink);
+    /* A level-2 float's shadow alone, for what draws it outside a
+       box-shadow (a hung card's picture, motion/hung-shadow): its contact,
+       step and first tier; the card's ring stays its box-shadow. */
+    --edge-float-drop:
+      var(--edge-contact), var(--edge-step), 0 4px 8px -1px var(--edge-tier-ink);
+    --feather-blur: 0px;
+    --feather-share-day: 0;
+    --feather-share-night: 0;
+    --ring-share-day: 1;
+    --ring-share-night: 1;
   }
 
   @media (resolution < 1.5x) {
     :root {
-      --edge-w: 1.5px;
+      --feather-blur: 1px;
+      --feather-share-day: 3;
+      --feather-share-night: 2;
+      --ring-share-day: 0.8;
+      --ring-share-night: 0.92;
     }
   }
 

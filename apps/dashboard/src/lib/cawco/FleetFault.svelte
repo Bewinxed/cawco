@@ -345,7 +345,7 @@
          newer one is sitting on the same machine behind it. -->
           <div
             data-slot="tool"
-            class="flex flex-col gap-space-1 rounded-sm border border-ui bg-bg-2 p-space-2"
+            class="flex flex-col gap-space-1 rounded-sm p-space-2 recess"
           >
             <span class="text-sm font-normal text-tx-2"
               >claude on this machine</span
