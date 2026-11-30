@@ -113,17 +113,15 @@ const ARROW: [number, number][] = [
  * where it was, and comes in again from the foot, as a send goes out.
  */
 function sending(): Frame[] {
-  const at = (top: number, level: number): [number, number][] =>
-    ARROW.flatMap(([x, y]) => {
+  const placed = (top: number, level: number): [number, number][] =>
+    ARROW.flatMap(([x, y]): [number, number][] => {
       const row = y + top;
-      return row >= 0 && row < N
-        ? [[row * N + x, level] as [number, number]]
-        : [];
+      return row >= 0 && row < N ? [[row * N + x, level]] : [];
     });
   const frames: Frame[] = [];
   for (let top = N; top > -N; top -= 1) {
     frames.push({
-      l: litWith([...at(top + 1, 0.45), ...at(top, 1)]),
+      l: litWith([...placed(top + 1, 0.45), ...placed(top, 1)]),
       d: 2 * TEMPO.step,
     });
   }

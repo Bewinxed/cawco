@@ -3076,7 +3076,7 @@
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--duration-base) var(--ease-out);
-  & > * {
+  & > [data-slot="collapsible-clip"] {
     min-block-size: 0;
     overflow: clip;
     opacity: 0;
@@ -3088,7 +3088,7 @@
     grid-template-rows: 1fr;
     transition-duration: var(--duration-slow);
   }
-  &[data-open] > * {
+  &[data-open] > [data-slot="collapsible-clip"] {
     overflow: visible;
     opacity: 1;
     transition:
@@ -3100,7 +3100,7 @@
       grid-template-rows: 0fr;
     }
   }
-  &[data-open][data-enter] > * {
+  &[data-open][data-enter] > [data-slot="collapsible-clip"] {
     @starting-style {
       overflow: clip;
       opacity: 0;
@@ -3108,7 +3108,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     &,
-    & > * {
+    & > [data-slot="collapsible-clip"] {
       transition: none;
     }
   }
