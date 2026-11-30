@@ -16,6 +16,7 @@ import type {
   SolidStyle,
 } from "../../../../../vendor/anatomy/iso-kit.mjs";
 import {
+  cameraOf,
   corners,
   cylinder,
   depthOf,
@@ -155,6 +156,118 @@ export function pen(P: Projection) {
       shades: ["", "", rim, ""],
     };
   };
+  /**
+   * A box on any three edges from corner `o` (a laptop's lid on its hinge):
+   * the faces that turn to the viewer, each in the tone its facing takes
+   * (the kit's rule: a face that looks up is a top, a side is shaded by how
+   * it meets the light), its creases where two seen faces meet.
+   */
+  const box = (o: Point3, u: Point3, v: Point3, w: Point3): SolidPaths => {
+    const corner = (i: number, j: number, l: number): Point3 => [
+      o[0] + i * u[0] + j * v[0] + l * w[0],
+      o[1] + i * u[1] + j * v[1] + l * w[1],
+      o[2] + i * u[2] + j * v[2] + l * w[2],
+    ];
+    const centre = corner(0.5, 0.5, 0.5);
+    const { sinA, cosA, sinE, cosE } = cameraOf(P);
+    const toViewer: Point3 = [cosA * cosE, sinA * cosE, sinE];
+    const light: Point3 = [-sinA, cosA, 0];
+    const dot = (a: Point3, b: Point3) =>
+      a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    /** Each face as its four corners' indices, by the axis it is cut across and its side. */
+    const faces = [0, 1, 2].flatMap((axis) =>
+      [0, 1].map((side) => {
+        const quad: [number, number, number][] = [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ].map(([a, b]): [number, number, number] => {
+          const index = [0, 0, 0];
+          index[axis] = side;
+          index[(axis + 1) % 3] = a ?? 0;
+          index[(axis + 2) % 3] = b ?? 0;
+          return [index[0] ?? 0, index[1] ?? 0, index[2] ?? 0];
+        });
+        const points = quad.map(([i, j, l]) => corner(i, j, l));
+        const mid = corner(
+          ...((): [number, number, number] => {
+            const index: [number, number, number] = [0.5, 0.5, 0.5];
+            index[axis] = side;
+            return index;
+          })()
+        );
+        const out: Point3 = [
+          mid[0] - centre[0],
+          mid[1] - centre[1],
+          mid[2] - centre[2],
+        ];
+        const length = Math.hypot(...out) || 1;
+        const normal: Point3 = [
+          out[0] / length,
+          out[1] / length,
+          out[2] / length,
+        ];
+        return { quad, points, normal, seen: dot(normal, toViewer) > 1e-6 };
+      })
+    );
+    const seen = faces.filter((face) => face.seen);
+    const shades = ["", "", "", ""];
+    let top = "";
+    for (const face of seen) {
+      const d = pathOf(face.points.map(at), true);
+      if (face.normal[2] > 0.6) {
+        top += d;
+      } else {
+        const lit = (dot(face.normal, light) + 1) / 2;
+        const shade = Math.min(3, Math.max(0, Math.floor(lit * 4)));
+        shades[shade] += d;
+      }
+    }
+    const key = ([i, j, l]: [number, number, number]) => `${i}${j}${l}`;
+    const edges = new Map<string, number>();
+    for (const face of seen) {
+      face.quad.forEach((a, index) => {
+        const b = face.quad[(index + 1) % 4] ?? a;
+        const name = [key(a), key(b)].sort().join("-");
+        edges.set(name, (edges.get(name) ?? 0) + 1);
+      });
+    }
+    const crease = [...edges]
+      .filter(([, count]) => count === 2)
+      .map(([name]) => {
+        const [a, b] = name
+          .split("-")
+          .map((text): Point3 =>
+            corner(Number(text[0]), Number(text[1]), Number(text[2]))
+          );
+        return a && b ? pathOf([at(a), at(b)]) : "";
+      })
+      .join("");
+    const hull = pathOf(
+      hullOf(faces.flatMap((face) => face.points).map(at)),
+      true
+    );
+    return { fill: hull, outline: hull, crease, top, shades };
+  };
+  /** A path in the plane through `o` along `u` and `v`, each point `[a, b]` as o + a·u + b·v. */
+  const inPlane = (
+    o: Point3,
+    u: Point3,
+    v: Point3,
+    points: [number, number][],
+    closed = false
+  ) =>
+    pathOf(
+      points.map(([a, b]) =>
+        at([
+          o[0] + a * u[0] + b * v[0],
+          o[1] + a * u[1] + b * v[1],
+          o[2] + a * u[2] + b * v[2],
+        ])
+      ),
+      closed
+    );
   const byDepth = (points: Flat[], z = 0) =>
     [...points].sort(
       (a, b) => depthOf([a[0], a[1], z], P) - depthOf([b[0], b[1], z], P)
@@ -268,6 +381,8 @@ export function pen(P: Projection) {
     });
   return {
     at,
+    box,
+    inPlane,
     bench,
     housing,
     front,
