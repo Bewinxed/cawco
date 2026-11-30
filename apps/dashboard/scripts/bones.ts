@@ -13,7 +13,17 @@
  * runs of words and its list rows grow. Where a viewport's reading draws the
  * piece as the desk's does at every width it reads, the desk's alone is
  * kept. Each piece is written to src/lib/components/ui/skeleton/bones/
- * `<name>.bones.json`, which is committed.
+ * `<name>.bones.json`, which is committed, its name in it, with
+ * `<name>.bones.d.json.ts` beside it, which types it as draw.ts's
+ * `PieceBones` for the screen that imports it (TypeScript's
+ * `allowArbitraryExtensions`): the screen imports its piece's file itself,
+ * so a piece's bones load with the screen that draws it and nothing else.
+ *
+ * A screen may import a piece's bones before they are first captured (a
+ * fixture on /dev/bones drawing a screen that holds another piece's
+ * SkeletonOf): before the page opens, each `*.bones.json` the source
+ * imports that is not there yet is written empty (no layers), so the page
+ * loads, and the capture writes it whole if it is asked for.
  *
  *   bun run bones                  every piece on /dev/bones (from apps/dashboard)
  *   bun run bones <name>...        only the pieces named, each with its
@@ -25,8 +35,9 @@
  * chromium`.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { Glob } from "bun";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import type {
@@ -40,7 +51,7 @@ const out = `${root}src/lib/components/ui/skeleton/bones/`;
 
 /** The phone breakpoint (theme.css `--breakpoint-phone`). */
 const PHONE = 640;
-/** The narrowest box a piece is drawn in. */
+/** The narrowest box a piece is drawn in, unless its fixture names its own (Piece.svelte `narrowest`). */
 const NARROWEST = 240;
 /** The widest box read; a layer still open there runs on past it. */
 const WIDEST = 1600;
@@ -72,6 +83,31 @@ const VIEWPORTS = [
 /** The pieces named on the command line; none names every piece. */
 const named = process.argv.slice(2);
 
+/** Writes a piece's bones, and the declaration that types them for the screen importing them. */
+function writeBones(bones: PieceBones): void {
+  writeFileSync(`${out}${bones.name}.bones.json`, `${JSON.stringify(bones)}\n`);
+  const typed = `${out}${bones.name}.bones.d.json.ts`;
+  if (!existsSync(typed)) {
+    writeFileSync(
+      typed,
+      `// Written by \`bun run bones\` (scripts/bones.ts): ${bones.name}.bones.json's type.\nimport type { PieceBones } from "./draw.js";\n\ndeclare const bones: PieceBones;\nexport default bones;\n`
+    );
+  }
+}
+
+/** Each piece's bones the source imports, by name: an import at a line's start. */
+const BONES_IMPORT =
+  /^\s*import\s+\w+\s+from\s+["'][^"']*\/bones\/([\w.-]+)\.bones\.json["']/gmu;
+mkdirSync(out, { recursive: true });
+for await (const file of new Glob("src/**/*.{svelte,ts}").scan(root)) {
+  const text = await Bun.file(`${root}${file}`).text();
+  for (const [, name] of text.matchAll(BONES_IMPORT)) {
+    if (name && !existsSync(`${out}${name}.bones.json`)) {
+      writeBones({ name, natural: 0, sets: [] });
+    }
+  }
+}
+
 const server = await createServer({
   configFile: `${root}vite.config.ts`,
   root,
@@ -87,8 +123,21 @@ if (!origin) {
 
 // The full browser in its new headless mode, not Playwright's headless
 // shell: the shell lays text out narrower (the session card's paragraph
-// 387px against 391.5px), which moved every place a line wraps.
-const browser = await chromium.launch({ channel: "chromium" });
+// 387px against 391.5px), which moved every place a line wraps. Its frames
+// unthrottled: a piece that settles a frame after each width (Piece
+// `settle`) waits for frames at every width it is read at, which at the
+// display's 60 a second took minutes a piece. The frame rate limit and vsync
+// off are not enough in the new headless mode (59 frames a second
+// measured); with every compositor stage run before each draw, it gave
+// 43,000.
+const browser = await chromium.launch({
+  channel: "chromium",
+  args: [
+    "--disable-frame-rate-limit",
+    "--disable-gpu-vsync",
+    "--run-all-compositor-stages-before-draw",
+  ],
+});
 try {
   const read: Record<string, PieceCapture>[] = [];
   for (const { media, viewport, touch, to } of VIEWPORTS) {
@@ -113,10 +162,10 @@ try {
       throw new Error(`The capture's page does not match ${media}`);
     }
     read.push(
-      await page.evaluate(([a, b]) => window.__bonesCapture?.(a, b) ?? {}, [
-        NARROWEST,
-        to,
-      ] as const)
+      await page.evaluate(
+        async ([a, b]) => (await window.__bonesCapture?.(a, b)) ?? {},
+        [NARROWEST, to] as const
+      )
     );
     await page.close();
   }
@@ -127,7 +176,6 @@ try {
       `No fixture on /dev/bones is named ${missing.map((n) => `"${n}"`).join(", ")}`
     );
   }
-  mkdirSync(out, { recursive: true });
   for (const [name, wide] of Object.entries(desk)) {
     // A viewport that draws the piece as the desk does at every width it
     // reads adds nothing: the desk's reading holds there too.
@@ -140,12 +188,18 @@ try {
         ? [{ media, breakpoints: own.breakpoints, layers: own.layers }]
         : [];
     });
-    const bones: PieceBones = { natural: wide.natural, sets };
-    writeFileSync(`${out}${name}.bones.json`, `${JSON.stringify(bones)}\n`);
+    const bones: PieceBones = { name, natural: wide.natural, sets };
+    writeBones(bones);
+    // Each layer, then its wraps' first widths in brackets.
     const layers = sets
       .map(
         (set) =>
-          `${set.media ?? "desk"}: ${set.layers.map((l) => `${l.from}-${l.to}`).join(", ")}`
+          `${set.media ?? "desk"}: ${set.layers
+            .map(
+              (l) =>
+                `${l.from}-${l.to}${l.wraps?.length ? ` [${l.wraps.map((w) => w.from).join(" ")}]` : ""}`
+            )
+            .join(", ")}`
       )
       .join("; ");
     console.log(`${name}  ${layers}`);

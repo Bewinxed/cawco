@@ -14,12 +14,14 @@ export default {
   args: {},
 };
 
-const waiting = (piece: "rows" | "card" | "picture", rows = 3) => ({
+type Piece = "rows" | "card" | "picture" | "frame";
+
+const waiting = (piece: Piece, rows = 3) => ({
   piece,
   rows,
   loading: true,
 });
-const landed = (piece: "rows" | "card" | "picture", rows = 3) => ({
+const landed = (piece: Piece, rows = 3) => ({
   ...waiting(piece, rows),
   loading: false,
 });
@@ -77,5 +79,28 @@ export const LongListWaiting = { args: waiting("rows", 12) };
 export const LongListLanded = {
   args: landed("rows", 12),
   from: "LongListWaiting",
+  ...lands,
+};
+
+/** A framed page waiting in a short box: its well takes what the box leaves. */
+export const FrameWaitingShort = { args: { ...waiting("frame"), tall: 280 } };
+
+/** The same page waiting in a tall box: the well grows, the address line under it moves down. */
+export const FrameWaitingTall = { args: { ...waiting("frame"), tall: 560 } };
+
+/** The page arrived in the tall box: it fills the box its skeleton held. */
+export const FrameLanded = {
+  args: { ...landed("frame"), tall: 560 },
+  from: "FrameWaitingTall",
+  ...lands,
+};
+
+/** Five sessions' cards waiting as a grid: the captured card, once per cell. */
+export const CardGridWaiting = { args: { ...waiting("card", 5), grid: true } };
+
+/** The five cards land in the cells their skeletons held. */
+export const CardGridLanded = {
+  args: { ...landed("card", 5), grid: true },
+  from: "CardGridWaiting",
   ...lands,
 };
