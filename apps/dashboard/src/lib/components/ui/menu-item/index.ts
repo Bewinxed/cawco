@@ -41,3 +41,17 @@ export { markMenuEnds } from "./ends.js";
 export const menuItemVariants = tv({
   base: "data-menu-first:sc-t-concentric-xs data-menu-last:sc-b-concentric-xs mark-box min-h-control-sm [border-radius:var(--radius-xs)] mark-h-control-sm transition-control coarse:min-h-control-lg coarse:mark-h-control-lg [&>:where(svg,.icon-swap):first-child]:text-tx-2",
 });
+
+/**
+ * A section's heading inside a floating surface (the dropdown menu's group
+ * heading, the command list's group heading): never read as one of its
+ * options, so the meta role in muted ink, set apart from the rows under it
+ * (HIG, Menus: a section's title is set apart from its items), its words on
+ * the items' own text edge (`--menu-text`, at a finger's height
+ * `--menu-text-coarse`), so it stands over them and not among them. The
+ * room above it parts it from the section before; the room under it is the
+ * smaller, so it belongs to the rows it names.
+ */
+export const menuHeadingVariants = tv({
+  base: "px-(--menu-text) pt-space-2 pb-space-1 text-tx-2 type-meta coarse:px-(--menu-text-coarse)",
+});
