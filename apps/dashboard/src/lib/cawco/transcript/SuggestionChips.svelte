@@ -1,27 +1,17 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { untrack } from "svelte";
-  import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconToolGeneric, IconToolMcp, IconToolSkill } from "#lib/icons.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    dur,
-    easeDrawer,
-    easeOut,
-    lifting,
-    motionOk,
-    pinnedAtBox,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import {
     askSuggestions,
     SUGGEST_PAUSE_MS,
     type SuggestCandidate,
     suggestionLine,
   } from "../suggest.svelte";
+  import SuggestionChipRow from "./SuggestionChipRow.svelte";
 
   /**
    * The row of suggested skills and MCP servers above the composer's input.
@@ -45,22 +35,6 @@
   const MIN_CHARS = 12;
   /** The shimmer waits this long, so a fast answer never flashes it. */
   const SHIMMER_AFTER_MS = 150;
-
-  /**
-   * A chip arrives rising 4px out of 0.96, one after another 30ms apart;
-   * reduced motion keeps only its fade.
-   */
-  function arrive(_node: HTMLElement, { i }: { i: number }) {
-    return {
-      delay: i * (dur("--duration-fast") / 2),
-      duration: dur("--duration-slow"),
-      easing: easeOut,
-      css: (t: number, u: number) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: translateY(calc(var(--spacing-space-2) * ${u})) scale(${0.96 + 0.04 * t})`
-          : `opacity: ${t}`,
-    };
-  }
 
   let ranked = $state<{ id: string; noul: number }[]>([]);
   let failure = $state<string | null>(null);
@@ -91,11 +65,6 @@
               !text.toLowerCase().includes(entry.candidate.name.toLowerCase())
           )
   );
-
-  /** The hub only returns nouls at or above this; the tint spans from it to 1. */
-  const TINT_FLOOR = 0.6;
-  const confidence = (noul: number): number =>
-    (noul - TINT_FLOOR) / (1 - TINT_FLOOR);
 
   /** What a screen reader hears when a chip is added. */
   let announced = $state("");
@@ -183,21 +152,6 @@
     announced = `Added ${taken.map((candidate) => candidate.name).join(", ")}`;
     return true;
   }
-
-  /**
-   * A leaving chip steps out of flow at its last box, so the survivors glide
-   * into the gap straight away instead of waiting for it to go.
-   */
-  function leave(node: HTMLElement) {
-    return lifting(node, pinnedAtBox(node), {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: scale(${0.96 + 0.04 * t});`
-          : `opacity: ${t}`,
-    });
-  }
 </script>
 
 <!-- Out of flow, standing on the composer's top edge, one line tall whatever
@@ -231,77 +185,15 @@
       <legend class="sr-only flex-none pointer-events-auto"
         >Suggested skills, tools and MCP servers</legend
       >
-      {#each shown as { candidate, noul }, i (candidate.id)}
-        <!-- Tinted by confidence: `--conf` runs 0 → 1 across the shown range
-             (noul 0.6 → 1), and the accent's share of the fill runs 8% → 32%
-             with it. The border takes the fill's share at 1.5×, mixed in
-             sRGB so the accent reads as if laid over the surface; a
-             confidence that moves in place re-tints over --duration-slow. -->
-        <button
-          data-slot="suggest-chip"
-          class="select-none inline-flex items-center h-control-sm gap-space-2 max-w-full py-space-1 ps-space-2 pe-space-3 border-suggest-tint rounded-sm bg-suggest-tint edge-flow text-tx text-base font-medium whitespace-nowrap flex-none pointer-events-auto motion-safe:transition-suggest-chip motion-safe:active:scale-(--press-scale) hover:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair"
-          onclick={() => choose(candidate)}
-          title={`Likely needed · ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
-          type="button"
-          style:--conf={confidence(noul)}
-          style:--tint="calc(8% + var(--conf) * 24%)"
-          in:arrive={{ i }}
-          out:leave
-          animate:flip={{
-            duration: motionOk.current ? dur("--duration-slow") : 0,
-            easing: easeDrawer,
-          }}
+      {#if shown.length > 0 || slow}
+        <!-- While an ask is slow, the chips' own shape holds their place. -->
+        <SkeletonOf
+          name="transcript-suggestion-chips"
+          slot="transcript:suggestion-chips"
+          loading={slow && shown.length === 0}
         >
-          {#if candidate.kind === "skill"}
-            <IconToolSkill
-              data-suggestion-chips-glyph
-              aria-hidden="true"
-              class="size-icon-md flex-none text-tx-2"
-            />
-          {:else if candidate.kind === "tool"}
-            <IconToolGeneric
-              data-suggestion-chips-glyph
-              aria-hidden="true"
-              class="size-icon-md flex-none text-tx-2"
-            />
-          {:else}
-            <IconToolMcp
-              data-suggestion-chips-glyph
-              aria-hidden="true"
-              class="size-icon-md flex-none text-tx-2"
-            />
-          {/if}
-          <span data-slot="name" class="min-w-0 overflow-clip text-ellipsis"
-            >{candidate.name}</span
-          >
-          <!-- The keyboard's way in: Tab on the first chip, Shift+Tab for all
-               of them. A touch screen has no Tab key, so neither hint shows
-               there. -->
-          {#if i === 0}
-            <Kbd aria-hidden="true" data-box reach="keyboard">Tab</Kbd>
-          {/if}
-          <span class="sr-only"
-            >— add “{suggestionLine(candidate)}” to the message</span
-          >
-        </button>
-      {/each}
-      {#if shown.length > 1}
-        <span
-          aria-hidden="true"
-          class="inline-flex items-center gap-space-1 text-tx-2 text-sm font-normal whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
-          ><KbdGroup keys="⇧ Tab" /> all</span
-        >
-      {/if}
-      {#if slow && shown.length === 0}
-        <!-- A chip's size, held by the kit skeleton only while an ask is
-             slow. -->
-        <span
-          aria-hidden="true"
-          data-slot="suggest-shimmer"
-          class="block w-36 flex-none pointer-events-auto"
-          in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
-          out:revealOut><Skeleton class="w-full" height="chip" /></span
-        >
+          <SuggestionChipRow chips={shown} onchoose={choose} />
+        </SkeletonOf>
       {/if}
       {#if failure}
         <p
