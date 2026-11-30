@@ -127,6 +127,7 @@
   import TranscriptRow from "#lib/cawco/transcript/Row.svelte";
   import SuggestionChipRow from "#lib/cawco/transcript/SuggestionChipRow.svelte";
   import ToolGroup from "#lib/cawco/transcript/ToolGroup.svelte";
+  import { MOCK_PICTURE } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 </script>
 
@@ -170,4 +171,15 @@
 <Piece name="transcript-delegate-tail.empty">{@render tail([], FACTS)}</Piece>
 <Piece name="transcript-suggestion-chips">
   <SuggestionChipRow chips={CHIPS} onchoose={() => undefined} />
+</Piece>
+<!-- A shot's picture well, as tall as its frame (`data-bones-stretch`,
+     SkeletonOf's `fill`): a card's up to 240px, a thumbnail's 48px, its
+     corners the frame's (the picture as the box's ground: a square <img>
+     reads as a circle's). -->
+<Piece name="transcript-shot" narrowest={48}>
+  <div
+    class="h-12 rounded-sm bg-(image:--picture) bg-cover bg-center"
+    data-bones-stretch
+    style:--picture={`url("${MOCK_PICTURE}")`}
+  ></div>
 </Piece>
