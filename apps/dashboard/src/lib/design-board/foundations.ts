@@ -57,6 +57,8 @@ interface Shelf {
 }
 
 export interface Foundation {
+  /** Draws the arrow and symbol specimen beneath its shelves (TypeSpecimen). */
+  glyphs?: true;
   /** Drawn in use, on real pieces, in place of its shelves. */
   inUse?: "colour" | "spacing" | "elevation" | "layout" | "motion";
   /** Short line stating what this group decides. */
@@ -86,6 +88,7 @@ export const ROLES: Foundation[] = [
     title: "Typography",
     note: "Six roles. A component sets its text with one of them and nothing else.",
     wide: true,
+    glyphs: true,
     shelves: [
       shelf("Roles", "type", [
         "type-kpi",

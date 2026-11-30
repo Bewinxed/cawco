@@ -10,6 +10,8 @@
   import Layout from "./Layout.svelte";
   import Motion from "./Motion.svelte";
   import Spacing from "./Spacing.svelte";
+  import TypeSpecimen from "./TypeSpecimen.svelte";
+  import type { Pair } from "./type-pairs/pairs.js";
 
   let {
     foundation,
@@ -17,7 +19,7 @@
   }: {
     foundation: Foundation;
     /** The font pair the board is set in: a new one reads the faces again. */
-    pair?: string;
+    pair?: Pair;
   } = $props();
 
   /** What the page computed for each specimen, read once after layout. */
@@ -96,7 +98,7 @@
   const KIND_PREFIX =
     /^--(?:color|font-weight|font|text|leading|tracking|spacing|radius|shadow|duration|ease|breakpoint|container|layer)-/u;
 
-  /** The board's own names for a pair's faces (type-pairs.css). */
+  /** The board's own names for a pair's faces (type-pairs/faces.css). */
   const PAIR_PREFIX = /^Pair /u;
   /** The first family a face names. */
   const firstFace = (value: string | undefined) =>
@@ -294,5 +296,8 @@
         {/if}
       </div>
     {/each}
+    {#if foundation.glyphs}
+      <TypeSpecimen {pair} />
+    {/if}
   </div>
 {/if}
