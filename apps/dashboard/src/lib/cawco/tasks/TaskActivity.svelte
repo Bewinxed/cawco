@@ -16,30 +16,27 @@
    * under its author's login with the source's mark and a link out to it
    * there; "edited" when its words were changed there since.
    */
-  import type { ExternalComment } from "@cawco/core/external-items";
-  import { externalItemWords } from "@cawco/core/words/external-items";
   import Choice from "#lib/cawco/config/Choice.svelte";
-  import MessageBody from "#lib/cawco/MessageBody.svelte";
   import {
     stageLabel,
     type TaskComment,
     type TaskHistoryEvent,
   } from "#lib/cawco/project-tasks.js";
-  import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconChevronRight, IconHistory } from "#lib/icons.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords, unreachable } from "#lib/platform/hub-read.js";
   import { idForWords, type SentWords } from "#lib/platform/id.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
-  import { formatDistanceToNow } from "#lib/utils/time.js";
   import RowFault from "../RowFault.svelte";
   import Composer from "../transcript/Composer.svelte";
   import { ComposerDraft } from "../transcript/composer-draft.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
+  import ActivityStream, {
+    type ActivityLine,
+    type ActivityPiece,
+  } from "./ActivityStream.svelte";
 
   let {
+    taskId,
     comments,
     history,
     historyProblem,
@@ -47,6 +44,8 @@
     reaches,
     oncomment,
   }: {
+    /** The task's id: its skeleton keeps the shape this task's activity last took. */
+    taskId: string;
     comments: TaskComment[];
     /** Its file's commits, oldest first; null while they are read. */
     history: TaskHistoryEvent[] | null;
@@ -97,27 +96,6 @@
     }
   }
 
-  /**
-   * One line of the stream. A change keys by its commit's sha: commit times
-   * are whole seconds, so two people making the same change in one second
-   * (you and a tracker's sync) share a time and words, never a key. A
-   * comment has no id of its own (task-file.ts): it keys by its time, to the
-   * millisecond, and its author.
-   */
-  type Line =
-    | {
-        kind: "comment";
-        key: string;
-        at: number;
-        who: string;
-        text: string;
-        /** Written on an outside source: its mark, link out and edit. */
-        via: ExternalComment | null;
-      }
-    | { kind: "change"; key: string; at: number; who: string; text: string };
-  type Piece =
-    { kind: "one"; line: Line } | { kind: "fold"; key: string; lines: Line[] };
-
   const who = (name: string) => (name === "you" ? "You" : name);
 
   /** The hub's commit verbs (tasks.ts: `update priority, labels`, `tick td-2`), said as done. */
@@ -163,9 +141,9 @@
   }
 
   /** History runs longer than three fold; comments always stand. */
-  function piecesOf(lines: Line[]): Piece[] {
-    const pieces: Piece[] = [];
-    let run: Line[] = [];
+  function piecesOf(lines: ActivityLine[]): ActivityPiece[] {
+    const pieces: ActivityPiece[] = [];
+    let run: ActivityLine[] = [];
     const flush = () => {
       if (run.length > 3) {
         pieces.push({ kind: "fold", key: `fold-${run[0].key}`, lines: run });
@@ -188,7 +166,7 @@
     return pieces;
   }
 
-  const said = $derived.by<Line[]>(() => {
+  const said = $derived.by<ActivityLine[]>(() => {
     // Two by one author in one millisecond: the later counts up.
     const seen = new Map<string, number>();
     return comments.map((comment) => {
@@ -213,9 +191,9 @@
    * and a change made in the same second. Comments past the last commented
    * commit (written after the history was read) follow it.
    */
-  const stream = $derived.by<Line[]>(() => {
+  const stream = $derived.by<ActivityLine[]>(() => {
     const waiting = [...said];
-    const lines: Line[] = [];
+    const lines: ActivityLine[] = [];
     for (const event of history ?? []) {
       if (event.kind === "commented") {
         const next = waiting.shift();
@@ -236,82 +214,10 @@
   });
   const pieces = $derived(
     only === "comments"
-      ? said.map((line): Piece => ({ kind: "one", line }))
+      ? said.map((line): ActivityPiece => ({ kind: "one", line }))
       : piecesOf(stream)
   );
-  const ago = (at: number) => formatDistanceToNow(new Date(at));
 </script>
-
-{#snippet asker(name: string)}
-  <span data-slot="who" class="type-label text-size-inherit text-tx"
-    >{name}</span
-  >
-{/snippet}
-
-{#snippet when(at: number)}
-  <time
-    class="type-meta whitespace-nowrap text-tx-2"
-    datetime={new Date(at).toISOString()}
-    title={new Date(at).toLocaleString()}>{ago(at)}</time
-  >
-{/snippet}
-
-{#snippet line(each: Line)}
-  {#if each.kind === "comment"}
-    <li
-      data-slot="comment"
-      class="flex flex-col gap-space-1 rounded-sm bg-bg-2 px-space-3 py-space-2"
-    >
-      <span
-        class="mark-line flex flex-wrap items-baseline gap-x-space-2 type-meta"
-        >{@render asker(each.who)}
-        {#if each.via}
-          {@const source = externalItemWords.source[each.via.source]}
-          <a
-            data-box
-            data-slot="via"
-            class="mark-line inline-flex items-center gap-space-1 self-center text-tx-2 no-underline hover:text-tx focus-inset"
-            href={each.via.url}
-            rel="noreferrer"
-            target="_blank"
-            title={externalItemWords.openOn(source)}
-            ><ProviderLogo provider={each.via.source} size="meta" /><span
-              >{source}</span
-            ></a
-          >
-        {/if}
-        {@render when(each.at)}
-        {#if each.via?.editedAt}
-          <span data-slot="edited" class="text-tx-2"
-            >{externalItemWords.edited}</span
-          >
-        {/if}</span
-      >
-      <div
-        data-slot="comment-text"
-        class="min-w-0 type-body wrap-anywhere text-tx"
-      >
-        <MessageBody source={each.text} />
-      </div>
-    </li>
-  {:else}
-    <!-- mark-line: the glyph heads words that may wrap: it stands in a mark cell, one line tall, on the first line -->
-    <li
-      data-slot="change"
-      class="grid grid-cols-(--cols) items-box-start gap-space-2 type-meta text-tx-2"
-      style:--cols="var(--spacing-icon-sm) minmax(0, 1fr) auto"
-    >
-      <span class="mark-cell"
-        ><IconHistory aria-hidden="true" class="size-icon-sm text-tx-2" /></span
-      >
-      <span data-slot="what" class="min-w-0 wrap-anywhere"
-        >{@render asker(each.who)}
-        {each.text}</span
-      >
-      {@render when(each.at)}
-    </li>
-  {/if}
-{/snippet}
 
 <section data-slot="activity" class="flex flex-col gap-space-2">
   <div class="flex items-end gap-space-2">
@@ -333,54 +239,20 @@
   {#if only === "all"}
     <RowFault again={rereadHistory} reason={historyProblem} />
   {/if}
-  {#if history === null && historyProblem === null && only === "all"}
-    <div aria-hidden="true" class="flex flex-col gap-space-2" out:revealOut>
-      <Skeleton class="w-2/3" line="body" />
-      <Skeleton class="w-1/2" line="body" />
-    </div>
-  {:else if pieces.length === 0}
-    <p class="type-meta text-tx-2" in:reveal>
-      {only === "comments" ? "No comments yet." : "Nothing has happened yet."}
-    </p>
-  {:else}
-    <ol class="m-0 flex list-none flex-col gap-space-2 p-0" in:reveal>
-      <!-- Comments are append-only: the hub puts back one taken out of the file by hand (tasks.ts strayComments). -->
-      {#each pieces as piece (piece.kind === "one" ? piece.line.key : piece.key)}
-        {#if piece.kind === "one"}
-          {@render line(piece.line)}
-        {:else}
-          <li data-slot="fold">
-            <Collapsible.Root>
-              <Collapsible.Trigger class="group w-full" look="fold">
-                <IconChevronRight
-                  data-chev
-                  aria-hidden="true"
-                  class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
-                  style="--chev-turn: rotate(90deg)"
-                />
-                <span>{piece.lines.length} changes</span>
-                <span class="ms-auto type-meta whitespace-nowrap text-tx-2"
-                  >{ago(piece.lines[0].at)} – {ago(
-                    piece.lines.at(-1)?.at ?? piece.lines[0].at
-                  )}</span
-                >
-              </Collapsible.Trigger>
-              <Collapsible.Content>
-                <ol
-                  data-slot="inner"
-                  class="m-0 flex list-none flex-col gap-space-2 pt-space-2 pr-0 pb-0 pl-space-4"
-                >
-                  {#each piece.lines as each (each.key)}
-                    {@render line(each)}
-                  {/each}
-                </ol>
-              </Collapsible.Content>
-            </Collapsible.Root>
-          </li>
-        {/if}
-      {/each}
-    </ol>
-  {/if}
+  <SkeletonOf
+    count={pieces.length}
+    loading={history === null && historyProblem === null && only === "all"}
+    name="tasks-activity"
+    slot={`tasks:activity:${taskId}`}
+    typical={{ count: 3 }}
+  >
+    <ActivityStream
+      empty={only === "comments"
+        ? "No comments yet."
+        : "Nothing has happened yet."}
+      {pieces}
+    />
+  </SkeletonOf>
   <div data-slot="composer" class="flex flex-col gap-space-1">
     <!-- The session Composer, words only; it stands on this box's foot
          (Composer .dock), the box as tall as what it stands. The dock
