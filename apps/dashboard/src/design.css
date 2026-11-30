@@ -3018,6 +3018,13 @@
 @utility lead-axis {
   align-items: first baseline;
   align-content: center;
+  /* Words that run to a second line (a name over its note): the lead and
+     the trail stand with their tops on the first line's cap top, the
+     owner's rule of 2026-11-30 (pin 103), since the words are trimmed to
+     their cap height (`lead-words`). One line keeps them centred on it. */
+  &:has(> .lead-words > :nth-child(2)) {
+    align-items: start;
+  }
 }
 /* A mark on the axis: anything without words of its own that stands on the
    first line (an icon tile, an avatar, a glyph's cell, a cluster of
@@ -3088,7 +3095,10 @@
    reaches it (`lead-words`). */
 @utility line-clip {
   display: block;
-  overflow: clip;
+  /* Clipped across only: a line trimmed to its baseline (`lead-words`)
+     keeps its descenders below the trim. */
+  overflow-x: clip;
+  overflow-y: visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
