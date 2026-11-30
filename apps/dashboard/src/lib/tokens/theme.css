@@ -236,13 +236,24 @@
   --color-tx-3: light-dark(var(--neutral-77), var(--base-700));
   --color-tx-2: light-dark(var(--neutral-48), var(--base-300));
   --color-tx: light-dark(var(--neutral-17), var(--base-200));
-  /* Statuses (4): what a thing's state means, each one of Flexoki's hues
-     (the palette above): danger fails, errs or destroys; caution needs
-     you, asks or warns; success is done; live is working. */
+  /* Statuses (5): what a thing's state means, each one of Flexoki's hues
+     (the palette above): danger fails, errs or destroys; caution warns;
+     needs waits on you or asks (yellow, apart from Claude's orange, the
+     owner's pick of 2026-11-30); success is done; live is working. */
   --color-danger: light-dark(var(--red-47), var(--red-68));
   --color-caution: light-dark(var(--orange-50), var(--orange-70));
+  --color-needs: light-dark(var(--yellow-49), var(--yellow-72));
   --color-success: light-dark(var(--green-48), var(--green-72));
   --color-live: light-dark(var(--cyan-48), var(--cyan-70));
+  /* A status said by a solid fill (a status's icon tile, theme.css
+     `lift-solid`), under a white glyph (`on-fill`): the status's day ink in
+     both schemes, since its night ink is too light to hold white. */
+  --color-danger-fill: var(--red-47);
+  --color-caution-fill: var(--orange-50);
+  --color-needs-fill: var(--yellow-49);
+  --color-success-fill: var(--green-48);
+  --color-live-fill: var(--cyan-48);
+  --color-on-fill: var(--neutral-100);
   /* Labels (8): a hue that marks a thing, picked for it and saved with it
      (an account's, a project column's, a section tile's, a chart series', a
      guide's). The only colour a component names by its hue, and never to
@@ -507,13 +518,17 @@
     1
   );
   /* =========================================================================
-     Shared Mechanics — 4 constants
+     Shared Mechanics — 5 constants
      ========================================================================= */
 
   --blur-glass: 20px;
   --press-scale: 0.97;
   --pop-scale: 0.92;
   --breath-floor: 0.77;
+  /* An unlit dot of the dot-matrix language (tokens/dot-matrix.css): its
+     ink's share, lit and unlit dots the same square told apart by ink
+     alone; 20% by night (below). */
+  --dot-off: 16%;
 }
 
 @theme inline {
@@ -865,7 +880,7 @@
      stand on the surface's own ground (the owner's recessed/base pick). */
   --surface-offset: var(--lift-offset, 1);
   @apply surface-ground;
-  background-color: var(--surface-ground);
+  background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-flow;
   --ring: var(--lift-ring, var(--edge-ink));
 }
@@ -883,21 +898,24 @@
     0 1px 1px var(--color-tip-key-shadow);
 }
 @utility lift-ink {
-  color: light-dark(
-    var(--lift-ink),
-    oklch(
-      from var(--lift-ink)
-        calc(
-          l + max(0, var(--surface-level) + var(--surface-offset) - 1) * 0.05
-        )
-        calc(
-          c*
-            (
-              1 - max(0, var(--surface-level) + var(--surface-offset) - 1) *
-                0.12
-            )
-        )
-        h
+  color: var(
+    --lift-on,
+    light-dark(
+      var(--lift-ink),
+      oklch(
+        from var(--lift-ink)
+          calc(
+            l + max(0, var(--surface-level) + var(--surface-offset) - 1) * 0.05
+          )
+          calc(
+            c*
+              (
+                1 - max(0, var(--surface-level) + var(--surface-offset) - 1) *
+                  0.12
+              )
+          )
+          h
+      )
     )
   );
 }
@@ -907,6 +925,15 @@
     oklch(from var(--lift-ink) l c h / 0.28),
     oklch(from var(--lift-ink) l c h / 0.34)
   );
+}
+/* A status said by a solid fill (a status's icon tile; the owner's pick of
+   2026-11-30, pin 110): the lift's own neutral ring, rim and shadow, never
+   a ring in its fill's colour, which would halo it (pin 113), its ground
+   filled with the status's solid ink (`--lift-solid`, a `--color-*-fill`)
+   and its glyph white (`on-fill`). */
+@utility lift-solid {
+  @apply lift-ink;
+  --lift-on: var(--color-on-fill);
 }
 
 /* One step down (a well, a recessed tile): the ground one level below the
@@ -919,7 +946,7 @@
 @utility recess {
   --surface-offset: -1;
   @apply surface-ground;
-  background-color: var(--surface-ground);
+  background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-sunk;
   --ring: var(--lift-ring, var(--edge-ink));
 }
@@ -1546,10 +1573,12 @@
   :root.dark,
   [data-scheme="dark"] {
     --breath-floor: 0.66;
+    --dot-off: 20%;
   }
 
   [data-scheme="light"] {
     --breath-floor: 0.77;
+    --dot-off: 16%;
   }
 
   @media (pointer: coarse), (width < 640px) {

@@ -83,8 +83,8 @@
   import * as Popover from "#lib/components/ui/popover/index.js";
   import {
     IconClose,
-    IconListRowsLinear,
-    IconMoveTabLinear,
+    IconListRows,
+    IconMoveTab,
     IconPlus,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -521,7 +521,7 @@
             <BarItem
               aria-expanded={cardOpen}
               aria-haspopup="dialog"
-              icon={IconListRowsLinear}
+              icon={IconListRows}
               label={transcriptWords.sessionDetails}
               onclick={cardPress}
               onpointerenter={(event) => {
@@ -538,7 +538,7 @@
             />
             <BarItem
               href={rowHref(shown ?? "")}
-              icon={IconMoveTabLinear}
+              icon={IconMoveTab}
               label={conversationWords.openAsTab}
             />
           </BarGlass>

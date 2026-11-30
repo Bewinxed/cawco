@@ -10,11 +10,7 @@
    * positioning (anchored.svelte.ts).
    */
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import {
-    IconFolderLinear,
-    IconMoreLinear,
-    IconRefreshLinear,
-  } from "#lib/icons.js";
+  import { IconFolder, IconMore, IconRefresh } from "#lib/icons.js";
   import { BarGlass, BarItem, BarMenu } from "./index.js";
 
   let {
@@ -44,7 +40,7 @@
     <DropdownMenu.Root open>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <BarItem icon={IconFolderLinear} {label} {props} tip={false} />
+          <BarItem icon={IconFolder} {label} {props} tip={false} />
         {/snippet}
       </DropdownMenu.Trigger>
       <BarMenu
@@ -64,8 +60,8 @@
         {/each}
       </BarMenu>
     </DropdownMenu.Root>
-    <BarItem icon={IconRefreshLinear} label="Reload" tip={false} />
-    <BarItem icon={IconMoreLinear} label="More" tip={false} />
+    <BarItem icon={IconRefresh} label="Reload" tip={false} />
+    <BarItem icon={IconMore} label="More" tip={false} />
   </BarGlass>
 {/snippet}
 

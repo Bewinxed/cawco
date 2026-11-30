@@ -733,8 +733,8 @@
      lead grid (design.css `lead-grid`), one inset step round its ink: its
      glyph (sonner's `data-icon` cell) centred in the lead column, its title
      and line from the text keyline, trimmed to their ink, its buttons after
-     them, and the glyph and the buttons centred on the title's line, the
-     toast's one axis. A toast is never shorter than one led by its glyph
+     them, and the glyph and the buttons on the title's line, the toast's
+     one axis: centred on it, or hung from its cap top under a line. A toast is never shorter than one led by its glyph
      (the lead and its inset twice), so a stack of one-line toasts stands
      even, its words centred in that height (its one line of items, which
      never wraps: the words shrink first, centred by `align-content`). */
@@ -762,10 +762,14 @@
     > svg {
     margin: 0;
   }
+  /* Its buttons trail on the axis as a mark does: on the title's baseline
+     beside one line, their tops on its cap top where a line follows it
+     (`--lead-hang`, design.css `lead-axis`). */
   [data-sonner-toaster]
     [data-sonner-toast][data-styled="true"]
-    > [data-content] {
-    @apply lead-words;
+    > [data-button] {
+    --lead-hang: inherit;
+    align-self: var(--lead-hang);
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title],
   [data-sonner-toaster]

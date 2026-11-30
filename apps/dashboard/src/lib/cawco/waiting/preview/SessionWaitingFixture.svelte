@@ -63,13 +63,13 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconClose,
-    IconFilesLinear,
-    IconListRowsLinear,
-    IconMoveTabLinear,
+    IconFiles,
+    IconListRows,
+    IconMoveTab,
     IconNeedsYou,
     IconPlus,
     IconSearch,
-    IconServerLinear,
+    IconServer,
   } from "#lib/icons.js";
   import { hubThrough } from "#lib/platform/hub.js";
   import { isAsk, type WaitingRow } from "../rows";
@@ -341,17 +341,14 @@
           {#snippet trailing()}
             <BarGlass form="group">
               <BarItem
-                icon={IconListRowsLinear}
+                icon={IconListRows}
                 label={transcriptWords.sessionDetails}
               />
               <BarItem
                 icon={IconPlus}
                 label={conversationWords.newConversation}
               />
-              <BarItem
-                icon={IconMoveTabLinear}
-                label={conversationWords.openAsTab}
-              />
+              <BarItem icon={IconMoveTab} label={conversationWords.openAsTab} />
             </BarGlass>
             <BarGlass form="group">
               <BarItem icon={IconClose} label={conversationWords.hidePanel} />
@@ -398,11 +395,11 @@
       </div>
       <div class="relative flex-none self-center max-desk:hidden">
         <BarGlass form="group">
-          <BarItem count={100} icon={IconFilesLinear} label="Files, 100" />
+          <BarItem count={100} icon={IconFiles} label="Files, 100" />
           <BarItem label="Jump to session">
             <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
           </BarItem>
-          <BarItem count={4} icon={IconServerLinear} label="4 machines" />
+          <BarItem count={4} icon={IconServer} label="4 machines" />
         </BarGlass>
       </div>
     </div>

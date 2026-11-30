@@ -611,6 +611,9 @@ const gated: Gated[] = [
   // only from a protocol endpoint whose client is not ours.
   bun("scripts/route-answers-check.ts"),
   bun("scripts/icon-imports-check.ts"),
+  // No small piece of the kit draws a Solar duotone: each sets the linear
+  // cut its icons draw (packages/icons cut.ts, compiler.ts).
+  bun("scripts/icon-cut-check.ts"),
   bun("scripts/docker-client-check.ts"),
   bun("scripts/browser-image-check.ts"),
   bun("scripts/fixed-ports-check.ts"),

@@ -161,9 +161,12 @@
       class: cn("pointer-events-auto", restProps.toastOptions?.class),
       /* A toast's action and cancel are the kit Button (TOAST_BUTTON):
          its sizes, its 44 under a finger, its press, a step above the
-         toast on the control surface. */
+         toast on the control surface. Its title and line are the words of
+         a box on the lead grid (design.css `lead-words`), so the grid's
+         axis knows when they run past one line. */
       classes: {
         ...restProps.toastOptions?.classes,
+        content: cn("lead-words", restProps.toastOptions?.classes?.content),
         actionButton: cn(
           TOAST_BUTTON,
           restProps.toastOptions?.classes?.actionButton

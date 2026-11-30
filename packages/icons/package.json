@@ -14,12 +14,29 @@
     },
     "./raw": {
       "types": "./src/raw.d.ts"
+    },
+    "./cut": {
+      "types": "./src/cut.ts",
+      "default": "./src/cut.ts"
+    },
+    "./compiler": {
+      "types": "./src/compiler.ts",
+      "default": "./src/compiler.ts"
+    },
+    "./cut-key": {
+      "types": "./src/cut-key.ts",
+      "default": "./src/cut-key.ts"
     }
   },
   "scripts": {
     "fmt": "bun ../../scripts/fmt.ts ."
   },
+  "dependencies": {
+    "@iconify-json/solar": "1.2.13"
+  },
   "devDependencies": {
+    "@iconify/types": "2.0.0",
+    "@types/bun": "^1.4.3",
     "svelte": "5.57.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "unplugin-icons": "^24.0.0"

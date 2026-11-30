@@ -12,7 +12,7 @@
    * box stands in it), as tall as `height` asks.
    */
   import type { Snippet } from "svelte";
-  import { IconSearch, IconServerLinear } from "#lib/icons.js";
+  import { IconSearch, IconServer } from "#lib/icons.js";
   import BarGlass from "./bar-glass.svelte";
   import BarItem from "./bar-item.svelte";
 
@@ -58,12 +58,7 @@
         <BarItem label="Jump to session" layout="desk" tip={false}>
           <IconSearch aria-hidden="true" class="size-icon-md text-tx-2" />
         </BarItem>
-        <BarItem
-          icon={IconServerLinear}
-          label="Machines"
-          layout="desk"
-          tip={false}
-        />
+        <BarItem icon={IconServer} label="Machines" layout="desk" tip={false} />
       </BarGlass>
     </div>
   </div>

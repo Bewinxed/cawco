@@ -7,7 +7,6 @@ import { defineRule } from "golar/unstable";
 import { backCloseWords } from "./back-close-words.mjs";
 import { barItemsOutsideKit } from "./bar-item.mjs";
 import { detachedBarMenus } from "./bar-menu.mjs";
-import { barSymbols } from "./bar-symbol.mjs";
 import { classJoins } from "./class-join.mjs";
 import { clipWithMove } from "./clip-move.mjs";
 import { controlSurface } from "./control-surface.mjs";
@@ -338,7 +337,6 @@ const FIND = {
   "house/fixture-mounts": fixtureMounts,
   "house/bar-item-in-kit": barItemsOutsideKit,
   "house/count-in-badge": countBadges,
-  "house/bar-symbol-linear": barSymbols,
   "house/back-close-symbol": backCloseWords,
   "house/no-detached-bar-menu": detachedBarMenus,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,
