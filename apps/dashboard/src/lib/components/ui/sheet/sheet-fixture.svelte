@@ -1,5 +1,4 @@
 <script lang="ts">
-  import * as Sheet from "./index.js";
   /**
    * The kit's Sheet in a frame of its own (its states file's): open from
    * its side over its scrim, drawn in place (the portal off) in a box that
@@ -7,6 +6,8 @@
    * frame), its floating header and a body of rows as the kit's Buttons. It
    * stays open: a press outside or Esc leaves it.
    */
+  import { cn } from "#lib/utils.js";
+  import * as Sheet from "./index.js";
   import SheetRows, { type SheetRow } from "./sheet-rows.svelte";
 
   let {
@@ -40,7 +41,7 @@
       {title}
       trapFocus={false}
     >
-      <SheetRows class={["flex-1", Sheet.scroller]} {rows} />
+      <SheetRows class={cn("flex-1", Sheet.scroller)} {rows} />
     </Sheet.Content>
   </Sheet.Root>
 </div>

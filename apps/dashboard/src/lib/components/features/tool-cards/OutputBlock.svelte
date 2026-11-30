@@ -50,10 +50,10 @@
     {#if lines}
       <pre class="m-0 whitespace-pre"><code
           >{#each lines as line}<span data-slot="output-block-ln"
-              >{#each line as token}<span style:color={token.color}
-                  >{token.content}</span
-                >{/each}{"\n"}</span
-            >{/each}</code
+            >{#each line as token}<span style:color={token.color}
+              >{token.content}</span
+            >{/each}{"\n"}</span
+          >{/each}</code
         ></pre>
     {:else}
       <pre class="m-0 whitespace-pre"><code>{text}</code></pre>

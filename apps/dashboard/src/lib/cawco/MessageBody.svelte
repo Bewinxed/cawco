@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Markdown from "#lib/cawco/Markdown.svelte";
   /**
    * A turn's words — plain running text at 74ch, no card, no bubble. Markdown
    * so a fenced block or a list reads as one, and the `.msg` frame carries the
@@ -14,6 +13,7 @@
    * the typography plugin, so the root is restated here.
    */
   import { untrack } from "svelte";
+  import Markdown from "#lib/cawco/Markdown.svelte";
   import { REPLY_FRAME } from "./transcript/reply-frame";
 
   let {
