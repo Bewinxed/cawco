@@ -3,7 +3,7 @@
   import { tv } from "#lib/utils.js";
 
   export const badgeVariants = tv({
-    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&>svg]:pointer-events-none",
+    base: "group/badge mark-box mark-h-icon-lg [--mark-size:var(--spacing-icon-sm)] inline-flex h-icon-lg w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-xs type-meta font-medium leading-none transition-colors [&_svg]:pointer-events-none",
     variants: {
       variant: {
         /* Every badge but a ghost, a link, a corner count and a meta tag
@@ -187,15 +187,23 @@
   bind:this={ref}
   {...restProps}
 >
-  {#if Icon}
-    <Icon aria-hidden="true" data-icon="inline-start" />
-  {:else if status}
-    <LiveDot class="mark-icon text-current" {status} />
-  {:else if variant === "attn"}
+  {#if Icon || status || variant === "attn"}
+    <!-- Its mark in the mark box's cell (design.css `mark-icon`), whatever
+         the mark: the cell gives the badge its words' baseline. -->
     <span
       aria-hidden="true"
-      class="mark-icon rounded-pill bg-caution [--mark-size:--spacing(1.5)]"
-      data-slot="badge-dot"
-    ></span>
+      class="mark-icon"
+      data-dm={(!Icon && status !== undefined) || undefined}
+      data-slot="badge-mark"
+    >
+      {#if Icon}
+        <Icon class="size-full" />
+      {:else if status}
+        <LiveDot class="size-full text-current" {status} />
+      {:else}
+        <span class="size-1.5 rounded-pill bg-caution" data-slot="badge-dot"
+        ></span>
+      {/if}
+    </span>
   {/if}<!-- no space between: a count's words are its children's alone -->{@render children?.()}
 </svelte:element>
