@@ -30,7 +30,7 @@ export const ListMany = { args: { look: "list", set: "many" } };
 export const ListLong = { args: { look: "list", set: "long" } };
 
 /** List: while they are read, three skeletons at the look's own size. */
-export const ListLoading = { args: { look: "list", loading: 3 } };
+export const ListLoading = { args: { look: "list", loading: true } };
 
 /** List: the first reached by the keyboard, the house ring on it. */
 export const ListFocus = { args: { look: "list", state: "focus" } };
@@ -62,7 +62,7 @@ export const RowsMany = { args: { look: "rows", set: "many" } };
 export const RowsLong = { args: { look: "rows", set: "long" } };
 
 /** Rows: while they are read, three skeletons at the look's own size. */
-export const RowsLoading = { args: { look: "rows", loading: 3 } };
+export const RowsLoading = { args: { look: "rows", loading: true } };
 
 /** Rows: the first reached by the keyboard, the house ring on it. */
 export const RowsFocus = { args: { look: "rows", state: "focus" } };
@@ -94,7 +94,7 @@ export const ChipsMany = { args: { look: "chips", set: "many" } };
 export const ChipsLong = { args: { look: "chips", set: "long" } };
 
 /** Chips: while they are read, three skeletons at the look's own size. */
-export const ChipsLoading = { args: { look: "chips", loading: 3 } };
+export const ChipsLoading = { args: { look: "chips", loading: true } };
 
 /** Chips: the first reached by the keyboard, the house ring on it. */
 export const ChipsFocus = { args: { look: "chips", state: "focus" } };
