@@ -136,6 +136,9 @@ ${Object.entries(DOTS)
   .empty-figure .fig-hole {
     fill: var(--figure-shade-1);
   }
+  .empty-figure .fig-screen {
+    fill: var(--figure-glass);
+  }
   .empty-figure .fig-needle {
     transform-origin: 0 0;
   }
