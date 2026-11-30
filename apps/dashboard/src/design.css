@@ -2252,10 +2252,6 @@
   animation: thinking-sheen-hold calc(var(--duration-loop) * 2)
     var(--ease-in-out) infinite;
 }
-@utility animate-step-shimmer {
-  animation: step-shimmer calc(var(--duration-loop) * 2) var(--ease-in-out)
-    infinite;
-}
 @utility animate-row-flash {
   animation: row-flash calc(var(--duration-base) * 3) var(--ease-out) both;
 }
@@ -2446,10 +2442,6 @@
 @utility animate-cell-swap {
   animation: cell-swap var(--duration-fast) var(--ease-out);
 }
-@utility animate-arrive-late {
-  animation: fade-in var(--duration-fast) var(--ease-out) var(--duration-fast)
-    both;
-}
 @utility animate-finish {
   animation: finish calc(var(--duration-base) * 2) var(--ease-out);
 }
@@ -2518,14 +2510,6 @@
 @keyframes thinking-sheen-hold {
   to {
     transform: translateX(200%);
-  }
-}
-@keyframes step-shimmer {
-  from {
-    background-position: 0% 0;
-  }
-  to {
-    background-position: 100% 0;
   }
 }
 @keyframes row-flash {
