@@ -3,7 +3,11 @@
    * Who decides' and Decisions' pieces: a project's Who decides bar and
    * head, Kinds of choice's kinds, a member's record, the decision
    * pages' list and a decided page's record, each drawn on mock records
-   * shaped like the hub's (Cawco-Dev's fleet as decides/preview holds it).
+   * shaped like the hub's (Cawco-Dev's fleet as decides/preview holds it);
+   * and the frames a page stands in, whose page is anyone's: a decision
+   * page's own frame on the Decisions tab, and a live screen or a
+   * component's picture in a card's well on the page itself, each well
+   * marked to take its frame's height.
    */
   import type { Kind } from "@cawco/core/decides";
   import type { DecisionPageSummary, RecordCard } from "@cawco/core/decisions";
@@ -29,6 +33,10 @@
   import WhoHead from "#lib/cawco/decides/WhoHead.svelte";
   import DecisionGroups from "#lib/cawco/decisions/views/DecisionGroups.svelte";
   import RecordGrid from "#lib/cawco/decisions/views/RecordGrid.svelte";
+  import {
+    CAPTURE_PAGE,
+    MOCK_PICTURE,
+  } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 
   /** The moment the records were answered: 2026-10-31 17:00 UTC. */
@@ -182,5 +190,26 @@
       id === "tsk-412"
         ? { kind: null, title: "Publish each version's notes on the docs site" }
         : undefined}
+  />
+</Piece>
+
+<!-- A decision page live in its frame, edge to edge in the Decisions tab
+     (PageFrame). -->
+<Piece name="decisions-page">
+  <img
+    class="block h-40 w-full object-cover"
+    alt="How the release notes reach people outside the fleet"
+    data-bones-stretch
+    src={MOCK_PICTURE}
+  />
+</Piece>
+<!-- A card's live screen or component picture in its well, at its frame's
+     corner and hairline (decisions/host Preview and Canvas). -->
+<Piece name="decisions-embed">
+  <img
+    class="block h-40 w-full rounded-xs object-cover outline-1 -outline-offset-1 outline-tx/10"
+    alt={CAPTURE_PAGE.title}
+    data-bones-stretch
+    src={MOCK_PICTURE}
   />
 </Piece>

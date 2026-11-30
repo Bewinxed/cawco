@@ -32,18 +32,14 @@
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { IconChevronLeft, IconSend } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    appear,
-    reveal,
-    revealOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, reveal } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import {
@@ -347,21 +343,29 @@
           />
         {/if}
       </SkeletonOf>
-    {:else if read?.artifactId}
-      <PageFrame
-        artifactId={read.artifactId}
-        {card}
-        insetBottom={pageInset}
-        {projectId}
-        name={read.name}
-        title={read.title}
-      />
-    {:else if read}
-      <p class="type-body py-space-4 text-tx-2" in:reveal>{words.gone}</p>
+    {:else if !read || read.artifactId}
+      <!-- The live page's frame, its bones while the page is read. -->
+      <SkeletonOf
+        bones={pageBones}
+        class="flex-auto"
+        column
+        fill
+        loading={read === null}
+        place="decisions:page"
+      >
+        {#if read?.artifactId}
+          <PageFrame
+            artifactId={read.artifactId}
+            {card}
+            insetBottom={pageInset}
+            {projectId}
+            name={read.name}
+            title={read.title}
+          />
+        {/if}
+      </SkeletonOf>
     {:else}
-      <div aria-hidden="true" class="p-space-4" out:revealOut>
-        <Skeleton class="w-2/5" data-slot="block" line="body" radius="text" />
-      </div>
+      <p class="type-body py-space-4 text-tx-2" in:reveal>{words.gone}</p>
     {/if}
   </div>
 

@@ -571,7 +571,7 @@ suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dash
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/host/Image.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/host/Preview.svelte	2
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/decisions/PageFrame.svelte	1
-suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/files/ArtifactCards.svelte	1
+suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/files/ArtifactCardBody.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/preview/BrowserView.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/preview/PreviewPane.svelte	1
 suppression	biome-ignore lint/a11y/noNoninteractiveElementInteractions	apps/dashboard/src/lib/cawco/transcript/Composer.svelte	3

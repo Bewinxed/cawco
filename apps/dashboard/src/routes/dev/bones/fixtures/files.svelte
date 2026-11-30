@@ -81,11 +81,25 @@
 </script>
 
 <script lang="ts">
-  /** Files' pieces and the Comments rail's rows, which their screens' skeletons stand for. */
+  /**
+   * Files' pieces and the Comments rail's rows, which their screens'
+   * skeletons stand for; and the frames an artifact's page stands in (the
+   * preview's well, its own tab's card, the inset well a task's stage
+   * holds), whose page is anyone's: the page's well marked to take the
+   * frame's height.
+   */
   import { commentWords } from "@cawco/core/words/comments";
+  import ArtifactCardBody, {
+    CARD_BOX,
+  } from "#lib/cawco/files/ArtifactCardBody.svelte";
   import ArtifactCards from "#lib/cawco/files/ArtifactCards.svelte";
   import AttachmentRows from "#lib/cawco/files/AttachmentRows.svelte";
   import PinRow from "#lib/cawco/preview/PinRow.svelte";
+  import SideSurface from "#lib/cawco/side/SideSurface.svelte";
+  import {
+    CAPTURE_PAGE,
+    MOCK_PICTURE,
+  } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
   import Piece from "../Piece.svelte";
 
   const noop = () => undefined;
@@ -134,5 +148,52 @@
     <p class="m-0 px-space-2 py-space-3 text-tx type-label">
       {commentWords.noneOpen}
     </p>
+  </div>
+</Piece>
+
+<!-- One card of the artifacts' masonry, alone: its skeleton draws a copy a
+     lane (ArtifactCards' `ghosts`), each lane as narrow as `--card-min`. -->
+<Piece name="files-artifact-card" narrowest={148}>
+  <div class={CARD_BOX}>
+    <ArtifactCardBody
+      card={{ artifact: ARTIFACT, within: null }}
+      view="thumbnails"
+    />
+  </div>
+</Piece>
+
+<!-- The page to come, edge to edge in the box it will fill: a preview's
+     cover in its well, a remote browser's screen, a reply's 16:10 well. -->
+{#snippet page()}
+  <img
+    class="block h-40 w-full object-cover"
+    alt={CAPTURE_PAGE.title}
+    data-bones-stretch
+    src={MOCK_PICTURE}
+  />
+{/snippet}
+<Piece name="files-page">{@render page()}</Piece>
+
+<!-- A task's stage's artifact: the page in the inset well PreviewPane draws
+     it in (`inset`). -->
+<Piece name="files-artifact-inset">
+  <div class="flex flex-col overflow-hidden rounded-sm recess">
+    {@render page()}
+  </div>
+</Piece>
+
+<!-- An artifact's own tab: the panel's card, its head floating over the
+     page under it (PreviewPane in SideSurface). -->
+<Piece name="files-preview-pane">
+  <div class="flex flex-col">
+    <SideSurface
+      label="Preview"
+      of="preview"
+      onclose={noop}
+      subtitle={ARTIFACT.ask ?? undefined}
+      title={ARTIFACT.title}
+    >
+      <div class="flex flex-col pt-(--side-room)">{@render page()}</div>
+    </SideSurface>
   </div>
 </Piece>

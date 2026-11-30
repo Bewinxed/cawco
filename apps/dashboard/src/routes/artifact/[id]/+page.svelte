@@ -15,10 +15,11 @@
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import paneBones from "#lib/components/ui/skeleton/bones/files-preview-pane.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
   import { IconAlert } from "#lib/icons.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { page } from "$app/state";
 
   const id = $derived(page.params.id ?? "");
@@ -39,7 +40,7 @@
 
   /** The session the hub's first frame named; null until then. */
   const instanceId = $derived(session.instanceId);
-  /** The tab's artifact as the hub last said: undefined until its first frame, which the opening block stands for. */
+  /** The tab's artifact as the hub last said: undefined until its first frame, while the panel's card waits as its bones. */
   const preview = $derived(
     instanceId ? session.preview(instanceId) : undefined
   );
@@ -80,18 +81,19 @@
           {/snippet}
         </EmptyState>
       </div>
-    {:else if instanceId && preview?.state === "open"}
-      <div class="flex min-h-0 flex-1 flex-col" in:reveal>
-        <PreviewPane {instanceId} ownTab />
-      </div>
     {:else}
-      <div
-        aria-hidden="true"
-        class="flex-1 rounded-lg bg-bg-2 p-space-4"
-        out:revealOut
+      <SkeletonOf
+        bones={paneBones}
+        class="flex-1"
+        column
+        fill
+        loading={!(instanceId && preview?.state === "open")}
+        place="files:artifact-tab"
       >
-        <Skeleton class="w-5/12" data-slot="block" line="body" radius="text" />
-      </div>
+        {#if instanceId}
+          <PreviewPane {instanceId} ownTab />
+        {/if}
+      </SkeletonOf>
     {/if}
   </div>
 </Overlays>
