@@ -5,6 +5,7 @@
    * the hub's words and Try again.
    */
   import RowFault from "#lib/cawco/RowFault.svelte";
+  import decisionsMemberRecordBones from "#lib/components/ui/skeleton/bones/decisions-member-record.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import type { RecordRead } from "./decides.svelte";
   import MemberRecordLines from "./MemberRecordLines.svelte";
@@ -32,8 +33,8 @@
 {:else}
   <SkeletonOf
     loading={read.state === "reading"}
-    name="decisions-member-record"
-    slot={`decisions:member-record:${member}`}
+    bones={decisionsMemberRecordBones}
+    place={`decisions:member-record:${member}`}
   >
     {#if read.state === "read"}
       <MemberRecordLines {now} {projectId} record={read.record} />

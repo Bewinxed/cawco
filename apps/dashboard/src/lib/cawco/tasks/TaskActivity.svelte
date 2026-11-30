@@ -23,6 +23,8 @@
     type TaskHistoryEvent,
   } from "#lib/cawco/project-tasks.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
+  import tasksActivityBones from "#lib/components/ui/skeleton/bones/tasks-activity.bones.json";
+  import tasksActivityEmptyBones from "#lib/components/ui/skeleton/bones/tasks-activity.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords, unreachable } from "#lib/platform/hub-read.js";
   import { idForWords, type SentWords } from "#lib/platform/id.js";
@@ -242,8 +244,9 @@
   <SkeletonOf
     count={pieces.length}
     loading={history === null && historyProblem === null && only === "all"}
-    name="tasks-activity"
-    slot={`tasks:activity:${taskId}`}
+    bones={tasksActivityBones}
+    empty={tasksActivityEmptyBones}
+    place={`tasks:activity:${taskId}`}
     typical={{ count: 3 }}
   >
     <ActivityStream

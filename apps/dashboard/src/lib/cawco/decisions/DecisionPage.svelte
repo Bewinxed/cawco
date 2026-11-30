@@ -27,12 +27,12 @@
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import { untrack } from "svelte";
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
-
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -335,8 +335,8 @@
       <!-- The record, its skeleton while a page the list had decided is read. -->
       <SkeletonOf
         loading={read === null}
-        name="decisions-record"
-        slot={`decisions:record:${projectId}:${name}`}
+        bones={decisionsRecordBones}
+        place={`decisions:record:${projectId}:${name}`}
       >
         {#if read?.record}
           <RecordGrid

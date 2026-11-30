@@ -42,6 +42,8 @@
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import pickersForgottenLedgerBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.bones.json";
+  import pickersForgottenLedgerEmptyBones from "#lib/components/ui/skeleton/bones/pickers-forgotten-ledger.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconArchive,
@@ -352,8 +354,9 @@
     <SkeletonOf
       count={rows.length}
       loading={list === null}
-      name="pickers-forgotten-ledger"
-      slot={PICKERS_FORGOTTEN_LEDGER_SLOT}
+      bones={pickersForgottenLedgerBones}
+      empty={pickersForgottenLedgerEmptyBones}
+      place={PICKERS_FORGOTTEN_LEDGER_SLOT}
       typical={{ count: 3 }}
     >
       {#if rows.length === 0}

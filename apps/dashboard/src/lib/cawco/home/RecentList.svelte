@@ -31,6 +31,8 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+  import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
+  import pickersRecentListEmptyBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import {
@@ -384,8 +386,9 @@
   <SkeletonOf
     count={entries.length}
     loading={!home.ready}
-    name="pickers-recent-list"
-    {...{ slot: PICKERS_RECENT_LIST_SLOT }}
+    bones={pickersRecentListBones}
+    empty={pickersRecentListEmptyBones}
+    place={PICKERS_RECENT_LIST_SLOT}
     typical={{ count: 3 }}
   >
     {#if entries.length === 0}

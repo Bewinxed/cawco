@@ -28,6 +28,9 @@
    */
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
+  import projectsTieConnectionsBones from "#lib/components/ui/skeleton/bones/projects-tie-connections.bones.json";
+  import projectsTieTeamsBones from "#lib/components/ui/skeleton/bones/projects-tie-teams.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconDocument,
@@ -597,8 +600,8 @@
               {:else}
                 <SkeletonOf
                   loading={connectionsRead?.state !== "read"}
-                  name="projects-tie-connections"
-                  slot="projects:tie-connections:{setupHome}"
+                  bones={projectsTieConnectionsBones}
+                  place="projects:tie-connections:{setupHome}"
                 >
                   {#if setupConnections.length === 0}
                     <!-- Said on the form's own ground, the way on beside it. -->
@@ -674,8 +677,8 @@
                   {:else}
                     <SkeletonOf
                       loading={teamsRead?.state !== "read"}
-                      name="projects-tie-teams"
-                      slot="projects:tie-teams"
+                      bones={projectsTieTeamsBones}
+                      place="projects:tie-teams"
                     >
                       <TieOptions
                         {disabled}
@@ -744,8 +747,8 @@
                   {:else}
                     <SkeletonOf
                       loading={projectsRead?.state !== "read"}
-                      name="projects-tie-boards"
-                      slot="projects:tie-boards"
+                      bones={projectsTieBoardsBones}
+                      place="projects:tie-boards"
                     >
                       <TieOptions
                         {disabled}

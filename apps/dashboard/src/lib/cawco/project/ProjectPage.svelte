@@ -154,6 +154,8 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import projectsBoardColumnBones from "#lib/components/ui/skeleton/bones/projects-board-column.bones.json";
+  import projectsEmptyBoardBones from "#lib/components/ui/skeleton/bones/projects-empty-board.bones.json";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -1965,8 +1967,8 @@
          captured skeleton. -->
     <SkeletonOf
       loading={!lead.project}
-      name="projects-empty-board"
-      slot="projects:empty-board:{projectId}"
+      bones={projectsEmptyBoardBones}
+      place="projects:empty-board:{projectId}"
     >
       {#if canTalk}
         <div in:reveal>
@@ -2333,8 +2335,8 @@
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}
           <SkeletonOf
             loading
-            name="projects-board-column"
-            slot="projects:board-column"
+            bones={projectsBoardColumnBones}
+            place="projects:board-column"
           />
         {/each}
       </div>

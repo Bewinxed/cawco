@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { deliverableKind } from "@cawco/core/deliverables";
+  import { filesWords } from "@cawco/core/words/files";
+  import { fileName } from "#lib/components/features/diff-language.js";
+  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   /**
    * A file of the project's folder on the hub, at its address on the
    * project page (`?file=<path>`, folderFileHref), drawn as what it is
@@ -16,10 +20,8 @@
    * A path the hub refuses (not in the folder, outside it) says so in the
    * hub's words; only the hub reads the folder.
    */
-  import { deliverableKind } from "@cawco/core/deliverables";
-  import { filesWords } from "@cawco/core/words/files";
-  import { fileName } from "#lib/components/features/diff-language.js";
-  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
+  import projectsFolderFileMarkdownBones from "#lib/components/ui/skeleton/bones/projects-folder-file-markdown.bones.json";
+  import projectsFolderFileTextBones from "#lib/components/ui/skeleton/bones/projects-folder-file-text.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { hub } from "#lib/platform/hub.js";
   import { failureWords, hubData, hubRefusal } from "#lib/platform/hub-read.js";
@@ -119,10 +121,10 @@
         <!-- The words as they are read stand as their captured skeleton. -->
         <SkeletonOf
           loading={content === null}
-          name={markdown
-            ? "projects-folder-file-markdown"
-            : "projects-folder-file-text"}
-          slot={fileSlot}
+          bones={markdown
+            ? projectsFolderFileMarkdownBones
+            : projectsFolderFileTextBones}
+          place={fileSlot}
         >
           {#if content !== null}
             <FolderFileText {content} {markdown} />

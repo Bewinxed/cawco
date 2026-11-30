@@ -27,6 +27,7 @@
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import decisionsKindsBones from "#lib/components/ui/skeleton/bones/decisions-kinds.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconClose, IconPen, IconPlus } from "#lib/icons.js";
   import type { WhoDecides } from "./decides.svelte";
@@ -278,8 +279,8 @@
         <SkeletonOf
           count={who.kinds.length}
           loading={who.read.state === "reading"}
-          name="decisions-kinds"
-          slot={"decisions:kinds"}
+          bones={decisionsKindsBones}
+          place={"decisions:kinds"}
           typical={{ count: 6 }}
         >
           {@render adding()}

@@ -40,6 +40,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
+  import tasksLinkTitleBones from "#lib/components/ui/skeleton/bones/tasks-link-title.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconArrowUpRight, IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -248,8 +249,8 @@
           {#if glyph === "pending" || link.title}
             <SkeletonOf
               loading={glyph === "pending"}
-              name="tasks-link-title"
-              slot={"tasks:link-title"}
+              bones={tasksLinkTitleBones}
+              place={"tasks:link-title"}
             >
               <LinkTitle failed={glyph === "failed"} title={link.title} />
             </SkeletonOf>
