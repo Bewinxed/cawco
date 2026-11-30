@@ -23,7 +23,7 @@
 >
   {#if heading}
     <CommandPrimitive.GroupHeading
-      class="px-menu-text coarse:px-menu-text-coarse py-1.5 type-label text-tx-2"
+      class="px-(--menu-text) coarse:px-(--menu-text-coarse) py-1.5 type-label text-tx-2"
     >
       {heading}
     </CommandPrimitive.GroupHeading>

@@ -157,7 +157,6 @@
 :where(.before\:bg-linear-to-b\/srgb)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
-:where(.before\:bg-veil)::before,
 :where(.before\:border-t)::before,
 :where(.before\:border-t-ui)::before,
 :where(.before\:bottom-full)::before,
@@ -175,6 +174,7 @@
 :where(.before\:from-mark-deck-cast)::before,
 :where(.before\:from-transparent)::before,
 :where(.before\:glass-backdrop)::before,
+:where(.before\:glass-ground)::before,
 :where(.before\:h-\(--cast-h\))::before,
 :where(.before\:h-\(--fade-len\))::before,
 :where(.before\:h-0\.5)::before,
@@ -211,7 +211,6 @@
 :where(.before\:z-1)::before,
 :where(.before\:z-2)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
-:where(.contrast-more\:before\:bg-bg)::before,
 :where(.contrast-more\:before\:edge-ink-tx-2)::before,
 :where(
   .data-\[band-at\=first\]\:before\:rounded-t-sm[data-band-at="first"]
@@ -368,7 +367,6 @@
     :is(:where(code):not(:where([class~="not-prose"], [class~="not-prose"] *)))
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
-:where(.reduced-transparency\:before\:bg-bg)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
 :where(.sketch-well)::before,
 :where(.status-failed\:before\:bg-bg-2[data-status="failed"])::before,

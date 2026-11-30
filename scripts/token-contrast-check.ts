@@ -141,8 +141,7 @@ const S = {
   glyphs: "status roles (theme.css)",
   breath: "DESIGN.md, Motion: live marks breathe; token breath-floor",
   nest: "token nest ('about 2.3:1 to 2.5:1')",
-  tipKey:
-    "a key on a tooltip: the tooltip's word ink (bg) on its lifted ground (theme.css tip-key)",
+  tip: "a tooltip's words: tx on its ground, a level above the page (theme.css tip)",
   toast:
     "a toast's words: a float two steps up the ladder, its title tx and its line tx-2 in both schemes (app.css, sonner's toasts)",
   statusTile:
@@ -201,14 +200,14 @@ const PAIRS: Pair[] = [
     floor: UI,
     source: S.statusTile,
   })),
-  // A key on a tooltip's inverted ink: the tooltip's words (bg) on the
-  // key's lifted ground (theme.css tip-key).
+  // A tooltip's words on its ground, a level above the page (theme.css
+  // tip, the ladder's level 1).
   {
-    label: "bg on a tooltip's key",
-    fg: "bg",
-    bg: ["tip-key"],
+    label: "tx on a tooltip (level 1)",
+    fg: "tx",
+    bg: ["light-dark({neutral-98}, {base-950})"],
     floor: TEXT,
-    source: S.tipKey,
+    source: S.tip,
   },
   // A toast's title and its line, on its level-2 ground (app.css), whatever
   // scheme sonner's own theme names.

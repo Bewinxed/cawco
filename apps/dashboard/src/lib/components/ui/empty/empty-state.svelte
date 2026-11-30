@@ -172,7 +172,10 @@
           {@render why()}
         </p>
       {/if}
-      <div class={cn(emptyActionVariants({ actionWidth }), "flow-root mt-space-4")} data-box>
+      <div
+        class={cn(emptyActionVariants({ actionWidth }), "flow-root mt-space-4")}
+        data-box
+      >
         {@render action()}
       </div>
     </div>

@@ -108,7 +108,11 @@ export const NewFilled = {
   args: { variant: "note-new-solid", icon: IconStars, words: "New" },
 };
 export const ImprovedFilled = {
-  args: { variant: "note-improved-solid", icon: IconGraphUp, words: "Improved" },
+  args: {
+    variant: "note-improved-solid",
+    icon: IconGraphUp,
+    words: "Improved",
+  },
 };
 export const FixedFilled = {
   args: { variant: "note-fixed-solid", icon: IconBug, words: "Fixed" },
