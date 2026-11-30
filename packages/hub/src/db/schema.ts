@@ -4040,37 +4040,6 @@ export const turnUsage = sqliteTable(
 );
 
 /**
- * What a delegate's fresh start reads before its first answer: the tokens of
- * its session's first request, as its harness answered them (agent-socket
- * turn-flow.ts), one row per session started fresh (no fork, no resume).
- * A `delegate` call prices a new session of a type and harness by these
- * (limit-decision.ts `freshStartUsd`). Kept as long as {@link turnUsage}.
- */
-export const startRequests = sqliteTable(
-  "start_requests",
-  {
-    instanceId: sessionColumn("instance_id").primaryKey(),
-    delegateType: text("delegate_type").notNull(),
-    harness: storedEnum(z.enum(HARNESSES))("harness").notNull(),
-    model: text("model").notNull(),
-    /** The session's cache lifetime as it stood then: what its writes were priced at. */
-    cacheTtl: storedEnum(CacheTtlSchema)("cache_ttl"),
-    /** Uncached input. */
-    inputTokens: integer("input_tokens").notNull(),
-    cacheReadTokens: integer("cache_read_tokens").notNull(),
-    cacheWriteTokens: integer("cache_write_tokens").notNull(),
-    at: timestamp("at").notNull(),
-  },
-  (table) => [
-    index("start_requests_type_idx").on(
-      table.delegateType,
-      table.harness,
-      table.at
-    ),
-  ]
-);
-
-/**
  * Every tool call a machine's gateway relayed under an idempotency key, and
  * its answer once it has one (tool-call-keys.ts): a call sent again under
  * the same key is answered this, never run again. Kept

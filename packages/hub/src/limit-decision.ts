@@ -478,7 +478,13 @@ export const sessionCostsOf = (
   } else if (rates && prompt > 0) {
     nextTurnUsd = prompt * rates.read + NEXT_TURN_START_USD;
   }
-  return { measured: scale !== null, rates, requestsPerTurn, nextTurnUsd };
+  return {
+    measured: scale !== null,
+    rates,
+    requestsPerTurn,
+    nextTurnUsd,
+    turns: turns.length,
+  };
 };
 
 /** Listed rates scaled by what a session's own turns cost against them; as listed with no scale. */

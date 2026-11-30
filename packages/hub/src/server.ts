@@ -12088,10 +12088,6 @@ export const createServer = (
     if (gone > 0) {
       console.info(`[usage] pruned ${gone} turns past retention`);
     }
-    const starts = db.startRequests.prune();
-    if (starts > 0) {
-      console.info(`[usage] pruned ${starts} fresh starts past retention`);
-    }
   };
   pruneTurnUsage();
   lifetime.every("turn usage pruned", DAY_MS, pruneTurnUsage);

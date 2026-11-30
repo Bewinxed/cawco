@@ -87,14 +87,15 @@ export interface Rates {
 /**
  * What a session's tokens cost: its rates (`measured` when its own turns'
  * `turn_usage.cost_usd` scaled the listed ones), its usual requests per
- * turn, and what its next turn costs, dollars (its recent turns' average;
- * null when unpriced).
+ * turn, and what its next turn costs, dollars (its recent turns' average
+ * over `turns` of them; a start value with none; null when unpriced).
  */
 export interface SessionCosts {
   measured: boolean;
   nextTurnUsd: number | null;
   rates: Rates | null;
   requestsPerTurn: number;
+  turns: number;
 }
 
 /** One window of an account as the decision reads it. */
@@ -331,9 +332,10 @@ export interface TurnChoice {
 /**
  * What a `delegate` call of a type that builds is decided on, while a
  * session it started already owns the work (work-items.ts `warmOwner`):
- * that owner's cache, context and prices, and what a fresh session's first
- * request costs, dollars, as its type's fresh starts measured it
- * (fresh-start.ts `freshStartUsd`); null when unmeasured or unpriced.
+ * that owner's cache and measured prices, and what a fresh session of the
+ * call's type and harness pays for its first turn, dollars, as every
+ * recorded one paid (db turn-usage.ts `firstTurnUsd`); null when none
+ * of that type and harness has a priced first turn.
  */
 export interface DispatchFacts {
   freshUsd: number | null;
@@ -343,10 +345,10 @@ export interface DispatchFacts {
 
 /**
  * What a `delegate` call does: hand the work to its warm owner, whose next
- * request re-reads its context for less than a fresh start writes its own
- * (`handoff`, with when its cache goes cold); or start the new session, its
- * owner cold (`cold`), dearer (`dearer`), or either price or its cache
- * unknown (`unknown`). Each price in dollars, null when unknown.
+ * turn costs less than a fresh start's first turn (`handoff`, with when its
+ * cache goes cold); or start the new session, its owner cold (`cold`),
+ * dearer (`dearer`), or either price or its cache unknown (`unknown`). Each
+ * price in dollars, null when unknown.
  */
 export type DispatchChoice =
   | { kind: "handoff"; ownerUsd: number; freshUsd: number; until: number }
@@ -927,15 +929,15 @@ const decideTurn = (facts: TurnFacts, trigger: TurnTrigger): TurnChoice => {
 };
 
 /**
- * A `delegate` call against the warm owner of its work: the owner's next
- * request priced as staying is ({@link stayPrice}), against a fresh
- * start's. Handed off only while the owner's cache is warm and its price is
- * known and below the fresh start's; unknown starts the new session and
- * says so.
+ * A `delegate` call against the warm owner of its work, turn against turn
+ * from recorded usage: the owner's next turn as its own recent turns cost
+ * ({@link SessionCosts}, null until it has one), against a fresh start's
+ * first turn. Handed off only while the owner's cache is warm and its turn
+ * costs less; unknown starts the new session and says so.
  */
 export const decideDispatch = (facts: DispatchFacts): DispatchChoice => {
   const { owner, freshUsd } = facts;
-  const ownerUsd = stayPrice({ now: facts.now, session: owner });
+  const ownerUsd = owner.costs.turns > 0 ? owner.costs.nextTurnUsd : null;
   if (owner.cache.kind === "cold") {
     return { kind: "start", why: "cold", ownerUsd, freshUsd };
   }

@@ -146,7 +146,7 @@ export const workWords = {
    * A `delegate` call refused for its warm owner (hub work-items.ts
    * `warmOwner`): the session that already owns the work, by its link and
    * handle; what it owns; how long its cache stays warm; its next turn's
-   * price against a fresh start's; and the call that sends it the work, a
+   * price against a fresh start's first turn; and the call that sends it the work, a
    * handoff while it runs, a follow-up in its workspace once it reported.
    */
   warmOwnerRefused: (owner: {
@@ -160,7 +160,7 @@ export const workWords = {
     /** Its workspace, once it reported; absent while it runs. */
     workspace?: string;
   }) =>
-    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. Its next turn re-reads its context for ${usdWords(owner.ownerUsd)}; a fresh ${owner.fresh} session would pay ${usdWords(owner.freshUsd)} to write its own. Give it the work instead: ${
+    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. Its next turn costs ${usdWords(owner.ownerUsd)} by its recent turns; a fresh ${owner.fresh} session's first turn costs ${usdWords(owner.freshUsd)} by the ones recorded. Give it the work instead: ${
       owner.workspace
         ? `delegate({ workspace: "${owner.workspace}", title, prompt })`
         : `handoff({ target: "${owner.handle}", message })`
@@ -168,10 +168,11 @@ export const workWords = {
   /**
    * What a started `delegate` adds when it could not be priced against the
    * session that owns its work (hub work-items.ts `warmOwner`): that session,
-   * what it owns, and each price or reading that was unknown.
+   * what it owns, and each reason a price or reading was unknown, a clause
+   * each.
    */
   notPriced: (link: string, owns: string, unknown: readonly string[]) =>
-    `Not priced against ${link}, which owns ${owns}: ${unknown.join(", ")} unknown.`,
+    `Not priced against ${link}, which owns ${owns}: ${unknown.join("; ")}.`,
   /** `type`: the caller's own delegate type, when it has one. */
   mayStartOnly: (type: string | null, allowed: readonly string[]) =>
     `${type ? `This session's type ${type}` : "This session"} may start only: ${allowed.join(", ")}.`,

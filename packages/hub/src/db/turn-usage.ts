@@ -1,6 +1,7 @@
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { ClaudeModelUsage } from "@cawco/core/session-messages";
 import { DAY_MS } from "@cawco/core/time";
-import { and, asc, desc, eq, gte, isNotNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { instances, turnUsage } from "./schema";
 import { noteTurns } from "./usage-periods";
@@ -16,6 +17,19 @@ export interface TurnUsageDb {
    * sign-in there a model's answer proved.
    */
   readonly accountsUsedOn: (machineId: string, since: number) => Set<string>;
+  /**
+   * What a new session of `delegateType` on `harness` pays for its first
+   * turn, dollars: the median of what every recorded session of that type
+   * and harness, forked as `forked` says, paid for its own. A session
+   * counts when it started since the oldest turn kept (so its first turn is
+   * kept too) and its first turn that is no keep-alive was priced, the
+   * turn's rows of every model summed. Null when none counts.
+   */
+  readonly firstTurnUsd: (
+    delegateType: string,
+    harness: HarnessKind,
+    forked: boolean
+  ) => number | null;
   /** One account's turns over a time range, oldest first; every turn with none named. */
   readonly list: (q: {
     accountId?: string;
@@ -42,6 +56,18 @@ export interface TurnUsageDb {
     seen?: Record<string, ClaudeModelUsage>
   ) => void;
 }
+
+/** The middle of `values`, the mean of the two middle ones when even; null for none. */
+const median = (values: number[]): number | null => {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length === 0) {
+    return null;
+  }
+  return sorted.length % 2 === 1
+    ? (sorted[middle] ?? null)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+};
 
 export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
   accountsUsedOn: (machineId, since) =>
@@ -83,6 +109,35 @@ export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
       }
     });
   },
+  firstTurnUsd: (delegateType, harness, forked) =>
+    median(
+      db
+        .all<{ usd: number }>(
+          sql`with fresh as (
+          select ${turnUsage.instanceId} as instance_id, ${turnUsage.resultId} as result_id,
+            row_number() over (
+              partition by ${turnUsage.instanceId}
+              order by ${turnUsage.at}, ${turnUsage.resultId}
+            ) as n
+          from ${turnUsage}
+          inner join ${instances} on ${instances.id} = ${turnUsage.instanceId}
+          where ${instances.delegateType} = ${delegateType}
+            and ${instances.harness} = ${harness}
+            and (${instances.forkedFrom} is not null) = ${forked ? 1 : 0}
+            and ${instances.createdAt} >= (select min(${turnUsage.at}) from ${turnUsage})
+            and ${turnUsage.keepAlive} = 0
+        )
+        select sum(${turnUsage.costUsd}) as usd
+        from fresh
+        inner join ${turnUsage}
+          on ${turnUsage.instanceId} = fresh.instance_id
+          and ${turnUsage.resultId} = fresh.result_id
+        where fresh.n = 1
+        group by fresh.instance_id
+        having count(${turnUsage.costUsd}) > 0`
+        )
+        .map((row) => row.usd)
+    ),
   list: ({ accountId, since, until }) =>
     db
       .select()
