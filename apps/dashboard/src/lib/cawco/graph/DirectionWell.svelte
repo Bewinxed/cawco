@@ -1,9 +1,24 @@
 <script lang="ts" module>
+  import { getContext, setContext } from "svelte";
+
   /** Where a direction's live drawing stands: on its way, drawn, or failed with why. */
   export type DirectionDrawing =
     | { state: "loading" }
     | { state: "drawn" }
     | { state: "failed"; why: string };
+
+  const BARE = Symbol("direction-well-bare");
+
+  /**
+   * Every direction well under the caller stands bare: what holds it is
+   * already the well (an option tile's picture, recessed to the tile's
+   * edges), so it draws no recess, corner or floor of its own, and gives
+   * back the room its drawing's page keeps round the drawing (the stage's
+   * space-4 gutter), so the drawing stands on its holder's own room.
+   */
+  export function bareWells(): void {
+    setContext(BARE, true);
+  }
 </script>
 
 <script lang="ts">
@@ -37,12 +52,17 @@
     /** The live drawing; it stands under the cover until drawn. */
     children?: Snippet;
   } = $props();
+
+  const bare = getContext<boolean | undefined>(BARE) === true;
 </script>
 
 <figure
   aria-busy={drawing.state === "loading" || undefined}
   aria-label={graphWords.directionWell(name)}
-  class="relative m-0 grid min-h-40 min-w-0 overflow-clip rounded-sm recess"
+  class={[
+    "relative grid min-w-0",
+    bare ? "-m-space-4" : "m-0 min-h-40 overflow-clip rounded-sm recess",
+  ]}
   data-drawing={drawing.state}
   data-slot="direction-well"
 >
