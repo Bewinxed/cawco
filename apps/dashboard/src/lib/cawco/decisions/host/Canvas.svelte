@@ -9,8 +9,8 @@
   `CANVAS_EMBED_SIZE` with its size at zoom 1 and its view's margin), and
   the frame stands at that size, so the canvas fits its drawing at zoom 1,
   1 CSS px per px; its well hugs it and scrolls it sideways where it is
-  wider (Well.svelte). Until the canvas has told it, its skeleton holds the
-  well. The frame takes no presses: Open to draw opens the canvas
+  wider (Well.svelte). Until the canvas has told it, its picture's bones
+  hold the well. The frame takes no presses: Open to draw opens the canvas
   where a chip of it opens (the host's `openReference`, asked through the
   overlay's `cawco.open`), where it is drawn. One the hub no longer holds
   says so in words where it would stand; one its origin no longer serves
@@ -20,7 +20,8 @@
   import { type FrameSays, pageSaid } from "@cawco/core/page-wire";
   import { CANVAS_EMBED_SIZE } from "@cawco/core/stage";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { revealHere, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, downIn } from "../../preview/frame-down";
@@ -134,8 +135,8 @@
         why={down.why}
       />
     {:else if !shape}
-      <div class="w-full" out:revealOut>
-        <Skeleton class="w-full" height="view" />
+      <div class="h-40 w-full" out:revealOut>
+        <SkeletonOf bones={embedBones} fill loading place="decisions:canvas" />
       </div>
     {/if}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load names the canvas to the frame's overlay. -->

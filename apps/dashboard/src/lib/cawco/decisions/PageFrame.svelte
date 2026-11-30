@@ -12,7 +12,8 @@
    * which lands it where it was loading (preview/pass.ts `entryTo`). Loaded and in view, it tells the hub
    * that each session's panel showing this page has it on screen, as the
    * pane does (PreviewPane): the agent's artifact_create or artifact_show
-   * answers from it.
+   * answers from it. Until its frame has loaded it waits as the frame's
+   * bones, the frame mounted under them.
    */
   import type { FrameSays } from "@cawco/core/page-wire";
   import {
@@ -38,9 +39,10 @@
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconDocument } from "#lib/icons.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
 
@@ -66,6 +68,8 @@
   let frame = $state<HTMLIFrameElement | null>(null);
   let origin = $state<string | null>(null);
   let src = $state<string | null>(null);
+  /** Its frame has loaded the page it was given. */
+  let loaded = $state(false);
   let problem = $state<string | null>(null);
   /** The proxy's own page stands in its frame (`cawco:down`, frame-down.ts): nothing serves the page. */
   let down = $state<Down | null>(null);
@@ -127,6 +131,7 @@
     problem = null;
     down = null;
     src = null;
+    loaded = false;
     connected = false;
     notSent = null;
     turnedAway = 0;
@@ -177,6 +182,7 @@
   );
 
   function hello() {
+    loaded = true;
     connected = false;
     post({
       type: "cawco:hello",
@@ -338,7 +344,7 @@
     }}
     why={down.why}
   />
-{:else if src}
+{:else}
   {#if notSent}
     <!-- The page's Send that didn't go: said over the page, never over its
          Send, which goes again from where it stands. -->
@@ -350,18 +356,27 @@
       {notSent}
     </p>
   {/if}
-  <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
-  <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
-  <iframe
-    class="block min-h-0 w-full flex-auto border-none border-current bg-transparent"
-    onload={hello}
-    {src}
-    title="Decision page: {title}"
-    bind:this={frame}
-    in:reveal
-  ></iframe>
-{:else}
-  <div aria-hidden="true" class="flex-auto p-space-4" out:revealOut>
-    <Skeleton class="w-2/5" data-slot="block" line="body" radius="text" />
-  </div>
+  <!-- The frame's bones until the page has loaded, the frame mounted under
+       them from the moment its address is known. -->
+  <SkeletonOf
+    bones={pageBones}
+    class="flex-auto"
+    column
+    fill
+    loading={!loaded}
+    mounted
+    place="decisions:page-frame"
+  >
+    {#if src}
+      <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
+      <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
+      <iframe
+        class="block min-h-0 w-full flex-auto border-none border-current bg-transparent"
+        onload={hello}
+        {src}
+        title="Decision page: {title}"
+        bind:this={frame}
+      ></iframe>
+    {/if}
+  </SkeletonOf>
 {/if}
