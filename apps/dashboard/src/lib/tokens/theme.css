@@ -1180,13 +1180,30 @@
 }
 
 /* A toggle: on is its own pressed step held, its edge its own (no accent).
-   A button is one whenever it carries `aria-pressed`. */
+   A button is one whenever it carries `aria-pressed`. A toggle that rests
+   flat (`control-quiet`, `control-outline`) rises a step when it is on
+   instead, on the lifted ground with the edge rule's ring and step, and
+   rises and settles over the control's own duration (the owner's pin on
+   the board, 2026-11-30: "when pinned why don't we elevate it instead"). */
 @utility control-toggle {
   --control-on-edge: var(
     --control-rest-edge,
     var(--control-default-edge, var(--edge-ink))
   );
   --control-on-layer: var(--control-press, var(--color-ui-2));
+
+  &:is(.control-quiet, .control-outline) {
+    --control-transitions: --control-edge, box-shadow, background-color, color;
+  }
+  &:is(.control-quiet, .control-outline):is(
+      [aria-pressed="true"],
+      [data-state="on"]
+    ) {
+    --control-fill: var(--surface-ground);
+    --control-on-edge: var(--edge-ink);
+    --control-on-layer: transparent;
+    --control-lift: var(--edge-contact), var(--edge-step);
+  }
 }
 
 /* A setting that cannot change where it is shown: sunk, steady. */
