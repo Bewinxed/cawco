@@ -383,16 +383,6 @@
     oklch(from var(--neutral-100) l c h / 0.2),
     oklch(from var(--base-black) l c h / 0.2)
   );
-  /* A key on a tooltip's inverted ink (theme.css `tip-key`): one step
-     lighter than that ink, ringed in its scale over its contact shadow. */
-  --color-tip-key: light-dark(
-    oklch(from var(--neutral-17) calc(l + 0.1) c h),
-    oklch(from var(--base-200) calc(l + 0.08) c h)
-  );
-  --color-tip-key-ring: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.14),
-    oklch(from var(--neutral-0) l c h / 0.16)
-  );
   /* Brand art pigments (3): mascot, favicon, OG art. */
   --color-spark: var(--pigment-spark);
   --color-paper: var(--pigment-paper);
@@ -908,17 +898,39 @@
   @apply edge-flow;
   --ring: var(--lift-ring, var(--edge-ink));
 }
-/* One step above a tooltip's ground: the tooltip is the page's ink
-   inverted, no level on the ladder, so its key takes a ground of its own a
-   step lighter than that ink, raised as a badge is, the edge rule's one
-   step (`edge-flow`) with its ring in the ink's scale, its word in the
-   tooltip's own ink (bg); the owner's pin: "this should use the single
-   elevated style as the badges". */
-@utility tip-key {
-  background-color: var(--color-tip-key);
-  color: var(--color-bg);
-  @apply edge-flow;
-  --ring: var(--color-tip-key-ring);
+/* A tooltip (the kit's, a mention's, a rail's label): the page's own
+   scheme, light on light and dark on dark, one level above the surface it
+   names (`--surface-level`, the kit sets it from the surface it opens in),
+   floating with the edge rule's float; its words in the strong ink (the
+   owner's pin on the tooltip: "the same light on light, dark on dark, just
+   1 level elevated"). A key in it is the badge's lift, a step above it. */
+@utility tip {
+  --surface-offset: 1;
+  @apply surface-ground;
+  background-color: var(--surface-ground);
+  color: var(--color-tx);
+  @apply edge-float;
+}
+/* A tooltip's arrow: a square of its ground turned half out of its side,
+   ringed as the tooltip is, cut to its outer half (the triangle beyond the
+   diagonal through its centre, which stands inside the tooltip's edge), so
+   its ring meets the tooltip's on its two outer sides alone. A tenth past
+   the box keeps the ring in. */
+@utility tip-arrow {
+  background-color: var(--surface-ground);
+  @apply edge-float;
+  [data-side="top"] > & {
+    clip-path: polygon(110% -10%, 110% 110%, -10% 110%);
+  }
+  [data-side="bottom"] > & {
+    clip-path: polygon(-10% -10%, 110% -10%, -10% 110%);
+  }
+  [data-side="left"] > & {
+    clip-path: polygon(-10% -10%, 110% -10%, 110% 110%);
+  }
+  [data-side="right"] > & {
+    clip-path: polygon(-10% -10%, 110% 110%, -10% 110%);
+  }
 }
 @utility lift-ink {
   color: var(
@@ -1071,10 +1083,14 @@
   /* The layer fills the whole box, the transparent border's band included,
      on the box's own outer curve, as the fill does: laid over the border
      box with the box's radius. */
+  /* The edge's width as the layer reads it: --box-edge does not inherit,
+     so read on ::before it was 0 and the layer left the border's band
+     unwashed, a light rim inside the ring under the pointer. */
+  --layer-edge: var(--box-edge);
   &::before {
     content: var(--control-layer-before, "");
     position: absolute;
-    inset: calc(var(--box-edge) * -1);
+    inset: calc(var(--layer-edge) * -1);
     z-index: -1;
     border-radius: inherit;
     background-color: var(--control-layer);
@@ -1132,12 +1148,17 @@
     --control-layer: var(--control-on-layer, var(--color-ui));
     --control-layer-shown: 1;
   }
+  /* Open, it holds its pressed step under the pointer too: the hover's
+     lighter layer over it read as the press letting go, and leaving made it
+     darker again (the owner's pin on the select: "it dims… then it
+     undims… when i move the mouse outside, it's even darker"). */
   @media (hover: hover) {
     &:hover:not(
         :disabled,
         [aria-disabled="true"]:not([aria-busy="true"]),
         :active,
-        [data-pressed]
+        [data-pressed],
+        [aria-expanded="true"]
       ) {
       --control-layer: var(--control-hover, var(--color-ui));
       --control-layer-shown: 1;
@@ -1255,12 +1276,24 @@
   --control-lift: 0 0 #0000;
 }
 
-/* An option a gliding pill marks: chosen, it draws neither edge nor layer,
-   the pill under it does. */
+/* An option a gliding pill marks: chosen, it draws neither edge, layer nor
+   lift, the pill under it does, alone (its lift kept over the pill stacked
+   a raised option's shadow on the pill's sunk ground and coral ring: the
+   owner's pin on the option group, "so many overlapping shadows/tints").
+   Chosen, no hover or press layer washes the pill either: under the
+   pointer that picked it, the hover's grey over the pill's left it darker
+   than the pick. Its edge and lift go and come back over the pill's
+   glide. */
 @utility control-glide {
   --control-fill: transparent;
   --control-on-edge: transparent;
   --control-on-layer: transparent;
+  --control-duration: var(--duration-base);
+  &:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
+    --control-lift: 0 0 #0000;
+    --control-hover: transparent;
+    --control-press: transparent;
+  }
 }
 
 /* Keyboard focus for what is no control surface (owner's picks, 2026-11-24):

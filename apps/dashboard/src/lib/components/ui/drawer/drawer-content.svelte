@@ -55,15 +55,14 @@
 
   /** The bottom sheet's 100×6 grabber (DESIGN.md, Drawer), above its one
       header; the kit dialog's sheet under the phone line wears it too. It is
-      a control (a press steps the sheet's stops), so it holds the kit's
-      non-text contrast against the sheet (`border-contrast`, 3:1 or more in
-      both schemes, WCAG 1.4.11): `neutral-2` on the raised sheet was about
-      1.05:1 and read as no control at all (the review of 7 November). It
+      drawn in the faint ink (`tx-3`), as an Apple sheet's grabber is a
+      light grey: in the muted ink it read as a dark bar (the owner's pin:
+      "this handlebar has no need to be dark"). It
       stands a space-2 clear above and below, as an Apple sheet's grabber
       sits close to its edge (the owner's pin: "the handlebar for the drawer
       takes too much vertical space"). */
   export const grabberVariants = tv({
-    base: "mx-auto my-space-2 h-1.5 w-25 shrink-0 rounded-pill bg-tx-2",
+    base: "mx-auto my-space-2 h-1.5 w-25 shrink-0 rounded-pill bg-tx-3",
   });
 </script>
 

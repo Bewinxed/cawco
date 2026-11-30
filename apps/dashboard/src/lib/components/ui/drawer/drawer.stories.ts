@@ -3,6 +3,7 @@
  * its own (drawer-fixture): the phone's bottom sheet open at its head. The
  * meta's args are every story's.
  */
+import { IconFolder, IconLaptop, IconServer } from "#lib/icons.js";
 import DrawerFixture from "./drawer-fixture.svelte";
 
 export default {
@@ -10,7 +11,11 @@ export default {
   component: DrawerFixture,
   args: {
     title: "Move this session",
-    rows: ["To studio-mac", "To nimbus-build-02", "To a new workspace"],
+    rows: [
+      { label: "To studio-mac", icon: IconLaptop },
+      { label: "To nimbus-build-02", icon: IconServer },
+      { label: "To a new workspace", icon: IconFolder },
+    ],
     height: 300,
   },
   parameters: { viewport: "phone" },

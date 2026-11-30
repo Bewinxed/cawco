@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   /**
    * The kit's Sheet in a frame of its own (its states file's): open from
    * its side over its scrim, drawn in place (the portal off) in a box that
@@ -19,8 +20,8 @@
     title: string;
     /** The edge it comes from. */
     side: "left" | "right";
-    /** What it lists. */
-    rows: string[];
+    /** What it lists: each row's words and its glyph. */
+    rows: { label: string; icon: Component }[];
     /** The frame's height, px. */
     height: number;
   } = $props();
@@ -42,12 +43,14 @@
     >
       <div
         class={[
-          "flex min-h-0 flex-1 flex-col gap-space-1 overflow-y-auto p-space-4",
+          "flex min-h-0 flex-1 flex-col gap-space-1 overflow-y-auto p-4",
           Sheet.scroller,
         ]}
       >
-        {#each rows as row (row)}
-          <Button align="row" variant="ghost">{row}</Button>
+        {#each rows as row (row.label)}
+          <Button align="row" class="mark-hang" variant="ghost"
+            ><row.icon />{row.label}</Button
+          >
         {/each}
       </div>
     </Sheet.Content>

@@ -5,6 +5,7 @@
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
+  import { rise } from "#lib/components/ui/elevated/index.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
   import { isOpen } from "./tooltip-open";
@@ -32,6 +33,9 @@
         ComponentProps<typeof TooltipPortal>
       >;
     } = $props();
+  /** One level above the surface it opens in (theme.css `tip`). */
+  const surfaceLevel = rise("panel");
+
   /** Its root is open: only then is its portal in the body (tooltip-open.ts). */
   const open = isOpen();
 
@@ -61,19 +65,20 @@
   <TooltipPortal {...portalProps}>
     <TooltipPrimitive.ContentStatic
       class={cn(
-        /* Solid ink, never coral (DESIGN.md, Tooltip): the ink fill, the text
-         on it, meta type, 8px radius. A tooltip that waited its delay fades in
+        /* The page's own scheme one level above the surface it opens in
+         (theme.css `tip`), meta type, 8px radius. A tooltip that waited its delay fades in
          over --duration-base settling `--tip-rise` toward its trigger
          (`--kit-tip-from`, by the side its layer took), one opened while
          another has just been open (bits-ui's `instant-open`), from the
          keyboard or by a tap stands at once, as does every leaving, so moving
          on is never held up. With reduced motion only the first one's fade
          runs. */
-        "group/tip relative rounded-sm bg-tx text-bg type-meta [--kit-tip-from:0_2px] data-[side=bottom]:[--kit-tip-from:0_calc(-1*2px)] data-[side=left]:[--kit-tip-from:2px_0] data-[side=right]:[--kit-tip-from:calc(-1*2px)_0] data-[state=delayed-open]:animate-fade-in motion-safe:data-[state=delayed-open]:animate-tip-in",
+        "group/tip relative rounded-sm tip type-meta [--kit-tip-from:0_2px] data-[side=bottom]:[--kit-tip-from:0_calc(-1*2px)] data-[side=left]:[--kit-tip-from:2px_0] data-[side=right]:[--kit-tip-from:calc(-1*2px)_0] data-[state=delayed-open]:animate-fade-in motion-safe:data-[state=delayed-open]:animate-tip-in",
         "inline-flex w-fit max-w-80 origin-(--kit-origin) items-center gap-1.5 px-2.5 py-1.5",
         className
       )}
       data-slot="tooltip-content"
+      style="--surface-level: {surfaceLevel}"
       {escapeKeydownBehavior}
       {interactOutsideBehavior}
       bind:ref
@@ -85,12 +90,13 @@
             {@render children?.()}
             <!-- Its arrow, drawn on the side it opened from and pointing at
                  its anchor's centre (`--kit-arrow-at`, its layer's), kept
-                 clear of its rounded corners: a square of its ink turned
-                 half out of its edge. -->
+                 clear of its rounded corners: a square of its ground turned
+                 half out of its edge, ringed on its outer sides
+                 (theme.css `tip-arrow`). -->
             <span
               aria-hidden="true"
               class={cn(
-                "pointer-events-none absolute size-2.5 rotate-45 rounded-xs bg-tx",
+                "pointer-events-none absolute size-2.5 rotate-45 rounded-xs tip-arrow",
                 "group-data-[side=top]/tip:top-full group-data-[side=bottom]/tip:bottom-full group-data-[side=top]/tip:left-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=bottom]/tip:left-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=top]/tip:-translate-x-1/2 group-data-[side=bottom]/tip:-translate-x-1/2 group-data-[side=top]/tip:-translate-y-[calc(50%+2px)] group-data-[side=bottom]/tip:translate-y-[calc(50%+2px)]",
                 "group-data-[side=left]/tip:left-full group-data-[side=right]/tip:right-full group-data-[side=left]/tip:top-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=right]/tip:top-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=left]/tip:-translate-y-1/2 group-data-[side=right]/tip:-translate-y-1/2 group-data-[side=left]/tip:-translate-x-[calc(50%+2px)] group-data-[side=right]/tip:translate-x-[calc(50%+2px)]",
                 arrowClasses
