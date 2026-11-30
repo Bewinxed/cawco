@@ -24,7 +24,7 @@
            (the dot drawn before its children) unless a glyph leads it.
            Every status badge is its ink on a tint of that ink (owner,
            2026-11-24: "colored badges with matching text color"). */
-        attn: "lift-tint [--lift-ink:var(--color-caution)]",
+        attn: "lift-tint [--lift-ink:var(--color-needs)]",
         done: "lift-tint [--lift-ink:var(--color-success)]",
         fail: "lift-tint [--lift-ink:var(--color-danger)]",
         /* A release note's section (Caw's panel's surface brief, Update notice: "New in
@@ -44,7 +44,7 @@
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
         "attn-count":
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-caution)]",
+          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-needs)]",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**

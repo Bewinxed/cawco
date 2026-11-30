@@ -21,7 +21,7 @@
    * surface it stands in, its 1px ring tinted with the mark's ink. The ink
    * is the agent's own colour (Caw's coral, a label hue picked for each
    * other agent, the neutral text ink for OpenCode and the text's second
-   * ink for any agent without a mark), the caution ink while it needs you
+   * ink for any agent without a mark), the needs ink while it needs you
    * and the danger ink when it failed. Its size and corner are the
    * generator's (dot-matrix.ts `TILE`).
    */
@@ -37,7 +37,7 @@
         pi: "[--lift-ink:var(--color-label-purple)]",
         gemini: "[--lift-ink:var(--color-label-blue)]",
         other: "[--lift-ink:var(--color-tx-2)]",
-        needs: "[--lift-ink:var(--color-caution)]",
+        needs: "[--lift-ink:var(--color-needs)]",
         failed: "[--lift-ink:var(--color-danger)]",
       },
     },

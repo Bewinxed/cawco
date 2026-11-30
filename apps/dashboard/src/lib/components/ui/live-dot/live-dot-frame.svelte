@@ -53,7 +53,7 @@
       class="relative flex size-8 flex-none items-center justify-center rounded-sm bg-accent text-on-accent"
     >
       <IconAgent class="size-icon-md" />
-      <DotTracer size={32} tone="caution" />
+      <DotTracer size={32} tone="needs" />
     </span>
   </div>
 {/if}
