@@ -36,10 +36,8 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
 
   import { GroupRelay } from "../home/group-relay.svelte";
@@ -50,6 +48,7 @@
   import { boardStore } from "../stores/board.svelte";
   import { compactNumber, money, summaryReader, totalTokensOf } from "../usage";
   import ReadFailed from "./ReadFailed.svelte";
+  import WhereItGoesRow, { type Item } from "./WhereItGoesRow.svelte";
 
   /** The harnesses this panel reads spend for. */
   type Harness = UsageHarness;
@@ -125,18 +124,6 @@
 
   /* ---- What a view draws -------------------------------------------- */
 
-  /** A drawn row: everything it shows, so a leaving copy draws as it was. */
-  interface Item {
-    href?: string;
-    id: string;
-    label: string;
-    machineId: string;
-    /** The machine row's OS mark. */
-    os?: string;
-    share: number;
-    tip: string;
-    value: string;
-  }
   interface Group {
     machineId: string;
     name: string;
@@ -236,6 +223,9 @@
   });
   const plan = $derived(relayed.plan);
   const drawn = $derived(relayed.drawn);
+  const rowCount = $derived(
+    drawn.reduce((rows, entry) => rows + entry.rows.length, 0)
+  );
   const { swap, enterAnim, leaveAnim, headAnim, headUnseen } = relayed;
 
   /** Shows `next`: in place for a new range, in a relay for a new list. */
@@ -399,93 +389,96 @@
     </p>
   {:else if failed && !view}
     <ReadFailed {read} said="Could not read where it goes. {failed}" />
-  {:else if !view}
-    <div
-      data-skeleton
-      class="flex flex-col gap-space-2"
-      data-slot="skeleton-rows"
-      out:revealOut
-    >
-      {#each [0, 1, 2, 3, 4] as row (row)}
-        <Skeleton class="w-full" height="line" />
-      {/each}
-    </div>
-  {:else if empty && !plan}
-    <p data-slot="note" class="type-meta text-tx-2" in:reveal>
-      Nothing recorded in this range.
-    </p>
   {:else}
-    <div
-      data-slot="list"
-      class="flex flex-col overflow-x-clip"
-      bind:this={relayed.list}
-      in:reveal
-      {@attach reflow()}
+    <SkeletonOf
+      count={empty ? 0 : rowCount}
+      loading={!view}
+      name="usage-where-it-goes"
+      slot="usage:where-it-goes"
+      typical={{ count: 5 }}
     >
-      {#each drawn as entry (entry.group.machineId)}
-        {@const id = entry.group.machineId}
+      {#if empty && !plan}
+        <p data-slot="note" class="type-meta text-tx-2">
+          Nothing recorded in this range.
+        </p>
+      {:else}
         <div
-          data-slot="group"
-          class="relative flex flex-col not-first:pt-space-2"
-          data-flip={plan ? undefined : "box"}
-          data-kind={entry.kind}
-          data-machine={id}
+          data-slot="list"
+          class="flex flex-col overflow-x-clip"
+          bind:this={relayed.list}
+          {@attach reflow()}
         >
-          {#if id !== FLAT}
-            <!-- Where these ran, said once for the rows under it. -->
-            <h3
-              data-slot="machine"
-              class="mark-line type-label m-0 flex items-center gap-space-2 py-space-1 text-tx-2"
-              data-key="head:{id}"
-              style:animation={headAnim(entry.kind, id)}
-              style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
+          {#each drawn as entry (entry.group.machineId)}
+            {@const id = entry.group.machineId}
+            <div
+              data-slot="group"
+              class="relative flex flex-col not-first:pt-space-2"
+              data-flip={plan ? undefined : "box"}
+              data-kind={entry.kind}
+              data-machine={id}
             >
-              <OsMark class="size-icon-md shrink-0" os={entry.group.os} />
-              <span>{entry.group.name}</span>
-            </h3>
-          {/if}
-          <div class="relative flex flex-col gap-space-1">
-            {#if plan?.layered.has(id) && entry.gone.length}
-              <!-- The rows this group had, leaving in the places the new
+              {#if id !== FLAT}
+                <!-- Where these ran, said once for the rows under it. -->
+                <h3
+                  data-slot="machine"
+                  class="mark-line type-label m-0 flex items-center gap-space-2 py-space-1 text-tx-2"
+                  data-key="head:{id}"
+                  style:animation={headAnim(entry.kind, id)}
+                  style:opacity={headUnseen(entry.kind, id) ? "0" : undefined}
+                >
+                  <OsMark class="size-icon-md shrink-0" os={entry.group.os} />
+                  <span>{entry.group.name}</span>
+                </h3>
+              {/if}
+              <div class="relative flex flex-col gap-space-1">
+                {#if plan?.layered.has(id) && entry.gone.length}
+                  <!-- The rows this group had, leaving in the places the new
                    ones take, each new one arriving as its place clears. -->
-              {@render leaving(entry.gone, true)}
-            {/if}
-            {#each entry.rows as item (`${swap.gen}:${item.id}`)}
-              <div
-                data-flip={plan ? undefined : ""}
-                data-key={item.id}
-                style:animation={enterAnim(item.id)}
-              >
-                {@render line(item, true)}
+                  {@render leaving(entry.gone, true)}
+                {/if}
+                {#each entry.rows as item (`${swap.gen}:${item.id}`)}
+                  <div
+                    data-flip={plan ? undefined : ""}
+                    data-key={item.id}
+                    style:animation={enterAnim(item.id)}
+                  >
+                    <WhereItGoesRow {item} live={true} />
+                  </div>
+                {/each}
+                {#if !plan?.layered.has(id) && entry.gone.length}
+                  {@render leaving(entry.gone, false)}
+                {/if}
               </div>
-            {/each}
-            {#if !plan?.layered.has(id) && entry.gone.length}
-              {@render leaving(entry.gone, false)}
+            </div>
+          {/each}
+          <!-- The list's last line: the rest of the rows. It comes and goes in
+           the relay like any other line. -->
+          <div
+            data-slot="more-slot"
+            class="flex flex-col items-start pt-space-2 kind-gone:pt-0"
+            data-kind={more ? "stay" : "gone"}
+            data-machine="more"
+          >
+            {#if more}
+              <span data-key="more" style:animation={enterAnim("more")}>
+                <Button
+                  label={more}
+                  onclick={showAll}
+                  size="sm"
+                  variant="ghost"
+                />
+              </span>
+            {:else if plan?.more}
+              <span
+                aria-hidden="true"
+                class="type-label text-tx-2"
+                style:animation={leaveAnim("more")}>{plan.more}</span
+              >
             {/if}
           </div>
         </div>
-      {/each}
-      <!-- The list's last line: the rest of the rows. It comes and goes in
-           the relay like any other line. -->
-      <div
-        data-slot="more-slot"
-        class="flex flex-col items-start pt-space-2 kind-gone:pt-0"
-        data-kind={more ? "stay" : "gone"}
-        data-machine="more"
-      >
-        {#if more}
-          <span data-key="more" style:animation={enterAnim("more")}>
-            <Button label={more} onclick={showAll} size="sm" variant="ghost" />
-          </span>
-        {:else if plan?.more}
-          <span
-            aria-hidden="true"
-            class="type-label text-tx-2"
-            style:animation={leaveAnim("more")}>{plan.more}</span
-          >
-        {/if}
-      </div>
-    </div>
+      {/if}
+    </SkeletonOf>
   {/if}
 
   {#if traitsOf(harness).costMeaning === "estimated"}
@@ -494,73 +487,6 @@
     </p>
   {/if}
 </section>
-
-{#snippet line(item: Item, live: boolean)}
-  <div
-    data-slot="row"
-    class="grid min-h-row-compact grid-cols-(--row-cols) items-center gap-space-3 max-phone:grid-cols-1 max-phone:gap-space-1 max-phone:py-space-1"
-    style:--row-cols="minmax(0, 2fr) minmax(0, 3fr)"
-  >
-    {#if item.href && live}
-      <a
-        data-slot="name"
-        class="type-body truncate text-tx no-underline hover:underline"
-        href={item.href}
-        title={item.label}>{item.label}</a
-      >
-    {:else if item.os}
-      <span
-        data-slot="name"
-        class="mark-line type-body flex items-center gap-space-2 truncate text-tx"
-      >
-        <OsMark class="size-icon-md shrink-0" os={item.os} />
-        <span>{item.label}</span>
-      </span>
-    {:else}
-      <span
-        data-slot="name"
-        class="type-body truncate text-tx"
-        title={item.label}>{item.label}</span
-      >
-    {/if}
-    {#if live}
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props })}
-            <span {...props} class="flex min-w-0 items-center gap-space-2">
-              <span
-                data-slot="fill"
-                class="h-space-2 w-(--fill-w) min-w-space-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-                style:--share={item.share}
-                style:--fill-w={"calc(var(--share) * (100% - calc(var(--spacing) * 22)))"}
-              ></span>
-              <span
-                data-where-it-goes-value
-                data-slot="num"
-                class="type-meta num flex-none text-tx">{item.value}</span
-              >
-            </span>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>{item.tip}</Tooltip.Content>
-      </Tooltip.Root>
-    {:else}
-      <span class="flex min-w-0 items-center gap-space-2">
-        <span
-          data-slot="fill"
-          class="h-space-2 w-(--fill-w) min-w-space-1 flex-none rounded-xs bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
-          style:--fill-w={"calc(var(--share) * (100% - calc(var(--spacing) * 22)))"}
-          style:--share={item.share}
-        ></span>
-        <span
-          data-where-it-goes-value
-          data-slot="num"
-          class="type-meta num flex-none text-tx">{item.value}</span
-        >
-      </span>
-    {/if}
-  </div>
-{/snippet}
 
 {#snippet leaving(lines: Line[], layer: boolean)}
   <div
@@ -573,7 +499,7 @@
     {#each lines as l (l.key)}
       {#if l.row}
         <div style:animation={leaveAnim(l.key)}>
-          {@render line(l.row, false)}
+          <WhereItGoesRow item={l.row} live={false} />
         </div>
       {/if}
     {/each}

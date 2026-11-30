@@ -1,0 +1,281 @@
+<script lang="ts" module>
+  import type { Part, RingAccount, TileFigure } from "./rings";
+
+  /** One account's tile: its ring, its figure, and its sentence. */
+  export interface LimitsTile {
+    figure: TileFigure;
+    ring: RingAccount;
+    say: Part[];
+  }
+  /** The page's lead: the time until nothing can carry new sessions. */
+  export interface LimitsLead {
+    back: boolean;
+    figure: string;
+    of: string;
+    say: Part[];
+  }
+</script>
+
+<script lang="ts">
+  import type { InstanceRow } from "@cawco/core/protocol";
+  import { LogoClaude as ClaudeIcon } from "@cawco/icons/marks";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { IconKey, IconRefresh } from "#lib/icons.js";
+  import AccountName from "../accounts/AccountName.svelte";
+  import OpenCodeLogo from "../OpenCodeLogo.svelte";
+  import { projectsStore } from "../stores/projects.svelte";
+  import { money } from "../usage";
+  import Figure from "./Figure.svelte";
+  import Rings from "./Rings.svelte";
+  import RingsKey from "./RingsKey.svelte";
+  import { nameFields } from "./rings";
+  import Words from "./Words.svelte";
+
+  /**
+   * What the Limits card shows once the forecast is read: the lead, one tile
+   * per Claude account, then opencode's plan and the fleet's spend. Takes
+   * its figures and sentences worked out (LimitsBlock.svelte), so the piece
+   * can be drawn alone (the skeleton's fixture) and live.
+   */
+  let {
+    lead,
+    stale,
+    delegate,
+    claudeTiles,
+    claudeUnknown,
+    extraText,
+    openCode,
+    spend,
+  }: {
+    lead: LimitsLead | null;
+    /** Claude's reading is out of date. */
+    stale: boolean;
+    /** Where new delegates go, and why. */
+    delegate: { name: string; why: string } | null;
+    /** Null where there is no Claude tile. */
+    claudeTiles: LimitsTile[] | null;
+    claudeUnknown: { reason: string; signIn: boolean } | null;
+    extraText: string;
+    openCode: LimitsTile | null;
+    spend: { all: number; today: number; week: number } | null;
+  } = $props();
+
+  const titleOf = (row: InstanceRow) =>
+    row.title ?? row.derivedTitle ?? "untitled session";
+  const projectOf = (row: InstanceRow) =>
+    row.projectId ? (projectsStore.project(row.projectId)?.name ?? null) : null;
+  const tokens = (row: InstanceRow) => {
+    const count = row.keepAlive?.contextTokens;
+    return count ? `${Math.round(count / 1000)}k` : "";
+  };
+</script>
+
+{#snippet running(ring: RingAccount)}
+  <div class="flex flex-col gap-space-1">
+    {#if ring.sessions.length > 0}
+      <span class="type-meta font-medium text-tx-2"
+        >Running
+        <span data-slot="count" class="mono-figure ms-space-1"
+          >{ring.sessions.length}</span
+        ></span
+      >
+      <div data-slot="sessions" class="flex flex-col gap-space-1">
+        {#each ring.sessions as row (row.id)}
+          {@const project = projectOf(row)}
+          <div
+            data-slot="session"
+            class="type-meta flex justify-between gap-space-4 py-space-1 text-tx"
+          >
+            <span data-slot="what" class="min-w-0 truncate"
+              >{#if project}
+                <span data-slot="project" class="text-tx-2">{project}</span>
+              {/if}
+              {titleOf(row)}</span
+            >
+            <span class="mono-figure flex-none text-tx-2">{tokens(row)}</span>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <span class="type-meta px-0 py-space-1 text-tx-2"
+        >No sessions running</span
+      >
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet tile(
+  ring: RingAccount,
+  index: number,
+  figure: TileFigure,
+  say: Part[]
+)}
+  <!-- An account stands on the card itself, parted from the row above by
+       the hairline: the stat well is the one card-in-card (DESIGN.md, The
+       Frame Recesses Rule). -->
+  <div
+    data-bones-row
+    data-slot="tile"
+    class="flex min-w-0 flex-col gap-space-3 border-t border-t-ui pt-space-4"
+    data-account={ring.id}
+    data-limit={ring.state === "limit" || undefined}
+    data-tile
+  >
+    <div data-slot="head" class="flex min-w-0 items-center gap-space-2">
+      <span
+        data-slot="dot"
+        class="size-space-2 flex-none rounded-pill bg-(color:--c)"
+        style:--c={ring.color}
+      ></span>
+      <AccountName account={nameFields(ring)} wrap />
+    </div>
+    <div data-slot="mark" class="flex items-center gap-space-4">
+      <Rings {index} reveal {ring} size={56} />
+      <span class="flex min-w-0 flex-col gap-space-1">
+        <span
+          data-slot="value"
+          class="type-title num text-tx data-muted:text-tx-2"
+          data-muted={ring.state === "limit" || ring.state === "stale"
+            ? true
+            : undefined}
+          >{#if figure.back}
+            <!-- mark-line: a mark set in running text, beside the figure's digits -->
+            <span
+              aria-hidden="true"
+              class="me-space-1 inline-grid size-icon-md align-middle text-tx-2"
+              data-box><IconRefresh class="size-full" /></span
+            >
+          {/if}
+          <Figure text={figure.figure} /></span
+        >
+        <small class="type-meta text-tx-2">{figure.label}</small>
+      </span>
+    </div>
+    <p class="m-0 type-body text-tx" data-status>
+      <Words parts={say} />
+    </p>
+    <RingsKey {ring} />
+    {@render running(ring)}
+  </div>
+{/snippet}
+
+<div class="flex flex-col gap-space-4">
+  {#if lead}
+    <div data-slot="lead" class="flex flex-col gap-space-2">
+      <p class="flex flex-wrap items-baseline gap-space-3">
+        <span
+          data-slot="num"
+          class="type-kpi num tracking-tight text-tx data-muted:text-tx-2"
+          data-lead-figure
+          data-muted={stale || undefined}
+          >{#if lead.back}
+            <!-- mark-line: a mark set in running text, beside the figure's digits -->
+            <span
+              aria-hidden="true"
+              class="me-space-1 inline-grid size-icon-lg align-middle text-tx-2"
+              data-box><IconRefresh class="size-full" /></span
+            >
+          {/if}
+          <Figure text={lead.figure} /></span
+        >
+        <span class="type-body text-tx-2">{lead.of}</span>
+      </p>
+      <p data-slot="sentence" class="type-body max-w-ch-60 text-tx" data-lead>
+        <Words parts={lead.say} />
+      </p>
+    </div>
+  {/if}
+
+  <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+    <span
+      data-slot="glyph"
+      aria-hidden="true"
+      class="inline-flex size-icon-md"
+      data-box><ClaudeIcon class="size-full" /></span
+    >
+    <span data-slot="name">Claude</span>
+    {#if delegate}
+      {@const why = delegate.why}
+      <!-- Where new delegates go; why, on a rest or a tap, in placement's
+           own terms, so the line holds one line on a phone. -->
+      <Tip label={why} side="bottom" tap>
+        {#snippet children(props)}
+          <span
+            {...props}
+            aria-label="Delegates go to {delegate.name}. {why}"
+            class="type-meta ms-auto whitespace-nowrap text-tx-2"
+            data-delegates
+            role="img"
+            ><Words
+              parts={["Delegates go to ", { strong: delegate.name }]}
+            /></span
+          >
+        {/snippet}
+      </Tip>
+    {/if}
+  </div>
+  {#if claudeTiles}
+    <div
+      data-slot="grid"
+      class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+    >
+      {#each claudeTiles as one, i (one.ring.id)}
+        {@render tile(one.ring, i, one.figure, one.say)}
+      {/each}
+    </div>
+    {#if extraText}
+      <p class="type-body flex gap-space-3 text-tx">
+        <span data-slot="limits-block-label" class="type-label text-tx"
+          >Extra usage</span
+        >{extraText}
+      </p>
+    {/if}
+  {:else if claudeUnknown}
+    <div class="type-body flex flex-wrap items-center gap-space-3 text-tx-2">
+      <p>{claudeUnknown.reason}</p>
+      {#if claudeUnknown.signIn}
+        <Button
+          href="/config/accounts"
+          icon={IconKey}
+          label="Sign in an account"
+          size="sm"
+          variant="outline"
+        />
+      {/if}
+    </div>
+  {/if}
+
+  {#if openCode || (spend && spend.all > 0)}
+    <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+      <span
+        data-slot="glyph"
+        aria-hidden="true"
+        class="inline-flex size-icon-md"
+        data-box><OpenCodeLogo class="size-full" /></span
+      >
+      <span data-slot="name">opencode Go</span>
+    </div>
+    {#if openCode}
+      <div
+        data-slot="grid"
+        class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+      >
+        {@render tile(openCode.ring, 0, openCode.figure, openCode.say)}
+      </div>
+    {/if}
+    {#if spend && spend.all > 0}
+      <p class="type-body flex gap-space-3 text-tx">
+        <span data-slot="limits-block-label" class="type-label text-tx"
+          >Spend</span
+        ><span
+          ><span class="mono-figure">{money(spend.today)}</span>
+          today, <span class="mono-figure">{money(spend.week)}</span>
+          this week,
+          <span class="mono-figure">{money(spend.all)}</span>
+          all time</span
+        >
+      </p>
+    {/if}
+  {/if}
+</div>

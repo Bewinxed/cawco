@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { InstanceRow } from "@cawco/core/protocol";
-  import { LogoClaude as ClaudeIcon } from "@cawco/icons/marks";
   /**
    * The page's lead, as Rings: can you keep going, on which account, what
    * happens when it runs out, and when an account is back. It leads with
@@ -13,35 +11,21 @@
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconKey, IconRefresh } from "#lib/icons.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
-  import AccountName from "../accounts/AccountName.svelte";
-
-  import OpenCodeLogo from "../OpenCodeLogo.svelte";
-  import { projectsStore } from "../stores/projects.svelte";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { usageStore } from "../stores/usage.svelte";
-  import { claudeGap, extraUsageLine, money } from "../usage";
-  import Figure from "./Figure.svelte";
+  import { claudeGap, extraUsageLine } from "../usage";
   import { startForecast, usage } from "./forecast.svelte";
-  import Rings from "./Rings.svelte";
-  import RingsKey from "./RingsKey.svelte";
+  import LimitsView, { type LimitsTile } from "./LimitsView.svelte";
   import {
     delegateTip,
     leadSentence,
-    nameFields,
     openCodeFigure,
     openCodeSentence,
     type Part,
-    type RingAccount,
     stopFigure,
-    type TileFigure,
     tileFigure,
     tileSentence,
   } from "./rings";
-  import Words from "./Words.svelte";
 
   $effect(() => {
     startForecast();
@@ -94,103 +78,33 @@
     }
   );
 
-  const titleOf = (row: InstanceRow) =>
-    row.title ?? row.derivedTitle ?? "untitled session";
-  const projectOf = (row: InstanceRow) =>
-    row.projectId ? (projectsStore.project(row.projectId)?.name ?? null) : null;
-  const tokens = (row: InstanceRow) => {
-    const count = row.keepAlive?.contextTokens;
-    return count ? `${Math.round(count / 1000)}k` : "";
-  };
+  const claudeTiles = $derived(
+    claude
+      ? claude.accounts.map((ring): LimitsTile => ({
+          ring,
+          figure: tileFigure(ring, claude, now),
+          say: tileSentence(ring, claude, now),
+        }))
+      : null
+  );
+  const openCodeTile = $derived(
+    openCode
+      ? {
+          ring: openCode,
+          figure: openCodeFigure(openCode, now),
+          say: openCodeSentence(openCode, now),
+        }
+      : null
+  );
+  const delegate = $derived(
+    claude?.delegate
+      ? {
+          name: claude.delegate.name,
+          why: delegateTip(claude, claude.delegate),
+        }
+      : null
+  );
 </script>
-
-{#snippet running(ring: RingAccount)}
-  <div class="flex flex-col gap-space-1">
-    {#if ring.sessions.length > 0}
-      <span class="type-meta font-medium text-tx-2"
-        >Running
-        <span data-slot="count" class="mono-figure ms-space-1"
-          >{ring.sessions.length}</span
-        ></span
-      >
-      <div data-slot="sessions" class="flex flex-col gap-space-1">
-        {#each ring.sessions as row (row.id)}
-          {@const project = projectOf(row)}
-          <div
-            data-slot="session"
-            class="type-meta flex justify-between gap-space-4 py-space-1 text-tx"
-          >
-            <span data-slot="what" class="min-w-0 truncate"
-              >{#if project}
-                <span data-slot="project" class="text-tx-2">{project}</span>
-              {/if}
-              {titleOf(row)}</span
-            >
-            <span class="mono-figure flex-none text-tx-2">{tokens(row)}</span>
-          </div>
-        {/each}
-      </div>
-    {:else}
-      <span class="type-meta px-0 py-space-1 text-tx-2"
-        >No sessions running</span
-      >
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet tile(
-  ring: RingAccount,
-  index: number,
-  figure: TileFigure,
-  say: Part[]
-)}
-  <!-- An account stands on the card itself, parted from the row above by
-       the hairline: the stat well is the one card-in-card (DESIGN.md, The
-       Frame Recesses Rule). -->
-  <div
-    data-slot="tile"
-    class="flex min-w-0 flex-col gap-space-3 border-t border-t-ui pt-space-4"
-    data-account={ring.id}
-    data-limit={ring.state === "limit" || undefined}
-    data-tile
-  >
-    <div data-slot="head" class="flex min-w-0 items-center gap-space-2">
-      <span
-        data-slot="dot"
-        class="size-space-2 flex-none rounded-pill bg-(color:--c)"
-        style:--c={ring.color}
-      ></span>
-      <AccountName account={nameFields(ring)} wrap />
-    </div>
-    <div data-slot="mark" class="flex items-center gap-space-4">
-      <Rings {index} reveal {ring} size={56} />
-      <span class="flex min-w-0 flex-col gap-space-1">
-        <span
-          data-slot="value"
-          class="type-title num text-tx data-muted:text-tx-2"
-          data-muted={ring.state === "limit" || ring.state === "stale"
-            ? true
-            : undefined}
-          >{#if figure.back}
-            <!-- mark-line: a mark set in running text, beside the figure's digits -->
-            <span
-              aria-hidden="true"
-              class="me-space-1 inline-grid size-icon-md align-middle text-tx-2"
-              data-box><IconRefresh class="size-full" /></span
-            >
-          {/if}
-          <Figure text={figure.figure} /></span
-        >
-        <small class="type-meta text-tx-2">{figure.label}</small>
-      </span>
-    </div>
-    <p class="m-0 type-body text-tx" data-status>
-      <Words parts={say} />
-    </p>
-    <RingsKey {ring} />
-    {@render running(ring)}
-  </div>
-{/snippet}
 
 <section
   data-slot="limits-block-card"
@@ -202,162 +116,22 @@
     Limits
   </h2>
 
-  {#if !read}
-    <div
-      class="flex flex-col gap-space-3"
-      data-slot="skeleton-rows"
-      out:revealOut
-    >
-      <Skeleton height="figure" width="name" />
-      <Skeleton class="w-3/4" line="body" />
-      <div
-        data-slot="grid"
-        class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
-      >
-        {#each [0, 1, 2] as one (one)}
-          <Skeleton class="w-full" height="chart" />
-        {/each}
-      </div>
-    </div>
-  {:else}
-    <!-- What the skeleton stood for, in its reveal. -->
-    <div class="flex flex-col gap-space-4" in:reveal>
-      {#if lead}
-        <div data-slot="lead" class="flex flex-col gap-space-2">
-          <p class="flex flex-wrap items-baseline gap-space-3">
-            <span
-              data-slot="num"
-              class="type-kpi num tracking-tight text-tx data-muted:text-tx-2"
-              data-lead-figure
-              data-muted={claude?.stale || undefined}
-              >{#if lead.back}
-                <!-- mark-line: a mark set in running text, beside the figure's digits -->
-                <span
-                  aria-hidden="true"
-                  class="me-space-1 inline-grid size-icon-lg align-middle text-tx-2"
-                  data-box><IconRefresh class="size-full" /></span
-                >
-              {/if}
-              <Figure text={lead.figure} /></span
-            >
-            <span class="type-body text-tx-2">{lead.of}</span>
-          </p>
-          <p
-            data-slot="sentence"
-            class="type-body max-w-ch-60 text-tx"
-            data-lead
-          >
-            <Words parts={lead.say} />
-          </p>
-        </div>
-      {/if}
-
-      <div class="mark-line type-label flex items-center gap-space-2 text-tx">
-        <span
-          data-slot="glyph"
-          aria-hidden="true"
-          class="inline-flex size-icon-md"
-          data-box><ClaudeIcon class="size-full" /></span
-        >
-        <span data-slot="name">Claude</span>
-        {#if claude?.delegate}
-          {@const why = delegateTip(claude, claude.delegate)}
-          <!-- Where new delegates go; why, on a rest or a tap, in placement's
-               own terms, so the line holds one line on a phone. -->
-          <Tip label={why} side="bottom" tap>
-            {#snippet children(props)}
-              <span
-                {...props}
-                aria-label="Delegates go to {claude.delegate?.name}. {why}"
-                class="type-meta ms-auto whitespace-nowrap text-tx-2"
-                data-delegates
-                role="img"
-                ><Words
-                  parts={[
-                    "Delegates go to ",
-                    { strong: claude.delegate?.name ?? "" },
-                  ]}
-                /></span
-              >
-            {/snippet}
-          </Tip>
-        {/if}
-      </div>
-      {#if claude}
-        <div
-          data-slot="grid"
-          class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
-        >
-          {#each claude.accounts as ring, i (ring.id)}
-            {@render tile(
-              ring,
-              i,
-              tileFigure(ring, claude, now),
-              tileSentence(ring, claude, now)
-            )}
-          {/each}
-        </div>
-        {#if extraText}
-          <p class="type-body flex gap-space-3 text-tx">
-            <span data-slot="limits-block-label" class="type-label text-tx"
-              >Extra usage</span
-            >{extraText}
-          </p>
-        {/if}
-      {:else if claudeUnknown}
-        <div
-          class="type-body flex flex-wrap items-center gap-space-3 text-tx-2"
-        >
-          <p>{claudeUnknown.reason}</p>
-          {#if claudeUnknown.signIn}
-            <Button
-              href="/config/accounts"
-              icon={IconKey}
-              label="Sign in an account"
-              size="sm"
-              variant="outline"
-            />
-          {/if}
-        </div>
-      {/if}
-
-      {#if openCode || (spend && spend.all > 0)}
-        <div class="mark-line type-label flex items-center gap-space-2 text-tx">
-          <span
-            data-slot="glyph"
-            aria-hidden="true"
-            class="inline-flex size-icon-md"
-            data-box><OpenCodeLogo class="size-full" /></span
-          >
-          <span data-slot="name">opencode Go</span>
-        </div>
-        {#if openCode}
-          <div
-            data-slot="grid"
-            class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
-          >
-            {@render tile(
-              openCode,
-              0,
-              openCodeFigure(openCode, now),
-              openCodeSentence(openCode, now)
-            )}
-          </div>
-        {/if}
-        {#if spend && spend.all > 0}
-          <p class="type-body flex gap-space-3 text-tx">
-            <span data-slot="limits-block-label" class="type-label text-tx"
-              >Spend</span
-            ><span
-              ><span class="mono-figure">{money(spend.today)}</span>
-              today, <span class="mono-figure">{money(spend.week)}</span>
-              this week,
-              <span class="mono-figure">{money(spend.all)}</span>
-              all time</span
-            >
-          </p>
-        {/if}
-      {/if}
-    </div>
-  {/if}
+  <SkeletonOf
+    count={claude ? claude.accounts.length : 0}
+    loading={!read}
+    name="usage-limits"
+    slot="usage:limits"
+    typical={{ count: 3 }}
+  >
+    <LimitsView
+      {claudeTiles}
+      {claudeUnknown}
+      {delegate}
+      {extraText}
+      {lead}
+      openCode={openCodeTile}
+      {spend}
+      stale={Boolean(claude?.stale)}
+    />
+  </SkeletonOf>
 </section>
