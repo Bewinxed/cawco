@@ -119,16 +119,15 @@
       <Badge
         class="ml-auto"
         data-start-problem
+        icon={IconWarningTriangle}
         title={flags.startProblem}
         variant="fail"
       >
-        <IconWarningTriangle aria-hidden="true" />
         <span>{projectWords.cantStart}</span>
         <span class="sr-only">{flags.startProblem}</span>
       </Badge>
     {:else if flags.failed && !flags.live}
-      <Badge class="ml-auto" variant="fail">
-        <IconError aria-hidden="true" />
+      <Badge class="ml-auto" icon={IconError} variant="fail">
         <span>Failed</span>
       </Badge>
     {/if}

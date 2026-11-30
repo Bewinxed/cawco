@@ -175,15 +175,13 @@
       >
         {#snippet badge()}
           {#if place.missing}
-            <Badge variant="fail"
-              ><IconError aria-hidden="true" /><span
-                >{words.places.missing}</span
+            <Badge icon={IconError} variant="fail"
+              ><span>{words.places.missing}</span
               ></Badge
             >
           {:else if moving}
-            <Badge variant="live"
-              ><IconWorking aria-hidden="true" /><span
-                >{words.places.moving}</span
+            <Badge icon={IconWorking} variant="live"
+              ><span>{words.places.moving}</span
               ></Badge
             >
           {:else if offline}

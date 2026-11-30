@@ -177,10 +177,10 @@
               <Badge
                 class="shrink"
                 role="status"
+                icon={IconCheck}
                 title={words.signedIn}
                 variant="done"
               >
-                <IconCheck />
                 <span
                   class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
                   >{words.signedIn}</span
