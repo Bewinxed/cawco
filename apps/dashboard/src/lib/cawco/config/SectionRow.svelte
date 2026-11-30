@@ -18,6 +18,7 @@
    * and so does a line arriving or leaving under it.
    */
   import type { Component, Snippet } from "svelte";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { IconCheck, IconWarningTriangle } from "#lib/icons.js";
@@ -96,22 +97,20 @@
     data-off={enabled === false || undefined}
     data-two={meta !== undefined || undefined}
   >
-    <span
-      data-slot="tile"
-      class="col-start-2 inline-flex size-row-compact flex-none items-center justify-center rounded-sm bg-bg text-tx-2 shadow-sm @max-xs/rows:row-span-2 @max-xs/rows:self-center [&>*]:size-icon-md [&>*]:flex-none"
+    <IconTile
+      class="col-start-2 @max-xs/rows:row-span-2 @max-xs/rows:self-center"
       data-share={href ? `icon:${href}` : undefined}
-      style:color={hue}
+      data-slot="tile"
+      icon={tile ? undefined : Icon}
+      style={hue ? `color: ${hue}` : undefined}
+      tone="muted"
       {@attach land(() => {
         const key = href ?? share;
         return key ? `icon:${key}` : undefined;
       })}
     >
-      {#if tile}
-        {@render tile()}
-      {:else if Icon}
-        <Icon />
-      {/if}
-    </span>
+      {@render tile?.()}
+    </IconTile>
     <span
       data-slot="text"
       class="col-start-4 flex min-w-0 flex-col gap-space-1 @max-xs/rows:col-span-2"

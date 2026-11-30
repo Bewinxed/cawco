@@ -17,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
@@ -143,11 +144,7 @@
     <RowList aria-label="Keys">
       <Row>
         {#snippet lead()}
-          <span
-            class="grid size-row-compact place-items-center rounded-sm bg-bg-2 text-tx-2"
-          >
-            <IconCpu class="size-icon-md" />
-          </span>
+          <IconTile icon={IconCpu} tone="muted" />
         {/snippet}
         <span class="type-label text-tx">{words.row}</span>
       </Row>

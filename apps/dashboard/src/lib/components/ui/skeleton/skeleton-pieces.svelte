@@ -67,6 +67,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Row, RowList } from "#lib/components/ui/row/index.js";
   /**
    * The pieces the kit's skeletons stand for, drawn from the kit's own
@@ -101,14 +102,10 @@
     {#if machines.length}
       <RowList aria-label="Machines">
         {#each machines as machine, k (k)}
-          {@const Mark = ICON[machine.icon]}
+          {@const mark = ICON[machine.icon]}
           <Row data-bones-row>
             {#snippet lead()}
-              <span
-                class="grid size-row-compact place-items-center rounded-sm bg-bg-2 text-tx-2"
-              >
-                <Mark class="size-icon-md" />
-              </span>
+              <IconTile icon={mark} tone="muted" />
             {/snippet}
             <div class="flex min-w-0 flex-col">
               <span class="truncate type-label text-tx">{machine.name}</span>
