@@ -8,19 +8,21 @@
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "server",
-      live: true,
+      state: "live",
     },
     {
       name: "studio-mac",
       meta: "macOS · idle since 14:02",
       badge: "Asleep",
       icon: "server",
+      state: "idle",
     },
     {
       name: "kestrel",
       meta: "Linux · away since Monday",
       badge: "Away",
       icon: "server",
+      state: "away",
     },
     {
       name: "Anthropic API key",
@@ -33,7 +35,7 @@
       meta: "NixOS · 1 session running",
       badge: "Live",
       icon: "server",
-      live: true,
+      state: "live",
     },
     {
       name: "Workspace directory",

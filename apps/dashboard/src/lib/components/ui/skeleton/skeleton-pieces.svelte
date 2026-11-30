@@ -1,11 +1,18 @@
 <script lang="ts" module>
   /** A machine as a row shows it. */
   export interface PieceMachine {
+    /** What it is or how it stands, in words: on screen for a kind (a key's "Primary"), said to a screen reader beside its glyph for a state. */
     badge: string;
     icon: "server" | "key" | "folder";
-    live?: boolean;
     meta: string;
     name: string;
+    /**
+     * Its state, shown as the kit's live glyph rather than a word badge
+     * (the owner's pins on the board: "always prefer the visual indicators
+     * rather than the badges"): at work, idle, or away (idle in the
+     * caution ink).
+     */
+    state?: "live" | "idle" | "away";
   }
 
   /** A session as its card shows it. */
@@ -33,14 +40,14 @@
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "server",
-      live: true,
+      state: "live",
     },
     {
       name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
       icon: "server",
-      live: true,
+      state: "live",
     },
   ];
 
@@ -68,6 +75,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Row, RowList } from "#lib/components/ui/row/index.js";
   /**
    * The pieces the kit's skeletons stand for, drawn from the kit's own
@@ -110,9 +118,17 @@
             <span class="line-clip type-label text-tx">{machine.name}</span>
             <span class="line-clip type-meta text-tx-2">{machine.meta}</span>
             {#snippet trail()}
-              <Badge variant={machine.live ? "live" : "secondary"}
-                ><span>{machine.badge}</span></Badge
-              >
+              {#if machine.state}
+                <span class="mark-line" data-box title={machine.badge}
+                  ><LiveDot
+                    size="md"
+                    status={machine.state === "live" ? "working" : "idle"}
+                    tone={machine.state === "away" ? "caution" : undefined}
+                  /><span class="sr-only">{machine.badge}</span></span
+                >
+              {:else}
+                <Badge variant="secondary"><span>{machine.badge}</span></Badge>
+              {/if}
             {/snippet}
           </Row>
         {/each}
@@ -135,7 +151,11 @@
   >
     <div class="flex items-center justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
-      <Badge variant="live"><span>{session.status}</span></Badge>
+      <span class="mark-line" data-box title={session.status}
+        ><LiveDot size="md" status="working" /><span class="sr-only"
+          >{session.status}</span
+        ></span
+      >
     </div>
     <p class="text-tx-2 type-body">{session.summary}</p>
     <div class="flex gap-space-2">

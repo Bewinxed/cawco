@@ -58,6 +58,7 @@
 
   /** Each status's ink when no tone is given. */
   const STATUS_TONE: Record<GlyphStatus, NonNullable<LiveDotLooks["tone"]>> = {
+    idle: "muted",
     working: "live",
     thinking: "accent",
     loading: "live",

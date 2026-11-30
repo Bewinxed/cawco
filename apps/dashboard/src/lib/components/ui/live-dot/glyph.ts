@@ -4,6 +4,7 @@
  * hold, and which keep turning under reduced motion.
  */
 export type GlyphStatus =
+  | "idle"
   | "working"
   | "thinking"
   | "loading"
