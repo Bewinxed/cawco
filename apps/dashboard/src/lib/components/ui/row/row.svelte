@@ -60,10 +60,7 @@
     </span>
   {/if}
   {#if below}
-    <div
-      data-slot="row-below"
-      class="col-start-2 col-span-2 lead-last min-w-0 @max-xs/rows:col-start-1 @max-xs/rows:col-span-3"
-    >
+    <div data-slot="row-below" class="col-start-2 col-span-2 lead-last min-w-0">
       {@render below()}
     </div>
   {/if}

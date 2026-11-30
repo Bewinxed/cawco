@@ -6,11 +6,11 @@ import { tv } from "#lib/utils.js";
 /**
  * The segmented control's one recipe: a capsule track sunk one step below
  * the surface it stands in (theme.css `recess`, as every well is) holding
- * a lens over the picked segment lifted one step above it (theme.css
- * `lift`: ring, rim and tight shadow, as every lifted control is), and the
- * segments, every corner concentric with the track (the owner's pin 100,
- * 2026-11-30: "use the recessed/elevated style, across all similar
- * components"; the decision page's "Segmented on the shared segment"). Its geometry is custom properties every part reads: `--radius`
+ * a lens over the picked segment on the surface's own ground (theme.css
+ * `lift` at `--lift-offset: 0`: ring, rim and tight shadow, level with the
+ * surface round the control), and the segments, every corner concentric
+ * with the track (the owner's pin 100 and his recessed/base pick of
+ * 2026-11-30; the decision page's "Segmented on the shared segment"). Its geometry is custom properties every part reads: `--radius`
  * the track's corner (a pill), `--pad` its inset, `--item` a segment's
  * height, `--shape` the lens's and the segments' corner (the track's less
  * the pad). It stands on a surface's ground: in a bar's glass a segmented
@@ -43,7 +43,7 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 [--lift-offset:0] loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
       "relative mark-box inline-flex h-(--item) items-center justify-center rounded-(--shape) font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },

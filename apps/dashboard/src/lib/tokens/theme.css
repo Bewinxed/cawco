@@ -793,7 +793,9 @@
    keeps the clean lifted ground and tints the 1px ring with that ink, for a
    status said in colour without a pastel wash. */
 @utility lift {
-  --surface-offset: 1;
+  /* One step up; a thumb in a recessed track sets `--lift-offset: 0` to
+     stand on the surface's own ground (the owner's recessed/base pick). */
+  --surface-offset: var(--lift-offset, 1);
   @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
