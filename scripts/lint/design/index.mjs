@@ -14,6 +14,7 @@ import { countBadges } from "./count-badge.mjs";
 import { fixtureMounts } from "./fixture-mounts.mjs";
 import { followsProps } from "./follows-props.mjs";
 import { groupNotNeedsAncestor } from "./group-not.mjs";
+import { markColours } from "./mark-colour.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { notHover } from "./not-hover.mjs";
 import { rawMotion } from "./raw-motion.mjs";
@@ -43,6 +44,8 @@ const KIT = "src/lib/components/ui/";
 const BADGE = "src/lib/components/ui/badge/";
 /** The bar's glass and its item: the one place the bar item's mark is written (house/bar-item-in-kit). */
 const BAR_GLASS = "src/lib/components/ui/bar-glass/";
+/** The one file that turns an identity hue into its token (house/mark-colour). */
+const MARK_HELPER = "src/lib/cawco/mark.ts";
 /** The motion helpers that write the curves out (house/no-raw-motion). */
 const MOTION_HELPERS = new Set([
   "src/lib/platform/motion/curves.svelte.ts",
@@ -286,6 +289,8 @@ function optionsFor(rule, file) {
       return file.startsWith(BAR_GLASS) ? null : {};
     case "house/count-in-badge":
       return file.startsWith(BADGE) ? null : {};
+    case "house/mark-colour":
+      return file === MARK_HELPER ? null : {};
     case "house/no-raw-motion":
       // The token build's own output reads nothing; the helpers that hold
       // the curves as functions of t (DESIGN.md, The House Helper Rule) may
@@ -337,6 +342,7 @@ const FIND = {
   "house/fixture-mounts": fixtureMounts,
   "house/bar-item-in-kit": barItemsOutsideKit,
   "house/count-in-badge": countBadges,
+  "house/mark-colour": markColours,
   "house/back-close-symbol": backCloseWords,
   "house/no-detached-bar-menu": detachedBarMenus,
   "house/tooltip-provider-at-root": tooltipProviderAtRoot,

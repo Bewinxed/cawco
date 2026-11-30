@@ -7,6 +7,7 @@
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
   import { IconChevronDown as Down, IconUser } from "#lib/icons.js";
+  import { accountMark, markColour } from "../mark";
 
   /**
    * A session card's account line: the account the session bills, as its dot
@@ -32,7 +33,7 @@
   import type { MeterState } from "../usage";
   import UsageRing from "../usage/UsageRing.svelte";
   import AccountPickRows from "./AccountPickRows.svelte";
-  import { hueVar, nameOf } from "./model.svelte";
+  import { nameOf } from "./model.svelte";
   import {
     type AccountHolder,
     asking,
@@ -196,7 +197,7 @@
         // An inherited account's dot drops its colour with its muted name.
         tone === "muted" && "opacity-70 grayscale",
       ]}
-      style:--c={hueVar(shown.hue)}
+      style:--c={markColour(accountMark(shown.hue))}
     ></span>
   {:else if bare}
     <IconUser aria-hidden="true" class="text-tx-2" />

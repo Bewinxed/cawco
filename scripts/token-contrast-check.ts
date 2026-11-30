@@ -76,7 +76,7 @@ interface Pair {
 }
 
 const IDENTITY_HUES = [55, 85, 115, 145, 175, 205, 235, 265, 295, 330];
-const ACCOUNT_MARK: Record<AccountHue, string> = {
+const ACCOUNT_LABEL: Record<AccountHue, string> = {
   orange: "label-orange",
   amber: "label-yellow",
   green: "label-green",
@@ -426,9 +426,9 @@ const PAIRS: Pair[] = [
     floor: TEXT,
     source: S.recall,
   })),
-  // Accounts (mapped to categorical marks 1..7): disc, rim and week sector on ui-2.
+  // Accounts (mapped onto the eight label roles, as mark.ts `accountMark`): disc, rim and week sector on ui-2.
   ...ACCOUNT_HUES.flatMap((hue) => {
-    const mark = ACCOUNT_MARK[hue];
+    const mark = ACCOUNT_LABEL[hue];
     return [
       {
         label: `account ${hue} (${mark}) disc on ui-2`,

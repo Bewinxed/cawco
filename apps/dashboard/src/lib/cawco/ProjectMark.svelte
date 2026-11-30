@@ -14,7 +14,7 @@
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { IconFolder } from "#lib/icons.js";
-  import type { MarkHue } from "./mark";
+  import { type MarkHue, markColour } from "./mark";
   import TreeMark from "./TreeMark.svelte";
 
   let {
@@ -61,7 +61,7 @@
 <TreeMark
   {count}
   countIsStatus
-  fill="var(--color-mark-{hue})"
+  fill={markColour(hue)}
   {ontoggle}
   {open}
   {rowToggles}

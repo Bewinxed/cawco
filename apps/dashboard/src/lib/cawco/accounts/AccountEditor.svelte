@@ -12,7 +12,6 @@
   import { detach } from "@cawco/core/detach";
   import { accountsWords as words } from "@cawco/core/words/accounts";
   import { untrack } from "svelte";
-
   import { keepDraft } from "#lib/cawco/config/drafts.svelte.js";
   import { EditorQuestion } from "#lib/cawco/config/EditorFooter.svelte";
   import EditorFrame from "#lib/cawco/config/EditorFrame.svelte";
@@ -35,10 +34,10 @@
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { accountMark, markColour } from "../mark";
   import AccountMachines from "./AccountMachines.svelte";
   import {
     harnessWords,
-    hueVar,
     machineName,
     machinesFor,
     nameOf,
@@ -199,7 +198,7 @@
   </EditorSection>
 
   <EditorSection
-    hue={hueVar(fields.hue)}
+    hue={markColour(accountMark(fields.hue))}
     icon={IconPalette}
     label={words.editor.looks}
   >

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { markColour, markOfNumber } from "#lib/cawco/mark.js";
   import TreeMark, { type MarkStatus } from "#lib/cawco/TreeMark.svelte";
   /**
    * ECHO BENCH — real tree marks in one list on its echo beat
@@ -37,7 +38,7 @@
         data-renders={renders}
         data-row={row}
       >
-        <TreeMark fill="var(--color-mark-{row + 1})" {status}>
+        <TreeMark fill={markColour(markOfNumber(row + 1))} {status}>
           {#snippet face()}
             <span></span>
           {/snippet}

@@ -94,7 +94,7 @@
 
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import { conversationHref } from "../links";
-  import { markHue } from "../mark";
+  import { markColour, markHue } from "../mark";
   import { folderOf } from "../projects";
   import { sessionName } from "../session-name";
   import { newSession } from "../spawn/new-session.svelte";
@@ -1680,9 +1680,9 @@
                   {@const project = projectsStore.project(tab.projectId)}
                   <TreeMark
                     faceAlways
-                    fill="var(--color-mark-{markHue(
-                      project ? folderOf(project) : tab.projectId
-                    )})"
+                    fill={markColour(
+                      markHue(project ? folderOf(project) : tab.projectId)
+                    )}
                   >
                     {#snippet face()}
                       <IconFolder aria-hidden="true" class="size-icon-sm" />

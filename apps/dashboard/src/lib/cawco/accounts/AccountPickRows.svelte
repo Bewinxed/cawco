@@ -18,12 +18,13 @@
   import { type Account, CLAUDE_PROVIDER } from "@cawco/core/accounts";
   import { detach } from "@cawco/core/detach";
   import { limitPickWords } from "@cawco/core/words/limit-picks";
+  import { accountMark, markColour } from "../mark";
   import PickList from "../pick/PickList.svelte";
   import PickRow from "../pick/PickRow.svelte";
   import { usageStore } from "../stores/usage.svelte";
   import { forcePast, pickPastLimit } from "./limit-checks.svelte";
   import { minuteClock } from "./minute-clock.svelte";
-  import { hueVar, nameOf } from "./model.svelte";
+  import { nameOf } from "./model.svelte";
   import { limitRowOf, meterOf } from "./room";
   import { roomOf } from "./room-of";
 
@@ -112,7 +113,7 @@
           aria-hidden="true"
           class="size-space-2 rounded-pill bg-(--c)"
           data-box
-          style:--c={hueVar(account.hue)}
+          style:--c={markColour(accountMark(account.hue))}
         ></span>
       {/snippet}
     </PickRow>

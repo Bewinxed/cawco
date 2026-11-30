@@ -10,6 +10,7 @@
   import type { Snippet } from "svelte";
   import { IconToolGeneric, IconUser } from "#lib/icons.js";
   import CawPortrait from "../home/CawPortrait.svelte";
+  import { markColour, markOfNumber } from "../mark";
 
   let {
     member,
@@ -40,7 +41,7 @@
     style:--side="{size}px"
     style:--face={member.hue === null
       ? undefined
-      : `var(--color-mark-${member.hue})`}
+      : markColour(markOfNumber(member.hue))}
   >
     {@render inner()}
   </span>

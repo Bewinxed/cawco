@@ -34,7 +34,8 @@
     IconWarningTriangle,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { checkableAt, hueVar, nameOf, problemOf } from "./model.svelte";
+  import { accountMark, markColour } from "../mark";
+  import { checkableAt, nameOf, problemOf } from "./model.svelte";
 
   let { account }: { account: Account } = $props();
 
@@ -118,7 +119,7 @@
       aria-hidden="true"
       class="col-(--area) row-(--area) size-space-3 rounded-pill bg-(--c) transition-[background-color] duration-(--duration-base) ease-out"
       style:--area="dot"
-      style:--c={hueVar(account.hue)}
+      style:--c={markColour(accountMark(account.hue))}
     ></i>
     <span
       data-slot="name"

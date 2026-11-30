@@ -202,7 +202,7 @@
               {...props}
               class="{props.class} mark-line coarse:h-control-lg"
             >
-              <ProjectMark count={0} hue={3} {name} />
+              <ProjectMark count={0} hue="green" {name} />
               <span
                 class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
                 >{name}</span

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { machineName } from "./home/home-state.svelte";
-  import { markHue } from "./mark";
+  import { markColour, markHue } from "./mark";
   import StopTrayView from "./StopTrayView.svelte";
   import { sessionPlace } from "./session-names.svelte";
   import { standing, trailOf, trayHere } from "./stop-tray-here.svelte";
@@ -60,8 +60,7 @@
   activityOf={(id) => asksStore.activityOf(id)}
   bind:this={view}
   class={className}
-  fillOf={(row: StopRow) =>
-    `var(--color-mark-${markHue(sessionPlace(row.s.id))})`}
+  fillOf={(row: StopRow) => markColour(markHue(sessionPlace(row.s.id)))}
   {job}
   {look}
   nameOf={machineName}

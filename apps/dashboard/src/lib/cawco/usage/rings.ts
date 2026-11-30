@@ -31,6 +31,7 @@ import {
   type LimitWindow,
 } from "@cawco/core/usage/types";
 import { bearing, headroom, windowNoun } from "@cawco/core/usage/windows";
+import { accountMark, markColour } from "../mark";
 import { dayTime, readMeter } from "../usage";
 
 /** How far the carry answer looks ahead: one 5-hour window. */
@@ -112,19 +113,6 @@ export interface RingAccount {
   w5: RingWindow | null;
   week: RingWindow | null;
 }
-
-const ACCOUNT_MARK: Record<AccountHue, number> = {
-  orange: 2,
-  amber: 3,
-  green: 4,
-  cyan: 5,
-  blue: 6,
-  violet: 7,
-  rose: 8,
-};
-
-const hueToken = (hue: AccountHue): string =>
-  `var(--color-mark-${ACCOUNT_MARK[hue]})`;
 
 /**
  * The hues a set of accounts shown together are drawn in, in their order:
@@ -360,7 +348,7 @@ function accountRing(
         ? account.identity.organization
         : null,
     hue: account.hue,
-    color: hueToken(account.hue),
+    color: markColour(accountMark(account.hue)),
     w5,
     week,
     month: null,
@@ -460,7 +448,7 @@ export function claudeRings(input: {
     const ring = rings[i];
     if (ring) {
       ring.hue = hue;
-      ring.color = hueToken(hue);
+      ring.color = markColour(accountMark(hue));
     }
   });
   const byId = new Map(rings.map((ring) => [ring.id, ring]));
@@ -566,7 +554,7 @@ export function openCodeRing(
     email: null,
     org: null,
     hue,
-    color: hueToken(hue),
+    color: markColour(accountMark(hue)),
     w5,
     week,
     month,

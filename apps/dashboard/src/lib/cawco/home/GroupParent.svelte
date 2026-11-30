@@ -21,7 +21,7 @@
   import { IconCalendar, IconLayers } from "#lib/icons.js";
   import { landRegroup } from "../../platform/motion/share.svelte";
   import FolderMenu from "../FolderMenu.svelte";
-  import { markHue } from "../mark";
+  import { markColour, markHue } from "../mark";
   import OsMark from "../OsMark.svelte";
   import ProjectMark from "../ProjectMark.svelte";
   import { inRailSheet, openProjectPress } from "../project-press";
@@ -127,7 +127,7 @@
         <TreeMark
           count={open ? 0 : count}
           countIsStatus
-          fill={open ? undefined : `var(--color-mark-${markHue(path)})`}
+          fill={open ? undefined : markColour(markHue(path))}
           {open}
           rowToggles
         >

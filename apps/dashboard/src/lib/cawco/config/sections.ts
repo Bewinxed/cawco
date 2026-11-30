@@ -5,6 +5,7 @@ import {
   type ConfigSlug,
 } from "@cawco/core/words/configure";
 import type { Component } from "svelte";
+import { markColour, markOfNumber } from "#lib/cawco/mark.js";
 import { ownToolsStore } from "#lib/cawco/stores/own-tools.svelte.js";
 import {
   IconAccounts,
@@ -83,10 +84,22 @@ const glyphOf = (icon: string): Component => {
   return glyph;
 };
 
+/** A section's hue as core words it: `mark-N`, N the hub's 1–8. */
+const SECTION_HUE = /^mark-([1-8])$/u;
+
+/** A section's hue as the colour it paints in. */
+const colourOf = (hue: string): string => {
+  const n = SECTION_HUE.exec(hue)?.[1];
+  if (n === undefined) {
+    throw new Error(`no identity hue for the Configure hue ${hue}`);
+  }
+  return markColour(markOfNumber(Number(n)));
+};
+
 export const SECTIONS: ConfigSection[] = CONFIG_SECTIONS.map((section) => ({
   ...section,
   icon: glyphOf(section.icon),
-  hue: `var(--color-${section.hue})`,
+  hue: colourOf(section.hue),
 }));
 
 export const sectionOf = (slug: SectionSlug): ConfigSection => {

@@ -36,21 +36,6 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import { accountsStore } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 
-/** Account hue mapped onto the categorical mark scale (`--color-orange..7`). */
-const ACCOUNT_MARK: Record<AccountHue, number> = {
-  orange: 1,
-  amber: 2,
-  green: 3,
-  cyan: 4,
-  blue: 5,
-  violet: 6,
-  rose: 7,
-};
-
-/** The colour token an account is drawn in. */
-export const hueVar = (hue: AccountHue): string =>
-  `var(--color-mark-${ACCOUNT_MARK[hue]})`;
-
 /** The colours an account can take, in the order the swatches offer them. */
 const SWATCHES: readonly AccountHue[] = words.swatches.map(
   (swatch) => swatch.hue

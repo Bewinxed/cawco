@@ -14,7 +14,7 @@
   import { STOPPING_LABEL } from "./activity";
 
   import CawFace from "./home/CawFace.svelte";
-  import { markHue, sessionSprite } from "./mark";
+  import { markColour, markHue, sessionSprite } from "./mark";
   import {
     type NamedSession,
     sessionAnswer,
@@ -120,7 +120,7 @@
       data-session-hover-mark
       aria-hidden="true"
       class="grid size-4.5 flex-none place-items-center rounded-xs bg-(--mark-bg) bg-mark-overlay"
-      style:--mark-bg="var(--color-mark-{markHue(sessionPlace(id))})"
+      style:--mark-bg={markColour(markHue(sessionPlace(id)))}
       data-box
     >
       {#if caw}

@@ -98,7 +98,6 @@
   } from "#lib/platform/storage.js";
   import { track } from "#lib/platform/track.js";
   import { goto } from "$app/navigation";
-  import { hueVar } from "../accounts/model.svelte";
   import Choice from "../config/Choice.svelte";
   import {
     type ContinueSource,
@@ -114,6 +113,7 @@
   import { conversationHref } from "../links";
   import MachineAway from "../MachineAway.svelte";
   import { awayWords, MachineWait } from "../machine-wait.svelte";
+  import { accountMark, markColour } from "../mark";
   import { loadModelWindows, models } from "../models.svelte";
   import MoveAskBody from "../move/MoveAsk.svelte";
   import { moveEstimate, startMove } from "../move.svelte";
@@ -654,7 +654,7 @@
           name: accountNameAmong(one, accountsStore.accounts?.accounts ?? []),
           nick: one.label,
           email: one.email,
-          color: hueVar(one.hue),
+          color: markColour(accountMark(one.hue)),
           ring,
           line,
           disabled: ring?.state === "limit",

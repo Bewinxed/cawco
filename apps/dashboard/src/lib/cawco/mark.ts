@@ -1,8 +1,14 @@
 /**
  * Identity mark helpers — maps a session to its CawCo item mark: an
- * identity HUE (1–8, stable per project/path) carrying a per-session SPRITE.
- * Mirrors the marks in mocks/v2-fleet.html (the lead column of every board row).
+ * identity HUE (one of the theme's eight label colours, stable per
+ * project/path) carrying a per-session SPRITE. Mirrors the marks in
+ * mocks/v2-fleet.html (the lead column of every board row).
+ *
+ * This file is the one place a hue becomes a colour token
+ * (`markColour`, `markTint`); every mark, face, ring and tile
+ * paints through them (house/mark-colour, scripts/lint/design/mark-colour.mjs).
  */
+import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { Component } from "svelte";
 import {
   IconBolt,
@@ -19,7 +25,53 @@ import {
   IconSparkles,
 } from "#lib/icons.js";
 
-export type MarkHue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+/**
+ * The eight identity hues, in the order the hub numbers them (1–8): the
+ * order the old numbered marks carried onto the labels
+ * (scripts/codemods/flexoki-roles.ts), with red the eighth.
+ */
+const MARK_HUES = [
+  "orange",
+  "yellow",
+  "green",
+  "cyan",
+  "blue",
+  "purple",
+  "magenta",
+  "red",
+] as const;
+
+/** An identity hue: one of theme.css's `--color-label-*` roles. */
+export type MarkHue = (typeof MARK_HUES)[number];
+
+/** The colour a mark of `hue` paints in. */
+export const markColour = (hue: MarkHue): string => `var(--color-label-${hue})`;
+
+/** A surface faintly tinted with `hue` (theme.css `--color-label-*-tint`). */
+export const markTint = (hue: MarkHue): string =>
+  `var(--color-label-${hue}-tint)`;
+
+/**
+ * A hue the hub stores as a number (1–8: a Who decides member's, a
+ * configure section's `mark-N`) as the label it names; any other number
+ * wraps onto the eight.
+ */
+export const markOfNumber = (n: number): MarkHue =>
+  MARK_HUES[(((Math.trunc(n) - 1) % 8) + 8) % 8];
+
+/** An account's stored hue as the label it paints in. */
+const ACCOUNT_LABEL: Record<AccountHue, MarkHue> = {
+  orange: "orange",
+  amber: "yellow",
+  green: "green",
+  cyan: "cyan",
+  blue: "blue",
+  violet: "purple",
+  rose: "magenta",
+};
+
+/** The identity hue an account of stored hue `hue` is drawn in. */
+export const accountMark = (hue: AccountHue): MarkHue => ACCOUNT_LABEL[hue];
 
 /**
  * A curated set of Solar bold-duotone identity sprites. Enough distinct faces
@@ -56,7 +108,7 @@ export function sessionSprite(seed: string | null | undefined): Component {
   return SESSION_SPRITES[Math.abs(h) % SESSION_SPRITES.length];
 }
 
-/** A stable 1–8 hue from any seed string (project path, machine id). */
+/** A stable identity hue from any seed string (project path, machine id). */
 export function markHue(seed: string | null | undefined): MarkHue {
   const s = seed ?? "";
   let h = 0;
@@ -64,22 +116,5 @@ export function markHue(seed: string | null | undefined): MarkHue {
     // biome-ignore lint/suspicious/noBitwiseOperators: `| 0` truncates to a 32-bit int, matching the hash's C-style overflow
     h = (h * 31 + s.charCodeAt(i)) | 0;
   }
-  switch (Math.abs(h) % 8) {
-    case 0:
-      return 1;
-    case 1:
-      return 2;
-    case 2:
-      return 3;
-    case 3:
-      return 4;
-    case 4:
-      return 5;
-    case 5:
-      return 6;
-    case 6:
-      return 7;
-    default:
-      return 8;
-  }
+  return markOfNumber((Math.abs(h) % 8) + 1);
 }

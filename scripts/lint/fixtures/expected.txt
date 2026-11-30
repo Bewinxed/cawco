@@ -122,3 +122,7 @@ scripts/lint/fixtures/design/planted-render-dom.svelte:14:29 house/typed-propert
 scripts/lint/fixtures/design/planted-render-dom.svelte:25:10 house/typed-property-read
 scripts/lint/fixtures/design/planted.svelte:49:13 design/no-arbitrary-values
 scripts/lint/fixtures/design/planted.svelte:49:13 house/no-raw-class-values
+scripts/lint/fixtures/design/planted-mark-colour.svelte:9:26 house/mark-colour
+scripts/lint/fixtures/design/planted-mark-colour.svelte:10:22 house/mark-colour
+scripts/lint/fixtures/design/planted-mark-colour.svelte:15:30 house/mark-colour
+scripts/lint/fixtures/design/planted-mark-colour.svelte:16:28 house/mark-colour

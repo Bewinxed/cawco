@@ -23,7 +23,7 @@
 
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
-  import { markHue, sessionSprite } from "../mark";
+  import { markColour, markHue, sessionSprite } from "../mark";
   import { modelLabel } from "../models.svelte";
   import {
     sessionAnswer,
@@ -457,7 +457,7 @@
           data-slot="mark"
           aria-hidden="true"
           class="rail-cell rounded-xs bg-mark-overlay bg-(--mark-bg)"
-          style:--mark-bg="var(--color-mark-{markHue(hueSeed)})"
+          style:--mark-bg={markColour(markHue(hueSeed))}
           {@attach trayCard(() => (elsewhere ? null : id))}
           ><Sprite class="size-space-3 block text-bg" /></span
         >

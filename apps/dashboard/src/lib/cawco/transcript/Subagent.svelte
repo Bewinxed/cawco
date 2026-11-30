@@ -7,7 +7,7 @@
   import type { SubagentState } from "#lib/utils/flow-types.js";
   import { formatDuration } from "#lib/utils/time.js";
   import MessageBody from "../MessageBody.svelte";
-  import { markHue, sessionSprite } from "../mark";
+  import { markColour, markHue, sessionSprite } from "../mark";
   import { modelLabel } from "../models.svelte";
   /**
    * A harness subagent — the run a Task call spawned in-process, folded onto
@@ -80,7 +80,7 @@
         data-slot="mark"
         aria-hidden="true"
         class="rail-cell rounded-xs bg-mark-overlay bg-(--mark-bg)"
-        style:--mark-bg="var(--color-mark-{markHue(seed)})"
+        style:--mark-bg={markColour(markHue(seed))}
         ><Sprite class="size-icon-sm block text-bg" /></span
       >
       <!-- A narrow head (DESIGN.md, The Truncate Inside Rule: the name

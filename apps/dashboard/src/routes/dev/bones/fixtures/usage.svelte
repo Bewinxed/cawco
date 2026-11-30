@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type { ProjectSpend } from "@cawco/core/project-conversation";
   import { HOUR_MS } from "@cawco/core/time";
+  import { accountMark, markColour } from "#lib/cawco/mark.js";
   import type { LimitsTile } from "#lib/cawco/usage/LimitsView.svelte";
   import type { RingAccount } from "#lib/cawco/usage/rings.js";
   import type { Item } from "#lib/cawco/usage/WhereItGoesRow.svelte";
@@ -101,12 +102,12 @@
   export const TILES: LimitsTile[] = [
     {
       figure: { back: false, figure: "9h 40m", label: "left at this pace" },
-      ring: ring("acct-1", "jude", "orange", "var(--color-mark-2)"),
+      ring: ring("acct-1", "jude", "orange", markColour(accountMark("orange"))),
       say: ["Carries new sessions until ", { figure: "Tue 02:10" }, "."],
     },
     {
       figure: { back: false, figure: "6h 5m", label: "left at this pace" },
-      ring: ring("acct-2", "studio", "blue", "var(--color-mark-6)"),
+      ring: ring("acct-2", "studio", "blue", markColour(accountMark("blue"))),
       say: ["Takes over ", { strong: "after jude" }, "."],
     },
   ];

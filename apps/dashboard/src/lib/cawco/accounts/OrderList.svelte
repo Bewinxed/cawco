@@ -10,8 +10,9 @@
   import { tick } from "svelte";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { REFLOW_REREAD, reflow } from "#lib/platform/motion/rows.svelte.js";
+  import { accountMark, markColour } from "../mark";
   import AccountName from "./AccountName.svelte";
-  import { hueVar, nameOf } from "./model.svelte";
+  import { nameOf } from "./model.svelte";
 
   let {
     accounts,
@@ -151,7 +152,7 @@
           onkeydown={(event) => nudge(event, account.id)}
           onpointerdown={(event) => grab(event, account.id)}
           type="button"
-          style:--c={hueVar(account.hue)}
+          style:--c={markColour(accountMark(account.hue))}
         >
           <span aria-hidden="true" class="h-space-4 w-2.5 flex-none drag-dots"
           ></span>
