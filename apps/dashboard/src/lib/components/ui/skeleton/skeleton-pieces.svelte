@@ -197,14 +197,14 @@
   <div
     class="flex w-full flex-col gap-space-2 rounded-lg bg-bg p-space-4 edge-flat"
   >
-    <div class="flex items-center justify-between gap-space-2">
+    <div class="flex items-baseline-last justify-between gap-space-2">
       <span class="min-w-0 truncate type-label">{session.title}</span>
       {#if stateLook !== "glyph"}
         <Badge status="working" variant="live"
           ><span>{session.status}</span></Badge
         >
       {:else}
-        <span class="mark-line" data-box title={session.status}
+        <span class="mark-line self-center" data-box title={session.status}
           ><LiveDot size="md" status="working" /><span class="sr-only"
             >{session.status}</span
           ></span
