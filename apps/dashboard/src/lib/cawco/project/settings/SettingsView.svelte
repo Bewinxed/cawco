@@ -20,7 +20,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconCloudCross, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -40,7 +40,7 @@
   import RepoGit from "./RepoGit.svelte";
   import SettingsSection from "./SettingsSection.svelte";
   import TasksEnter from "./TasksEnter.svelte";
-  import WhatWaits, { DECIDERS_COLS } from "./WhatWaits.svelte";
+  import WhatWaits from "./WhatWaits.svelte";
 
   let {
     record,
@@ -213,33 +213,6 @@
   {/if}
 {/snippet}
 
-{#snippet sectionSkeleton(section: SectionId)}
-  <!-- Each section's own shape inside its card: its rows, its field, its cards, its tiles. -->
-  <div aria-busy="true" class="flex min-w-0 flex-col gap-space-2">
-    {#if section === "places" || section === "git"}
-      {#each [0, 1, 2] as row (row)}
-        <Skeleton class="w-full" height="row" radius="chip" />
-      {/each}
-    {:else if section === "account"}
-      <Skeleton line="label" radius="text" width="label" />
-      <Skeleton class="w-full" height="control-sm" radius="chip" />
-    {:else if section === "waits"}
-      <!-- The deciders' four cards, on the lines they stand on once read. -->
-      <div class="@container/deciders">
-        <div class={["grid gap-space-3", DECIDERS_COLS]}>
-          {#each [0, 1, 2, 3] as at (at)}
-            <Skeleton height="board" radius="card" />
-          {/each}
-        </div>
-      </div>
-    {:else}
-      {#each [0, 1, 2] as at (at)}
-        <Skeleton class="w-full" height="item" radius="tile" />
-      {/each}
-    {/if}
-  </div>
-{/snippet}
-
 {#snippet card(section: SectionId)}
   {@const state = stateOf(section)}
   {@const failed = failedOf(section)}
@@ -254,64 +227,71 @@
     stateWords={words.stageState[state]}
     title={words.sections[section]}
   >
-    {#if loadingOf(section)}
-      {@render sectionSkeleton(section)}
-    {:else if failed}
+    {#if failed && !loadingOf(section)}
       {@render sectionReadFailed(section, failed.stage, failed.reason)}
-    {:else if section === "tasks"}
-      <TasksEnter
-        {hrefOf}
-        {onchange}
-        {onretry}
-        {onsync}
-        {pending}
-        {record}
-        {refused}
-        {setup}
-        {syncing}
-      />
-    {:else if section === "places"}
-      <PlacesList
-        {flow}
-        {hrefOf}
-        {movingPlaceId}
-        {onaddplace}
-        {onchange}
-        {onflow}
-        {onplace}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
-    {:else if section === "git"}
-      <RepoGit
-        {keys}
-        {onaddkey}
-        {onchange}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
-    {:else if section === "account"}
-      <AccountColumn
-        {hrefOf}
-        {onchange}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
     {:else}
-      <WhatWaits
-        {onchange}
-        onreread={() => onreread("waits")}
-        {onretry}
-        {pending}
-        {record}
-        {refused}
-      />
+      <!-- A section still reading stands as its piece's captured skeleton. -->
+      <SkeletonOf
+        loading={loadingOf(section)}
+        name="projects-settings-{section}"
+        slot="projects:settings-{section}"
+      >
+        {#if section === "tasks"}
+          <TasksEnter
+            {hrefOf}
+            {onchange}
+            {onretry}
+            {onsync}
+            {pending}
+            {record}
+            {refused}
+            {setup}
+            {syncing}
+          />
+        {:else if section === "places"}
+          <PlacesList
+            {flow}
+            {hrefOf}
+            {movingPlaceId}
+            {onaddplace}
+            {onchange}
+            {onflow}
+            {onplace}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else if section === "git"}
+          <RepoGit
+            {keys}
+            {onaddkey}
+            {onchange}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else if section === "account"}
+          <AccountColumn
+            {hrefOf}
+            {onchange}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {:else}
+          <WhatWaits
+            {onchange}
+            onreread={() => onreread("waits")}
+            {onretry}
+            {pending}
+            {record}
+            {refused}
+          />
+        {/if}
+      </SkeletonOf>
     {/if}
   </SettingsSection>
 {/snippet}
