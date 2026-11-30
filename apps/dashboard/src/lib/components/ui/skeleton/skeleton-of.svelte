@@ -42,7 +42,9 @@
    *   piece marks to stretch (`data-bones-stretch`) takes the box's height
    *   less the captured layer's, what stands below it moves down by as
    *   much, and what spans it grows, in container units, so the server's
-   *   HTML draws it with no script. The content fills the same box.
+   *   HTML draws it with no script. The content fills the same box;
+   *   `inset` keeps the bones clear of room at its edges (a composer over
+   *   the box's foot).
    * - `grid`: the piece is one item of a grid of `count` (a member card, a
    *   masonry's card), captured alone; the bones are drawn as `count`
    *   copies in a CSS grid laid out by `grid`, the classes the real list's
@@ -101,6 +103,7 @@
     count,
     typical = {},
     fill = false,
+    inset,
     grid,
     mounted = false,
     class: className,
@@ -120,6 +123,12 @@
     typical?: SkeletonShape;
     /** Its height is its place's: the part the piece marks `data-bones-stretch` takes the room. */
     fill?: boolean;
+    /**
+     * With `fill`, the room at the box's edges the bones stand clear of while
+     * the content keeps the whole box (a CSS `inset`, e.g. a composer's
+     * clearance at the foot: `0 0 var(--composer-clearance)`); none by default.
+     */
+    inset?: string;
     /** The piece is one item of a grid of `count`, laid out by these classes (the real list's own grid). */
     grid?: string;
     /** The content stands mounted, unseen, under the bones while it waits. */
@@ -530,11 +539,12 @@
         class={cn(
           CONTAINER,
           HELD,
-          fill ? "absolute inset-0 @container-size" : "@container"
+          fill ? "absolute @container-size" : "@container"
         )}
         aria-hidden="true"
         data-bones={drawing.key}
         data-bones-box
+        style:inset={fill ? (inset ?? "0") : undefined}
         style:--sketch-held={held}
         style:--sketch-natural={`${drawing.natural}px`}
         bind:this={layersBox}
