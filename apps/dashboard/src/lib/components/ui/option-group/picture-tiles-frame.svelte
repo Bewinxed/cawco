@@ -110,7 +110,7 @@
             >{option.name}</span
           >
           {#if option.recommended}
-            <Badge variant="brand"
+            <Badge class="-my-px" variant="brand"
               ><span>{decisionsWords.recommended}</span></Badge
             >
           {/if}

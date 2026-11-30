@@ -44,7 +44,9 @@
   >
     <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
     {#if recommended}
-      <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
+      <Badge class="-my-px" variant="brand"
+        ><span>{decisionsWords.recommended}</span></Badge
+      >
     {/if}
   </span>
   <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
