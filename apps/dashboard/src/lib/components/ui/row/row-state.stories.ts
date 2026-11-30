@@ -5,9 +5,10 @@
  * to make them align"): today's live glyph alone, its word kept for a
  * screen reader, and a badge holding the glyph and its word, every badge
  * of a list one width (RowList `evenTrail`). Drawn on the machine list and
- * the session card the kit's skeletons stand for (skeleton-pieces).
+ * the session card the kit's skeletons stand for (skeleton-pieces), at a
+ * list's measure (RowStateFrame).
  */
-import SkeletonPieces from "../skeleton/skeleton-pieces.svelte";
+import RowStateFrame from "./row-state-frame.svelte";
 
 /** Four machines, one in each state a row says. */
 const FLEET = [
@@ -33,7 +34,7 @@ const FLEET = [
     state: "away",
   },
   {
-    name: "build-box-02",
+    name: "nimbus-build-02",
     meta: "Linux · a session asks for you",
     badge: "Needs you",
     icon: "server",
@@ -43,7 +44,7 @@ const FLEET = [
 
 export default {
   title: "Kit/Row state",
-  component: SkeletonPieces,
+  component: RowStateFrame,
   args: { piece: "rows", machines: FLEET, stateLook: "glyph" },
 };
 
