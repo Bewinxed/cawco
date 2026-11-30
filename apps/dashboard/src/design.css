@@ -2087,21 +2087,34 @@
 }
 
 /* Component transitions composed from the seven durations and four curves. */
+/* A part that comes up out of a blur (an ask card's parts, a fold's body):
+   with less motion only its fade runs, and its blur and its slide turn at
+   once, so it fades in sharp and in place (each caller had said so by hand,
+   or not at all). */
 @utility transition-fade-blur {
   transition:
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-fade-slide-blur {
   transition:
     opacity var(--duration-base) var(--ease-out),
     translate var(--duration-slow) var(--ease-drawer),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-fold-fade {
   transition:
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
 }
 @utility transition-tint-press {
   transition:
@@ -2244,13 +2257,20 @@
   animation: thinking-lemniscate calc(calc(var(--duration-loop) * 2) * 3)
     var(--ease-in-out) infinite both;
 }
+/* The thinking light's two slides (the band and the words held still in
+   it): movement, so they run only with motion allowed, whoever draws them
+   (a thinking step drew them under reduced motion too). */
 @utility animate-thinking-sheen {
-  animation: thinking-sheen calc(var(--duration-loop) * 2) var(--ease-in-out)
-    infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: thinking-sheen calc(var(--duration-loop) * 2) var(--ease-in-out)
+      infinite;
+  }
 }
 @utility animate-thinking-sheen-hold {
-  animation: thinking-sheen-hold calc(var(--duration-loop) * 2)
-    var(--ease-in-out) infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: thinking-sheen-hold calc(var(--duration-loop) * 2)
+      var(--ease-in-out) infinite;
+  }
 }
 @utility animate-row-flash {
   animation: row-flash calc(var(--duration-base) * 3) var(--ease-out) both;
