@@ -113,8 +113,6 @@ export { default as IconChat } from "~icons/solar/chat-square-bold-duotone";
  */
 export { default as IconChatLinear } from "~icons/solar/chat-square-linear";
 export { default as IconSuccess } from "~icons/solar/check-bold-duotone";
-/** The success status glyph (the dashboard's ui/icon-tile/status.ts): Solar's circled bold duotone, as the other three. */
-export { default as IconStatusSuccess } from "~icons/solar/check-circle-bold-duotone";
 export { default as IconSuccessLinear } from "~icons/solar/check-linear";
 /**
  * A to-do list, and a starter that files tasks: Solar's bare checklist, the
@@ -137,8 +135,6 @@ export {
   default as IconCloseTab,
   default as IconError,
 } from "~icons/solar/close-bold-duotone";
-/** The danger status glyph (the dashboard's ui/icon-tile/status.ts): Solar's circled bold duotone, as the other three. */
-export { default as IconStatusDanger } from "~icons/solar/close-circle-bold-duotone";
 export { default as IconCloudCross } from "~icons/solar/cloud-cross-bold-duotone";
 /** Large files kept at one address of the person's own (the work path's Large files). */
 export { default as IconLargeFilesServer } from "~icons/solar/cloud-storage-bold-duotone";
@@ -176,8 +172,6 @@ export {
   default as IconToolScreen,
 } from "~icons/solar/cursor-bold-duotone";
 export { default as IconInteractLinear } from "~icons/solar/cursor-linear";
-/** The warning status glyph (the dashboard's ui/icon-tile/status.ts): Solar's circled bold duotone, as the other three. */
-export { default as IconStatusWarning } from "~icons/solar/danger-circle-bold-duotone";
 export { default as IconWarningTriangle } from "~icons/solar/danger-triangle-bold-duotone";
 export { default as IconDatabase } from "~icons/solar/database-bold-duotone";
 // A new conversation: two speech bubbles. Its full-weight marks are as large as
@@ -254,8 +248,6 @@ export { default as IconHistory } from "~icons/solar/history-bold-duotone";
 /** A routine turning itself off soon unless kept. */
 export { default as IconHourglass } from "~icons/solar/hourglass-bold-duotone";
 export { default as IconHandoff } from "~icons/solar/inbox-in-bold-duotone";
-/** The info status glyph (the dashboard's ui/icon-tile/status.ts): Solar's circled bold duotone, as the other three. */
-export { default as IconStatusInfo } from "~icons/solar/info-circle-bold-duotone";
 export { default as IconKey } from "~icons/solar/key-bold-duotone";
 /** A browser take-over's Show keyboard, a bar symbol floating over the stream: the phone's keyboard, typing into the page. */
 export { default as IconKeyboardLinear } from "~icons/solar/keyboard-linear";
