@@ -15,6 +15,10 @@ const PAGE_CSS = `
 /* A body at the page's own window carries its screen across as this (width.ts WINDOW_VW): registered, it computes to px on
    that body, so a container a story lays out inside it answers no viewport length. */
 @property ${WINDOW_VW} { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* How far past its sides a drawing's ink stands before the frame cuts it, as one length: Chrome takes overflow-clip-margin
+   as a bare length alone and drops a calc() (computed 0px, so every ring on a drawing's sides was cut). Registered, it
+   computes the token sum to px on the frame, and the margin reads that px. */
+@property --stage-ink-reach { syntax: "<length>"; inherits: false; initial-value: 0px; }
 html.cawco-canvas-page { color-scheme: light dark; }
 html.cawco-canvas-page[data-theme="light"] { color-scheme: light; }
 html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
@@ -102,7 +106,7 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
    past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md, Shadows: the overlay's 48px blur): cut at
    the gutter, a popover's shadow stood as a grey box beside it, its hard sides running down past its foot. */
 .cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
-  overflow-x: clip; overflow-clip-margin: calc(2 * var(--spacing-space-8)); }
+  --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow-x: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
 /* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
 ::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
