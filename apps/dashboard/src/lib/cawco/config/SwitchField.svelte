@@ -20,14 +20,16 @@
   } = $props();
 </script>
 
-<div data-slot="row" class="flex items-start gap-space-3">
-  <Switch
-    align="first-line"
-    {disabled}
-    {id}
-    onCheckedChange={onchange}
-    bind:checked
-  />
+<!-- The lead axis (design.css `lead-axis`): the switch centres on the
+     label's capitals, and hangs from their top where a hint stands under
+     the label (`lead-hang`). -->
+<div
+  data-slot="row"
+  class={["flex lead-axis gap-space-3", hint && "lead-hang"]}
+>
+  <span class="lead-mark">
+    <Switch {disabled} {id} onCheckedChange={onchange} bind:checked />
+  </span>
   <span class="flex min-w-0 flex-col gap-space-1">
     <label data-slot="switch-field-label" class="type-label text-tx" for={id}
       >{label}</label
