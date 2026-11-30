@@ -124,9 +124,12 @@
      * reader (today's); or a badge holding the glyph and its word, every
      * badge of a list one width, the glyph and word centred in it
      * (`centred`) or the glyph on its start edge and the word centred in the
-     * rest (`split`), the two drawn for the owner to pick between.
+     * rest (`split`). Or each badge at its own width, the list's badges on
+     * one start edge (RowList `trailStart`): every state a badge (`badges`),
+     * or a filled badge only for what asks (live, needs you), idle and away
+     * the same glyph and word on the same edge with no fill (`asks`).
      */
-    stateLook?: "glyph" | "centred" | "split";
+    stateLook?: "glyph" | "centred" | "split" | "badges" | "asks";
   } = $props();
 
   const ICON = { server: IconServer, key: IconKey, folder: IconFolder };
@@ -144,15 +147,18 @@
     away: "secondary",
     needs: "attn",
   } as const;
+  /** With a filled badge only for what asks: idle and away stand bare, in the muted ink. */
+  const ASKS = { ...BADGE, idle: "ghost", away: "ghost" } as const;
+  const startEdge = $derived(stateLook === "badges" || stateLook === "asks");
+  const evenTrail = $derived(
+    stateLook === "centred" || stateLook === "split" ? stateLook : undefined
+  );
 </script>
 
 {#if piece === "rows"}
   <div class="w-full rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
     {#if machines.length}
-      <RowList
-        aria-label="Machines"
-        evenTrail={stateLook === "glyph" ? undefined : stateLook}
-      >
+      <RowList aria-label="Machines" {evenTrail} trailStart={startEdge}>
         {#each machines as machine, k (k)}
           {@const mark = ICON[machine.icon]}
           <Row data-bones-row>
@@ -165,7 +171,7 @@
               {#if machine.state && stateLook !== "glyph"}
                 <Badge
                   status={GLYPH[machine.state]}
-                  variant={BADGE[machine.state]}
+                  variant={(stateLook === "asks" ? ASKS : BADGE)[machine.state]}
                   ><span>{machine.badge}</span></Badge
                 >
               {:else if machine.state}
