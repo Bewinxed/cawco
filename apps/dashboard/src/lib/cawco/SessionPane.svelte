@@ -52,7 +52,6 @@
     crossIn,
     crossOut,
     crossOutWith,
-    reveal,
   } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { track } from "#lib/platform/track.js";
@@ -885,10 +884,10 @@
   let shown = $state(untrack(() => firstScreen));
 
   /**
-   * The placeholder, as a function of what stands in the area: over the
-   * history still on its way, and over a transcript not yet drawn. Its
-   * leaving fades over --duration-fast on top of rows already in place, which
-   * is the cross-fade, and nothing under it moves.
+   * The skeleton, as a function of what stands in the area: in the place of
+   * history still on its way, and over a transcript not yet drawn, which
+   * stands under it measuring its rows (TranscriptWaiting). It hands its
+   * place to rows already in place, and nothing under it moves.
    */
   const veiled = $derived(!(prestart || namedState) && (waiting || !shown));
   // Hidden while its transcript is built and not yet drawn, the pane is still
@@ -2124,47 +2123,42 @@
             {/snippet}
           </EmptyState>
         </div>
-      {:else if mounted}
-        <div class="flex min-h-0 flex-auto flex-col">
-          <RegionBoundary part="transcript">
-            <Transcript
-              {agentName}
-              {firstScreen}
-              {focused}
-              headRoom={docked?.headRoom}
-              latestInset={reserved ? "var(--spacing-space-2)" : undefined}
-              onshown={(drawn) => {
-                shown = drawn;
-              }}
-              parkedHeight={writable ? parkedRoom : 0}
-              session={held}
-              afterRows={afterRows || connectsUnder.length > 0
-                ? rowsAfter
-                : undefined}
-              {afterRowsAtWork}
-              {visible}
-            />
-          </RegionBoundary>
-        </div>
-        {#if !docked}
+      {:else if veiled || mounted}
+        <!-- The transcript stands mounted under the skeleton of its rows,
+             unseen, measuring them, and the skeleton hands its place to them
+             once they are drawn; over history still on its way, the
+             skeleton alone. -->
+        <TranscriptWaiting loading={veiled}>
+          {#if mounted}
+            <div class="flex h-full min-h-0 flex-auto flex-col">
+              <RegionBoundary part="transcript">
+                <Transcript
+                  {agentName}
+                  {firstScreen}
+                  {focused}
+                  headRoom={docked?.headRoom}
+                  latestInset={reserved ? "var(--spacing-space-2)" : undefined}
+                  onshown={(drawn) => {
+                    shown = drawn;
+                  }}
+                  parkedHeight={writable ? parkedRoom : 0}
+                  session={held}
+                  afterRows={afterRows || connectsUnder.length > 0
+                    ? rowsAfter
+                    : undefined}
+                  {afterRowsAtWork}
+                  {visible}
+                />
+              </RegionBoundary>
+            </div>
+          {/if}
+        </TranscriptWaiting>
+        {#if mounted && !docked}
           <HeadFade />
         {/if}
       {/if}
-      <!-- The skeleton stands in for rows still on their way and hands its
-           place to them in its reveal (motion/curves `reveal`) once they are
-           drawn: its blur carries its rows into the real ones, which fall
-           elsewhere. -->
       {#if writable && browser}
         <FootFade />
-      {/if}
-      {#if veiled}
-        <div
-          class="absolute inset-0 z-4 flex flex-col bg-bg-2"
-          in:crossIn
-          out:reveal
-        >
-          <TranscriptWaiting />
-        </div>
       {/if}
     </div>
 

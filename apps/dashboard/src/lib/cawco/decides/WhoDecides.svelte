@@ -38,12 +38,13 @@
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
+  import decisionsRosterMemberBones from "#lib/components/ui/skeleton/bones/decisions-roster-member.bones.json";
   import decisionsWhoCrumbsBones from "#lib/components/ui/skeleton/bones/decisions-who-crumbs.bones.json";
   import decisionsWhoHeadBones from "#lib/components/ui/skeleton/bones/decisions-who-head.bones.json";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { WhoDecides } from "./decides.svelte";
   import KindsOfChoice from "./KindsOfChoice.svelte";
+  import { ROSTER_COLS, ROSTER_GRID } from "./Roster.svelte";
   import WhoCrumbs from "./WhoCrumbs.svelte";
   import WhoHead from "./WhoHead.svelte";
   import WhoRoster from "./WhoRoster.svelte";
@@ -107,32 +108,35 @@
 {#snippet roster()}
   {#if who.read.state === "failed"}
     <RowFault again={() => who.load()} reason={who.read.reason} />
-  {:else if !ready}
-    <div
-      class="grid grid-cols-(--roster-cols) gap-space-3"
-      style:--roster-cols={"repeat(auto-fill, minmax(max(min(100%, calc(var(--spacing) * 70)), calc((100% - 3 * var(--spacing-space-3)) / 4)), 1fr))"}
-    >
-      {#each [0, 1, 2, 3] as at (at)}
-        <Skeleton height="board" radius="card" />
-      {/each}
-    </div>
   {:else}
-    {#if who.routesUnread}
-      <Alert role="status" variant="warning">
-        <AlertDescription>{decidesWords.routesUnread}</AlertDescription>
-      </Alert>
-    {/if}
-    {#if who.problems.length > 0}
-      <p class="type-meta text-red text-pretty" role="alert">
-        {decidesWords.fileProblems(who.problems.join(" "))}
-      </p>
-    {/if}
-    <WhoRoster
-      {facts}
-      project={projectId === null ? null : name}
-      settings
-      {who}
-    />
+    <!-- Each member's card waits as the roster's own grid of them, Add a
+         member's cell with them. -->
+    <SkeletonOf
+      bones={decisionsRosterMemberBones}
+      count={who.members.length + 1}
+      grid={ROSTER_GRID}
+      loading={!ready}
+      place={`decisions:roster:${projectId ?? "fleet"}`}
+    >
+      <div class="flex flex-col gap-space-4">
+        {#if who.routesUnread}
+          <Alert role="status" variant="warning">
+            <AlertDescription>{decidesWords.routesUnread}</AlertDescription>
+          </Alert>
+        {/if}
+        {#if who.problems.length > 0}
+          <p class="type-meta text-red text-pretty" role="alert">
+            {decidesWords.fileProblems(who.problems.join(" "))}
+          </p>
+        {/if}
+        <WhoRoster
+          {facts}
+          project={projectId === null ? null : name}
+          settings
+          {who}
+        />
+      </div>
+    </SkeletonOf>
   {/if}
 {/snippet}
 
@@ -150,7 +154,11 @@
   <div
     class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto bg-bg-2 px-space-4 py-space-2"
   >
-    <div class="flex max-w-245 min-w-0 flex-col gap-space-4 py-space-6">
+    <!-- The roster's columns, which its skeleton's grid reads too. -->
+    <div
+      class="flex max-w-245 min-w-0 flex-col gap-space-4 py-space-6"
+      style:--roster-cols={ROSTER_COLS}
+    >
       <div
         class="grid min-w-0 grid-cols-(--head-cols) items-start gap-x-space-4 gap-y-space-3 max-phone:grid-cols-1"
         style:--head-cols="minmax(0, 1fr) auto"
@@ -169,7 +177,7 @@
   <div
     class="min-w-0 flex-auto overflow-y-auto pt-space-4 pr-space-6 pb-space-6 pl-space-6 max-desk:px-space-4 max-phone:py-space-4"
   >
-    <div class="flex flex-col gap-space-4">
+    <div class="flex flex-col gap-space-4" style:--roster-cols={ROSTER_COLS}>
       <SkeletonOf
         loading={!project}
         bones={decisionsWhoCrumbsBones}
