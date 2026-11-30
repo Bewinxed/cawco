@@ -357,7 +357,6 @@
         <Who name={AGENT} />
         <MessageBody
           source="The night hover grey is the last open piece of the dark pass. I've put both greys on the real controls they reach, so you can see where each one lands."
-          wrap="pretty"
         />
       </Turn>
       {#each records as record (parkedId(record))}

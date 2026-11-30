@@ -38,19 +38,25 @@
   });
 </script>
 
+<!-- The well, and in it the scroller: a line longer than the well scrolls
+     under the house edge fade (`kit-edge-fade`), so a cut line shows that
+     more of it is there (the owner's /better-typography pin: a line stood
+     cut at the well's edge with nothing saying it scrolled). -->
 <div
   data-slot="well"
-  class="code-well rounded-sm p-space-3 overflow-x-auto font-(family-name:--font-mono) text-base leading-base text-(color:--code-syntax-foreground)"
+  class="code-well rounded-sm p-space-3 font-(family-name:--font-mono) text-base leading-base text-(color:--code-syntax-foreground)"
 >
-  {#if lines}
-    <pre class="m-0 whitespace-pre"><code
-        >{#each lines as line}<span data-slot="output-block-ln"
-          >{#each line as token}<span style:color={token.color}
-            >{token.content}</span
-          >{/each}{"\n"}</span
-        >{/each}</code
-      ></pre>
-  {:else}
-    <pre class="m-0 whitespace-pre"><code>{text}</code></pre>
-  {/if}
+  <div class="kit-edge-fade overflow-x-auto overscroll-x-contain no-scrollbar">
+    {#if lines}
+      <pre class="m-0 whitespace-pre"><code
+          >{#each lines as line}<span data-slot="output-block-ln"
+              >{#each line as token}<span style:color={token.color}
+                  >{token.content}</span
+                >{/each}{"\n"}</span
+            >{/each}</code
+        ></pre>
+    {:else}
+      <pre class="m-0 whitespace-pre"><code>{text}</code></pre>
+    {/if}
+  </div>
 </div>

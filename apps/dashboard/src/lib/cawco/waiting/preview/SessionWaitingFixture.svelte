@@ -260,7 +260,7 @@
         {#each TURNS as turn, n (n)}
           <Turn>
             <Who name={caw ? "Caw" : "Claude Code"} />
-            <MessageBody source={turn} wrap="pretty" />
+            <MessageBody source={turn} />
           </Turn>
         {/each}
       </div>
