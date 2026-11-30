@@ -10,7 +10,10 @@ export default {
   component: DesignBoard,
 };
 
-/** Every live kit component in its states, light beside dark, in the pair its switcher names. */
+/** Every live kit component in its states, light beside dark, in the pair its switcher names and the night edge its dial names. */
 export const Board = {
-  args: { pair: "Atkinson Hyperlegible Next + Mono (today)" },
+  args: {
+    pair: "Atkinson Hyperlegible Next + Mono (today)",
+    nightEdge: "Today",
+  },
 };
