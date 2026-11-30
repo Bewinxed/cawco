@@ -59,10 +59,16 @@ export const Improved = {
 export const Fixed = { args: { variant: "note-fixed", words: "Fixed" } };
 
 /** A filter's count in its control's hue. */
-export const FilterCount = { args: { variant: "brand", words: "3" } };
+export const FilterCount = {
+  args: { size: "tally", variant: "brand", words: "3" },
+  parameters: { viewport: 390 },
+};
 
 /** Faults waiting on the person in a settings section. */
-export const FaultCount = { args: { variant: "attn-count", words: "2" } };
+export const FaultCount = {
+  args: { size: "tally", variant: "attn-count", words: "2" },
+  parameters: { viewport: 390 },
+};
 
 /** With a glyph before its words, built as a Button's icon is. */
 export const PlainWithIcon = {

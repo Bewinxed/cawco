@@ -35,15 +35,15 @@
         "note-improved": "lift-tint ink-live",
         "note-fixed": "lift-tint ink-caution",
         link: "bg-transparent text-accent underline-offset-4 hover:underline",
-        /* A count of what is set in its control's own hue (a filter's
-           active count): the brand ink over its tint. A count, so in
-           tabular figures (The Tabular Figure Rule) and at least square. */
-        brand: "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-accent",
+        /* What is set in its control's own hue (a filter's active count,
+           a recommended option's tag): the brand ink over its tint. Its
+           ink alone: a count's shape is its size's (`tally`), so a tag of
+           words in this ink keeps the room every badge's words have. */
+        brand: "lift-tint ink-accent",
         /* A count of what waits on the person (a settings section's
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
-        "attn-count":
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-needs",
+        "attn-count": "lift-tint ink-needs",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**
@@ -61,9 +61,9 @@
         "cell-tall":
           "h-auto min-h-6 mark-py-space-1 items-start whitespace-normal text-start",
         count:
-          "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] type-meta tabular-nums",
-        /** A count standing in its row (a filter's, a section's faults): at least square, its figures in the meta role and tabular widths, centred. */
-        tally: "min-w-icon-lg px-space-1 type-meta tabular-nums",
+          "pointer-events-none px-[clamp(var(--spacing-space-1),calc(var(--spacing-space-2)_-_var(--tight,0px)_*_1000),var(--spacing-space-2))] tabular-nums",
+        /** A count standing in its row (a filter's, a section's faults): at least square, its figures in tabular widths, centred, with the room round them every badge's words have (`mark-box`). */
+        tally: "min-w-icon-lg tabular-nums",
         /**
          * A control's count, the usual notification badge on its glyph's
          * top trailing corner (HIG, Tab bars: "a badge — a red oval
@@ -102,9 +102,9 @@
       },
       /** Its glyph and words a hairline apart. */
       gap: { tight: "gap-space-1" },
-      /** A row's meta tag: the recess with no edge, meta size at body weight, muted ink held. */
+      /** A row's meta tag: the recess with no edge, at body weight, muted ink held; its words in the meta role and the room round them every badge's are (`mark-box`). */
       kind: {
-        meta: "rounded-xs bg-bg-2 px-space-2 py-px font-normal text-tx-2 text-sm",
+        meta: "bg-bg-2 font-normal text-tx-2",
       },
     },
     defaultVariants: {
@@ -113,6 +113,7 @@
   });
 
   export type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
+  export type BadgeSize = VariantProps<typeof badgeVariants>["size"];
   /** The looks a caller draws over its variant. */
   type BadgeLooks = Omit<VariantProps<typeof badgeVariants>, "variant">;
 </script>
