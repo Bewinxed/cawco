@@ -19,6 +19,7 @@
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
   import { cn } from "#lib/utils.js";
+  import { staysOver } from "../top-layer.js";
 
   let { ...restProps }: SonnerProps = $props();
 
@@ -144,20 +145,20 @@
      set, and an unresolved `var()` left every toast transparent — the page
      under it showed through, and its text and buttons read as painted over
      the toast even though the toast was on top and taking the taps. -->
-<!-- A sheet over the viewport, above the app chrome and every floating
-     surface (--layer-top), that takes no taps itself; the toasts take
+<!-- A sheet over the viewport that takes no taps itself; the toasts take
      their own (`pointer-events-auto` through sonner's `toastOptions.class`).
-     Navigation stays above a toast. While the burger's sheet is open (its
-     scrim and panel on --layer-float), the layer goes under the scrim
-     (--layer-toast-held): a toast arriving then waits dimmed in the content
-     area, and the sheet that covers it on a phone or a narrow tablet is
-     never painted over. -->
+     It stands in the top layer over every layer the person opens, entered
+     again over each (top-layer.ts `staysOver`). Navigation stays above a
+     toast: while the navigation sheet is open (`navSheet`),
+     the layers raised are left over it, so a toast arriving then waits
+     dimmed under the sheet's scrim, and the sheet that covers it on a phone
+     or a narrow tablet is never painted over. Until it first enters the top
+     layer it stands on --layer-top. -->
 <div
-  class="pointer-events-none fixed inset-0 z-(--layer-top) data-under-nav:z-(--z-held)"
-  style:--z-held="calc(var(--layer-float) - 10)"
+  class="pointer-events-none fixed inset-0 z-(--layer-top)"
   bind:this={layer}
   data-slot="toast-layer"
-  data-under-nav={navSheet.open || undefined}
+  {@attach staysOver(() => navSheet.open)}
 >
   <!-- Sonner nudges an icon's svg 1px toward the start (its
        `--toast-svg-margin-start`, for its own bare glyphs); a toast's lead

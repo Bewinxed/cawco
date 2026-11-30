@@ -350,7 +350,7 @@
       class="pointer-events-none absolute inset-x-space-2 top-space-2 z-1 h-(--sheet-room) overflow-clip rounded-t-lg group-data-[vaul-drawer-direction=bottom]/drawer-content:inset-x-0"
       data-slot="drawer-head-fade"
     >
-      <HeadFade band="var(--sheet-room)" tint="bg-bg" />
+      <HeadFade room="var(--sheet-room)" tint="bg-bg" />
     </div>
     <!-- The grabber and the header, one stack over
          the content (`absolute z-2`), its height the sheet's room. It

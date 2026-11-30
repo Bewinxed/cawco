@@ -13,7 +13,8 @@
    *
    * `bare`: what it holds sizes it and draws to its edges (a panel with its
    * own bar and scroll, the artifact panel's comments), no pad and no
-   * height of the kit's, clipped to the card's corners.
+   * height of the kit's, clipped to the card's corners; never wider than
+   * its layer's room on screen (design.css `[data-kit-layer]`).
    *
    * `beside`: a second card joined to its leading edge, its top on the
    * card's top (the open thread beside the comments that list it: the
@@ -66,7 +67,7 @@
   anchor={glass.node}
   aria-label={label}
   class={cn(
-    bare && "w-max max-w-none max-h-none overflow-visible p-0",
+    bare && "w-max max-h-none overflow-visible p-0",
     beside &&
       "rounded-s-none [clip-path:inset(0_calc(-1*--spacing(30))_calc(-1*--spacing(30))_-100vw_round_0_0_var(--radius-lg)_0)]",
     className

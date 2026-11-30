@@ -46,6 +46,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
+  import { raise } from "#lib/components/ui/top-layer.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChevronDown,
@@ -384,8 +385,9 @@
     }
     copy.setAttribute("aria-hidden", "true");
     copy.inert = true;
-    copy.style.cssText = `position:fixed;left:${from.left}px;top:${from.top}px;inline-size:${from.width}px;block-size:${from.height}px;margin:0;z-index:calc(var(--layer-float) + 10);pointer-events:none;transform-origin:0 0`;
+    copy.style.cssText = `position:fixed;left:${from.left}px;top:${from.top}px;inline-size:${from.width}px;block-size:${from.height}px;margin:0;pointer-events:none;transform-origin:0 0`;
     document.body.append(copy);
+    raise(copy);
     chip.style.visibility = "hidden";
     target.style.opacity = "0";
     left.add(item.id);

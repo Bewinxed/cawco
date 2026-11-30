@@ -1865,7 +1865,7 @@
         <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
-        <HeadFade band="var(--spacing-top-bar)" tint="bg-bg-2" />
+        <HeadFade room="var(--spacing-top-bar)" tint="bg-bg-2" />
       {/if}
       <HubBand />
 

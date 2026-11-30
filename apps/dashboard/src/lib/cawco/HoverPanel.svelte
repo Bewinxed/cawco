@@ -48,6 +48,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TransitionConfig } from "svelte/transition";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import {
     above,
     elevatedVariants,
@@ -285,6 +286,8 @@
        clear of either edge; it grows from its row's centre, which is --origin
        under the row's top (--y) wherever the panel's own top (--top) ends up;
        standing over its trigger (`edge` bottom), from its own bottom edge.
+       Beside a list it stands over every layer open (top-layer.ts), the
+       popover its trigger stands in included.
        The 4px bridge between the panel and its trigger is its `after:`. -->
   <div
     {...rest}
@@ -293,7 +296,7 @@
       look: "float",
       flush: true,
       class:
-        "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
+        "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
     })}
     data-gliding={gliding || undefined}
     data-side={side}
@@ -311,6 +314,7 @@
     in:panelIn
     out:panelOut
     {@attach followed}
+    {@attach side === "right" ? topLayer : undefined}
     {@attach entered ? morph({ width: true }) : undefined}
   >
     <!-- The content's own width, capped at 440px or the room (less the

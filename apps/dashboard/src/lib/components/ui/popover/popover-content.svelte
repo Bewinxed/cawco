@@ -68,7 +68,7 @@
         narrow: "w-64",
         wide: "w-80",
         widest: "w-96",
-        panel: "w-95 max-w-layer-room",
+        panel: "w-95",
         room: "w-(--pop-w)",
       },
       /* `available`: as tall as the room on its side of the trigger,

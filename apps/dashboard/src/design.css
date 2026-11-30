@@ -2048,9 +2048,18 @@
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
+/* A head's scroll edge tint (HeadFade): whole across the head's room
+   (`--head-room`), then out over the band under it on its stops (tokens.css
+   `--head-tint-mask`, inOutCubic, flat at both ends). A mask reads alpha
+   alone. */
 @utility mask-head-tint {
-  /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
-  mask-image: var(--head-tint-mask);
+  mask-image:
+    linear-gradient(var(--color-tx), var(--color-tx)), var(--head-tint-mask);
+  mask-size:
+    100% var(--head-room, 0px),
+    100% calc(100% - var(--head-room, 0px));
+  mask-position: top, bottom;
+  mask-repeat: no-repeat;
 }
 /* A tab's cast on the tab behind it: the edge rule's tier ink, sideways. */
 @utility shadow-tab-start {
@@ -3948,7 +3957,11 @@
    opened it: `position-visibility`'s initial value in every engine
    (Chromium and WebKit spell it `anchor-visible`, Firefox
    `anchors-visible`), so it is left unwritten. Its surface fills it as a column, so a cap on the box (the
-   fallbacks below) caps the surface, which scrolls what it holds. Portalled,
+   fallbacks below) caps the surface, which scrolls what it holds. The box is
+   never wider than the viewport less its gutter each side (`--kit-gutter`,
+   anchored.svelte.ts), and its surface never wider than the box, so no
+   width a site gives the surface runs it off the screen: where it would,
+   the surface narrows to the room and the fallbacks stand it inside it. Portalled,
    it stands in the top layer (top-layer.ts), where its z-index has no say;
    drawn in place (a design frame's), it stands on `--layer-float`. */
 @layer components {
@@ -3958,9 +3971,11 @@
     display: flex;
     flex-direction: column;
     inset: auto;
+    max-inline-size: calc(100vw - 2 * var(--kit-gutter));
 
     & > [data-state] {
       min-block-size: 0;
+      max-inline-size: 100%;
     }
   }
 }
@@ -3980,12 +3995,6 @@
     background: none;
     color: inherit;
   }
-}
-
-/* A floating surface's widest: the viewport less its layer's gutter each
-   side (`--kit-gutter`, anchored.svelte.ts). */
-@utility max-w-layer-room {
-  max-inline-size: calc(100vw - 2 * var(--kit-gutter, 0px));
 }
 
 /* The fallbacks a layer tries where its preferred place does not hold it

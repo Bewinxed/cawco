@@ -9,19 +9,21 @@
   the transcript's own layer, so the transcript's overlays stand above it and
   only its rows pass under.
 
-  A floating bar draws the same edge under its glass groups (BarFloat): its
-  band is the bar's height (`band`) and its colour the ground the surface's
-  content stands on (`tint`), so what scrolls under the bar blurs and fades
-  into that ground (DESIGN.md, The Title Bars Follow Liquid Glass Rule: "the
-  content blurs and fades under the bar … in from the first scroll and absent
-  at rest").
+  A floating head (a bar, a card's or a sheet's head with its title) draws
+  the same edge under its glass groups: the head's room (`room`, its height)
+  and the colour of the ground the surface's content stands on (`tint`).
+  Scrolled, the tint stands whole across the room, so no line scrolled under
+  the title reads through it, and fades out over `--spacing-space-6` under it
+  (the scroll edge effect Liquid Glass bars stand on; DESIGN.md, The Title
+  Bars Follow Liquid Glass Rule: "the content blurs and fades under the bar …
+  in from the first scroll and absent at rest").
 
   The blur is the app's progressive blur (progressive-blur.ts): one blur
-  ramped in by its mask, drawn from there. The colour is one layer over it,
-  the tab's sheet through `--head-tint-ramp`: none at the band's foot, the
-  sheet whole at the edge, on inOutCubic, the curve the blur's mask ramps
-  on, so the two arrive together. Flat at both ends: no
-  line where the band starts on the rows, none where it meets the tab's foot.
+  ramped in by its mask over the band, drawn from there. The colour is one
+  layer over it, the tab's sheet through `mask-head-tint`: whole across the
+  room, none at the band's foot, on inOutCubic, the curve the blur's mask
+  ramps on. Flat at both ends: no line where the band starts on the rows,
+  none where it meets the tab's foot.
   It reads the very token the tab's sheet does, so whatever changes the one
   changes the other in the same frame.
 
@@ -36,11 +38,11 @@
   import { layerBlur, layerMask, PROGRESSIVE_BLUR } from "./progressive-blur";
 
   let {
-    band,
+    room,
     tint = "bg-bg-2",
   }: {
-    /** The band's height, a CSS length: `--spacing-space-6` under a tab strip, a bar's height under a floating bar. */
-    band?: string;
+    /** The height of the head floating over the content, a CSS length; none under a tab strip, which stands above the content. */
+    room?: string;
     /** The ground the rows dissolve into, a background class: the chosen tab's sheet by default. */
     tint?: string;
   } = $props();
@@ -50,7 +52,8 @@
   data-slot="head-fade"
   aria-hidden="true"
   class="absolute inset-x-0 top-0 z-1 h-(--band) pointer-events-none"
-  style:--band={band ?? "var(--spacing-space-6)"}
+  style:--head-room={room ?? "0px"}
+  style:--band="calc(var(--head-room) + var(--spacing-space-6))"
 >
   <!-- Each layer clear while nothing is under it: at rest, and whenever the
        transcript does not scroll (its timeline is inactive). -->

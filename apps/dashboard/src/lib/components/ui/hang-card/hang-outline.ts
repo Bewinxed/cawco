@@ -4,12 +4,10 @@
  * silhouette (motion/hang-shape) as one path with one stroke, and the same
  * shape's cast below the shelf.
  *
- * - Its layer: `--layer-hang-outline`, over the hang layer the card stands
- *   in (`--layer-hang`) and under every floating surface (`--layer-float`).
- *   At the card's own z-index it lost to a list opened from the card by
- *   mount order: the list's portal mounts with the card's content, before
- *   the card's attachment appends this svg, so the later svg painted the
- *   card's edge and cast across the list.
+ * - Its layer: the top layer (top-layer.ts), entered each time the hang
+ *   stands drawn out of its tab, which is after its card entered it as it
+ *   opened, so it stands over the card and under every layer opened from
+ *   the card after (a list), as those enter it later still.
  *
  * - The stroke: 1px, on the outline `HALF` in from the silhouette's edge, so
  *   it lies wholly inside it and covers whole device px at every scale
@@ -27,6 +25,7 @@
  */
 import type { HangGeometry } from "#lib/platform/motion/hang-shape.js";
 import { hangClip, hangOutline } from "#lib/platform/motion/hang-shape.js";
+import { raise } from "../top-layer.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -45,18 +44,15 @@ let made = 0;
 export function outlineLayer(): OutlineLayer {
   made += 1;
   const id = `hang-outline-${made}`;
+  // The svg stands in a box of the page's own that enters the top layer
+  // (an svg cannot): over the page and the card, never in the way of a
+  // press; the hang's edge, and the cast's two inks, in the tokens'.
+  const host = document.createElement("div");
+  host.setAttribute("class", "pointer-events-none fixed inset-0");
+  host.setAttribute("data-slot", "hang-outline");
+  host.setAttribute("aria-hidden", "true");
   const svg = document.createElementNS(NS, "svg");
-  // Over the page and the card (the hang layer's), under every floating
-  // surface, a list opened from the card included, whichever was mounted
-  // first; never in the way of a press; the hang's edge, and the cast's two
-  // inks, in the tokens'.
-  svg.setAttribute(
-    "class",
-    "pointer-events-none fixed inset-0 size-full overflow-visible"
-  );
-  svg.style.zIndex = "calc(var(--layer-float) - 3)";
-  svg.setAttribute("data-slot", "hang-outline");
-  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "absolute inset-0 size-full overflow-visible");
   svg.innerHTML = `<defs>
 <linearGradient id="${id}-ink" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="1"><stop offset="0" data-slot="rim"/><stop offset="1" class="[stop-color:var(--color-ui-2)]"/></linearGradient>
 <clipPath id="${id}-under"><rect data-slot="under" x="-100000" y="0" width="200000" height="200000"/></clipPath>
@@ -78,8 +74,9 @@ export function outlineLayer(): OutlineLayer {
   if (!(gradient && rimStop instanceof SVGElement && under && cast && line)) {
     throw new Error("The hang outline's markup is missing a part.");
   }
-  svg.style.display = "none";
-  document.body.append(svg);
+  host.append(svg);
+  host.style.display = "none";
+  document.body.append(host);
   return {
     draw(shape, rim) {
       line.setAttribute("d", hangOutline(shape));
@@ -90,10 +87,14 @@ export function outlineLayer(): OutlineLayer {
       rimStop.style.setProperty("stop-color", rim || "var(--color-ui-2)");
     },
     show(shown) {
-      svg.style.display = shown ? "" : "none";
+      const was = host.style.display !== "none";
+      host.style.display = shown ? "" : "none";
+      if (shown && !was) {
+        raise(host);
+      }
     },
     remove() {
-      svg.remove();
+      host.remove();
     },
   };
 }

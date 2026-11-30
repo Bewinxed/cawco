@@ -20,6 +20,7 @@
  */
 import { untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { raise } from "#lib/components/ui/top-layer.js";
 import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { departBox } from "#lib/platform/motion/share.svelte.js";
 import { readAs } from "../find/mention.svelte";
@@ -152,12 +153,11 @@ export function fieldBox(
   };
 }
 
-/** A copy of the words standing in `box`, cut to it, over the whole page. */
+/** A copy of the words standing in `box`, cut to it, over the whole page and every layer open (top-layer.ts). */
 function copyAt(words: Node, box: WordsBox): HTMLElement {
   const copy = document.createElement("div");
   // Fixed over the page, cut to each end's box (Tailwind scans this file).
   copy.className = "fixed overflow-hidden pointer-events-none text-tx";
-  copy.style.zIndex = "calc(var(--layer-float) + 10)";
   copy.setAttribute("aria-hidden", "true");
   copy.style.left = `${box.left}px`;
   copy.style.top = `${box.top}px`;
@@ -168,6 +168,7 @@ function copyAt(words: Node, box: WordsBox): HTMLElement {
   inner.append(words);
   copy.append(inner);
   document.body.append(copy);
+  raise(copy);
   return copy;
 }
 

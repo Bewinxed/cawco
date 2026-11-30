@@ -41,10 +41,12 @@
    */
   import { parseReference } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
+  import { Portal } from "bits-ui";
   import { type Component, mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
+  import { topLayer } from "#lib/components/ui/top-layer.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
@@ -1021,22 +1023,27 @@
   tabindex="0"
 ></div>
 
-{#if tip}
-  <!-- A tooltip (theme.css `tip`); fades and settles from
-       0.96. The handle is the code role's face, size, weight and leading,
-       its ligatures as the role's shorthand left them. -->
-  <div
-    data-slot="tip"
-    class={tipBubbleVariants({
-      class:
-        "fixed z-(--layer-float) grid gap-space-1 max-w-80 py-space-2 px-space-3 -translate-x-1/2 translate-y-(--tip-shift-y) pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in",
-    })}
-    role="tooltip"
-    style:left={`${tip.x}px`}
-    style:top={`${tip.y}px`}
-    style:--tip-shift-y="calc(-100% - var(--spacing-space-2))"
-  >
-    <span>{tip.text}</span>
-    <span class="type-code opacity-80">{tip.handle}</span>
-  </div>
-{/if}
+<Portal>
+  {#if tip}
+    <!-- A tooltip (theme.css `tip`); fades and settles from
+         0.96. The handle is the code role's face, size, weight and leading,
+         its ligatures as the role's shorthand left them. Over every layer
+         open (top-layer.ts), the sheet or popover its field stands in
+         included. -->
+    <div
+      data-slot="tip"
+      {@attach topLayer}
+      class={tipBubbleVariants({
+        class:
+          "fixed grid gap-space-1 max-w-80 py-space-2 px-space-3 -translate-x-1/2 translate-y-(--tip-shift-y) pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in",
+      })}
+      role="tooltip"
+      style:left={`${tip.x}px`}
+      style:top={`${tip.y}px`}
+      style:--tip-shift-y="calc(-100% - var(--spacing-space-2))"
+    >
+      <span>{tip.text}</span>
+      <span class="type-code opacity-80">{tip.handle}</span>
+    </div>
+  {/if}
+</Portal>
