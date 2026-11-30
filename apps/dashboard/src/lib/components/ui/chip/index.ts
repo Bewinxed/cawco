@@ -19,9 +19,11 @@ import { tv } from "#lib/utils.js";
  *   the row) and never the attn hue: selection is not a warning. The chip
  *   is its keycap's `group/option`, so the keycap (ui/kbd `keycap`) inverts
  *   on the pick by its own recipe, the same in every density of option
- *   (ui/option-group). Only a chip that can be pressed (an enabled button)
- *   hovers; a disabled one fades to 50% (DESIGN.md, Buttons: "Disabled:
- *   50% opacity").
+ *   (ui/option-group). Its states move on the control surface's own clock
+ *   (theme.css `control`), so a gliding group's option lets its edge go
+ *   over the pill's glide (`control-glide`). Only a chip that can be
+ *   pressed (an enabled button) hovers; a disabled one fades to 50%
+ *   (DESIGN.md, Buttons: "Disabled: 50% opacity").
  * - `tray`: a chip on the tray row standing on the composer (the delegate
  *   tray's, the plan's, a raised ask's), at the row's chip height, on the
  *   attachment chip's surface drawn as its own layer (`::before`), so a
@@ -80,7 +82,7 @@ export const chipVariants = tv({
   variants: {
     variant: {
       option:
-        "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm motion-safe:duration-(--duration-fast) motion-safe:ease-out pointer-coarse:hitbox:touch-area",
+        "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm pointer-coarse:hitbox:touch-area",
       tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--tray-chip-fill:var(--color-bg)] mark-h-row-compact touch-callout-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:bg-(color:--tray-chip-fill) before:edge-flow before:transition-[background-color] before:duration-(--duration-fast) before:ease-out motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-fill:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
         "-my-space-1 max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--spacing-space-1))] recess py-space-1 ps-space-1 pe-space-2 align-baseline leading-4.5 whitespace-nowrap motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-icon-md [&>svg]:flex-none",
