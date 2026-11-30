@@ -76,9 +76,10 @@ import { watchRendered } from "#lib/platform/rendered.js";
  *   Unseen (`data-unseen`), it still marks the row it is on (`data-ghosted`)
  *   and is not drawn: folder tabs draw their own hover.
  * - The pill is the selection, the wash its row's selected ink stands on;
- *   gliding, it moves 200ms on --ease-drawer (at 120ms the curve's quick
- *   start read as a jump from one option to the next: the owner's pin on
- *   the option group, "the morph here is too fast"). The trail is the old selection
+ *   gliding, it moves 320ms on the house's spring (--ease-spring), as
+ *   Apple's selection indicators settle: at 120ms on --ease-drawer it had
+ *   covered three quarters of a row's hop in 40ms and read as a jump (the
+ *   owner's pin on the option group, "the morph here is too fast"). The trail is the old selection
  *   fading where it was (`data-fade`), and never glides. With less motion a
  *   selection that moves cross-fades (`data-swap`) over --duration-base.
  * - `card` (the host's `data-highlight`): a grid of icon cards
@@ -320,7 +321,7 @@ interface Glide {
 /** The ghost's glide and the pill's (the sheet's head says which is which). */
 const GLIDES = {
   ghost: { duration: "--duration-fast", easing: "--ease-in-out" },
-  pill: { duration: "--duration-base", easing: "--ease-drawer" },
+  pill: { duration: "--duration-slow", easing: "--ease-spring" },
 } as const satisfies Record<string, Glide>;
 
 const layerOf = (slot: string): Layer => {
