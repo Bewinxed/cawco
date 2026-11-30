@@ -4,7 +4,9 @@
    * OptionGroupItem `tile="shown"`), in a frame of their own (their states
    * file's): the status marks in Sessions' rows at 12px and at 24px, each
    * tile's picture in one of the ways a picture can stand in a tile
-   * (`picture`), the larger one recommended.
+   * (`picture`), the larger one recommended. The tiles' padding and the
+   * room between a tile's lines read --tile-py and --tile-text-gap, the
+   * pick page's dials, the kit's own spacing until a dial sets them.
    */
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -49,7 +51,12 @@
     style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
   >
     {#each OPTIONS as option (option.name)}
-      <OptionGroupItem {picture} tile="shown" value={option.name}>
+      <OptionGroupItem
+        class="gap-y-(--tile-text-gap,var(--spacing-space-1)) mark-py-(--tile-py,var(--spacing-space-2))"
+        {picture}
+        tile="shown"
+        value={option.name}
+      >
         <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
           {#if picture === "well"}
             <span class="grid min-w-0 rounded-sm recess p-space-3">
