@@ -2415,16 +2415,15 @@
 /* The hand-over: each bone fades a step after the one before it in reading
    order (`--sketch-at`), counted from the first on screen
    (`--sketch-from-at`); at once
-   with less motion. Faded out, the pane is hidden for good: held at
-   opacity 0 it kept its backdrop blur on the compositor for as long as the
-   content stood (`visibility` turns at the fade's end). */
+   with less motion. Faded out, the bones are unmounted (skeleton-of's
+   hand-over ends once every fade has), so the fade is opacity alone and
+   runs on the compositor. */
 @keyframes sketch-out {
   from {
     opacity: 1;
   }
   to {
     opacity: 0;
-    visibility: hidden;
   }
 }
 @utility animate-sketch-out {
