@@ -21,7 +21,7 @@
 <DropdownMenuPrimitive.CheckboxItem
   class={cn(
     menuItemVariants(),
-    "relative cursor-default select-none pe-space-8 type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "relative cursor-default select-none type-label outline-hidden data-[disabled]:pointer-events-none data-inset:ps-[calc(var(--mark-px)+1cap+var(--mark-gap))] data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-menu-item
@@ -32,8 +32,12 @@
   {...restProps}
 >
   {#snippet children({ checked, indeterminate })}
+    {@render childrenProp?.()}
+    <!-- Its tick ends the row as a mark of the row's own box (`mark-icon`):
+         its side room is the words', at a finger's height too, and it stands
+         where a command item's tick and a submenu's chevron stand. -->
     <span
-      class="absolute right-2 flex items-center justify-center pointer-events-none"
+      class="mark-icon ms-auto grid place-items-center pointer-events-none"
       data-box
       data-slot="dropdown-menu-checkbox-item-indicator"
     >
@@ -43,6 +47,5 @@
         <IconTick class={tickVariants({ clock: "menu" })} data-on={checked} />
       {/if}
     </span>
-    {@render childrenProp?.()}
   {/snippet}
 </DropdownMenuPrimitive.CheckboxItem>
