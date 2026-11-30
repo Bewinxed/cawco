@@ -2151,12 +2151,6 @@
     color var(--duration-slow) var(--ease-out),
     transform var(--duration-base) var(--ease-out);
 }
-@utility transition-pick-card {
-  transition:
-    border-color var(--duration-base) var(--ease-out),
-    background-color var(--duration-base) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
 @utility transition-frame-end-first {
   transition:
     inset-inline-end var(--duration-base) var(--ease-in-out) 0ms,
