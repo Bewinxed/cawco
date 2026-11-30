@@ -37,6 +37,10 @@
   export const floatingSurface = tv({
     base: "surface rounded-lg p-space-2 text-tx",
     variants: {
+      /** A surface of rows (a menu, its submenus, a select): its rows stand
+          space-1 in from its edge, their end corners concentric with its
+          own (menu-item), the same in a menu and in the submenu it opens. */
+      inset: { rows: "p-space-1" },
       motion: {
         pop: popMotion,
         hang: "motion-reduce:transition-opacity motion-reduce:duration-(--duration-slow) motion-reduce:ease-drawer motion-reduce:data-closed:opacity-0 motion-reduce:starting:data-open:opacity-0 motion-reduce:data-closed:duration-(--duration-base)",
@@ -45,7 +49,11 @@
     defaultVariants: { motion: "pop" },
   });
 
-  export type FloatingSurfaceLooks = VariantProps<typeof floatingSurface>;
+  /** Its callers' motion; the inset is the kit surface's own. */
+  export type FloatingSurfaceLooks = Omit<
+    VariantProps<typeof floatingSurface>,
+    "inset"
+  >;
 
   /** Its callers' looks, each as they drew it: its width (the kit's, or the
       room its site gives, `--pop-w`), a capped height (the kit's, or the
