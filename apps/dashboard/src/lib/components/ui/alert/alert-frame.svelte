@@ -38,7 +38,7 @@
   } = $props();
 </script>
 
-<div class="w-sm max-w-full">
+<div class="w-phone max-w-full">
   <Alert icon={Icon} {layout} {surface} {variant}>
     <AlertTitle>{title}</AlertTitle>
     {#if line}

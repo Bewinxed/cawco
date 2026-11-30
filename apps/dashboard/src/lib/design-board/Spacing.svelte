@@ -9,7 +9,7 @@
   import { IconInfo } from "#lib/icons.js";
 </script>
 
-<div class="grid gap-space-6 @desk:grid-cols-2">
+<div class="grid gap-space-6">
   <figure class="flex min-w-0 flex-col gap-space-2">
     <figcaption class="text-tx-2 type-meta">A list of rows</figcaption>
     <RowFrame withBelow />
