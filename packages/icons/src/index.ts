@@ -16,6 +16,15 @@
  * nowhere else (scripts/icon-imports-check.ts).
  */
 /*
+ * Each Solar duotone named here is drawn in its linear twin inside the kit's
+ * small pieces (a badge, a small button, a bar's item: cut.ts), Solar's own
+ * `-linear` icon of the same name, which compiler.ts puts in the same
+ * component; so a caller names the product icon and the place picks its
+ * cut. A `…Linear` name is for a place that draws Solar's linear cut by its
+ * own choice, outside a small piece (a bar's folded menu, an address bar's
+ * glyph), or an icon Solar draws in its linear cut alone.
+ */
+/*
  * A machine's OS in a bar (OsMark's linear face, the project head's place):
  * Iconoir's Linux, Apple and Windows marks, Solar has none. Iconoir draws
  * on Solar Linear's grid and stroke (24px, 1.5, open strokes), where
@@ -100,20 +109,8 @@ export {
   default as IconTranscript,
   default as IconComment,
 } from "~icons/solar/chat-round-bold-duotone";
-export { default as IconCommentLinear } from "~icons/solar/chat-round-linear";
 export { default as IconChat } from "~icons/solar/chat-square-bold-duotone";
-/*
- * A bar's symbols (the owner's pick on the artifact panel's decision page,
- * Solar Linear): every symbol standing in a bar's glass is Solar's linear
- * cut, the thin line Apple draws in a bar, each the twin of the product
- * icon of the same name; the bold duotone stays for status, tiles and rows
- * (DESIGN.md, The Solar Duotone Rule). A bar draws no duotone
- * (golar house/bar-symbol-linear). Undock and Room share one sidebar, as
- * their duotone does.
- */
-export { default as IconChatLinear } from "~icons/solar/chat-square-linear";
 export { default as IconSuccess } from "~icons/solar/check-bold-duotone";
-export { default as IconSuccessLinear } from "~icons/solar/check-linear";
 /**
  * A to-do list, and a starter that files tasks: Solar's bare checklist, the
  * ticks and lines checklist-minimalistic holds in a squircle.
@@ -177,7 +174,6 @@ export { default as IconDatabase } from "~icons/solar/database-bold-duotone";
 // A new conversation: two speech bubbles. Its full-weight marks are as large as
 // a menu's other glyphs' (an add mark inside a tile read smaller beside them).
 export { default as IconChatAdd } from "~icons/solar/dialog-2-bold-duotone";
-export { default as IconChatAddLinear } from "~icons/solar/dialog-2-linear";
 export { default as IconDocumentAlt } from "~icons/solar/document-bold-duotone";
 export {
   default as IconArtifactPage,
@@ -193,19 +189,15 @@ export { default as IconDownload } from "~icons/solar/download-bold-duotone";
 export { default as IconAlert } from "~icons/solar/exclamation-mark-bold-duotone";
 export { default as IconEye } from "~icons/solar/eye-bold-duotone";
 export { default as IconEyeClosed } from "~icons/solar/eye-closed-bold-duotone";
-export { default as IconEyeClosedLinear } from "~icons/solar/eye-closed-linear";
-export { default as IconEyeLinear } from "~icons/solar/eye-linear";
 export { default as IconDocument } from "~icons/solar/file-text-bold-duotone";
 /** What narrows a project's tasks (TaskFilterPopover). */
 export { default as IconFilter } from "~icons/solar/filter-bold-duotone";
 export { default as IconFire } from "~icons/solar/fire-bold-duotone";
 export { default as IconFiles } from "~icons/solar/folder-2-bold-duotone";
-export { default as IconFilesLinear } from "~icons/solar/folder-2-linear";
 export { default as IconFolder } from "~icons/solar/folder-bold-duotone";
 /** Where finished work goes: nowhere, the files it made stay where they are. */
 export { default as IconLandKept } from "~icons/solar/folder-check-bold-duotone";
 export { default as IconFolderGit } from "~icons/solar/folder-git-bold-duotone";
-export { default as IconFolderLinear } from "~icons/solar/folder-linear";
 export { default as IconFolderOpen } from "~icons/solar/folder-open-bold-duotone";
 export { default as IconToolFiles } from "~icons/solar/folder-with-files-bold-duotone";
 /** Adapt: the stage drawn at the room it has, its corners marked (a bare glass symbol, linear); a clip's player going full screen (MediaPlayer). */
@@ -235,7 +227,6 @@ export { default as IconCompare } from "~icons/solar/git-diff-bold-duotone";
 export { default as IconCompareLinear } from "~icons/solar/git-diff-linear";
 /** Fork, Spin off: a session forked from another (the bare cut, no enclosure). */
 export { default as IconFork } from "~icons/solar/git-fork-bold-duotone";
-export { default as IconForkLinear } from "~icons/solar/git-fork-linear";
 /** Where finished work goes: its branch, with a pull request. */
 export { default as IconLandPullRequest } from "~icons/solar/git-pull-request-bold-duotone";
 export {
@@ -260,11 +251,9 @@ export { default as IconLeaf } from "~icons/solar/leaf-bold-duotone";
 /** A connection: Configure › Connections' rail glyph, and a row whose service has no mark. */
 export { default as IconConnection } from "~icons/solar/link-bold-duotone";
 export { default as IconLink } from "~icons/solar/link-minimalistic-2-bold-duotone";
-export { default as IconLinkLinear } from "~icons/solar/link-minimalistic-2-linear";
 /** Files' artifacts one row each (FilesList's Thumbnails | List). */
 export { default as IconListRows } from "~icons/solar/list-bold-duotone";
 export { default as IconListCheck } from "~icons/solar/list-check-bold-duotone";
-export { default as IconListRowsLinear } from "~icons/solar/list-linear";
 /** Waits on another task that has not landed. */
 export { default as IconLock } from "~icons/solar/lock-keyhole-minimalistic-bold-duotone";
 export { default as IconLogout } from "~icons/solar/logout-2-bold-duotone";
@@ -282,15 +271,12 @@ export { default as IconZoomInLinear } from "~icons/solar/magnifer-zoom-in-linea
 export { default as IconZoomOutLinear } from "~icons/solar/magnifer-zoom-out-linear";
 export { default as IconMapPoint } from "~icons/solar/map-point-bold-duotone";
 export { default as IconMaximize } from "~icons/solar/maximize-bold-duotone";
-export { default as IconMaximizeLinear } from "~icons/solar/maximize-linear";
 export { default as IconMore } from "~icons/solar/menu-dots-bold-duotone";
-export { default as IconMoreLinear } from "~icons/solar/menu-dots-linear";
 export { default as IconMic } from "~icons/solar/microphone-bold-duotone";
 export { default as IconZoomIn } from "~icons/solar/minimalistic-magnifer-zoom-in-bold-duotone";
 /** Fit: a zoomed timeline put back to its whole move (the design graph's Animation face). */
 export { default as IconZoomOut } from "~icons/solar/minimalistic-magnifer-zoom-out-bold-duotone";
 export { default as IconMinimize } from "~icons/solar/minimize-bold-duotone";
-export { default as IconMinimizeLinear } from "~icons/solar/minimize-linear";
 /**
  * Minus, Solar's bare linear cut: a checkbox's mixed state, zoom out, and the
  * neutral status (a routine that has not run yet, or a run that ended without
@@ -304,7 +290,6 @@ export {
 export { default as IconMonitor } from "~icons/solar/monitor-bold-duotone";
 export { default as IconMonitorLinear } from "~icons/solar/monitor-linear";
 export { default as IconMoon } from "~icons/solar/moon-bold-duotone";
-export { default as IconMoonLinear } from "~icons/solar/moon-linear";
 export { default as IconMoonSleep } from "~icons/solar/moon-sleep-bold-duotone";
 export { default as IconAudio } from "~icons/solar/music-note-bold-duotone";
 export { default as IconToolNotebook } from "~icons/solar/notebook-bold-duotone";
@@ -315,8 +300,6 @@ export { default as IconPalette } from "~icons/solar/pallete-2-bold-duotone";
 export { default as IconPaperclip } from "~icons/solar/paperclip-bold-duotone";
 /** Caw holds still while his lead works (the sidebar's motion switch); a paused routine; Idle and Stopped (DESIGN.md, Session status). */
 export { default as IconPause } from "~icons/solar/pause-bold-duotone";
-/** A clip's or a sound's player, playing: Pause (MediaPlayer). */
-export { default as IconPauseLinear } from "~icons/solar/pause-linear";
 export { default as IconToolEdit } from "~icons/solar/pen-2-bold-duotone";
 /**
  * A pen: a draft starter's glyph; a result in words alone (what the session
@@ -330,10 +313,8 @@ export {
   default as IconPenLine,
   default as IconToolWrite,
 } from "~icons/solar/pen-bold-duotone";
-export { default as IconPenLinear } from "~icons/solar/pen-linear";
 /** A pin placed (PinCard), and a thing pinned to stay (a folder, a rule). */
 export { default as IconPin } from "~icons/solar/pin-bold-duotone";
-export { default as IconPinLinear } from "~icons/solar/pin-linear";
 /** A colour taken from the screen: a colour picker's eyedropper. */
 export { default as IconPipette } from "~icons/solar/pipette-bold-duotone";
 export {
@@ -343,7 +324,6 @@ export {
 export { default as IconPlain } from "~icons/solar/plain-bold-duotone";
 export { default as IconPlanet } from "~icons/solar/planet-bold-duotone";
 export { default as IconPlay } from "~icons/solar/play-bold-duotone";
-export { default as IconPlayLinear } from "~icons/solar/play-linear";
 export {
   default as IconAsk,
   default as IconToolQuestion,
@@ -363,7 +343,6 @@ export { default as IconRefreshLinear } from "~icons/solar/refresh-linear";
 export { default as IconRepeat } from "~icons/solar/repeat-bold-duotone";
 /** Reopen a resolved pin. */
 export { default as IconReopen } from "~icons/solar/restart-bold-duotone";
-export { default as IconReopenLinear } from "~icons/solar/restart-linear";
 /*
  * The marks a folder can be given by hand (see `FOLDER_MARKS` in
  * lib/cawco/folder-prefs.svelte.ts), picked to span the kinds of work a
@@ -379,7 +358,6 @@ export { default as IconRulerPen } from "~icons/solar/ruler-cross-pen-bold-duoto
 /** Two things weighed against each other: Jev. */
 export { default as IconJev } from "~icons/solar/scale-bold-duotone";
 export { default as IconServer } from "~icons/solar/server-2-bold-duotone";
-export { default as IconServerLinear } from "~icons/solar/server-2-linear";
 export { default as IconServerAlt } from "~icons/solar/server-bold-duotone";
 /** A project's own folder on the hub, among its places on the machines (the work path's folders): a path on a server, apart from a machine's `server-square`. */
 export { default as IconHubFolder } from "~icons/solar/server-path-bold-duotone";
@@ -417,7 +395,6 @@ export { default as IconTextEmojiLinear } from "~icons/solar/smile-circle-linear
  * without their containers").
  */
 export { default as IconSort } from "~icons/solar/sort-from-top-to-bottom-bold-duotone";
-export { default as IconSortLinear } from "~icons/solar/sort-from-top-to-bottom-linear";
 export { default as IconTextLongLinear } from "~icons/solar/sort-horizontal-linear";
 export { default as IconUnfold } from "~icons/solar/sort-vertical-bold-duotone";
 /** A release's New section (ReleaseNotes). */
@@ -427,12 +404,10 @@ export {
   default as IconStop,
   default as IconStopped,
 } from "~icons/solar/stop-bold-duotone";
-export { default as IconStopLinear } from "~icons/solar/stop-linear";
 /** A work tab's Structure toggle, on: the solid cut beside its duotone off. */
 export { default as IconStructureSolid } from "~icons/solar/structure-bold";
 export { default as IconStructure } from "~icons/solar/structure-bold-duotone";
 export { default as IconSun } from "~icons/solar/sun-bold-duotone";
-export { default as IconSunLinear } from "~icons/solar/sun-linear";
 /** A tablet: the stage drawn at a tablet's width. */
 export { default as IconTablet } from "~icons/solar/tablet-bold-duotone";
 export { default as IconTabletLinear } from "~icons/solar/tablet-linear";
@@ -450,14 +425,11 @@ export {
   default as IconMoveTab,
   default as IconTransfer,
 } from "~icons/solar/transfer-horizontal-bold-duotone";
-export { default as IconMoveTabLinear } from "~icons/solar/transfer-horizontal-linear";
 export { default as IconTrash } from "~icons/solar/trash-bin-minimalistic-bold-duotone";
-export { default as IconTrashLinear } from "~icons/solar/trash-bin-minimalistic-linear";
 /** A project deleted for good: the bin with its lid's lines, beside Forget's plain bin. */
 export { default as IconDeleteForGood } from "~icons/solar/trash-bin-trash-bold-duotone";
 /** Values to tune: a hook's common fields, a tool's settings, the design graph's Controls. */
 export { default as IconTuning } from "~icons/solar/tuning-2-bold-duotone";
-export { default as IconTuningLinear } from "~icons/solar/tuning-2-linear";
 export { default as IconWideLinear } from "~icons/solar/tv-linear";
 export { default as IconReset } from "~icons/solar/undo-left-bold-duotone";
 /** Undo and redo in a bar's glass (a canvas's tools), Solar's linear cut. */
@@ -472,10 +444,7 @@ export {
 } from "~icons/solar/users-group-rounded-bold-duotone";
 export { default as IconVideo } from "~icons/solar/video-library-bold-duotone";
 export { default as IconSoundOff } from "~icons/solar/volume-cross-bold-duotone";
-/** A player's Mute and Unmute (MediaPlayer). */
-export { default as IconSoundOffLinear } from "~icons/solar/volume-cross-linear";
 export { default as IconSound } from "~icons/solar/volume-loud-bold-duotone";
-export { default as IconSoundLinear } from "~icons/solar/volume-loud-linear";
 export { default as IconColumns } from "~icons/solar/widget-2-bold-duotone";
 /** A sheet: a component's states, side by side, each a tile. */
 export { default as IconArtifactSheet } from "~icons/solar/widget-4-bold-duotone";

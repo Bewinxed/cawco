@@ -63,15 +63,12 @@
     IconChevronLeft,
     IconClose,
     IconEye,
-    IconEyeLinear,
     IconLink,
-    IconLinkLinear,
-    IconMoreLinear,
+    IconMore,
     IconPin,
-    IconPinLinear,
-    IconReopenLinear,
-    IconSuccessLinear,
-    IconTrashLinear,
+    IconReopen,
+    IconSuccess,
+    IconTrash,
   } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -395,11 +392,10 @@
         return words.pinElementGone;
     }
   });
-  /** ⋯'s actions: Copy link, and Show the pin (on a design graph, made in another view) and Pin it somewhere else while it stands off the page; each with its glyph as a row (duotone) and as a bar's symbol (linear), where one stands alone in the bar. */
+  /** ⋯'s actions: Copy link, and Show the pin (on a design graph, made in another view) and Pin it somewhere else while it stands off the page; each with its glyph, drawn as a row's or, where one stands alone in the bar, as a bar's symbol (the bar item's linear cut). */
   const moreActions = $derived([
     {
       icon: IconLink,
-      barIcon: IconLinkLinear,
       label: said.copyLink,
       onselect: copyLink,
     },
@@ -407,7 +403,6 @@
       ? [
           {
             icon: IconEye,
-            barIcon: IconEyeLinear,
             label: said.showPin,
             onselect: onshowmade,
           },
@@ -417,7 +412,6 @@
       ? [
           {
             icon: IconPin,
-            barIcon: IconPinLinear,
             label: said.placeElsewhere,
             onselect: () => onplace(true),
           },
@@ -593,13 +587,13 @@
       <BarGlass form="group">
         {#if pin.resolvedAt}
           <BarItem
-            icon={IconReopenLinear}
+            icon={IconReopen}
             label={said.reopen}
             onclick={() => onresolve(false)}
           />
         {:else}
           <BarItem
-            icon={IconSuccessLinear}
+            icon={IconSuccess}
             label={said.resolve}
             onclick={() => onresolve(true)}
           />
@@ -611,7 +605,7 @@
           <BarItem
             data-slot="delete"
             expanded={asks.pending?.at === "delete"}
-            icon={IconTrashLinear}
+            icon={IconTrash}
             label={said.deleteComment}
             onclick={askDelete}
             open={asks.pending?.at === "delete"}
@@ -620,7 +614,7 @@
             {@const only = moreActions[0]}
             <!-- One thing is a button of its own, never a More holding it. -->
             <BarItem
-              icon={only.barIcon}
+              icon={only.icon}
               label={only.label}
               onclick={only.onselect}
             />
@@ -629,7 +623,7 @@
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
                   <BarItem
-                    icon={IconMoreLinear}
+                    icon={IconMore}
                     label={commonWords.moreFor(`comment ${pin.number}`)}
                     {props}
                   />

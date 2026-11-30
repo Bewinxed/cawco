@@ -867,11 +867,6 @@
 @utility lift-solid {
   @apply lift-tint;
   --lift-on: var(--color-on-fill);
-  /* A glyph on a solid fill is one solid tone: a duotone's half-ink layer
-     would sink into the fill (the owner's pin 112). */
-  & svg [opacity] {
-    opacity: 1;
-  }
 }
 
 /* One step down (a well, a recessed tile): the ground one level below the

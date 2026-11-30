@@ -104,6 +104,7 @@
    * or what `children` draws in its place (a machine's mark, Caw's head, a
    * title's words).
    */
+  import { placeIconCut } from "@cawco/icons/cut";
   import { mergeProps } from "bits-ui";
   import type { Component, Snippet } from "svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -179,6 +180,14 @@
   } = $props();
   /** Its glass's one tooltip, which its tip joins (glide.ts); none outside a glass. */
   const glide = glideHere();
+
+  /*
+   * A small piece: its symbol, and every icon its children draw, Solar's
+   * linear cut (@cawco/icons/cut; the owner's pick on the artifact panel's
+   * decision page, Solar Linear: "Solar's thin line cut in every bar"). A
+   * caller hands it the product icon by its name.
+   */
+  placeIconCut(() => "linear");
 
   /**
    * Its count's lift: half the glass's inset above the item's top edge,

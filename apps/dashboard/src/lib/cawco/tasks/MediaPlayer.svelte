@@ -36,11 +36,11 @@
   import {
     IconExitFullScreenLinear,
     IconFullScreenLinear,
-    IconPauseLinear,
-    IconPlayLinear,
-    IconReopenLinear,
-    IconSoundLinear,
-    IconSoundOffLinear,
+    IconPause,
+    IconPlay,
+    IconReopen,
+    IconSound,
+    IconSoundOff,
   } from "#lib/icons.js";
   import type { ServedFile } from "#lib/platform/hub-file.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
@@ -146,16 +146,16 @@
 
   const play = $derived.by(() => {
     if (!now.paused) {
-      return { label: madeWords.pause, icon: IconPauseLinear };
+      return { label: madeWords.pause, icon: IconPause };
     }
     return now.ended
-      ? { label: madeWords.playAgain, icon: IconReopenLinear }
-      : { label: madeWords.play, icon: IconPlayLinear };
+      ? { label: madeWords.playAgain, icon: IconReopen }
+      : { label: madeWords.play, icon: IconPlay };
   });
   const sound = $derived(
     now.muted
-      ? { label: madeWords.unmute, icon: IconSoundOffLinear }
-      : { label: madeWords.mute, icon: IconSoundLinear }
+      ? { label: madeWords.unmute, icon: IconSoundOff }
+      : { label: madeWords.mute, icon: IconSound }
   );
   const screen = $derived(
     now.fullScreen

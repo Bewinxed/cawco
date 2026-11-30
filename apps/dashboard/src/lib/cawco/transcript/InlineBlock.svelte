@@ -44,7 +44,7 @@
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconArtifactPageLinear } from "#lib/icons.js";
+  import { IconArtifactPage } from "#lib/icons.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
     blockSourcesHere,
@@ -285,7 +285,7 @@
           {:else}
             <BarItem
               aria-busy={keeping || undefined}
-              icon={IconArtifactPageLinear}
+              icon={IconArtifactPage}
               label={transcriptWords.keepAsArtifact}
               onclick={onkeep}
             />

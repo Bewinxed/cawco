@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iconCut } from "@cawco/icons/cut";
   import type { Component } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
   import {
@@ -6,7 +7,6 @@
     IconOsLinuxLinear,
     IconOsWindowsLinear,
     IconServer,
-    IconServerLinear,
   } from "#lib/icons.js";
   /**
    * The mark of the operating system itself, rather than the shape of a box —
@@ -18,22 +18,22 @@
    * on the same optical weight and fills with `currentColor`, so it takes the
    * ink of whatever row it lands in.
    *
-   * In a bar (`face="linear"`: a BarItem's symbol, as the project head's
-   * place) it is Iconoir's outlined mark instead (packages/icons), on Solar
-   * Linear's grid and stroke, so it stands in one face with the bar's linear
-   * symbols (DESIGN.md, The Solar Duotone Rule; house/bar-symbol-linear).
+   * Inside a small piece that draws Solar's linear cut (@cawco/icons/cut: a
+   * BarItem's symbol, as the project head's place) it is Iconoir's outlined
+   * mark instead (packages/icons), on Solar Linear's grid and stroke, so it
+   * stands in one face with the linear symbols beside it (DESIGN.md, The
+   * Solar Duotone Rule).
    */
   import { cn } from "#lib/utils.js";
 
   interface Props extends Omit<SVGAttributes<SVGSVGElement>, "class"> {
     class?: string;
-    /** Filled for a row (the default), or the linear cut for a bar's symbol. */
-    face?: "filled" | "linear";
     /** The daemon's `platform-arch` fingerprint, as `machineOs` reads it. */
     os: string;
   }
 
-  let { os, class: className, face = "filled", ...rest }: Props = $props();
+  let { os, class: className, ...rest }: Props = $props();
+  const cut = iconCut();
 
   const platform = $derived(os.trim().toLowerCase().split("-")[0]);
   const shape = $derived.by(() => {
@@ -55,12 +55,12 @@
     apple: IconOsAppleLinear,
     tux: IconOsLinuxLinear,
     windows: IconOsWindowsLinear,
-    unknown: IconServerLinear,
+    unknown: IconServer,
   };
   const Linear = $derived(LINEAR[shape]);
 </script>
 
-{#if face === "linear"}
+{#if cut() === "linear"}
   <Linear {...rest} data-os-mark-class={className} class={className} />
 {:else if shape === "unknown"}
   <IconServer
