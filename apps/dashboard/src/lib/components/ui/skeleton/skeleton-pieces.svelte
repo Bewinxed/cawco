@@ -2,7 +2,7 @@
   /** A machine as a row shows it. */
   export interface PieceMachine {
     badge: string;
-    icon: "cpu" | "key" | "folder";
+    icon: "server" | "key" | "folder";
     live?: boolean;
     meta: string;
     name: string;
@@ -32,14 +32,14 @@
       name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
-      icon: "cpu",
+      icon: "server",
       live: true,
     },
     {
       name: "build-box",
       meta: "Linux · 3 sessions running",
       badge: "Live",
-      icon: "cpu",
+      icon: "server",
       live: true,
     },
   ];
@@ -76,7 +76,7 @@
    * draws them with the capture's data for `bun run bones`; the skeleton's
    * states file draws them as the content that lands.
    */
-  import { IconCpu, IconFolder, IconKey } from "#lib/icons.js";
+  import { IconFolder, IconKey, IconServer } from "#lib/icons.js";
 
   let {
     piece,
@@ -94,7 +94,7 @@
     file?: PieceFile;
   } = $props();
 
-  const ICON = { cpu: IconCpu, key: IconKey, folder: IconFolder };
+  const ICON = { server: IconServer, key: IconKey, folder: IconFolder };
 </script>
 
 {#if piece === "rows"}
@@ -119,7 +119,7 @@
       </RowList>
     {:else}
       <EmptyState
-        icon={IconCpu}
+        icon={IconServer}
         line="Pair a machine and its sessions show here."
         title="No machines yet"
       >

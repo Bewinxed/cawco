@@ -206,6 +206,7 @@ const ones = (n: number) => new Array<number>(n).fill(1);
 
 /** The mark's padding and corner in its tile, per size. */
 const TILE = {
+  dot: { pad: 2, radius: 3 },
   row: { pad: 3, radius: 3 },
   list: { pad: 4, radius: 5 },
 } as const;
@@ -214,7 +215,7 @@ const TILE = {
 const phaseOf = (i: number) => fixed((i * 0.29) % 1, 2);
 
 /** Each size's tile round the mark: the mark at its padding, its corner. */
-const tileCss = (["row", "list"] as const).flatMap((size) => {
+const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
   const tile = sideOf(5, GEOMETRY[size]) + 2 * TILE[size].pad;
   return [
     `.dm-tile-${size} {`,
@@ -229,7 +230,7 @@ const tileCss = (["row", "list"] as const).flatMap((size) => {
   ];
 });
 
-const agentCss = (["row", "list"] as const).flatMap((size) =>
+const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   AGENTS.flatMap((agent, i) =>
     AGENT_STATES.flatMap((state: AgentState) => {
       const { frames, shape } = agentFrames(agent, state);
