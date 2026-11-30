@@ -60,6 +60,7 @@
   import { ProjectDecisions } from "#lib/cawco/decisions/decisions.svelte.js";
   import RestoreHeldAlert from "#lib/cawco/forgotten/RestoreHeldAlert.svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
+  import CawEmptyBoard from "#lib/cawco/project/CawEmptyBoard.svelte";
   import CawFloat from "#lib/cawco/project/CawFloat.svelte";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
@@ -72,7 +73,6 @@
   import SetUpBar from "#lib/cawco/project/SetUpBar.svelte";
   import SetupBoard from "#lib/cawco/project/SetupBoard.svelte";
   import SetupScene from "#lib/cawco/project/SetupScene.svelte";
-  import StarterCards from "#lib/cawco/project/StarterCards.svelte";
   import { SetupDraftSource } from "#lib/cawco/project/setup-draft.svelte.js";
   import {
     handedOver,
@@ -155,6 +155,7 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArtifactSheet,
@@ -1949,7 +1950,7 @@
       stages={draft.stages}
     />
   {:else if notSetUp && !adding}
-    <SetupScene act={setupAction} seat={canTalk ? setupSeat : undefined} />
+    <SetupScene act={setupAction} seat={canTalk ? cawAt80 : undefined} />
   {:else if setUpFresh && value === "board" && newIn}
     <div class="flex min-h-0 w-full flex-auto flex-col gap-space-4">
       <SetUpBar
@@ -1960,77 +1961,45 @@
       <div class="min-h-0 flex-auto">{@render boardBody("board")}</div>
     </div>
   {:else if empty && !adding}
-    {#if !lead.project}
-      <div class="w-full" out:revealOut>
-        <Skeleton
-          class="mx-auto w-full"
-          height="chart"
-          radius="card"
-          width="chart-cap"
-        />
-      </div>
-    {:else if canTalk}
-      <!-- The project's starters are the empty board's one action (DESIGN.md,
-           The Empty Starts Work Rule): while his panel is open they are in
-           it (CawFloat); put away, they stand here and open it with their
-           words. -->
-      <div data-slot="caw-empty" class="mx-auto w-full max-w-182" in:reveal>
-        <EmptyState
-          centre="mark"
-          line={cawLine}
-          title="Nothing on the board yet"
-        >
-          {#snippet mark()}
-            <!-- He stands here instead of sitting in the head, and is the
-                 same seat at 80: a press opens his panel beside the page
-                 (CawFloat). His switch is under the head's ⋯, empty board
-                 or not. -->
-            <div
-              data-slot="caw-80"
-              class="mb-space-3 grid justify-items-center"
-              data-share="caw:{projectId}"
-              out:sitDown|global
-            >
-              <CawSeat
-                {lead}
-                {projectId}
-                projectName={project?.name ?? ""}
-                size={80}
-              />
-            </div>
-          {/snippet}
-          {#snippet action()}
-            <!-- A starter opens his panel with its words in his composer. -->
-            {#if starters.length > 0 && !lead.open}
-              <StarterCards
-                onpick={(text) => lead.ask(text, "board")}
-                {starters}
-              />
-            {/if}
-          {/snippet}
-        </EmptyState>
-      </div>
-    {:else}
-      <div class="max-w-measure" in:reveal>
-        <EmptyState
-          icon={IconToolTodo}
-          line="Add a task by hand while Caw can’t start."
-          title="Nothing on the board yet"
-        >
-          {#snippet action()}
-            <div class="flex flex-wrap items-start gap-space-2">
-              <NewTaskForm
-                oncreate={(title, stage) => board.create(title, stage)}
-                primary
-                stage={newIn ?? ""}
-                stages={stageList}
-                bind:open={adding}
-              />
-            </div>
-          {/snippet}
-        </EmptyState>
-      </div>
-    {/if}
+    <!-- Until Caw's project is read, the empty board stands as its
+         captured skeleton. -->
+    <SkeletonOf
+      loading={!lead.project}
+      name="projects-empty-board"
+      slot="projects:empty-board:{projectId}"
+    >
+      {#if canTalk}
+        <div in:reveal>
+          <CawEmptyBoard
+            line={cawLine}
+            onstarter={(text) => lead.ask(text, "board")}
+            open={lead.open}
+            seat={cawAt80}
+            {starters}
+          />
+        </div>
+      {:else}
+        <div class="max-w-measure" in:reveal>
+          <EmptyState
+            icon={IconToolTodo}
+            line="Add a task by hand while Caw can’t start."
+            title="Nothing on the board yet"
+          >
+            {#snippet action()}
+              <div class="flex flex-wrap items-start gap-space-2">
+                <NewTaskForm
+                  oncreate={(title, stage) => board.create(title, stage)}
+                  primary
+                  stage={newIn ?? ""}
+                  stages={stageList}
+                  bind:open={adding}
+                />
+              </div>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {/if}
+    </SkeletonOf>
   {:else if value === "board"}
     <BlockPage
       {blocks}
@@ -2295,9 +2264,9 @@
   </ProjectDock>
 {/if}
 
-<!-- His seat over the setup scene, the same seat the empty board stands
-     him on (CawSeat at 80): a press opens his panel beside the page. -->
-{#snippet setupSeat()}
+<!-- His seat at 80, over the setup scene and the empty board (CawSeat):
+     a press opens his panel beside the page. -->
+{#snippet cawAt80()}
   <div
     data-slot="caw-80"
     class="grid justify-items-center"
@@ -2362,11 +2331,11 @@
         out:revealOut
       >
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}
-          <div class="flex flex-col gap-space-2 rounded-lg p-space-2 recess">
-            <Skeleton class="w-3/5" line="label" />
-            <Skeleton class="w-full" height="card" radius="chip" />
-            <Skeleton class="w-full" height="card" radius="chip" />
-          </div>
+          <SkeletonOf
+            loading
+            name="projects-board-column"
+            slot="projects:board-column"
+          />
         {/each}
       </div>
     {:else}
