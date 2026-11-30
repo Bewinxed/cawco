@@ -4,7 +4,7 @@
   import { tableColumn } from "./table.svelte";
 
   const tableCellVariants = tv({
-    base: "whitespace-nowrap px-space-3 py-space-2 align-middle",
+    base: "whitespace-nowrap px-space-3 py-space-2 align-middle tabular-nums in-data-[layout=ledger]:overflow-hidden in-data-[layout=ledger]:text-ellipsis",
     variants: {
       variant: {
         /*
