@@ -11,11 +11,12 @@
   import type { Interaction } from "@cawco/core/stage";
   import type { Attachment } from "svelte/attachments";
   import { DECISIONS, LONG, MANY, ONE, THREE } from "./examples.js";
-  import Suggestions, {
-    type Suggestion,
-    type SuggestionLook,
-    type SuggestionPlacement,
-  } from "./Suggestions.svelte";
+  import Suggestions from "./Suggestions.svelte";
+  import type {
+    Suggestion,
+    SuggestionLook,
+    SuggestionPlacement,
+  } from "./suggestion.js";
 
   const SETS = {
     three: THREE,
@@ -29,13 +30,13 @@
     look = "list",
     placement = "conversation",
     set = "three",
-    loading = 0,
+    loading = false,
     state = "rest",
   }: {
     look?: SuggestionLook;
     placement?: SuggestionPlacement;
     set?: keyof typeof SETS;
-    loading?: number;
+    loading?: boolean;
     state?: Extract<Interaction, "rest" | "focus" | "pressed">;
   } = $props();
 
