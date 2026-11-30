@@ -103,7 +103,7 @@ for await (const file of new Glob("src/**/*.{svelte,ts}").scan(root)) {
   const text = await Bun.file(`${root}${file}`).text();
   for (const [, name] of text.matchAll(BONES_IMPORT)) {
     if (name && !existsSync(`${out}${name}.bones.json`)) {
-      writeBones({ name, natural: 0, sets: [] });
+      writeBones({ name, least: 0, natural: 0, sets: [] });
     }
   }
 }
@@ -188,7 +188,12 @@ try {
         ? [{ media, breakpoints: own.breakpoints, layers: own.layers }]
         : [];
     });
-    const bones: PieceBones = { name, natural: wide.natural, sets };
+    const bones: PieceBones = {
+      name,
+      least: wide.least,
+      natural: wide.natural,
+      sets,
+    };
     writeBones(bones);
     // Each layer, then its wraps' first widths in brackets.
     const layers = sets

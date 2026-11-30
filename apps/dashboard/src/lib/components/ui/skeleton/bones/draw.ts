@@ -13,11 +13,13 @@
  *   ratio all stand where the piece will draw them anywhere in the layer;
  * - each run of words is set to the lines the place last showed, moving what
  *   the capture saw move when that run gained or lost a line;
- * - a list is its first row's bones repeated by the row count, the list's
- *   own frame grown by each row past the captured two;
+ * - a list is its first row's bones, then its second row's repeated for
+ *   every row after, the list's own frame grown by each row past the
+ *   captured two;
  * - each bone takes its kind (the piece's own outline, a shape it holds, a
- *   content outline, words, a mark, a picture's well) and its place in
- *   reading order, and marks, wells and words their seeded drawing;
+ *   content outline, an edge drawn on one side, words, a mark, a picture's
+ *   well) and its place in reading order, and marks, wells and words their
+ *   seeded drawing;
  * - where the piece marks a part that takes its place's extra height
  *   (`data-bones-stretch`, a framed page's well), each bone wholly below
  *   that part moves down by the extra height and each bone that spans it
@@ -124,9 +126,11 @@ export interface CaptureSet {
 
 /** A piece's capture, as scripts/bones.ts writes it. */
 export interface PieceBones {
+  /** The piece's least width: the narrowest its box can lay it out (min-content), px. */
+  least: number;
   /** The piece's name on /dev/bones (`<name>.bones.json`): its drawing's key on the page. */
   name: string;
-  /** The piece's own width where nothing narrows it, px. */
+  /** The piece's own width where nothing narrows it (max-content), px. */
   natural: number;
   sets: CaptureSet[];
 }
@@ -139,7 +143,7 @@ export interface SkeletonShape {
   lines?: number[];
 }
 
-type Kind = "frame" | "shape" | "outline" | "words" | "mark" | "well";
+type Kind = "frame" | "shape" | "outline" | "rule" | "words" | "mark" | "well";
 
 /** One drawn bone. */
 export interface Item {
@@ -186,6 +190,7 @@ export interface Drawing {
   /** The key its layers' sheet and box go by (`data-bones`). */
   key: string;
   layers: Layer[];
+  least: number;
   /** Each capture set's media query, by index. */
   media: (string | null)[];
   natural: number;
@@ -217,10 +222,12 @@ const GLYPH_FIRST = 0x28_01;
 const GLYPH_COUNT = 0xff;
 /** A word's glyph step as a share of its ink height: about one per character. */
 const GLYPH_STEP = 0.72;
-/** Up to this many px on its longer side, a bone with no container is a mark. */
+/** Up to this many px on its longer side, a bone with no container is a mark, where it is no more than twice as long as it is wide. */
 const MARK_MAX = 24;
 /** Over this many px on its shorter side, a bone with no container is a picture's well. */
 const WELL_MIN = 40;
+/** Up to this many px on its shorter side, a bone with no container is a rule (an edge drawn on one side). */
+const RULE_MAX = 2;
 
 /** A length in the box's width W: `a`·W + `b`, px. */
 interface Fit {
@@ -518,7 +525,11 @@ function reshape(
   return { bones: result, dH, rows };
 }
 
-/** A list of `n` rows: row one's bones repeated at the rows' pitch. */
+/**
+ * A list of `n` rows: row one's bones for the first row, and row two's for
+ * each row after it at the rows' pitch, so what stands only between rows (a
+ * divider over every row but the first) is drawn between every two.
+ */
 function expand(
   bones: Fitted[],
   rows: Rows,
@@ -541,10 +552,11 @@ function expand(
       });
     }
   }
-  const row = bones.filter((b) => b.row === 1);
+  const first = bones.filter((b) => b.row === 1);
+  const next = bones.filter((b) => b.row === 2);
   for (let k = 0; k < n; k++) {
-    for (const b of row) {
-      out.push({ ...b, y: shift(b.y, k * pitch) });
+    for (const b of k === 0 ? first : next) {
+      out.push(k < 2 ? b : { ...b, y: shift(b.y, (k - 1) * pitch) });
     }
   }
   return { bones: out, dH: extra };
@@ -573,7 +585,14 @@ function kindOf(b: Fitted, depth: number, box: Box): Kind {
   }
   const w = box.r - box.l;
   const h = box.b - box.t;
-  if (b.r === "circle" || Math.max(w, h) <= MARK_MAX) {
+  if (b.r !== "circle" && Math.min(w, h) <= RULE_MAX) {
+    return "rule";
+  }
+  // A mark is drawn as a square: a small bar (a slider's thumb) is a shape.
+  if (
+    (b.r === "circle" || Math.max(w, h) <= MARK_MAX) &&
+    Math.min(w, h) * 2 >= Math.max(w, h)
+  ) {
     return "mark";
   }
   if (Math.min(w, h) > WELL_MIN) {
@@ -843,6 +862,7 @@ export function draw(
   return {
     key: piece.name,
     layers,
+    least: piece.least,
     media: piece.sets.map((set) => set.media),
     natural: piece.natural,
   };

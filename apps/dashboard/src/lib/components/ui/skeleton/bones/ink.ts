@@ -5,17 +5,21 @@
  * counts each run's lines once the real piece has landed, so the next
  * skeleton of that slot is drawn with as many lines (SkeletonOf, shape.ts).
  *
- * A run is an element that holds words and nothing laid out as a box of its
- * own: a name, a meta line, a paragraph, a badge's word. Runs are found in
- * document order, which is the order the capture records them in.
+ * A run is the words a box lays out in its own lines: those an element
+ * holds itself or through inline parts, never those of a part laid out as a
+ * box of its own (a block, a flex or grid item, an inline-block), which is
+ * walked as a run of its own. So a heading's words beside its count, a
+ * button's words beside its icon, and a figure set in an inline-block (a
+ * morphing numeral) are each a run. Runs are found in document order, which
+ * is the order the capture records them in.
  *
  * Only what the piece shows counts: each line is cut to the boxes that clip
  * it inside the piece (an `overflow` other than visible: a truncated name,
  * an output cut at its height with a fade), words hidden from sight
  * (`sr-only`, clipped to a px) are no ink, and a run with no line left in
- * sight is no run. A button that lays out boxes of its own (a row that is a
- * button) is walked into like any row; one that holds only words is a
- * control, boned as one box.
+ * sight is no run. A button is walked into like any element, its own
+ * surface boned where it has one; media and the other form controls are
+ * boned as one box.
  */
 
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
@@ -46,7 +50,7 @@ export function findRuns(root: Element, config?: WalkConfig): Element[] {
   const runs: Element[] = [];
   const clips = new Clips(root);
   for (const child of root.children) {
-    walk(child, config, runs, clips);
+    walk(child, config, runs, clips, true);
   }
   return runs;
 }
@@ -55,7 +59,8 @@ function walk(
   node: Element,
   config: WalkConfig | undefined,
   runs: Element[],
-  clips: Clips
+  clips: Clips,
+  top: boolean
 ) {
   if (!shown(node)) {
     return;
@@ -68,65 +73,73 @@ function walk(
   ) {
     return;
   }
-  if (isRun(node)) {
-    if (inkLines(node, clips).length > 0) {
-      runs.push(node);
-    }
-    return;
+  // An inline part's words are its box's: only a box (or a part the root
+  // holds itself) sets lines of its own.
+  if ((top || boxed(node)) && inkLines(node, clips).length > 0) {
+    runs.push(node);
   }
   for (const child of node.children) {
-    walk(child, config, runs, clips);
+    walk(child, config, runs, clips, false);
   }
 }
 
-/** Laid out as a box of its own: not inline. */
-const boxed = (node: Element): boolean => {
+/** Laid out as a box of its own: not inline, or media, which is an atomic box. */
+export const boxed = (node: Element): boolean => {
   const { display } = getComputedStyle(node);
-  return display !== "inline" && display !== "contents";
+  return (
+    MEDIA.has(node.tagName.toLowerCase()) ||
+    (display !== "inline" && display !== "contents")
+  );
 };
 
 /**
- * Boned as one box, its box its ink: media, and a form control, unless it
- * is a button that lays out boxes of its own (a row that is a button),
- * which is walked into like any row (`isWalkedControl`).
+ * Boned as one box, its box its ink: media, and a form control other than a
+ * button (an input's words are no text the page holds). A button is walked
+ * into like any element: its surface where it has one, its words, its
+ * marks.
  */
 export function isBox(node: Element): boolean {
   const tag = node.tagName.toLowerCase();
-  return MEDIA.has(tag) || (CONTROLS.has(tag) && !isWalkedControl(node));
+  return MEDIA.has(tag) || (CONTROLS.has(tag) && tag !== "button");
 }
 
-/** A button holding a box of its own (a mark, a column of words): boned as a row, not as one control. */
-export function isWalkedControl(node: Element): boolean {
-  if (node.tagName.toLowerCase() !== "button") {
-    return false;
+/**
+ * The words `run` lays out in its own lines: each text it holds that no
+ * part laid out as a box of its own holds, and none hidden from sight.
+ */
+export function ownTexts(run: Element): Text[] {
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(run, NodeFilter.SHOW_ALL, {
+    acceptNode: (node) => {
+      if (node instanceof Text) {
+        return node.data.trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+      }
+      if (!(node instanceof Element)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return node === run || !(boxed(node) || !shown(node))
+        ? NodeFilter.FILTER_SKIP
+        : NodeFilter.FILTER_REJECT;
+    },
+  });
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (t instanceof Text) {
+      texts.push(t);
+    }
   }
-  for (const inner of node.querySelectorAll("*")) {
-    if (shown(inner) && (MEDIA.has(inner.tagName.toLowerCase()) || boxed(inner))) {
+  return texts;
+}
+
+/** It holds a part laid out as a box of its own, in sight: its words are not all it shows. */
+export function holdsBox(run: Element): boolean {
+  for (const inner of run.querySelectorAll("*")) {
+    if (shown(inner) && boxed(inner)) {
       return true;
     }
   }
   return false;
-}
-
-/** It holds words, and nothing in it is laid out as a box of its own. */
-function isRun(node: Element): boolean {
-  if (!node.textContent?.trim()) {
-    return false;
-  }
-  for (const inner of node.querySelectorAll("*")) {
-    if (!shown(inner)) {
-      continue;
-    }
-    // A part hidden from sight (`sr-only`) is laid out as a box, and
-    // shows nothing: its words are left out of the run's ink.
-    if (clipsAway(inner)) {
-      continue;
-    }
-    if (MEDIA.has(inner.tagName.toLowerCase()) || isBox(inner) || boxed(inner)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 export function shown(node: Element): boolean {
@@ -238,7 +251,7 @@ export function meet(a: Rect | null, b: Rect | null): Rect | null {
 }
 
 /** A face's capital H: where its ink starts above the baseline, and its box's ascent. */
-interface Capital {
+export interface Capital {
   ascent: number;
   ink: number;
 }
@@ -247,7 +260,7 @@ interface Capital {
 let measure: CanvasRenderingContext2D | null = null;
 const capitals = new Map<string, Capital>();
 
-function capitalOf(holder: Element): Capital | null {
+export function capitalOf(holder: Element): Capital | null {
   const { fontStyle, fontWeight, fontSize, fontFamily } =
     getComputedStyle(holder);
   const font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
@@ -273,15 +286,15 @@ function capitalOf(holder: Element): Capital | null {
 
 /**
  * The run's ink in sight, line by line, top to bottom: each line from its
- * capitals' top to its baseline across its words, cut to what clips its
- * words (`clips`, the piece's); a line with nothing left in sight is none.
+ * capitals' top to its baseline across its own words (`ownTexts`), cut to
+ * what clips them (`clips`, the piece's); a line with nothing left in sight
+ * is none.
  */
 export function inkLines(run: Element, clips: Clips): InkLine[] {
   const lines = new Map<number, InkLine>();
-  const texts = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
-  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+  for (const text of ownTexts(run)) {
     const holder = text.parentElement;
-    const capital = holder && text.textContent?.trim() ? capitalOf(holder) : null;
+    const capital = holder ? capitalOf(holder) : null;
     if (!(holder && capital)) {
       continue;
     }

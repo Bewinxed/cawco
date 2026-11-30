@@ -30,7 +30,10 @@
    * each piece stands beside its own skeleton instead, both in boxes of the
    * column's width, the skeleton over an unseen copy of the piece so a
    * filling piece takes the piece's height: a reader judges each skeleton
-   * against what lands in its place, at any viewport width.
+   * against what lands in its place, at any viewport width. The two share
+   * one track the column's width (`grid-cols-1`, `minmax(0, 1fr)`), as the
+   * piece stands in its own side: an auto track would widen to the piece's
+   * least width where the piece's side clips it.
    */
   import type { Snippet } from "svelte";
   import type { PieceBones } from "#lib/components/ui/skeleton/bones/draw.js";
@@ -84,7 +87,7 @@
         <div class="min-w-0" data-compare-side="loaded">
           {@render children()}
         </div>
-        <div class="grid min-w-0" data-compare-side="skeleton">
+        <div class="grid min-w-0 grid-cols-1" data-compare-side="skeleton">
           <div class="invisible col-start-1 row-start-1" aria-hidden="true">
             {@render children()}
           </div>
