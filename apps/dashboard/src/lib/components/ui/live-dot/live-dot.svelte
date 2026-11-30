@@ -9,12 +9,13 @@
    * (tokens/dot-matrix.css, the live agent marks' direction A), beside the
    * words that say it, or on a speaker's mark where its answer will come;
    * never a status on its own: what it means is said in words, on screen or
-   * to a screen reader. Square dots on whole pixels: a 3×3 grid (11px) in
-   * its 12px box, a 4×4 (15px) at 16px, a 4×4 of larger squares (22px) at
-   * 24px, each status its own sequence: gears turning (working), sparks
-   * wandering (thinking), a comet (loading), hands meeting (connecting), an
-   * "!" waving out and back (needs you), a queue filling (queued), and a
-   * check or a cross waved in once (done, failed).
+   * to a screen reader. The agent marks' 5×5 of square LEDs: 2px squares on
+   * a 3px step (14px) in its 12px and 16px boxes, a row mark's 3px on 4px
+   * (19px) at 24px, each status its own sequence: gears turning (working),
+   * sparks wandering (thinking), a comet (loading), hands meeting
+   * (connecting), a queue filling (queued); the core's one square waving
+   * into an "!" and back (needs you), or into a check or a cross once
+   * (done, failed), as a mark waves into its glyph.
    */
   const liveDotVariants = tv({
     base: "inline-block flex-none",

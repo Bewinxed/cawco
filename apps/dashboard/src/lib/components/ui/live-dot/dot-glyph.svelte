@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
    * One dot-matrix status glyph in the kit's dot-matrix language
-   * (tokens/dot-matrix.css): square dots on whole pixels, lit and unlit
-   * told apart by ink. Its box is its caller's class; it draws the largest
-   * grid that fits, centred on a whole pixel: a 3×3 of 3px squares (11px)
-   * in a 12px box, a 4×4 of them (15px) from 15px, and a 4×4 of 4px squares
-   * on a 6px step (22px) from 22px. Each grid is a window on a strip of its
+   * (tokens/dot-matrix.css), on the agent marks' own 5×5 grid: square
+   * LEDs on whole pixels, lit and unlit the same size, told apart by ink.
+   * Its box is its caller's class; it draws the grid at a status dot's size
+   * (2px squares on a 3px step, 14px, standing a pixel past a 12px box) and
+   * at a row's (3px on 4px, 19px, a row's agent mark) from 19px, centred on
+   * a whole pixel. Each grid is a window on a strip of its
    * frames, stepped by transform in the element's own ink. A loop stands
    * where the wall clock does in it (motion/in-step), carries `loops` so a
    * glyph nobody sees holds still (motion/rest.ts), and holds its rest
@@ -24,7 +25,7 @@
   }: HTMLAttributes<HTMLSpanElement> & { status: GlyphStatus } = $props();
 
   /** The grids a box can draw, smallest first (dot-matrix.ts GLYPH_GRIDS). */
-  const GRIDS = ["3", "4", "4l"] as const;
+  const GRIDS = ["5d", "5"] as const;
 
   const step = inStep();
   const once = $derived(ONCE.has(status));

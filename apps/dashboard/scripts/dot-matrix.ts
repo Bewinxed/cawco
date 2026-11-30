@@ -35,7 +35,7 @@ import {
   quantise,
   sideOf,
 } from "./lib/dot-matrix/language";
-import { PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
+import { N, PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
 import { RINGS, ringSide } from "./lib/dot-matrix/tracer";
 import { writeOrCheck } from "./lib/generated";
 
@@ -254,18 +254,21 @@ const agentCss = (["row", "list"] as const).flatMap((size) =>
 
 // ───────────────────────────── the status glyphs
 
-/** Each glyph grid a box can draw, and the least box width it is drawn from. */
+/**
+ * Each glyph grid a box can draw, smallest first: the agent marks' 5×5 at a
+ * status dot's size (14px) and at a row's (19px), drawn from the least box
+ * it fits.
+ */
 const GLYPH_GRIDS = [
-  { name: "3", n: 3, geometry: GEOMETRY.row },
-  { name: "4", n: 4, geometry: GEOMETRY.row },
-  { name: "4l", n: 4, geometry: GEOMETRY.list },
+  { name: "5d", n: N, geometry: GEOMETRY.dot },
+  { name: "5", n: N, geometry: GEOMETRY.row },
 ] as const;
 
 const glyphCss = GLYPH_GRIDS.flatMap(({ name, n, geometry }) =>
   STATUSES.flatMap((status) => {
-    const p = PATTERNS[n][status];
+    const p = PATTERNS[status];
     return take(
-      `Status glyph, ${n}×${n} ${geometry === GEOMETRY.row ? "row" : "list"}, ${status}`,
+      `Status glyph, ${n}×${n} ${name === "5d" ? "dot" : "row"}, ${status}`,
       strip({
         id: `dm-${name}-${status}`,
         cols: n,
@@ -391,13 +394,14 @@ const SHARED = [
   "  contain: strict;",
   "}",
   "/* A glyph's box (LiveDot, Spinner): a size container choosing its grid,",
-  "   the grid's window centred in it on a whole pixel. */",
+  "   the grid's window centred in it on a whole pixel. A 12px box holds the",
+  "   14px grid a pixel past each side, as a glyph's ink may stand past its",
+  "   box: it lays out at its box and paints its whole grid. */",
   ".dm {",
   "  position: relative;",
   "  display: inline-block;",
   "  flex: none;",
-  "  overflow: hidden;",
-  "  contain: strict;",
+  "  contain: size layout style;",
   "  container-type: size;",
   "}",
   ".dm > .dm-win {",

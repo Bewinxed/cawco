@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * The kit's LiveDot in a frame of its own (its states file's): one
-   * status at each size it stands at (12px on a 3×3 grid, 16 and 24px on a
-   * 4×4), the 12px glyph beside a row's words as rows set it, or the ring
+   * status at each size it stands at (12 and 16px on the 5×5 at a status
+   * dot's size, 24px at a row mark's), the 12px glyph beside a row's words as rows set it, or the ring
    * round an 18px mark beside a name and a 32px face.
    */
   import { IconAgent } from "#lib/icons.js";
