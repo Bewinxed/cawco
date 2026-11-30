@@ -12,7 +12,7 @@
 
 <div
   class={cn(
-    "font-medium [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx",
+    "lead-words font-medium [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx",
     className
   )}
   data-slot="alert-title"

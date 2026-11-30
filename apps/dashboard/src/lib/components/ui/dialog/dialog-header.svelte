@@ -35,9 +35,10 @@
    * room at its end, the grid's gap under it. A glyph for what the dialog
    * is about (`icon`), or its status's (`tone`, as Alert's), stands before
    * the title in an icon tile one step above the dialog, on the lead grid's
-   * axis (design.css `lead-grid`): centred on the title's first line, its
-   * baseline set in the title's face (`type-title`), the words after it on
-   * the text keyline.
+   * axis (design.css `lead-grid`): centred on the title's capitals, or its
+   * top on their cap top where more words follow the title, its baseline
+   * set in the title's face (`type-title`), the words after it on the text
+   * keyline, trimmed to their ink (`lead-words`).
    */
   import type { Component } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -93,7 +94,7 @@
   {#if icon || TONE_STATUS[tone]}
     <IconTile class="type-title" {icon} {tone} />
   {/if}
-  <div class="flex min-w-0 flex-1 flex-col gap-2" data-slot="dialog-words">
+  <div class="lead-words min-w-0 flex-1 [&>*+*]:mt-2" data-slot="dialog-words">
     {@render children?.()}
   </div>
 </div>
