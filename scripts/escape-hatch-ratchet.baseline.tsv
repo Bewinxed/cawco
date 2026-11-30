@@ -774,7 +774,7 @@ suppression	biome-ignore-all lint/suspicious/noBitwiseOperators	scripts/codemods
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/MachineLedger.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/tasks/TaskTable.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/updates/UpdateTable.svelte	1
-suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/usage/ProjectSpend.svelte	1
+suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/usage/ProjectSpendView.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/openui/ViewTaskTable.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/ViewRoutines.svelte	3
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/routes/(app)/motion/overlays/+page.svelte	1
