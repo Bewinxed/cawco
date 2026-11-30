@@ -971,7 +971,10 @@
   transition-duration: var(--control-duration, var(--duration-fast));
   transition-timing-function: var(--ease-spring);
 
-  &:is([aria-expanded="true"], [data-state="open"]) {
+  /* Its own layer open, by the trigger's own word; never the
+     `data-state="open"` bits-ui puts on every part inside an open layer
+     (a dialog's Close), which would wash a control that opened nothing. */
+  &[aria-expanded="true"] {
     --control-layer: var(
       --control-open,
       var(--control-press, var(--color-ui-2))

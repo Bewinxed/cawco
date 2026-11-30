@@ -128,6 +128,19 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
+/* A control whose own layer stands open: a trigger whose menu, popover,
+   dialog or list is showing says \`aria-expanded="true"\` (bits-ui sets it
+   on every trigger), and a control that shows and hides a rail says its
+   own \`data-open\`. Never \`data-state="open"\`: bits-ui puts its root's
+   state on every part (a dialog's Close, the items of an open menu), so a
+   control inside an open layer would wear the open wash. \`data-open:\`
+   stays the layers' own state (their enter and exit). */
+@custom-variant shows-layer {
+  &:where([aria-expanded="true"], [data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
 @custom-variant data-closed {
   &:where([data-state="closed"], [data-closed]:not([data-closed="false"])) {
     @slot;

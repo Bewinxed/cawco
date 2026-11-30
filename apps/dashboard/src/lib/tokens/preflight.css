@@ -382,38 +382,38 @@
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:absolute
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:absolute
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:bg-inherit
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:bg-inherit
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:h-space-1
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:h-space-1
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:inset-x-0
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:inset-x-0
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:pointer-events-none
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:pointer-events-none
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:data-open\:after\:top-full
-  ):where([data-state="open"], [data-open]:not([data-open="false"]))
+      .group-data-joined\/tools\:shows-layer\:after\:top-full
+  ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(:is(.canvas-empty-action))::after,
 :where(:is(.ec-disabled))::after,
