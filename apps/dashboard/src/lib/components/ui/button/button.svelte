@@ -47,7 +47,8 @@
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
         icon: "size-9",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
+        "icon-xs":
+          "size-6 [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[&_svg:not([class*='size-'])]:size-4.5",
         "icon-lg": "size-11",
