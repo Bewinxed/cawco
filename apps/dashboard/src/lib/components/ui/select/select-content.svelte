@@ -84,7 +84,7 @@
 
 <SelectPortal {...portalProps}>
   <SelectPrimitive.ContentStatic
-    style="--surface-level: {surfaceLevel}"
+    data-level={surfaceLevel}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface(),

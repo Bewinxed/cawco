@@ -32,7 +32,7 @@
 </script>
 
 <section
-  style:--surface-level={surfaceLevel}
+  data-level={surfaceLevel}
   style:--pop-w="min({width}, 100%)"
   aria-labelledby={labelledby}
   class={[

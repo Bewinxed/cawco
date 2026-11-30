@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "screen-edges": "bun scripts/screen-edges.ts",
     "tab-icon": "bun scripts/tab-icon-art.ts",
+    "tokens": "bun scripts/tokens.ts",
     "variants": "bun scripts/build-variants.ts",
     "web-manifest": "bun scripts/web-manifest.ts"
   },

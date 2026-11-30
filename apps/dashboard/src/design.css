@@ -8,6 +8,9 @@
 /* Every token the app reads, declared once, by hand, in Tailwind's @theme: a
    utility exists only where a token does. */
 @import "./lib/tokens/theme.css";
+/* The surface ladder's levels and the lifted inks, worked out once from the
+   theme (scripts/tokens.ts writes it). */
+@import "./lib/tokens/tokens.css";
 /* The browser's selection in its tint, the value written out so no element
    restyles its selection with it. */
 @import "./lib/tokens/selection.css";
@@ -416,8 +419,15 @@
     }
   }
 
+  /* The edge grey on every border, drawn or not: the token alone, which
+     the build writes in place as its two literal colours (vite/
+     tokens-inlined.ts), so no element works a colour out for it. Applied
+     as the `border-ui-2` utility, it also declared super-corners' outer
+     border colour on every element, which nothing here draws. A rule only
+     for the elements a border is drawn on would name nothing Blink can file
+     it under (universal-key-check.ts). */
   * {
-    @apply border-ui-2;
+    border-color: var(--color-ui-2);
     scrollbar-width: thin;
   }
 
@@ -2048,19 +2058,8 @@
   );
 }
 @utility mask-head-tint {
-  mask-image: linear-gradient(
-    oklch(from var(--color-tx) l c h / 1),
-    oklch(from var(--color-tx) l c h / 0.996),
-    oklch(from var(--color-tx) l c h / 0.968),
-    oklch(from var(--color-tx) l c h / 0.892),
-    oklch(from var(--color-tx) l c h / 0.744),
-    oklch(from var(--color-tx) l c h / 0.5),
-    oklch(from var(--color-tx) l c h / 0.256),
-    oklch(from var(--color-tx) l c h / 0.108),
-    oklch(from var(--color-tx) l c h / 0.032),
-    oklch(from var(--color-tx) l c h / 0.004),
-    oklch(from var(--color-tx) l c h / 0)
-  );
+  /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
+  mask-image: var(--head-tint-mask);
 }
 /* A tab's cast on the tab behind it: the edge rule's tier ink, sideways. */
 @utility shadow-tab-start {

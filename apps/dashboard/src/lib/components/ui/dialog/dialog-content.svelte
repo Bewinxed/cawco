@@ -210,7 +210,7 @@
        is open, and clears it at once (floating-presence). The sheet's slide
        travels its own height (`--sheet-away`, the kit sheet's). -->
   <DialogPrimitive.Content
-    style="--surface-level: {surfaceLevel}"
+    data-level={surfaceLevel}
     {preventOverflowTextSelection}
     class={cn(tray.tray(), dialogContentVariants({ size, width }), className)}
     data-slot="dialog-content"

@@ -598,104 +598,26 @@
 }
 
 /* The surface ladder. A surface stands one level above the surface it opens
-   in (ui/elevated sets --surface-level from its parent's). Level 0 is the
-   page. Its ground (`surface-ground`, which `lift` shares): in light a panel in the page's flow (level 1) at 98%,
-   halfway between the page and white, and what floats over it (level 2
-   and up: a popover, a menu, a dialog) the raised white; in dark
-   Flexoki's next base step at each level (950, 900, 850, 800, then 750 from
-   level 5). Each step is a nested mix whose weight is 0% or 100% at an
-   integer level, so a level lands exactly on its step.
+   in, and says its level with `data-level` (ui/elevated `rise`); level 0
+   is the page. Its ground: in light a panel in the page's flow (level 1)
+   at 98%, halfway between the page and white, and what floats over it
+   (level 2 and up: a popover, a menu, a dialog) the raised white; in dark
+   Flexoki's next base step at each level (950, 900, 850, 800, then 750
+   from level 5).
+   Each level's values are worked out once (scripts/tokens.ts writes
+   tokens.css): the rule for a level declares, on the surface, the ground
+   at it (`--ground`), one step up (`--ground-up`, what a lifted piece in it
+   stands on) and one step down (`--ground-down`, a well's), its glass, its
+   float edge and its lifted inks, and what stands inside inherits them. A
+   recipe picks the one its piece stands at: no calc and no colour maths on
+   any element.
    Its edge and shadow are the edge rule's (`edge-float`, below): the
    ring over its contact shadow, then tiered layers of one ink falling
    straight down (x = 0), from light overhead, each twice the offset and
    blur of the one before (designing shadows, Josh W. Comeau), each level
    reading deeper than the one under it. What stands inside a surface
    without rising (a dialog's body, a fade over its head) takes its ground
-   from --surface-ground, which the surface computes at its own level. */
-@property --surface-level {
-  syntax: "<integer>";
-  inherits: true;
-  initial-value: 0;
-}
-/* How many steps an element stands above the level it is in, on its own
-   box alone: a lifted badge or control is 1 (`lift`, `control`), a recessed
-   well -1 (`recess`, down to level -1 on the page), and what
-   stands inside it keeps the level it inherits, so nothing in CSS or script
-   has to say a lifted element's level. */
-@property --surface-offset {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 0;
-}
-
-@utility surface-ground {
-  --surface-step-0: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset) + 1) * 100%,
-    100%
-  );
-  --surface-step-1: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset)) * 100%,
-    100%
-  );
-  --surface-step-2: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset) - 1) * 100%,
-    100%
-  );
-  --surface-step-3: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset) - 2) * 100%,
-    100%
-  );
-  --surface-step-4: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset) - 3) * 100%,
-    100%
-  );
-  --surface-step-5: clamp(
-    0%,
-    (var(--surface-level) + var(--surface-offset) - 4) * 100%,
-    100%
-  );
-  --surface-ground: light-dark(
-    color-mix(
-      in srgb,
-      var(--neutral-100) var(--surface-step-2),
-      color-mix(
-        in srgb,
-        var(--neutral-98) var(--surface-step-1),
-        color-mix(
-          in srgb,
-          var(--color-bg) var(--surface-step-0),
-          var(--color-bg-2)
-        )
-      )
-    ),
-    color-mix(
-      in srgb,
-      var(--base-750) var(--surface-step-5),
-      color-mix(
-        in srgb,
-        var(--base-800) var(--surface-step-4),
-        color-mix(
-          in srgb,
-          var(--base-850) var(--surface-step-3),
-          color-mix(
-            in srgb,
-            var(--base-900) var(--surface-step-2),
-            color-mix(
-              in srgb,
-              var(--base-950) var(--surface-step-1),
-              var(--base-black)
-            )
-          )
-        )
-      )
-    )
-  );
-}
+   from --surface-ground, the ground its recipe stands it on. */
 
 /* The edge rule: every edge, ring and shadow in the kit, keyed by where a
    piece stands (its level, and whether it sits in the page's flow or floats
@@ -748,40 +670,23 @@
   @apply edge-ring;
   box-shadow: var(--edge), var(--edge-contact), var(--edge-step);
 }
-/* A float's level is its ladder level, 2 where it says none. By night its
-   ground is lighter than the page, so its ring takes ui-3's share at level
-   2 and 0.05 more a level, to stand about 1.35:1 against its own fill (the
-   owner's pick, e67e6acfc7; token-contrast holds levels 2 and 3). */
+/* A float's edge at its ladder level, 2 where it stands lower: by night
+   its ground is lighter than the page, so its ring takes ui-3's share at
+   level 2 and 0.05 more a level, to stand about 1.35:1 against its own fill
+   (the owner's pick, e67e6acfc7; token-contrast holds levels 2 and 3), and
+   its tiers deepen with its level. Each level's ring and tiers are its
+   rule's (tokens.css `--float-ring`, `--float-tier-*`). */
 @utility edge-float {
-  --float-level: max(var(--surface-level), 2);
-  --ring: light-dark(
-    var(--edge-ink),
-    oklch(
-      from var(--edge-ink) l c h /
-        calc(alpha + 0.064 + 0.05 * (var(--float-level) - 2))
-    )
-  );
+  --ring: var(--float-ring);
   @apply edge-ring;
   box-shadow:
     var(--edge),
     var(--edge-contact),
     var(--edge-step),
     0 4px 8px -1px var(--edge-tier-ink),
-    0 8px 16px -2px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(0.95 * clamp(0, var(--float-level) - 2, 1) * alpha)
-      ),
-    0 16px 32px -4px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(clamp(0, var(--float-level) - 3, 1) * alpha)
-      ),
-    0 32px 64px -6px
-      oklch(
-        from var(--color-shadow-ink) l c h /
-          calc(clamp(0, var(--float-level) - 4, 1) * alpha)
-      );
+    0 8px 16px -2px var(--float-tier-a),
+    0 16px 32px -4px var(--float-tier-b),
+    0 32px 64px -6px var(--float-tier-c);
 }
 
 /* A ring's ink by its state, on any piece the rule draws (a picked card's
@@ -816,9 +721,8 @@
    page (the owner's pin on a sheet's Close: "why is this grey instead of
    just 1 level up"). */
 @utility glass-ground {
-  --surface-offset: 1;
-  @apply surface-ground;
-  background-color: color-mix(in oklab, var(--surface-ground) 72%, transparent);
+  --surface-ground: var(--ground-up);
+  background-color: var(--glass-up);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     background-color: var(--surface-ground);
@@ -828,7 +732,7 @@
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
    toast, at its level's ground. */
 @utility surface {
-  @apply surface-ground;
+  --surface-ground: var(--ground);
   background-color: var(--surface-ground);
   @apply edge-float;
 }
@@ -837,39 +741,43 @@
    wherever that is: the ladder's ground at its level and a step's edge, never
    a float's deeper shadow. */
 @utility surface-flow {
-  @apply surface-ground;
+  --surface-ground: var(--ground);
   background-color: var(--surface-ground);
   @apply edge-flow;
 }
 
 /* One step of lift (a badge, an alert): the ground one level above the
-   surface it stands in (`--surface-offset: 1`, read in CSS alone), with the
-   edge rule's one step (`edge-flow`). Its words in `--lift-ink` (`lift-ink`) hold 4.5:1 at any
-   level: by night each level above the first lightens the ink by 0.05 and
-   takes 12% of its chroma, as the ground lightens a Flexoki step under it,
-   so a light ink never clips out of the screen's gamut and darkens. `lift-tint`
+   surface it stands in (`--ground-up`), with the edge rule's one step
+   (`edge-flow`). A piece that is a level of its own (`data-level`: an
+   alert) stands at that level. Its words in its role's ink (`lift-ink`
+   with `ink-<role>`) hold 4.5:1 at any level: by night each level above the
+   first lightens the ink by 0.05 and takes 12% of its chroma, as the
+   ground lightens a Flexoki step under it, so a light ink never clips out
+   of the screen's gamut and darkens (each level's, tokens.css). `lift-tint`
    keeps the clean lifted ground and tints the ring with that ink, for a
    status said in colour without a pastel wash: a badge's or a tile's on a
    clean ground (pin 75), never a notice's (pin 109) nor round a fill of
    its own colour (pins 112, 113). */
 @utility lift {
-  /* One step up; a thumb in a recessed track sets `--lift-offset: 0` to
-     stand on the surface's own ground (the owner's recessed/base pick). */
-  --surface-offset: var(--lift-offset, 1);
-  @apply surface-ground;
+  /* One step up; a thumb in a recessed track sets `--lift-ground:
+     var(--ground)` to stand on the surface's own ground (the owner's
+     recessed/base pick). */
+  --surface-ground: var(--lift-ground, var(--ground-up));
+  &[data-level] {
+    --surface-ground: var(--ground);
+  }
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-flow;
   --ring: var(--lift-ring, var(--edge-ink));
 }
 /* A tooltip (the kit's, a mention's, a rail's label): the page's own
    scheme, light on light and dark on dark, one level above the surface it
-   names (`--surface-level`, the kit sets it from the surface it opens in),
+   names (its `data-level`, the kit sets it from the surface it opens in),
    floating with the edge rule's float; its words in the strong ink (the
    owner's pin on the tooltip: "the same light on light, dark on dark, just
    1 level elevated"). A key in it is the badge's lift, a step above it. */
 @utility tip {
-  --surface-offset: 1;
-  @apply surface-ground;
+  --surface-ground: var(--ground-up);
   background-color: var(--surface-ground);
   color: var(--color-tx);
   @apply edge-float;
@@ -918,34 +826,14 @@
     rotate: 90deg;
   }
 }
+/* Words in a role's lifted ink: `ink-<role>` beside it names the role, and
+   tokens.css draws it at the piece's level (no role: the ink it stands in). */
 @utility lift-ink {
-  color: var(
-    --lift-on,
-    light-dark(
-      var(--lift-ink),
-      oklch(
-        from var(--lift-ink)
-          calc(
-            l + max(0, var(--surface-level) + var(--surface-offset) - 1) * 0.05
-          )
-          calc(
-            c*
-              (
-                1 - max(0, var(--surface-level) + var(--surface-offset) - 1) *
-                  0.12
-              )
-          )
-          h
-      )
-    )
-  );
+  color: var(--lift-on);
 }
+/* `ink-<role>` beside it tints its ring with the role's ink (tokens.css). */
 @utility lift-tint {
   @apply lift-ink;
-  --lift-ring: light-dark(
-    oklch(from var(--lift-ink) l c h / 0.28),
-    oklch(from var(--lift-ink) l c h / 0.34)
-  );
 }
 /* A status said by a solid fill (a status's icon tile; the owner's pick of
    2026-11-30, pin 110): the lift's own neutral ring, rim and shadow, never
@@ -958,15 +846,14 @@
 }
 
 /* One step down (a well, a recessed tile): the ground one level below the
-   surface it stands in (`--surface-offset: -1`), so on the page it is the
+   surface it stands in (`--ground-down`), so on the page it is the
    recess under it (level -1: bg-2 by day, the page's black by night), in a
    panel the page's ground, in a dialog a panel's. It is sunk, not raised:
    the edge rule's ring (or a tint's, `lift-tint`) over the contact shadow
    inside its top edge (`edge-sunk`), no shadow under it. Its words take `lift-ink` at
    the ink as it is. */
 @utility recess {
-  --surface-offset: -1;
-  @apply surface-ground;
+  --surface-ground: var(--ground-down);
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-sunk;
   --ring: var(--lift-ring, var(--edge-ink));
@@ -1053,8 +940,7 @@
   background-clip: border-box;
   /* Lifted one step above the surface it stands in, as a badge is: its
      ground is the ladder's next level unless its look fills it otherwise. */
-  --surface-offset: 1;
-  @apply surface-ground;
+  --surface-ground: var(--ground-up);
   background-color: var(--control-fill, var(--surface-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
      own position (`absolute`) stands. */
@@ -1085,12 +971,9 @@
     transition: opacity var(--duration-fast) var(--ease-spring);
   }
   --control-halo: 0 0 #0000;
-  --control-focus-glow: 0 0 0 3px
-    color-mix(
-      in oklab,
-      var(--control-focus-ink, var(--color-accent)) 35%,
-      transparent
-    );
+  /* Its focus ink at 35% (tokens.css `--glow-*`), danger's where it is
+     invalid. */
+  --control-focus-glow: 0 0 0 3px var(--control-focus-tint, var(--glow-accent));
   /* Its edge is the edge rule's ring in --control-edge, which its states
      turn, over its lift: the rule's one step unless a look says another. */
   --ring: var(--control-edge);
@@ -1119,10 +1002,12 @@
       var(--control-press, var(--color-ui-2))
     );
     --control-layer-shown: 1;
+    --control-layer-on: var(--control-layer);
   }
   &[aria-current="page"] {
     --control-layer: var(--control-current, var(--color-ui));
     --control-layer-shown: 1;
+    --control-layer-on: var(--control-layer);
   }
   &:is(
     [aria-checked="true"],
@@ -1133,6 +1018,7 @@
     --control-edge: var(--control-on-edge, var(--color-accent));
     --control-layer: var(--control-on-layer, var(--color-ui));
     --control-layer-shown: 1;
+    --control-layer-on: var(--control-layer);
   }
   /* Open, it holds its pressed step under the pointer too: the hover's
      lighter layer over it read as the press letting go, and leaving made it
@@ -1148,11 +1034,13 @@
       ) {
       --control-layer: var(--control-hover, var(--color-ui));
       --control-layer-shown: 1;
+      --control-layer-on: var(--control-layer);
     }
   }
   &:is(:active, [data-pressed]):not(:disabled, [aria-disabled="true"]) {
     --control-layer: var(--control-press, var(--color-ui-2));
     --control-layer-shown: 1;
+    --control-layer-on: var(--control-layer);
   }
   &:focus-visible,
   &:has(:focus-visible) {
@@ -1187,6 +1075,7 @@
   &:is([aria-invalid="true"], :has([aria-invalid="true"])) {
     --control-edge: var(--color-danger);
     --control-focus-ink: var(--color-danger);
+    --control-focus-tint: var(--glow-danger);
   }
 }
 
@@ -1197,9 +1086,9 @@
 @utility control-primary {
   --control-fill: var(--control-intent, var(--color-accent));
   --control-rest-edge: var(--edge-ink);
-  --control-hover: oklch(from var(--neutral-0) l c h / 0.08);
-  --control-press: oklch(from var(--neutral-0) l c h / 0.16);
-  --control-current: oklch(from var(--neutral-0) l c h / 0.08);
+  --control-hover: oklch(0% 0 0 / 0.08);
+  --control-press: oklch(0% 0 0 / 0.16);
+  --control-current: oklch(0% 0 0 / 0.08);
 }
 
 /* No fill, no edge and no lift until the pointer is on it. */
@@ -1344,13 +1233,13 @@
   --control-hover: var(--control-field-hover, transparent);
   --control-press: var(--control-field-hover, transparent);
   --control-focus-halo: 0 0 #0000;
+  /* Its layer painted on its background: the layer's colour while a state
+     of the control shows it (`--control-layer-on`, set with
+     `--control-layer-shown`), else none. */
+  --control-layer-on: transparent;
   background-image: linear-gradient(
-    oklch(
-      from var(--control-layer) l c h / calc(var(--control-layer-shown) * alpha)
-    ),
-    oklch(
-      from var(--control-layer) l c h / calc(var(--control-layer-shown) * alpha)
-    )
+    var(--control-layer-on),
+    var(--control-layer-on)
   );
   --control-layer-before: none;
 
@@ -1397,7 +1286,7 @@
    solid with its edge stepped up where the reader asks for more contrast
    or less transparency. */
 @utility control-glass {
-  --control-fill: color-mix(in oklab, var(--surface-ground) 72%, transparent);
+  --control-fill: var(--glass-up);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     --control-fill: var(--surface-ground);
@@ -1570,16 +1459,11 @@
      it). The edge ink is the interface grey ui-2 (text at low opacity, so
      it reads the same on any ground). The contact is ac52ddb91a's own,
      black at .10 by day and .50 by night under the ring; the step is one
-     2/4 layer of the ladder's ink. */
+     2/4 layer of the ladder's ink (`--edge-step-ink`, and the tiers'
+     `--edge-tier-ink`, tokens.css). */
   :root {
     --edge-ink: var(--color-ui-2);
     --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
-    --edge-step-ink: oklch(
-      from var(--color-shadow-ink) l c h / calc(0.75 * alpha)
-    );
-    --edge-tier-ink: oklch(
-      from var(--color-shadow-ink) l c h / calc(0.85 * alpha)
-    );
     --edge-contact: 0 1px 2px var(--edge-contact-ink);
     --edge-contact-in: inset 0 1px 2px var(--edge-contact-ink);
     --edge-step: 0 2px 4px var(--edge-step-ink);

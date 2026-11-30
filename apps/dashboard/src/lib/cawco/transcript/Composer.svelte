@@ -1384,7 +1384,7 @@
                the highlighted row standing on the kit's ghost. -->
           <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
           <div
-            style:--surface-level={surfaceLevel}
+            data-level={surfaceLevel}
             data-slot="menu"
             class={floatingSurface({
               class:

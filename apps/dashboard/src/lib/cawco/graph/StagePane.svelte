@@ -287,7 +287,7 @@
      the glass, as the map's card rises over it (floatingSurface). -->
 {#snippet differenceCard()}
   <div
-    style:--surface-level={surfaceLevel}
+    data-level={surfaceLevel}
     class={[
       floatingSurface({ motion: "pop" }),
       "max-h-80 max-w-measure min-w-0 overflow-y-auto overscroll-contain ps-space-3",

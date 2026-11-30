@@ -52,7 +52,7 @@
      placed in the menu's coordinates. -->
 <ContextMenuPortal {...portalProps}>
   <ContextMenuPrimitive.SubContentStatic
-    style="--surface-level: {surface.level}"
+    data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface(),

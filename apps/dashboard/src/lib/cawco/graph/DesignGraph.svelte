@@ -2035,7 +2035,7 @@
                  transport and timeline, or the dials. Under the phone
                  line it is a bottom sheet instead (below). -->
         <div
-          style:--surface-level={surfaceLevel}
+          data-level={surfaceLevel}
           class={[
             floatingSurface({ motion: "pop" }),
             "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",

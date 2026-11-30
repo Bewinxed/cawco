@@ -112,7 +112,7 @@
 <!-- Mounted and drawn as the popover is (floating-body). -->
 <DropdownMenuPortal {...portalProps}>
   <DropdownMenuPrimitive.ContentStatic
-    style="--surface-level: {surface.level}"
+    data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface({ motion }),

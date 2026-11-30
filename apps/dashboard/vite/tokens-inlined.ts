@@ -30,6 +30,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
+import { CssEvaluator, splitTop } from "@cawco/design-tokens/design-css";
 import postcss, { type Declaration, type Root } from "postcss";
 
 /** The theme's rule: Tailwind writes `@theme` on `:root, :host`. */
@@ -192,10 +193,92 @@ function tokensOf(root: Root, named: Set<string>): Map<string, string> {
   for (const name of fixed.keys()) {
     const value = resolve(name, []);
     if (value !== null) {
-      tokens.set(name, value);
+      tokens.set(name, folded(value));
     }
   }
   return tokens;
+}
+
+/** The colour maths a literal token's value does, worked out (the evaluator reads no reference). */
+const literals = new CssEvaluator(() => undefined, new Set());
+/** The colour functions that compute a colour from others: relative colour and mixing. */
+const COMPUTED = /\b(?:oklch\(\s*from\b|color-mix\()/gu;
+
+/** Where the call that starts at `start` closes. */
+function callEnd(value: string, start: number): number {
+  let depth = 0;
+  for (let at = value.indexOf("(", start); at < value.length; at += 1) {
+    if (value[at] === "(") {
+      depth += 1;
+    } else if (value[at] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return at;
+      }
+    }
+  }
+  return value.length - 1;
+}
+
+/**
+ * `value` with each relative colour and each mix of literal colours worked
+ * out once, here, as the build's minifier does: written in place as it was
+ * authored, `oklch(from …)` or `color-mix()` made every element that read it
+ * work the colour out again as it was styled (a token written in a dev
+ * server's sheet, which nothing minifies). A call that names a scheme
+ * (`light-dark()`) or a `var()` is left as it is. The last call is worked
+ * out first, so a call inside another is a literal before its own.
+ */
+function folded(value: string): string {
+  let out = value;
+  let limit = out.length;
+  for (;;) {
+    let start = -1;
+    for (const hit of out.slice(0, limit).matchAll(COMPUTED)) {
+      start = hit.index;
+    }
+    if (start < 0) {
+      return out;
+    }
+    const end = callEnd(out, start);
+    const worked = workedOut(out.slice(start, end + 1));
+    if (worked !== null) {
+      out = `${out.slice(0, start)}${worked}${out.slice(end + 1)}`;
+    }
+    limit = start;
+  }
+}
+
+/**
+ * One relative colour or mix of literals, as a literal; one that reads a
+ * scheme (`light-dark()` among its colours) as `light-dark()` of the call
+ * worked out in each; null for one that reads a `var()` or a form the
+ * evaluator does not read.
+ */
+function workedOut(call: string): string | null {
+  if (call.includes("var(")) {
+    return null;
+  }
+  const scheme = call.indexOf("light-dark(");
+  if (scheme >= 0) {
+    const end = callEnd(call, scheme);
+    const [light, dark] = splitTop(call.slice(scheme + 11, end), ",");
+    if (light === undefined || dark === undefined) {
+      return null;
+    }
+    const each = (side: string) =>
+      workedOut(`${call.slice(0, scheme)}${side.trim()}${call.slice(end + 1)}`);
+    const day = each(light);
+    const night = each(dark);
+    return day === null || night === null
+      ? null
+      : `light-dark(${day}, ${night})`;
+  }
+  try {
+    return literals.colour(call, "base", call).toString({ precision: 6 });
+  } catch {
+    return null;
+  }
 }
 
 /** `before` followed by `value`, spaced where it would join the text on either side. */
@@ -230,13 +313,12 @@ export function tokensInlined(css: string, named: Set<string>) {
   const tokens = tokensOf(root, named);
   let rewritten = 0;
   root.walkDecls((decl) => {
-    if (
-      !decl.value.includes("var(") ||
-      (inTheme(decl) && tokens.has(decl.prop))
-    ) {
+    if (inTheme(decl) && tokens.has(decl.prop)) {
       return;
     }
-    const value = inlined(decl.value, tokens);
+    const value = folded(
+      decl.value.includes("var(") ? inlined(decl.value, tokens) : decl.value
+    );
     if (value !== decl.value) {
       decl.value = value;
       rewritten += 1;
