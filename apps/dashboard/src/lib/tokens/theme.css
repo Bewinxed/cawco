@@ -844,6 +844,22 @@
   );
 }
 
+/* The ground of a glass that floats over a surface (a bar's group, the
+   dock): that surface's next step on the ladder, see-through, and solid
+   where the reader asks for more contrast or less transparency. The page's
+   own ground under the glass read as a grey patch on any surface above the
+   page (the owner's pin on a sheet's Close: "why is this grey instead of
+   just 1 level up"). */
+@utility glass-ground {
+  --surface-offset: 1;
+  @apply surface-ground;
+  background-color: color-mix(in oklab, var(--surface-ground) 72%, transparent);
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background-color: var(--surface-ground);
+  }
+}
+
 /* A float on the ladder: a popover, a menu, a dialog, a sheet, a drawer, a
    toast, at its level's ground. */
 @utility surface {
@@ -1344,10 +1360,10 @@
    solid with its edge stepped up where the reader asks for more contrast
    or less transparency. */
 @utility control-glass {
-  --control-fill: color-mix(in oklab, var(--color-bg) 72%, transparent);
+  --control-fill: color-mix(in oklab, var(--surface-ground) 72%, transparent);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    --control-fill: var(--color-bg);
+    --control-fill: var(--surface-ground);
     --control-default-edge: var(--color-tx-2);
   }
 }
