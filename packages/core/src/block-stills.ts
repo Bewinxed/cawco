@@ -1,0 +1,119 @@
+/**
+ * What a reply's block shows of a design (its Preview of a component
+ * artifact, tsk-599), and the still the hub keeps of each drawing for the
+ * block's version (hub block-stills.ts): a replaced block stands as the
+ * picture its design drew when that version was written, never the design
+ * as it is now and never a placeholder of it.
+ *
+ * The block and the hub read the same drawings ({@link designDrawings}) and
+ * name a still by the same key ({@link blockStillKey}): the block's name,
+ * its fence's program and the drawing ({@link drawingOf}), so a block finds its
+ * own version's still from what it holds, with no id of the reply between.
+ */
+
+import { fnv1a } from "./fnv1a";
+import type { ParkedDirection } from "./parked";
+import { canvasOf } from "./stage";
+
+/** The drawings of a design as a block's Preview shows them: one alone, or its directions side by side. */
+export interface DesignDrawings {
+  /** One drawing alone, or each direction side by side with the graph's own pick. */
+  alone: boolean;
+  drawings: ParkedDirection[];
+}
+
+/**
+ * The drawings a block's Preview of the design at stage address `stage`,
+ * titled `title`, shows:
+ * - `frame` names one direction, by its name or its file, or one story, by
+ *   its export: that one alone;
+ * - two or more directions and no `frame`: each side by side;
+ * - else its one direction, or its first file's first named story.
+ */
+export const designDrawings = (
+  stage: string,
+  title: string,
+  frame: string | null
+): DesignDrawings => {
+  const canvas = canvasOf(stage);
+  const named = canvas.spec.named ?? {};
+  const directions = (canvas.spec.directions ?? []).map(
+    (one): ParkedDirection => ({
+      file: one.file,
+      name: one.name,
+      line: one.line,
+      story: named[one.file]?.[0] ?? null,
+    })
+  );
+  if (frame) {
+    const direction = directions.find(
+      (one) => one.name === frame || one.file === frame
+    );
+    if (direction) {
+      return { alone: true, drawings: [direction] };
+    }
+    const file =
+      Object.entries(named).find(([, stories]) =>
+        stories.includes(frame)
+      )?.[0] ??
+      canvas.files[0] ??
+      "";
+    return {
+      alone: true,
+      drawings: [{ file, name: title, line: "", story: frame }],
+    };
+  }
+  if (directions.length >= 2) {
+    return { alone: false, drawings: directions };
+  }
+  const [first] = directions;
+  if (first) {
+    return { alone: true, drawings: [first] };
+  }
+  const file = canvas.files[0] ?? "";
+  return {
+    alone: true,
+    drawings: [
+      { file, name: title, line: "", story: named[file]?.[0] ?? null },
+    ],
+  };
+};
+
+/**
+ * The width the hub draws a still at, one of the design graph's widths: a
+ * drawing alone stands at the reply's measure, a phone's width each where
+ * directions stand side by side. The block shows it at its own width.
+ */
+export const blockStillWidth = (alone: boolean): number => (alone ? 768 : 390);
+
+/** The two schemes a still is kept in, as the dashboard draws in either. */
+export const BLOCK_STILL_SCHEMES = ["light", "dark"] as const;
+
+/**
+ * One drawing, as a still's key names it: its states file and its story,
+ * so two options drawing two stories of one file keep two stills.
+ */
+export const drawingOf = (drawing: ParkedDirection): string =>
+  drawing.story ? `${drawing.file}:${drawing.story}` : drawing.file;
+
+/** Hex of 32 bits, padded. */
+const hex = (value: number): string => value.toString(16).padStart(8, "0");
+
+/**
+ * The key a still of one drawing of block `block`'s version is kept by:
+ * its name, its fence's program and the drawing's states file, hashed. A
+ * later version under the same name holds another program, so another
+ * key; a fence written again word for word shares the first one's still,
+ * which the hub keeps once and never replaces.
+ */
+export const blockStillKey = (
+  block: string,
+  source: string,
+  file: string
+): string => {
+  const text = `${block}\u0000${source}\u0000${file}`;
+  return `${hex(fnv1a(text))}${hex(fnv1a(`${file}\u0000${text}`))}`;
+};
+
+/** A still's key as the hub's route takes it. */
+export const BLOCK_STILL_KEY = /^[0-9a-f]{16}$/u;

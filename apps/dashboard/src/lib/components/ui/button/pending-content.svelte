@@ -249,7 +249,17 @@
    * never changes width.
    */
   const covered = $derived(!beside && (phase !== "idle" || ringShown));
-  type Glyph = "icon" | "spinner" | "ring" | "done" | "failed";
+  /**
+   * A glyph the slot shows: its rest icon, by the icon itself, so a caller
+   * that gives the button another icon swaps one for the other on the
+   * glyph swap as a phase's glyph does; or a phase's own.
+   */
+  type Glyph =
+    | Component<SVGAttributes<SVGSVGElement>>
+    | "spinner"
+    | "ring"
+    | "done"
+    | "failed";
   /** What the slot shows: one glyph at a time, or none. */
   const shows = $derived.by<Glyph | null>(() => {
     if (ringShown) {
@@ -258,19 +268,10 @@
     if (phase !== "idle") {
       return phase === "pending" ? "spinner" : phase;
     }
-    return Icon === undefined ? null : "icon";
-  });
-  /**
-   * The rest icon the slot last held: an icon that goes away (`holdsIcon`)
-   * stays drawn in its slot while it leaves.
-   */
-  let heldIcon: typeof Icon;
-  const restIcon = $derived.by(() => {
-    heldIcon = Icon ?? heldIcon;
-    return heldIcon;
+    return Icon ?? null;
   });
   const sideOf = (glyph: Glyph): GlyphSide =>
-    glyph === "icon" ? iconFrom : "start";
+    typeof glyph === "string" ? "start" : iconFrom;
   /** The spinner stopping to fill as a ring is one glyph changing, in place. */
   const inPlace = (from: Glyph | null, to: Glyph | null) =>
     from === "spinner" && to === "ring";
@@ -301,11 +302,11 @@
     side={sideOf}
   >
     {#snippet glyph(key)}
-      {#if key === "icon"}
-        {#if restIcon}
-          {@const Rest = restIcon}
-          <Rest class="size-(--btn-icon)" />
-        {/if}
+      {#if typeof key !== "string"}
+        <!-- A rest icon, the slot's key: one that leaves stays drawn in
+             its cell while it goes (GlyphSwap keeps each glyph it showed). -->
+        {@const Rest = key}
+        <Rest class="size-(--btn-icon)" />
       {:else if key === "spinner"}
         <Spinner
           aria-hidden="true"

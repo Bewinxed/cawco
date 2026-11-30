@@ -2,12 +2,10 @@
  * The kit's skeletons (Component Story Format 3, live components): a piece
  * waiting for its data in the shape it last showed, its bones drawn in the
  * first frame with the light already crossing it, then handing over to the
- * piece as its data lands; and the hand-drawn bars the app still places by
- * hand. The meta's args are every story's; a story's own args are what it
- * changes.
+ * piece as its data lands. The meta's args are every story's; a story's own
+ * args are what it changes.
  */
 
-import Skeleton from "./skeleton.svelte";
 import SkeletonOfLive from "./skeleton-of-live.svelte";
 
 export default {
@@ -80,29 +78,4 @@ export const LongListLanded = {
   args: landed("rows", 12),
   from: "LongListWaiting",
   ...lands,
-};
-
-/** A title's line, waiting for the session's name. */
-export const TitleLine = {
-  component: Skeleton,
-  args: { line: "title", width: "title" },
-};
-
-/** A label's line, waiting for a count. */
-export const LabelLine = {
-  component: Skeleton,
-  args: { line: "label", width: "label" },
-};
-
-/** A row's mark, waiting for its glyph. */
-export const Mark = {
-  component: Skeleton,
-  args: { cell: "mark", radius: "tile" },
-  parameters: { viewport: 390 },
-};
-
-/** A card, waiting for its session. */
-export const Card = {
-  component: Skeleton,
-  args: { height: "card", width: "title", radius: "card" },
 };

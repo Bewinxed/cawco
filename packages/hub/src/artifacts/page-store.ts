@@ -46,6 +46,14 @@ const thumbnailPath = (
     part === "json" ? "thumbnail.json" : `thumbnail-${part}.png`
   );
 
+/** Where a design's still for one drawing of a reply's block version is kept (core block-stills.ts `blockStillKey`), in a scheme. */
+const stillPath = (
+  root: string,
+  artifactId: string,
+  key: string,
+  scheme: "light" | "dark"
+): string => join(root, artifactId, "stills", `${key}-${scheme}.png`);
+
 /** The files of every artifact under `root`, by artifact id. */
 export const createPageStore = (root: string) => {
   const folder = (id: string) => join(root, id);
@@ -223,6 +231,30 @@ export const createPageStore = (root: string) => {
       bytes: Uint8Array | string
     ) => {
       writeStateFileSync(thumbnailPath(root, id, part), bytes);
+    },
+
+    /** A block version's still of a design, in `scheme`; null when none was kept. */
+    still: (
+      id: string,
+      key: string,
+      scheme: "light" | "dark"
+    ): Buffer | null => {
+      const file = stillPath(root, id, key, scheme);
+      return existsSync(file) ? readFileSync(file) : null;
+    },
+
+    /** Whether a block version's still of a design is kept in `scheme`. */
+    hasStill: (id: string, key: string, scheme: "light" | "dark"): boolean =>
+      existsSync(stillPath(root, id, key, scheme)),
+
+    /** Keeps a block version's still of a design in `scheme`. */
+    keepStill: (
+      id: string,
+      key: string,
+      scheme: "light" | "dark",
+      bytes: Uint8Array
+    ) => {
+      writeStateFileSync(stillPath(root, id, key, scheme), bytes);
     },
 
     /** A thumbnail's dark picture, gone. */

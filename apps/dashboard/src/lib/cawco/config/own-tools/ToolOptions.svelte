@@ -48,7 +48,7 @@
         <span class="flex flex-wrap items-center gap-space-2">
           <span class="type-label text-tx">{option.name}</span>
           {#if option.value === recommended}
-            <Badge><span>{words.recommended}</span></Badge>
+            <Badge variant="brand"><span>{words.recommended}</span></Badge>
           {/if}
         </span>
         <span class="type-meta text-pretty text-tx-2">{option.line}</span>

@@ -119,6 +119,15 @@ const QUESTION_ASKED = z.object({
   blocks: z.boolean(),
   waiting: z.string().optional(),
   meanwhile: z.string().optional(),
+  /**
+   * The block it stands in: a Pick an agent drew in its reply (core
+   * inline-blocks.ts `pickQuestion`, hub block-picks.ts), by the block's
+   * name, the Pick's id, and the uuid of the reply that drew it. His press
+   * on an option answers it, as an answer anywhere else does.
+   */
+  block: z
+    .object({ name: z.string(), pick: z.string(), at: z.string() })
+    .optional(),
 });
 const QUESTION = QUESTION_ASKED.extend({ kind: z.literal("question") });
 export type AskedQuestion = z.infer<typeof QUESTION>;

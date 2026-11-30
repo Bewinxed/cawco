@@ -42,7 +42,6 @@
   }
   {cols}
   {disabled}
-  glide
   {glyph}
   {label}
   options={[...options]}

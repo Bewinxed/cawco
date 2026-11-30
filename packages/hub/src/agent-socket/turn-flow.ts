@@ -38,6 +38,8 @@ export type TurnFlowContext = TurnEndedContext &
     | "askInOrder"
     | "askRefusal"
     | "atLimit"
+    | "blockPicks"
+    | "blockStills"
     | "caw"
     | "credentialTurns"
     | "db"
@@ -555,6 +557,12 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
           }
         }
         ctx.turnInFlight.frame(message.instanceId, neutral.message.content);
+        // A Pick in a block of its reply: asked as its own question; a
+        // design its block shows: kept as a still of this version.
+        if (!neutral.compactSummary) {
+          ctx.blockPicks.frame(message.instanceId, neutral);
+          ctx.blockStills.frame(message.instanceId, neutral);
+        }
       } else if (
         neutral.type === "result" &&
         ctx.credentialTurns.has(message.instanceId)

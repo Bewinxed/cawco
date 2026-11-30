@@ -2,7 +2,9 @@
   /**
    * The kit's Tooltip in a frame of its own (its states file's): open over
    * the kit Button it names, drawn in place (the portal off) in a box with
-   * room for it, its words and the keys that do the same.
+   * room for it, its words and the keys that do the same, on the side it
+   * opens to, centred on its trigger or aligned to its start (its arrow
+   * then slid off its centre, onto the trigger's).
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { KbdGroup } from "#lib/components/ui/kbd/index.js";
@@ -13,13 +15,19 @@
     label,
     keys,
     room,
+    side = "top",
+    align = "center",
   }: {
     /** What it says. */
     label: string;
     /** The keys that do the same, as they are drawn. */
     keys?: string;
-    /** The room over the trigger, px, that the tooltip stands in. */
+    /** The room round the trigger, px, that the tooltip stands in. */
     room: number;
+    /** The side of its trigger it opens on. */
+    side?: "top" | "bottom" | "left" | "right";
+    /** Where along that side it stands. */
+    align?: "start" | "center" | "end";
   } = $props();
 
   /**
@@ -46,7 +54,14 @@
 </script>
 
 <div
-  class="relative flex w-sm max-w-full justify-center pt-(--frame-room)"
+  class={[
+    "relative flex w-sm max-w-full",
+    side === "top" && "justify-center pt-(--frame-room)",
+    side === "bottom" && "justify-center pb-(--frame-room)",
+    side === "left" && "justify-end py-space-2",
+    side === "right" && "justify-start py-space-2",
+    align === "start" && "justify-start ps-space-6",
+  ]}
   style:--frame-room={`${room}px`}
 >
   <Tooltip.TooltipProvider>
@@ -62,7 +77,12 @@
           />
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content forceMount portalProps={{ disabled: true }} side="top">
+      <Tooltip.Content
+        {align}
+        forceMount
+        portalProps={{ disabled: true }}
+        {side}
+      >
         <span>{label}</span>
         {#if keys}
           <KbdGroup {keys} />

@@ -618,7 +618,6 @@
                 <OptionGroup
                   aria-labelledby="{uid}-connection"
                   {disabled}
-                  glide
                   value={activeConnectionId ? [activeConnectionId] : []}
                 >
                   {#each setupConnections as conn (conn.name)}
@@ -682,7 +681,6 @@
                     <OptionGroup
                       aria-labelledby="{uid}-team"
                       {disabled}
-                      glide
                       value={activeTeamId ? [activeTeamId] : []}
                     >
                       {#each teams as team (team.id)}
@@ -758,7 +756,6 @@
                     <OptionGroup
                       aria-labelledby="{uid}-board"
                       {disabled}
-                      glide
                       value={[activeProject]}
                     >
                       <OptionGroupItem

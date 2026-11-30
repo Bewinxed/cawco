@@ -21,7 +21,7 @@
     base: "flex py-space-6 text-start",
     variants: {
       lead: {
-        true: "lead-axis gap-space-3",
+        true: "lead-axis lead-hang gap-space-3",
         false: "flex-col items-start gap-space-2",
       },
       inline: {
@@ -82,6 +82,13 @@
    * that there is nothing to show, so it renders only once the data is known
    * to be empty — never while it is still being read. `mark` stands in
    * for the glyph where something drawn is the mark (Caw on an empty board).
+   * `art`: a picture of what is missing in place of the glyph, for the
+   * block that fills a panel alone (never in a strip, a menu or a popover),
+   * in a 192 × 128 box as tall as its words stand, 12px over the title.
+   * It stands on the words' start edge, as a drawn mark does, and the
+   * title, the why and the action keep that one left edge at every width
+   * (the owner's pin on the pictures: "the subtitle needs to be left
+   * aligned with the title").
    * Mark, title, line and action share one start edge
    * (`emptyStateVariants`); a surface places the block, never centres its
    * lines. `centre` (DESIGN.md, The Alignment Rule): `block` centring a
@@ -97,6 +104,7 @@
   let {
     icon: Mark,
     mark,
+    art,
     title,
     line,
     action,
@@ -111,7 +119,11 @@
     /* The mark is the recipe's (DESIGN.md, Empty: "a 20px Solar duotone
        mark"), so no empty state stands without one: the glyph, or what is
        drawn in its place. */
-    ({ icon: Component; mark?: never } | { icon?: never; mark: Snippet }) & {
+    (
+      | { icon: Component; mark?: never; art?: never; inline?: boolean }
+      | { icon?: never; mark: Snippet; art?: never; inline?: boolean }
+      | { icon?: never; mark?: never; art: Snippet; inline?: false }
+    ) & {
       title: string;
       /** Why there is nothing; absent where the title and the action say it all. */
       line?: string | Snippet;
@@ -121,7 +133,6 @@
        * and the way by hand (cawco/EmptyAsk).
        */
       action: Snippet;
-      inline?: boolean;
     } = $props();
 </script>
 
@@ -192,6 +203,8 @@
   >
     {#if mark}
       {@render mark()}
+    {:else if art}
+      <div class="mb-space-1 h-32 w-48 flex-none">{@render art()}</div>
     {:else if Mark}
       <!-- The 20px mark in muted ink, a step over the title; 16px and
          flush in a strip's room. -->

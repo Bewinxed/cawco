@@ -10,6 +10,12 @@
    * tiles on a grid of `--tiles-cols` columns (`--tiles-cols-phone` under the
    * phone line), each its name over its note (OptionTiles), every row as
    * tall as the tallest, so a grid of tiles never stands ragged.
+   *
+   * `rows` (tiles): `even`, every row as tall as the tallest; `own`, each
+   * row as tall as what it holds, for tiles that stand under a picture of
+   * their own (a reply's Pick, a design's directions), where an even row
+   * would stretch a tile's name to its picture's height. The tiles of one
+   * row share their rows either way (each a subgrid).
    */
   const optionGroupVariants = tv({
     base: chipsVariants(),
@@ -18,13 +24,19 @@
         chips: "",
         list: "grid grid-cols-1",
         tiles:
-          "grid auto-rows-fr grid-cols-(--tiles-cols) max-phone:grid-cols-(--tiles-cols-phone)",
+          "grid grid-cols-(--tiles-cols) max-phone:grid-cols-(--tiles-cols-phone)",
       },
+      rows: { even: "", own: "" },
     },
-    defaultVariants: { layout: "chips" },
+    compoundVariants: [
+      { layout: "tiles", rows: "even", class: "auto-rows-fr" },
+      { layout: "tiles", rows: "own", class: "auto-rows-auto" },
+    ],
+    defaultVariants: { layout: "chips", rows: "even" },
   });
 
   type OptionGroupLayout = VariantProps<typeof optionGroupVariants>["layout"];
+  type OptionGroupRows = VariantProps<typeof optionGroupVariants>["rows"];
 </script>
 
 <script lang="ts">
@@ -46,15 +58,32 @@
    * whose own act it is. A digit is heard only while focus is in the group
    * (WCAG 2.1.4).
    *
-   * `value` is the chosen set: one value at most for a single pick.
+   * `value` is the chosen set: one value at most for a single pick. A
+   * single pick is shown by one mark that moves, in every group: the kit's
+   * selection pill (`highlight`, `look: "card"`, the option's own picked
+   * edge over its picked fill) glides from the option left to the one
+   * chosen, across a wrap too, the way the segmented control's thumb
+   * slides, and the options stand over it with no pick of their own (the
+   * owner's pins: "do i have to repeat the morphing highlight feedback
+   * every time"). An unpicked option under the pointer shows its ring
+   * alone, never the pick's fill (the toggle's rule, pin 8).
+   *
+   * `readonly`: a record of a pick already made: its options stand at full
+   * ink, the chosen one marked, each still reached by Tab and the arrows
+   * and read as checked or not (several picks' checkboxes as read-only,
+   * `aria-readonly`, which a checkbox takes and a radio does not), but a
+   * press, Space or a digit changes nothing, and none of them tints under
+   * the pointer or the press (`control-record`). What it records is said
+   * in words beside it by its host.
    */
   let {
     ref = $bindable(null),
     value = $bindable([]),
     multiple = false,
     disabled = false,
-    glide = true,
+    readonly = false,
     layout,
+    rows,
     onenter,
     onkeydown,
     class: className,
@@ -65,15 +94,11 @@
     /** Several options may be chosen at once. */
     multiple?: boolean;
     disabled?: boolean;
-    /**
-     * One pick whose mark moves: the kit's selection pill (`highlight`,
-     * `look: "card"`, the chip's own picked edge over its picked fill) glides
-     * from the option left to the one chosen, across a wrap too, the way
-     * the segmented control's thumb slides; the options stand over it with
-     * no fill or edge of their own while chosen. On unless turned off.
-     */
-    glide?: boolean;
+    /** A record of a pick already made: read as it stands, changed by no press. */
+    readonly?: boolean;
     layout?: OptionGroupLayout;
+    /** Tiles: every row as tall as the tallest, or each as tall as it holds. */
+    rows?: OptionGroupRows;
     /** Enter on an option: the host's own act (continue, send, answer). */
     onenter?: (event: KeyboardEvent) => void;
   } = $props();
@@ -82,7 +107,8 @@
     value: () => value,
     multiple: () => multiple,
     disabled: () => disabled,
-    glide: () => glide && !multiple,
+    readonly: () => readonly,
+    glide: () => !multiple,
     layout: () => layout ?? "chips",
     setValue: (next) => {
       value = next;
@@ -185,7 +211,7 @@
 <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a radiogroup is a composite widget; its keys are the group's own (WAI-ARIA APG radio pattern). -->
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: its role is radiogroup or group, set from `multiple`. -->
 <div
-  class={cn(optionGroupVariants({ layout }), className)}
+  class={cn(optionGroupVariants({ layout, rows }), className)}
   aria-disabled={disabled || undefined}
   data-layout={layout ?? "chips"}
   data-slot="option-group"
@@ -193,15 +219,15 @@
   role={multiple ? "group" : "radiogroup"}
   bind:this={ref}
   {...restProps}
-  {@attach glide && !multiple
-    ? highlight({
+  {@attach multiple
+    ? undefined
+    : highlight({
         rows: '[data-slot="option"]',
         selected: '[data-slot="option"][aria-checked="true"]',
         axis: "xy",
         ghost: false,
         look: "card",
-      })
-    : undefined}
+      })}
 >
   {@render children?.()}
 </div>

@@ -8,9 +8,11 @@
  */
 
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
+import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
 import { DESIGN_MAP_LIMITS } from "@cawco/core/stage";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
+import type { BlockPicks } from "../block-picks";
 import {
   askBody,
   citeBody,
@@ -62,7 +64,7 @@ const pngOf = (base64: string | null) => {
 /** Who moves the panel: `by=agent` from the session's own tools; left out, the person. */
 const handQuery = t.Object({ by: t.Optional(t.Literal("agent")) });
 
-export const artifactRoutes = (artifacts: Artifacts) =>
+export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
   new Elysia()
     // A body the validator refused: what the tool takes, never the validator's text.
     .onError(({ error, request }) => {
@@ -114,6 +116,15 @@ export const artifactRoutes = (artifacts: Artifacts) =>
     // decision cards the person decides, which its composer parks.
     .get("/api/instances/:id/parked", ({ params }) =>
       artifacts.parked(params.id)
+    )
+    // The Picks its replies' blocks asked as its questions, whatever their
+    // state (core inline-blocks.ts `BlockPicksRead`): each block draws its
+    // Pick's answer from it. The dashboard's alone, so out of the app's API
+    // document.
+    .get(
+      "/api/instances/:id/block-picks",
+      { detail: { hide: true } },
+      ({ params }) => blockPicks.read(params.id)
     )
     // Files' search: the session's artifacts a query matches by name or by
     // the words on their page, best first, with the words round a hit.
@@ -446,6 +457,41 @@ export const artifactRoutes = (artifacts: Artifacts) =>
           return problem(404, {
             code: "no-picture-yet",
             detail: "No picture yet.",
+          });
+        }
+        set.headers["content-type"] = "image/png";
+        set.headers["cache-control"] = "private, max-age=31536000, immutable";
+        return new Blob([new Uint8Array(png)]);
+      }
+    )
+    // A design's still for one drawing of a reply's block version (core
+    // block-stills.ts): what the stage drew of it as that version was
+    // written, which the block stands as once a newer version replaces it.
+    // Its key names the version, so the picture under it never changes.
+    .get(
+      "/api/artifacts/:artifact/stills/:key",
+      {
+        params: t.Object({
+          artifact: t.String(),
+          key: t.String({ pattern: BLOCK_STILL_KEY.source }),
+        }),
+        query: t.Object({
+          scheme: t.Union([t.Literal("light"), t.Literal("dark")]),
+        }),
+      },
+      ({ params, query, set }) => {
+        const png = artifacts.stillFile(
+          params.artifact,
+          params.key,
+          query.scheme
+        );
+        if (png instanceof ElysiaStatus) {
+          return png;
+        }
+        if (!png) {
+          return problem(404, {
+            code: "no-still-kept",
+            detail: "No still was kept of this version.",
           });
         }
         set.headers["content-type"] = "image/png";

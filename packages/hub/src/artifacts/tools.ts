@@ -296,6 +296,12 @@ export const artifactCreate = {
       .describe(
         "true: yours alone, like a states check or a probe: never the person's or your parent's, deleted when your work item ends."
       ),
+    inline: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: made for Preview("<name>") in a block of your reply; their panel stays as it is.'
+      ),
   },
 };
 
