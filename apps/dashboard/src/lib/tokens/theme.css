@@ -905,11 +905,13 @@
 }
 /* A tooltip's arrow (`tip`): an SVG 12 wide whose fill (its first path)
    is a triangle of the bubble's own ground, 7 deep from its base, and whose
-   edge (its second path, `data-edge`) is the bubble's ring along its two
-   outer edges, starting where the bubble's ring runs. Its base stands a
-   pixel inside the bubble on the side it opened from (its `data-side`), so
-   the fill covers the bubble's ring there and the ring turns down the
-   arrow's edges and back with nothing across the base. Drawn pointing
+   edge (its edge path, `data-edge`) is the bubble's ring along its two
+   outer edges, cut level where the bubble's ring ends (`data-cut`, a pixel
+   in plus the ring's width), so the two translucent rings meet end to end
+   and never lie over each other. Its base stands a pixel inside the bubble
+   on the side it opened from (its `data-side`), so the fill covers the
+   bubble's ring there and the ring turns down the arrow's edges and back
+   with nothing across the base. Drawn pointing
    down, turned on its base's centre for every other side; that centre
    stands on the anchor's centre along the side (`--kit-arrow-at`, kept
    clear of the corners). */
@@ -924,9 +926,12 @@
     var(--kit-arrow-at, 50%),
     calc(100% - var(--spacing-space-3))
   );
-  & > :first-child {
+  & > path:not([data-edge]) {
     fill: var(--tip-ground);
     stroke: none;
+  }
+  & [data-cut] {
+    y: calc(1px + var(--ring-w));
   }
   & > [data-edge] {
     fill: none;

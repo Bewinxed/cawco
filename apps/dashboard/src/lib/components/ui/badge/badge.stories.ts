@@ -26,10 +26,12 @@ export default {
 export const Plain = {};
 
 /** On a recessed ground. */
-export const Raised = { args: { variant: "raised", words: "claude-opus-5-5" } };
+export const OnARecess = {
+  args: { variant: "raised", words: "claude-opus-5-5" },
+};
 
 /** Quieter meta. */
-export const Secondary = {
+export const Quiet = {
   args: { variant: "secondary", words: "2 hours ago" },
 };
 
@@ -57,16 +59,16 @@ export const Improved = {
 export const Fixed = { args: { variant: "note-fixed", words: "Fixed" } };
 
 /** A filter's count in its control's hue. */
-export const Brand = { args: { variant: "brand", words: "3" } };
+export const FilterCount = { args: { variant: "brand", words: "3" } };
 
 /** Faults waiting on the person in a settings section. */
-export const AttentionCount = { args: { variant: "attn-count", words: "2" } };
+export const FaultCount = { args: { variant: "attn-count", words: "2" } };
 
 /** With a glyph before its words, built as a Button's icon is. */
 export const PlainWithIcon = {
   args: { icon: IconGitRepo, words: "main" },
 };
-export const SecondaryWithIcon = {
+export const QuietWithIcon = {
   args: { variant: "secondary", icon: IconClock, words: "2 hours ago" },
 };
 export const LiveWithIcon = {
