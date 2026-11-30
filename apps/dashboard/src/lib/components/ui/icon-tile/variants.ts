@@ -14,11 +14,16 @@ import { tv } from "#lib/utils.js";
  *
  * - `empty`: a dashed outline with no fill, for a row that adds the thing
  *   ("Connect a machine…", "New project…").
- * - `size`: 24px (`sm`, beside a line of body text: an alert's), 26px
- *   (`md`, a row's), 36px (`lg`, an empty state's).
+ * - `size`: the lead column's 24px (`md`), the size every tile beside a
+ *   line of words takes (a row's, a notice's, a dialog's header's, a card's
+ *   head), or 36px (`lg`, an empty state's).
+ *
+ * It is a mark on the lead grid's axis (design.css `lead-mark`): its glyph
+ * centred in it, and a baseline at its centre, so beside words that share
+ * a baseline it stands centred on their first line.
  */
 export const iconTileVariants = tv({
-  base: "inline-flex flex-none items-center justify-center rounded-sm transition-[background-color,color] duration-(--duration-slow) ease-out data-ink:bg-tx data-ink:text-bg data-ink:shadow-none [&_svg]:flex-none",
+  base: "lead-mark flex-none rounded-sm transition-[background-color,color] duration-(--duration-slow) ease-out data-ink:bg-tx data-ink:text-bg data-ink:shadow-none [&_svg]:flex-none",
   variants: {
     elevation: { lift: "", recess: "" },
     empty: {
@@ -26,8 +31,7 @@ export const iconTileVariants = tv({
       false: "",
     },
     size: {
-      sm: "size-6 [&_svg:not([class*='size-'])]:size-icon-md",
-      md: "size-6.5 [&_svg:not([class*='size-'])]:size-icon-md",
+      md: "size-lead [&_svg:not([class*='size-'])]:size-icon-md",
       lg: "size-9 [&_svg:not([class*='size-'])]:size-icon-lg",
     },
   },

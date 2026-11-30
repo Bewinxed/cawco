@@ -12,8 +12,14 @@
     toasts,
     height,
   }: {
-    /** Each toast's words, its line and its action, sent as the frame opens. */
-    toasts: { words: string; line?: string; action?: string }[];
+    /** Each toast's words, its line, its action and the status its glyph
+        says, sent as the frame opens. */
+    toasts: {
+      words: string;
+      line?: string;
+      action?: string;
+      status?: "success" | "error" | "warning" | "info";
+    }[];
     /** The frame's height, px: room for the toasts. */
     height: number;
   } = $props();
@@ -22,7 +28,7 @@
 
   $effect(() => {
     const sent = toasts.map((one) =>
-      toast(one.words, {
+      (one.status ? toast[one.status] : toast)(one.words, {
         toasterId: id,
         duration: Number.POSITIVE_INFINITY,
         description: one.line,

@@ -324,7 +324,7 @@
 >
   {#if !record.hubReachable}
     <div class="mb-space-4 max-w-278">
-      <Alert layout="row" variant="warning" icon={IconCloudCross}>
+      <Alert variant="warning" icon={IconCloudCross}>
         <AlertDescription>
           {words.hubOutOfReach(asOfAge)}
         </AlertDescription>
