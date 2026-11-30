@@ -94,7 +94,7 @@
           {/if}
         </span>
         <span
-          class="flex w-full min-w-0 items-start justify-between gap-space-2 justify-self-stretch"
+          class="flex w-full min-w-0 items-baseline justify-between gap-space-2 justify-self-stretch"
         >
           <span class="min-w-0 text-pretty wrap-anywhere type-label"
             >{option.name}</span
