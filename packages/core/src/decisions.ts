@@ -300,15 +300,22 @@ export const pickOf = (
 
 /**
  * Whether the person picked on one choice a page asks: an option chosen that
- * its card still offers (a plain page's choice has no card: any option). A
- * note alone is a note, never a pick. The one rule every "picked" count reads:
- * artifact_list, artifact_read, Needs you, the Decisions tab and the page's own bar.
+ * its card still offers (a plain page's choice has no card: any option), or
+ * Other with his own words on it (choices.ts `ownWordsEntry`). A note alone
+ * is a note, never a pick. The one rule every "picked" count reads:
+ * artifact_list, artifact_read, Needs you, the Decisions tab, the page's own
+ * bar and Who decides, which settles only a choice not picked.
  */
 export const pickMade = (
   card: { options: Pick<DecisionOption, "id">[] } | undefined,
-  entry: { options?: string[] } | undefined
-): boolean =>
-  card ? pickOf(card, entry).picked : (entry?.options?.length ?? 0) > 0;
+  entry:
+    { note?: string | null; options?: string[]; ownWords?: true } | undefined
+): boolean => {
+  if (entry?.ownWords && entry.note?.trim()) {
+    return true;
+  }
+  return card ? pickOf(card, entry).picked : (entry?.options?.length ?? 0) > 0;
+};
 
 /**
  * Whether the person answered one choice by what he wrote on it: a pick
