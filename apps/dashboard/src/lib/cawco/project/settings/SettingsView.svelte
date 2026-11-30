@@ -173,7 +173,7 @@
     <AlertDescription
       ><span class="wrap-anywhere">{reason}</span></AlertDescription
     >
-    <AlertAction class="row-span-2 self-center">
+    <AlertAction>
       <Button
         disabled={!record.hubReachable}
         icon={IconRefresh}

@@ -3,11 +3,15 @@
   import { tv } from "#lib/utils.js";
 
   /* A mark box (design.css `mark-box`) laid out as a grid: its glyph in the
-     first column, spanning the title and its line and standing on the
-     title's first line; the room round its words, and between them and the
-     glyph and the action, the box's own. */
+     first column, standing on the title's first line; its words in the
+     next; the room round its words, and between them and the glyph and the
+     action, the box's own. It is a container (`@container/alert`): its
+     action (AlertAction) sits beside the words while the notice is wide
+     enough to hold both, and drops under them, in the words' column, once
+     it is not. Beside them it spans the rows they take (`--alert-rows`:
+     the title's, and its line's where it has one). */
   const alertVariants = tv({
-    base: "group/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[1fr] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_1fr] has-[>[data-slot=icon-tile]]:grid-cols-[auto_1fr] [&>:not(svg,[data-slot=alert-action],[data-slot=icon-tile])]:col-start-[-2] [&>svg]:row-span-2 [&>svg]:text-current [&>[data-slot=icon-tile]]:row-span-2 [&>[data-slot=icon-tile]]:-my-0.5",
+    base: "group/alert @container/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[minmax(0,1fr)] gap-y-space-1 rounded-sm text-left type-body has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>[data-slot=icon-tile]]:grid-cols-[auto_minmax(0,1fr)] [&>:not(svg,[data-slot=alert-action],[data-slot=icon-tile])]:col-start-[-2] [&>svg]:text-current [&>[data-slot=icon-tile]]:-my-0.5 [--alert-rows:1] has-[>[data-slot=alert-description]]:[--alert-rows:2]",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),

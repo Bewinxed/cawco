@@ -370,6 +370,7 @@
 @custom-variant slot-acts (&[data-slot="acts"]);
 @custom-variant slot-age (&[data-slot="age"]);
 @custom-variant slot-alert-action (&[data-slot="alert-action"]);
+@custom-variant slot-alert-description (&[data-slot="alert-description"]);
 @custom-variant slot-alert-dialog-media (&[data-slot="alert-dialog-media"]);
 @custom-variant slot-aname (&[data-slot="aname"]);
 @custom-variant slot-arc (&[data-slot="arc"]);
