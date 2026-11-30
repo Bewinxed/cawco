@@ -5,7 +5,7 @@
   // is that plug drawn bare at the grid's height, in Solar's grammar: 24px
   // grid, 1.5 strokes with round caps, the body solid at half ink, the prongs
   // and cord at full ink.
-  // Inside a small piece (@cawco/icons/cut) its body is drawn in the same
+  // Inside a bar item (@cawco/icons/cut) its body is drawn in the same
   // 1.5 stroke as its prongs, Solar's linear cut of it, all at full ink.
   import type { SVGAttributes } from "svelte/elements";
   import CutGlyph from "./CutGlyph.svelte";

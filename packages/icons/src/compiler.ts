@@ -4,7 +4,7 @@
  * own Svelte compiler makes one (24.0.0, src/core/compilers/svelte.ts),
  * and each of Solar's duotone cuts (`-bold-duotone`, `-line-duotone`) one
  * component holding that cut and its linear twin, drawn by where it stands
- * (cut.ts): the linear cut inside the kit's small pieces, the duotone
+ * (cut.ts): the linear cut inside a bar's items, the duotone
  * everywhere else. The twin is Solar's own `-linear` icon of the same
  * name, read from @iconify-json/solar; an icon Solar ships no linear cut of
  * fails the build here, by name.
@@ -89,7 +89,7 @@ export function solarBody(name: string): string {
     at = alias.parent;
   }
   throw new Error(
-    `Solar ships no ${name}, the linear twin the kit's small pieces draw: name an icon in packages/icons whose linear cut Solar ships`
+    `Solar ships no ${name}, the linear twin a bar's items draw: name an icon in packages/icons whose linear cut Solar ships`
   );
 }
 

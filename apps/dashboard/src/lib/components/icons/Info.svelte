@@ -5,7 +5,7 @@
   // containers"), so this is the bare "i" the way Solar unwraps its own
   // danger-circle into exclamation-mark: that glyph turned over, on the 24px
   // grid, its stem at half ink and its dot at full ink.
-  // Inside a small piece (@cawco/icons/cut) it is Solar's
+  // Inside a bar item (@cawco/icons/cut) it is Solar's
   // exclamation-mark-linear turned over, as InfoMark's twin is.
   import type { SVGAttributes } from "svelte/elements";
   import CutGlyph from "./CutGlyph.svelte";

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The box a local glyph drawn in two cuts stands in (CheckRead, Info,
   // Plug, Subagent): Solar's 24px grid in unplugin's 1.2em box, its linear
-  // face inside a small piece (@cawco/icons/cut: a badge, a small button, a
-  // bar's item) and its duotone face everywhere else, as each Solar icon's
+  // face inside a bar's item (@cawco/icons/cut) and its duotone face
+  // everywhere else, as each Solar icon's
   // component draws its two cuts (packages/icons compiler.ts).
   import { iconCut } from "@cawco/icons/cut";
   import type { Snippet } from "svelte";

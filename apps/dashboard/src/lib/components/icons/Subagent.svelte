@@ -5,7 +5,7 @@
   // 10-24: "u need to draw similar style icons that are without their
   // containers"). This is Solar's bare git-fork verbatim, turned over so it
   // branches downward as branching-paths-down did.
-  // Inside a small piece (@cawco/icons/cut) it is Solar's git-fork-linear,
+  // Inside a bar item (@cawco/icons/cut) it is Solar's git-fork-linear,
   // verbatim and turned over the same way.
   import type { SVGAttributes } from "svelte/elements";
   import CutGlyph from "./CutGlyph.svelte";

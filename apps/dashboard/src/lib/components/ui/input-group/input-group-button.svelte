@@ -26,7 +26,6 @@
 </script>
 
 <script lang="ts">
-  import { placeIconCut } from "@cawco/icons/cut";
   import type { ComponentProps } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
@@ -42,10 +41,6 @@
   }: Omit<ComponentProps<typeof Button>, "href" | "size"> & {
     size?: InputGroupButtonSize;
   } = $props();
-
-  // A control inside a field, at every size a small piece: its icons in
-  // Solar's linear cut (@cawco/icons/cut), whatever size its Button is.
-  placeIconCut(() => "linear");
 </script>
 
 <Button
