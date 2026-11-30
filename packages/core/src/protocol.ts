@@ -1721,6 +1721,13 @@ export interface ArtifactSummary {
   sent: boolean;
   /** When it was last brought to the front of the panel. */
   shownAt: string | null;
+  /**
+   * A component's stage page on the origin that serves it (core stage.ts
+   * `canvasPath`): its states files and its spec, directions among them
+   * (`canvasOf`), which a block's Preview frames it by. Absent for every
+   * other kind.
+   */
+  stage?: string;
   /** Its latest picture, served at `GET /api/artifacts/:id/thumbnail/:scheme`; null until a screen drew one. */
   thumbnail: ArtifactThumbnail | null;
   /** What every surface names it by to the person, in the agent's plain words. Empty on one made before titles were kept. */

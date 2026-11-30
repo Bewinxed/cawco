@@ -276,8 +276,8 @@ const merging = (existing: string, statements: string) => {
 /** The fields each kind takes, and what its refusal says it takes. */
 const KIND_FIELDS = {
   page: {
-    fields: ["program", "html", "dir", "pick"],
-    takes: "program, html or dir, and pick with cards",
+    fields: ["program", "html", "dir", "pick", "inline"],
+    takes: "program, html or dir, pick with cards, and inline for a reply",
   },
   preview: {
     fields: ["port", "dir", "path", "machine", "workspace", "serve"],
@@ -285,9 +285,9 @@ const KIND_FIELDS = {
   },
   canvas: { fields: ["elements", "mermaid"], takes: "elements or mermaid" },
   component: {
-    fields: ["file", "html", "dir", "pick"],
+    fields: ["file", "html", "dir", "pick", "inline"],
     takes:
-      "file (live stories), or html or dir (an HTML design), and pick with directions",
+      "file (live stories), or html or dir (an HTML design), pick with directions, and inline for a reply",
   },
 } as const;
 
@@ -304,6 +304,7 @@ const INPUT_FIELDS = [
   "elements",
   "mermaid",
   "pick",
+  "inline",
 ] as const;
 
 const strayFields = (input: ArtifactInput): string | null => {
@@ -449,7 +450,7 @@ const CANVAS_AS_SCREEN =
 const JUDGED_OFF_GRAPH = {
   preview:
     'A design is judged on the design graph, where the person switches its widths and scheme: kind "component", does "judge", with file (a live story of a component in the codebase) or html or dir (an HTML page, for what is not in the codebase yet or a throwaway mockup). A preview is the running app, for a flow they try (does "try").',
-  page: 'A design is judged on the design graph, at its widths, light and dark, with pins and dials: send this HTML as kind "component" with html (or dir holding page.html), does "judge". A component in the codebase is shown as its live story (file) instead.',
+  page: 'A design is judged on the design graph, at its widths, light and dark, with pins and dials: send this HTML as kind "component" with html (or dir holding page.html), does "judge". A component in the codebase is shown as its live story (file) instead. To show it in your reply, make it with inline: true and draw it there with a block\'s Preview("<its name>") (inline-block skill).',
 } as const;
 
 /** A choice in a page's HTML: a kit choice, or a field the person fills. */
@@ -984,6 +985,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     waitsOnPerson,
   });
 
+  /** A component's stage page on its origin (core `ArtifactSummary.stage`): its source's path, as its parked pick frames it. */
+  const stageOf = (row: ArtifactRow): { stage?: string } =>
+    row.kind === "component" && "path" in row.source && row.source.path
+      ? { stage: row.source.path }
+      : {};
   const summaryOf = (row: ArtifactRow): ArtifactSummary => {
     const pending = pendingFor(row);
     return {
@@ -1002,6 +1008,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       ...(isProjectPage(row) ? { project: row.projectId } : {}),
       promoted: getMeta(docs.doc(row.id), "promoted") ?? null,
       thumbnail: thumbnailOf(row),
+      ...stageOf(row),
     };
   };
 
@@ -1123,14 +1130,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * its maker reports to, unopened, for that session's own artifact_show
    * to put before the person ({@link ArtifactServiceDeps.artifactsTo}); its
    * maker's own when it reports to no one. A draft is the person's
-   * composer canvas, and a reading its maker's own: each stays in its own
-   * session's. The owner's pick of
+   * composer canvas, a reading its maker's own, and one made for a block
+   * of its maker's reply (`inline`) the Preview in that reply's: each stays
+   * in its own session's. The owner's pick of
    * 2026-11-15 (page-route card): "A delegate's page goes to its
    * orchestrator, which passes on only what needs you."
    */
   const ownerFor = (maker: InstanceRow, input: ArtifactInput): InstanceRow =>
-    (input.draft || input.reading ? undefined : deps.artifactsTo(maker)) ??
-    maker;
+    (input.draft || input.reading || input.inline
+      ? undefined
+      : deps.artifactsTo(maker)) ?? maker;
 
   /** Whether `row` was made by a session other than `holderId` whose work item is live. */
   const makerWorks = (row: ArtifactRow, holderId: string): boolean => {
@@ -3225,6 +3234,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     row.openedRevision !== null ||
     row.shownAt !== null ||
     docMeta(docs.doc(row.id)).has("draft") ||
+    // Made for a block of its maker's reply: the reply shows it.
+    getMeta(docs.doc(row.id), "inline") === true ||
     putBeforePerson(row);
 
   /**

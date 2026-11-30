@@ -13,7 +13,9 @@
     "Video",
     "Audio",
     "Slides",
-    "Preview"
+    "Preview",
+    "Pick",
+    "Option"
   ],
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -54,6 +56,12 @@
       },
       "Preview": {
         "$ref": "#/$defs/Preview"
+      },
+      "Pick": {
+        "$ref": "#/$defs/Pick"
+      },
+      "Option": {
+        "$ref": "#/$defs/Option"
       }
     },
     "required": [
@@ -68,7 +76,9 @@
       "Video",
       "Audio",
       "Slides",
-      "Preview"
+      "Preview",
+      "Pick",
+      "Option"
     ],
     "additionalProperties": false,
     "$defs": {
@@ -134,6 +144,9 @@
           },
           {
             "$ref": "#/$defs/Preview"
+          },
+          {
+            "$ref": "#/$defs/Pick"
           }
         ]
       },
@@ -413,13 +426,116 @@
               "medium",
               "full"
             ]
+          },
+          "frame": {
+            "type": "string"
           }
         },
         "required": [
           "artifact"
         ],
         "additionalProperties": false,
-        "description": "An HTML page artifact of this conversation, live in a frame: a visual no other component draws, such as a custom chart or an explainer; a design of product UI goes on the design graph (the show skill). Make the page first with artifact_create (kind \"page\", its `html`); its HTML never goes in the block."
+        "description": "One artifact of this conversation, live in the block: an HTML page (a visual no other component draws, such as a custom chart or an explainer), or a design of product UI on the design graph (kind \"component\"), at one story or with its directions side by side, each with the design's own pick. One press opens a design on its graph, where the person pins it. Make the artifact first with artifact_create and `inline: true`, so the person's panel stays as it is; its HTML never goes in the block."
+      },
+      "Pick": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Option"
+            }
+          },
+          "waiting": {
+            "type": "string"
+          },
+          "meanwhile": {
+            "type": "string"
+          },
+          "multiple": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: on every screen and push, and answered once, wherever it is answered first."
+      },
+      "Option": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "shows": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Column"
+                  },
+                  {
+                    "$ref": "#/$defs/Row"
+                  },
+                  {
+                    "$ref": "#/$defs/Text"
+                  },
+                  {
+                    "$ref": "#/$defs/Badge"
+                  },
+                  {
+                    "$ref": "#/$defs/StatTile"
+                  },
+                  {
+                    "$ref": "#/$defs/Table"
+                  },
+                  {
+                    "$ref": "#/$defs/Diagram"
+                  },
+                  {
+                    "$ref": "#/$defs/Image"
+                  },
+                  {
+                    "$ref": "#/$defs/Video"
+                  },
+                  {
+                    "$ref": "#/$defs/Audio"
+                  },
+                  {
+                    "$ref": "#/$defs/Slides"
+                  },
+                  {
+                    "$ref": "#/$defs/Preview"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "One answer of a Pick, under what shows it. Pressed, it is the person's answer, and reaches you as its label."
       }
     }
   }

@@ -107,7 +107,7 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
   "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it when your work turns on a go-ahead or a fact only the person knows; a design to judge and a choice between options open in their panel, as the `show` skill says.";
+  "Use it when your work turns on a go-ahead or a fact only the person knows. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, and a design to judge opens on the design graph, as the `show` skill says.";
 
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
@@ -315,13 +315,21 @@ const plainWords = (text: string): string =>
 
 /**
  * Whether `asked` repeats `open`, an open question of the same asker: it
- * stands on the same pin, asks a question in the same words, or blocks the
- * same work (the same `waiting`). The newer replaces it.
+ * stands in the same block's Pick, on the same pin, asks a question in the
+ * same words, or blocks the same work (the same `waiting`). The newer
+ * replaces it. A block's question repeats only its own Pick's: two Picks
+ * of one reply stand side by side.
  */
 const repeats = (open: AskRecord, asked: AskedQuestion): boolean => {
   const was = open.asked;
   if (was.kind !== "question") {
     return false;
+  }
+  if (was.block || asked.block) {
+    return (
+      was.block?.name === asked.block?.name &&
+      was.block?.pick === asked.block?.pick
+    );
   }
   if (was.pin && asked.pin) {
     return was.pin.id === asked.pin.id;
@@ -864,6 +872,19 @@ export const createAsks = (deps: AsksDeps) => {
       asked: AskedQuestion
     ): { id: string; words: string } {
       return question(actor, asked);
+    },
+
+    /**
+     * The question a Pick in `actor`'s reply asks (block-picks.ts), asked
+     * as `actor`'s ({@link question}), in place of `replaces`, its Pick's
+     * open question that it rewords: its id, and the words its session reads.
+     */
+    blockQuestion(
+      actor: InstanceRow,
+      asked: AskedQuestion,
+      replaces?: string
+    ): { id: string; words: string } {
+      return question(actor, asked, undefined, replaces);
     },
 
     /**

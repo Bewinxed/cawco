@@ -1,19 +1,26 @@
 /**
- * What an agent's block reads its pictures, clips, sounds and pages
- * through (tsk-330), set by where the block is drawn:
+ * What an agent's block reads its pictures, clips, sounds, pages and picks
+ * through (tsk-330, tsk-599), set by where the block is drawn:
  * - in a reply (TranscriptBlock), a file from the session's machine or its
  *   project's folder as the hub serves it (transcript/block-sources.ts),
- *   pictures opening in the dashboard's Lightbox, and a Preview framing a
- *   page artifact of the conversation;
+ *   pictures opening in the dashboard's Lightbox, a Preview framing a page
+ *   or a design artifact of the conversation, and each Pick's question as
+ *   the session's asks hold it, answered as the composer answers it;
  * - once kept as a page (decisions/host/Host.svelte), each file the hub
- *   copied beside the page, pictures opening in the house's PhotoSwipe.
+ *   copied beside the page, pictures opening in the house's PhotoSwipe,
+ *   and a Pick's options at rest, taking no press: its question was the
+ *   conversation's.
  *
- * InlineBlock lays `still` over what the reply gives: a replaced block's
- * clips, sounds and pages stand as stills, so a transcript of replaced
- * blocks holds no live player or frame.
+ * InlineBlock lays `still` and its block's name over what the reply gives:
+ * a replaced block's clips, sounds, pages and designs stand as stills and
+ * its Picks take no press, so a transcript of replaced blocks holds no live
+ * player or frame; each Pick finds its question by the block's name.
  */
+import type { ChoiceEntry } from "@cawco/core/choices";
+import type { BlockPickRecord } from "@cawco/core/inline-blocks";
+import type { ParkedDirection } from "@cawco/core/parked";
 import type { ArtifactSummary } from "@cawco/core/protocol";
-import { getContext, setContext } from "svelte";
+import { type Component, getContext, setContext } from "svelte";
 import type { ServedFile } from "#lib/platform/hub-file.js";
 import { answerOf } from "#lib/platform/hub-read.js";
 
@@ -27,16 +34,55 @@ interface BlockShot {
   width: number;
 }
 
-/** A conversation's page artifacts, as a reply's Preview finds one by its name and frames it. */
+/** A design joined live (`BlockPages.join`): its pick written as the graph's head writes it, and let go. */
+export interface JoinedDesign {
+  destroy: () => void;
+  /** Writes the graph's `picked`, as its head's Pick does; a sentence when it was not kept. */
+  keep: (key: "picked", file: string) => string | null;
+}
+
+/** What draws one direction of a design in a story, standing in for the graph's own stage page (graph/DirectionStage). */
+export type DirectionDrawer = Component<{ direction: ParkedDirection }>;
+
+/** A conversation's page and design artifacts, as a reply's Preview finds one by its name and frames it. */
 interface BlockPages {
+  /** Draws one direction of a design in a story; the graph's own stage page when left out. */
+  drawer?: DirectionDrawer;
   /** Where `page` is loaded from, with the origin its frame's words are heard from; or why it can't be. */
   frame: (
     page: ArtifactSummary
   ) => Promise<{ origin: string; src: string } | { problem: string }>;
+  /** Joins a design's doc: `onChoices` hears its picks as they stand now and as they move. */
+  join: (
+    design: ArtifactSummary,
+    onChoices: (choices: Record<string, ChoiceEntry>) => void
+  ) => JoinedDesign;
   /** Its artifacts as read; undefined while they are read. */
   list: () => readonly ArtifactSummary[] | undefined;
+  /** Opens `artifact` in the session's panel, on its design graph for a design; a sentence when it didn't open. */
+  open: (artifact: ArtifactSummary) => Promise<string | null>;
+  /** A name the list holds no artifact of: the list is read again, once per name. */
+  seek: (name: string) => void;
   /** The page's last picture, its still once its block is replaced; null when none was taken. */
   still: (page: ArtifactSummary) => string | null;
+}
+
+/** A Pick's question as the session holds it: its record once asked, and whether it waits now. */
+export interface BlockPickState {
+  /** Its ask still waits on the person: it takes a press. */
+  open: boolean;
+  /** Its question's record, whatever its state; null until the hub has asked it. */
+  record: BlockPickRecord | null;
+  /** Why the last answer sent from the block was not taken; null while none failed. */
+  refused: string | null;
+}
+
+/** A reply's Picks: each answered as the composer answers a question. */
+interface BlockPicks {
+  /** Sends `labels` (each its option's asked label) as the answer to the Pick's open question; a sentence when there is none to answer. */
+  answer: (block: string, pick: string, labels: string[]) => string | null;
+  /** A Pick's question, by the block's name and the Pick's id. */
+  of: (block: string, pick: string) => BlockPickState;
 }
 
 /** Where a block's media come from where it is drawn. */
@@ -45,13 +91,17 @@ export interface BlockSources {
   open: (shots: BlockShot[], index: number) => void;
   /** A reply's pages: none where a Preview is the host's own (a kept block). */
   pages?: BlockPages;
+  /** A reply's Picks: none where a Pick stands at rest (a kept block, a story with no session). */
+  picks?: BlockPicks;
   /** Where `file` is served, and its read; null when it names none a block may show. */
   src: (file: string) => ServedFile | null;
 }
 
 /** A block's media sources, with whether the block was replaced. */
 export interface BlockMedia extends BlockSources {
-  /** Replaced: clips, sounds and pages stand as stills, nothing live. */
+  /** The block's name, which its Picks' questions are kept by; none on a kept page. */
+  readonly block?: string;
+  /** Replaced: clips, sounds, pages and designs stand as stills, nothing live, and its Picks take no press. */
   readonly still: boolean;
 }
 

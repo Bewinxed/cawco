@@ -273,6 +273,12 @@ export const artifactCreate = {
       .describe(
         "true: yours alone, like a states check or a probe: never the person's or your parent's, deleted when your work item ends."
       ),
+    inline: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is.'
+      ),
   },
 };
 

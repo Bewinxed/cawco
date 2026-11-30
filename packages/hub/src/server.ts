@@ -329,6 +329,7 @@ import { type ApprovedRunProblem, createAsks } from "./asks";
 import { createAtLimit } from "./at-limit";
 import { mergeBeats } from "./beat-merge";
 import { createBinaryUpdates } from "./binary-updates";
+import { createBlockPicks } from "./block-picks";
 import { blockRoutes, createBlocks } from "./blocks";
 import { Board } from "./board";
 import { bodyLimitRefusal } from "./body-limits";
@@ -1711,6 +1712,7 @@ export const createServer = (
     unstrand: () => unstrand,
     agentProtocols: () => agentProtocols,
     binaryUpdateStates: () => binaryUpdateStates,
+    blockPicks: () => blockPicks,
     board: () => board,
     launches: () => launches,
     processFailed: () => processFailed,
@@ -2787,6 +2789,16 @@ export const createServer = (
         });
       }
     },
+  });
+  /** The Picks in a session's blocks, asked as its own questions; the words each ask answers reach it as a quiet note. */
+  const blockPicks = createBlockPicks({
+    asks: hubAsks,
+    db: db.asks,
+    instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    note: (instanceId, text) =>
+      tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
+    tell: (instanceId, text, origin) =>
+      tellSession(instanceId, text, { name: origin }),
   });
   /**
    * A harness's permission prompt or question whose process went, kept as
@@ -14016,7 +14028,7 @@ export const createServer = (
           },
         }),
         taskRoutes(tasks),
-        artifactRoutes(artifacts),
+        artifactRoutes(artifacts, blockPicks),
         decisionRoutes(decisions),
         pushRoutes(db, push),
         notificationRoutes(db, notifications),

@@ -224,6 +224,7 @@ export const createBody = t.Object({
   ),
   draft: t.Optional(t.Boolean()),
   reading: t.Optional(t.Boolean()),
+  inline: t.Optional(t.Boolean()),
 });
 
 /** A page's, a canvas's or a folder preview's change: one of html, patch, elements, delete, mermaid or dir. */
