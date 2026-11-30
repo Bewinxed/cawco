@@ -162,7 +162,7 @@
         </Tip>
       </span>
     {/if}
-    <span class="grid size-icon-sm flex-none place-items-center">
+    <span class="lead-mark size-icon-sm flex-none">
       {#if asking}
         <LiveDot />
       {:else}
