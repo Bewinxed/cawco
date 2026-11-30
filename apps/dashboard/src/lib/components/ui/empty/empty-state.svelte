@@ -21,7 +21,7 @@
     base: "flex py-space-6 text-start",
     variants: {
       lead: {
-        true: "lead-axis gap-space-3",
+        true: "lead-axis lead-hang gap-space-3",
         false: "flex-col items-start gap-space-2",
       },
       inline: {

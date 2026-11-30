@@ -21,7 +21,8 @@
    *   conversation. It stands in one frame, its first rows greyed and
    *   folded under the house edge fade (no veil and no blur, so a long
    *   transcript of replaced blocks scrolls with no filter to redraw), and
-   *   Jump to latest version on the frame's foot takes him to the newest.
+   *   Jump to latest version, glass floating on the frame over its fade,
+   *   takes him to the newest.
    * - `promoted`: the block was kept as an artifact. It stays whole and live
    *   as the newest draws (the owner's pin on MovedToArtifact: "moving a
    *   panel to an artifact doesn't justify that it gets removed from the
@@ -46,8 +47,7 @@
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { IconArrowDown, IconArtifactPage } from "#lib/icons.js";
+  import { IconArtifactPage } from "#lib/icons.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
     blockSourcesHere,
@@ -219,12 +219,12 @@
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
          first rows as they were drawn, inert and greyed as a control that
          takes no press is (DESIGN.md, Buttons: 50%), folded at 10rem under
-         the house edge fade where more stands below; the way to the newest
-         version stands on the frame's foot, attached to what it replaces,
-         on the rows' text edge, so the frame says what stood here and
+         the house edge fade where more stands below. The way to the newest
+         version floats as glass on the frame, over the fade at its foot,
+         taking no row of its own, so the frame says what stood here and
          where it went. -->
     <div
-      class="flex min-w-0 flex-col gap-space-3 rounded-lg p-space-3 edge-flat"
+      class="relative min-w-0 rounded-lg p-space-3 edge-flat"
       data-slot="block-body"
     >
       <div
@@ -251,14 +251,20 @@
           </div>
         {/if}
       </div>
-      <div class="flex min-w-0" data-slot="fossil-foot">
-        <Button
-          icon={IconArrowDown}
-          label={transcriptWords.jumpToLatestVersion}
-          onclick={onjump}
-          size="sm"
-          variant="outline"
-        />
+      <div
+        class="absolute start-space-3 bottom-space-3"
+        data-slot="fossil-jump"
+      >
+        <BarGlass form="group">
+          <BarItem
+            form="words"
+            label={transcriptWords.jumpToLatestVersion}
+            onclick={onjump}
+            tip={false}
+          >
+            {transcriptWords.jumpToLatestVersion}
+          </BarItem>
+        </BarGlass>
       </div>
     </div>
   {:else}

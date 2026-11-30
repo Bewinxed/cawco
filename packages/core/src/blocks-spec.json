@@ -535,7 +535,7 @@
           "label"
         ],
         "additionalProperties": false,
-        "description": "One answer of a Pick, under what shows it. Pressed, it is the person's answer, and reaches you as its label."
+        "description": "One answer of a Pick, drawn as a tile: what shows it inside, over its label and line. Pressed, it is the person's answer, and reaches you as its label."
       }
     }
   }

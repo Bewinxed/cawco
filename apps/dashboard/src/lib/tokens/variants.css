@@ -688,6 +688,7 @@
 @custom-variant slot-thinking-steps-header (&[data-slot="thinking-steps-header"]);
 @custom-variant slot-thread (&[data-slot="thread"]);
 @custom-variant slot-tile (&[data-slot="tile"]);
+@custom-variant slot-tile-picture (&[data-slot="tile-picture"]);
 @custom-variant slot-tip (&[data-slot="tip"]);
 @custom-variant slot-tip-text (&[data-slot="tip-text"]);
 @custom-variant slot-title (&[data-slot="title"]);

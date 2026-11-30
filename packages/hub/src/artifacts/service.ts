@@ -38,6 +38,7 @@ import {
   blockStillKey,
   blockStillWidth,
   designDrawings,
+  drawingOf,
 } from "@cawco/core/block-stills";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import { type CanvasAuthor, canvasOutline } from "@cawco/core/canvas";
@@ -3085,7 +3086,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     const width = blockStillWidth(alone);
     const unkept: string[] = [];
     for (const drawing of drawings) {
-      const key = blockStillKey(shown.block, shown.source, drawing.file);
+      const key = blockStillKey(shown.block, shown.source, drawingOf(drawing));
       for (const scheme of BLOCK_STILL_SCHEMES) {
         if (store.hasStill(row.id, key, scheme)) {
           continue;

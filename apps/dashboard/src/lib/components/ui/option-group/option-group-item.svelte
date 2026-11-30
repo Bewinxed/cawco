@@ -16,7 +16,8 @@
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
-   * and tile), or a picture on a square. A click runs the option's own `onclick` first; one that prevents
+   * and tile), a picture on a square, or a picture over its words (`shown`:
+   * its first child, `data-slot="tile-picture"`, every tile's picture at one height). A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
    * In a `chips` or `list` group it leads with the mark of its kind, so the
@@ -42,8 +43,8 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, or a picture filling a square tile. */
-    tile?: "words" | "picture";
+    /** In a `tiles` group: its name over its note, a picture filling a square tile, or a picture over its name and note (`shown`, its first child, `data-slot="tile-picture"`). */
+    tile?: "words" | "picture" | "shown";
   } = $props();
 
   const group = useOptionGroup();
@@ -67,7 +68,15 @@
     group.layout === "tiles" &&
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
-        : "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 control-dashed-off mark-py-space-2 text-start disabled:bg-transparent disabled:text-tx-2"),
+        : [
+            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 control-dashed-off mark-py-space-2 text-start disabled:bg-transparent disabled:text-tx-2",
+            // A picture over its words: the picture's row first, every
+            // tile's at one height (the group's rows, shared by subgrid),
+            // a step clear of the name.
+            tile === "shown"
+              ? "row-span-3 [&>[data-slot=tile-picture]]:mb-space-1 [&>[data-slot=tile-picture]]:self-stretch [&>[data-slot=tile-picture]]:justify-self-stretch"
+              : "row-span-2",
+          ]),
     className
   )}
   aria-checked={chosen}

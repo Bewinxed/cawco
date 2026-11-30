@@ -222,10 +222,8 @@
                     >
                   </span>
                   {#if option.recommended}
-                    <span
-                      data-slot="tag"
-                      class="type-meta rounded-xs px-space-1 text-tx-2 edge-flat"
-                      >{words.recommended}</span
+                    <Badge variant="brand"
+                      ><span>{words.recommended}</span></Badge
                     >
                   {/if}
                   {#if option.line}

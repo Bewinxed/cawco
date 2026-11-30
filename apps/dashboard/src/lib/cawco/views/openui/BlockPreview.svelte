@@ -4,8 +4,8 @@
   session's artifacts, live in the block. A design (a component artifact)
   is framed on its graph's own stage (BlockDesign); an HTML page
   (artifact_create with `html`) as follows. Either stands in one frame
-  with its caption, and carries one act on the frame's foot, opening it in
-  the session's panel, a design on its design graph,
+  with its caption under it, and carries one act floating as glass over
+  its top trailing corner, opening it in the session's panel, a design on its design graph,
   where he pins it. A name the list doesn't hold yet reads the list again
   once (an artifact made for the reply, `inline`, is listed as it is made). The page
   stands at its own address on the origin that serves it (`/__cawco/page/
@@ -32,7 +32,7 @@
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -41,6 +41,7 @@
   import { entryTo, turnedAwayWords } from "../../preview/pass";
   import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
+  import { pickHere } from "./block-pick";
   import { BLOCK_ROOM, blockSize } from "./block-size";
   import KeptStill from "./KeptStill.svelte";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
@@ -55,6 +56,8 @@
   }> = $props();
 
   const media = blockMediaHere();
+  /** It shows an option inside its tile (BlockOption): the drawing alone. */
+  const inTile = pickHere() !== undefined;
   const asked = $derived(String(props.artifact ?? ""));
   const caption = $derived(props.caption ? String(props.caption) : "");
   const size = $derived(blockSize(props.size) ?? "medium");
@@ -203,88 +206,100 @@
   });
 </script>
 
+{#snippet drawing()}
+  {#if design}
+    <BlockDesign {design} frame={frameAsked} />
+  {:else if problem}
+    <p
+      class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
+      data-slot="media-gone"
+    >
+      {transcriptWords.blockPageFailed(title, problem)}
+    </p>
+  {:else if media.still}
+    {#if page}
+      <KeptStill artifact={page} file={page.name} name={title} />
+    {/if}
+  {:else}
+    <div class="relative aspect-16/10 w-full overflow-clip rounded-sm recess">
+      {#if served}
+        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
+        <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
+        <iframe
+          bind:this={frame}
+          class="block size-full border-0 bg-transparent"
+          loading="lazy"
+          onload={hello}
+          src={served.src}
+          title={transcriptWords.blockPageFrame(title)}
+        ></iframe>
+      {/if}
+      {#if down}
+        <!-- Nothing serves the page: every frame's down state, over its frame. -->
+        <FrameDown
+          class="absolute inset-0"
+          down={down.down}
+          onretry={() => {
+            down = null;
+            if (frame && served) {
+              frame.src = served.src;
+            }
+          }}
+          why={down.why}
+        />
+      {:else if !loaded}
+        <div aria-hidden="true" class="absolute inset-0">
+          <Skeleton fill="frame" />
+        </div>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <!-- One framed unit: a panel one step above the reply (`surface-flow`)
      holding the drawing in its well, inset one step so the well's corner
-     nests in the panel's, and the caption and Open in panel on the foot
-     under it, the caption on the well's text inset. A name no artifact of
+     nests in the panel's, the caption under it on the well's text inset,
+     and Open in panel floating as glass over the drawing's corner. A name no artifact of
      the conversation has stands as a line, with no frame to hold nothing. -->
 {#if found === null}
   <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
     {transcriptWords.blockArtifactMissing(asked)}
   </p>
+{:else if inTile}
+  <!-- Inside an option's tile: the drawing alone, at the tile's width,
+       with no frame, caption or act of its own: the tile is its frame and
+       its press the answer. -->
+  <div class="grid min-w-0" data-slot="block-preview">{@render drawing()}</div>
 {:else}
-  <!-- mark-line: the drawing stands over its foot, in a column -->
+  <!-- mark-line: the drawing stands over its caption, in a column -->
   <figure
     class={[
-      "m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-space-1 surface-flow [&>[data-slot=direction-well]]:grow",
+      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-space-1 surface-flow [&>[data-slot=direction-well]]:grow",
       BLOCK_ROOM[size],
     ]}
     data-slot="block-preview"
   >
-    {#if design}
-      <BlockDesign {design} frame={frameAsked} />
-    {:else if problem}
-      <p
-        class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
-        data-slot="media-gone"
-      >
-        {transcriptWords.blockPageFailed(title, problem)}
-      </p>
-    {:else if media.still}
-      {#if page}
-        <KeptStill artifact={page} file={page.name} name={title} />
-      {/if}
-    {:else}
-      <div class="relative aspect-16/10 w-full overflow-clip rounded-sm recess">
-        {#if served}
-          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
-          <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
-          <iframe
-            bind:this={frame}
-            class="block size-full border-0 bg-transparent"
-            loading="lazy"
-            onload={hello}
-            src={served.src}
-            title={transcriptWords.blockPageFrame(title)}
-          ></iframe>
-        {/if}
-        {#if down}
-          <!-- Nothing serves the page: every frame's down state, over its frame. -->
-          <FrameDown
-            class="absolute inset-0"
-            down={down.down}
-            onretry={() => {
-              down = null;
-              if (frame && served) {
-                frame.src = served.src;
-              }
-            }}
-            why={down.why}
-          />
-        {:else if !loaded}
-          <div aria-hidden="true" class="absolute inset-0">
-            <Skeleton fill="frame" />
-          </div>
-        {/if}
-      </div>
-    {/if}
-    {#if caption || opens}
-      <!-- mark-line: the caption and the act share the foot's line -->
+    {@render drawing()}
+    {#if caption}
       <figcaption
-        class="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1 ps-space-2"
+        class="min-w-0 ps-space-2 pb-space-1 type-meta text-tx-2 wrap-anywhere"
       >
-        <span class="min-w-0 type-meta text-tx-2 wrap-anywhere">{caption}</span>
-        {#if opens}
-          <Button
-            class="ms-auto"
+        {caption}
+      </figcaption>
+    {/if}
+    {#if opens}
+      <!-- Open in panel: the kit's glass symbol floating over the drawing's
+           top trailing corner (a layer's Close's material, LayerClose), its
+           name in its tooltip; it takes no row of its own. -->
+      <div class="absolute end-space-3 top-space-3 z-1">
+        <BarGlass form="group">
+          <BarItem
             icon={IconExternal}
             label={transcriptWords.blockOpenInPanel}
             onclick={openInPanel}
-            size="xs"
-            variant="ghost"
           />
-        {/if}
-      </figcaption>
+        </BarGlass>
+      </div>
     {/if}
     {#if openRefused}
       <p

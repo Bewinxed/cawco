@@ -216,10 +216,15 @@
       {said.join(" · ")}
     </p>
   {/if}
-  {#if live && multiple && picking.length > 0}
+  {#if live && multiple}
+    <!-- Answer stands from the start, taking no press until a pick is made;
+         its check arrives with the first pick on the glyph swap, the
+         button's width held (`holdsIcon`), so nothing pops in or moves. -->
     <div class="flex">
       <Button
-        icon={IconCheck}
+        disabled={picking.length === 0}
+        holdsIcon
+        icon={picking.length > 0 ? IconCheck : undefined}
         label={parkedWords.answer}
         onclick={() => send(picking)}
         size="sm"

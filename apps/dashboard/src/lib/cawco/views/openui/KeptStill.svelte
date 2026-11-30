@@ -19,7 +19,7 @@
     name,
   }: {
     artifact: ArtifactSummary;
-    /** The drawing's states file for a design, the artifact's name for a page. */
+    /** The drawing for a design (core block-stills.ts `drawingOf`), the artifact's name for a page. */
     file: string;
     /** What the picture shows, as it is read. */
     name: string;

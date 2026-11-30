@@ -1,9 +1,10 @@
 <!--
   One answer of a block's Pick (BlockPick, tsk-599): the kit's option tile
   (OptionGroup `tiles`), its name with Recommended trailing it on the
-  name's line, over its line, every tile's words on one text edge; above
-  it, what shows it (a design's Preview, a picture, a diagram) on the row
-  every option keeps for one. While its question waits on him the tile is
+  name's line (the brand tint: the agent's pointer at one option), over
+  its line, every tile's words on one text edge; inside it, over its name,
+  what shows it (a design's Preview, a picture, a diagram), every tile's
+  at one height (`tile="shown"`). While its question waits on him the tile is
   a press that answers it, its digit picking it; else it is a record of
   the pick, marked when he chose it (the group's `readonly`).
 -->
@@ -37,35 +38,35 @@
   const shown = $derived(props.shows !== undefined && props.shows !== null);
 </script>
 
-{#snippet tile()}
-  <OptionGroupItem {digit} {value}>
-    <span
-      class="flex w-full min-w-0 items-start justify-between gap-space-2 justify-self-stretch"
-    >
-      <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
-      {#if recommended}
-        <Badge><span>{decisionsWords.recommended}</span></Badge>
-      {/if}
-    </span>
-    <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
-      >{line}</span
-    >
-  </OptionGroupItem>
+{#snippet words()}
+  <span
+    class="flex w-full min-w-0 items-start justify-between gap-space-2 justify-self-stretch"
+  >
+    <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
+    {#if recommended}
+      <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
+    {/if}
+  </span>
+  <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+    >{line}</span
+  >
 {/snippet}
 
 {#if !pick}
-  <!-- An Option drawn outside a Pick answers nothing: its name and line as words. -->
+  <!-- An Option drawn outside a Pick answers nothing: its name as words. -->
   <p class="m-0 type-body text-pretty wrap-anywhere">{label}</p>
 {:else if pick.shows}
-  <div
-    class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2"
-    data-slot="pick-option"
-  >
-    <div class="grid min-w-0" data-slot="option-shows">
+  <!-- The option drawn inside its tile, over its name and line: the
+       picture takes no press of its own, so a press anywhere on the tile
+       is the answer. -->
+  <OptionGroupItem {digit} tile="shown" {value}>
+    <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
       {#if shown}{@render renderNode(props.shows)}{/if}
-    </div>
-    {@render tile()}
-  </div>
+    </span>
+    {@render words()}
+  </OptionGroupItem>
 {:else}
-  {@render tile()}
+  <OptionGroupItem {digit} {value}>
+    {@render words()}
+  </OptionGroupItem>
 {/if}

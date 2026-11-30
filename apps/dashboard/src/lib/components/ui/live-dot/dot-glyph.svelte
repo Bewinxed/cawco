@@ -11,7 +11,9 @@
    * where the wall clock does in it (motion/in-step), carries `loops` so a
    * glyph nobody sees holds still (motion/rest.ts), and holds its rest
    * frame under reduced motion unless it keeps turning; a done or failed
-   * mark waves in once from its start.
+   * mark waves in once from its start, then breathes its lit squares on a
+   * long beat (dot-matrix.css `dm-settled`), still under reduced motion
+   * and paused out of view as every loop is.
    */
   import type { HTMLAttributes } from "svelte/elements";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
@@ -43,7 +45,8 @@
       <span
         class={cn(
           "dm-strip",
-          once ? "dm-once" : "loops",
+          "loops",
+          once && "dm-once",
           KEEPS.has(status) && "dm-keep"
         )}
         {@attach step.keep}

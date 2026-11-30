@@ -48,7 +48,7 @@ export interface FixtureDesign {
   named?: Record<string, string[]>;
   /** The direction picked, by its file; none while none is. */
   picked?: string;
-  /** The picture the stage drew of each drawing, by its states file: its still once its block is replaced. */
+  /** The picture the stage drew of each drawing, by its states file and story (core block-stills.ts `drawingOf`): its still once its block is replaced. */
   stills?: Record<string, FixtureStill>;
   title: string;
 }

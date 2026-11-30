@@ -15,8 +15,8 @@
  * which way to take it, the question answered where it is drawn. Each
  * design is a kit states file, its story mounted as the graph's stage
  * mounts it (StatesMount); a replaced block's still is the picture the
- * stage drew of the status marks' story, in either scheme
- * (block-fixtures/status-marks-*.png); the question's state is the mock
+ * stage drew of each of the status marks' stories, in either scheme
+ * (block-fixtures/status-rows-*.png); the question's state is the mock
  * hub's (InlineBlockReply's `picks`), and a press on an open one is taken
  * as the hub takes it.
  */
@@ -35,8 +35,10 @@ import releaseNarration from "./block-fixtures/release-narration.mp3?url";
 import replyScroll from "./block-fixtures/reply-scroll.mp4?url";
 import replyWriting from "./block-fixtures/reply-writing.png?url";
 import replyWritten from "./block-fixtures/reply-written.png?url";
-import statusMarksDark from "./block-fixtures/status-marks-dark.png?url";
-import statusMarksLight from "./block-fixtures/status-marks-light.png?url";
+import rows12Dark from "./block-fixtures/status-rows-12-dark.png?url";
+import rows12Light from "./block-fixtures/status-rows-12-light.png?url";
+import rows24Dark from "./block-fixtures/status-rows-24-dark.png?url";
+import rows24Light from "./block-fixtures/status-rows-24-light.png?url";
 import InlineBlockReply from "./InlineBlockReply.svelte";
 
 /** A product's maturity is a fact, not a CawCo status: its badge is neutral (The Reserved Hue Rule). */
@@ -417,7 +419,7 @@ const LIVE_DOT = "src/lib/components/ui/live-dot/live-dot.stories.ts";
 /** The kit's agent mark states file. */
 const AGENT_MARK = "src/lib/components/ui/agent-mark/agent-mark.stories.ts";
 
-/** The status marks as a design of their own: the live mark's states file at its four statuses in rows, at 12 and 16px. */
+/** The status marks as a design of their own: the live mark's states file at its four statuses in rows, a story at each size. */
 const STATUS_MARKS: FixtureDesign = {
   name: "status-marks",
   title: "Status marks",
@@ -426,12 +428,13 @@ const STATUS_MARKS: FixtureDesign = {
     {
       file: LIVE_DOT,
       name: "Status marks",
-      line: "Working, waiting on you, done and failed, at 12 and 16px",
+      line: "Working, waiting on you, done and failed, at 12 and 24px",
     },
   ],
-  named: { [LIVE_DOT]: ["InRows"] },
+  named: { [LIVE_DOT]: ["InRows12", "InRows24"] },
   stills: {
-    [LIVE_DOT]: { light: statusMarksLight, dark: statusMarksDark },
+    [`${LIVE_DOT}:InRows12`]: { light: rows12Light, dark: rows12Dark },
+    [`${LIVE_DOT}:InRows24`]: { light: rows24Light, dark: rows24Dark },
   },
 };
 
@@ -470,12 +473,11 @@ const markAlone = (at: 0 | 1): FixtureDesign => {
 const SIZE_BLOCK = "Status marks";
 const SIZE = pickKey(SIZE_BLOCK, "size");
 
-/** The size question as the agent wrote it: the marks live at both sizes, and the two sizes under them. */
-const SIZE_SOURCE = `root = Column([marks, size])
-marks = Preview("status-marks", "The four status marks in Sessions' rows, at 12 and 16px")
+/** The size question as the agent wrote it: each size an option, the marks live at that size inside its tile. */
+const SIZE_SOURCE = `root = Column([size])
 size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
-small = Option("12px", null, "As today: the mark stands as tall as the row's capitals")
-large = Option("16px", null, "The 5×5 reads at a glance in a dense list, a step taller than the words", true)`;
+small = Option("12px", Preview("status-marks", null, null, "InRows12"), "As today: the mark stands as tall as the row's capitals")
+large = Option("24px", Preview("status-marks", null, null, "InRows24"), "The row mark's grid: reads at a glance in a dense list, taller than the words", true)`;
 
 /** How the size question stands on the hub: open, or settled one way. */
 const sizePicks = (
@@ -492,25 +494,25 @@ const SIZE_ARGS = {
   asked:
     "the status marks look small next to the text, can we try them bigger?",
   before:
-    "Here are the four marks as Sessions' rows show them, at today's 12px and at 16px. It's one size on the row's mark, so pick one and I'll commit it:",
+    "It's one size on the row's mark. Here are the four marks as Sessions' rows show them at each, so pick one and I'll commit it:",
   after: "",
   designs: [STATUS_MARKS],
   source: SIZE_SOURCE,
 };
 
-/** The agent asks which size to take, the marks live above the question; a press answers it. */
+/** The agent asks which size to take, each size's marks live in its own tile; a press answers it. */
 export const PickOpen = {
   args: { ...SIZE_ARGS, picks: sizePicks() },
 };
 
-/** He picked 16px right in the reply: it stands marked, the other at rest. */
+/** He picked 24px right in the reply: it stands marked, the other at rest. */
 export const PickAnsweredHere = {
   args: {
     ...SIZE_ARGS,
     picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["16px (recommended)"],
+      answers: ["24px (recommended)"],
       by: { via: "page", behavior: "allow" },
     }),
   },
@@ -536,7 +538,7 @@ export const PickAnsweredInWords = {
     picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["Try 14px first, 16px crowds the avatars"],
+      answers: ["Try 16px first, 24px crowds the avatars"],
       by: { via: "page", behavior: "allow" },
     }),
   },
