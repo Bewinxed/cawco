@@ -15,7 +15,13 @@ import { tv } from "#lib/utils.js";
 export const sheetHeadVariants = tv({
   slots: {
     head: "flex flex-none items-center justify-between gap-space-2 pb-space-3",
-    title: "min-w-0 type-title text-balance text-tx",
+    /* The title hangs from the head's top and its trailing group (actions,
+       then Close) stands centred on the title's first line, as the dialog's
+       Close does: a title that wraps runs on below Close instead of
+       pushing it down to its middle line. */
+    title:
+      "mt-[calc((var(--spacing-control-md)-var(--leading-lg))/2)] min-w-0 self-start type-title text-balance text-tx",
+    trail: "flex flex-none items-center gap-space-2 self-start",
   },
 });
 
