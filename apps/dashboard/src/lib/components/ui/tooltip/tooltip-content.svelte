@@ -23,12 +23,10 @@
     interactOutsideBehavior = "defer-otherwise-close",
     escapeKeydownBehavior = "defer-otherwise-close",
     children,
-    arrowClasses,
     portalProps,
     ...restProps
   }: Omit<TooltipPrimitive.ContentStaticProps, "child" | keyof LayerPlacement> &
     LayerPlacement & {
-      arrowClasses?: string;
       portalProps?: WithoutChildrenOrChild<
         ComponentProps<typeof TooltipPortal>
       >;
@@ -39,14 +37,16 @@
   /** Its root is open: only then is its portal in the body (tooltip-open.ts). */
   const open = isOpen();
 
-  /** How far its arrow stands out of its side, which it stands off its anchor by too. */
-  const ARROW = 5;
+  /** How far it stands off its anchor. It draws no arrow: a light tooltip's
+      turned square read as a nub on its edge (the owner's pin on the
+      tooltip: "the sudden nipple on the tooltip"). */
+  const GAP = 5;
 
   /** Its layer's box: on its trigger, or the element its site names (anchored.svelte.ts). */
   const layer = layerProps(() => ({
     side,
     align,
-    sideOffset: sideOffset + ARROW,
+    sideOffset: sideOffset + GAP,
     alignOffset,
     collisionPadding,
     customAnchor,
@@ -88,21 +88,6 @@
         <div {...layer}>
           <div {...props}>
             {@render children?.()}
-            <!-- Its arrow, drawn on the side it opened from and pointing at
-                 its anchor's centre (`--kit-arrow-at`, its layer's), kept
-                 clear of its rounded corners: a square of its ground turned
-                 half out of its edge, ringed on its outer sides
-                 (theme.css `tip-arrow`). -->
-            <span
-              aria-hidden="true"
-              class={cn(
-                "pointer-events-none absolute size-2.5 rotate-45 rounded-xs tip-arrow",
-                "group-data-[side=top]/tip:top-full group-data-[side=bottom]/tip:bottom-full group-data-[side=top]/tip:left-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=bottom]/tip:left-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=top]/tip:-translate-x-1/2 group-data-[side=bottom]/tip:-translate-x-1/2 group-data-[side=top]/tip:-translate-y-[calc(50%+2px)] group-data-[side=bottom]/tip:translate-y-[calc(50%+2px)]",
-                "group-data-[side=left]/tip:left-full group-data-[side=right]/tip:right-full group-data-[side=left]/tip:top-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=right]/tip:top-[clamp(var(--spacing-space-2),var(--kit-arrow-at),calc(100%-var(--spacing-space-2)))] group-data-[side=left]/tip:-translate-y-1/2 group-data-[side=right]/tip:-translate-y-1/2 group-data-[side=left]/tip:-translate-x-[calc(50%+2px)] group-data-[side=right]/tip:translate-x-[calc(50%+2px)]",
-                arrowClasses
-              )}
-              data-slot="tooltip-arrow"
-            ></span>
           </div>
         </div>
       {/snippet}
