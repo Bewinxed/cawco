@@ -136,10 +136,14 @@
   </div>
 {/snippet}
 
+<!-- The turns stand on the pane's foot as the transcript's last rows do:
+     the room above them (`data-bones-stretch`) takes the pane's height
+     under SkeletonOf's `fill`. -->
 <Piece name="transcript-turns">
   <div
     class="ps-space-6 pe-space-6 max-desk:ps-space-4 max-desk:pe-space-4 tx-columns"
   >
+    <div data-bones-stretch></div>
     <TranscriptRow>
       {#snippet children()}
         <MessageRow agentName="Claude" message={ASK} />

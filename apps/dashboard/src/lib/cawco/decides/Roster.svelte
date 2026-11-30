@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  /**
+   * The roster's own grid, as many cards a line as fit and four at most
+   * (its columns, `--roster-cols`: ROSTER_COLS, set on it or an ancestor).
+   * Its skeleton lays its member card's copies out in it (WhoDecides).
+   */
+  export const ROSTER_GRID = "grid gap-space-3 grid-cols-(--roster-cols)";
+  export const ROSTER_COLS =
+    "repeat(auto-fill, minmax(max(min(100%, calc(var(--spacing) * 70)), calc((100% - 3 * var(--spacing-space-3)) / 4)), 1fr))";
+</script>
+
 <script lang="ts">
   /**
    * Who decides' members as cards on one grid, each holding the kinds it
@@ -185,10 +196,8 @@
 </script>
 
 <div
-  class={["grid gap-space-3", cols ?? "grid-cols-(--roster-cols)"]}
-  style:--roster-cols={cols
-    ? undefined
-    : "repeat(auto-fill, minmax(max(min(100%, calc(var(--spacing) * 70)), calc((100% - 3 * var(--spacing-space-3)) / 4)), 1fr))"}
+  class={cols ? ["grid gap-space-3", cols] : ROSTER_GRID}
+  style:--roster-cols={cols ? undefined : ROSTER_COLS}
 >
   {#each members as member (member.id)}
     {@const shown = shownOn(member.id)}
