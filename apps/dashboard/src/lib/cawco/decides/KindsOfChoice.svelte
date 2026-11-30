@@ -27,12 +27,12 @@
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconClose, IconPen, IconPlus } from "#lib/icons.js";
   import type { WhoDecides } from "./decides.svelte";
   import { showFirstProblem } from "./first-problem";
   import { drawnInPlace } from "./in-place";
-  import KindRow from "./KindRow.svelte";
+  import KindList from "./KindList.svelte";
   import { KIND_STEPS, type KindStep, writeParkedKind } from "./kinds.svelte";
   import MemberFace from "./MemberFace.svelte";
   import SetupRow from "./SetupRow.svelte";
@@ -274,23 +274,17 @@
     >
       {#if who.read.state === "failed"}
         <RowFault again={() => who.load()} reason={who.read.reason} />
-      {:else if who.read.state === "reading"}
-        <div class="flex flex-col gap-space-2">
-          {#each [0, 1, 2] as at (at)}
-            <Skeleton height="row" radius="card" />
-          {/each}
-        </div>
       {:else}
-        {@render adding()}
-        <ul
-          class="m-0 grid list-none grid-cols-(--kind-cols) gap-x-space-3 p-0 @max-sm/kinds:grid-cols-(--kind-cols-narrow)"
-          style:--kind-cols="var(--spacing-lead) minmax(0, 1fr) auto auto"
-          style:--kind-cols-narrow="var(--spacing-lead) minmax(0, 1fr) auto"
+        <SkeletonOf
+          count={who.kinds.length}
+          loading={who.read.state === "reading"}
+          name="decisions-kinds"
+          slot={"decisions:kinds"}
+          typical={{ count: 6 }}
         >
-          {#each who.kinds as kind (kind.id)}
-            <KindRow {kind} {named} {who} />
-          {/each}
-        </ul>
+          {@render adding()}
+          <KindList {named} {who} />
+        </SkeletonOf>
       {/if}
     </div>
   </div>
