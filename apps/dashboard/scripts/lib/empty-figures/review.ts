@@ -1,362 +1,441 @@
 /**
- * No tasks in review: an in-tray on a platform scale. A task lands in the
- * tray once its checks pass, and the scale weighs what waits there. The
- * tray is empty, so the needle, the one lit part, swings in when the panel
- * shows and comes to rest on zero.
+ * No tasks in review: a review desk. A task an agent finished comes down
+ * the chute at the back once it has passed the gauge that stands over it
+ * (its checks), and lands on the light table, between four corner guides,
+ * for the person to look at under the loupe and accept or send back with
+ * one of the two stamps in the rack. The signal flag on the chute's side
+ * stands up while a result waits; nothing waits, so it lies down, the one
+ * lit part, settling as the panel shows. Caw stands beside the empty glass.
  */
-import type { Plane } from "../../../../../vendor/anatomy/iso-kit.mjs";
+import type { Plan, Point3 } from "../../../../../vendor/anatomy/iso-kit.mjs";
 import {
   boxCorners,
-  cylinder,
+  corners,
   insetPlan,
-  knurl,
-  lineOnTop,
   planOutline,
-  ring,
-  sideArc,
   sideMatrix,
-  sideRing,
   slabOf,
 } from "../../../../../vendor/anatomy/iso-kit.mjs";
+import { caw } from "./caw";
 import { BENCH_H, camera, figure, pen } from "./draw";
 
-const BENCH = { x: -34, y: -50, w: 78, d: 96, r: 5 };
-const BODY = { x: -24, y: -34, w: 50, d: 66, r: 5 };
-const FOOT_H = 3.5;
-const BODY_Z = FOOT_H;
-const BODY_TOP = 28;
-const FRONT = BODY.x + BODY.w;
-const COLUMN = { z0: BODY_TOP, z1: 40, r: 6 };
-const PAN = { x: -28, y: -38, w: 58, d: 74, r: 3 };
-const PAN_TOP = COLUMN.z1 + 3;
-const TRAY = { x: -25, y: -33, w: 52, d: 64, r: 1.6 };
-const FLOOR_TOP = PAN_TOP + 1.4;
-const WALL = 1.8;
-const WALL_H = 10;
-const LIP_H = 5.5;
-/** The dial on the body's face: its centre, radius and sweep. */
-const DIAL = { y: 7, z: (BODY_Z + BODY_TOP) / 2, r: 9.6 };
-const SWEEP = (300 * Math.PI) / 180;
-const DIVISIONS = 50;
+const BENCH = { x: -44, y: -52, w: 80, d: 104, r: 5 };
+/** The light table, its glass on top. */
+const TABLE = { x: -24, y: -12, w: 38, d: 54, r: 2 };
+const TABLE_FOOT = 1.4;
+const TABLE_TOP = 12;
+const GLASS = insetPlan(TABLE, 3);
+/** Where a result lands on the glass: a sheet's place, between its guides. */
+const SHEET = { x: -17, y: -2, w: 24, d: 34, r: 0 };
+/** The chute down from the gauge onto the table's back edge, across y from `y0` to `y1`. */
+const CHUTE = {
+  x0: -41,
+  z0: 26,
+  x1: -21,
+  z1: TABLE_TOP + 0.6,
+  y0: 2,
+  y1: 26,
+  wall: 3,
+  t: 1,
+};
+/** The gauge over the chute's top: its posts' x, and its beam's height. */
+const GAUGE = { x: -37, z: 35 };
+/** The flag's pivot on the chute's near rail, and how long its arm is. */
+const FLAG = { x: -27, arm: 11 };
+const CAW_H = 34;
+const CAW_AT: Point3 = [10, -33, 0];
+/** The stamp rack in front of the table, on the left. */
+const RACK = { x: 18, y: -6, w: 8, d: 20, r: 1.2 };
 
 const VIEW = camera(
   [
     ...boxCorners(BENCH, -BENCH_H - 3, 0),
-    ...boxCorners(TRAY, 0, FLOOR_TOP + WALL_H),
+    [GAUGE.x, CHUTE.y1 + 3, GAUGE.z + 3],
+    [GAUGE.x, CHUTE.y0 - 3, GAUGE.z + 3],
+    [CAW_AT[0], CAW_AT[1], CAW_H],
   ],
   32
 );
 const { P } = VIEW;
 const {
+  axis,
+  turn,
+  puck,
+  ribs,
+  arc,
   bench,
   housing,
+  box,
   S,
   L,
   D,
-  front,
+  at,
   frontRect,
-  frontDisc,
   sideRect,
   halo,
+  screwTop,
   screwFront,
 } = pen(P);
 
-function body() {
+const FACE = TABLE.x + TABLE.w;
+
+/** The chute's floor at `x`: its height there. */
+const floorAt = (x: number) =>
+  CHUTE.z0 + ((x - CHUTE.x0) / (CHUTE.x1 - CHUTE.x0)) * (CHUTE.z1 - CHUTE.z0);
+
+function table() {
   const out = [
-    housing(BODY, { feet: 6, foot: FOOT_H, top: BODY_TOP, steps: 6, seam: 3 }),
+    housing(TABLE, {
+      feet: 4,
+      foot: TABLE_FOOT,
+      top: TABLE_TOP,
+      steps: 4,
+      seam: 2.6,
+    }),
   ];
-  out.push(L(planOutline(insetPlan(BODY, 3), BODY_TOP, P, 6), "faint"));
-  // The level vial: a ring with its bubble centred.
+  // The glass, let into the top in its frame, lit from under: its paper.
   out.push(
-    L(ring(FRONT - 7, BODY.y + BODY.d - 8, 2.6, BODY_TOP, P, 28), "mid")
+    `<path class="fig-paper" d="${planOutline(GLASS, TABLE_TOP, P, 3)}"/>`
   );
-  out.push(L(ring(FRONT - 7, BODY.y + BODY.d - 8, 1, BODY_TOP, P, 16), "lo"));
-  out.push(D([[FRONT - 7, BODY.y + BODY.d - 8, BODY_TOP]], 0.4, "mid"));
-  // The tare knob, knurled, its pointer at rest.
-  const knob: Plane = [FRONT - 8, BODY.y + 9];
+  out.push(L(planOutline(GLASS, TABLE_TOP, P, 3), "mid"));
+  out.push(L(planOutline(insetPlan(GLASS, 1), TABLE_TOP, P, 3), "faint"));
+  for (const corner of corners(TABLE, 1.5)) {
+    out.push(screwTop(corner, TABLE_TOP, 0.6));
+  }
+  // The four corner guides where a result lands: each an L of two low
+  // strips standing on the glass.
+  const { x, y, w, d } = SHEET;
+  const arm = 4.4;
+  const strip = 0.9;
+  for (const [cx, cy, sx, sy] of [
+    [x, y, 1, 1],
+    [x, y + d, 1, -1],
+    [x + w, y, -1, 1],
+    [x + w, y + d, -1, -1],
+  ] as const) {
+    const along = {
+      x: sx > 0 ? cx - strip : cx - arm,
+      y: sy > 0 ? cy - strip : cy,
+      w: arm + strip,
+      d: strip,
+      r: 0.2,
+    };
+    const across = {
+      x: sx > 0 ? cx - strip : cx,
+      y: sy > 0 ? cy : cy - arm,
+      w: strip,
+      d: arm,
+      r: 0.2,
+    };
+    out.push(S(slabOf(across, TABLE_TOP, 0.5, P, 1), { tone: "lo" }));
+    out.push(S(slabOf(along, TABLE_TOP, 0.5, P, 1), { tone: "lo" }));
+  }
+  // The table's face: the lamp switch, a vent row, the badge plate.
+  out.push(L(frontRect(FACE, -1, -7, 4, 9, 0.6), "mid"));
+  out.push(L(frontRect(FACE, -3, -5, 5.2, 7.8, 0.4), "lo"));
+  for (let vent = 38; vent >= 21; vent -= 2.4) {
+    out.push(L(frontRect(FACE, vent, vent - 1.1, 4, 9.4, 0.5), "lo"));
+  }
+  out.push(L(frontRect(FACE, 16, 3, 4.4, 9, 0.6), "lo"));
+  out.push(screwFront(FACE, 14.6, 6.7, 0.45), screwFront(FACE, 4.4, 6.7, 0.45));
+  // Its side: the mains inlet.
+  const side = TABLE.y + TABLE.d;
+  out.push(L(sideRect(side, TABLE.x + 4, TABLE.x + 10, 4, 8.6, 0.8), "mid"));
+  return out.join("");
+}
+
+/** The loupe on the glass's front corner: a ring foot, its barrel, a knurled grip, its lens. */
+function loupe() {
+  const out: string[] = [];
+  const [x, y] = [GLASS.x + GLASS.w - 5, GLASS.y + 5];
+  const F = axis([x, y, TABLE_TOP], [0, 0, 1]);
   out.push(
-    S(cylinder(knob[0], knob[1], 3.8, BODY_TOP, 1, P, 28), { tone: "mid" })
+    halo({ x: x - 3.6, y: y - 3.6, w: 7.2, d: 7.2, r: 3.6 }, TABLE_TOP, 0.4)
   );
   out.push(
-    S(cylinder(knob[0], knob[1], 3, BODY_TOP + 1, 3.4, P, 28), { tone: "mid" })
+    S(
+      turn(
+        [
+          [0, 2.6],
+          [0, 3.6],
+          [1.2, 3.6],
+          [1.6, 3.2],
+          [3, 2.8],
+          [3, 2.6],
+        ],
+        F,
+        { hole: 2.6 }
+      ),
+      { tone: "mid" }
+    )
   );
+  out.push(S(puck(3, 4.6, 3.2, F), { tone: "mid" }));
+  out.push(L(ribs(F, 3.2, 4.4, 3.2, 36), "lo"));
   out.push(
-    L(knurl(knob[0], knob[1], 3, BODY_TOP + 1, BODY_TOP + 4.4, 26, P), "lo")
+    `<path class="fig-glass" d="${planOutline({ x: x - 2.4, y: y - 2.4, w: 4.8, d: 4.8, r: 2.4 }, 4.6 + TABLE_TOP, P, 12)}"/>`
   );
   out.push(
     L(
-      lineOnTop(
-        [knob[0] - 1.6, knob[1]],
-        [knob[0] + 2.4, knob[1]],
-        BODY_TOP + 4.4,
-        P
+      planOutline(
+        { x: x - 2.4, y: y - 2.4, w: 4.8, d: 4.8, r: 2.4 },
+        4.6 + TABLE_TOP,
+        P,
+        12
       ),
-      "hi"
+      "mid"
     )
   );
-  // A hand grip let into the side, and the two screws of its cover.
-  const side = BODY.y + BODY.d;
-  out.push(L(sideRect(side, -14, 12, BODY_Z + 10, BODY_Z + 15, 2.5), "mid"));
+  return out.join("");
+}
+
+/** The chute: its floor, its two rails, the post under its top. */
+function chute(part: "back" | "front") {
+  const out: string[] = [];
+  const top: Point3 = [CHUTE.x0, CHUTE.y0, CHUTE.z0 - CHUTE.t];
+  const along: Point3 = [CHUTE.x1 - CHUTE.x0, 0, CHUTE.z1 - CHUTE.z0];
+  const thick: Point3 = [0, 0, CHUTE.t];
+  if (part === "back") {
+    // The post under its top end, on its foot.
+    out.push(
+      S(
+        slabOf(
+          {
+            x: CHUTE.x0 - 1,
+            y: (CHUTE.y0 + CHUTE.y1) / 2 - 4,
+            w: 6,
+            d: 8,
+            r: 1,
+          },
+          0,
+          1.2,
+          P,
+          3
+        ),
+        { tone: "lo" }
+      )
+    );
+    out.push(
+      S(
+        slabOf(
+          {
+            x: CHUTE.x0 + 0.5,
+            y: (CHUTE.y0 + CHUTE.y1) / 2 - 1.5,
+            w: 3,
+            d: 3,
+            r: 0.5,
+          },
+          1.2,
+          floorAt(CHUTE.x0 + 2) - CHUTE.t - 1.2,
+          P,
+          2
+        ),
+        { tone: "mid" }
+      )
+    );
+    // The far rail, then the floor.
+    out.push(
+      S(
+        box(
+          [CHUTE.x0, CHUTE.y0 - 1, CHUTE.z0 - CHUTE.t],
+          along,
+          [0, 1, 0],
+          [0, 0, CHUTE.wall + CHUTE.t]
+        ),
+        { tone: "mid" }
+      )
+    );
+    out.push(
+      S(box(top, along, [0, CHUTE.y1 - CHUTE.y0, 0], thick), { tone: "mid" })
+    );
+    // The floor's runners, edge to edge along it.
+    for (const y of [CHUTE.y0 + 6, CHUTE.y0 + 12, CHUTE.y0 + 18]) {
+      out.push(
+        L(
+          `M${at([CHUTE.x0, y, CHUTE.z0]).join(" ")}L${at([CHUTE.x1, y, CHUTE.z1]).join(" ")}`,
+          "faint"
+        )
+      );
+    }
+    return out.join("");
+  }
+  // The near rail, and on its face the flag.
+  const rail = CHUTE.y1;
   out.push(
-    L(sideRect(side, -12.6, 10.6, BODY_Z + 11.4, BODY_Z + 13.6, 1.1), "faint")
+    S(
+      box(
+        [CHUTE.x0, rail, CHUTE.z0 - CHUTE.t],
+        along,
+        [0, 1, 0],
+        [0, 0, CHUTE.wall + CHUTE.t]
+      ),
+      { tone: "mid" }
+    )
   );
+  const pivotZ = floorAt(FLAG.x) + CHUTE.wall / 2;
   out.push(
     D(
       [
-        [-18, side, BODY_Z + 12.5],
-        [16, side, BODY_Z + 12.5],
+        [CHUTE.x0 + 2, rail + 1, floorAt(CHUTE.x0 + 2) + CHUTE.wall / 2],
+        [CHUTE.x1 - 2, rail + 1, floorAt(CHUTE.x1 - 2) + CHUTE.wall / 2],
       ],
       0.42,
       "mid"
     )
   );
-  // The name plate on the face, its rule lines standing for the print.
-  const face = FRONT;
-  out.push(L(frontRect(face, -12, -28, BODY_Z + 8, BODY_TOP - 6, 0.8), "lo"));
+  // The flag: its arm lying back along the rail, the coral plate at its end,
+  // drawn in the rail's own face so it turns there; the pivot over its root.
+  const plane = sideMatrix([FLAG.x, rail + 1.3], pivotZ, P, "left");
+  const slope = Math.atan2(CHUTE.z0 - CHUTE.z1, CHUTE.x1 - CHUTE.x0);
+  const lie = (slope * 180) / Math.PI;
   out.push(
-    screwFront(face, -14, BODY_TOP - 8.5, 0.6),
-    screwFront(face, -26, BODY_TOP - 8.5, 0.6)
-  );
-  out.push(
-    L(
-      front(face, [
-        [-15.5, BODY_Z + 12.5],
-        [-24.5, BODY_Z + 12.5],
-      ]),
-      "lo",
-      true
-    )
-  );
-  out.push(
-    L(
-      front(face, [
-        [-15.5, BODY_Z + 10.5],
-        [-21.5, BODY_Z + 10.5],
-      ]),
-      "lo",
-      true
-    )
+    `<g transform="${plane}"><g class="fig-flag" style="rotate:${lie.toFixed(2)}deg"><g class="fig-flag-arm"><path class="iso-line fig-lit-line" d="M0 0L${-FLAG.arm} 0"/><path class="fig-lens" d="M${-FLAG.arm} -0.4L${-FLAG.arm + 5} -0.4L${-FLAG.arm + 5} -3.6L${-FLAG.arm} -3.6Z"/></g></g><path class="fig-lens" d="M0.9 0A0.9 0.9 0 1 1 -0.9 0A0.9 0.9 0 1 1 0.9 0Z"/></g>`
   );
   return out.join("");
 }
 
-/** The dial's tick at fraction `t` of the sweep, `from` and `to` in from the rim. */
-function tick(t: number, from: number, to: number, x: number) {
-  const angle = t * SWEEP;
-  const point = (r: number): [number, number] => [
-    DIAL.y - r * Math.sin(angle),
-    DIAL.z + r * Math.cos(angle),
-  ];
-  return front(x, [point(DIAL.r - from), point(DIAL.r - to)]);
-}
-
-function dial() {
+/** The gauge over the chute's top: two posts, the beam, the plate with its go and no-go jaws. */
+function gauge(part: "back" | "front") {
   const out: string[] = [];
-  const glass = FRONT + 1.6;
-  out.push(
-    S(frontDisc(FRONT, FRONT + 1.2, DIAL.y, DIAL.z, DIAL.r + 1.4), {
-      tone: "mid",
-      crease: "none",
-    })
-  );
-  out.push(
-    S(frontDisc(FRONT + 1.2, glass, DIAL.y, DIAL.z, DIAL.r + 0.4), {
-      tone: "lo",
-      crease: "none",
-    })
-  );
-  const minor: string[] = [];
-  const major: string[] = [];
-  for (let index = 1; index <= DIVISIONS; index += 1) {
-    if (index % 10 === 0) {
-      major.push(tick(index / DIVISIONS, 0.6, 2.8, glass));
-    } else {
-      minor.push(
-        tick(index / DIVISIONS, 0.6, index % 5 === 0 ? 2.1 : 1.5, glass)
-      );
-    }
-  }
-  out.push(
-    `<path class="iso-line" data-tone="faint" d="${sideRing([glass, DIAL.y, DIAL.z], DIAL.r - 0.6, "x", P, 64)}"/>`
-  );
-  out.push(L(minor.join(""), "lo"), L(major.join(""), "mid"));
-  out.push(L(tick(0, 0.6, 3.4, glass), "hi"));
-  // The needle in the dial's own plane, at zero; the hub over its root.
-  const plane = sideMatrix([glass, DIAL.y], DIAL.z, P, "right");
-  out.push(
-    `<g transform="${plane}"><g class="fig-needle"><path class="iso-line fig-lit-line" data-free="" d="M0 2.4L0 ${-(DIAL.r - 1.4)}"/><path class="fig-lens" d="M1.1 0A1.1 1.1 0 1 1 -1.1 0A1.1 1.1 0 1 1 1.1 0Z"/></g></g>`
-  );
-  return out.join("");
-}
-
-function column() {
-  const out: string[] = [];
-  out.push(
-    S(cylinder(0, 0, COLUMN.r + 1.2, COLUMN.z0, 1.4, P, 36), { tone: "mid" })
-  );
-  // The bellows boot over the spring: its pleats ring the visible side.
-  out.push(
+  const post = (y: number) =>
     S(
-      cylinder(
+      slabOf(
+        { x: GAUGE.x - 1.5, y, w: 3, d: 3, r: 0.4 },
         0,
-        0,
-        COLUMN.r - 0.8,
-        COLUMN.z0 + 1.4,
-        COLUMN.z1 - COLUMN.z0 - 2.8,
+        GAUGE.z,
         P,
-        36
+        2,
+        0.3
       ),
-      {
-        tone: "mid",
-        crease: "none",
-        inner: L(
-          [31.5, 33, 34.5, 36, 37.5]
-            .map((z) => sideArc(0, 0, COLUMN.r - 0.8, z, P, 24))
-            .join(""),
-          "faint"
-        ),
-      }
-    )
-  );
-  out.push(
-    S(cylinder(0, 0, COLUMN.r + 0.6, COLUMN.z1 - 1.4, 1.4, P, 36), {
-      tone: "mid",
-    })
-  );
-  out.push(
-    S(cylinder(0, 0, 3, COLUMN.z1, PAN_TOP - 2.2 - COLUMN.z1, P, 24), {
-      tone: "mid",
-    })
-  );
-  return out.join("");
-}
-
-function pan() {
-  const out = [halo(insetPlan(PAN, 6), PAN_TOP - 2.2, 0.1)];
-  out.push(S(slabOf(PAN, PAN_TOP - 2.2, 2.2, P, 6, 0.6), { tone: "mid" }));
-  return out.join("");
-}
-
-function tray() {
-  const out: string[] = [];
-  const z = PAN_TOP;
-  out.push(
-    S(slabOf(TRAY, z, FLOOR_TOP - z, P, 4, 0.4), { tone: "hi", crease: "lo" })
-  );
-  // The floor's ribs, and the rubber pads a task's sheets would rest on.
-  for (const y of [-20, -8, 4, 16]) {
-    out.push(
-      L(
-        planOutline(
-          { x: TRAY.x + 7, y: y - 0.7, w: TRAY.w - 14, d: 1.4, r: 0.7 },
-          FLOOR_TOP,
-          P,
-          3
-        ),
-        "faint"
-      )
+      { tone: "mid" }
     );
-  }
-  const back = { x: TRAY.x, y: TRAY.y, w: WALL, d: TRAY.d, r: 0.4 };
-  const right = {
-    x: TRAY.x + WALL,
-    y: TRAY.y,
-    w: TRAY.w - WALL * 2,
-    d: WALL,
-    r: 0.3,
-  };
-  const left = {
-    x: TRAY.x + WALL,
-    y: TRAY.y + TRAY.d - WALL,
-    w: TRAY.w - WALL * 2,
-    d: WALL,
-    r: 0.3,
-  };
-  for (const wall of [back, right, left]) {
-    out.push(
-      S(slabOf(wall, FLOOR_TOP, WALL_H, P, 2, 0.3), {
-        tone: "hi",
-        crease: "lo",
-      })
-    );
-  }
-  // The low front, open in the middle where a hand takes a sheet out.
-  const lipX = TRAY.x + TRAY.w - WALL;
-  for (const [y0, y1] of [
-    [TRAY.y + TRAY.d, 7],
-    [-7, TRAY.y],
-  ] as const) {
+  if (part === "back") {
+    out.push(post(CHUTE.y0 - 4.5));
+    // The beam across, and the plate hung under it.
     out.push(
       S(
         slabOf(
-          { x: lipX, y: y1, w: WALL, d: y0 - y1, r: 0.4 },
-          FLOOR_TOP,
-          LIP_H,
+          {
+            x: GAUGE.x - 2,
+            y: CHUTE.y0 - 5,
+            w: 4,
+            d: CHUTE.y1 - CHUTE.y0 + 10,
+            r: 0.6,
+          },
+          GAUGE.z,
+          2.4,
           P,
           2,
           0.3
         ),
-        { tone: "hi", crease: "lo" }
+        { tone: "mid" }
       )
     );
+    return out.join("");
   }
-  // Its label holder: a card in a frame, two rivets.
-  const face = lipX + WALL;
-  out.push(
-    L(frontRect(face, 26, 12, FLOOR_TOP + 1, FLOOR_TOP + LIP_H - 1, 0.4), "lo")
-  );
-  // The card's one printed mark: a tick, for the checks a task passes to land here.
-  out.push(
-    L(
-      front(face, [
-        [23.4, FLOOR_TOP + 2.7],
-        [22.2, FLOOR_TOP + 1.8],
-        [20, FLOOR_TOP + 3.8],
-      ]),
-      "mid",
-      true
-    )
-  );
+  out.push(post(CHUTE.y1 + 1.5));
+  const plate: Plan = {
+    x: GAUGE.x - 0.6,
+    y: CHUTE.y0 + 1,
+    w: 1.2,
+    d: CHUTE.y1 - CHUTE.y0 - 2,
+    r: 0.2,
+  };
+  const bottom = floorAt(GAUGE.x) + 4.6;
+  out.push(S(slabOf(plate, bottom, GAUGE.z - bottom, P, 2), { tone: "mid" }));
+  // Its two jaws on its face, the wider go and the narrower no-go, and their screws.
+  const face = plate.x + plate.w;
   out.push(
     L(
-      front(face, [
-        [18.6, FLOOR_TOP + 2.8],
-        [14, FLOOR_TOP + 2.8],
-      ]),
-      "faint",
-      true
+      frontRect(
+        face,
+        CHUTE.y1 - 3,
+        CHUTE.y1 - 11,
+        bottom + 1.6,
+        GAUGE.z - 1.6,
+        0.6
+      ),
+      "lo"
     )
   );
   out.push(
-    D(
-      [
-        [face, 27.4, FLOOR_TOP + LIP_H / 2],
-        [face, 10.6, FLOOR_TOP + LIP_H / 2],
-      ],
-      0.4,
-      "mid"
+    L(
+      frontRect(
+        face,
+        CHUTE.y0 + 10,
+        CHUTE.y0 + 4,
+        bottom + 1.6,
+        GAUGE.z - 3.6,
+        0.6
+      ),
+      "lo"
     )
   );
-  // Corner rivets on the walls' tops.
   out.push(
-    D(
-      [
-        [TRAY.x + WALL / 2, TRAY.y + 2, FLOOR_TOP + WALL_H],
-        [TRAY.x + WALL / 2, TRAY.y + TRAY.d - 2, FLOOR_TOP + WALL_H],
-        [TRAY.x + TRAY.w - 4, TRAY.y + WALL / 2, FLOOR_TOP + WALL_H],
-        [TRAY.x + TRAY.w - 4, TRAY.y + TRAY.d - WALL / 2, FLOOR_TOP + WALL_H],
-      ],
-      0.4,
-      "mid"
-    )
+    screwFront(face, CHUTE.y0 + 13.5, GAUGE.z - 2, 0.45),
+    screwFront(face, CHUTE.y1 - 13.5, GAUGE.z - 2, 0.45)
   );
+  return out.join("");
+}
+
+/** The stamp rack: its block, the ink pad's tin in front, two stamps standing in it. */
+function rack() {
+  const out = [halo(insetPlan(RACK, 1), 0, 0.4)];
+  out.push(S(slabOf(RACK, 0, 3, P, 3, 0.4), { tone: "mid" }));
+  out.push(L(planOutline(insetPlan(RACK, 1), 3, P, 3), "faint"));
+  for (const y of [RACK.y + 6, RACK.y + RACK.d - 6]) {
+    const F = axis([RACK.x + RACK.w / 2, y, 3], [0, 0, 1]);
+    out.push(
+      S(
+        slabOf(
+          { x: RACK.x + 1.5, y: y - 3, w: RACK.w - 3, d: 6, r: 0.4 },
+          3,
+          2.4,
+          P,
+          2
+        ),
+        { tone: "lo" }
+      )
+    );
+    out.push(S(puck(2.4, 5.4, 0.9, F), { tone: "mid" }));
+    out.push(
+      S(
+        turn(
+          [
+            [5, 0],
+            [5, 1.6],
+            [6, 2.4, 1],
+            [7.4, 2.6, 1],
+            [8.6, 2, 1],
+            [9.2, 0],
+          ],
+          F
+        ),
+        { tone: "hi" }
+      )
+    );
+    out.push(L(arc(F, 5.8, 2.24, { slope: 0.8 }), "faint"));
+  }
+  // The ink pad in its tin, beside the rack.
+  const pad = { x: RACK.x, y: RACK.y - 11, w: 8, d: 8, r: 1 };
+  out.push(S(slabOf(pad, 0, 1.8, P, 3, 0.3), { tone: "mid" }));
+  out.push(L(planOutline(insetPlan(pad, 1), 1.8, P, 3), "lo"));
   return out.join("");
 }
 
 export function review() {
   return figure(
     VIEW,
-    "An in-tray on a platform scale. Tasks land in the tray once their checks pass; it is empty, and the scale's needle rests on zero.",
-    [bench(BENCH, true), body(), dial(), column(), pan(), tray()]
+    "A review desk: a chute brings each finished task through its checks onto a light table, to be looked at under a loupe and stamped accepted or sent back. The glass is empty, the chute's flag lies down, and Caw stands beside the table, waiting.",
+    [
+      bench(BENCH, true),
+      gauge("back"),
+      chute("back"),
+      gauge("front"),
+      table(),
+      chute("front"),
+      loupe(),
+      rack(),
+      caw(P, { at: CAW_AT, size: CAW_H, facing: 1.25, eyes: "open" }),
+    ]
   );
 }
