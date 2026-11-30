@@ -38,6 +38,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
+  import { bareWells } from "../../graph/DirectionWell.svelte";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
@@ -60,6 +61,10 @@
   const media = blockMediaHere();
   /** It shows an option inside its tile (BlockOption): the drawing alone. */
   const inTile = pickHere() !== undefined;
+  if (inTile) {
+    // The tile's picture is the drawing's well (OptionGroupItem, under glass).
+    bareWells();
+  }
   const asked = $derived(String(props.artifact ?? ""));
   const caption = $derived(props.caption ? String(props.caption) : "");
   const size = $derived(blockSize(props.size) ?? "medium");
