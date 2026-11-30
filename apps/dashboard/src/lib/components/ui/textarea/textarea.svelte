@@ -118,7 +118,10 @@
       // Its area holds its radius, which it takes; without one, its own.
       "control control-field",
       area ? "rounded-inherit" : "rounded-sm",
-      "flex min-h-16 w-full resize-none py-2",
+      // Its first line stands where an input's one line stands: the room a
+      // field of the control height leaves round its line inside its edge,
+      // as a mark box of that height reckons it (design.css `mark-h-*`).
+      "flex min-h-16 w-full resize-none mark-h-control-md py-(--mark-py)",
       "px-3 text-tx",
       "type-body placeholder:text-tx-2",
       "disabled:cursor-not-allowed",
