@@ -31,7 +31,7 @@
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { formatAgeShort, formatDistanceToNow } from "#lib/utils/time.js";
   import {
     type BranchOptions,
@@ -251,6 +251,9 @@
     tall &&
     ((node.kind === "session" && node.entry !== null) ||
       node.kind === "stored");
+
+  /** Where this skeleton stands: its last-seen shape is kept under it. */
+  const PICKERS_RECENT_LIST_SLOT = "pickers:recent-list";
 </script>
 
 <!-- A row of the tree, keyed in the one list (`rows`, or an "N older"
@@ -266,6 +269,7 @@
       node.kind === "older" && "kit-tree-compact",
     ]}
     {...lineAttrs(item.line)}
+    data-bones-row
     data-flip="box"
     data-line-open={isOpen(node) || undefined}
     data-recent-group={node.kind === "group" ? node.group.path : undefined}
@@ -377,34 +381,35 @@
       options={RECENT_OPTIONS}
     />
   </Sidebar.GroupLabel>
-  {#if !home.ready}
-    <!-- Rows where the list will stand while the first read is out. -->
-    <div aria-busy="true" class="flex flex-col gap-space-1" role="status">
-      {#each [0, 1, 2] as row (row)}
-        <Skeleton class="w-full" height="control-sm" />
-      {/each}
-    </div>
-  {:else if entries.length === 0}
-    <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2" data-flip>
-      {sidebarWords.recentNone}
-    </p>
-  {:else}
-    <!-- The rail's working rows echo in turn, top to bottom (motion/echo);
+  <SkeletonOf
+    count={entries.length}
+    loading={!home.ready}
+    name="pickers-recent-list"
+    {...{ slot: PICKERS_RECENT_LIST_SLOT }}
+    typical={{ count: 3 }}
+  >
+    {#if entries.length === 0}
+      <p class="m-0 px-space-3 py-space-2 type-meta text-tx-2" data-flip>
+        {sidebarWords.recentNone}
+      </p>
+    {:else}
+      <!-- The rail's working rows echo in turn, top to bottom (motion/echo);
          the open conversation's row takes the list's pill (highlight). -->
-    <div {@attach highlight(ROW_PILL)} {@attach echoBeat()}>
-      <!-- One flat tree, every row keyed (`rows`); between the groups at
+      <div {@attach highlight(ROW_PILL)} {@attach echoBeat()}>
+        <!-- One flat tree, every row keyed (`rows`); between the groups at
            the root, a section's room. -->
-      <ul
-        class="kit-tree kit-tree-rail flex flex-col"
-        data-roots-tall={levels.length === 0 || undefined}
-        style:--line-root-gap={levels.length > 0
-          ? "var(--spacing-space-3)"
-          : undefined}
-      >
-        {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
-          {@render treeRow(item)}
-        {/each}
-      </ul>
-    </div>
-  {/if}
+        <ul
+          class="kit-tree kit-tree-rail flex flex-col"
+          data-roots-tall={levels.length === 0 || undefined}
+          style:--line-root-gap={levels.length > 0
+            ? "var(--spacing-space-3)"
+            : undefined}
+        >
+          {#each build ? build.rows(rows, RAIL_STAGE.recent) : rows as item (item.key)}
+            {@render treeRow(item)}
+          {/each}
+        </ul>
+      </div>
+    {/if}
+  </SkeletonOf>
 </Sidebar.Group>
