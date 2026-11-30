@@ -37,16 +37,14 @@
   /** Its root is open: only then is its portal in the body (tooltip-open.ts). */
   const open = isOpen();
 
-  /** How far it stands off its anchor. It draws no arrow: a light tooltip's
-      turned square read as a nub on its edge (the owner's pin on the
-      tooltip: "the sudden nipple on the tooltip"). */
-  const GAP = 5;
+  /** How far its arrow stands out of its side, which it stands off its anchor by too. */
+  const ARROW = 6;
 
   /** Its layer's box: on its trigger, or the element its site names (anchored.svelte.ts). */
   const layer = layerProps(() => ({
     side,
     align,
-    sideOffset: sideOffset + GAP,
+    sideOffset: sideOffset + ARROW,
     alignOffset,
     collisionPadding,
     customAnchor,
@@ -88,6 +86,22 @@
         <div {...layer}>
           <div {...props}>
             {@render children?.()}
+            <!-- Its arrow: a sharp triangle of its ground on the side it
+                 opened from, pointing at its anchor's centre, ringed on its
+                 two outer edges in the tooltip's own ring (theme.css
+                 `tip-arrow`). A turned rounded square read as a nub (the
+                 owner's pins: "the sudden nipple", then "where is the
+                 tooltip's triangle"). -->
+            <svg
+              aria-hidden="true"
+              class="tip-arrow"
+              data-slot="tooltip-arrow"
+              height="6"
+              viewBox="0 0 12 6"
+              width="12"
+            >
+              <path d="M0 0L6 5.5L12 0" />
+            </svg>
           </div>
         </div>
       {/snippet}
