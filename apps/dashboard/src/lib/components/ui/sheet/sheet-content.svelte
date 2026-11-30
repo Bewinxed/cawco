@@ -74,8 +74,8 @@
       side?: Side;
       /**
        * The sheet's name. The kit draws the sheets' one header with it
-       * (DESIGN.md, Sheet: Close leading, then the title in the title
-       * role), so no sheet stands without a name or a Close. A
+       * (the title in the title role, then Close at the header's trailing
+       * end), so no sheet stands without a name or a Close. A
        * name that changes morphs in place (MorphText, DESIGN.md, The Steady
        * Swap Rule).
        */
@@ -208,7 +208,12 @@
               }
             )}
           >
-            <!-- The kit's one Close, leading, before the title. -->
+            <SheetPrimitive.Title
+              class={cn(head.title(), "me-auto")}
+              data-slot="sheet-title"
+              ><MorphText text={title} wrap /></SheetPrimitive.Title
+            >
+            <!-- The kit's one Close, last, at the trailing end. -->
             <div class="flex flex-none">
               <SheetPrimitive.Close>
                 {#snippet child({ props })}
@@ -216,11 +221,6 @@
                 {/snippet}
               </SheetPrimitive.Close>
             </div>
-            <SheetPrimitive.Title
-              class={cn(head.title(), "me-auto")}
-              data-slot="sheet-title"
-              ><MorphText text={title} wrap /></SheetPrimitive.Title
-            >
           </div>
         {/if}
         {@render children?.()}

@@ -25,10 +25,10 @@
       body: "phone:p-space-4 max-phone:px-4 max-phone:pb-[calc(--spacing(4)+var(--safe-bottom))]",
       /** The sheet's grabber, the drawer's own (ui/drawer), under the phone line only. */
       grabber: "phone:hidden",
-      /** Close (ui/layer-close): the kit's one layer Close, leading the
+      /** Close (ui/layer-close): the kit's one layer Close, ending the
           title's line, centred on it; on the sheet, under the grabber. */
       close:
-        "absolute z-3 start-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:start-4 max-phone:top-[calc(--spacing(7)+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
+        "absolute z-3 end-space-4 top-[calc(var(--spacing-space-4)+(var(--leading-lg)-var(--spacing-control-md))/2)] max-phone:end-4 max-phone:top-[calc(--spacing(7)+--spacing(1.5)+(var(--leading-lg)-var(--spacing-control-md))/2)]",
     },
   });
 
@@ -80,7 +80,7 @@
       body: { document: { grid: "flex flex-col overflow-hidden" } },
       closed: {
         true: {
-          grid: "[&>*:first-child]:ps-[calc(var(--spacing-control-md)+var(--spacing-space-3))]",
+          grid: "[&>*:first-child]:pe-[calc(var(--spacing-control-md)+var(--spacing-space-3))]",
         },
       },
     },
