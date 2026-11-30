@@ -144,7 +144,7 @@ import type {
   WorkItemSubmission,
   WorkOrigin,
 } from "./db/stored-types";
-import { decideDispatch, type TurnFacts } from "./decide";
+import { decideDispatch } from "./decide";
 import type { designOnBase, designSection } from "./design-system";
 import { type HeldInput, handedInputs } from "./handed-input";
 import {
@@ -157,6 +157,7 @@ import {
 import { byId } from "./handles";
 import type { ReportingSession } from "./hub-shapes";
 import { holdsBut, type ItemHold, itemHold } from "./item-holds";
+import type { CacheState } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import { failedWith, statusCommand } from "./landing";
 import {
@@ -639,6 +640,12 @@ interface WorkItemDeps extends Pick<
     projectId: string | null
   ) => DashboardReach | undefined;
   /**
+   * `row`'s prompt cache at `now` (keep-alive.ts `cacheState`): whether the
+   * session that owns a `delegate` call's work is warm
+   * ({@link createWorkItems}'s `warmOwner`).
+   */
+  readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
+  /**
    * Whether `machineId`'s custody of session `instanceId` is undecided:
    * the machine is away or reconnecting and has not yet said which
    * processes it still holds, or it holds that one's process unadopted. Its
@@ -853,12 +860,6 @@ interface WorkItemDeps extends Pick<
       taskId: string
     ) => Promise<Todo[] | ProblemsOf<ReturnType<Tasks["get"]>>>;
   };
-  /**
-   * What `row`'s next turn is priced on (server.ts `turnFactsOf`): its cache,
-   * context and measured prices, for a warm owner against a fresh start
-   * ({@link createWorkItems}'s `warmOwner`).
-   */
-  readonly turnFacts: (row: PublicInstanceRow, now: number) => TurnFacts;
   /** The delegate types a session of the project sees (the fleet's without one), read at dispatch. */
   readonly types: (projectId?: string | null) => DelegateType[];
   /**
@@ -1375,6 +1376,7 @@ export const createWorkItems = ({
   projectReached,
   awaitsSend,
   browserDashboard,
+  cacheOf,
   call,
   command,
   custodyPending,
@@ -1412,7 +1414,6 @@ export const createWorkItems = ({
   startHeld,
   tellYou,
   todos,
-  turnFacts,
   types,
   untellYou,
   untilRead,
@@ -1961,31 +1962,26 @@ export const createWorkItems = ({
   };
 
   /**
-   * THE DISPATCH PRICE (tsk-607): a `delegate` call of a type that builds,
-   * for work a session its caller started already owns ({@link ownerOf}),
-   * is refused while that owner's cache is warm and its next turn costs
-   * less than a fresh start's first turn, both as recorded usage prices
-   * them (decide.ts `decideDispatch`), its refusal
-   * naming the owner, both prices and the call that gives it the work. A
-   * call that names a workspace already goes to its owner; a type with
-   * `freshContext` starts fresh by design. A call naming its task never
-   * comes here (work-item-calls.ts): an attempt is the task's own item,
-   * which no handoff or follow-up carries. Answers the refusal, the line a
-   * started call adds when it could not be priced, or nothing.
+   * THE WARM OWNER (tsk-607): a `delegate` call of a type that builds, for
+   * work a session its caller started already owns ({@link ownerOf}), is
+   * refused while that owner's cache is warm, whatever either side costs
+   * (decide.ts `decideDispatch`): the session with the work's context takes
+   * it, and the refusal names that session and the call that gives it the
+   * work. A call that names a workspace already goes to its owner; a type
+   * with `freshContext` starts fresh by design. A call naming its task
+   * never comes here (work-item-calls.ts): an attempt is the task's own
+   * item, which no handoff or follow-up carries. Answers the refusal, the
+   * line a started call adds when the owner's cache could not be read, or
+   * nothing.
    */
   const warmOwner = (request: DelegateCall) => {
     const held = heldWork(request);
     if (!held) {
       return;
     }
-    const { owner, row, start } = held;
+    const { owner, row } = held;
     const now = Date.now();
-    const facts = turnFacts(row, now);
-    const choice = decideDispatch({
-      now,
-      owner: facts.session,
-      freshUsd: start.usd(),
-    });
+    const choice = decideDispatch(cacheOf(row, now));
     const link = sessionLink(row.id, boardTitle(row));
     if (choice.kind === "handoff") {
       return problem(409, {
@@ -1995,35 +1991,23 @@ export const createWorkItems = ({
           handle: sessionLabel(row).tag,
           owns: owner.owns,
           minutes: Math.max(1, Math.round((choice.until - now) / MINUTE_MS)),
-          ownerUsd: choice.ownerUsd,
-          freshUsd: choice.freshUsd,
-          fresh: start.name,
           ...(LIVE.has(owner.item.state) ? {} : { workspace: owner.workspace }),
         }),
       });
     }
-    if (choice.why !== "unknown") {
-      return;
-    }
-    const unknown = [
-      [facts.session.cache.kind === "unknown", "its cache state is unknown"],
-      [choice.ownerUsd === null, "it has no priced turn yet"],
-      [choice.freshUsd === null, start.unpriced],
-    ] as const;
-    return workWords.notPriced(
-      link,
-      owner.owns,
-      unknown.flatMap(([is, what]) => (is ? [what] : []))
-    );
+    return choice.why === "unknown"
+      ? workWords.ownerCacheUnknown(link, owner.owns)
+      : undefined;
   };
 
   /**
-   * A `delegate` call {@link warmOwner} prices, and what it is priced
-   * against: the new session it would start ({@link freshStartOf}), and the
-   * session its caller started that already holds its work ({@link
-   * ownerOf}) with that session's row. Nothing for a call that names a
-   * workspace (it goes to its owner already) or runs on the host, one that
-   * names neither owned files nor `from`, or one nobody holds the work of.
+   * A `delegate` call {@link warmOwner} checks, and the session its caller
+   * started that already holds its work ({@link ownerOf}) with that
+   * session's row. Nothing for a call that names a workspace (it goes to
+   * its owner already) or runs on the host, one that names neither owned
+   * files nor `from`, one of a type with `freshContext` (it always starts
+   * fresh) or whose type does not resolve (its start says why), or one
+   * nobody holds the work of.
    */
   const heldWork = (request: DelegateCall) => {
     const [parent] =
@@ -2034,37 +2018,13 @@ export const createWorkItems = ({
       return;
     }
     const projectId = parent.projectId ?? null;
-    const start = freshStartOf(request, projectId);
-    const owner = start && ownerOf(request, parent, projectId);
-    const [row] = owner ? db.getInstancesByIds([owner.item.instanceId]) : [];
-    return start && owner && row ? { start, owner, row } : undefined;
-  };
-
-  /**
-   * The new session a `delegate` call would start, as {@link warmOwner}
-   * prices it: its type's name (its harness's with none), what its first
-   * turn costs as every recorded one of its type and harness cost (a fork's
-   * as the recorded forks'), and how that price is named while unknown.
-   * Nothing for a type with `freshContext`, which always starts fresh, or a
-   * call whose type does not resolve (its start says why).
-   */
-  const freshStartOf = (request: DelegateCall, projectId: string | null) => {
     const resolved = resolveSpawnType(types(projectId), request);
     if (resolved instanceof ElysiaStatus || resolved.type?.freshContext) {
       return;
     }
-    const { harness } = resolved;
-    const type = resolved.type?.name;
-    const name = type ?? harness;
-    const forked = request.fork === true;
-    return {
-      name,
-      unpriced: `no ${forked ? "forked" : "fresh"} ${name} session on ${harness} has a priced first turn yet`,
-      usd: () =>
-        type === undefined
-          ? null
-          : db.turnUsage.firstTurnUsd(type, harness, forked),
-    };
+    const owner = ownerOf(request, parent, projectId);
+    const [row] = owner ? db.getInstancesByIds([owner.item.instanceId]) : [];
+    return owner && row ? { owner, row } : undefined;
   };
 
   /**

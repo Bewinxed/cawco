@@ -4,9 +4,6 @@
 
 import { quote } from "@cawco/providers/quote";
 
-/** Dollars as a price is said: cents, or tenths of a cent below a dime. */
-const usdWords = (usd: number): string => `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`;
-
 export const workWords = {
   /** A delegate dismissed, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`). */
   notDismissedThen: "so the delegate was not dismissed.",
@@ -145,34 +142,30 @@ export const workWords = {
   /**
    * A `delegate` call refused for its warm owner (hub work-items.ts
    * `warmOwner`): the session that already owns the work, by its link and
-   * handle; what it owns; how long its cache stays warm; its next turn's
-   * price against a fresh start's first turn; and the call that sends it the work, a
-   * handoff while it runs, a follow-up in its workspace once it reported.
+   * handle; what it owns; how long its cache stays warm; and the call that
+   * gives it the work, a handoff while it runs, a follow-up in its
+   * workspace once it reported.
    */
   warmOwnerRefused: (owner: {
     link: string;
     handle: string;
     owns: string;
     minutes: number;
-    ownerUsd: number;
-    freshUsd: number;
-    fresh: string;
     /** Its workspace, once it reported; absent while it runs. */
     workspace?: string;
   }) =>
-    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. Its next turn costs ${usdWords(owner.ownerUsd)} by its recent turns; a fresh ${owner.fresh} session's first turn costs ${usdWords(owner.freshUsd)} by the ones recorded. Give it the work instead: ${
+    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. The session with the work's context takes it: ${
       owner.workspace
         ? `delegate({ workspace: "${owner.workspace}", title, prompt })`
         : `handoff({ target: "${owner.handle}", message })`
     } with this brief.`,
   /**
-   * What a started `delegate` adds when it could not be priced against the
-   * session that owns its work (hub work-items.ts `warmOwner`): that session,
-   * what it owns, and each reason a price or reading was unknown, a clause
-   * each.
+   * What a started `delegate` adds when the cache of the session that owns
+   * its work could not be read (hub work-items.ts `warmOwner`): that
+   * session, and what it owns.
    */
-  notPriced: (link: string, owns: string, unknown: readonly string[]) =>
-    `Not priced against ${link}, which owns ${owns}: ${unknown.join("; ")}.`,
+  ownerCacheUnknown: (link: string, owns: string) =>
+    `Started without checking ${link}, which owns ${owns}: its cache state is unknown.`,
   /** `type`: the caller's own delegate type, when it has one. */
   mayStartOnly: (type: string | null, allowed: readonly string[]) =>
     `${type ? `This session's type ${type}` : "This session"} may start only: ${allowed.join(", ")}.`,
