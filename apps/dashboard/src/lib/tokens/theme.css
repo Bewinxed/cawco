@@ -718,14 +718,11 @@
    that blended with the shadow"). No line is drawn inside a piece's top.
 
    The ring is `--ring`'s ink (each recipe names it; the edge ink when none
-   does), drawn outside the box. On a screen under 1.5 device pixels per
-   CSS pixel a 1px curve splits its pixel over two at half ink, so a corner
-   reads fainter than its sides (pin 97): there the ring wears a feather, a
-   1px blur of its own ink, which fills the curve's half-covered pixels, and
-   the ring gives back what the feather adds to its own pixel, so a
-   straight run carries the original's ink. Measured in Chromium, WebKit
-   and Firefox against ac52ddb91a and the 1.5px edge it replaces (the
-   design board's edge sheet, 2026-11-30).
+   does), drawn outside the box: one layer, no blur. Each placement adds
+   only what the rule names, so a piece paints at most four layers in flow
+   and a float its tiers besides; no layer patches another (the owner's
+   pin on the board, 2026-11-30: "did you pile on many fixes… this can nuke
+   the performance").
 
      -1  in flow    `edge-sunk`   ring, the contact inside its top
       0  in flow    `edge-flat`   ring
@@ -745,29 +742,7 @@
   inherits: false;
 }
 @utility edge-ring {
-  --edge:
-    0 0 0 var(--ring-w)
-      light-dark(
-        oklch(
-          from var(--ring, var(--edge-ink)) l c h /
-            calc(alpha* var(--ring-share-day))
-        ),
-        oklch(
-          from var(--ring, var(--edge-ink)) l c h /
-            calc(alpha* var(--ring-share-night))
-        )
-      ),
-    0 0 var(--feather-blur)
-      light-dark(
-        oklch(
-          from var(--ring, var(--edge-ink)) l c h /
-            calc(alpha* var(--feather-share-day))
-        ),
-        oklch(
-          from var(--ring, var(--edge-ink)) l c h /
-            calc(alpha* var(--feather-share-night))
-        )
-      );
+  --edge: 0 0 0 var(--ring-w) var(--ring, var(--edge-ink));
 }
 @utility edge-flat {
   @apply edge-ring;
@@ -1288,7 +1263,7 @@
   --control-fill: transparent;
   --control-on-edge: transparent;
   --control-on-layer: transparent;
-  --control-duration: var(--duration-base);
+  --control-duration: var(--duration-slow);
   &:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
     --control-lift: 0 0 #0000;
     --control-hover: transparent;
@@ -1578,17 +1553,7 @@
      it). The edge ink is the interface grey ui-2 (text at low opacity, so
      it reads the same on any ground). The contact is ac52ddb91a's own,
      black at .10 by day and .50 by night under the ring; the step is one
-     2/4 layer of the ladder's ink. On a 1x screen the ring wears its
-     feather (a 1px blur of its own ink, three times its alpha by day and
-     twice by night) and gives back what the feather adds to its own pixel
-     (0.8 of its alpha by day, 0.92 by night), so a curve keeps its ink
-     while a straight run carries the original's. Only at 1x: there every
-     box stands on whole device pixels, and at a fractional scale the blur
-     is drawn from the box where it stands between pixels but cut where the
-     box is snapped to them, so its core showed past an edge that fell
-     between rows and that edge read heavier than its neighbours (the
-     owner's pin on the board, 2026-11-30). From 1.5x the ring's own pixels
-     cover a curve. */
+     2/4 layer of the ladder's ink. */
   :root {
     --edge-ink: var(--color-ui-2);
     --edge-contact-ink: light-dark(oklch(0% 0 0 / 0.1), oklch(0% 0 0 / 0.5));
@@ -1603,28 +1568,8 @@
     --edge-step: 0 2px 4px var(--edge-step-ink);
     /* The rule's stacks in the edge ink, whole, for a sheet that draws a
        box the kit's classes cannot reach (a vendor's editor or calendar,
-       app.css): flat (the ring and its feather), a step in flow, and a
-       level-2 float. */
-    --edge-flat-shadow:
-      0 0 0 var(--ring-w)
-        light-dark(
-          oklch(
-            from var(--edge-ink) l c h / calc(alpha * var(--ring-share-day))
-          ),
-          oklch(
-            from var(--edge-ink) l c h / calc(alpha * var(--ring-share-night))
-          )
-        ),
-      0 0 var(--feather-blur)
-        light-dark(
-          oklch(
-            from var(--edge-ink) l c h / calc(alpha * var(--feather-share-day))
-          ),
-          oklch(
-            from var(--edge-ink) l c h /
-              calc(alpha * var(--feather-share-night))
-          )
-        );
+       app.css): flat (the ring), a step in flow, and a level-2 float. */
+    --edge-flat-shadow: 0 0 0 var(--ring-w) var(--edge-ink);
     --edge-flow-shadow:
       var(--edge-flat-shadow), var(--edge-contact), var(--edge-step);
     --edge-sunk-shadow: var(--edge-flat-shadow), var(--edge-contact-in);
@@ -1636,11 +1581,6 @@
        step and first tier; the card's ring stays its box-shadow. */
     --edge-float-drop:
       var(--edge-contact), var(--edge-step), 0 4px 8px -1px var(--edge-tier-ink);
-    --feather-blur: 0px;
-    --feather-share-day: 0;
-    --feather-share-night: 0;
-    --ring-share-day: 1;
-    --ring-share-night: 1;
     /* The ring's width: one CSS pixel where that is a whole number of device
        pixels (1x, 2x, 3x); at a fractional scale, the whole number of device
        pixels nearest it, so it lands on whole pixel rows and columns on all
@@ -1674,16 +1614,6 @@
   @media (2.4x <= resolution < 2.7x) {
     :root {
       --ring-w: 1.2px;
-    }
-  }
-
-  @media (resolution < 1.2x) {
-    :root {
-      --feather-blur: 1px;
-      --feather-share-day: 3;
-      --feather-share-night: 2;
-      --ring-share-day: 0.8;
-      --ring-share-night: 0.92;
     }
   }
 
