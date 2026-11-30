@@ -5,8 +5,7 @@
    * file's): the status marks in Sessions' rows at 12px and at 24px, each
    * tile's picture in one of the ways a picture can stand in a tile
    * (`picture`), the larger one recommended. The tiles' padding and the
-   * room between a tile's lines read --tile-py and --tile-text-gap, the
-   * pick page's dials, the kit's own spacing until a dial sets them.
+   * room between a tile's name and note are its args, the pick page's dials.
    */
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -15,9 +14,15 @@
 
   let {
     picture,
+    padding,
+    lineGap,
   }: {
     /** How each tile's picture stands. */
     picture: "well" | "bare" | "bleed" | "glass" | "head";
+    /** The tiles' padding in px (the pick page's dial). */
+    padding: number;
+    /** The room between a tile's name and its note in px (the pick page's dial). */
+    lineGap: number;
   } = $props();
 
   const ROWS = [
@@ -43,7 +48,11 @@
   const tracks = tileTracks(2, "calc(var(--spacing) * 64)");
 </script>
 
-<div class="w-phone max-w-full">
+<div
+  class="w-phone max-w-full"
+  style:--tile-py="{padding}px"
+  style:--tile-text-gap="{lineGap}px"
+>
   <OptionGroup
     aria-label="Which size for the status marks in Sessions' rows?"
     layout="tiles"
@@ -52,7 +61,7 @@
   >
     {#each OPTIONS as option (option.name)}
       <OptionGroupItem
-        class="gap-y-(--tile-text-gap,var(--spacing-space-1)) mark-py-(--tile-py,var(--spacing-space-2))"
+        class="gap-y-(--tile-text-gap) mark-py-(--tile-py)"
         {picture}
         tile="shown"
         value={option.name}

@@ -10,7 +10,7 @@ import PictureTilesFrame from "./picture-tiles-frame.svelte";
 export default {
   title: "Kit/Picture tiles/Under glass",
   component: PictureTilesFrame,
-  args: { picture: "glass" },
+  args: { picture: "glass", padding: 8, lineGap: 4 },
 };
 
 /** The picture filling the tile, the words on glass over its foot. */
