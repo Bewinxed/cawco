@@ -16,7 +16,7 @@
    house makes (scripts/preflight.ts writes it). */
 @import "./lib/tokens/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities) source(".");
-/* The house faces, Atkinson Hyperlegible Next and Mono and Nunito, as every CawCo web
+/* The house faces, Geist, Geist Mono and Nunito, as every CawCo web
    surface serves them: woff2 pieces cut from the repository's own files (core
    house-faces.ts), written here by vite.config.ts's `houseFaces`. */
 @import "./house-faces/faces.css";

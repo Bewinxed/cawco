@@ -408,17 +408,14 @@
     "Nunito Variable", "Nunito Variable Fallback", ui-rounded, system-ui,
     sans-serif;
   --font-sans:
-    "Atkinson Hyperlegible Next Variable",
-    "Atkinson Hyperlegible Next Variable Fallback", ui-sans-serif, system-ui,
+    "Geist Variable", "Geist Variable Fallback", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
   --font-mono:
-    "Atkinson Hyperlegible Mono Variable",
-    "Atkinson Hyperlegible Mono Variable Fallback", ui-monospace, "SF Mono",
-    monospace;
-  /* The sans face's cap height, of the em (Atkinson Hyperlegible Next's 668
-     of 1000, which its Mono shares): `mono-figure` brings the mono face's
-     capitals to it. */
-  --cap-height-sans: 0.668;
+    "Geist Mono Variable", "Geist Mono Variable Fallback", ui-monospace,
+    "SF Mono", monospace;
+  /* The sans face's cap height, of the em (Geist's 710 of 1000, which Geist
+     Mono shares): `mono-figure` brings the mono face's capitals to it. */
+  --cap-height-sans: 0.71;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;
