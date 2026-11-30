@@ -5,7 +5,7 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex lead-axis gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(var(--spacing-space-2)*2+--spacing(1.5))]",
+    base: "absolute inset-x-0 top-0 z-2 flex lead-axis lead-hang gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(var(--spacing-space-2)*2+--spacing(1.5))]",
     variants: {
       foot: { report: "pb-space-6" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
@@ -35,8 +35,8 @@
    * room at its end, the grid's gap under it. A glyph for what the dialog
    * is about (`icon`), or its status's (`tone`, as Alert's), stands before
    * the title in an icon tile one step above the dialog, on the lead grid's
-   * axis (design.css `lead-grid`): centred on the title's capitals, or its
-   * top on their cap top where more words follow the title, its baseline
+   * axis (design.css `lead-grid`), its top on the title's cap top however
+   * many lines the title runs to (`lead-hang`), its baseline
    * set in the title's face (`type-title`), the words after it on the text
    * keyline, trimmed to their ink (`lead-words`).
    */

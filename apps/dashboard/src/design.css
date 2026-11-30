@@ -482,12 +482,15 @@
     font-variant-ligatures: none;
   }
 
-  /* Headings balance their lines; running text avoids a one-word last
-     line. The longhand, so an element in a nowrap run stays unwrapped. */
+  /* Headings balance their lines, a heading drawn as a div by its
+     primitive (bits-ui's dialog and sheet titles) as an h2 is; running text
+     avoids a one-word last line. The longhand, so an element in a nowrap
+     run stays unwrapped. */
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  [role="heading"] {
     text-wrap-style: balance;
   }
 
@@ -3043,6 +3046,16 @@
     > .lead-words > :nth-child(2),
     > .lead-words ~ :is(.lead-words, .lead-last)
   ) {
+    --lead-hang: start;
+  }
+}
+/* A head whose title may run past one line (a dialog's): its mark hangs
+   from the title's cap top whatever its length, since CSS cannot see a
+   line break; centred on one line's capitals, a 24px tile stood above the
+   title's top (the owner's pin on the dialog: "the container is STILL not
+   aligned to the top of the header text"). */
+@utility lead-hang {
+  &.lead-axis {
     --lead-hang: start;
   }
 }
