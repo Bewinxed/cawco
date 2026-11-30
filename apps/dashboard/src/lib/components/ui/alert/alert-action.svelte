@@ -12,10 +12,12 @@
 
 <!-- Under the words, at the start of their column, while the notice is
      narrow; beside them from the container's `sm` width (448px of words,
-     glyph and action), centred on the title and its line. -->
+     glyph and action), on the title's line: it spans the words' rows, so it
+     shares the title's baseline (the lead grid's axis) without pushing the
+     line under the title down. -->
 <div
   class={cn(
-    "col-start-[-2] mt-space-1 justify-self-start @sm/alert:col-start-[-1] @sm/alert:row-start-1 @sm/alert:mt-0 @sm/alert:self-center @sm/alert:row-span-(--alert-rows)",
+    "col-start-2 mt-space-2 justify-self-start @sm/alert:col-start-3 @sm/alert:row-start-1 @sm/alert:row-span-2 @sm/alert:mt-0",
     className
   )}
   data-slot="alert-action"

@@ -1,14 +1,16 @@
 <script lang="ts">
   /**
-   * Canonical subgrid row (`ui/row`): spans every column of its enclosing
-   * `RowList` (`row-cells`) so lead marks, body text, trailing controls, and
-   * optional `below` content stay on the same vertical rails across every row
-   * without per-row `calc()` offsets. Its lead stands on the body's first
-   * line however many lines the body runs to (design.css `mark-icon`, the
-   * mark box's rule for a mark, at the lead column's size), the row's block
-   * room what its least height leaves round one line, so a one-line row is
-   * that height with its body and lead centred in it; its trail stands
-   * centred on the row.
+   * Canonical subgrid row (`ui/row`), on the lead grid (design.css
+   * `lead-grid`): it spans every column of its enclosing `RowList`
+   * (`row-cells`), so its lead mark centres in the lead column, its body
+   * starts on the text keyline and its trail ends on the list's content
+   * edge, the same in every row. Its lead, its body's first line and its
+   * trail stand on one axis, the first line (`lead-axis`), however many
+   * lines the body runs to. Its body is trimmed to its ink (`lead-words`):
+   * the lines in it stack as blocks. Its block room is what the row's least
+   * height leaves round the lead (`--spacing-row` less `--spacing-lead`,
+   * halved), above the lead and below the last baseline alike, so a
+   * one-line row is that height with everything centred on its line.
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -39,36 +41,28 @@
   this={as}
   data-slot="row-item"
   class={cn(
-    "row-cells min-h-row mark-h-row items-start gap-y-space-1 py-(--mark-py)",
+    "row-cells lead-axis min-h-row gap-y-space-1 lead-room-row",
     className
   )}
   {...rest}
 >
   {#if lead}
-    <span
-      data-slot="row-lead"
-      class="col-start-1 mark-icon mx-0 grid place-items-center [--mark-size:var(--spacing-row-compact)]"
-      data-box
-    >
+    <span data-slot="row-lead" class="col-start-1 lead-mark">
       {@render lead()}
     </span>
   {/if}
-  <span data-slot="row-body" class="col-start-2 min-w-0">
+  <span data-slot="row-body" class="col-start-2 lead-words min-w-0">
     {@render children()}
   </span>
   {#if trail}
-    <span
-      data-slot="row-trail"
-      class="col-start-3 flex items-center self-center justify-self-end gap-space-2"
-      data-box
-    >
-      {@render trail()}
+    <span data-slot="row-trail" class="col-start-3 lead-mark justify-self-end">
+      <span class="flex items-center gap-space-2">{@render trail()}</span>
     </span>
   {/if}
   {#if below}
     <div
       data-slot="row-below"
-      class="col-start-2 col-span-2 min-w-0 @max-xs/rows:col-start-1 @max-xs/rows:col-span-3"
+      class="col-start-2 col-span-2 lead-last min-w-0 @max-xs/rows:col-start-1 @max-xs/rows:col-span-3"
     >
       {@render below()}
     </div>

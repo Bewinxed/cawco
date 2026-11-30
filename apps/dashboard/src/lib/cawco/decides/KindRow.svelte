@@ -1,8 +1,11 @@
 <script lang="ts">
   /**
    * One kind of choice in Kinds of choice (build spec §3.6), on its list's
-   * grid (a subgrid row, so the deciders stand in one column): its glyph,
-   * its name (with the pen glyph when he added it) over the examples agents
+   * grid (a subgrid row, so the deciders stand in one column), on the lead
+   * grid's axis (design.css `lead-grid`): its glyph's tile in the lead
+   * column, the decider and the buttons centred on the name's line. It
+   * holds its glyph, its name (with the pen glyph when he added it) over
+   * the examples agents
    * read, who decides it across the fleet as face and name, then Rename and,
    * on a kind he added, Remove. In the `kinds` container under 480px the
    * decider stands under the examples.
@@ -79,18 +82,15 @@
   }
 </script>
 
-{#snippet glyph(Mark: typeof Glyph)}
-  <IconTile icon={Mark} />
-{/snippet}
-
 <li
   bind:this={row}
-  class="col-span-full grid min-w-0 grid-cols-subgrid items-start gap-y-space-2 border-b border-ui py-space-3 last:border-b-0"
+  class="col-span-full grid lead-axis min-w-0 grid-cols-subgrid gap-y-space-2 border-b border-ui py-space-3 last:border-b-0"
   data-kind-row={kind.id}
 >
-  <div class="col-start-1 row-start-1 @max-sm/kinds:row-span-2">
-    {@render glyph(Glyph)}
-  </div>
+  <IconTile
+    class="col-start-1 row-start-1 @max-sm/kinds:row-span-2"
+    icon={Glyph}
+  />
   {#if rename}
     <form
       class="col-start-2 -col-end-1 row-start-1 flex min-w-0 flex-col gap-space-2"
@@ -156,7 +156,7 @@
       </div>
     </form>
   {:else}
-    <div class="col-start-2 row-start-1 flex min-w-0 flex-col">
+    <div class="col-start-2 row-start-1 lead-words min-w-0">
       <span class="mark-line flex min-w-0 items-center gap-x-space-1">
         <span class="min-w-0 type-label font-medium text-tx wrap-anywhere"
           >{kind.name}</span
@@ -170,13 +170,13 @@
         {/if}
       </span>
       <span
-        class="type-meta text-tx-2 text-pretty wrap-anywhere first-letter:uppercase"
+        class="block type-meta text-tx-2 text-pretty wrap-anywhere first-letter:uppercase"
         >{kind.example}</span
       >
     </div>
     {#if holder}
       <p
-        class="mark-line m-0 col-start-3 row-start-1 flex min-w-0 items-center gap-x-space-2 self-center @max-sm/kinds:col-start-2 @max-sm/kinds:row-start-2"
+        class="mark-line m-0 col-start-3 row-start-1 flex min-w-0 items-center gap-x-space-2 @max-sm/kinds:col-start-2 @max-sm/kinds:row-start-2"
       >
         <span class="sr-only">{decidesWords.whoAcrossFleet(holder.name)}</span>
         <MemberFace member={holder} size={24} />
@@ -187,27 +187,29 @@
       </p>
     {/if}
     <div
-      class="col-start-4 row-start-1 flex items-center gap-x-space-3 self-center @max-sm/kinds:col-start-3 @max-sm/kinds:row-span-2"
+      class="col-start-4 row-start-1 lead-mark lead-fit-control-sm @max-sm/kinds:col-start-3 @max-sm/kinds:row-span-2"
     >
-      <Button
-        aria-label={decidesWords.rename(kind.name)}
-        data-rename
-        icon={IconPen}
-        onclick={startRename}
-        size="icon-sm"
-        variant="ghost"
-      />
-      {#if !kind.builtIn}
+      <span class="flex items-center gap-x-space-3">
         <Button
-          aria-label={decidesWords.removeKind(kind.name)}
-          disabled={asked}
-          icon={IconTrash}
-          onclick={() => who.askRemoveKind(kind.id, named)}
-          pending={who.counting === kind.id}
+          aria-label={decidesWords.rename(kind.name)}
+          data-rename
+          icon={IconPen}
+          onclick={startRename}
           size="icon-sm"
           variant="ghost"
         />
-      {/if}
+        {#if !kind.builtIn}
+          <Button
+            aria-label={decidesWords.removeKind(kind.name)}
+            disabled={asked}
+            icon={IconTrash}
+            onclick={() => who.askRemoveKind(kind.id, named)}
+            pending={who.counting === kind.id}
+            size="icon-sm"
+            variant="ghost"
+          />
+        {/if}
+      </span>
     </div>
   {/if}
   {#if fault}

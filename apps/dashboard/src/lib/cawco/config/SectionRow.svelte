@@ -93,12 +93,11 @@
 >
   <div
     data-slot="row"
-    class="group/row relative row-cells min-h-control-lg gap-y-space-1 rounded-sm py-space-2 transition-control data-two:min-h-14 has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
+    class="group/row relative row-cells lead-axis min-h-control-lg gap-y-space-1 rounded-sm lead-room-control-lg transition-control has-link-active:bg-ui light:has-link-active:bg-ui-2 light:has-link-active:inks-strong"
     data-off={enabled === false || undefined}
-    data-two={meta !== undefined || undefined}
   >
     <IconTile
-      class="col-start-2 @max-xs/rows:row-span-2 @max-xs/rows:self-center"
+      class="col-start-2"
       data-share={href ? `icon:${href}` : undefined}
       data-slot="tile"
       icon={tile ? undefined : Icon}
@@ -113,7 +112,7 @@
     </IconTile>
     <span
       data-slot="text"
-      class="col-start-4 flex min-w-0 flex-col gap-space-1 @max-xs/rows:col-span-2"
+      class="col-start-4 lead-words min-w-0 @max-xs/rows:col-span-2"
     >
       <!-- The name and its badge: where both don't fit, the badge goes
            under the name, so the name never truncates to nothing. -->
@@ -155,38 +154,43 @@
           data-slot="meta"
           data-whole={whole || undefined}
           data-code={code || undefined}
-          class="truncate text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
+          class="mt-space-1 line-clip text-tx-2 transition-opacity duration-(--duration-slow) ease-out type-meta group-data-off/row:opacity-55 data-code:type-code data-whole:overflow-visible data-whole:wrap-anywhere data-whole:whitespace-normal"
           title={whole ? undefined : meta}>{meta}</span
         >
       {/if}
     </span>
     <!-- A 32px ⋯ and a 32px switch: on a coarse pointer the gap opens to 16px,
          so each touch area reaches 44px before meeting its neighbour's. The
-         cluster holds the trailing subgrid rail; in a row too narrow to leave
-         the name room beside it (`@max-xs/rows`) it drops onto row 2 at the
-         body's start column. -->
+         cluster ends on the trailing keyline, centred on the name's line (a
+         mark on the lead grid's axis, `lead-mark`); in a row too narrow to
+         leave the name room beside it (`@max-xs/rows`) it drops onto row 2
+         at the body's start column. -->
     <span
-      data-slot="controls"
-      class="relative z-1 col-start-5 flex flex-none items-center gap-space-2 justify-self-end ghost-rest-fill hit-gap-x-space-2 not-empty:ms-space-3 @max-xs/rows:col-span-2 @max-xs/rows:col-start-4 @max-xs/rows:row-start-2 @max-xs/rows:ms-0 @max-xs/rows:justify-self-start coarse:gap-space-4 coarse:hit-gap-x-space-4"
+      class="relative z-1 col-start-5 lead-mark lead-fit-control-sm justify-self-end @max-xs/rows:col-span-2 @max-xs/rows:col-start-4 @max-xs/rows:row-start-2 @max-xs/rows:justify-self-start"
     >
-      {#if rollout}
-        {@render rollout()}
-      {/if}
-      {#if enabled !== undefined && ontoggle}
-        <!-- It shows what the row's `enabled` says: a switch whose save
+      <span
+        data-slot="controls"
+        class="flex items-center gap-space-2 ghost-rest-fill hit-gap-x-space-2 not-empty:ms-space-3 @max-xs/rows:ms-0 coarse:gap-space-4 coarse:hit-gap-x-space-4"
+      >
+        {#if rollout}
+          {@render rollout()}
+        {/if}
+        {#if enabled !== undefined && ontoggle}
+          <!-- It shows what the row's `enabled` says: a switch whose save
              fails goes back to its old side when the page puts it back. -->
-        <Switch
-          aria-label="{enabled ? 'Turn off' : 'Turn on'} {name}"
-          disabled={toggling}
-          bind:checked={() => enabled === true, (next) => ontoggle?.(next)}
-        />
-      {/if}
-      {#if trailing}
-        {@render trailing()}
-      {/if}
-      {#if actions.length > 0}
-        <RowMenu {actions} label={name} />
-      {/if}
+          <Switch
+            aria-label="{enabled ? 'Turn off' : 'Turn on'} {name}"
+            disabled={toggling}
+            bind:checked={() => enabled === true, (next) => ontoggle?.(next)}
+          />
+        {/if}
+        {#if trailing}
+          {@render trailing()}
+        {/if}
+        {#if actions.length > 0}
+          <RowMenu {actions} label={name} />
+        {/if}
+      </span>
     </span>
   </div>
   {#if below || note}

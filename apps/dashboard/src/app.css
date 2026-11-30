@@ -731,20 +731,32 @@
      popover's card and a dialog are): two steps above the page it opens
      over (ui/elevated's float), its ground, ring, night rim and layered
      shadow that level's, in place of sonner's own fill, edge and shadow;
-     its buttons stand a step above it (sonner.svelte). It is a mark box
-     (design.css `mark-box`), its glyph (sonner's `data-icon` cell, as big
-     as its icon) on its title's first line, its title and line on the
-     toast's own line height. */
+     its buttons stand a step above it (sonner.svelte). It is a box on the
+     lead grid (design.css `lead-grid`), one inset step round its ink: its
+     glyph (sonner's `data-icon` cell) centred in the lead column, its title
+     and line from the text keyline, trimmed to their ink, its buttons after
+     them, and the glyph and the buttons centred on the title's line, the
+     toast's one axis. A toast is never shorter than one led by its glyph
+     (the lead and its inset twice), so a stack of one-line toasts stands
+     even, its words centred in that height (its one line of items, which
+     never wraps: the words shrink first, centred by `align-content`). */
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
-    @apply surface mark-box mark-py-space-3;
+    @apply surface lead-axis;
     --surface-level: 2;
+    flex-wrap: wrap;
+    gap: var(--spacing-space-3);
+    min-block-size: calc(var(--spacing-lead) + 2 * var(--spacing-space-3));
+    padding: var(--spacing-space-3);
     border: 0;
     border-radius: var(--radius-lg);
     font: var(--font-weight-normal) var(--text-base) / var(--leading-base)
       var(--font-sans);
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] > [data-icon] {
-    @apply mark-icon;
+    @apply lead-mark;
+    inline-size: var(--spacing-lead);
+    block-size: auto;
+    margin: 0;
   }
   [data-sonner-toaster]
     [data-sonner-toast][data-styled="true"]
@@ -752,11 +764,21 @@
     > svg {
     margin: 0;
   }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    > [data-content] {
+    @apply lead-words;
+  }
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title],
   [data-sonner-toaster]
     [data-sonner-toast][data-styled="true"]
     [data-description] {
     line-height: inherit;
+  }
+  [data-sonner-toaster]
+    [data-sonner-toast][data-styled="true"]
+    [data-description] {
+    margin-block-start: var(--spacing-space-1);
   }
   /* Motion on the kit's scale. Sonner has no timing options, so its
      transitions are restated here.

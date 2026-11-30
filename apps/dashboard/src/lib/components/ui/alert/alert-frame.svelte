@@ -15,7 +15,6 @@
   let {
     variant,
     surface,
-    layout,
     icon: Icon,
     title,
     line,
@@ -25,8 +24,6 @@
     variant?: "default" | "destructive" | "warning" | "success" | "info";
     /** Standing on a card. */
     surface?: "card";
-    /** One line beside its action. */
-    layout?: "row";
     /** The glyph before its words, in its icon tile. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
     /** Its title. */
@@ -39,7 +36,7 @@
 </script>
 
 <div class="w-phone max-w-full">
-  <Alert icon={Icon} {layout} {surface} {variant}>
+  <Alert icon={Icon} {surface} {variant}>
     <AlertTitle>{title}</AlertTitle>
     {#if line}
       <AlertDescription>{line}</AlertDescription>

@@ -62,7 +62,6 @@ export const Live = {
 export const OnACard = {
   args: {
     surface: "card",
-    layout: "row",
     title: "Push notifications are off on this phone",
     line: undefined,
     action: "Turn on",

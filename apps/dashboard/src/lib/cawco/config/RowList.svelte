@@ -20,8 +20,10 @@
 </script>
 
 <!-- The ghost's host: the list is a `ul` owning the subgrid columns once
-     (`rows-grid`: inset | lead | gutter | body | controls | inset), so every
-     SectionRow's lead, text, controls, and `below` note align by construction. -->
+     (`rows-grid`: inset | lead | gutter | body | controls | inset), the lead
+     grid's keylines (design.css `lead-grid`) inside the ghost's bleed, so
+     every SectionRow's lead, text, controls, and `below` note align by
+     construction. -->
 <div class="-mx-space-2" {@attach highlight({ rows: '[data-slot="row"]' })}>
   <ul
     aria-label={label}
@@ -31,7 +33,7 @@
         ? "[&>li]:relative [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:inset-x-space-2 [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:border-ui"
         : "gap-y-space-1",
     ]}
-    style:--row-cols={"var(--spacing-space-2) var(--spacing-row-compact) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"}
+    style:--row-cols={"var(--spacing-space-2) var(--spacing-lead) var(--spacing-space-3) minmax(0, 1fr) auto var(--spacing-space-2)"}
     {@attach reflow()}
   >
     {@render children()}

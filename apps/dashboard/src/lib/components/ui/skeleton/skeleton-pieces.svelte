@@ -107,10 +107,8 @@
             {#snippet lead()}
               <IconTile icon={mark} tone="muted" />
             {/snippet}
-            <div class="flex min-w-0 flex-col">
-              <span class="truncate type-label text-tx">{machine.name}</span>
-              <span class="truncate type-meta text-tx-2">{machine.meta}</span>
-            </div>
+            <span class="line-clip type-label text-tx">{machine.name}</span>
+            <span class="line-clip type-meta text-tx-2">{machine.meta}</span>
             {#snippet trail()}
               <Badge variant={machine.live ? "live" : "secondary"}
                 ><span>{machine.badge}</span></Badge

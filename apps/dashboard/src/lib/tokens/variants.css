@@ -382,9 +382,11 @@
 @custom-variant slot-actions-table-col-when (&[data-slot="actions-table-col-when"]);
 @custom-variant slot-acts (&[data-slot="acts"]);
 @custom-variant slot-age (&[data-slot="age"]);
+@custom-variant slot-alert (&[data-slot="alert"]);
 @custom-variant slot-alert-action (&[data-slot="alert-action"]);
 @custom-variant slot-alert-description (&[data-slot="alert-description"]);
 @custom-variant slot-alert-dialog-media (&[data-slot="alert-dialog-media"]);
+@custom-variant slot-alert-title (&[data-slot="alert-title"]);
 @custom-variant slot-aname (&[data-slot="aname"]);
 @custom-variant slot-arc (&[data-slot="arc"]);
 @custom-variant slot-archive-rail (&[data-slot="archive-rail"]);
@@ -451,6 +453,8 @@
 @custom-variant slot-details-morph (&[data-slot="details-morph"]);
 @custom-variant slot-device (&[data-slot="device"]);
 @custom-variant slot-diagram (&[data-slot="diagram"]);
+@custom-variant slot-dialog-header (&[data-slot="dialog-header"]);
+@custom-variant slot-dialog-words (&[data-slot="dialog-words"]);
 @custom-variant slot-dials (&[data-slot="dials"]);
 @custom-variant slot-divider (&[data-slot="divider"]);
 @custom-variant slot-doc-head (&[data-slot="doc-head"]);
@@ -601,6 +605,7 @@
 @custom-variant slot-row (&[data-slot="row"]);
 @custom-variant slot-row-ask (&[data-slot="row-ask"]);
 @custom-variant slot-row-fault (&[data-slot="row-fault"]);
+@custom-variant slot-row-list (&[data-slot="row-list"]);
 @custom-variant slot-ruler-lane (&[data-slot="ruler-lane"]);
 @custom-variant slot-run-bar (&[data-slot="run-bar"]);
 @custom-variant slot-run-entry (&[data-slot="run-entry"]);
