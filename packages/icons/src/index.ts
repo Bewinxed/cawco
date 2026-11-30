@@ -191,6 +191,13 @@ export { default as IconDollar } from "~icons/solar/dollar-bold-duotone";
 export { default as IconCollapseOthers } from "~icons/solar/double-alt-arrow-up-bold-duotone";
 export { default as IconDownload } from "~icons/solar/download-bold-duotone";
 export { default as IconAlert } from "~icons/solar/exclamation-mark-bold-duotone";
+/**
+ * The status glyphs in Solar's solid bold cut, one tone, so they read in a
+ * status's ink and in white on its fill (ui/icon-tile/status.ts).
+ */
+export { default as IconAlertBold } from "~icons/solar/exclamation-mark-bold";
+export { default as IconErrorBold } from "~icons/solar/close-bold";
+export { default as IconSuccessBold } from "~icons/solar/check-bold";
 export { default as IconEye } from "~icons/solar/eye-bold-duotone";
 export { default as IconEyeClosed } from "~icons/solar/eye-closed-bold-duotone";
 export { default as IconEyeClosedLinear } from "~icons/solar/eye-closed-linear";

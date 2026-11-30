@@ -34,7 +34,7 @@
       },
       size: {
         default: "h-9 mark-h-9",
-        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
+        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)] [&_svg:not([class*='size-'])]:size-icon-sm",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
@@ -47,8 +47,7 @@
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
         icon: "size-9",
-        "icon-xs":
-          "size-6 [&_svg:not([class*='size-'])]:size-icon-sm [&_svg_[opacity]]:opacity-100",
+        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-icon-sm",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[&_svg:not([class*='size-'])]:size-4.5",
         "icon-lg": "size-11",
