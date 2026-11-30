@@ -185,6 +185,10 @@
   --spacing-icon-sm: calc(var(--spacing) * 3);
   --spacing-icon-md: calc(var(--spacing) * 4);
   --spacing-icon-lg: calc(var(--spacing) * 5);
+  /* A key's symbol (IconKeySymbol): its 16-unit grid's 2-to-14 band at the
+     cap height of the words beside it, whatever the face; a length of the
+     face, off the 4px grid, so outside the spacing scale. */
+  --icon-cap: calc(4cap / 3);
 
   --spacing-control-sm: calc(var(--spacing) * 8);
   --spacing-control-md: calc(var(--spacing) * 9);
@@ -394,6 +398,24 @@
   --color-on-accent-wash: light-dark(
     oklch(from var(--neutral-100) l c h / 0.2),
     oklch(from var(--base-black) l c h / 0.2)
+  );
+  /* A key on a tooltip's inverted ink (theme.css `tip-key`): one step
+     lighter than that ink, ringed and rimmed in its scale. */
+  --color-tip-key: light-dark(
+    oklch(from var(--neutral-17) calc(l + 0.1) c h),
+    oklch(from var(--base-200) calc(l + 0.08) c h)
+  );
+  --color-tip-key-ring: light-dark(
+    oklch(from var(--neutral-100) l c h / 0.14),
+    oklch(from var(--neutral-0) l c h / 0.16)
+  );
+  --color-tip-key-rim: light-dark(
+    oklch(from var(--neutral-100) l c h / 0.12),
+    oklch(from var(--neutral-100) l c h / 0.7)
+  );
+  --color-tip-key-shadow: light-dark(
+    oklch(from var(--neutral-0) l c h / 0.5),
+    oklch(from var(--neutral-0) l c h / 0.22)
   );
   /* Brand art pigments (3): mascot, favicon, OG art. */
   --color-spark: var(--pigment-spark);
@@ -787,6 +809,18 @@
     inset 0 1px 0 var(--color-rim),
     0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
     0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
+}
+/* One step above a tooltip's ground: the tooltip is the page's ink
+   inverted, no level on the ladder, so its key takes a ground of its own a
+   step lighter than that ink, ringed and rimmed in the ink's scale under
+   the tightest shadow, its word in the tooltip's own ink (bg). */
+@utility tip-key {
+  background-color: var(--color-tip-key);
+  color: var(--color-bg);
+  box-shadow:
+    0 0 0 1px var(--color-tip-key-ring),
+    inset 0 1px 0 var(--color-tip-key-rim),
+    0 1px 1px var(--color-tip-key-shadow);
 }
 @utility lift-ink {
   color: light-dark(

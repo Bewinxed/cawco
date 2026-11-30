@@ -13,6 +13,10 @@ export { default as IconCheck } from "#lib/components/icons/CheckRead.svelte";
 export { default as IconClose } from "#lib/components/icons/Close.svelte";
 export { default as IconInfo } from "#lib/components/icons/Info.svelte";
 export { default as IconInfoMark } from "#lib/components/icons/InfoMark.svelte";
+export {
+  default as IconKeySymbol,
+  type KeySymbolName,
+} from "#lib/components/icons/KeySymbol.svelte";
 export { default as IconNotYet } from "#lib/components/icons/NotYet.svelte";
 export { default as IconToolMcp } from "#lib/components/icons/Plug.svelte";
 export { default as IconPlus } from "#lib/components/icons/Plus.svelte";
