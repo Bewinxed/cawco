@@ -540,13 +540,12 @@
   const benchDraft = new ComposerDraft();
   /** The drawing's height as laid out, px, for the box its scale stands in. */
   let tall = $state(0);
-  // The drawing laid out: its measure the stage's split gives it, as the page says it.
+  // The drawing laid out: its scale and its height, as the page says them.
   $effect(() => {
-    const at = fixed ?? measure;
     const scale = fit;
     const height = tall;
     untrack(() => {
-      link.laid = { fit: null, need: at + gutter, scale, tall: height };
+      link.laid = { scale, tall: height };
     });
   });
 

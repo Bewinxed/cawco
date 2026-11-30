@@ -169,18 +169,12 @@ function tellLaid(laidOut: StageLaid): void {
 
 /**
  * Under Adapt, the frame's box as the browser laid it out for the window's
- * resize, told the graph: as wide as the window, so it needs the window and
- * the gutters beside it, and as tall as the room under the panel's head.
+ * resize, told the graph: as tall as the room under the panel's head.
  */
 const adapted = new ResizeObserver(([entry]) => {
   const [box] = entry?.contentBoxSize ?? [];
   if (box && adapting()) {
-    tellLaid({
-      need: Math.ceil(innerWidth + 2 * GUTTER),
-      tall: Math.ceil(box.blockSize),
-      fit: null,
-      scale: 1,
-    });
+    tellLaid({ tall: Math.ceil(box.blockSize), scale: 1 });
   }
 });
 
@@ -221,12 +215,7 @@ function laid(): void {
   frame.style.transform = scale < 1 ? `scale(${scale})` : "";
   holder.style.width = `${width * scale}px`;
   holder.style.height = `${tall}px`;
-  tellLaid({
-    need: Math.ceil(width * scale + 2 * GUTTER + innerWidth - wide),
-    tall: Math.ceil(tall),
-    fit: null,
-    scale,
-  });
+  tellLaid({ tall: Math.ceil(tall), scale });
 }
 
 /* --- The scheme ------------------------------------------------------------ */

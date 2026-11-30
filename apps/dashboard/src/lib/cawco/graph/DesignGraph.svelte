@@ -45,8 +45,8 @@
    * The stage is the content and shows it directly, to the card's edges
    * with no frame round it (Liquid Glass: the content runs beneath the
    * floating controls); the room beside it on a desk is an inspector.
-   * The stage holds its drawing and no more (the page's `laid`), so the room takes
-   * what a form held to its measure leaves. Under the line where the
+   * The stage takes the width the split gives it, and the drawing follows
+   * that width in the same layout: nothing waits on the page. Under the line where the
    * surface holds both whole the room is the kit's bottom drawer, its stops
    * head, half and whole, the stage whole above it at the head stop.
    */
@@ -782,8 +782,6 @@
 
   // --- The stage brought to the kept state -------------------------------------
 
-  /** The width the stage asks of its column, px (StagePane `need`): the drawing and its panel; 0 until laid out. */
-  let stageNeed = $state(0);
   /**
    * The stage is on its way to the kept state; the surface says so as
    * `data-arriving`, so a read of the page (the probe kit's `--wait-for`)
@@ -2018,7 +2016,6 @@
       )}
     >
       <StagePane
-        bind:need={stageNeed}
         compare={againstState
           ? {
               name: comparedName,
@@ -2028,7 +2025,6 @@
           : null}
         {frame}
         {lang}
-        laid={link.laid}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

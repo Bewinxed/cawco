@@ -5,8 +5,8 @@
    * component stands in the kept state, live, at 1:1, on the page it lives
    * on with the page's gutter round it, in the scheme and at the width he
    * picked. The page lives on the stage's origin, so the panel draws only
-   * what surrounds it; what the drawing needs across, the page says
-   * (`laid`), and the split gives the stage that and no more.
+   * what surrounds it; the stage takes the width the split gives it, and
+   * the drawing follows that width in the same layout.
    *
    * The page runs to the panel's top beneath the artifact panel's floating
    * head and pads its top by that head's room alone (`room`, the panel's
@@ -29,7 +29,7 @@
    * what came in or changed, dashed for what went. Two states that don't
    * differ say so in the glass.
    */
-  import type { StageDifferences, StageLaid } from "@cawco/core/stage-graph";
+  import type { StageDifferences } from "@cawco/core/stage-graph";
   import { graphWords as words } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
@@ -45,13 +45,11 @@
     name,
     variant = null,
     stale = false,
-    laid,
     frame,
     compare = null,
     lang,
     onflip,
     ondifference,
-    need = $bindable(0),
     room = $bindable(0),
   }: {
     /** The kept state's name. */
@@ -60,8 +58,6 @@
     variant?: string | null;
     /** The hub's link is down: this is the last drawing. */
     stale?: boolean;
-    /** How the page laid the drawing out; null until it has. */
-    laid: StageLaid | null;
     /** The frame that holds the stage page, filling the field. */
     frame: Snippet;
     /**
@@ -80,12 +76,6 @@
     onflip: () => void;
     /** A difference's line pressed, by its place in what the page read: its ring brought into view. */
     ondifference: (index: number) => void;
-    /**
-     * The width the stage asks of its column, px: what the page needs
-     * across and the panel round it (its edge). 0 until the page has laid
-     * the drawing out.
-     */
-    need?: number;
     /** The room the panel's head floats over at the field's top, px (`--side-room`): the page pads its top by it, as a scroll view's content inset clears a bar at rest, its ground running beneath (The Title Bars Follow Liquid Glass Rule). */
     room?: number;
   } = $props();
@@ -93,8 +83,6 @@
   /** The most lines of differences the stage's head names; the rest are counted. */
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const LINES_SHOWN = 12;
-  /** The panel's own width less its field's: its edge. */
-  let edge = $state(-1);
   /** The panel's own width, px. */
   let panel = $state(0);
   const found = $derived(compare?.read?.found ?? []);
@@ -111,9 +99,6 @@
     listOpen ?? panel >= (browser ? numberOf("--spacing-c-graph-stage-min") : 0)
   );
   const uid = $props.id();
-  $effect(() => {
-    need = laid && edge >= 0 ? Math.ceil(laid.need + edge) : 0;
-  });
 </script>
 
 <section
@@ -128,15 +113,10 @@
     class="relative min-h-0 min-w-0 flex-1 bg-surface-page"
     style:--stage-room="{room}px"
     {@attach frameSize(
-      (node: HTMLElement) => {
-        const own = node.closest<HTMLElement>('[data-slot="stage"]');
-        return {
-          panel: own?.offsetWidth ?? 0,
-          edge: own ? own.offsetWidth - node.clientWidth : 0,
-        };
-      },
+      (node: HTMLElement) =>
+        node.closest<HTMLElement>('[data-slot="stage"]')?.offsetWidth ?? 0,
       (measured) => {
-        ({ panel, edge } = measured);
+        panel = measured;
       }
     )}
   >

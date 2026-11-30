@@ -131,6 +131,8 @@ const CHROME = `
 `;
 
 export interface InkChrome {
+  /** The tokens read so far let go: the scheme the overlay draws in changed (page.ts `takeTheme`). */
+  forgetTokens: () => void;
   /** The icon leaves (the next stroke starts). */
   hideIcon: () => void;
   /** A duration token in ms. */
@@ -175,9 +177,7 @@ export function inkChrome(shadow: ShadowRoot): InkChrome {
    * Each token's probe, by property and name: made and put in the shadow
    * root the first time it is asked, and kept, so reading a token writes
    * nothing to the page. Probes made and taken out on every read put nodes
-   * in and out and restyled the page on every draw of the pins. Each read
-   * is the page's style as it computes now: a theme or a scheme changed is
-   * read at once.
+   * in and out and restyled the page on every draw of the pins.
    */
   const probes = new Map<string, HTMLSpanElement>();
   const probeOf = (name: string, property: TokenProperty) => {
@@ -194,22 +194,49 @@ export function inkChrome(shadow: ShadowRoot): InkChrome {
     return probe;
   };
 
-  const token: InkChrome["token"] = (name, property = "color") =>
-    getComputedStyle(probeOf(name, property)).getPropertyValue(property);
+  /**
+   * Each token's value as read, by property and name. A token is the
+   * overlay's own (its sheet on the shadow root's host, tokens.ts), so its
+   * value changes only with the scheme the host draws in: kept until that
+   * changes ({@link InkChrome.forgetTokens}, the system's scheme below).
+   * Read afresh on every draw, a draw in the middle of the page's own work
+   * (a fold opening, a resize) made the page compute its whole style there
+   * and then, to answer a value that had not changed.
+   */
+  const read = new Map<string, string>();
+  const forgetTokens = () => read.clear();
+  // Until the host says a theme, the overlay draws in the system's scheme.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener(
+    "change",
+    forgetTokens
+  );
+  const token: InkChrome["token"] = (name, property = "color") => {
+    const key = `${property} ${name}`;
+    let value = read.get(key);
+    if (value === undefined) {
+      value = getComputedStyle(probeOf(name, property)).getPropertyValue(
+        property
+      );
+      read.set(key, value);
+    }
+    return value;
+  };
   const tokens: InkChrome["tokens"] = (asked) => {
-    // Every probe in before any is read: the page's style is computed once for all.
-    const read = Object.entries(asked).map(([key, entry]) => {
+    const entries = Object.entries(asked).map(([key, entry]) => {
       const [name, property = "color"] = entry as readonly [
         string,
         TokenProperty?,
       ];
-      return { key, one: probeOf(name, property), property };
+      return { key, name, property };
     });
+    // Every probe in before any is read: the page's style is computed once for all.
+    for (const { name, property } of entries) {
+      if (!read.has(`${property} ${name}`)) {
+        probeOf(name, property);
+      }
+    }
     return Object.fromEntries(
-      read.map(({ key, one, property }) => [
-        key,
-        getComputedStyle(one).getPropertyValue(property),
-      ])
+      entries.map(({ key, name, property }) => [key, token(name, property)])
     ) as Record<keyof typeof asked, string>;
   };
   const ms = (name: string) => durationMs(token(name, "transition-duration"));
@@ -554,6 +581,7 @@ export function inkChrome(shadow: ShadowRoot): InkChrome {
   };
 
   return {
+    forgetTokens,
     token,
     tokens,
     ms,

@@ -194,9 +194,9 @@ export class StageCover {
   constructor(deps: StageCoverDeps) {
     this.#deps = deps;
     this.stageDetailsId = `${this.#deps.paneId()}-stage-details`;
-    // The cover is opaque while it waits: a frame standing in for the next
-    // one bridges no paint under it, so it goes, and only the frame the
-    // cover waits on stays mounted.
+    // The cover is opaque while it waits: the page the frame held drawn
+    // bridges nothing under it, so the frame is shown again only once the
+    // page the cover waits on stands drawn.
     $effect.pre(() => {
       if (this.stageWaiting && this.#deps.previewFrame.standing !== null) {
         this.#deps.previewFrame.standing = null;
