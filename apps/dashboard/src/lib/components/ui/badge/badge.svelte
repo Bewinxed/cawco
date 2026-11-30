@@ -34,6 +34,24 @@
         "note-new": "lift-tint [--lift-ink:var(--color-success)]",
         "note-improved": "lift-tint [--lift-ink:var(--color-live)]",
         "note-fixed": "lift-tint [--lift-ink:var(--color-caution)]",
+        /* Each status filled with its solid ink, its words and glyph white,
+           as a status's icon tile is (theme.css `lift-solid`): tried beside
+           the tinted ones on the owner's pin, "can we try the filled
+           flexoki variants here". */
+        "live-solid":
+          "lift-solid [--lift-ink:var(--color-live)] [--lift-solid:var(--color-live-fill)]",
+        "attn-solid":
+          "lift-solid [--lift-ink:var(--color-needs)] [--lift-solid:var(--color-needs-fill)]",
+        "done-solid":
+          "lift-solid [--lift-ink:var(--color-success)] [--lift-solid:var(--color-success-fill)]",
+        "fail-solid":
+          "lift-solid [--lift-ink:var(--color-danger)] [--lift-solid:var(--color-danger-fill)]",
+        "note-new-solid":
+          "lift-solid [--lift-ink:var(--color-success)] [--lift-solid:var(--color-success-fill)]",
+        "note-improved-solid":
+          "lift-solid [--lift-ink:var(--color-live)] [--lift-solid:var(--color-live-fill)]",
+        "note-fixed-solid":
+          "lift-solid [--lift-ink:var(--color-caution)] [--lift-solid:var(--color-caution-fill)]",
         link: "bg-transparent text-accent underline-offset-4 hover:underline",
         /* A count of what is set in its control's own hue (a filter's
            active count): the brand ink over its tint. A count, so in
@@ -180,10 +198,13 @@
 >
   {#if Icon}
     <Icon aria-hidden="true" data-icon="inline-start" />
-  {:else if variant === "attn"}
+  {:else if variant === "attn" || variant === "attn-solid"}
     <span
       aria-hidden="true"
-      class="mark-icon rounded-pill bg-caution [--mark-size:--spacing(1.5)]"
+      class={[
+        "mark-icon rounded-pill [--mark-size:--spacing(1.5)]",
+        variant === "attn" ? "bg-caution" : "bg-on-fill",
+      ]}
       data-slot="badge-dot"
     ></span>
   {/if}<!-- no space between: a count's words are its children's alone -->{@render children?.()}
