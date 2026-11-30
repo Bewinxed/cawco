@@ -1,6 +1,6 @@
 /**
  * A piece's skeleton as drawable layers: a pure function of its captured
- * bones, the shape the slot last showed, and the slot's key, so the server
+ * bones, the shape the place last showed, and the place's key, so the server
  * and the browser draw the same markup (no clock, no Math.random).
  *
  * The capture (`bun run bones`, scripts/bones.ts) holds each piece at every
@@ -11,13 +11,23 @@
  *   `calc(a·cqi + b px)`, through the layer's two captures, so a part of
  *   fixed size, a part anchored to the right and a picture held at its
  *   ratio all stand where the piece will draw them anywhere in the layer;
- * - each run of words is set to the lines the slot last showed, moving what
+ * - each run of words is set to the lines the place last showed, moving what
  *   the capture saw move when that run gained or lost a line;
  * - a list is its first row's bones repeated by the row count, the list's
  *   own frame grown by each row past the captured two;
  * - each bone takes its kind (the piece's own outline, a shape it holds, a
  *   content outline, words, a mark, a picture's well) and its place in
- *   reading order, and marks, wells and words their seeded drawing.
+ *   reading order, and marks, wells and words their seeded drawing;
+ * - where the piece marks a part that takes its place's extra height
+ *   (`data-bones-stretch`, a framed page's well), each bone wholly below
+ *   that part moves down by the extra height and each bone that spans it
+ *   grows by it: `var(--sketch-extra)`, which SkeletonOf sets under `fill`
+ *   to the bones' box's height less the layer's (`extra`), in container
+ *   units, so the server's HTML draws it. Elsewhere it is 0.
+ *
+ * The file is lean where it repeats: a run's grown lines keep only those
+ * that differ from its captured ones, and the bones a grown line moves are
+ * kept as spans of neighbours that moved alike.
  */
 
 /** boneyard's compact bone: x % of the box, y px, width %, height px, radius, a container. */
@@ -27,6 +37,8 @@ export type Bone = [number, number, number, number, number | string, true?];
 export interface Capture {
   bones: Bone[];
   height: number;
+  /** Where the part that takes the place's extra height stands: [top, bottom], px. */
+  stretch?: [number, number];
   width: number;
 }
 
@@ -34,10 +46,16 @@ export interface Capture {
 export interface Growth {
   /** The piece's height change. */
   dH: number;
-  /** The run's own lines in that state: [x, w] px at the layer's first width, then at its last. */
+  /**
+   * How many of the run's first lines stand in that state as they were
+   * captured (the words grow or are cut at the run's end): `lines` holds
+   * the rest.
+   */
+  kept: number;
+  /** The run's own lines in that state from `kept` on: [x, w] px at the layer's first width, then at its last. */
   lines: [number, number, number, number][];
-  /** Every other bone that moved: [index, dy, dh]. */
-  moves: [number, number, number][];
+  /** Every other bone that moved, as spans of neighbours that moved alike: [first index, how many, dy, dh]. */
+  moves: [number, number, number, number][];
   /** A list's first and second row boxes: [dy, dh, dy, dh]. */
   rows?: [number, number, number, number];
 }
@@ -66,6 +84,24 @@ export interface ListModel {
   second: number[];
 }
 
+/** A run's lines: [x, w] px at a stretch's first width, then at its last. */
+export type Lines = [number, number, number, number][];
+
+/**
+ * Widths inside a layer where its runs set other lines than its captures
+ * do (a line wraps, a truncated line stops growing) and nothing else
+ * differs from the layer's own model: the layer drawn with those runs set
+ * as they stand here, each moving what it moves (its `more` and `less`).
+ */
+export interface Wrap {
+  /** The box width it starts at where that is no whole px. */
+  at?: number;
+  from: number;
+  /** Each run set otherwise here: its index in the layer's runs, and its lines here. */
+  runs: [number, Lines][];
+  to: number;
+}
+
 /** One layout of the piece: the box widths it holds from and to. */
 export interface LayerModel {
   /** The box width it starts at where that is no whole px (a line wraps at its words' own width). */
@@ -74,6 +110,8 @@ export interface LayerModel {
   list?: ListModel;
   runs: RunModel[];
   to: number;
+  /** Its widths past `to` where only its runs' lines differ, in order. */
+  wraps?: Wrap[];
 }
 
 /** The captures taken under one viewport: the layouts a media query picks between. */
@@ -86,12 +124,14 @@ export interface CaptureSet {
 
 /** A piece's capture, as scripts/bones.ts writes it. */
 export interface PieceBones {
+  /** The piece's name on /dev/bones (`<name>.bones.json`): its drawing's key on the page. */
+  name: string;
   /** The piece's own width where nothing narrows it, px. */
   natural: number;
   sets: CaptureSet[];
 }
 
-/** The shape a slot was last seen in. */
+/** The shape a place was last seen in. */
 export interface SkeletonShape {
   /** A list's row count. */
   count?: number;
@@ -127,6 +167,12 @@ export interface Item {
 interface Layer {
   /** The box width it starts at. */
   at: number;
+  /**
+   * The bones' box's height less this layer's, held so its stretching part
+   * is no shorter than nothing: `--sketch-extra` under `fill`, a CSS length
+   * in the box's size (container units). None where nothing stretches.
+   */
+  extra?: string;
   /** Its first captured width, its key. */
   from: number;
   /** Its height as a CSS length in the box's width. */
@@ -137,6 +183,8 @@ interface Layer {
 }
 
 export interface Drawing {
+  /** The key its layers' sheet and box go by (`data-bones`). */
+  key: string;
   layers: Layer[];
   /** Each capture set's media query, by index. */
   media: (string | null)[];
@@ -184,6 +232,8 @@ interface Fit {
 interface Fitted {
   /** A container: drawn as a shape or the piece's outline. */
   c: boolean;
+  /** Where it stands against the stretching part: wholly below it (moves down), spanning it (grows), or neither. */
+  extra?: "below" | "spans";
   h: Fit;
   r: number | "circle";
   /** Row one or two of a captured list, or neither. */
@@ -228,6 +278,10 @@ const round = (n: number, digits: number): number => {
   return Math.round(n * f) / f;
 };
 
+/** A bone's left or width in px, from its share of the box, as a run's lines are kept (to a hundredth of a px). */
+export const linePx = (share: number, width: number): number =>
+  round((share * width) / 100, 2);
+
 /** A fitted length as CSS in the box's width (the bones' own container). */
 function css(f: Fit): string {
   const share = round(f.a * 100, 4);
@@ -239,6 +293,23 @@ function css(f: Fit): string {
     return `${share}cqi`;
   }
   return `calc(${share}cqi ${px < 0 ? "-" : "+"} ${Math.abs(px)}px)`;
+}
+
+/** A fitted length with the place's extra height added, where it takes it. */
+const stretched = (f: Fit, takes: boolean): string =>
+  takes ? `calc(${css(f)} + var(--sketch-extra))` : css(f);
+
+/** The stretching part's top and bottom through the layer's two captures. */
+function stretchOf(one: Capture, two: Capture): { b: Fit; t: Fit } | null {
+  const s1 = one.stretch;
+  const s2 = two.stretch ?? s1;
+  if (!(s1 && s2)) {
+    return null;
+  }
+  return {
+    t: fit(s1[0], one.width, s2[0], two.width),
+    b: fit(s1[1], one.width, s2[1], two.width),
+  };
 }
 
 function fitted(layer: LayerModel, set: CaptureSet): Fitted[] {
@@ -256,10 +327,17 @@ function fitted(layer: LayerModel, set: CaptureSet): Fitted[] {
   const row1 = new Set(layer.list?.row);
   const row2 = new Set(layer.list?.second);
   const px = (pct: number, width: number) => (pct * width) / 100;
+  const stretch = stretchOf(one, two);
+  // Below it or across it, read at the layer's first width: a layer holds
+  // one layout, so what stands below the part there stands below it
+  // throughout.
+  const top = stretch ? at(stretch.t, one.width) : 0;
+  const bottom = stretch ? at(stretch.b, one.width) : 0;
+  const e = 0.5;
   return one.bones.map((bone, i) => {
     const [x, y, w, h, r, c] = bone;
     const end = two.bones[i] ?? bone;
-    return {
+    const fitted: Fitted = {
       x: fit(px(x, one.width), one.width, px(end[0], two.width), two.width),
       w: fit(px(w, one.width), one.width, px(end[2], two.width), two.width),
       y: fit(y, one.width, end[1], two.width),
@@ -269,20 +347,61 @@ function fitted(layer: LayerModel, set: CaptureSet): Fitted[] {
       words: words.has(i),
       row: row1.has(i) ? 1 : row2.has(i) ? 2 : 0,
     };
+    if (stretch && y >= bottom - e) {
+      fitted.extra = "below";
+    } else if (stretch && y <= top + e && y + h >= bottom - e) {
+      fitted.extra = "spans";
+    }
+    return fitted;
   });
+}
+
+/** A run's lines in a grown or cut state: those it keeps as captured, then the growth's own. */
+function grownLines(
+  growth: Growth,
+  run: RunModel,
+  one: Capture,
+  two: Capture
+): Lines {
+  const kept: Lines = [];
+  for (let k = 0; k < growth.kept; k++) {
+    const p = one.bones[run.first + k];
+    const q = two.bones[run.first + k] ?? p;
+    if (p && q) {
+      kept.push([
+        linePx(p[0], one.width),
+        linePx(p[2], one.width),
+        linePx(q[0], two.width),
+        linePx(q[2], two.width),
+      ]);
+    }
+  }
+  return [...kept, ...growth.lines];
 }
 
 type Rows = [[number, number], [number, number]];
 
 /**
- * Each run set to the lines the slot last showed. `lines` holds one count
- * per run, or, in a list, one row's counts, set in both captured rows.
+ * Each run set to the lines the place last showed, or to the lines it sets
+ * in one of the layer's wraps. `lines` holds one count per run, or, in a
+ * list, one row's counts, set in both captured rows; none keeps each run's
+ * count where it is drawn. `wrap` holds the lines a wrap's runs set, by run
+ * index, and says the drawing is one of the layer's wraps.
+ *
+ * A run set to more or fewer lines than the layer's capture moves what one
+ * more or one fewer line moved there (`more`, `less`), once a line. Its
+ * lines take their shapes from the lines measured in that state (`growth`)
+ * in the layer's own widths, where they were measured; in a wrap, from the
+ * lines the run sets there: every line but its last a whole line, its last
+ * ending it, so a line drawn far from where a state was measured is never
+ * one read off a line through two measures.
  */
 function reshape(
   bones: Fitted[],
   layer: LayerModel,
   set: CaptureSet,
-  lines: number[] | undefined
+  lines: number[] | undefined,
+  wrap?: ReadonlyMap<number, Fit[][]>
 ): { bones: Fitted[]; dH: number; rows: Rows | null } {
   const list = layer.list?.rows;
   const rows: Rows | null = list
@@ -296,9 +415,10 @@ function reshape(
   const one = set.breakpoints[layer.from];
   const two = set.breakpoints[layer.to] ?? one;
   if (
-    !(lines && one && two) ||
-    lines.length !== perRow ||
-    !Number.isInteger(perRow)
+    !(one && two) ||
+    (lines && lines.length !== perRow) ||
+    !Number.isInteger(perRow) ||
+    !(lines || wrap)
   ) {
     return { bones, dH: 0, rows };
   }
@@ -306,52 +426,72 @@ function reshape(
   let dH = 0;
   // First every move, so a run under another that grew stands where that
   // one pushed it; then each run's lines, from its first line's new place.
-  const grown: { run: RunModel; want: number; growth: Growth }[] = [];
+  const grown: { run: RunModel; want: number; shapes: Fit[][] }[] = [];
   runs.forEach((run, k) => {
-    const want = lines[k % perRow] ?? run.count;
-    const growth =
-      want > run.count ? run.more : want < run.count ? run.less : undefined;
-    if (want === run.count || !growth || want < 1) {
+    // The lines it sets where it is drawn: a wrap's own, else the layer's.
+    const here =
+      wrap?.get(k) ??
+      bones
+        .slice(run.first, run.first + run.count)
+        .map((b) => [b.x, b.w]);
+    let want = lines?.[k % perRow] ?? here.length;
+    const growthOf = (n: number) =>
+      n > run.count ? run.more : n < run.count ? run.less : undefined;
+    // A count the layer cannot set is drawn as it stands here.
+    if (want < 1 || (want !== run.count && !growthOf(want))) {
+      want = here.length;
+    }
+    const growth = growthOf(want);
+    if (want === run.count && !wrap?.has(k)) {
       return;
     }
     const steps = Math.abs(want - run.count);
-    for (const [i, dy, dh] of growth.moves) {
-      const b = out[i];
-      if (b) {
-        b.y = shift(b.y, dy * steps);
-        b.h = shift(b.h, dh * steps);
+    for (const [from, n, dy, dh] of growth?.moves ?? []) {
+      for (let i = from; i < from + n; i++) {
+        const b = out[i];
+        if (b) {
+          b.y = shift(b.y, dy * steps);
+          b.h = shift(b.h, dh * steps);
+        }
       }
     }
-    if (rows && growth.rows) {
+    if (rows && growth?.rows) {
       const [dy1, dh1, dy2, dh2] = growth.rows;
       rows[0][0] += dy1 * steps;
       rows[0][1] += (dy1 + dh1) * steps;
       rows[1][0] += dy2 * steps;
       rows[1][1] += (dy2 + dh2) * steps;
     }
-    dH += growth.dH * steps;
-    grown.push({ run, want, growth });
+    dH += (growth?.dH ?? 0) * steps;
+    const shapes =
+      wrap || !growth
+        ? here
+        : grownLines(growth, run, one, two).map(([x1, w1, x2, w2]) => [
+            fit(x1, one.width, x2, two.width),
+            fit(w1, one.width, w2, two.width),
+          ]);
+    grown.push({ run, want, shapes });
   });
   /** Each run's new lines, by its first line's index. */
   const placed = new Map<number, Fitted[]>();
-  for (const { run, want, growth } of grown) {
+  for (const { run, want, shapes } of grown) {
     const first = out[run.first];
     if (!first) {
       continue;
     }
-    // The lines of the measured state: every one but its last is a whole
-    // line, repeated as often as the run is set taller; its last ends it.
-    const shapes = growth.lines;
+    // Every line but the last is a whole line, repeated as often as the
+    // run is set taller; the last ends it.
     const last = shapes.length - 1;
     const made: Fitted[] = [];
     for (let n = 0; n < want; n++) {
       const g =
         shapes[n === want - 1 ? last : Math.min(n, Math.max(0, last - 1))];
-      if (g) {
+      const [x, w] = g ?? [];
+      if (x && w) {
         made.push({
           ...first,
-          x: fit(g[0], one.width, g[2], two.width),
-          w: fit(g[1], one.width, g[3], two.width),
+          x,
+          w,
           y: shift(first.y, n * run.pitch),
           words: true,
         });
@@ -515,30 +655,100 @@ function glyphRow(random: () => number, width: number, h: number): string {
   return s;
 }
 
-function drawLayer(
+/** A wrap's runs' lines as fits, by run index. */
+function ownLines(wrap: Wrap): Map<number, Fit[][]> {
+  return new Map(
+    wrap.runs.map(([k, lines]) => [
+      k,
+      lines.map(([x1, w1, x2, w2]) => [
+        fit(x1, wrap.from, x2, wrap.to),
+        fit(w1, wrap.from, w2, wrap.to),
+      ]),
+    ])
+  );
+}
+
+/**
+ * The layer's bones and height in the place's shape, in fitted geometry:
+ * set to the lines the place last showed, or in one of its wraps, set as
+ * the wrap sets them.
+ */
+function shaped(
   layer: LayerModel,
   set: CaptureSet,
-  index: number,
-  shape: SkeletonShape,
-  slot: string
-): Layer | null {
+  lines: number[] | undefined,
+  wrap?: Wrap
+): { bones: Fitted[]; height: Fit; rows: Rows | null } | null {
   const one = set.breakpoints[layer.from];
   const two = set.breakpoints[layer.to] ?? one;
   if (!(one && two)) {
     return null;
   }
-  const width = one.width;
-  const shaped = reshape(fitted(layer, set), layer, set, shape.lines);
-  let bones = shaped.bones;
-  let height = shift(
-    fit(one.height, one.width, two.height, two.width),
-    shaped.dH
+  const out = reshape(
+    fitted(layer, set),
+    layer,
+    set,
+    lines,
+    wrap ? ownLines(wrap) : undefined
   );
-  if (layer.list && shaped.rows && shape.count !== undefined) {
-    const listed = expand(bones, shaped.rows, Math.max(0, shape.count), width);
+  return {
+    bones: out.bones,
+    height: shift(fit(one.height, one.width, two.height, two.width), out.dH),
+    rows: out.rows,
+  };
+}
+
+/**
+ * What the layer draws at `width` with its runs set as `counts` say (one
+ * per run) and `wrap`'s runs as it sets them: each bone's box, px, in
+ * order, and the piece's height. The capture reads it to tell whether a
+ * stretch of widths is only one of the layer's wraps.
+ */
+export function predict(
+  layer: LayerModel,
+  set: CaptureSet,
+  width: number,
+  wrap?: Wrap
+): { boxes: [number, number, number, number][]; height: number } | null {
+  const out = shaped(layer, set, undefined, wrap);
+  if (!out) {
+    return null;
+  }
+  return {
+    boxes: out.bones.map((b) => [
+      at(b.x, width),
+      at(b.y, width),
+      at(b.w, width),
+      at(b.h, width),
+    ]),
+    height: at(out.height, width),
+  };
+}
+
+function drawLayer(
+  layer: LayerModel,
+  set: CaptureSet,
+  index: number,
+  shape: SkeletonShape,
+  place: string,
+  wrap?: Wrap
+): Layer | null {
+  const one = set.breakpoints[layer.from];
+  const two = set.breakpoints[layer.to] ?? one;
+  const made = shaped(layer, set, shape.lines, wrap);
+  if (!(one && two && made)) {
+    return null;
+  }
+  const width = wrap?.from ?? one.width;
+  const widest = wrap?.to ?? two.width;
+  let bones = made.bones;
+  let height = made.height;
+  if (layer.list && made.rows && shape.count !== undefined) {
+    const listed = expand(bones, made.rows, Math.max(0, shape.count), width);
     bones = listed.bones;
     height = shift(height, listed.dH);
   }
+  const stretch = stretchOf(one, two);
   const boxes = bones.map((b) => boxOf(b, width));
   const deep = depths(bones, boxes);
   const kinds = bones.map((b, i) =>
@@ -553,7 +763,7 @@ function drawLayer(
   const counts: Record<string, number> = {};
   const next = (kind: string) => {
     counts[kind] = (counts[kind] ?? 0) + 1;
-    return stream(`${slot}|${kind}|${counts[kind]}`);
+    return stream(`${place}|${kind}|${counts[kind]}`);
   };
   const byStep = bones
     .map((_, i) => i)
@@ -576,9 +786,9 @@ function drawLayer(
       kind,
       at: steps[i] ?? 0,
       x: css(x),
-      y: css(b.y),
+      y: stretched(b.y, b.extra === "below"),
       w: css(w),
-      h: css(b.h),
+      h: stretched(b.h, b.extra === "spans"),
       hpx,
       r: b.r,
     };
@@ -587,36 +797,51 @@ function drawLayer(
     } else if (kind === "well") {
       item.pattern = PATTERNS[Math.floor(next("well")() * PATTERNS.length)];
     } else if (kind === "words") {
-      item.glyphs = glyphRow(next("words"), at(b.w, two.width), hpx);
+      item.glyphs = glyphRow(next("words"), at(b.w, widest), hpx);
     }
     items.push(item);
   }
-  return {
-    at: layer.at ?? layer.from,
-    from: layer.from,
+  const drawn: Layer = {
+    at: wrap ? (wrap.at ?? wrap.from) : (layer.at ?? layer.from),
+    from: wrap?.from ?? layer.from,
     set: index,
     height: css(height),
     items,
   };
+  if (stretch) {
+    const tall = css({
+      a: stretch.b.a - stretch.t.a,
+      b: stretch.b.b - stretch.t.b,
+    });
+    drawn.extra = `max(-1 * (${tall}), 100cqb - (${drawn.height}))`;
+  }
+  return drawn;
 }
 
-/** The piece drawn in the slot's shape, one layer per layout it captured. */
+/** The piece drawn in the place's shape, one layer per layout it captured. */
 export function draw(
   piece: PieceBones,
   shape: SkeletonShape,
-  slot: string
+  place: string
 ): Drawing {
   const layers: Layer[] = [];
   piece.sets.forEach((set, k) => {
     for (const layer of set.layers) {
-      const drawn = drawLayer(layer, set, k, shape, slot);
+      const drawn = drawLayer(layer, set, k, shape, place);
       if (drawn) {
         layers.push(drawn);
+      }
+      for (const wrap of layer.wraps ?? []) {
+        const wrapped = drawLayer(layer, set, k, shape, place, wrap);
+        if (wrapped) {
+          layers.push(wrapped);
+        }
       }
     }
   });
   layers.sort((p, q) => p.set - q.set || p.from - q.from);
   return {
+    key: piece.name,
     layers,
     media: piece.sets.map((set) => set.media),
     natural: piece.natural,
@@ -645,8 +870,8 @@ export function runsPerRow(piece: PieceBones): number {
  * class Tailwind compiles can say
  * (tailwindcss.com/docs/detecting-classes-in-source-files#dynamic-class-names).
  */
-export function layerStyle(key: string, drawing: Drawing): string {
-  const base = `[data-bones="${key}"]>[data-from]`;
+export function layerStyle(drawing: Drawing): string {
+  const base = `[data-bones="${drawing.key}"]>[data-from]`;
   const others = drawing.media.filter((m): m is string => m !== null);
   let sheet = `${base}{display:none}`;
   drawing.media.forEach((media, set) => {

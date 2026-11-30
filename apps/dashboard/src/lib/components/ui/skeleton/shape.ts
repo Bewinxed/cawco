@@ -1,16 +1,16 @@
 /**
- * The shape each skeleton slot was last seen in, so the next request draws
+ * The shape each skeleton place was last seen in, so the next request draws
  * its skeleton in that shape and nothing moves when the content lands.
  *
- * After each load the page keeps, per slot (a stable key the screen gives
+ * After each load the page keeps, per place (a stable key the screen gives
  * its SkeletonOf), the list's row count and each run of words' line count.
  * Kept as the folder tabs' measured shapes are (fluid-tabs/fold-memory.ts):
  * in localStorage, the source, and as a pref (lib/platform/prefs.ts), the
  * server's copy, an HttpOnly cookie only the server writes and reads. On
  * the next request the server reads it (`readSkeletonShapes`, in a server
  * `load`) and the page hands it to its skeletons (`setSkeletonShapes`). A
- * slot with no shape kept is drawn in the typical shape its screen passes
- * in. Keyed by slot, the most recently landed last, as many as fit a
+ * place with no shape kept is drawn in the typical shape its screen passes
+ * in. Keyed by place, the most recently landed last, as many as fit a
  * cookie: the oldest go first.
  */
 
@@ -27,14 +27,14 @@ import type { SkeletonShape } from "./bones/draw.js";
 
 export type { SkeletonShape } from "./bones/draw.js";
 
-/** Every remembered slot's shape, by slot key. */
+/** Every remembered place's shape, by place key. */
 type SkeletonShapes = Record<string, SkeletonShape>;
 
-/** A slot key: letters, digits and `: . / _ -`. */
-export const SLOT_KEY = /^[\w:./-]+$/u;
+/** A place key: letters, digits and `: . / _ -`. */
+export const PLACE_KEY = /^[\w:./-]+$/u;
 
 /**
- * Skeletons land together (a screen's every slot as its data comes): their
+ * Skeletons land together (a screen's every place as its data comes): their
  * shapes go to the server as one request once they have, not one each.
  */
 const SEND_AFTER = 120;
@@ -70,7 +70,7 @@ const entriesOf = (raw: string | null | undefined): [string, Kept][] => {
     return parsed && typeof parsed === "object"
       ? Object.entries(parsed).filter(
           (entry): entry is [string, Kept] =>
-            SLOT_KEY.test(entry[0]) && isKept(entry[1])
+            PLACE_KEY.test(entry[0]) && isKept(entry[1])
         )
       : [];
   } catch {
@@ -85,7 +85,7 @@ export function readSkeletonShapes(
 ): SkeletonShapes {
   return Object.fromEntries(
     entriesOf(cookies.get(prefCookie(SKELETON_SHAPES_PREF, url))).map(
-      ([slot, kept]) => [slot, shapeOf(kept)]
+      ([place, kept]) => [place, shapeOf(kept)]
     )
   );
 }
@@ -93,26 +93,26 @@ export function readSkeletonShapes(
 let sending: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * Keeps the slot's shape once its content has landed (client only); a slot
- * key outside `SLOT_KEY` is a fault in its screen.
+ * Keeps the place's shape once its content has landed (client only); a place
+ * key outside `PLACE_KEY` is a fault in its screen.
  */
 export function rememberSkeletonShape(
-  slot: string,
+  place: string,
   shape: SkeletonShape
 ): void {
-  if (!SLOT_KEY.test(slot)) {
+  if (!PLACE_KEY.test(place)) {
     throw new Error(
-      `A skeleton slot key holds only letters, digits and : . / _ - ("${slot}")`
+      `A skeleton place key holds only letters, digits and : . / _ - ("${place}")`
     );
   }
   const kept = new Map(entriesOf(stored("local", SKELETON_SHAPES_PREF)));
   const next = keptOf(shape);
-  const was = kept.get(slot);
+  const was = kept.get(place);
   if (was?.length === next.length && was.every((n, i) => n === next[i])) {
     return;
   }
-  kept.delete(slot);
-  kept.set(slot, next);
+  kept.delete(place);
+  kept.set(place, next);
   const fit = newestThatFit([...kept]);
   store("local", SKELETON_SHAPES_PREF, fit);
   clearTimeout(sending);
