@@ -64,6 +64,7 @@
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
@@ -898,10 +899,8 @@
             style:--choice-cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-md)"}
             type="button"
           >
-            <span
-              data-slot="ptile"
-              class="grid size-6.5 flex-none place-items-center rounded-sm bg-bg shadow-sm"
-              data-box><ProviderMark provider={row.provider} /></span
+            <IconTile data-box data-slot="ptile"
+              ><ProviderMark provider={row.provider} /></IconTile
             >
             <span
               data-slot="plabel"
@@ -942,13 +941,12 @@
       <h2
         class="mark-line type-title mb-space-4 flex items-center gap-space-3 text-balance text-tx"
       >
-        <span
-          data-slot="ptile"
-          class="grid size-6.5 flex-none place-items-center rounded-sm bg-bg shadow-sm"
+        <IconTile
           data-box
+          data-slot="ptile"
           {@attach land(() =>
             choice ? `provider:${keyOf(choice)}` : undefined
-          )}><ProviderMark provider={choice.provider} /></span
+          )}><ProviderMark provider={choice.provider} /></IconTile
         >
         <span>{choiceLabel(choice)}</span>
       </h2>

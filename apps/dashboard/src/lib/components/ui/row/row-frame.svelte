@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { IconCpu, IconFolder, IconKey } from "#lib/icons.js";
   import { Row, RowList } from "./index.js";
 
@@ -12,11 +13,7 @@
   <RowList aria-label="Aligned rows">
     <Row>
       {#snippet lead()}
-        <span
-          class="grid size-row-compact place-items-center rounded-sm bg-bg-2 text-tx-2"
-        >
-          <IconCpu class="size-icon-md" />
-        </span>
+        <IconTile icon={IconCpu} tone="muted" />
       {/snippet}
       <div class="flex min-w-0 flex-col">
         <span class="truncate type-label text-tx">Local workstation</span>
@@ -35,11 +32,7 @@
     </Row>
     <Row>
       {#snippet lead()}
-        <span
-          class="grid size-row-compact place-items-center rounded-sm bg-bg-2 text-tx-2"
-        >
-          <IconKey class="size-icon-md" />
-        </span>
+        <IconTile icon={IconKey} tone="muted" />
       {/snippet}
       <div class="flex min-w-0 flex-col">
         <span class="truncate type-label text-tx">Anthropic API key</span>
@@ -51,11 +44,7 @@
     </Row>
     <Row>
       {#snippet lead()}
-        <span
-          class="grid size-row-compact place-items-center rounded-sm bg-bg-2 text-tx-2"
-        >
-          <IconFolder class="size-icon-md" />
-        </span>
+        <IconTile icon={IconFolder} tone="muted" />
       {/snippet}
       <span class="truncate type-label text-tx">Workspace directory</span>
     </Row>

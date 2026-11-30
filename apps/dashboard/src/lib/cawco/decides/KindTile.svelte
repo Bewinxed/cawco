@@ -21,6 +21,7 @@
   import type { Snippet } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
@@ -121,11 +122,7 @@
       ? `color-mix(in oklab, var(--color-mark-${holder.hue}) 8%, var(--color-bg-2))`
       : undefined}
   >
-    <span
-      class="grid size-8 flex-none place-items-center rounded-xs bg-bg text-tx shadow-sm"
-    >
-      <Glyph aria-hidden="true" class="size-icon-sm" />
-    </span>
+    <IconTile icon={Glyph} />
     <div class="flex min-w-0 flex-auto flex-col">
       <span class="flex min-w-0 flex-wrap items-center gap-x-space-1">
         <span class="min-w-0 font-medium wrap-anywhere text-tx type-label"

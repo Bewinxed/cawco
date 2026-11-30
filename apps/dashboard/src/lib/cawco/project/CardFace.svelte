@@ -6,6 +6,7 @@
    * between the head and the name; then its name and its meta line.
    */
   import type { Component, Snippet } from "svelte";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
 
   let {
     icon: Icon,
@@ -33,11 +34,7 @@
   data-slot="head"
   class="relative z-2 mb-space-2 flex min-h-6.5 items-center gap-space-2"
 >
-  <span
-    data-slot="tile"
-    class="inline-grid size-6.5 flex-none place-items-center rounded-sm bg-bg shadow-sm [&>*]:size-icon-md"
-    style:color={hue}><Icon /></span
-  >
+  <IconTile data-slot="tile" icon={Icon} style="color: {hue}" />
   {@render aside?.()}
 </span>
 {#if art}

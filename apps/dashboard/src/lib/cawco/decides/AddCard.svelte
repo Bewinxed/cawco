@@ -6,6 +6,7 @@
    * card is the press that opens it.
    */
   import { decidesWords } from "@cawco/core/words/decides";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { IconPlus } from "#lib/icons.js";
 
   let {
@@ -37,9 +38,7 @@
   data-add-member
   type="button"
 >
-  <span class="grid size-12 place-items-center rounded-lg bg-bg-2 text-tx-2">
-    <IconPlus aria-hidden="true" class="size-icon-md" />
-  </span>
+  <IconTile elevation="recess" icon={IconPlus} size="lg" tone="muted" />
   <span class="type-body font-medium text-tx wrap-anywhere">
     {resume === null ? decidesWords.addMember : decidesWords.resume(resume)}
   </span>

@@ -19,6 +19,7 @@
   import AskHere from "#lib/cawco/AskHere.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -79,11 +80,7 @@
 </script>
 
 {#snippet glyph(Mark: typeof Glyph)}
-  <span
-    class="grid size-8 flex-none place-items-center rounded-xs bg-bg text-tx shadow-sm"
-  >
-    <Mark aria-hidden="true" class="size-icon-sm" />
-  </span>
+  <IconTile icon={Mark} />
 {/snippet}
 
 <li

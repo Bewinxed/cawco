@@ -20,6 +20,7 @@
   import { onMount, type Snippet, untrack } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { IconTrash } from "#lib/icons.js";
   import {
     CURVE,
@@ -156,24 +157,23 @@
     >
       <header data-slot="head" class="flex items-start gap-space-2">
         {#if tile}
-          <span
-            data-slot="tile"
-            class="inline-flex items-center justify-center flex-none size-6.5 mt-space-1 rounded-sm bg-bg shadow-sm [&>*]:size-icon-md"
+          <IconTile
+            class="mt-space-1"
             data-share="icon:{page.url.pathname}"
+            data-slot="tile"
             {@attach land(() => `icon:${page.url.pathname}`)}
           >
             {@render tile()}
-          </span>
+          </IconTile>
         {:else if section}
-          <span
-            data-slot="tile"
-            class="inline-flex items-center justify-center flex-none size-6.5 mt-space-1 rounded-sm bg-bg shadow-sm [&>*]:size-icon-md"
+          <IconTile
+            class="mt-space-1"
             data-share="icon:{page.url.pathname}"
-            style:color={section.hue}
+            data-slot="tile"
+            icon={section.icon}
+            style="color: {section.hue}"
             {@attach land(() => `icon:${page.url.pathname}`)}
-          >
-            <section.icon />
-          </span>
+          />
         {/if}
         <div
           data-slot="lead"
