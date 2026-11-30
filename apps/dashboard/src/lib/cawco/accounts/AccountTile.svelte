@@ -4,7 +4,7 @@
    * on that colour at a low alpha.
    */
   import type { AccountHue } from "@cawco/core/accounts/kinds";
-  import { hueVar } from "./model.svelte";
+  import { accountMark, markColour } from "../mark";
   import ProviderMark from "./ProviderMark.svelte";
 
   let {
@@ -18,7 +18,7 @@
   data-slot="tile"
   aria-hidden="true"
   class="grid size-(--tile) flex-none place-items-center rounded-sm bg-(--c)/18 text-(color:--c) transition-[background-color,color] duration-(--duration-base) ease-out"
-  style:--c={hueVar(hue)}
+  style:--c={markColour(accountMark(hue))}
   style:--tile={`${size}px`}
 >
   <ProviderMark mono {provider} size={size === 32 ? 18 : 16} />

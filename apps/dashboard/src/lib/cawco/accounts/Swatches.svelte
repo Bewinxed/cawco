@@ -2,7 +2,7 @@
   /** The seven account colours; the chosen one ringed. */
   import type { AccountHue } from "@cawco/core/accounts/kinds";
   import { accountsWords } from "@cawco/core/words/accounts";
-  import { hueVar } from "./model.svelte";
+  import { accountMark, markColour } from "../mark";
 
   let {
     value = $bindable(),
@@ -28,7 +28,7 @@
       }}
       role="radio"
       type="button"
-      style:--c={hueVar(swatch.hue)}
+      style:--c={markColour(accountMark(swatch.hue))}
       style:--swatch-on={"0 0 0 2px var(--swatch-ground, var(--color-bg)), 0 0 0 var(--spacing-space-1) var(--c)"}
     ></button>
   {/each}

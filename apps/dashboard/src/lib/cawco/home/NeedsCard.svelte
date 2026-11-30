@@ -121,6 +121,7 @@
   import ErrorText from "../ErrorText.svelte";
   import { answerMachine, answerPairing } from "../hub-auth.svelte";
   import { conversationHref, rowHref } from "../links";
+  import { markColour } from "../mark";
   import { notices } from "../notices.svelte";
   import OriginText from "../OriginText.svelte";
   import OsMark from "../OsMark.svelte";
@@ -706,7 +707,7 @@
       data-needs-card-mark
       aria-hidden="true"
       class="size-icon-md flex-none"
-      style="color: var(--color-mark-{project.hue})"
+      style="color: {markColour(project.hue)}"
     />
     <span data-slot="project-name" class="type-label text-tx"
       >{project.name}</span

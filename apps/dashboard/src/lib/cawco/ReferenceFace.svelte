@@ -27,7 +27,7 @@
    */
   import type { Component, Snippet } from "svelte";
   import { cn } from "#lib/utils.js";
-  import type { MarkHue } from "./mark";
+  import { type MarkHue, markColour } from "./mark";
 
   let {
     words,
@@ -60,7 +60,7 @@
       "grid size-4.5 flex-none place-items-center",
       hue ? "rounded-xs bg-(--mark-bg) bg-mark-overlay" : tone
     )}
-    style:--mark-bg={hue ? `var(--color-mark-${hue})` : undefined}
+    style:--mark-bg={hue ? markColour(hue) : undefined}
     data-box
   >
     {#if mark}

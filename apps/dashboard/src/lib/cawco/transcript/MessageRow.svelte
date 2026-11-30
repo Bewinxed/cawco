@@ -2,6 +2,7 @@
   import { traitsOf } from "@cawco/core/harness/traits";
   import { MediaQuery } from "svelte/reactivity";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import { accountMark, markColour } from "../mark";
 
   /** No pointer hovers: the handle stands on the speaker line instead of the strip. One for every row. */
   const coarse = new MediaQuery("(pointer: coarse)");
@@ -34,7 +35,7 @@
     land,
   } from "#lib/platform/motion/share.svelte.js";
   import { goto } from "$app/navigation";
-  import { hueVar, nameOf } from "../accounts/model.svelte";
+  import { nameOf } from "../accounts/model.svelte";
   import { moveTo, movingTo } from "../accounts/switch.svelte";
   import { answeredOr } from "../hub/control";
   import { ModeUnchosen } from "../hub/socket.svelte";
@@ -1175,7 +1176,9 @@
                           aria-hidden="true"
                           class="flex-none size-space-2 rounded-pill bg-(--c)"
                           data-box
-                          style:--c={hueVar(action.account.hue)}
+                          style:--c={markColour(
+                            accountMark(action.account.hue)
+                          )}
                         ></i>
                         <PendingContent
                           label={`Move to ${nameOf(action.account)}`}

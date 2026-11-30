@@ -28,7 +28,6 @@
   } from "@cawco/core/accounts/kinds";
   import { HARNESSES } from "@cawco/core/harness/kinds";
   import { accountsWords } from "@cawco/core/words/accounts";
-
   import ModelSection from "#lib/cawco/spawn/ModelSection.svelte";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -41,7 +40,8 @@
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
-  import { hueVar, nameOf, TERMS_URL } from "./model.svelte";
+  import { accountMark, markColour } from "../mark";
+  import { nameOf, TERMS_URL } from "./model.svelte";
   import StrategyFigure from "./StrategyFigure.svelte";
 
   let {
@@ -67,7 +67,7 @@
   const lanes = $derived(
     accounts.map((account) => ({
       name: nameOf(account),
-      color: hueVar(account.hue),
+      color: markColour(accountMark(account.hue)),
     }))
   );
   const policy = $derived({

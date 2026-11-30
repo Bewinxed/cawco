@@ -8,7 +8,7 @@
    */
   import type { CawStatus } from "@cawco/core/project-conversation";
   import CawFace from "./home/CawFace.svelte";
-  import { markHue, sessionSprite } from "./mark";
+  import { markColour, markHue, sessionSprite } from "./mark";
   import TreeMark, { type MarkStatus } from "./TreeMark.svelte";
 
   let {
@@ -42,7 +42,7 @@
   {count}
   echoKey={id}
   faceAlways={caw !== null}
-  fill="var(--color-mark-{markHue(place)})"
+  fill={markColour(markHue(place))}
   {ontoggle}
   {open}
   {status}

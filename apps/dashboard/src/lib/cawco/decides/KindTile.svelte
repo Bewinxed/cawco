@@ -32,6 +32,7 @@
     IconReset,
     IconTransfer,
   } from "#lib/icons.js";
+  import { markOfNumber, markTint } from "../mark";
   import type { Fault } from "./decides.svelte";
   import { kindGlyph } from "./kind-glyph";
   import { ROSTER_WORDS, type RosterWords } from "./roster-words";
@@ -118,7 +119,7 @@
     data-handing={handing || undefined}
     data-slot="kind-tile"
     style:--wash={own && !handing && holder.hue !== null
-      ? `color-mix(in oklab, var(--color-mark-${holder.hue}) 8%, var(--color-bg-2))`
+      ? markTint(markOfNumber(holder.hue))
       : undefined}
   >
     <IconTile icon={Glyph} />

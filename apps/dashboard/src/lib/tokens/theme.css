@@ -268,7 +268,9 @@
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
   /* Washes and edges (the few colours a surface lays at a share of a role,
      each named once here so no component picks its own share): a label's
-     fill under its own ink; the live ink's solid wash, which the frozen
+     fill under its own ink; a label's faint tint of the raised ground
+     (bg-2), a surface its holder's hue washes (a Who decides kind tile
+     this project set); the live ink's solid wash, which the frozen
      comparison of the board's old badges still draws (design-board/today;
      a status badge now tints its own lifted ground, theme.css `lift-tint`);
      a needs-you card's edge. */
@@ -303,6 +305,38 @@
   --color-label-magenta-wash: light-dark(
     oklch(from var(--magenta-48) l c h / 0.22),
     oklch(from var(--magenta-70) l c h / 0.22)
+  );
+  --color-label-red-tint: light-dark(
+    color-mix(in oklab, var(--red-47) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--red-68) 8%, var(--base-950))
+  );
+  --color-label-orange-tint: light-dark(
+    color-mix(in oklab, var(--orange-50) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--orange-70) 8%, var(--base-950))
+  );
+  --color-label-yellow-tint: light-dark(
+    color-mix(in oklab, var(--yellow-49) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--yellow-72) 8%, var(--base-950))
+  );
+  --color-label-green-tint: light-dark(
+    color-mix(in oklab, var(--green-48) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--green-72) 8%, var(--base-950))
+  );
+  --color-label-cyan-tint: light-dark(
+    color-mix(in oklab, var(--cyan-48) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--cyan-70) 8%, var(--base-950))
+  );
+  --color-label-blue-tint: light-dark(
+    color-mix(in oklab, var(--blue-47) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--blue-69) 8%, var(--base-950))
+  );
+  --color-label-purple-tint: light-dark(
+    color-mix(in oklab, var(--purple-45) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--purple-68) 8%, var(--base-950))
+  );
+  --color-label-magenta-tint: light-dark(
+    color-mix(in oklab, var(--magenta-48) 8%, var(--neutral-92)),
+    color-mix(in oklab, var(--magenta-70) 8%, var(--base-950))
   );
   --color-live-wash: light-dark(
     color-mix(in oklab, var(--cyan-48) 10%, var(--neutral-99)),

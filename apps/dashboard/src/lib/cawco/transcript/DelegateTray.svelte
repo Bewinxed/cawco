@@ -73,7 +73,7 @@
   import { age } from "../find/find-rows";
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
-  import { markHue, sessionSprite } from "../mark";
+  import { markColour, markHue, sessionSprite } from "../mark";
   import { pressOutside } from "../press-outside";
   import RowFault from "../RowFault.svelte";
   import { sessionPlace } from "../session-names.svelte";
@@ -1285,7 +1285,7 @@
     aria-hidden="true"
     class="flex-none size-4.5 rounded-xs grid place-items-center bg-mark-overlay bg-(--mark-bg)"
     data-box
-    style:--mark-bg="var(--color-mark-{markHue(sessionPlace(item.instanceId))})"
+    style:--mark-bg={markColour(markHue(sessionPlace(item.instanceId)))}
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
     ><Sprite class="size-icon-sm block text-bg" /></span
   >

@@ -49,9 +49,9 @@
   import { IconChevronRight as IconChevron, IconTransfer } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
-  import { hueVar } from "../accounts/model.svelte";
   import type { BoardRow } from "../links";
   import MessageBody from "../MessageBody.svelte";
+  import { accountMark, markColour } from "../mark";
   import { disclosureAt } from "./disclosure.svelte";
   import { moveOf, movesOf, type Row } from "./rows";
 
@@ -173,7 +173,7 @@
     class="select-none peer/line flex items-center gap-space-3 w-full min-h-control-sm p-0 border-none border-current rounded-xs bg-transparent type-meta text-tx-2 group-data-stopped/move:text-red focus-inset touch-hit"
     onclick={() => disclosed.set(!open)}
     type="button"
-    style:--account={hue ? hueVar(hue) : "var(--color-tx-2)"}
+    style:--account={hue ? markColour(accountMark(hue)) : "var(--color-tx-2)"}
   >
     <span class="h-px flex-1 min-w-0 bg-ui-2"></span>
     <span
@@ -261,7 +261,9 @@
           <li
             data-slot="account-run-line"
             class="type-meta"
-            style:--account={tint ? hueVar(tint) : "var(--color-tx-2)"}
+            style:--account={tint
+              ? markColour(accountMark(tint))
+              : "var(--color-tx-2)"}
           >
             <span
               data-slot="words"

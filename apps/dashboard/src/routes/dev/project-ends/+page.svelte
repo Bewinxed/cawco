@@ -34,6 +34,7 @@
     HELD_OFFICE,
     NOW,
   } from "#lib/cawco/forgotten/forgotten-fixtures.js";
+  import { markColour, markOfNumber } from "#lib/cawco/mark.js";
   import {
     ACTIVITY,
     MACHINES,
@@ -449,7 +450,7 @@
         <StopTrayView
           activityOf={(id) => ACTIVITY[id] ?? "idle"}
           class="tray-indent-space-6 max-w-128 max-desk:tray-indent-space-4"
-          fillOf={(row) => `var(--color-mark-${(row.s.id.length % 8) + 1})`}
+          fillOf={(row) => markColour(markOfNumber(row.s.id.length + 1))}
           job={tray.job}
           nameOf={(id) => MACHINES[id] ?? id}
           onarrive={(row) => {

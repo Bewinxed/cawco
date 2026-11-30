@@ -23,8 +23,8 @@
   import { IconSubagent } from "#lib/icons.js";
   import { appear, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { accountMark, markColour } from "../mark";
   import {
-    hueVar,
     nameOf,
     pinnedOf,
     providerLimits,
@@ -73,7 +73,7 @@
   const lanesOf = (list: Account[]) =>
     list.map((account) => ({
       name: nameOf(account),
-      color: hueVar(account.hue),
+      color: markColour(accountMark(account.hue)),
     }));
   const pinned = $derived(pinnedOf(accounts, choice.pinnedAccountId));
 
