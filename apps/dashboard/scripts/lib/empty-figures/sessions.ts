@@ -180,7 +180,7 @@ function deck() {
     );
   }
   out.push(
-    `<g transform="${plane}"><clipPath id="fig-chart"><path d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/></clipPath><path class="fig-paper" d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/><g clip-path="url(#fig-chart)"><g class="fig-feed" style="--fig-feed:${GRID * 5}px">${lines.join("")}<path class="fig-hole" d="${holes.join("")}"/></g></g>${still.join("")}<path class="iso-line" data-tone="mid" d="M3.2 0V${PAPER.d}M${PAPER.w - 3.2} 0V${PAPER.d}"/><path class="iso-line" data-tone="mid" d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/></g>`
+    `<g transform="${plane}"><clipPath id="fig-chart"><path d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/></clipPath><path class="fig-paper" d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/><g clip-path="url(#fig-chart)"><g class="fig-feed loops" style="--fig-feed:${GRID * 5}px">${lines.join("")}<path class="fig-hole" d="${holes.join("")}"/></g></g>${still.join("")}<path class="iso-line" data-tone="mid" d="M3.2 0V${PAPER.d}M${PAPER.w - 3.2} 0V${PAPER.d}"/><path class="iso-line" data-tone="mid" d="M0 0H${PAPER.w}V${PAPER.d}H0Z"/></g>`
   );
   // The trace: flat, from the pen to the tear bar.
   out.push(
