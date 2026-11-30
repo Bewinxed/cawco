@@ -343,20 +343,24 @@ const withRule = (content: string, line: LessonLine): string =>
     renderLesson(line),
   ]);
 
-/** A skill's lessons file's words (empty for a new one, then its title and intro) with `line` added at its end. */
+/**
+ * A skill's lessons file with `line` added at its end, written whole as
+ * its title, today's intro and its rules: a file kept from before
+ * 2026-11-26, whose intro named the nightly memory run, says who keeps it
+ * now once it is next written.
+ */
 const withSkillLesson = (
   content: string,
   skill: string,
   path: string,
   line: LessonLine
-): string => {
-  const head =
-    content.trim() === ""
-      ? `# ${projectRulesWords.lessonsTitle(skill)}\n\n${projectRulesWords.lessonsIntro(skill)}`
-      : content.trimEnd();
-  const gap = parseLessons(path, head).length > 0 ? "\n" : "\n\n";
-  return `${head}${gap}${renderLesson(line)}\n`;
-};
+): string =>
+  `# ${projectRulesWords.lessonsTitle(skill)}\n\n${projectRulesWords.lessonsIntro(skill)}\n\n${[
+    ...parseLessons(path, content),
+    line,
+  ]
+    .map(renderLesson)
+    .join("\n")}\n`;
 
 /** `files` with `line` put at the end of `home`'s file (the index's `## Rules`, or a skill's lessons), and that file's path. */
 const placed = (
