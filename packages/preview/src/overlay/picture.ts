@@ -172,13 +172,22 @@ const webFamilies = (doc: Document) =>
   new Set([...doc.fonts].map((face) => familyKey(face.family)));
 
 /**
- * `el`'s copied `font-family` without the families in `web`. A thumbnail
- * embeds none of the page's web fonts, so its image never finds them, and
- * WebKit looks each one up and misses for every face the part sets: on a
- * phone page cloned whole that was half its image's load, 160 ms of the
- * dashboard's thread in one task. The face it falls to is the same.
+ * `el`'s copied `font-family` without the families in `web`: a
+ * thumbnail's, null for any other picture. A thumbnail embeds none of the
+ * page's faces: they made a 33-part thumbnail of a page set in Atkinson
+ * Hyperlegible 1.3 MB of SVG instead of 42 KB and 55 to 84 ms on WebKit
+ * instead of 42, and a thumbnail is drawn again each time the page settles.
+ * Asked for families it lacks, WebKit looks each one up and misses for every
+ * face the part sets: on a phone page cloned whole that was half its image's
+ * load, 160 ms of the dashboard's thread in one task. So a thumbnail draws
+ * in the system's face, whose wider letters may break a line the page kept
+ * whole; at 90 px that reads the same, and the box holding it grows rather
+ * than spills ({@link letGrow}).
  */
-function dropWebFamilies(el: Node, web: Set<string>) {
+function dropWebFamilies(el: Node, web: Set<string> | null) {
+  if (!web) {
+    return;
+  }
   const { style } = el as HTMLElement;
   const value = style?.getPropertyValue("font-family");
   if (!value) {
@@ -196,6 +205,68 @@ function dropWebFamilies(el: Node, web: Set<string>) {
   }
 }
 
+/**
+ * The copy of `live`, an element holding words (its own or its children's)
+ * whose content fits its box on the page, sized at least as it stands rather
+ * than exactly: its copied `height` (and `block-size`, its twin) becomes its
+ * `min-height`, so a line that
+ * breaks once more in the picture than on the page grows its box, and every
+ * box holding it, instead of spilling onto what stands below.
+ * modern-screenshot copies every element's computed `height`
+ * (copy-css-styles.ts in 4.7.0), and a grid's rows as the px they resolved
+ * to ("the resolved value is the used value", css-grid-2 7.2), which hold a
+ * grown item at its old height: each becomes `minmax(<px>, auto)`. A box
+ * whose content overflows on the page
+ * keeps its height (a clamped or scrolled box shows what its height cuts), as
+ * do a replaced element or control ({@link WHOLE}) and a table's parts, where
+ * `min-height` is undefined (CSS 2.1 10.7). `worded` holds the copies that
+ * hold words, a copy's children heard before it.
+ */
+function letGrow(live: Node | undefined, copy: Node, worded: WeakSet<Node>) {
+  if (
+    !live ||
+    live.nodeType !== Node.ELEMENT_NODE ||
+    (live as Element).namespaceURI !== HTML_NS
+  ) {
+    return;
+  }
+  const el = live as HTMLElement;
+  if (!(
+    ownText(el) || [...copy.childNodes].some((child) => worded.has(child))
+  )) {
+    return;
+  }
+  worded.add(copy);
+  const { style } = copy as HTMLElement;
+  const height = style.getPropertyValue("height");
+  if (
+    !height.endsWith("px") ||
+    WHOLE.has(el.localName) ||
+    el.scrollHeight > el.clientHeight ||
+    (el.ownerDocument.defaultView ?? window)
+      .getComputedStyle(el)
+      .display.includes("table")
+  ) {
+    return;
+  }
+  style.removeProperty("height");
+  // Its logical twin, copied beside it; in a vertical writing mode it is the width, which `width` still holds.
+  if (style.getPropertyValue("block-size") === height) {
+    style.removeProperty("block-size");
+  }
+  style.setProperty("min-height", height);
+  const rows = style.getPropertyValue("grid-template-rows");
+  if (rows) {
+    style.setProperty(
+      "grid-template-rows",
+      rows.replace(PX_TRACK, "minmax($&, auto)")
+    );
+  }
+}
+
+/** A track size in px in a resolved `grid-template-rows`, outside its `[line names]`. */
+const PX_TRACK = /(?<![-\w])[\d.]+px\b(?![^[]*\])/gu;
+const HTML_NS = "http://www.w3.org/1999/xhtml";
 const SVG_NS = "http://www.w3.org/2000/svg";
 /**
  * What a copy's own box resolves: its size (modern-screenshot always copies
@@ -589,56 +660,82 @@ const rangesOf = (descriptor: string) =>
       ] as const;
     });
 
-/** What text in an `<svg>` part sets in one family: its weights, styles (the first word) and code points. */
+/** What a part's words set in one family: its weights, styles (the first word) and code points. */
 interface FamilyUse {
   points: Set<number>;
   styles: Set<string>;
   weights: Set<number>;
 }
 
-/**
- * The `@font-face` rules of a picture's page, read once, and each font file's
- * data URL, fetched once: what an `<svg>` part's copy embeds, as
- * modern-screenshot's own clone embeds the page's faces (its `embedWebFont`,
- * which neither its exports nor its `<svg>` shortcut reach).
- */
-interface PageFaces {
-  data: Map<string, Promise<string | null>>;
-  rules: CSSFontFaceRule[] | null;
+/** One of a page's `@font-face` rules and the address its `url()`s resolve against: its sheet's, else the document's. */
+interface FaceRule {
+  base: string;
+  rule: CSSFontFaceRule;
 }
 
-/** `doc`'s `@font-face` rules: its sheets', inside `@import`, `@media`, `@supports` and `@layer` too; a sheet of another origin gives none. */
-function faceRulesOf(doc: Document): CSSFontFaceRule[] {
-  const found: CSSFontFaceRule[] = [];
-  const walk = (rules: CSSRuleList) => {
+/**
+ * `doc`'s `@font-face` rules: its sheets' and adopted sheets', inside
+ * `@import`, `@media`, `@supports` and `@layer` too. A sheet of another
+ * origin (a font service's `<link>`, as Google Fonts') shows the page none of
+ * its rules, so its text is fetched and read into a sheet of our own:
+ * modern-screenshot's `embedWebFont` passes such a sheet over ("Error while
+ * reading CSS rules", 4.7.0), and a design-graph page set in Atkinson
+ * Hyperlegible from Google Fonts was pictured in the system's wider face, its
+ * lines breaking anew. A sheet that can't be fetched is `failed`.
+ */
+async function faceRulesOf(
+  doc: Document,
+  failed: (message: string) => void
+): Promise<FaceRule[]> {
+  const view = doc.defaultView ?? window;
+  const found: FaceRule[] = [];
+  const reads: Promise<void>[] = [];
+  const walk = (rules: CSSRuleList, base: string) => {
     for (const rule of rules) {
       // By name, not `instanceof`: a picture's page may be another window's.
       const kind = rule.constructor.name;
       if (kind === "CSSFontFaceRule") {
-        found.push(rule as CSSFontFaceRule);
+        found.push({ base, rule: rule as CSSFontFaceRule });
       } else if (kind === "CSSImportRule") {
-        const sheet = (rule as CSSImportRule).styleSheet;
-        readRules(sheet);
+        readSheet((rule as CSSImportRule).styleSheet);
       } else if ("cssRules" in rule) {
-        walk((rule as CSSGroupingRule).cssRules);
+        walk((rule as CSSGroupingRule).cssRules, base);
       }
     }
   };
-  const readRules = (sheet: CSSStyleSheet | null) => {
-    let rules: CSSRuleList | undefined;
-    try {
-      rules = sheet?.cssRules;
-    } catch {
-      // Another origin's sheet: the browser reads none of its rules out.
+  const fetchSheet = async (href: string) => {
+    const text = await once(sheetTexts, href, sheetTextOf);
+    if (text === null) {
+      failed(
+        `A font of the mark's picture was not drawn: ${href} could not be read.`
+      );
       return;
     }
-    if (rules) {
-      walk(rules);
-    }
+    // A constructed sheet drops `@import` rules; a font service's sheet is faces alone.
+    const sheet = new view.CSSStyleSheet();
+    sheet.replaceSync(text);
+    walk(sheet.cssRules, href);
   };
-  for (const sheet of doc.styleSheets) {
-    readRules(sheet);
+  function readSheet(sheet: CSSStyleSheet | null) {
+    if (!sheet) {
+      return;
+    }
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      // Another origin's sheet: the browser reads none of its rules out.
+      if (sheet.href) {
+        reads.push(fetchSheet(sheet.href));
+      }
+      return;
+    }
+    walk(rules, sheet.href ?? doc.baseURI);
   }
+  for (const sheet of [...doc.styleSheets, ...doc.adoptedStyleSheets]) {
+    readSheet(sheet);
+  }
+  await Promise.all(reads);
   return found;
 }
 
@@ -658,130 +755,285 @@ async function dataUrlOf(url: string): Promise<string | null> {
   });
 }
 
-const CSS_URL = /url\((["']?)([^"')]+)\1\)/gu;
+/** The text of the sheet at `href`, null when it can't be fetched. */
+async function sheetTextOf(href: string): Promise<string | null> {
+  const response = await fetch(href).catch(() => null);
+  return response?.ok ? await response.text().catch(() => null) : null;
+}
+
+/**
+ * Each font file's data URL, and each sheet of another origin's text, by
+ * its address, fetched once while the overlay stands: a page's every picture
+ * reads the same few. A font service's sheet varies by browser and is kept
+ * by none (Google Fonts': `cache-control: private`, `vary: User-Agent`), so
+ * WebKit fetched it anew for each picture, 150 ms of one. One that failed
+ * is forgotten, so the next picture asks again.
+ */
+const fontFiles = new Map<string, Promise<string | null>>();
+const sheetTexts = new Map<string, Promise<string | null>>();
+
+function once(
+  kept: Map<string, Promise<string | null>>,
+  url: string,
+  read: (url: string) => Promise<string | null>
+): Promise<string | null> {
+  let data = kept.get(url);
+  if (!data) {
+    data = read(url).then((got) => {
+      if (got === null) {
+        kept.delete(url);
+      }
+      return got;
+    });
+    kept.set(url, data);
+  }
+  return data;
+}
+
+/** A `src` descriptor's entries: commas outside parentheses. */
+const SRC_ENTRIES = /,(?![^(]*\))/u;
+const CSS_URL = /url\((["']?)([^"')]+)\1\)/u;
+
+/**
+ * `face` as one `@font-face` rule whose `src` is its first `url()` entry's
+ * file as a data URL, the browser's first pick (a face service lists woff2
+ * first); "" when it has none or its file can't be fetched, `failed` hearing
+ * which.
+ */
+async function embedded(
+  { base, rule }: FaceRule,
+  failed: (message: string) => void
+): Promise<string> {
+  const entry = rule.style
+    .getPropertyValue("src")
+    .split(SRC_ENTRIES)
+    .find((one) => CSS_URL.test(one));
+  const url = entry ? CSS_URL.exec(entry)?.[2] : undefined;
+  if (!(entry && url)) {
+    return "";
+  }
+  const at = url.startsWith("data:") ? url : new URL(url, base).href;
+  const data = at.startsWith("data:")
+    ? at
+    : await once(fontFiles, at, dataUrlOf);
+  if (!data) {
+    failed(
+      `A font of the mark's picture was not drawn: ${at} could not be fetched.`
+    );
+    return "";
+  }
+  const descriptors = Array.from({ length: rule.style.length }, (_, i) =>
+    rule.style.item(i)
+  )
+    .filter((name) => name !== "src")
+    .map((name) => `${name}: ${rule.style.getPropertyValue(name)};`);
+  const src = entry.trim().replace(CSS_URL, `url("${data}")`);
+  return `@font-face { ${descriptors.join(" ")} src: ${src}; }`;
+}
 
 /** Of `faces`, those a use of their family draws with: its style, then its weights, then its code points; a style or weight none covers keeps them all, as the browser's match falls to the nearest. */
-function facesFor(faces: CSSFontFaceRule[], use: FamilyUse) {
-  const styled = faces.filter((face) =>
+function facesFor(faces: FaceRule[], use: FamilyUse) {
+  const styled = faces.filter(({ rule }) =>
     use.styles.has(
-      face.style.getPropertyValue("font-style").split(" ")[0] || "normal"
+      rule.style.getPropertyValue("font-style").split(" ")[0] || "normal"
     )
   );
   const byStyle = styled.length > 0 ? styled : faces;
-  const weighted = byStyle.filter((face) => {
-    const [from, to] = weightsOf(face.style.getPropertyValue("font-weight"));
+  const weighted = byStyle.filter(({ rule }) => {
+    const [from, to] = weightsOf(rule.style.getPropertyValue("font-weight"));
     return (
       Number.isNaN(from) ||
       [...use.weights].some((weight) => weight >= from && weight <= to)
     );
   });
   const byWeight = weighted.length > 0 ? weighted : byStyle;
-  return byWeight.filter((face) => {
-    const ranges = rangesOf(face.style.getPropertyValue("unicode-range"));
-    return (
-      ranges.length === 0 ||
-      [...use.points].some((point) =>
-        ranges.some(([low, high]) => point >= low && point <= high)
+  return byWeight.filter(({ rule }) => covers(rule, use.points));
+}
+
+/** Whether `rule`'s `unicode-range` holds any of `points` (an empty one holds them all). */
+function covers(rule: CSSFontFaceRule, points: Iterable<number>) {
+  const ranges = rangesOf(rule.style.getPropertyValue("unicode-range"));
+  if (ranges.length === 0) {
+    return true;
+  }
+  for (const point of points) {
+    if (ranges.some(([low, high]) => point >= low && point <= high)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A computed `content`'s strings, their escapes read (`"\f101"`, an icon font's glyph); none for `none`, `normal` or a counter. */
+const CONTENT_STRING = /"((?:[^"\\]|\\.)*)"/gu;
+const CSS_ESCAPE = /\\(?:([\da-f]{1,6})\s?|(.))/giu;
+const contentWords = (content: string) =>
+  [...content.matchAll(CONTENT_STRING)]
+    .map(([, text]) =>
+      text.replace(CSS_ESCAPE, (_, hex: string | undefined, char: string) =>
+        hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char
       )
-    );
-  });
+    )
+    .join("");
+
+const CONTROLS: ReadonlySet<string> = new Set(FORM_CONTROLS);
+
+/** The words `one` draws itself and the style they are set in: its own text, a control's value or placeholder; then its `::before` and `::after` strings. */
+function wordsOf(
+  one: Element,
+  view: Window
+): { style: CSSStyleDeclaration; words: string }[] {
+  let words = "";
+  for (const node of one.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      words += node.textContent ?? "";
+    }
+  }
+  if (CONTROLS.has(one.localName)) {
+    const control = one as HTMLInputElement;
+    words += `${control.value ?? ""}${control.placeholder ?? ""}`;
+  }
+  const found = [{ style: view.getComputedStyle(one), words }];
+  for (const pseudo of ["::before", "::after"]) {
+    const style = view.getComputedStyle(one, pseudo);
+    found.push({ style, words: contentWords(style.content) });
+  }
+  return found.filter(({ words: said }) => said.trim());
+}
+
+/** `el` and every element inside it, into open shadow roots too, as the library clones them. */
+function* within(el: Element): Generator<Element> {
+  yield el;
+  for (const child of el.shadowRoot?.children ?? []) {
+    yield* within(child);
+  }
+  for (const child of el.children) {
+    yield* within(child);
+  }
 }
 
 /**
- * The `@font-face` rules the text of the live `<svg>` `el` draws with, each
- * font file in it a data URL: one `<style>`'s text, "" for none. Only the
- * faces of the page's own families its words set, in their styles, weights
- * and code points; a file that can't be fetched leaves its face out,
+ * `words`, set in `style`, told into `uses`: each code point to the first
+ * family in its `font-family` with a face of the page's whose
+ * `unicode-range` holds it, beside the style and weight it is set in.
+ */
+function useWords(
+  uses: Map<string, FamilyUse>,
+  byFamily: Map<string, FaceRule[]>,
+  style: CSSStyleDeclaration,
+  words: string
+) {
+  const transform = style.getPropertyValue("text-transform");
+  const said =
+    { uppercase: words.toUpperCase(), lowercase: words.toLowerCase() }[
+      transform
+    ] ?? words;
+  let left = new Set([...said].map((char) => char.codePointAt(0) ?? 0));
+  for (const family of style.getPropertyValue("font-family").split(",")) {
+    const key = familyKey(family);
+    const faces = byFamily.get(key) ?? [];
+    const taken = new Set(
+      [...left].filter((point) =>
+        faces.some(({ rule }) => covers(rule, [point]))
+      )
+    );
+    if (taken.size === 0) {
+      continue;
+    }
+    let use = uses.get(key);
+    if (!use) {
+      use = { points: new Set(), styles: new Set(), weights: new Set() };
+      uses.set(key, use);
+    }
+    use.styles.add(style.getPropertyValue("font-style").split(" ")[0]);
+    use.weights.add(Number(style.getPropertyValue("font-weight")));
+    for (const point of taken) {
+      use.points.add(point);
+    }
+    left = new Set([...left].filter((point) => !taken.has(point)));
+  }
+}
+
+/**
+ * The `@font-face` rules the words drawn inside `el` set, each font file in
+ * it a data URL: one `<style>`'s text, "" for none. A part's image is an SVG
+ * document of its own, holding none of the page's sheets, so a face it lacks
+ * falls to the system's, whose wider letters broke a line the page kept
+ * whole. Only faces of the page's own families, and of those only the ones a
+ * code point falls to: each character goes to the first family in its
+ * `font-family` whose faces' `unicode-range` holds it, as the browser's
+ * fallback does; then each family's faces by style, weight and range
+ * ({@link facesFor}). A file that can't be fetched leaves its face out,
  * `failed` hearing which.
  */
 async function facesOf(
   el: Element,
-  styleOf: (one: Element) => CSSStyleDeclaration,
-  faces: PageFaces,
+  view: Window,
+  rules: FaceRule[],
   failed: (message: string) => void
 ): Promise<string> {
-  const doc = el.ownerDocument;
-  faces.rules ??= faceRulesOf(doc);
-  if (faces.rules.length === 0) {
+  if (rules.length === 0) {
     return "";
   }
+  const byFamily = new Map<string, FaceRule[]>();
+  for (const face of rules) {
+    const key = familyKey(face.rule.style.getPropertyValue("font-family"));
+    byFamily.set(key, [...(byFamily.get(key) ?? []), face]);
+  }
   const uses = new Map<string, FamilyUse>();
-  for (const one of [el, ...el.querySelectorAll("*")]) {
-    if (!ownText(one)) {
-      continue;
-    }
-    const style = styleOf(one);
-    for (const family of style.getPropertyValue("font-family").split(",")) {
-      const key = familyKey(family);
-      let use = uses.get(key);
-      if (!use) {
-        use = { points: new Set(), styles: new Set(), weights: new Set() };
-        uses.set(key, use);
-      }
-      use.styles.add(style.getPropertyValue("font-style").split(" ")[0]);
-      use.weights.add(Number(style.getPropertyValue("font-weight")));
-      for (const char of one.textContent ?? "") {
-        use.points.add(char.codePointAt(0) ?? 0);
-      }
+  for (const one of within(el)) {
+    for (const { style, words } of wordsOf(one, view)) {
+      useWords(uses, byFamily, style, words);
     }
   }
   const chosen = [...uses].flatMap(([family, use]) =>
-    facesFor(
-      (faces.rules ?? []).filter(
-        (face) =>
-          familyKey(face.style.getPropertyValue("font-family")) === family
-      ),
-      use
-    )
+    facesFor(byFamily.get(family) ?? [], use)
   );
-  const texts = await Promise.all(
-    chosen.map(async (face) => {
-      const base = face.parentStyleSheet?.href ?? doc.baseURI;
-      let text = face.cssText;
-      for (const [whole, , url] of face.cssText.matchAll(CSS_URL)) {
-        if (url.startsWith("data:")) {
-          continue;
-        }
-        const at = new URL(url, base).href;
-        let data = faces.data.get(at);
-        if (!data) {
-          data = dataUrlOf(at);
-          faces.data.set(at, data);
-        }
-        const read = await data;
-        if (!read) {
-          failed(
-            `A font of the mark's picture was not drawn: ${at} could not be fetched.`
-          );
-          return "";
-        }
-        text = text.replace(whole, `url("${read}")`);
-      }
-      return text;
-    })
-  );
+  const texts = await Promise.all(chosen.map((face) => embedded(face, failed)));
   return texts.filter(Boolean).join("\n");
 }
 
-/** How {@link partRoot} copies an `<svg>`: the page's window, its defaults, the slices, and its fonts (a thumbnail's: its web families dropped instead). */
+/**
+ * A picture's {@link facesOf}: the faces a part standing on an element sets,
+ * the page's rules read once, at its first part; none for a thumbnail, which
+ * drops the page's web families instead (`web`, {@link dropWebFamilies}).
+ */
+function pictureFaces(
+  view: Window,
+  web: Set<string> | null,
+  failed: (message: string) => void
+): (el: Element) => Promise<string> {
+  let rules: Promise<FaceRule[]> | undefined;
+  return async (el) => {
+    if (web) {
+      return "";
+    }
+    rules ??= faceRulesOf(view.document, failed);
+    return await facesOf(el, view, await rules, failed);
+  };
+}
+
+/** A `<style>` of the SVG namespace holding `text`, for a part's image. */
+const sheetOf = (doc: Document, text: string) => {
+  const sheet = doc.createElementNS(SVG_NS, "style");
+  sheet.textContent = text;
+  return sheet;
+};
+
+/** How {@link partRoot} copies an `<svg>`: the page's window, its defaults, the slices, and a thumbnail's web families to drop. */
 interface SvgCopying {
   breathe: () => Promise<void>;
   defaults: UaDefaults;
-  failed: (message: string) => void;
-  fonts: { faces: PageFaces } | { web: Set<string> };
   view: Window;
+  web: Set<string> | null;
 }
-
-/** A picture's `<svg>` fonts: a thumbnail's web families dropped (`web`), else the page's faces embedded. */
-const fontsOf = (web: Set<string> | null): SvgCopying["fonts"] =>
-  web ? { web } : { faces: { data: new Map(), rules: null } };
 
 /** {@link partRoot}'s styles: each element of `copy` says what its twin in the live `el` computes, as {@link partRoot} measures, a breath between elements. */
 async function styleCopy(
   el: Element,
   copy: Element,
   styleOf: (one: Element) => CSSStyleDeclaration,
-  { breathe, defaults, fonts }: SvgCopying
+  { breathe, defaults, web }: SvgCopying
 ) {
   const copied = [copy, ...copy.querySelectorAll("*")];
   for (const [i, one] of [el, ...el.querySelectorAll("*")].entries()) {
@@ -799,9 +1051,7 @@ async function styleCopy(
         target.setProperty(name, value);
       }
     }
-    if ("web" in fonts) {
-      dropWebFamilies(copied[i], fonts.web);
-    }
+    dropWebFamilies(copied[i], web);
     await breathe();
   }
 }
@@ -810,19 +1060,18 @@ async function styleCopy(
  * The node a part standing on `el` at `at` hands modern-screenshot. An `<svg>`
  * it would draw as it stands is a detached copy, at the part's size, each of
  * whose elements (a `<marker>`'s in its `<defs>` too) says inline the
- * {@link SVG_STYLES} it computes on the page; any other element is itself. A
- * value is said only where the copy would not come to it alone: one the
- * element sets by attribute always, else an inherited one unlike its
+ * {@link SVG_STYLES} it computes on the page, and carries `faces`, the
+ * `@font-face` rules its words set ({@link facesOf}); any other element is
+ * itself. A value is said only where the copy would not come to it alone:
+ * one the element sets by attribute always, else an inherited one unlike its
  * parent's, a non-inherited one (and the root's every one) unlike its tag's
- * default, as {@link slim} measures. A breath between elements. The copy
- * carries the `@font-face` rules its words draw with ({@link facesOf}), as the
- * library's clone does; a thumbnail's, as its parts do, asks for none of the
- * page's web families ({@link dropWebFamilies}). A part's root is never a
- * lone shape ({@link leftOut}).
+ * default, as {@link slim} measures. A breath between elements. A part's
+ * root is never a lone shape ({@link leftOut}).
  */
 async function partRoot(
   el: Element,
   at: Box,
+  faces: string,
   copying: SvgCopying
 ): Promise<Element> {
   if (
@@ -831,7 +1080,7 @@ async function partRoot(
   ) {
     return el;
   }
-  const { fonts, view } = copying;
+  const { view } = copying;
   const copy = el.cloneNode(true) as SVGSVGElement;
   const computed = new Map<Element, CSSStyleDeclaration>();
   const styleOf = (one: Element) => {
@@ -847,15 +1096,24 @@ async function partRoot(
   copy.setAttribute("height", String(at.h));
   copy.style.setProperty("width", `${at.w}px`);
   copy.style.setProperty("height", `${at.h}px`);
-  if ("faces" in fonts) {
-    const faces = await facesOf(el, styleOf, fonts.faces, copying.failed);
-    if (faces) {
-      const sheet = copy.ownerDocument.createElementNS(SVG_NS, "style");
-      sheet.textContent = faces;
-      copy.prepend(sheet);
-    }
+  if (faces) {
+    copy.prepend(sheetOf(copy.ownerDocument, faces));
   }
   return copy;
+}
+
+/** Whether the library copies the live `node` (not one {@link SKIPPED}), told into `twins` when its copy will be heard. */
+function takeTwin(node: Node, twins: Node[]) {
+  if (
+    node.nodeType === Node.ELEMENT_NODE &&
+    (node as Element).matches(SKIPPED)
+  ) {
+    return false;
+  }
+  if (node.nodeType !== Node.TEXT_NODE) {
+    twins.push(node);
+  }
+  return true;
 }
 
 const PNG_PREFIX = /^data:image\/png;base64,/u;
@@ -1088,17 +1346,19 @@ const onPage = (view: Window, box: Box): Box => {
  * base64 PNG of at most `area` pixels; null when nothing could be drawn,
  * `failed` hearing why. `view` is the window drawn, this page's own unless
  * a copy of it in another scheme is (schemes.ts); the ink is always this
- * page's, which stands in the same px. A `thumbnail` is drawn for a glance: its parts
- * carry {@link THUMBNAIL_STYLES} alone, no scrollbar styles, and the
- * system's faces for the page's web fonts (each part's SVG stays small, and
- * decoding it runs on the page's thread: "the last step, decoding the
- * svg+xml into an image, can't be done in a Web Worker… the bigger it is,
- * the longer the decode", modern-screenshot's maintainer,
- * github.com/qq15725/modern-screenshot/issues/18), and asks it for none of
- * the page's web font families ({@link dropWebFamilies}). Every picture's
- * clone runs in slices ({@link breather}), so the page's thread, and on
- * WebKit the dashboard's, is never held for the whole of it, and says no
- * tag's default over again ({@link slim}).
+ * page's, which stands in the same px. A `thumbnail` is drawn for a glance:
+ * its parts carry {@link THUMBNAIL_STYLES} alone and no scrollbar styles
+ * (each part's SVG stays small, and decoding it runs on the page's thread:
+ * "the last step, decoding the svg+xml into an image, can't be done in a Web
+ * Worker… the bigger it is, the longer the decode", modern-screenshot's
+ * maintainer, github.com/qq15725/modern-screenshot/issues/18), and the
+ * system's faces for the page's web fonts ({@link dropWebFamilies}). Any
+ * other picture's every part carries the page's own faces its words set
+ * ({@link facesOf}). A copy holding words grows with them rather than
+ * spilling ({@link letGrow}).
+ * Every picture's clone runs in slices ({@link breather}), so the page's
+ * thread, and on WebKit the dashboard's, is never held for the whole of it,
+ * and says no tag's default over again ({@link slim}).
  */
 export async function cropPicture(
   wanted: Box,
@@ -1133,15 +1393,18 @@ export async function cropPicture(
   const steps = stepsIn(view.document, box, scale);
   const first = steps.find((step) => step.whole);
   const breathe = breather();
-  const web = thumbnail ? webFamilies(view.document) : null;
   const defaults = uaDefaults(view.document);
-  const copying: SvgCopying = {
-    breathe,
-    defaults,
-    failed,
-    fonts: fontsOf(web),
-    view,
-  };
+  const web = thumbnail ? webFamilies(view.document) : null;
+  const copying: SvgCopying = { breathe, defaults, view, web };
+  // The faces of the part being drawn.
+  const facesIn = pictureFaces(view, web, failed);
+  let faces = "";
+  // The live nodes whose copies are being made, the innermost last: the
+  // library hands `filter` each live child before copying it and
+  // `onCloneEachNode` each copy once its children are done, so the copy
+  // heard is the last live node's (a text node's copy is never heard).
+  const twins: Node[] = [];
+  const worded = new WeakSet<Node>();
   const context = first
     ? await createContext(first.el, {
         scale,
@@ -1157,9 +1420,8 @@ export async function cropPicture(
         // Each node's children are copied before it: its own copy stands as
         // made while theirs are slimmed, and the part's root is slimmed last.
         onCloneEachNode: (node) => {
-          if (web) {
-            dropWebFamilies(node, web);
-          }
+          letGrow(twins.pop(), node, worded);
+          dropWebFamilies(node, web);
           slimChildren(node, defaults);
           return breathe();
         },
@@ -1180,19 +1442,22 @@ export async function cropPicture(
         // the image is made here, where its `load` is heard.
         onCreateForeignObjectSvg: async (svg) => {
           await slimPseudoRules(svg, defaults, breathe);
+          // After the slimming, which reads the library's own sheet, the first.
+          if (faces) {
+            svg.append(sheetOf(svg.ownerDocument, faces));
+          }
           if (svg.ownerDocument !== document) {
             document.adoptNode(svg);
           }
         },
         // By node type, not `instanceof`: a copy's nodes are another window's.
-        filter: (node) =>
-          !(
-            node.nodeType === Node.ELEMENT_NODE &&
-            (node as Element).matches(SKIPPED)
-          ),
+        filter: (node) => takeTwin(node, twins),
+        // The parts' faces are ours ({@link facesOf}), a thumbnail's none:
+        // the library's reads no sheet of another origin, and embeds every
+        // face of a family any part so far has used into each part after it.
+        font: false,
         ...(thumbnail
           ? {
-              font: false as const,
               features: { copyScrollbar: false },
               includeStyleProperties: THUMBNAIL_STYLES,
             }
@@ -1219,8 +1484,10 @@ export async function cropPicture(
       }
       context.width = step.box.w;
       context.height = step.box.h;
+      twins.length = 0;
       try {
-        context.node = await partRoot(step.el, step.box, copying);
+        faces = await facesIn(step.el);
+        context.node = await partRoot(step.el, step.box, faces, copying);
         const part = await domToCanvas(context);
         ctx.drawImage(part, step.box.x, step.box.y, step.box.w, step.box.h);
       } catch (reason) {
