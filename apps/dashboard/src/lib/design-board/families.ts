@@ -181,6 +181,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   {
     title: "Picks in a reply",
     families: [
+      { file: "components/ui/option-group/picture-tiles.stories.ts", wide: true },
       {
         file: "cawco/transcript/InlineBlock.stories.ts",
         wide: true,
