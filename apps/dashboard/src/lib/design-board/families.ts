@@ -136,6 +136,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "icon-tile/icon-tile.stories.ts" },
       { file: "alert/alert.stories.ts" },
       { file: "live-dot/live-dot.stories.ts" },
+      { file: "agent-mark/agent-mark.stories.ts", wide: true },
       { file: "spinner/spinner.stories.ts" },
       { file: "progress/progress.stories.ts" },
       { file: "skeleton/skeleton.stories.ts" },
