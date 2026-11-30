@@ -1,3 +1,5 @@
+import { unhandled } from "../unhandled";
+
 /**
  * What `delegate_list` with a `target` says of one delegate, as its parent
  * reads it (hub presenters/sessions.ts `delegatePeekWords`): who it is, what
@@ -127,4 +129,61 @@ export const delegateWaitWords = {
   /** A parent's answer_delegate to an ask only the person answers, refused. */
   refused:
     "That ask waits on the person; only they answer it. Tell them, or plan around the wait.",
+};
+
+/** Dollars as the hub says money: "$4.17". */
+const usd = (dollars: number): string => `$${dollars.toFixed(2)}`;
+
+/** Tokens as a context is said: "120k tokens". */
+const tokenCount = (count: number): string =>
+  `${Math.round(count / 1000).toLocaleString("en")}k tokens`;
+
+/** A turn's cost as `delegate_list` reads it (hub delegation-tree.ts `TurnCost`). */
+interface TurnCost {
+  cache: "warm" | "cold" | "unknown";
+  tokens: number | null;
+  usd: number | null;
+}
+
+/** A context's size, or that its harness reported none. */
+const contextOf = (cost: TurnCost): string =>
+  cost.tokens === null ? "context unread" : tokenCount(cost.tokens);
+
+/**
+ * What `delegate_list` says a turn costs by recorded usage (hub
+ * presenters/sessions.ts `delegateListWords`), so its reader weighs its own
+ * next turn, a delegate taken up again, and a fresh delegate's first turn
+ * before it delegates. Agent-facing words: no screen draws them.
+ */
+export const delegateCostWords = {
+  /** The answer's first line: the reader's own next turn, by its recent turns. */
+  own: (cost: TurnCost) =>
+    cost.usd === null
+      ? `Your next turn: unpriced (${cost.cache === "unknown" ? "cache state unknown" : "none of yours recorded yet"}), ${contextOf(cost)}.`
+      : `Your next turn: ${usd(cost.usd)} by your recent turns, ${contextOf(cost)}, cache ${cost.cache}.`,
+  /** The second: each type's fresh first turn, `starts` from {@link delegateCostWords.freshType}. */
+  fresh: (starts: readonly string[]) =>
+    `A fresh delegate's first turn, the median of recorded ones (sessions): ${starts.join(", ")}.`,
+  /** One type's fresh first turn: its median and the sessions it rests on, or none. */
+  freshType: (type: string, first: { sessions: number; usd: number } | null) =>
+    first
+      ? `${type} ${usd(first.usd)} (${first.sessions})`
+      : `${type} no recorded first turn`,
+  /** What taking a delegate up again costs: its next turn while warm, resuming its context once cold. */
+  reentry: (cost: TurnCost) => {
+    switch (cost.cache) {
+      case "warm":
+        return cost.usd === null
+          ? `next turn unpriced (none of its own recorded yet), ${contextOf(cost)}`
+          : `next turn ${usd(cost.usd)}, ${contextOf(cost)}`;
+      case "cold":
+        return cost.usd === null
+          ? `resuming unpriced (${contextOf(cost)} or its rates unread)`
+          : `resuming writes ${contextOf(cost)} for ${usd(cost.usd)}`;
+      case "unknown":
+        return `taking it up unpriced (cache state unknown), ${contextOf(cost)}`;
+      default:
+        return unhandled("cache state", cost.cache);
+    }
+  },
 };

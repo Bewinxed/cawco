@@ -910,6 +910,21 @@ const decideTurn = (facts: TurnFacts, trigger: TurnTrigger): TurnChoice => {
 };
 
 /**
+ * What a session's next turn costs by recorded usage, dollars, as a session
+ * weighing who takes some work reads it (`delegate_list`): warm, the
+ * average of its own recent turns (null until it has one); cold, the cache
+ * write of its whole context that resuming it pays ({@link stayPrice});
+ * unknown, null.
+ */
+export const nextTurnPrice = (facts: TurnFacts): number | null => {
+  const { cache, costs } = facts.session;
+  if (cache.kind === "warm") {
+    return costs.turns > 0 ? costs.nextTurnUsd : null;
+  }
+  return cache.kind === "cold" ? stayPrice(facts) : null;
+};
+
+/**
  * A `delegate` call against the owner of its work: the session with the
  * work's context takes it while its cache is warm; a cold or unknown cache
  * starts the new session, and unknown says so.

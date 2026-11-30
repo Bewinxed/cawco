@@ -860,7 +860,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "delegate_list",
-      "Your delegates, newest first with theirs nested: each one's state, cache warmth and report, then the queued ones and the workspaces held with unlanded work. Use it when you need where one stands, and with `target` while one works and you need its progress or context before its report.",
+      "Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones and the workspaces held with unlanded work, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with `target` while one works and you need its progress or context before its report.",
       {
         target: z
           .string()
@@ -1583,7 +1583,7 @@ export function handoffInstructions(
   // (code.claude.com/docs/en/mcp, "For MCP server authors"), so what the
   // seat must read comes first and the block stays well inside the cap.
   return [
-    "This session orchestrates: it plans and decides. Work goes first to the session that holds its context: while that session is warm, it takes the work; once it is cold, you weigh your own next turn against a fresh delegate's first turn and make it yourself or delegate it, each delegate with a concrete deliverable. `owns` keeps two items from overlapping; a screen's design session owns it whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
+    "This session orchestrates: it plans and decides. Work goes first to the session that holds its context: while that session is warm, it takes the work; once it is cold, you weigh your own next turn against a fresh delegate's first turn (delegate_list gives both) and make it yourself or delegate it, each delegate with a concrete deliverable. `owns` keeps two items from overlapping; a screen's design session owns it whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
     "When a delegate call is refused, read the refusal and fix the call (another type, a missing field, a narrower brief), then call again. When no type fits or the refusal stands, tell the person with its error; bulk exploration still goes to a delegate once one can run.",
     `${naming}${loading}${images}`,
   ].join("\n\n");
