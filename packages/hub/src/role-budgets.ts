@@ -305,10 +305,15 @@ import {
  * name so a report on anything else is refused by its schema, and
  * memory_note's line pointing there; measured on (worker 33,849, delegate
  * 14,380 measured). Both budgets are raised to it.
+ * 2026-11-30: artifact_create takes `inline`, a page or a design made for a
+ * block of the agent's reply, where Preview shows it and a Pick asks the
+ * person to choose between what it draws (tsk-599, the owner's pick of
+ * pick-in-reply, a1607f9fe2) (worker 33,888, delegate 14,418 measured);
+ * both budgets are raised to it.
  */
 const ROLE_TOOL_BUDGET: Record<SessionRole, number> = {
-  worker: 33_849,
-  delegate: 14_380,
+  worker: 33_888,
+  delegate: 14_418,
   overseer: 770,
   "web-facing": 3400,
   curator: 1550,

@@ -10,6 +10,8 @@ import { blockLibrary } from "@cawco/core/views-library";
 import BlockAudio from "../../views/openui/BlockAudio.svelte";
 import BlockDiagram from "../../views/openui/BlockDiagram.svelte";
 import BlockImage from "../../views/openui/BlockImage.svelte";
+import BlockOption from "../../views/openui/BlockOption.svelte";
+import BlockPick from "../../views/openui/BlockPick.svelte";
 import BlockSlides from "../../views/openui/BlockSlides.svelte";
 import BlockVideo from "../../views/openui/BlockVideo.svelte";
 import type { OpenUIComponent } from "../../views/openui/OpenUiRenderer.svelte";
@@ -56,8 +58,10 @@ export const DECISION_LIBRARY = decisionLibrary<OpenUIComponent>({
  * them, with the dashboard's figure, table and this host's Diagram as a
  * block sizes it (BlockDiagram), the block's own picture, clip, sound and
  * slideshow over the files the hub copied beside the page (Host.svelte),
- * and the decision page's Preview, which the page's media resolve: a block
- * kept as an artifact draws in the panel as it did in the reply.
+ * the decision page's Preview, which the page's media resolve, and the
+ * block's Pick with its options at rest, taking no press (its question was
+ * the conversation's, which the page can outlive): a block kept as an
+ * artifact draws in the panel as it did in the reply.
  */
 export const HOST_BLOCK_LIBRARY = blockLibrary<OpenUIComponent>({
   Column,
@@ -72,4 +76,6 @@ export const HOST_BLOCK_LIBRARY = blockLibrary<OpenUIComponent>({
   Audio: BlockAudio,
   Slides: BlockSlides,
   Preview,
+  Pick: BlockPick,
+  Option: BlockOption,
 });

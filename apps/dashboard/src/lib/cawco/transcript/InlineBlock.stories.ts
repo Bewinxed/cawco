@@ -10,9 +10,24 @@
  * file (block-fixtures/): canvas captures of this block, the phone app's
  * paywall story, a narration made with ElevenLabs for this story, and the
  * written reply's capture scrolled top to bottom as a wide clip.
+ *
+ * The Pick stories (tsk-599) are a reply that shows a design live and asks
+ * which way to take it, the question answered where it is drawn. Each
+ * design is a kit states file, its story mounted as the graph's stage
+ * mounts it (StatesMount); a replaced block's still is the picture the
+ * stage drew of each of the status marks' stories, in either scheme
+ * (block-fixtures/status-rows-*.png); the question's state is the mock
+ * hub's (InlineBlockReply's `picks`), and a press on an open one is taken
+ * as the hub takes it.
  */
 
 import { madeWords } from "@cawco/core/words/made";
+import {
+  type FixtureDesign,
+  type FixturePicks,
+  pickKey,
+  pickRecord,
+} from "./block-fixture";
 import cawTap from "./block-fixtures/caw-tap.webp?url";
 import checksPage from "./block-fixtures/checks.html?raw";
 import paywallStory from "./block-fixtures/paywall-story.mp4?url";
@@ -20,6 +35,10 @@ import releaseNarration from "./block-fixtures/release-narration.mp3?url";
 import replyScroll from "./block-fixtures/reply-scroll.mp4?url";
 import replyWriting from "./block-fixtures/reply-writing.png?url";
 import replyWritten from "./block-fixtures/reply-written.png?url";
+import rows12Dark from "./block-fixtures/status-rows-12-dark.png?url";
+import rows12Light from "./block-fixtures/status-rows-12-light.png?url";
+import rows24Dark from "./block-fixtures/status-rows-24-dark.png?url";
+import rows24Light from "./block-fixtures/status-rows-24-light.png?url";
 import InlineBlockReply from "./InlineBlockReply.svelte";
 
 /** A product's maturity is a fact, not a CawCo status: its badge is neutral (The Reserved Hue Rule). */
@@ -390,5 +409,221 @@ export const LivePage = {
     ],
     source: `root = Column([page])
 page = Preview("checks-live", "Last run's times, looped")`,
+  },
+};
+
+/* --- A Pick (tsk-599) -------------------------------------------------- */
+
+/** The kit's live mark states file, as a design graph's canvas names it. */
+const LIVE_DOT = "src/lib/components/ui/live-dot/live-dot.stories.ts";
+/** The kit's agent mark states file. */
+const AGENT_MARK = "src/lib/components/ui/agent-mark/agent-mark.stories.ts";
+
+/** The status marks as a design of their own: the live mark's states file at its four statuses in rows, a story at each size. */
+const STATUS_MARKS: FixtureDesign = {
+  name: "status-marks",
+  title: "Status marks",
+  ask: "Judge the four status marks in Sessions' rows",
+  directions: [
+    {
+      file: LIVE_DOT,
+      name: "Status marks",
+      line: "Working, waiting on you, done and failed, at 12 and 24px",
+    },
+  ],
+  named: { [LIVE_DOT]: ["InRows12", "InRows24"] },
+  stills: {
+    [`${LIVE_DOT}:InRows12`]: { light: rows12Light, dark: rows12Dark },
+    [`${LIVE_DOT}:InRows24`]: { light: rows24Light, dark: rows24Dark },
+  },
+};
+
+/** Which mark leads a working session's row, as one design with two directions, each a kit states file. */
+const ROW_MARK: FixtureDesign = {
+  name: "row-mark",
+  title: "A working row's mark",
+  ask: "Which mark leads a working session's row?",
+  directions: [
+    {
+      file: LIVE_DOT,
+      name: "Status dot",
+      line: "The 5×5 working glyph beside the session's name, as today",
+    },
+    {
+      file: AGENT_MARK,
+      name: "Agent mark",
+      line: "The agent's own mark at work, so the row says who is working",
+    },
+  ],
+  named: { [LIVE_DOT]: ["InARow"], [AGENT_MARK]: ["Working"] },
+};
+
+/** One direction of the row's mark as a design of its own, for a Pick between two designs. */
+const markAlone = (at: 0 | 1): FixtureDesign => {
+  const direction = ROW_MARK.directions[at] ?? ROW_MARK.directions[0];
+  return {
+    name: at === 0 ? "row-mark-dot" : "row-mark-agent",
+    title: direction?.name ?? "",
+    ask: "",
+    directions: direction ? [direction] : [],
+    named: ROW_MARK.named,
+  };
+};
+
+const SIZE_BLOCK = "Status marks";
+const SIZE = pickKey(SIZE_BLOCK, "size");
+
+/** The size question as the agent wrote it: each size an option, the marks live at that size inside its tile. */
+const SIZE_SOURCE = `root = Column([size])
+size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
+small = Option("12px", Preview("status-marks", null, null, "InRows12"), "As today: the mark stands as tall as the row's capitals")
+large = Option("24px", Preview("status-marks", null, null, "InRows24"), "The row mark's grid: reads at a glance in a dense list, taller than the words", true)`;
+
+/** How the size question stands on the hub: open, or settled one way. */
+const sizePicks = (
+  record: Parameters<typeof pickRecord>[2] = {}
+): FixturePicks => ({
+  [SIZE]: {
+    open: (record.state ?? "open") === "open",
+    record: pickRecord(SIZE_BLOCK, "size", record),
+  },
+});
+
+const SIZE_ARGS = {
+  name: SIZE_BLOCK,
+  asked:
+    "the status marks look small next to the text, can we try them bigger?",
+  before:
+    "It's one size on the row's mark. Here are the four marks as Sessions' rows show them at each, so pick one and I'll commit it:",
+  after: "",
+  designs: [STATUS_MARKS],
+  source: SIZE_SOURCE,
+};
+
+/** The agent asks which size to take, each size's marks live in its own tile; a press answers it. */
+export const PickOpen = {
+  args: { ...SIZE_ARGS, picks: sizePicks() },
+};
+
+/** He picked 24px right in the reply: it stands marked, the other at rest. */
+export const PickAnsweredHere = {
+  args: {
+    ...SIZE_ARGS,
+    picks: sizePicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["24px (recommended)"],
+      by: { via: "page", behavior: "allow" },
+    }),
+  },
+};
+
+/** He answered from his phone's push: the reply marks it and says where. */
+export const PickAnsweredOnPhone = {
+  args: {
+    ...SIZE_ARGS,
+    picks: sizePicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["12px"],
+      by: { via: "app", behavior: "allow" },
+    }),
+  },
+};
+
+/** He answered in his own words from the composer's Other line. */
+export const PickAnsweredInWords = {
+  args: {
+    ...SIZE_ARGS,
+    picks: sizePicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["Try 16px first, 24px crowds the avatars"],
+      by: { via: "page", behavior: "allow" },
+    }),
+  },
+};
+
+/** He put the question down without an answer. */
+export const PickDismissed = {
+  args: {
+    ...SIZE_ARGS,
+    picks: sizePicks({
+      state: "answered",
+      outcome: "dismissed",
+      by: { via: "page", behavior: "deny" },
+    }),
+  },
+};
+
+/** The agent took the question back before he answered. */
+export const PickWithdrawn = {
+  args: {
+    ...SIZE_ARGS,
+    picks: sizePicks({ state: "withdrawn" }),
+  },
+};
+
+/** Scrolled back to an earlier version of the block: its design as the stage drew it then, greyed in its frame, the way to the newest version on the frame's foot. */
+export const PickFossil = {
+  args: { ...SIZE_ARGS, picks: sizePicks(), mode: "fossil" },
+};
+
+const MARK_BLOCK = "Row mark";
+
+/** A design with two directions in the reply, side by side, the second picked as the graph holds it. */
+export const DesignDirectionsPicked = {
+  args: {
+    name: MARK_BLOCK,
+    asked: "could a working row lead with the agent's mark instead of the dot?",
+    before:
+      "Two marks for a working session's row, each live as Sessions draws it. Pick one here or on the graph:",
+    after: "",
+    designs: [{ ...ROW_MARK, picked: AGENT_MARK }],
+    source: `root = Column([mark])
+mark = Preview("${ROW_MARK.name}")`,
+  },
+};
+
+/** A Pick between two designs, each live over its option: answered by a press. */
+export const PickBetweenDesigns = {
+  args: {
+    name: MARK_BLOCK,
+    asked: "could a working row lead with the agent's mark instead of the dot?",
+    before: "Two marks for a working session's row, each live:",
+    after: "",
+    designs: [markAlone(0), markAlone(1)],
+    picks: {
+      [pickKey(MARK_BLOCK, "mark")]: {
+        open: true,
+        record: pickRecord(MARK_BLOCK, "mark", {}),
+      },
+    },
+    source: `root = Column([mark])
+mark = Pick("mark", "Which mark leads a working session's row?", [dot, agent], null, "Keeping the dot until you pick")
+dot = Option("Status dot", Preview("row-mark-dot", null, "small"), "The 5×5 working glyph, as today")
+agent = Option("Agent mark", Preview("row-mark-agent", null, "small"), "The agent's own mark, so the row says who is working", true)`,
+  },
+};
+
+/** A question with several answers: picks wait for Answer. */
+export const PickSeveral = {
+  args: {
+    name: "Release notes",
+    asked: "what should the release notes cover this week?",
+    before: "Four changes landed since Monday. Pick the ones worth a line:",
+    after: "",
+    picks: {
+      [pickKey("Release notes", "notes")]: {
+        open: true,
+        record: pickRecord("Release notes", "notes", {}),
+      },
+    },
+    source: `root = Column([notes])
+notes = Pick("notes", "Which changes go in this week's notes?", [blocks, tray, sign, faces], "Writing the notes", null, true)
+blocks = Option("Picks in replies", null, "Answer an agent's question where it drew it")
+tray = Option("Tray chips wrap", null, "No chip is cut off on a phone")
+sign = Option("Sign-in moved", null, "Settings, Account")
+faces = Option("House faces preload", null, "Words draw in the house face on first paint")`,
   },
 };

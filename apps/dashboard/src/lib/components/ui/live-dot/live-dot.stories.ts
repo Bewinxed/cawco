@@ -44,3 +44,20 @@ export const InARow = {
     words: "Running checks on studio-mac",
   },
 };
+
+/** A session row's four statuses, beside their sessions. */
+const ROWS = [
+  { status: "working", words: "Release notes on build-box" },
+  { status: "needs", words: "Pairing a phone on studio-mac" },
+  { status: "done", words: "Nightly checks on cloud-runner" },
+  { status: "failed", words: "Migrations on build-box" },
+];
+
+/** The four statuses a session's row shows, beside their sessions, at 12px and at 24px. */
+export const InRows = { args: { view: "rows", rows: ROWS } };
+
+/** The four statuses in rows at 12px, as Sessions draws them today. */
+export const InRows12 = { args: { view: "rows", rows: ROWS, sizes: ["dot"] } };
+
+/** The four statuses in rows at 24px: a row mark's grid, 3px squares on a 4px step. */
+export const InRows24 = { args: { view: "rows", rows: ROWS, sizes: ["lg"] } };

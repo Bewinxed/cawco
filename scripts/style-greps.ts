@@ -149,6 +149,16 @@ const RULES: {
     ],
   },
   {
+    name: "a selection control's pick and hover are its recipe's (theme.css control, control-hint, control-glide; OptionGroup's gliding pill), never a fill of its own on aria-checked, aria-pressed, aria-selected, data-chosen or data-[state=on]",
+    pattern:
+      "(^|[^-[:alnum:]])(aria-checked|aria-pressed|aria-selected|data-chosen|data-\\[state=(on|checked)\\]):(hover:)?bg-",
+    only: ["apps/dashboard/src/lib/components/ui"],
+    exclude: [
+      // A menu's radio row marks its pick as a menu row does, not as a choice in a set.
+      ":(exclude)apps/dashboard/src/lib/components/ui/dropdown-menu/dropdown-menu-radio-item.svelte",
+    ],
+  },
+  {
     name: "a colour role takes no share of its own (bg-accent/20): name the role theme.css gives that share (highlight, veil, label-<hue>-wash, caution-edge), or add it there",
     pattern:
       "(^|[^-[:alnum:]])(text|bg|border(-[xytrblse])?|fill|stroke|ring|outline|decoration|inset-ring|divide|caret|shadow|from|to|via|placeholder)-(tx|tx-2|tx-3|bg|bg-2|ui|ui-2|ui-3|accent|on-accent|danger|caution|success|live|label-[a-z]+)/[0-9]+",

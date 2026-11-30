@@ -115,6 +115,8 @@ import type { createArtifactLane } from "./artifacts/lane";
 import type { Artifacts } from "./artifacts/service";
 import type { createAsks } from "./asks";
 import type { createAtLimit } from "./at-limit";
+import type { BlockPicks } from "./block-picks";
+import type { BlockStills } from "./block-stills";
 import type { BoardShape } from "./board-shape";
 import type { createBrowserStream } from "./browser-routes";
 import type { createBrowserAsks } from "./browser-tools";
@@ -399,6 +401,9 @@ export interface ClosureContext {
   awayError: (machineId: string) => MachineAway;
   awayWords: (machineId: string, answer: Unanswered) => string;
   binaryUpdateStates: Map<string, BinaryUpdateState>;
+  /** The Picks in a session's blocks, asked as its questions (block-picks.ts). */
+  blockPicks: BlockPicks;
+  blockStills: BlockStills;
   /** The board: its collections, and the typed events its keepers say what moved by (board.ts). */
   board: BoardShape;
   boundProblem: ({

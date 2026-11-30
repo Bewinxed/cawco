@@ -43,10 +43,10 @@
 
 import blocksSpec from "@cawco/core/blocks-spec";
 import type { Kind } from "@cawco/core/decides";
+import { DECISION_ID } from "@cawco/core/decision-id";
 import { type ProgramRead, readProgram } from "@cawco/core/decisions";
 import {
   AFTER_REF,
-  DECISION_ID,
   type DecisionComponentName,
 } from "@cawco/core/decisions-library";
 import spec from "@cawco/core/decisions-spec";
@@ -406,6 +406,16 @@ const lookProblems = (root: ElementNode | null): string[] =>
     ];
   });
 
+/**
+ * Every element named `name` in a reply's block (core inline-blocks.ts), as
+ * the block parser reads its program, in any prop of any element: what
+ * block-picks.ts asks a Pick by. None for a program that draws nothing.
+ */
+export const blockElementsNamed = (
+  program: string,
+  name: string
+): ElementNode[] => elementsNamed(blockParser.parse(program).root, name);
+
 /** Every element named `name` in the page, in any prop of any element. */
 const elementsNamed = (value: unknown, name: string): ElementNode[] => {
   if (Array.isArray(value)) {
@@ -429,7 +439,7 @@ const elementsNamed = (value: unknown, name: string): ElementNode[] => {
 const designProblems = (root: ElementNode | null): string[] =>
   elementsNamed(root, "Preview").map(
     ({ props }) =>
-      `Preview("${String(props.artifact)}"): a decision page holds no design. A design is judged on the design graph (artifact_create kind "component", does "judge"), where their pins are the answer; two or more directions open in that one graph, one states file each, and which one they pick is an ask with the graph open. A go-ahead is an ask too.`
+      `Preview("${String(props.artifact)}"): a decision page holds no design. A design is judged on the design graph (artifact_create kind "component", does "judge"), where their pins are the answer; two or more directions open in that one graph, one states file each, and they pick one with the graph's own pick; a block in your reply shows the design with Preview, its directions side by side with that same pick. A go-ahead is an ask.`
   );
 
 /**

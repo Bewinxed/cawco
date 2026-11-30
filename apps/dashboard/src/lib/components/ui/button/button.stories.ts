@@ -26,20 +26,22 @@ export default {
 export const Primary = {};
 
 /** A second action beside the primary, edged. */
-export const Outline = {
+export const Edged = {
   args: { variant: "outline", label: "Open in a new tab" },
 };
 
 /** A quieter action on a recessed ground. */
-export const Secondary = {
+export const Quiet = {
   args: { variant: "secondary", label: "Copy the session's link" },
 };
 
 /** An action that stands as its words alone until the pointer reaches it. */
-export const Ghost = { args: { variant: "ghost", label: "Show older runs" } };
+export const WordsAlone = {
+  args: { variant: "ghost", label: "Show older runs" },
+};
 
 /** An action that deletes something for good. */
-export const Destructive = {
+export const Deletes = {
   args: {
     variant: "destructive",
     label: "Delete the project",
@@ -48,7 +50,7 @@ export const Destructive = {
 };
 
 /** A grant wider than what the agent asked for. */
-export const Grant = {
+export const WiderGrant = {
   args: { variant: "grant", label: "Allow every command in cockpit" },
 };
 
@@ -61,7 +63,7 @@ export const Link = {
 export const WithIcon = { args: { icon: IconPlus, label: "New task" } };
 
 /** A glyph alone, named for the screen reader. */
-export const IconOnly = {
+export const GlyphAlone = {
   args: {
     variant: "ghost",
     size: "icon-sm",
@@ -80,7 +82,7 @@ export const CapsuleWithIcon = {
 };
 
 /** A capsule glyph alone: a circle. */
-export const CapsuleIconOnly = {
+export const CapsuleGlyphAlone = {
   args: {
     shape: "capsule",
     size: "icon",

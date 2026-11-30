@@ -1,0 +1,236 @@
+<!--
+  A block's Pick in a reply (tsk-599): a question its agent drew where the
+  options are, answered by a press on one. The hub asked it as the
+  session's own question (hub block-picks.ts), so it is the same ask the
+  composer parks and the phone's push carries, answered once wherever it is
+  answered first; the block reads it by its name and the Pick's id
+  (block-media.ts `picks`).
+
+  - Open: each Option is a tile under what shows it, its digit picking
+    it while focus is in the group. One press answers a single pick; a
+    several-pick holds its picks until Answer.
+  - Answered: the chosen option is marked, the others stand at rest and
+    take no press; a line says where it was answered when that was not a
+    page of the dashboard, and what he said when he answered in words of
+    his own.
+  - Dismissed or withdrawn: the options at rest, a line saying which.
+  - In a replaced block, on a kept page, or before the hub has asked it:
+    the options at rest with no mark, taking no press.
+-->
+<script lang="ts">
+  import type { AskAnswer } from "@cawco/core/asks";
+  import { pickAskLabel } from "@cawco/core/inline-blocks";
+  import { unhandled } from "@cawco/core/unhandled";
+  import { parkedWords } from "@cawco/core/words/parked";
+  import { transcriptWords } from "@cawco/core/words/transcript";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    OptionGroup,
+    tileTracks,
+  } from "#lib/components/ui/option-group/index.js";
+  import { IconCheck } from "#lib/icons.js";
+  import { blockMediaHere } from "./block-media";
+  import { providePick } from "./block-pick";
+  import { MEASURE_ROOM } from "./block-size";
+  import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
+
+  let {
+    props,
+    renderNode,
+  }: OpenUIRenderProps<{
+    id?: unknown;
+    question?: unknown;
+    options?: unknown;
+    multiple?: unknown;
+  }> = $props();
+
+  /** An Option element of the program, as the parser hands it. */
+  interface OptionNode {
+    props: { label?: unknown; recommended?: unknown; shows?: unknown };
+    typeName: "Option";
+  }
+  const isOption = (value: unknown): value is OptionNode =>
+    typeof value === "object" &&
+    value !== null &&
+    "typeName" in value &&
+    value.typeName === "Option";
+
+  const uid = $props.id();
+  const media = blockMediaHere();
+  const id = $derived(String(props.id ?? ""));
+  const question = $derived(String(props.question ?? ""));
+  const multiple = $derived(props.multiple === true);
+  const options = $derived(
+    Array.isArray(props.options) ? props.options.filter(isOption) : []
+  );
+  /** Each option's asked label, as its answer names it. */
+  const values = $derived(
+    options.map((one) =>
+      pickAskLabel({
+        label: String(one.props.label ?? ""),
+        recommended: one.props.recommended === true,
+      })
+    )
+  );
+  const shows = $derived(
+    options.some(
+      (one) => one.props.shows !== undefined && one.props.shows !== null
+    )
+  );
+
+  /** Its question as the session holds it; null where it takes no press. */
+  const asked = $derived(
+    media.picks && media.block && !media.still
+      ? media.picks.of(media.block, id)
+      : null
+  );
+  const record = $derived(asked?.record ?? null);
+  const live = $derived(asked?.open === true);
+  /** What he answered, each an option's asked label or his own words. */
+  const answers = $derived(
+    record?.outcome === "answered" ? record.answers : []
+  );
+
+  /** The options pressed here, while the answer is on its way or a several-pick waits for Answer. */
+  let picking = $state<string[]>([]);
+  /** Why the answer pressed here wasn't sent; null while it was. */
+  let refused = $state<string | null>(null);
+
+  function send(labels: string[]) {
+    if (!(media.picks && media.block)) {
+      return;
+    }
+    refused = media.picks.answer(media.block, id, labels);
+  }
+
+  function choose(next: string[]) {
+    picking = next;
+    if (!multiple && next.length > 0) {
+      send(next);
+    }
+  }
+
+  const chosen = $derived(live ? picking : answers);
+  providePick({
+    get live() {
+      return live;
+    },
+    get shows() {
+      return shows;
+    },
+    placeOf: (value) => values.indexOf(value),
+  });
+
+  /** Where it was answered, when not on a page of the dashboard, whose mark on its option says it all; null there. */
+  const answeredWhere = ({ via, name }: AskAnswer): string | null => {
+    switch (via) {
+      case "app":
+        return name
+          ? transcriptWords.blockPickAnsweredOn(name)
+          : transcriptWords.blockPickAnsweredInApp;
+      case "session":
+        return name
+          ? transcriptWords.blockPickAnsweredBy(name)
+          : transcriptWords.blockPickAnsweredBySession;
+      case "harness":
+        return transcriptWords.blockPickAnsweredInHarness;
+      case "page":
+      case "fullSend":
+        return null;
+      default:
+        return unhandled("an answer's place", via);
+    }
+  };
+
+  /** What stands under the options: where it was answered, his own words, or that it closed unanswered. */
+  const said = $derived.by((): string[] => {
+    if (record?.outcome === "answered") {
+      const own = answers.filter((one) => !values.includes(one));
+      return [
+        ...(record.by ? [answeredWhere(record.by)] : []),
+        ...(own.length > 0
+          ? [transcriptWords.blockPickOwnWords(own.join(", "))]
+          : []),
+      ].filter((line): line is string => line !== null);
+    }
+    if (record?.outcome === "dismissed") {
+      return [transcriptWords.blockPickDismissed];
+    }
+    return record?.state === "withdrawn"
+      ? [transcriptWords.blockPickWithdrawn]
+      : [];
+  });
+  const failed = $derived(refused ?? asked?.refused ?? null);
+
+  /**
+   * How many tiles stand across: all of up to three, four as two rows of
+   * two; each keeps the choice tile's least width, or a picture's room to
+   * compare where an option shows one (tiles.ts).
+   */
+  const across = $derived(
+    options.length === 4 ? 2 : Math.min(Math.max(options.length, 1), 3)
+  );
+  const tracks = $derived(
+    shows ? tileTracks(across, "calc(var(--spacing) * 64)") : tileTracks(across)
+  );
+</script>
+
+<!-- The question over its options, one unit on the reply's text edge:
+     the options are the kit's equal tiles (OptionGroup `tiles`), each its
+     name, Recommended trailing it, over its line; what an option shows
+     stands over its tile, every column's rows shared (a subgrid), so the
+     pictures, the names and the lines each start on one line. As many
+     across as hold their least width, else one a row (tiles.ts). Answered,
+     dismissed, withdrawn or replaced, the same tiles are a record: read as
+     they stand, the chosen one marked, taking no press. -->
+<div
+  class={["flex min-w-0 flex-col gap-space-2", MEASURE_ROOM]}
+  data-slot="block-pick"
+  data-state={record?.outcome ?? record?.state ?? "unasked"}
+>
+  <p
+    class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
+    id="{uid}-question"
+  >
+    {question}
+  </p>
+  <OptionGroup
+    aria-labelledby="{uid}-question"
+    class="w-full"
+    rows="own"
+    layout="tiles"
+    {multiple}
+    readonly={!live}
+    style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+    bind:value={() => chosen, choose}
+  >
+    {@render renderNode(options)}
+  </OptionGroup>
+  {#if failed}
+    <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
+      {failed}
+    </p>
+  {:else if said.length > 0}
+    <p
+      class="m-0 max-w-measure type-meta text-pretty text-tx-2 wrap-anywhere"
+      role="status"
+    >
+      {said.join(" · ")}
+    </p>
+  {/if}
+  {#if live && multiple}
+    <!-- Answer stands from the start, taking no press until a pick is made;
+         its check arrives with the first pick on the glyph swap, the
+         button's width held (`holdsIcon`), so nothing pops in or moves. -->
+    <div class="flex">
+      <Button
+        disabled={picking.length === 0}
+        holdsIcon
+        icon={picking.length > 0 ? IconCheck : undefined}
+        label={parkedWords.answer}
+        onclick={() => send(picking)}
+        size="sm"
+      />
+    </div>
+  {/if}
+</div>

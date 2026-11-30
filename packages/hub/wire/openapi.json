@@ -13585,6 +13585,9 @@
                     "maxLength": 524288,
                     "type": "string"
                   },
+                  "inline": {
+                    "type": "boolean"
+                  },
                   "kind": {
                     "enum": [
                       "canvas",
@@ -36144,6 +36147,10 @@
           },
           "shownAt": {
             "description": "When it was last brought to the front of the panel.",
+            "type": "string"
+          },
+          "stage": {
+            "description": "A component's stage page on the origin that serves it (core stage.ts\n`canvasPath`): its states files and its spec, directions among them\n(`canvasOf`), which a block's Preview frames it by. Absent for every\nother kind.",
             "type": "string"
           },
           "thumbnail": {

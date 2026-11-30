@@ -101,14 +101,15 @@
 <!-- The speaker line arrives with its row: it moves with the row's own
      entrance and has no motion of its own. -->
 <!-- With its mark the line stands on the lead grid's axis (design.css
-     `lead-axis`): the mark's top on the name's cap top, the name, the note
-     and the clock on the name's baseline (the owner's pin: "it's not even
-     aligned to the agent's name"). Grouped it has no mark, and its clock
+     `lead-axis`): one line, so the mark centres on the name's capitals,
+     and the name, the note and the clock stand on the name's baseline (the
+     owner's pins: "it's not even aligned to the agent's name", "the
+     agent's name should be centerely aligned to the icon"). Grouped it has no mark, and its clock
      stands on the baseline of the body's first line: a strut in the body's
      size and leading (`--who-lead`, the words' own where a host floats it
      beside rendered prose) sets the line's baseline, and the clock aligns
      to it. -->
-<!-- mark-line: the line stands on the lead grid's axis (lead-axis), its mark a lead-mark hung from the name's cap top -->
+<!-- mark-line: the line stands on the lead grid's axis (lead-axis), its mark a lead-mark centred on the name's capitals -->
 <h2
   aria-label={actions || end
     ? [name, note, clock].filter(Boolean).join(", ")

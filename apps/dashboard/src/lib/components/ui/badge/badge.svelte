@@ -120,6 +120,8 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { HTMLAnchorAttributes, SVGAttributes } from "svelte/elements";
+  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
 
   let {
@@ -134,6 +136,7 @@
     kind,
     figures,
     icon: Icon,
+    status,
     children,
     ...restProps
   }: WithElementRef<HTMLAnchorAttributes> &
@@ -150,6 +153,13 @@
        * their capitals. It takes the badge's ink.
        */
       icon?: Component<SVGAttributes<SVGSVGElement>>;
+      /**
+       * A state's live glyph before its words (LiveDot, the kit's 5×5),
+       * in the badge's ink: a state said as a badge that holds its mark
+       * and its word (the owner's thought on the live state, tried beside
+       * the glyph alone).
+       */
+      status?: GlyphStatus;
     } = $props();
 
   /**
@@ -179,6 +189,8 @@
 >
   {#if Icon}
     <Icon aria-hidden="true" data-icon="inline-start" />
+  {:else if status}
+    <LiveDot class="mark-icon text-current" {status} />
   {:else if variant === "attn"}
     <span
       aria-hidden="true"

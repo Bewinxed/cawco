@@ -9,9 +9,10 @@
      bottom right (AlertAction). The tile spans the words' rows, so it
      stands on the title's line, the notice's one axis, and leaves the room
      between the title and its line the words' own: its top on the title's
-     cap top whether a line follows it or not (`--lead-hang`). */
+     cap top whether a line follows it or not, the notice's head
+     (`lead-hang`, pin 27). */
   const alertVariants = tv({
-    base: "group/alert lead-grid lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
+    base: "group/alert lead-grid lead-hang lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),

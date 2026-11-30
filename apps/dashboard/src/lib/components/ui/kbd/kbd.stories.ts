@@ -12,7 +12,7 @@ export default {
 };
 
 /** Open the finder. */
-export const Chord = {};
+export const TwoKeys = {};
 
 /** One key. */
 export const Single = { args: { keys: ["Esc"] } };

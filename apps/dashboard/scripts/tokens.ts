@@ -25,7 +25,9 @@
  *   it (0.95 of it from level 3, all of it from 4, then from 5);
  * - a lifted ink (`lift-ink`) at k = its level less one, from 0: by night
  *   0.05 lighter and 12% less chroma for each k;
- * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night.
+ * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
+ * - a recess's edge: sunk below the page (level 0 and under), flat from
+ *   level 1, where the level it lands on is some surface's own ground.
  *
  *   bun run tokens
  *   bun scripts/tokens.ts --check   (part of `bun run check`: writes nothing,
@@ -176,6 +178,11 @@ const levelDecls = (level: number): string[] => {
     `--float-tier-a: ${float.a};`,
     `--float-tier-b: ${float.b};`,
     `--float-tier-c: ${float.c};`,
+    // A recess in it lands one level down: below the page (from level 0)
+    // it is sunk, the contact shadow inside its top, read where it stands
+    // (theme.css `recess`); from level 1 that level is a surface's own
+    // ground, and it is flat.
+    `--level-flat: ${level >= 1 ? "0 0 #0000" : "initial"};`,
     ...INKS.flatMap((role) => [
       `--ink-${role}-up: ${inkAt(role, Math.max(0, level))};`,
       `--ink-${role}-here: ${inkAt(role, Math.max(0, level - 1))};`,

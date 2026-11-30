@@ -105,6 +105,12 @@ export interface ArtifactInput {
   /** A design graph's groups: story → the parent story or heading it stands under. */
   group?: Record<string, string> | undefined;
   html?: string | undefined;
+  /**
+   * Made for a block of its maker's reply (`inline`, tsk-599): it stays in
+   * its maker's own panel, listed, and is not opened there; the block's
+   * Preview shows it, and one press on the block opens it.
+   */
+  inline?: boolean | undefined;
   /** A browser artifact is the hub's alone (browsers.ts): no session makes one. */
   kind: Exclude<ArtifactKind, "browser">;
   machine?: string | undefined;
@@ -169,6 +175,8 @@ export interface CanvasScreen {
 
 /** Whose panel a create puts the artifact in (`owner`), and whose call it was (`maker`): one session, or a delegate and its parent. */
 export interface Making {
+  /** Made for its maker's reply ({@link ArtifactInput.inline}): its owner is its maker, and it is not opened. */
+  inline?: true;
   /**
    * The artifact the create lands on when the owner's panel holds none of
    * its name: its delegation tree's preview whose holder acts no more,

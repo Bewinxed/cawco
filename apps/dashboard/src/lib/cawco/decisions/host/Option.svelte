@@ -154,7 +154,9 @@
       >
     </OptionGroupItem>
     {#if props.recommended === true}
-      <Badge id="{uid}-tag"><span>{words.recommended}</span></Badge>
+      <Badge id="{uid}-tag" variant="brand"
+        ><span>{words.recommended}</span></Badge
+      >
     {/if}
     {#if props.current === true}
       <Badge id="{uid}-now"><span>{words.current}</span></Badge>

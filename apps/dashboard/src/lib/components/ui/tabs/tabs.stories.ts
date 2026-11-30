@@ -33,10 +33,10 @@ export const First = {};
 export const Last = { args: { chosen: "Month" } };
 
 /** Week chosen, each tab with a tooltip naming it. */
-export const Tipped = { args: { chosen: "Week", tips: true } };
+export const WithTooltips = { args: { chosen: "Week", tips: true } };
 
 /** The track across its row, its three tabs one width each, Files chosen. */
-export const Even = { args: EVEN };
+export const EvenWidths = { args: EVEN };
 
 interface Play {
   canvas: {
@@ -87,7 +87,7 @@ export const PickedLog = {
 };
 
 /** Files held down: the lens swells a little past the track. */
-export const Held = {
+export const PressedAndHeld = {
   args: EVEN,
   from: "Even",
   play: async ({ canvas, userEvent }: Play) => {

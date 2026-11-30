@@ -339,12 +339,16 @@
 @custom-variant pair-hold-iosevka (&[data-pair-hold="iosevka"]);
 @custom-variant pair-hold-recursive (&[data-pair-hold="recursive"]);
 @custom-variant pair-hold-space (&[data-pair-hold="space"]);
+@custom-variant pair-hold-timeless (&[data-pair-hold="timeless"]);
+@custom-variant pair-hold-timeless-serif (&[data-pair-hold="timeless-serif"]);
 @custom-variant pair-hold-today (&[data-pair-hold="today"]);
 @custom-variant pair-host (&[data-pair="host"]);
 @custom-variant pair-inter (&[data-pair="inter"]);
 @custom-variant pair-iosevka (&[data-pair="iosevka"]);
 @custom-variant pair-recursive (&[data-pair="recursive"]);
 @custom-variant pair-space (&[data-pair="space"]);
+@custom-variant pair-timeless (&[data-pair="timeless"]);
+@custom-variant pair-timeless-serif (&[data-pair="timeless-serif"]);
 @custom-variant pane-state-collapsing (&[data-pane-state="collapsing"]);
 @custom-variant pane-state-expanding (&[data-pane-state="expanding"]);
 @custom-variant phase-active (&[data-phase="active"]);
@@ -456,6 +460,7 @@
 @custom-variant slot-dialog-header (&[data-slot="dialog-header"]);
 @custom-variant slot-dialog-words (&[data-slot="dialog-words"]);
 @custom-variant slot-dials (&[data-slot="dials"]);
+@custom-variant slot-direction-well (&[data-slot="direction-well"]);
 @custom-variant slot-divider (&[data-slot="divider"]);
 @custom-variant slot-doc-head (&[data-slot="doc-head"]);
 @custom-variant slot-dock (&[data-slot="dock"]);
@@ -606,6 +611,7 @@
 @custom-variant slot-row-ask (&[data-slot="row-ask"]);
 @custom-variant slot-row-fault (&[data-slot="row-fault"]);
 @custom-variant slot-row-list (&[data-slot="row-list"]);
+@custom-variant slot-row-trail (&[data-slot="row-trail"]);
 @custom-variant slot-ruler-lane (&[data-slot="ruler-lane"]);
 @custom-variant slot-run-bar (&[data-slot="run-bar"]);
 @custom-variant slot-run-entry (&[data-slot="run-entry"]);
@@ -687,6 +693,7 @@
 @custom-variant slot-thinking-steps-header (&[data-slot="thinking-steps-header"]);
 @custom-variant slot-thread (&[data-slot="thread"]);
 @custom-variant slot-tile (&[data-slot="tile"]);
+@custom-variant slot-tile-picture (&[data-slot="tile-picture"]);
 @custom-variant slot-tip (&[data-slot="tip"]);
 @custom-variant slot-tip-text (&[data-slot="tip-text"]);
 @custom-variant slot-title (&[data-slot="title"]);

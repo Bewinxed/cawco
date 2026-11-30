@@ -11,8 +11,10 @@
  * A view cannot run code or reach the network: the library has no action,
  * input, link or image, there are no mutations, and the tools are the hub's
  * routes alone. An agent's block (tsk-330) adds the media (pictures, clips,
- * sounds, a slideshow, a page artifact framed live), each from a file or an
- * artifact the hub serves, never a web address.
+ * sounds, a slideshow, a page or a design artifact framed live), each from a
+ * file or an artifact the hub serves, never a web address, and a Pick: a
+ * question the person answers by a press, which the hub asks as the
+ * session's own (tsk-599).
  */
 import {
   createLibrary,
@@ -339,13 +341,23 @@ const MEDIA_COMPONENTS = [
 ] as const;
 type MediaComponentName = (typeof MEDIA_COMPONENTS)[number];
 
+/**
+ * A block's question to the person (tsk-599): a Pick and its Options, each
+ * option under what shows it. The hub asks it as the session's question
+ * (hub block-picks.ts), so its answer is an ask's answer. A view takes no
+ * input, so it names neither.
+ */
+const PICK_COMPONENTS = ["Pick", "Option"] as const;
+type PickComponentName = (typeof PICK_COMPONENTS)[number];
+
 /** Every component either library defines. */
-type AnyComponentName = ViewComponentName | MediaComponentName;
+type AnyComponentName =
+  ViewComponentName | MediaComponentName | PickComponentName;
 
 /**
  * The components an agent's block (an `openui` fence in its reply, tsk-330)
- * may name: the view library's that draw what the program holds, and the
- * media. The ones that draw a project's tasks read them through a Query,
+ * may name: the view library's that draw what the program holds, the
+ * media, and a Pick with its Options. The ones that draw a project's tasks read them through a Query,
  * which a block has none of, so they are left out ({@link blockLibrary}).
  */
 export const BLOCK_COMPONENTS = [
@@ -357,6 +369,7 @@ export const BLOCK_COMPONENTS = [
   "Table",
   "Diagram",
   ...MEDIA_COMPONENTS,
+  ...PICK_COMPONENTS,
 ] as const satisfies readonly AnyComponentName[];
 export type BlockComponentName = (typeof BLOCK_COMPONENTS)[number];
 
@@ -532,13 +545,17 @@ const libraryOf = <C, N extends AnyComponentName>(
   );
   const Preview = define(
     "Preview",
-    'An HTML page artifact of this conversation, live in a frame: a visual no other component draws, such as a custom chart or an explainer; a design of product UI goes on the design graph (the show skill). Make the page first with artifact_create (kind "page", its `html`); its HTML never goes in the block.',
+    "One artifact of this conversation, live in the block: an HTML page (a visual no other component draws, such as a custom chart or an explainer), or a design of product UI on the design graph (kind \"component\"), at one story or with its directions side by side, each with the design's own pick. One press opens a design on its graph, where the person pins it. Make the artifact first with artifact_create and `inline: true`, so the person's panel stays as it is; its HTML never goes in the block.",
     z.object({
-      artifact: z
-        .string()
-        .describe("The page artifact's `name`, as you made it."),
+      artifact: z.string().describe("The artifact's `name`, as you made it."),
       caption: z.string().optional().describe("A line under it."),
       size: sizeOf("the text column"),
+      frame: z
+        .string()
+        .optional()
+        .describe(
+          "A design's one direction, by its name, or one story, by its export. Left out, a design with directions shows every one side by side, and one without shows its first story."
+        ),
     })
   );
   const TaskTable = define(
@@ -596,6 +613,25 @@ const libraryOf = <C, N extends AnyComponentName>(
       Audio,
       Slides,
       Preview,
+      Pick,
+    ]).map((one) => one.ref);
+    return first ? z.union([first, ...rest]) : z.never();
+  });
+  // What an Option shows: any component its library keeps but a question's own.
+  const shown: z.ZodType = z.lazy(() => {
+    const [first, ...rest] = kept([
+      Column,
+      Row,
+      Text,
+      Badge,
+      StatTile,
+      Table,
+      Diagram,
+      Image,
+      Video,
+      Audio,
+      Slides,
+      Preview,
     ]).map((one) => one.ref);
     return first ? z.union([first, ...rest]) : z.never();
   });
@@ -629,6 +665,57 @@ const libraryOf = <C, N extends AnyComponentName>(
     })
   );
 
+  const Option = define(
+    "Option",
+    "One answer of a Pick, drawn as a tile: what shows it inside, over its label and line. Pressed, it is the person's answer, and reaches you as its label.",
+    z.object({
+      label: z
+        .string()
+        .describe("A few words, its own in its Pick: the answer you read."),
+      shows: shown
+        .nullable()
+        .optional()
+        .describe(
+          "That option drawn small inside its tile, every tile's at one height: a Preview of its design (`frame` naming the story that draws this option), an Image, a Diagram. A choice about how something looks gives every Option one, so the person sees each answer where they press it; left out (null) only when the choice is not about a look."
+        ),
+      line: z
+        .string()
+        .optional()
+        .describe("What it gets the person, in one line."),
+      recommended: z
+        .boolean()
+        .optional()
+        .describe("Your one recommendation of the Pick."),
+    })
+  );
+  const Pick = define(
+    "Pick",
+    "A question the person answers in the block, by pressing one of its options where they are drawn. It is asked as your question: on every screen and push, and answered once, wherever it is answered first.",
+    z.object({
+      id: z
+        .string()
+        .describe(
+          "Lowercase letters, digits and dashes, never changed: the answer is kept by it, so a redraw of the block never asks it again. A new id asks anew."
+        ),
+      question: z.string().describe("The question, in plain words."),
+      options: z.array(Option.ref).min(2).describe("Two or more Options."),
+      waiting: z
+        .string()
+        .optional()
+        .describe(
+          "What your work holds until the answer, when it waits on it. Give this or meanwhile, never both."
+        ),
+      meanwhile: z
+        .string()
+        .optional()
+        .describe("What you go ahead with meanwhile, when it does not wait."),
+      multiple: z
+        .boolean()
+        .optional()
+        .describe("Several options may be picked; false when left out."),
+    })
+  );
+
   return createLibrary({
     components: drawn([
       Column,
@@ -648,6 +735,8 @@ const libraryOf = <C, N extends AnyComponentName>(
       Audio,
       Slides,
       Preview,
+      Pick,
+      Option,
     ]),
     root: VIEW_ROOT,
   });
@@ -709,7 +798,7 @@ const BLOCK_FENCE = `${INLINE_BLOCK_LANG} name="…"`;
 const fenced = (name: string, program: string): string =>
   `\`\`\`${INLINE_BLOCK_LANG} name="${name}"\n${program}\n\`\`\``;
 
-/** Three blocks, as the block prompt shows them: figures over a table, a chart, and two screenshots side by side. */
+/** Four blocks, as the block prompt shows them: figures over a table, a chart, a design with a question under it, and two screenshots side by side. */
 const BLOCK_EXAMPLES = [
   fenced(
     "Release health",
@@ -721,6 +810,13 @@ table = Table(["Pull request", "Owner", "Checks"], [["Inline blocks", "Ana", Bad
     "Weekly spend",
     `root = Column([chart])
 chart = Diagram("xychart-beta\\ntitle \\"Spend per week\\"\\nx-axis [W1, W2, W3, W4]\\ny-axis \\"USD\\"\\nbar [42, 58, 37, 61]", "Hub records, last four weeks", "small")`
+  ),
+  fenced(
+    "Status marks",
+    `root = Column([size])
+size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
+small = Option("12px", Preview("status-marks", null, null, "InRows12"), "As today: as tall as the row's capitals")
+large = Option("24px", Preview("status-marks", null, null, "InRows24"), "Reads at a glance in a dense list", true)`
   ),
   fenced(
     "Tray chips, before and after",
@@ -749,12 +845,14 @@ Write it in your reply as a fenced code block opened with \`${BLOCK_FENCE}\`, a 
     "Revise a block by writing a later fence under the same name: it becomes the block's newer version, and the earlier one folds and points to it. A new name is a new block.",
     'Keep a block past this message as a page: artifact_create with kind "page", does "judge", the program as `program` and its name in lowercase words joined by dashes as `name`; revise it there with artifact_update\'s statements.',
     "Write every figure, row and word as a literal: the data you have now.",
-    "A block shows information; a choice for the person goes through `ask` or a decision page.",
+    "A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each a tile holding what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick exactly one of `waiting` (your work holds until the answer) or `meanwhile` (what you go ahead with), two or more Options with labels of their own, and at most one recommended. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.",
+    "A choice about how something looks (a size, a weight, a colour, a layout) gives each Option a `shows` with that option drawn: a Preview of a design at the story that draws it, an Image or a Diagram. It stands small inside the option's tile, so no separate picture of all the options is needed above the Pick. Text alone is for a choice that is not about a look.",
+    "A design's directions are picked by the design's own pick: Preview draws them side by side with it, so no Pick goes around them. A Pick between designs is between different artifacts, each in its Option's Preview.",
     "Every word in a block is plain text; diagram syntax lives in a Diagram's Mermaid.",
     "The block draws no title of its own: a heading is a Text in the program.",
     'A size sets a Diagram\'s, Image\'s, Video\'s or Preview\'s width on a desk: "small" about 400px, beside the words (a pie of a few short slice names, up to six bars, an upright phone screenshot or clip); "medium" the text column, about 580px; "full" the whole turn, about 1100px, for a dense diagram or a wide screen. A Diagram, Video or Preview left unsized is "medium"; an Image left unsized stands at its own size up to the text column, and pictures in a Row share the row. On a phone every size is the screen\'s width.',
     "An Image, Video or Audio names its file by its absolute path on your machine, or by its path in the project's folder, where a delegate's outputs land (assets/<item>/…). A screenshot you took, an image you generated, a narration a text-to-speech tool saved: name the file where it is, up to 50 MB. A block reaches no network, so a web address shows nothing: save the file first.",
-    'To show HTML of your own (a custom chart, an explainer), make it a page first: artifact_create with kind "page" and its `html`. Then Preview("<its name>") shows it live in a frame in the block. The fence holds the program alone, never HTML.',
+    'Preview shows an artifact of this conversation live. For HTML of your own (a custom chart, an explainer), make a page first: artifact_create with kind "page", its `html` and `inline: true`. For a design of product UI, make it on the design graph (kind "component", the design-graph skill) with `inline: true`: Preview("<its name>") draws its first story, or its directions side by side, and `frame` names one direction or one story. `inline: true` leaves the person\'s panel as it is; one press on the block opens the design there. The fence holds the program alone, never HTML.',
     "Slides steps through its children one at a time: use it for steps read in order, or for more pictures than fit side by side (four or more). Two or three things to compare go side by side in a Row, where the eye moves between them at once.",
     "A chart's name is its Mermaid `title` (a flowchart's in a `---\\ntitle: …\\n---` header), drawn as its heading; the Diagram's caption is a meta line under it for the source or the period, or left out.",
     "Pele, the renderer, lays a chart out at its width: in under about 400px a pie's legend moves under it and an axis shows every other label (it never turns them). A left-to-right diagram too wide for its room is redrawn top to bottom, and one still too wide shrinks while its words stay readable, then scrolls sideways.",

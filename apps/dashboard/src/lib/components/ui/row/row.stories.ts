@@ -12,7 +12,7 @@ export default {
 };
 
 /** A machine's settings, rows of one and two lines, each on its first line. */
-export const Aligned = {};
+export const OneLineEach = {};
 
 /** The first row with a note under its words. */
-export const WithBelow = { args: { withBelow: true } };
+export const WithANote = { args: { withBelow: true } };
