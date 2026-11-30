@@ -112,8 +112,7 @@
   <div
     bind:this={tile}
     class={[
-      "relative flex min-w-0 gap-x-space-2 rounded-sm p-space-2 transition-control",
-      brief ? "items-center" : "items-start",
+      "relative flex lead-axis min-w-0 gap-x-space-2 rounded-sm p-space-2 transition-control",
       surface,
     ]}
     data-handing={handing || undefined}
@@ -123,7 +122,7 @@
       : undefined}
   >
     <IconTile icon={Glyph} />
-    <div class="flex min-w-0 flex-auto flex-col">
+    <div class="lead-words min-w-0 flex-auto">
       <span class="flex min-w-0 flex-wrap items-center gap-x-space-1">
         <span class="min-w-0 font-medium wrap-anywhere text-tx type-label"
           >{kind.name}</span
@@ -142,7 +141,7 @@
     {#if own && brief}
       <!-- Custom here: the design graph dials' reset arrow (DialRow), over
            the tile's press, which puts this kind alone back. -->
-      <span class="relative z-1 -my-space-1 flex flex-none">
+      <span class="relative z-1 lead-mark flex-none">
         <Tip label={said.giveBack}>
           {#snippet children(tip)}
             <Button

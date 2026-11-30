@@ -122,7 +122,7 @@
     />
 
     {#if chosenSignedOut && chosenAccount}
-      <Alert layout="row" variant="destructive">
+      <Alert variant="destructive">
         <AlertDescription>
           {words.account.signedOutAlert(chosenAccount.name)}
         </AlertDescription>

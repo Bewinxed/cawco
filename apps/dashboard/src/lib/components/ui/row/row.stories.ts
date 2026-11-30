@@ -1,6 +1,7 @@
 /**
- * The kit's Row and RowList (Component Story Format 3): shared column tracks
- * owned by the list (`rows-grid`) and inherited by every row (`row-cells`).
+ * The kit's Row and RowList (Component Story Format 3): the lead grid's
+ * columns owned by the list (`rows-grid`) and inherited by every row
+ * (`row-cells`), each row on its first line's axis.
  */
 import RowFrame from "./row-frame.svelte";
 
@@ -10,8 +11,8 @@ export default {
   args: { withBelow: false },
 };
 
-/** Lead, body, and trailing rails shared across rows. */
+/** A machine's settings, rows of one and two lines, each on its first line. */
 export const Aligned = {};
 
-/** A row with secondary text under its body, aligned by subgrid without inset calc(). */
+/** The first row with a note under its words. */
 export const WithBelow = { args: { withBelow: true } };

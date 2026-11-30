@@ -21,7 +21,7 @@
     elevation?: "lift" | "recess";
     empty?: boolean;
     icon?: Component<SVGAttributes<SVGSVGElement>>;
-    size?: "sm" | "md" | "lg";
+    size?: "md" | "lg";
     tone?: IconTileTone;
   } = $props();
 </script>

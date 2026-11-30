@@ -284,8 +284,8 @@
         {@render adding()}
         <ul
           class="m-0 grid list-none grid-cols-(--kind-cols) gap-x-space-3 p-0 @max-sm/kinds:grid-cols-(--kind-cols-narrow)"
-          style:--kind-cols="auto minmax(0, 1fr) auto auto"
-          style:--kind-cols-narrow="auto minmax(0, 1fr) auto"
+          style:--kind-cols="var(--spacing-lead) minmax(0, 1fr) auto auto"
+          style:--kind-cols-narrow="var(--spacing-lead) minmax(0, 1fr) auto"
         >
           {#each who.kinds as kind (kind.id)}
             <KindRow {kind} {named} {who} />

@@ -2,16 +2,19 @@
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
-  /* A mark box (design.css `mark-box`) laid out as a grid: its status
-     glyph's tile in the first column, standing on the title's first line; its words in the
-     next; the room round its words, and between them and the glyph and the
-     action, the box's own. It is a container (`@container/alert`): its
-     action (AlertAction) sits beside the words while the notice is wide
-     enough to hold both, and drops under them, in the words' column, once
-     it is not. Beside them it spans the rows they take (`--alert-rows`:
-     the title's, and its line's where it has one). */
+  /* A box on the lead grid (design.css `lead-grid`), one inset step
+     (`space-3`) round its ink on every side: its status glyph's tile in the
+     lead column, its title and its line from the text keyline, its action
+     after them. The tile and the action span the words' rows, so they
+     stand on the title's line, the notice's one axis, and leave the room
+     between the title and its line the words' own; its line is trimmed to
+     its last baseline (`lead-words`' trim), so the room under it is the
+     room over the tile. It is a container (`@container/alert`): its action
+     (AlertAction) sits beside the words while the notice is wide enough to
+     hold both, and drops under them, in the words' column, once it is
+     not. */
   const alertVariants = tv({
-    base: "group/alert @container/alert mark-box mark-py-space-3 relative grid w-full grid-cols-[auto_minmax(0,1fr)] gap-y-space-1 rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:-my-0.5 [--alert-rows:1] has-[>[data-slot=alert-description]]:[--alert-rows:2]",
+    base: "group/alert @container/alert lead-grid lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),
@@ -28,10 +31,6 @@
       surface: {
         card: "rounded-lg",
       },
-      /** A one-line notice beside its action (DESIGN.md, Alert: "a compact
-          tinted row"): its words centred on the action, not hung from the
-          row's top. */
-      layout: { row: "items-center" },
     },
     defaultVariants: {
       variant: "default",
@@ -40,7 +39,6 @@
 
   type AlertVariant = VariantProps<typeof alertVariants>["variant"];
   type AlertSurface = VariantProps<typeof alertVariants>["surface"];
-  type AlertLayout = VariantProps<typeof alertVariants>["layout"];
 </script>
 
 <script lang="ts">
@@ -62,14 +60,12 @@
     class: className,
     variant = "default",
     surface,
-    layout,
     icon,
     children,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
     variant?: AlertVariant;
     surface?: AlertSurface;
-    layout?: AlertLayout;
     /**
      * A glyph that says no status (a shield for a permission mode, a cloud
      * for a sync), in place of its variant's status glyph.
@@ -102,7 +98,7 @@
 </script>
 
 <div
-  class={cn("lift", alertVariants({ variant, surface, layout }), className)}
+  class={cn("lift", alertVariants({ variant, surface }), className)}
   data-slot="alert"
   role="alert"
   style:--surface-level={level}
@@ -110,10 +106,6 @@
   bind:this={ref}
   {...restProps}
 >
-  <IconTile
-    icon={icon ?? STATUS_GLYPH[tile.status]}
-    size="sm"
-    tone={tile.tone}
-  />
+  <IconTile icon={icon ?? STATUS_GLYPH[tile.status]} tone={tile.tone} />
   {@render children?.()}
 </div>

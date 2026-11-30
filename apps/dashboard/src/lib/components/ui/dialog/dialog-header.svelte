@@ -5,7 +5,7 @@
   /** The room under it before the content: the grid's gap, or a report's
       wider one (ErrorDialog, its text set apart from its title). */
   const dialogHeaderVariants = tv({
-    base: "absolute inset-x-0 top-0 z-2 flex items-start gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))]",
+    base: "absolute inset-x-0 top-0 z-2 flex lead-axis gap-space-3 pb-6 phone:px-space-4 phone:pt-space-4 max-phone:px-4 max-phone:pt-[calc(--spacing(7)+--spacing(1.5))]",
     variants: {
       foot: { report: "pb-space-6" },
       /** Its line ended by the dialog's Close (ui/layer-close): its words
@@ -34,7 +34,10 @@
    * body's inset round it, under the grabber on the phone's sheet, Close's
    * room at its end, the grid's gap under it. A glyph for what the dialog
    * is about (`icon`), or its status's (`tone`, as Alert's), stands before
-   * the title in an icon tile one step above the dialog.
+   * the title in an icon tile one step above the dialog, on the lead grid's
+   * axis (design.css `lead-grid`): centred on the title's first line, its
+   * baseline set in the title's face (`type-title`), the words after it on
+   * the text keyline.
    */
   import type { Component } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -88,9 +91,9 @@
   {...restProps}
 >
   {#if icon || TONE_STATUS[tone]}
-    <IconTile {icon} {tone} />
+    <IconTile class="type-title" {icon} {tone} />
   {/if}
-  <div class="flex min-w-0 flex-1 flex-col gap-2">
+  <div class="flex min-w-0 flex-1 flex-col gap-2" data-slot="dialog-words">
     {@render children?.()}
   </div>
 </div>

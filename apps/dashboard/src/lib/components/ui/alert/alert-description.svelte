@@ -12,7 +12,7 @@
 
 <div
   class={cn(
-    "text-pretty type-body [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx [&_p:not(:last-child)]:mb-4",
+    "text-pretty type-body lead-last [[data-slot=alert-title]~&]:mt-space-1 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-tx [&_p:not(:last-child)]:mb-4",
     className
   )}
   data-slot="alert-description"

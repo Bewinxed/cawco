@@ -1,0 +1,73 @@
+/* The board's layout guides (DesignBoard's Guides switch, `data-guides` on the
+   board): the lead grid's structure (design.css `lead-grid`) drawn over the
+   kit pieces built on it, read from the same tokens their layout reads, so
+   what is drawn is the structure itself. The board's alone: nothing in the
+   product loads this sheet.
+   - A box's content edge, dashed: its inset on every side, the start edge
+     its marks stand on and the trailing keyline its badges and controls
+     end on.
+   - The lead column, washed: the 24px every leading mark centres in.
+   - The text keyline, solid: where every line of words starts.
+   - The axis, in coral: the first line's centre, through every mark on it.
+   - The 4px rhythm, faint: the spacing grid under it all. */
+@layer components {
+  [data-guides] {
+    --guide-key: var(--color-live);
+    --guide-band: var(--color-image-edge);
+    --guide-rhythm: var(--color-image-edge);
+    --guide-axis: var(--color-accent);
+  }
+
+  /* The boxes: a notice and a list of rows. */
+  [data-guides] [data-slot="alert"],
+  [data-guides] [data-slot="row-list"] {
+    position: relative;
+  }
+  [data-guides] [data-slot="alert"]::before,
+  [data-guides] [data-slot="row-list"]::before {
+    content: "";
+    position: absolute;
+    inset: var(--lead-inset, 0);
+    z-index: 3;
+    pointer-events: none;
+    border-inline: 1px dashed var(--guide-key);
+    background:
+      linear-gradient(var(--guide-key), var(--guide-key))
+        calc(var(--spacing-lead) + var(--spacing-space-3)) 0 / 1px 100%
+        no-repeat,
+      linear-gradient(var(--guide-band), var(--guide-band)) 0 0 /
+        var(--spacing-lead) 100% no-repeat,
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0 calc(var(--spacing) - 1px),
+        var(--guide-rhythm) calc(var(--spacing) - 1px) var(--spacing)
+      );
+    background-origin: border-box;
+  }
+
+  /* A dialog's header: its words' start, the text keyline, through the
+   header's height. */
+  [data-guides] [data-slot="dialog-words"]::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    z-index: 3;
+    pointer-events: none;
+    border-inline-start: 1px solid var(--guide-key);
+  }
+
+  /* The axis: a line across the box through the centre of every mark on the
+   first line (`lead-mark`: a tile, a row's lead and trail, a toast's
+   glyph). Its static position is the mark's centre; its sides are the
+   box's. */
+  [data-guides] .lead-mark::after,
+  [data-guides] [data-sonner-toast] > [data-icon]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    align-self: center;
+    z-index: 3;
+    pointer-events: none;
+    border-block-start: 1px solid var(--guide-axis);
+  }
+}

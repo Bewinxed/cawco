@@ -87,7 +87,17 @@
     :where(pre code):not(:where([class~="not-prose"], [class~="not-prose"] *))
 )::before,
 :where(:root[data-theme-flip] .theme-flip\:before\:transition-none)::before,
-:where(:where(.icon-swap))::before,
+:where(
+  :where(
+    :is(
+      [data-sonner-toaster]
+        [data-sonner-toast][data-styled="true"]
+        > [data-icon]
+    ):not(.lead-words)
+  )
+)::before,
+:where(:where(.icon-swap:not(.lead-words)))::before,
+:where(:where(.lead-mark:not(.lead-words)))::before,
 :where(
   :where([data-variant="folder"])
     .in-variant-folder\:aria-selected\:before\:-inset-x-\(--flare\)[aria-selected="true"]
@@ -370,6 +380,8 @@
 :where(.sketch-well)::before,
 :where(.status-failed\:before\:bg-bg-2[data-status="failed"])::before,
 :where(.status-needs\:before\:bg-bg-2[data-status="needs"])::before,
+:where([data-guides] [data-slot="alert"])::before,
+:where([data-guides] [data-slot="row-list"])::before,
 :where([data-sonner-toast][data-swiping="false"][data-removed="true"])::before,
 :where([data-sonner-toast][data-swiping="true"])::before,
 :where(:is(:where(.group)[data-cur] .group-data-cur\:after\:bg-accent))::after,
@@ -540,6 +552,9 @@
 :where(.side-right\:after\:inset-y-0[data-side="right"])::after,
 :where(.side-right\:after\:w-space-1[data-side="right"])::after,
 :where(.underline-draw [data-slot="label-text"])::after,
+:where([data-guides] .lead-mark)::after,
+:where([data-guides] [data-slot="dialog-words"])::after,
+:where([data-guides] [data-sonner-toast] > [data-icon])::after,
 :where([data-slot="peer-label"] [data-slot="collapsible-trigger"])::after,
 :where([data-sonner-toast][data-expanded="true"])::after,
 :where([data-vaul-drawer]:not([data-vaul-custom-container="true"]))::after,
