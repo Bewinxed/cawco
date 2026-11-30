@@ -472,6 +472,10 @@ import type {
   TokenKind as TokenKindType,
 } from "./stage";
 import type {
+  DrawingBox as DrawingBoxType,
+  PartRead as PartReadType,
+} from "./stage-graph";
+import type {
   ForcedLayout as ForcedLayoutType,
   FrameCall as FrameCallType,
   FrameRestyle as FrameRestyleType,
@@ -569,6 +573,7 @@ import type {
   DiscoveredSkillOutput,
   DocAuthorOutput,
   DownloadProgressOutput,
+  DrawingBoxOutput,
   EdgeKindOutput,
   EffortLevelOutput,
   EndedByOutput,
@@ -780,6 +785,7 @@ import type {
   PagesLookedOutput,
   PairingOffAnswerOutput,
   ParkedAskOutput,
+  PartReadOutput,
   PartUseOutput,
   PasskeyAdvertFrameOutput,
   PasskeyRelayCapabilityOutput,
@@ -1448,6 +1454,8 @@ prove<
     Same<MeasurePressOutput, MeasurePressType>,
     Same<NonCompositedOutput, NonCompositedType>,
     Same<MeasureReadOutput, MeasureReadType>,
+    Same<DrawingBoxOutput, DrawingBoxType>,
+    Same<PartReadOutput, PartReadType>,
     Same<SweepStepOutput, SweepStepType>,
     Same<SweepAtOutput, SweepAtType>,
     Same<SectionUndrawnOutput, SectionUndrawnType>,

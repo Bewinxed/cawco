@@ -19,6 +19,7 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
+import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
 import { withoutUndefined } from "./without-undefined";
 import { workspaceIdKindOf } from "./workspace-id";
@@ -347,6 +348,8 @@ export interface RenderAsk {
   layout?: boolean;
   /** One move measured on `state`'s story (core stage-measure.ts): the page draws that state alone, reads nothing for the report, and the answer carries `measured`. */
   measure?: MeasureAsk;
+  /** `state`'s parts as Compare matches them (stage-graph.ts `PartRead`), read off it as it stands posed. */
+  parts?: boolean;
   /** A picture: of `state` when it names one, else the stage in view. */
   png?: boolean;
   state?: RenderState;
@@ -450,6 +453,10 @@ export interface StageRendered {
   layout?: LayoutRead;
   /** The move `measure` asked for, measured. */
   measured?: MeasureRead;
+  /** `state`'s parts, when `parts` was asked. */
+  parts?: PartRead[];
+  /** The size of `state`'s picture in CSS px, when `parts` was asked: what it stands at beside the drawing it is compared with. */
+  pictured?: { h: number; w: number };
   /** True when the page's plan (each states file's first story) could not be read: no section's `first` is known, which is not the same as none having one. */
   plansUnread?: true;
   png?: string;

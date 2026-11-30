@@ -99,13 +99,14 @@ export const HOST_STAND_IN = `(() => {
 export async function greet(
   page: Page,
   named: HelloArtifact,
-  inset?: FrameInset
+  inset?: FrameInset,
+  theme: "light" | "dark" = "light"
 ): Promise<void> {
   await page.evaluate(deliverHello, {
     type: "cawco:hello",
     artifact: named.artifact,
     sync: named.sync,
-    theme: "light",
+    theme,
     ...(inset ? { inset } : {}),
   } satisfies FrameSays);
 }

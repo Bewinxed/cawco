@@ -78,12 +78,14 @@ import {
 } from "@cawco/core/stage";
 import {
   type ClipRead,
+  type ComparedStill,
   clipEnd,
   clipKindOf,
   cutRecords,
   type DifferenceRead,
   type DrawingBox,
   dialsWritten,
+  type PartRead,
   STAGE_COMPARE,
   STAGE_DIALS,
   STAGE_DIALS_WRITTEN,
@@ -134,7 +136,7 @@ import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
-import { differences } from "./diff";
+import { differences, partsRead } from "./diff";
 import { tellHolder } from "./embed";
 import { forcedPlace } from "./forced";
 import { drawGuides, readLayout } from "./guides";
@@ -209,6 +211,8 @@ const STAGE_GUTTER_VAR = "--stage-gutter";
  * under the column's padding, and reads 0px (page-style.ts sets it on the frame).
  */
 const STAGE_ROOM_VAR = "--stage-room";
+/** The view transition name the drawing's frame takes while another states file cross-fades into it (page-style.ts). */
+const DRAWING_TRANSITION = "cawco-stage-drawing";
 /** On the page's root while the drawing is a whole screen at the page's own window (`screenKey`): page-style.ts stands it from the window's top. */
 const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
@@ -249,11 +253,13 @@ interface Live extends Target {
   mounted: Mounted | undefined;
 }
 
-/** The state Compare compares the drawing with: drawn hidden under it, in a body of its own. */
-interface Against extends Live {
-  body: HTMLElement;
-  /** It has come to rest: its differences can be read. */
-  rested: boolean;
+/** The state Compare compares the drawing with, as the hub drew it (core `ComparedStill`): its picture on the page, its parts, and the state it is. */
+interface Still {
+  el: HTMLImageElement;
+  h: number;
+  parts: PartRead[];
+  ref: StateRef;
+  w: number;
 }
 
 /** An animation a reach set off, as first seen: its element, its frames and its timing. */
@@ -791,8 +797,8 @@ export function bootStage(page: Page): Mode {
   let lit: string | null = null;
   /** The panel's last Compare ask, while it compares; null while it doesn't. */
   let comparing: StageCompare | null = null;
-  /** The state compared with, drawn hidden under the drawing; null until it mounts. */
-  let against: Against | null = null;
+  /** The state compared with, as the hub drew it; null until its picture comes. */
+  let compared: Still | null = null;
   /** What differs, as last read: what came in or changed on the drawing, what went on the compared one. */
   let found: DifferenceRead[] = [];
   /** The two stand side by side: the page's room holds both at their width, the gap between. */
@@ -1116,9 +1122,9 @@ export function bootStage(page: Page): Mode {
       return live;
     };
     // Another states file in the drawing's place (a design's directions):
-    // the drawing fades through to it as one change.
+    // the two cross-fade as one change.
     const crossing = !!live && live.section !== target.section && moving();
-    const { into } = crossing ? await fadeThrough(swap) : swap();
+    const { into } = crossing ? await crossFade(swap) : swap();
     await frameTick();
     if (into.error) {
       holdHeight(false);
@@ -1130,10 +1136,6 @@ export function bootStage(page: Page): Mode {
     }
     await restOf(drawing);
     holdHeight(false);
-    // The state compared with stands at the drawing's width, which another story may lay out anew.
-    if (against) {
-      dressAgainst(against);
-    }
     laid();
     tellDials(target);
   }
@@ -1151,31 +1153,6 @@ export function bootStage(page: Page): Mode {
     live.mounted.update({ ...gone, ...next });
     live.args = { ...next };
     await frameTick();
-  }
-
-  /** A body for a drawing no one sees or presses: one held to the drawing, or the state compared with it. */
-  function hiddenBody(className: string): HTMLElement {
-    const body = document.createElement("div");
-    body.className = `cawco-frame-body ${className}`;
-    body.toggleAttribute("data-stage-drawing", true);
-    body.toggleAttribute("inert", true);
-    body.setAttribute("aria-hidden", "true");
-    return body;
-  }
-
-  /** The layers a hidden drawing opens as it mounts (a popover its state opens, portalled to the body) hidden, never seen, until the watch is let go. */
-  function hideLayers(): MutationObserver {
-    const layers = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (node instanceof HTMLElement) {
-            node.style.visibility = "hidden";
-          }
-        }
-      }
-    });
-    layers.observe(document.body, { childList: true });
-    return layers;
   }
 
   /** The play pressed inside the drawing: the person's focus goes back where it was, or off the drawing. */
@@ -1745,6 +1722,7 @@ export function bootStage(page: Page): Mode {
     const laidOut: StageLaid = {
       tall: Math.ceil(drawing.offsetHeight * scale),
       scale,
+      width: drawn,
     };
     const said = JSON.stringify(laidOut);
     if (said !== laidSaid) {
@@ -1819,9 +1797,6 @@ export function bootStage(page: Page): Mode {
     // The room read before the writes below, and kept for the task ({@link roomNow}).
     roomNow();
     dress(drawing, live);
-    if (against) {
-      dressAgainst(against);
-    }
     ground();
     mark(live);
     laid();
@@ -1926,37 +1901,33 @@ export function bootStage(page: Page): Mode {
     matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
   /**
-   * Another states file swapped into the drawing's place, one change on
-   * the one live drawing: its frame fades out over half a --duration-fade, the
-   * next is mounted in it, and it fades in over the other half, on
-   * --ease-crossfade. Nothing else is drawn for it. A copy of the old
-   * drawing laid over the new one to fade out doubled the page (every
-   * element, every animation) for the length of the fade; a same-document
-   * view transition held the page's frames for its capture (press to paint
-   * 22 ms → 58 ms on the address tray) and, framed in the panel, crashed the
-   * page's renderer on its third flip in Chromium 1255.
+   * Another states file swapped into the drawing's place under a view
+   * transition: the browser takes a picture of the drawing's frame as it
+   * stands, the next is mounted in it, and the two cross-fade over one
+   * --duration-fade on --ease-crossfade (page-style.ts `cawco-stage-drawing`).
+   * The picture is the browser's own, never an element of the page: a copy
+   * of the old drawing laid over the new one doubled the page, every
+   * element and animation of it, for the length of the fade. Only the frame
+   * is named for the transition, the page's root left out, so nothing else
+   * of the page is captured.
    */
-  async function fadeThrough(swap: () => Live): Promise<Live> {
-    const half = page.style.duration("--duration-fade", 200) / 2;
-    const easing =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--ease-crossfade")
-        .trim() || "ease-in-out";
-    // On the drawing's frame, never the drawing: what the drawing's own subtree runs is its component's, read and landed as it mounts ({@link restOf}).
-    const out = frame.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: half,
-      easing,
-      fill: "forwards",
+  async function crossFade(swap: () => Live): Promise<Live> {
+    if (!document.startViewTransition) {
+      return swap();
+    }
+    let swapped: Live | undefined;
+    const root = document.documentElement;
+    frame.style.viewTransitionName = DRAWING_TRANSITION;
+    root.style.viewTransitionName = "none";
+    const transition = document.startViewTransition(() => {
+      swapped = swap();
     });
-    await out.finished.catch(() => undefined);
-    const swapped = swap();
-    // In the same task as the swap: the frame after it draws the new drawing already fading in.
-    frame.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: half,
-      easing,
+    await transition.updateCallbackDone.catch(() => undefined);
+    transition.finished.finally(() => {
+      frame.style.viewTransitionName = "";
+      root.style.viewTransitionName = "";
     });
-    out.cancel();
-    return swapped;
+    return swapped ?? swap();
   }
 
   /** How the page scrolls to what it brings into view: at once where motion is reduced. */
@@ -2183,13 +2154,13 @@ export function bootStage(page: Page): Mode {
     }
   });
 
-  /* --- Compare: the state compared with, drawn hidden under the drawing ---- */
+  /* --- Compare: the state compared with, as the hub drew it ------------- */
 
   /** What came in or changed: ringed on the kept drawing. What went stands on the compared one. */
   const ringed = () =>
     comparing?.against ? found.filter((one) => one.kind !== "went") : [];
 
-  /** Where a difference's ring stands in the frame: one that went on the compared drawing, beside the kept one where the two stand side by side. */
+  /** Where a difference's ring stands in the frame: one that went on the compared picture, beside the kept drawing where the two stand side by side. */
   const ringBox = (one: DifferenceRead): DrawingBox =>
     beside && one.kind === "went"
       ? { ...one.box, x: one.box.x + drawnWidth + tokenPx(BESIDE_GAP) }
@@ -2203,85 +2174,46 @@ export function bootStage(page: Page): Mode {
     return shownName(own, stories);
   };
 
-  /** The state compared with, dressed as the drawing stands: at its width, in its scheme. */
-  const dressAgainst = (one: Against) =>
-    page.dressBody(
-      one.body,
-      live ? columnOf(live.story) : columnOf(one.story),
-      one.story,
-      page.fills(one.section, one.story.name)
-    );
-
-  /** Each body Compare draws lays itself out anew (a read-back the hub answered): read again. */
-  const relaid = new ResizeObserver(() => reread());
-
-  function unmountAgainst(): void {
-    if (!against) {
-      return;
-    }
-    relaid.unobserve(against.body);
-    against.mounted?.unmount();
-    against.body.remove();
-    against = null;
+  /** The compared state's picture taken off the page. */
+  function dropStill(): void {
+    compared?.el.remove();
+    compared = null;
   }
 
   /**
-   * The state compared with drawn afresh from its story, hidden under the
-   * drawing at the drawing's width, its own arrivals landed and its layers
-   * hidden as it mounts; never moved after, nor seen but side by side or
-   * flipped, nor pressed. Each read after it comes to rest, for a moment,
+   * The compared state's picture, as the hub drew it at the drawing's width
+   * and scheme, laid in the frame under the drawing: seen only side by side
+   * or flipped, never pressed. Each read after it comes, for a moment,
    * brings the first ring into view.
    */
-  async function mountAgainst(target: Target): Promise<void> {
-    unmountAgainst();
-    const body = hiddenBody("cawco-stage-against");
-    const one: Against = {
-      ...target,
-      body,
-      into: {},
-      mounted: undefined,
-      rested: false,
-    };
-    dressAgainst(one);
-    const layers = hideLayers();
-    frame.insertBefore(body, rings);
-    against = one;
-    one.mounted = page.mountInto(
-      body,
-      target.section,
-      target.story.name,
-      target.args,
-      one.into
-    );
-    try {
-      await restOf(body);
-      await frameTick();
-    } finally {
-      layers.disconnect();
+  function standStill(ref: StateRef, drawn: ComparedStill): void {
+    const el = compared?.el ?? document.createElement("img");
+    el.className = "cawco-stage-against";
+    el.alt = "";
+    el.decoding = "async";
+    el.width = drawn.w;
+    el.height = drawn.h;
+    el.src = `data:image/png;base64,${drawn.png}`;
+    if (!el.isConnected) {
+      frame.insertBefore(el, rings);
     }
-    if (against !== one) {
-      return;
-    }
-    one.rested = true;
-    relaid.observe(body);
+    compared = { el, h: drawn.h, parts: drawn.parts, ref, w: drawn.w };
     firstUntil = performance.now() + SETTLE_MS;
     reread();
   }
 
-  /** The state a Compare mount waits its turn to draw (behind the reaches before it); null when none waits. */
-  let mounting: StateRef | null = null;
-
   /**
-   * The panel's Compare (core `STAGE_COMPARE`): another state mounted
-   * hidden, in its turn behind the reaches before it; the same state, the
-   * flip set and what differs told again for this ask; or Compare ended.
+   * The panel's Compare (core `STAGE_COMPARE`): the state compared with, as
+   * the hub drew it, laid beside the one live drawing and read against it;
+   * the same state, the flip set and what differs told again for this ask;
+   * or Compare ended. Nothing mounts a second instance of the component.
    */
   function compare(asking: StageCompare): void {
     comparing = asking.against ? asking : null;
     const ref = asking.against;
-    if (!ref) {
-      mounting = null;
-      unmountAgainst();
+    if (!(ref && asking.still)) {
+      // Ended, or the hub's picture of it still to come.
+      dropStill();
       found = [];
       beside = false;
       arrange();
@@ -2293,42 +2225,19 @@ export function bootStage(page: Page): Mode {
       });
       return;
     }
-    if (sameRef(mounting, ref)) {
-      // On its way: its first read answers this ask.
-      return;
-    }
-    if (!mounting && against && sameRef(against.ref, ref)) {
+    if (
+      compared &&
+      sameRef(compared.ref, ref) &&
+      compared.el.src.endsWith(asking.still.png)
+    ) {
       arrange();
       tellDifferences();
       return;
     }
-    mounting = ref;
-    page.quietly(
-      queue(async () => {
-        if (!sameRef(mounting, ref)) {
-          // Passed over by another state, or Compare ended.
-          return;
-        }
-        try {
-          const target = await targetOf(ref);
-          if ("refused" in target) {
-            unmountAgainst();
-            found = [];
-            arrange();
-            tellDifferences();
-            return;
-          }
-          await mountAgainst(target);
-        } finally {
-          if (sameRef(mounting, ref)) {
-            mounting = null;
-          }
-        }
-      })
-    );
+    standStill(ref, asking.still);
   }
 
-  /** Each read waits two frames after the layout it heard: both drawings laid out. */
+  /** Each read waits two frames after the layout it heard: the drawing laid out. */
   let readFrame = 0;
   function reread(): void {
     if (!comparing) {
@@ -2340,31 +2249,27 @@ export function bootStage(page: Page): Mode {
     });
   }
 
-  /** Both drawings stand at rest, mounted without a fault. */
+  /** The drawing stands at rest, mounted without a fault, and the compared state's picture has come. */
   const bothDrawn = (): boolean =>
-    !!(
-      against?.rested &&
-      !against.into.error &&
-      live &&
-      !live.into.error &&
-      !fault &&
-      !frame.hidden
-    );
+    !!(compared && live && !live.into.error && !fault && !frame.hidden);
 
   /** What differs, read; the two arranged and ringed, and told the panel. */
   function readDifferences(): void {
-    if (
-      !comparing?.against ||
-      (against && !sameRef(against.ref, comparing.against))
-    ) {
+    if (!(
+      comparing?.against &&
+      compared &&
+      sameRef(compared.ref, comparing.against)
+    )) {
       // Another state is on its way: its own read tells.
       return;
     }
     const drawn = bothDrawn();
-    found =
-      drawn && against
-        ? differences(against.body, drawing, Number(frame.style.zoom) || 1)
-        : [];
+    found = drawn
+      ? differences(
+          compared.parts,
+          partsRead(drawing, Number(frame.style.zoom) || 1)
+        )
+      : [];
     beside = drawn && room() >= 2 * drawnWidth + tokenPx(BESIDE_GAP);
     arrange();
     tellDifferences();
@@ -2387,26 +2292,28 @@ export function bootStage(page: Page): Mode {
   }
 
   /**
-   * The two drawings arranged as Compare stands: side by side, each named,
-   * where the page's room holds both; else the kept one, or (flipped) the
-   * compared one in its place; and the rings drawn on what shows. The frame
-   * stands at least as tall as the compared drawing, so a ring where
-   * something went stands whole inside it.
+   * The drawing and the compared state's picture arranged as Compare
+   * stands: side by side, each named, where the page's room holds both;
+   * else the kept drawing, or (flipped) the picture in its place; and the
+   * rings drawn on what shows. The frame stands at least as tall as the
+   * picture, so a ring where something went stands whole inside it.
    */
   function arrange(): void {
-    const on = !!(comparing && against);
+    const on = !!(comparing && compared);
     const flipped = on && !beside && comparing?.show === "compared";
     frame.classList.toggle("cawco-stage-beside", on && beside);
     frame.classList.toggle("cawco-stage-flipped", flipped);
     frame.style.setProperty(
       "--against-h",
-      on && against ? `${against.body.offsetHeight}px` : ""
+      on && compared ? `${compared.h}px` : ""
     );
-    names.hidden = !(on && beside && live && against);
-    if (!names.hidden && live && against) {
+    names.hidden = !(on && beside && live && compared);
+    if (!names.hidden && live && compared) {
       names.style.setProperty("--frame-w", `${drawnWidth}px`);
       keptName.textContent = stateName(live);
-      againstName.textContent = stateName(against);
+      const target = resolved(compared.ref);
+      againstName.textContent =
+        "refused" in target ? compared.ref.story : stateName(target);
     }
     // Side by side, both drawings' rings; flipped, what went where it
     // stood; else what came in or changed. What went, ringed on the kept
@@ -2700,6 +2607,13 @@ export function bootStage(page: Page): Mode {
     };
   }
 
+  /** The parts of the drawing posed at `key` as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when it isn't posed there. */
+  function parts(key: string): PartRead[] | null {
+    return posed?.key === key
+      ? partsRead(drawing, Number(frame.style.zoom) || 1)
+      : null;
+  }
+
   /** The guides on over the drawing posed at `key`, for its picture, and what they read; null when it isn't posed there. */
   function layout(key: string): LayoutRead | null {
     if (posed?.key !== key) {
@@ -2976,6 +2890,7 @@ export function bootStage(page: Page): Mode {
     picture,
     settled,
     layout,
+    parts,
     measure,
     named,
     forcedAt,
@@ -3012,9 +2927,8 @@ export function bootStage(page: Page): Mode {
   }
 
   return {
-    // The state compared with too: a dial turned on the drawing turns on it, so only the states differ.
-    bodies: () => [
-      ...(live
+    bodies: () =>
+      live
         ? [
             {
               body: drawing,
@@ -3022,17 +2936,7 @@ export function bootStage(page: Page): Mode {
               written: page.ownArgsOf(live.section, live.story.name),
             },
           ]
-        : []),
-      ...(against
-        ? [
-            {
-              body: against.body,
-              mounted: against.mounted,
-              written: page.ownArgsOf(against.section, against.story.name),
-            },
-          ]
-        : []),
-    ],
+        : [],
     // A drawing at the page's own window answers as the window does (null): its body is the window's width.
     mediaWidth: () => {
       const width = page.widthOfBody(drawing);
@@ -3073,17 +2977,9 @@ export function bootStage(page: Page): Mode {
           page.quietly(queue(() => open(target, false)));
         }
       }
-      const standing = against;
-      if (standing?.section === section) {
-        // And the state compared with, from the module as it reads now.
-        const target = resolved(standing.ref);
-        if (!("refused" in target)) {
-          page.quietly(queue(() => mountAgainst(target)));
-        }
-      }
       standFirst(section);
     },
-    // Swapped in place by its framework: the drawing and the state compared with stay mounted; the stage's own page reads it again for the report.
+    // Swapped in place by its framework: the drawing stays mounted; the stage's own page reads it again for the report.
     swapped: (section) => {
       if (page.measuring) {
         edits += 1;

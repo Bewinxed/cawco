@@ -182,6 +182,7 @@ import {
   directionsStaged,
   errorsSaid,
   pagesAsked,
+  type StateAsk,
   specOf,
   stageSaid,
 } from "./component";
@@ -867,6 +868,104 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     string,
     { at: string; width: number; height: number }
   >();
+  /**
+   * `light` and `dark` kept as an artifact's thumbnail, the latest only; one
+   * of them alone stands for both (`single`) until the other is kept.
+   */
+  const keepShot = (
+    id: string,
+    shot: { light: Uint8Array | null; dark: Uint8Array | null }
+  ) => {
+    const light = shot.light ?? shot.dark;
+    const size = light ? pngSize(light) : null;
+    if (!(light && size)) {
+      return problem(422, {
+        code: "artifact-thumbnail-empty",
+        detail: "A thumbnail needs a picture.",
+      });
+    }
+    const single = !(shot.light && shot.dark);
+    store.keepThumbnail(id, "light", light);
+    if (single || !shot.dark) {
+      store.dropDark(id);
+    } else {
+      store.keepThumbnail(id, "dark", shot.dark);
+    }
+    const kept: ArtifactThumbnail = {
+      at: new Date().toISOString(),
+      single,
+      ...size,
+    };
+    store.keepThumbnail(id, "json", JSON.stringify(kept));
+    thumbnails.set(id, kept);
+    return kept;
+  };
+
+  /** Each artifact's latest thumbnail draw asked here: a draw that ends after a newer one began keeps nothing. */
+  const thumbnailDraws = new Map<string, number>();
+
+  /**
+   * Page `row`'s thumbnail drawn here in each of `schemes`: its first
+   * screen, at the width the pane shows it at a desk ({@link PICTURE_VIEW}),
+   * greeted in that scheme, in the hub machine's Chromium as artifact_read's
+   * `png` draws it (`deps.picture`). Each scheme drawn is kept beside the
+   * one kept already; the record answered, or the refusal of the first
+   * scheme that could not be drawn.
+   */
+  const drawThumbnail = async (
+    owner: InstanceRow,
+    row: ArtifactRow,
+    schemes: readonly ("light" | "dark")[]
+  ) => {
+    const draw = (thumbnailDraws.get(row.id) ?? 0) + 1;
+    thumbnailDraws.set(row.id, draw);
+    const drawn: { light: Uint8Array | null; dark: Uint8Array | null } = {
+      light: null,
+      dark: null,
+    };
+    for (const scheme of schemes) {
+      const picture = await deps.picture(
+        owner,
+        row,
+        { width: PICTURE_VIEW.width, scheme, screen: true },
+        new AbortController().signal
+      );
+      if (picture instanceof ElysiaStatus) {
+        return picture;
+      }
+      drawn[scheme] = Buffer.from(picture.png, "base64");
+    }
+    if (thumbnailDraws.get(row.id) !== draw) {
+      return keptThumbnail(row.id);
+    }
+    const kept = (scheme: "light" | "dark") => {
+      const record = keptThumbnail(row.id);
+      if (!record || (record.single && scheme === "dark")) {
+        return null;
+      }
+      try {
+        return store.thumbnail(row.id, scheme);
+      } catch {
+        return null;
+      }
+    };
+    return keepShot(row.id, {
+      light: drawn.light ?? kept("light"),
+      dark: drawn.dark ?? kept("dark"),
+    });
+  };
+
+  /** {@link drawThumbnail} once the pane's own keep is answered: what it can't draw stays as the pane kept it. */
+  const drawSoon = (
+    owner: InstanceRow,
+    row: ArtifactRow,
+    schemes: readonly ("light" | "dark")[]
+  ): void => {
+    drawThumbnail(owner, row, schemes).catch((error: unknown) => {
+      console.error(`[artifacts] ${row.name}'s thumbnail wasn't drawn`, error);
+    });
+  };
+
   /** A canvas's own picture, else the thumbnail a screen took. */
   const thumbnailOf = (row: ArtifactRow): ArtifactThumbnail | null => {
     if (row.kind !== "canvas") {
@@ -1562,6 +1661,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
   const {
     askVerify,
+    comparedStill,
     componentHash,
     componentWritten,
     createDesign,
@@ -5091,8 +5191,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * A screen's thumbnail of a page or preview (the dashboard's pane takes
-     * one per revision): kept beside the artifact's files, the latest only,
-     * and named by the list from then on. A canvas keeps its own picture.
+     * one per revision, from the page as it stands): kept beside the
+     * artifact's files, the latest only, and named by the list from then on.
+     * A canvas keeps its own picture. A page drawn in both schemes whose
+     * screen sent the scheme it shows alone stands as that one picture until
+     * the other is drawn here ({@link drawThumbnail}); the person's browser
+     * never loads a copy of the page to draw it.
      */
     keepThumbnail: (
       instanceId: string,
@@ -5107,35 +5211,72 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (reached instanceof ElysiaStatus) {
         return reached;
       }
-      const { row } = reached;
+      const { owner, row } = reached;
       if (row.kind === "canvas") {
         return problem(409, {
           code: "artifact-thumbnail-canvas",
           detail: `${row.name} is a canvas: it keeps its own picture.`,
         });
       }
-      const light = shot.light ?? (shot.single ? null : shot.dark);
-      const size = light ? pngSize(light) : null;
-      if (!(light && size)) {
-        return problem(422, {
-          code: "artifact-thumbnail-empty",
-          detail: "A thumbnail needs a picture.",
+      const kept = keepShot(id, {
+        light: shot.light,
+        dark: shot.single ? null : shot.dark,
+      });
+      if (kept instanceof ElysiaStatus) {
+        return kept;
+      }
+      const missing = shot.single
+        ? []
+        : (["light", "dark"] as const).filter((scheme) => !shot[scheme]);
+      if (missing.length > 0) {
+        drawSoon(owner, row, missing);
+      }
+      return kept;
+    },
+
+    /**
+     * The state the panel's Compare compares the person's live drawing
+     * with, drawn by the stage's own render ({@link comparedStill}): its
+     * picture and its parts. Only a component's.
+     */
+    comparedStill: async (
+      instanceId: string,
+      id: string,
+      state: StateAsk,
+      signal: AbortSignal
+    ) => {
+      const reached = panelHeld(instanceId, id);
+      if (reached instanceof ElysiaStatus) {
+        return reached;
+      }
+      const { row } = reached;
+      if (row.kind !== "component") {
+        return problem(409, {
+          code: "artifact-compare-unfit",
+          detail: `${row.name} is a ${row.kind}: only a component compares its states.`,
         });
       }
-      store.keepThumbnail(id, "light", light);
-      if (shot.single || !shot.dark) {
-        store.dropDark(id);
-      } else {
-        store.keepThumbnail(id, "dark", shot.dark);
+      return await comparedStill(row, state, signal);
+    },
+
+    /**
+     * Files' word that a page has no thumbnail: drawn here in both schemes
+     * ({@link drawThumbnail}), never by loading the page in the person's
+     * browser. Answers once it is kept, with its record, or the refusal.
+     */
+    drawThumbnail: async (instanceId: string, id: string) => {
+      const reached = panelHeld(instanceId, id);
+      if (reached instanceof ElysiaStatus) {
+        return reached;
       }
-      const kept: ArtifactThumbnail = {
-        at: new Date().toISOString(),
-        single: shot.single || !shot.dark,
-        ...size,
-      };
-      store.keepThumbnail(id, "json", JSON.stringify(kept));
-      thumbnails.set(id, kept);
-      return kept;
+      const { owner, row } = reached;
+      if (row.kind === "canvas") {
+        return problem(409, {
+          code: "artifact-thumbnail-canvas",
+          detail: `${row.name} is a canvas: it keeps its own picture.`,
+        });
+      }
+      return await drawThumbnail(owner, row, ["light", "dark"]);
     },
 
     /** An artifact's latest picture in `scheme` (a single page's one picture in both), or null. */

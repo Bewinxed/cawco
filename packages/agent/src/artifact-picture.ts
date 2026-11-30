@@ -275,7 +275,7 @@ export function drawArtifact(
   ask: PictureAsk,
   signal: AbortSignal
 ): Promise<{ png: string; cut?: PictureCut }> {
-  return drawPage(ask.url, ask.width, ask.artifact.name, signal, ask);
+  return drawPage(ask.url, ask.width, ask.artifact.name, signal, ask, ask);
 }
 
 /**
@@ -291,7 +291,11 @@ export async function drawPage(
   width: number,
   name: string,
   signal: AbortSignal,
-  hello?: HelloArtifact
+  hello?: HelloArtifact,
+  {
+    scheme = "light",
+    screen = false,
+  }: Pick<PictureAsk, "scheme" | "screen"> = {}
 ): Promise<{ png: string; cut?: PictureCut }> {
   if (
     !Number.isInteger(width) ||
@@ -308,7 +312,7 @@ export async function drawPage(
   try {
     const page = await browser.newPage({
       viewport: { width, height: PICTURE_VIEW.height },
-      colorScheme: "light",
+      colorScheme: scheme,
     });
     await page.addInitScript(HOST_STAND_IN);
     await page.addInitScript(watchReadiness);
@@ -343,16 +347,21 @@ export async function drawPage(
       throw new Error(downWords(name, heard.down));
     }
     if (hello) {
-      await greet(page, hello);
+      await greet(page, hello, undefined, scheme);
       // The hello places the person's pins: the quiet counts from it too.
       await page.evaluate(markChanged);
     }
     // A page that never says it is ready (one that paints only a canvas,
     // or keeps a request open) is drawn as it stands once it goes quiet.
     await whileLive(page, signal, () => ready(page));
-    const scrolled = await openToLength(page, width);
+    // A first screen stands at the window it opened at; a whole page opens to its length.
+    const scrolled = screen
+      ? PICTURE_VIEW.height
+      : await openToLength(page, width);
     await whileLive(page, signal, (live) => framesReady(page, live));
-    const tall = await page.evaluate(documentHeight);
+    const tall = screen
+      ? PICTURE_VIEW.height
+      : await page.evaluate(documentHeight);
     const whole = Math.max(tall, scrolled, PICTURE_VIEW.height);
     const height = Math.min(whole, PICTURE_LIMITS.maxHeight);
     await holdTimeAnimations(page);

@@ -25,8 +25,16 @@ export interface HelloArtifact {
   sync: string;
 }
 
-/** What {@link ARTIFACT_PICTURE} is asked: the page's URL and the width it is drawn at, and the artifact it shows. */
+/**
+ * What {@link ARTIFACT_PICTURE} is asked: the page's URL and the width it
+ * is drawn at, and the artifact it shows. `scheme`: the host's theme the page
+ * is greeted with and the scheme the browser prefers (light when absent).
+ * `screen`: its first screen alone, {@link PICTURE_VIEW} tall, as a
+ * thumbnail shows it; else its whole length.
+ */
 export interface PictureAsk extends HelloArtifact {
+  scheme?: "light" | "dark";
+  screen?: boolean;
   url: string;
   width: number;
 }

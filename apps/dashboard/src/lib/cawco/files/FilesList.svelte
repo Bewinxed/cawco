@@ -173,8 +173,8 @@
   const artifacts = $derived(
     artifactsRead?.list ? waitingFirst(artifactsRead.list, waiting) : null
   );
-  // The pages no pane has a picture of yet are drawn unseen, one at a time
-  // (page-thumbs); their cards take the pictures as the list is read again.
+  // The pages no pane has a picture of yet are drawn by the hub, one at a
+  // time (page-thumbs); their cards take the pictures as the list is read again.
   $effect(() => {
     const read = artifacts;
     const id = instanceId;

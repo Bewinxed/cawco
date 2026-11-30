@@ -105,21 +105,20 @@ export class PreviewFrame {
   /** How many entries in a row the page turned away (`cawco:locked`) without once saying it was ready. */
   refusedEntries = 0;
 
-  readonly frameKey = $derived.by(
-    () => `${this.#deps.paneSubject.preview?.revision}:${this.reload}`
-  );
+  /**
+   * The frame's load: a Reload, Try again, or the frame taken down and back
+   * (the hub's word, the origin unreached). A new revision is no new load:
+   * it reaches the page where it stands ({@link PreviewReach.framePlace}).
+   */
+  readonly frameKey = $derived.by(() => `${this.reload}`);
 
   /**
-   * The load whose page the frame holds drawn: a new revision's page loads
-   * into the same frame, and until it stands drawn the frame stays shown,
-   * the browser holding its paint of the page it replaces (Chromium's paint
-   * holding keeps a same-origin navigation's old paint until the new
-   * document first paints). Null while the frame holds nothing drawn: a
-   * Reload or Try again drops it at once, and so does the stage's cover as
-   * it waits (StageCover). One page, one document: a second frame kept
-   * mounted to bridge the load held a second whole copy of the page, every
-   * element and animation of it, in the person's browser beside the one
-   * loading.
+   * The load whose page the frame holds drawn; null while the frame holds
+   * nothing drawn: a Reload or Try again drops it at once, and so does the
+   * stage's cover as it waits (StageCover). One page, one document: a new
+   * revision reaches the page in the frame where it stands, and a second
+   * frame kept mounted to bridge a new load held a second whole copy of the
+   * page, every element and animation of it, in the person's browser.
    */
   standing = $state<string | null>(null);
 
@@ -797,7 +796,7 @@ export class PreviewFrame {
   /** The page took its thumbnail (`cawco:captured`), or said why not. */
   heardCaptured(message: Record<string, unknown>) {
     const { preview } = this.#deps.paneSubject;
-    // Both schemes in one answer, the other drawn off screen (overlay schemes.ts).
+    // The scheme the page shows; a page drawn in both is drawn in the other by the hub (artifacts `keepThumbnail`).
     const shot = previewThumbnail(message);
     if (shot && preview) {
       preview.thumbnail = shot;
@@ -816,7 +815,7 @@ export class PreviewFrame {
       }
     }
     this.#deps.paneNotice.say(
-      previewPngTooLong(message.png) || previewPngTooLong(message.other)
+      previewPngTooLong(message.png)
         ? { message: sheetWords.pictureTooLarge, again: null }
         : frameError(previewError(message.error))
     );

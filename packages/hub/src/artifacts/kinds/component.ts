@@ -26,6 +26,7 @@ import {
   statesEntryOf,
   storyRefOf,
 } from "@cawco/core/stage";
+import type { ComparedStill } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -54,6 +55,7 @@ import {
   namedReport,
   READ_HINT,
   renderSaid,
+  type StateAsk,
   specOf,
   stageSaid,
   stateAmbiguity,
@@ -1343,8 +1345,54 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     });
   };
 
+  /**
+   * Design graph `row`'s state `state` as the panel's Compare stands it
+   * beside the person's live drawing (core `ComparedStill`): drawn by the
+   * stage's own render in the workspace machine's Chromium, at the live
+   * drawing's width and scheme, with its parts read off it as it stands
+   * posed. The person's browser draws the compared state from this alone,
+   * never a second instance of the component. Refused in its own words
+   * when it can't be drawn.
+   */
+  const comparedStill = async (
+    row: ArtifactRow,
+    state: StateAsk,
+    /** Its asker's: the render is let go once it aborts (another state compared, Compare ended). */
+    signal: AbortSignal
+  ) => {
+    const sheet = sheetOf(row);
+    if (!sheet) {
+      return problem(409, {
+        code: "artifact-compare-unfit",
+        detail: `${row.name} draws no states file to compare a state of.`,
+      });
+    }
+    const rendered = await deps.stageRender(
+      { workspace: sheet.workspace },
+      { files: sheet.files, state, png: true, parts: true },
+      signal
+    );
+    if (rendered instanceof ElysiaStatus) {
+      return rendered;
+    }
+    const { png, parts, pictured } = rendered;
+    if (!(png && parts && pictured)) {
+      return problem(502, {
+        code: "artifact-compare-undrawn",
+        detail: `${row.name}'s state ${state.story} wasn't drawn to compare.`,
+      });
+    }
+    return {
+      png,
+      parts,
+      w: pictured.w,
+      h: pictured.h,
+    } satisfies ComparedStill;
+  };
+
   return {
     askVerify,
+    comparedStill,
     componentHash,
     componentWritten,
     createDesign,

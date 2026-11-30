@@ -91,9 +91,10 @@ export interface PageThumbnail {
 }
 
 /**
- * The overlay's `cawco:captured`: `png` drawn in `scheme`, `other` in the
- * other scheme, or `single` when the page draws the same in both. Null when
- * it carries no picture.
+ * The overlay's `cawco:captured`: `png` drawn in `scheme`, the one the page
+ * shows; `single` when that one picture stands for both (a preview, which
+ * keeps its own scheme). The other scheme of a page drawn in both is the
+ * hub's to draw. Null when it carries no picture.
  */
 export function previewThumbnail(
   message: Record<string, unknown>
@@ -105,10 +106,9 @@ export function previewThumbnail(
   if (message.single === true) {
     return { light: png, dark: png, single: true };
   }
-  const other = previewPng(message.other);
   return message.scheme === "dark"
-    ? { light: other, dark: png, single: false }
-    : { light: png, dark: other, single: false };
+    ? { light: null, dark: png, single: false }
+    : { light: png, dark: null, single: false };
 }
 
 export function previewError(value: unknown): string | null {

@@ -7,6 +7,7 @@
  */
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { FramePictureRead, Interaction, SweepAt } from "@cawco/core/stage";
+import type { PartRead } from "@cawco/core/stage-graph";
 import type {
   MeasureRepeatAsk,
   StageMeasuring,
@@ -45,6 +46,7 @@ interface PageCanvas extends Partial<StageMeasuring> {
   drawn: string[];
   lacks?: (key: string) => { h: number; w: number } | null;
   layout?: (key: string) => LayoutRead | null;
+  parts?: (key: string) => PartRead[] | null;
   picture?: (key: string) => FramePictureRead | null;
   pose?: (key: string) => Promise<{ h: number; w: number } | null>;
   /** Each of `files` read again for the report (canvas rig.ts). */
@@ -231,6 +233,10 @@ export const pictureNow = (key: string) =>
 /** The alignment guides on over state `key`'s drawing, and what they read; null where the stage doesn't stand at it. */
 export const layoutNow = (key: string) =>
   window.__cawcoCanvas?.layout?.(key) ?? null;
+
+/** The parts of the drawing posed at `key` as Compare matches them; null where the page holds no stage or it isn't posed there. */
+export const partsNow = (key: string) =>
+  window.__cawcoCanvas?.parts?.(key) ?? null;
 
 /** One repeat of a measured move (core `MeasureRepeatAsk`); null where the page holds no stage. */
 export const measureNow = (ask: MeasureRepeatAsk) =>

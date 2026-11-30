@@ -1,4 +1,7 @@
-import { ARTIFACT_PICTURE } from "@cawco/core/artifact-picture";
+import {
+  ARTIFACT_PICTURE,
+  type PictureAsk,
+} from "@cawco/core/artifact-picture";
 import { isRecord } from "@cawco/core/is-record";
 import {
   placeAtLink,
@@ -8,6 +11,7 @@ import {
 import type { InstanceRow } from "@cawco/core/protocol";
 import { designOf, designPages } from "@cawco/core/stage";
 import { secondsOf } from "@cawco/core/time";
+import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactWords } from "@cawco/core/words/artifacts";
 import { CONTROL_WORKSPACE_SAVE } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
@@ -242,7 +246,17 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   const pictureOf = async (
     instance: InstanceRow,
     row: ArtifactRow,
-    { link, width }: { link?: string; width: number },
+    {
+      link,
+      scheme,
+      screen,
+      width,
+    }: {
+      link?: string;
+      scheme?: "light" | "dark";
+      screen?: boolean;
+      width: number;
+    },
     /** Its asker's: the draw is let go where it runs once it aborts. */
     signal: AbortSignal
   ) => {
@@ -269,9 +283,10 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
             link === undefined ? path : placeAtLink(path, link)
           ),
           width,
+          ...withoutUndefined({ scheme, screen }),
           artifact: { id: row.id, kind: row.kind, name: row.name },
           sync: `/__cawco/artifact/${row.id}`,
-        },
+        } satisfies PictureAsk,
       ],
       { caller: "an artifact's picture", signal }
     );

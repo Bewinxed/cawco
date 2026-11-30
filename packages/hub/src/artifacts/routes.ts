@@ -159,6 +159,33 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
         });
       }
     )
+    // The state a design graph's Compare stands beside the live drawing: the stage's own render of it, and its parts.
+    .get(
+      "/api/instances/:id/artifacts/:artifact/compared",
+      {
+        query: t.Object({
+          story: t.String({ minLength: 1 }),
+          scheme: t.Union([t.Literal("light"), t.Literal("dark")]),
+          width: t.Numeric({ minimum: 1 }),
+        }),
+      },
+      ({ params, query, request }) =>
+        artifacts.comparedStill(
+          params.id,
+          params.artifact,
+          {
+            story: query.story,
+            scheme: query.scheme,
+            width: Math.round(query.width),
+          },
+          request.signal
+        )
+    )
+    // Files' page with no thumbnail: drawn on the hub in both schemes, and kept.
+    .post(
+      "/api/instances/:id/artifacts/:artifact/thumbnail/draw",
+      ({ params }) => artifacts.drawThumbnail(params.id, params.artifact)
+    )
     // A page of every artifact the session acts on, with whose move each is (artifact_list).
     .get(
       "/api/instances/:id/artifacts/list",

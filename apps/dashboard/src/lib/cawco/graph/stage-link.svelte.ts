@@ -12,6 +12,7 @@ import type { MadeView } from "@cawco/core/comments/made-view";
 import type { FrameSays, ViewScreen } from "@cawco/core/page-wire";
 import type { SheetOnPage } from "@cawco/core/stage";
 import {
+  type ComparedStill,
   STAGE_COMPARE,
   STAGE_DIALS,
   STAGE_GUIDES,
@@ -50,10 +51,21 @@ export interface StageView {
   width: number | null;
 }
 
+/**
+ * The hub's picture of state `against` and its parts at the live drawing's
+ * width and scheme (dashboard artifact-api.ts `comparedStill`); null when
+ * it can't be drawn. Let go once `signal` aborts.
+ */
+export type StillOf = (
+  against: StateRef,
+  at: { scheme: "light" | "dark"; width: number },
+  signal: AbortSignal
+) => Promise<ComparedStill | null>;
+
 export class StageLink {
   /** Each states file's sheet as the page said it (`cawco:sheet`), by its file. */
   sheets = $state<Record<string, SheetOnPage>>({});
-  /** How the drawing is laid out (`cawco:stage-laid`); null until it is. */
+  /** How the drawing is laid out (`cawco:stage-laid`, {@link heardLaid}); null until it is. */
   laid = $state<StageLaid | null>(null);
   /** The reach the page answered last (`cawco:stage-reached`). */
   reached = $state<StageReached | null>(null);
@@ -92,11 +104,31 @@ export class StageLink {
   /** The move's clock as the page last said it (`cawco:stage-time`), and when it came on this page's clock; null while no play has been said. */
   time = $state<(StageTime & { heard: number }) | null>(null);
   readonly #post: (message: FrameSays) => void;
+  readonly #stillOf: StillOf | null;
   #ask = 0;
+  /** The scheme the stage draws in, as the view card last set it. */
+  #scheme: "light" | "dark" = "light";
+  /** The hub's picture of the state compared with, and the width, scheme and state it was drawn for; null while none stands. */
+  #still: {
+    against: string;
+    scheme: "light" | "dark";
+    still: ComparedStill;
+    width: number;
+  } | null = null;
+  /** The draw of the picture under way, let go when another is asked for or Compare ends. */
+  #drawing: AbortController | null = null;
 
-  /** `post`: to the page, on its own origin, once it said it is ready (PreviewPane `post`). */
-  constructor(post: (message: FrameSays) => void) {
+  /**
+   * `post`: to the page, on its own origin, once it said it is ready
+   * (PreviewPane `post`); `stillOf`: the hub's picture of a state Compare
+   * stands beside the live drawing (none on a bench, which compares nothing).
+   */
+  constructor(
+    post: (message: FrameSays) => void,
+    stillOf: StillOf | null = null
+  ) {
     this.#post = post;
+    this.#stillOf = stillOf;
   }
 
   /**
@@ -124,9 +156,11 @@ export class StageLink {
   }
 
   /**
-   * Compare: `against` drawn hidden under the kept state at its width, what
-   * differs read and ringed (`show`: the compared state in the kept one's
-   * place); null ends it. The same Compare again posts nothing.
+   * Compare: `against` stood beside the kept state as the hub draws it at
+   * the drawing's width and scheme, what differs read and ringed (`show`:
+   * the compared state in the kept one's place); null ends it. The same
+   * Compare again posts nothing. The page hears it at once, and again with
+   * the hub's picture once it comes ({@link #drawStill}).
    */
   compare(against: StateRef | null, show: StageCompare["show"]): void {
     const now = this.comparing;
@@ -135,14 +169,85 @@ export class StageLink {
     if (same && (against === null || now?.show === show)) {
       return;
     }
-    this.#ask += 1;
-    const asking: StageCompare = { ask: this.#ask, against, show };
     if (!same) {
       // Another state, or none: what differed from the last one is gone.
       this.differences = null;
     }
+    this.#tell(against, show);
+    this.#drawStill();
+  }
+
+  /** The Compare as it stands told the page: the hub's picture with it where one is drawn for it as the drawing stands. */
+  #tell(against: StateRef | null, show: StageCompare["show"]): void {
+    this.#ask += 1;
+    const asking: StageCompare = {
+      ask: this.#ask,
+      against,
+      show,
+      still: against ? this.#stillFor(against) : null,
+    };
     this.comparing = against ? asking : null;
     this.#post({ type: STAGE_COMPARE, ...asking });
+  }
+
+  /** The hub's picture of `against` as the drawing stands now (its width, its scheme); null when none is drawn for it. */
+  #stillFor(against: StateRef): ComparedStill | null {
+    const held = this.#still;
+    return held &&
+      held.against === JSON.stringify(against) &&
+      held.width === this.laid?.width &&
+      held.scheme === this.#scheme
+      ? held.still
+      : null;
+  }
+
+  /**
+   * The hub's picture of the state compared with drawn for the drawing as
+   * it stands, unless one stands for it already: the last draw let go, and
+   * the page told again once this one comes. None while the drawing has
+   * not laid out, which asks again as it does ({@link heardLaid}).
+   */
+  #drawStill(): void {
+    const asking = this.comparing;
+    const against = asking?.against;
+    const width = this.laid?.width;
+    if (!(against && this.#stillOf && width) || this.#stillFor(against)) {
+      if (!against) {
+        this.#drawing?.abort();
+        this.#drawing = null;
+      }
+      return;
+    }
+    this.#drawing?.abort();
+    const drawing = new AbortController();
+    this.#drawing = drawing;
+    const scheme = this.#scheme;
+    const key = JSON.stringify(against);
+    this.#stillOf(against, { scheme, width }, drawing.signal)
+      .then((still) => {
+        if (drawing.signal.aborted || this.#drawing !== drawing) {
+          return;
+        }
+        this.#drawing = null;
+        if (still) {
+          this.#still = { against: key, scheme, still, width };
+        }
+        const now = this.comparing;
+        if (now?.against && JSON.stringify(now.against) === key) {
+          this.#tell(now.against, now.show);
+        }
+      })
+      .catch(() => {
+        if (this.#drawing === drawing) {
+          this.#drawing = null;
+        }
+      });
+  }
+
+  /** How the page laid its drawing out: a Compare at a width its picture wasn't drawn at is drawn again. */
+  heardLaid(said: StageLaid): void {
+    this.laid = said;
+    this.#drawStill();
   }
 
   /** What differs, heard: kept only for the Compare the graph asked for last. */
@@ -219,6 +324,10 @@ export class StageLink {
 
   /** The stage's view: its scheme, the width he picked and its screen, motion. */
   view(view: StageView): void {
+    if (view.scheme !== this.#scheme) {
+      this.#scheme = view.scheme;
+      this.#drawStill();
+    }
     this.#post({
       type: "cawco:canvas-view",
       view: {
@@ -248,13 +357,26 @@ export class StageLink {
     this.fault = null;
     // The new page compares with nothing until the graph asks it again.
     this.comparing = null;
+    this.#drawing?.abort();
+    this.#drawing = null;
     this.differences = null;
     this.time = null;
     this.loads += 1;
   }
 
   heardSheet(sheet: SheetOnPage): void {
+    const was = this.sheets[sheet.file];
     this.sheets = { ...this.sheets, [sheet.file]: sheet };
+    // The states file compared from said again after it first was: an edit, so its picture is drawn again.
+    if (
+      was &&
+      JSON.stringify(was) !== JSON.stringify(sheet) &&
+      this.#still &&
+      this.comparing?.against?.file === sheet.file
+    ) {
+      this.#still = null;
+      this.#drawStill();
+    }
   }
 }
 

@@ -5791,6 +5791,31 @@ const MeasureReadShape = declared(
 );
 export type MeasureReadOutput = z.output<typeof MeasureReadShape>;
 
+const DrawingBoxShape = declared(
+  z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
+  "DrawingBox",
+  "packages/core/src/stage-graph.ts"
+);
+export type DrawingBoxOutput = z.output<typeof DrawingBoxShape>;
+
+const PartReadShape = declared(
+  z.object({
+    box: DrawingBoxShape,
+    disabled: z.boolean(),
+    holders: z.array(z.number()),
+    ident: z.string(),
+    key: z.string(),
+    name: z.string(),
+    partName: z.string(),
+    radius: z.string(),
+    text: z.string(),
+    value: z.string(),
+  }),
+  "PartRead",
+  "packages/core/src/stage-graph.ts"
+);
+export type PartReadOutput = z.output<typeof PartReadShape>;
+
 const SweepStepShape = declared(
   z.enum(["load", "draw", "probe", "move", "post"]),
   "SweepStep",
@@ -5825,6 +5850,8 @@ const StageRenderedShape = declared(
   z.object({
     layout: LayoutReadShape.optional(),
     measured: MeasureReadShape.optional(),
+    parts: z.array(PartReadShape).optional(),
+    pictured: z.object({ h: z.number(), w: z.number() }).optional(),
     plansUnread: z.literal(true).optional(),
     png: z.string().optional(),
     report: RenderReportShape,

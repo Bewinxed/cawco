@@ -148,7 +148,6 @@ import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
-import { drawInScheme, type Scheme } from "./schemes";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
@@ -1054,6 +1053,8 @@ artifact.watch({
 });
 
 /** The host's theme, once it said one: "light" or "dark". */
+/** A scheme the page draws in. */
+type Scheme = "light" | "dark";
 let hostTheme: Scheme | null = null;
 /** The scheme the pills were last drawn in by {@link takeTheme}. */
 let drawnIn: Scheme | null = null;
@@ -1141,7 +1142,7 @@ function groundLight(root: HTMLElement) {
 }
 
 /**
- * `root` (this page's, or its copy's in schemes.ts) set to draw in `scheme`.
+ * `root` (this page's) set to draw in `scheme`.
  * A page artifact written for light only ({@link drawsDark}) draws light
  * whatever the host's theme: it keeps the canvas its colours were chosen on.
  */
@@ -2811,14 +2812,13 @@ async function pageDrawn(
  * the frame sharing its process).
  *
  * `png` is drawn in `scheme`, the one the page shows. A page that draws in
- * the host's theme is drawn in the other scheme too, from an unpainted copy
- * (schemes.ts), as `other`; `single` says the page looks the same in both (a
- * page with no dark styles, or a preview, which keeps its own scheme), and
+ * the host's theme says it is not `single`: the hub draws it in the other
+ * scheme in its own machine's browser (hub artifacts `keepThumbnail`), so
+ * this page is never copied to draw it. A preview keeps its own scheme, and
  * its one picture stands for both.
  */
 async function thumbnail(): Promise<{
   error?: string;
-  other: string | null;
   png: string | null;
   scheme: Scheme;
   single: boolean;
@@ -2830,30 +2830,14 @@ async function thumbnail(): Promise<{
   };
   const png = await pageDrawn(heard, () => error !== undefined);
   const shown = themesWithHost() ? hostTheme : null;
-  if (!(png && shown)) {
-    return {
-      png,
-      scheme:
-        shown ??
-        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
-      other: null,
-      single: !!png,
-      // A page that drew nothing but its ground is said by no picture alone.
-      ...(png || error === undefined ? {} : { error }),
-    };
-  }
-  // The other scheme undrawn leaves that scheme without a thumbnail, never this one's picture in its place.
-  const drawn = await drawInScheme(shown === "dark" ? "light" : "dark", {
-    area: THUMB_AREA,
-    into: shadow,
-    theme: themeRoot,
-    failed: heard,
-  });
   return {
     png,
-    scheme: shown,
-    other: drawn.same ? null : drawn.png,
-    single: drawn.same,
+    scheme:
+      shown ??
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+    single: !!png && !shown,
+    // A page that drew nothing but its ground is said by no picture alone.
+    ...(png || error === undefined ? {} : { error }),
   };
 }
 

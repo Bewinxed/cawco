@@ -18,6 +18,9 @@ export const stageRenderWords = {
   /** A layout read whose state stood posed and whose page answered no guides: a stage served by a daemon older than the guides. */
   layoutUnread: (story: string) =>
     `State ${story} was drawn, but its page laid no alignment guides over it: the stage's page predates them. Update the daemon on the workspace's machine, then read again.`,
+  /** A Compare picture whose state stood posed and whose page read no parts off it: a stage served by a daemon older than the read. */
+  partsUnread: (story: string) =>
+    `State ${story} was drawn, but its page read no parts off it to compare: the stage's page predates that read. Update the daemon on the workspace's machine, then compare again.`,
   /** A states file's weight, as a measurement: what its page loaded. */
   weight: (modules: number, bytes: number) =>
     `It loads ${modules} ${modules === 1 ? "module" : "modules"}, ${bytes} bytes.`,

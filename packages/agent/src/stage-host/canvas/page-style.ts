@@ -104,9 +104,12 @@ html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room
 .cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
   overflow-x: clip; overflow-clip-margin: calc(2 * var(--spacing-space-8)); }
 .cawco-stage-frame[hidden] { display: none; }
-/* Compare (stage.ts compare): the state compared with, drawn hidden under the drawing at its width; side by side it stands
-   the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
-.cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; visibility: hidden; pointer-events: none; }
+/* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
+::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
+  animation-duration: var(--duration-fade, 200ms); animation-timing-function: var(--ease-crossfade, ease-in-out); }
+/* Compare (stage.ts compare): the hub's picture of the state compared with, laid hidden under the drawing at its width; side
+   by side it stands the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
+.cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; max-inline-size: none; visibility: hidden; pointer-events: none; }
 .cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing-space-6)); }
 .cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing-space-6)); visibility: visible; }
 .cawco-stage-flipped > .cawco-stage-against { visibility: visible; }

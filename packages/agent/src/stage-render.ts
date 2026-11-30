@@ -79,7 +79,13 @@ import {
   statePicture,
   untilLetGo,
 } from "./frame-picture";
-import { layoutNow, readAgainNow, sweepNow, textNow } from "./in-page/page";
+import {
+  layoutNow,
+  partsNow,
+  readAgainNow,
+  sweepNow,
+  textNow,
+} from "./in-page/page";
 import { fromPromise } from "./rejected";
 import { measureMove } from "./stage-measure";
 
@@ -787,6 +793,15 @@ async function posedLive(
  * its section read as a kept reader reads it, then posed; closed once it
  * answers.
  */
+/** The parts of state `story` posed at `key` as Compare matches them, read off it as it stands: what a panel's Compare reads against its live drawing. */
+async function partsOf(page: Page, key: string, story: string) {
+  const parts = await page.evaluate(partsNow, key);
+  if (!parts) {
+    throw new Error(words.partsUnread(story));
+  }
+  return parts;
+}
+
 async function drawAsked(
   pages: StagePages,
   ask: RenderAsk,
@@ -860,12 +875,17 @@ async function drawAsked(
     if (ask.layout && !layout) {
       throw new Error(words.layoutUnread(state.story));
     }
+    const parts = ask.parts ? await partsOf(page, key, state.story) : null;
+    const pictured = await statePicture(page, key);
     return {
       report,
       undrawn,
       ...unread,
       ...(layout ? { layout } : {}),
-      png: (await statePicture(page, key)).png.toString("base64"),
+      ...(parts
+        ? { parts, pictured: { w: pictured.clip.w, h: pictured.clip.h } }
+        : {}),
+      png: pictured.png.toString("base64"),
     };
   } finally {
     await closeContext(context);

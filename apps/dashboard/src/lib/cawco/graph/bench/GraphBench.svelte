@@ -540,12 +540,13 @@
   const benchDraft = new ComposerDraft();
   /** The drawing's height as laid out, px, for the box its scale stands in. */
   let tall = $state(0);
-  // The drawing laid out: its scale and its height, as the page says them.
+  // The drawing laid out: its scale, its height and its width, as the page says them.
   $effect(() => {
     const scale = fit;
     const height = tall;
+    const across = width;
     untrack(() => {
-      link.laid = { scale, tall: height };
+      link.heardLaid({ scale, tall: height, width: across });
     });
   });
 

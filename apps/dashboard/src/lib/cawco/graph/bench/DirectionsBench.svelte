@@ -29,7 +29,7 @@
     type StateRef,
   } from "@cawco/core/stage-graph";
   import { graphWords } from "@cawco/core/words/graph";
-  import { flushSync, onMount } from "svelte";
+  import { flushSync, onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
@@ -309,8 +309,13 @@
       network = set === "headscale" || set === "netbird" ? set : "tailscale";
     }
   });
-  // The drawing laid out 1:1 within the page.
-  link.laid = { scale: 1, tall: 0 };
+  // The drawing laid out 1:1 within the page, at the width picked.
+  $effect(() => {
+    const across = width;
+    untrack(() => {
+      link.heardLaid({ scale: 1, tall: 0, width: across });
+    });
+  });
   onMount(() => {
     link.loaded();
   });

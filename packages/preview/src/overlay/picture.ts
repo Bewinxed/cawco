@@ -1118,7 +1118,7 @@ function takeTwin(node: Node, twins: Node[]) {
 
 const PNG_PREFIX = /^data:image\/png;base64,/u;
 /** What a picture never draws: the overlay's own UI and layers, and what has no box. */
-export const SKIPPED = [
+const SKIPPED = [
   "cawco-overlay",
   "svg[data-cawco-ink]",
   "svg[data-cawco-pins]",
@@ -1279,7 +1279,7 @@ function paintBox(
  * browser's own canvas in the scheme the root draws in (`Canvas`, dark under
  * a dark `color-scheme`), as the page is painted on it.
  */
-export const groundOf = (view: Window) => {
+const groundOf = (view: Window) => {
   const doc = view.document;
   for (const el of [doc.documentElement, doc.body]) {
     const colour = el ? view.getComputedStyle(el).backgroundColor : "";
@@ -1344,9 +1344,7 @@ const onPage = (view: Window, box: Box): Box => {
 /**
  * The page cropped to `box` (the page's px) with the person's ink, as a
  * base64 PNG of at most `area` pixels; null when nothing could be drawn,
- * `failed` hearing why. `view` is the window drawn, this page's own unless
- * a copy of it in another scheme is (schemes.ts); the ink is always this
- * page's, which stands in the same px. A `thumbnail` is drawn for a glance:
+ * `failed` hearing why. A `thumbnail` is drawn for a glance:
  * its parts carry {@link THUMBNAIL_STYLES} alone and no scrollbar styles
  * (each part's SVG stays small, and decoding it runs on the page's thread:
  * "the last step, decoding the svg+xml into an image, can't be done in a Web
@@ -1363,15 +1361,12 @@ const onPage = (view: Window, box: Box): Box => {
 export async function cropPicture(
   wanted: Box,
   failed: (message: string) => void,
-  {
-    area,
-    thumbnail,
-    view = window,
-  }: { area: number; thumbnail: boolean; view?: Window } = {
+  { area, thumbnail }: { area: number; thumbnail: boolean } = {
     area: PICTURE_AREA,
     thumbnail: false,
   }
 ): Promise<string | null> {
+  const view = window;
   const box = onPage(view, wanted);
   // @limit measured: 2 is a retina screen's device pixel ratio; a picture drawn above it costs 4 times the pixels for no sharper look
   const scale = Math.min(
@@ -1433,13 +1428,12 @@ export async function cropPicture(
         // The copied pseudo-elements' rules, before the SVG is serialized.
         // The image the library draws the part from is made in the SVG's
         // own document (its `createImage(dataUrl, svg.ownerDocument)`) and
-        // awaited by its `load` listener. A copy in the other scheme stands
-        // in a frame with scripts off (schemes.ts), and WebKit delivers no
-        // event to a listener on a node of such a document, whoever added
+        // awaited by its `load` listener. WebKit delivers no event to a
+        // listener on a node of a document with scripts off, whoever added
         // it: the image loads (`complete`) and its `load` is never heard,
-        // so the part waited out the library's 30 s bound and the thumbnail
-        // never came (files-panel 32). Adopted into this page's document,
-        // the image is made here, where its `load` is heard.
+        // so the part waited out the library's 30 s bound (files-panel 32).
+        // Adopted into this page's document, the image is made here, where
+        // its `load` is heard.
         onCreateForeignObjectSvg: async (svg) => {
           await slimPseudoRules(svg, defaults, breathe);
           // After the slimming, which reads the library's own sheet, the first.
