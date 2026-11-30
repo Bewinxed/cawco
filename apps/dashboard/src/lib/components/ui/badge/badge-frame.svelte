@@ -8,18 +8,21 @@
   import type { Component } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
-  import Badge, { type BadgeVariant } from "./badge.svelte";
+  import Badge, { type BadgeSize, type BadgeVariant } from "./badge.svelte";
 
   let {
     variant,
     words,
     icon,
     onPanel = false,
+    size,
   }: {
     /** A glyph before its words. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
     /** Drawn on the page and in a panel beside it. */
     onPanel?: boolean;
+    /** Its shape, where it is not its words' (a count's `tally`). */
+    size?: BadgeSize;
     /** Its look: what the badge says about its row. */
     variant?: BadgeVariant;
     /** Its words. */
@@ -29,11 +32,11 @@
 
 {#if onPanel}
   <div class="flex flex-wrap items-center gap-space-4">
-    <Badge {icon} {variant}><span>{words}</span></Badge>
+    <Badge {icon} {size} {variant}><span>{words}</span></Badge>
     <Elevated look="panel">
-      <Badge {icon} {variant}><span>{words}</span></Badge>
+      <Badge {icon} {size} {variant}><span>{words}</span></Badge>
     </Elevated>
   </div>
 {:else}
-  <Badge {icon} {variant}><span>{words}</span></Badge>
+  <Badge {icon} {size} {variant}><span>{words}</span></Badge>
 {/if}
