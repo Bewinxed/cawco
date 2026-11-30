@@ -7,16 +7,15 @@
    * that act on them. An error sits above whatever rows were last read.
    *
    * Loading stands the card at the height it settled at last time (cards),
-   * with skeleton rows filling it, and the skeleton hands its place to the
-   * rows in its reveal (motion/curves `reveal`), in the same place: the card
-   * does not move. With no height kept yet, three
-   * skeleton rows.
+   * with the section rows' captured skeleton in it (SkeletonOf,
+   * `views-config-rows`), which hands its place to the rows as they land,
+   * in the same place: the card does not move.
    */
   import { configureWords } from "@cawco/core/words/configure";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
   import { connectionStore } from "../hub/socket.svelte";
@@ -25,7 +24,6 @@
   import { refusals } from "../refusals.svelte";
   import { rememberCard } from "./cards";
   import { hubDown } from "./hub.svelte";
-  import SkeletonRows from "./SkeletonRows.svelte";
   import type { ConfigSection } from "./sections";
   import { configStore } from "./store.svelte";
   import { unrestoredOn } from "./unrestored.svelte";
@@ -114,6 +112,10 @@
         }
       });
   });
+  /** This section's skeleton slot: its path, the shape its rows last landed in kept under it. */
+  const rowsSlot = $derived(
+    `views:config-rows:${page.url.pathname.replace(/[^\w:./-]/gu, "-")}`
+  );
   /** Rows read, nothing wrong, the hub up: the size worth keeping. */
   const settled = $derived(
     ready && !problem && connectionStore.hub === "connected"
@@ -137,7 +139,7 @@
     data-slot="body"
     class="flex max-w-245 min-h-(--card-h) shrink-0 grow basis-auto flex-col gap-space-6 rounded-lg bg-bg px-space-6 py-space-6"
     style:--card-h={card === null ? undefined : `${card}px`}
-    {@attach morph({ on: ["data-fill"] })}
+    {@attach morph()}
     {@attach settled ? rememberCard(page.url.pathname) : undefined}
   >
     <!-- No head of its own (DESIGN.md, Layout: "A page has no head under
@@ -170,44 +172,30 @@
       {@render fault(problem)}
     {:else}
       <!-- The toolbar acts on the rows, so it arrives with them. -->
-      <div
-        data-fill={(!ready && card !== null) || undefined}
-        class="grid min-w-0 data-fill:min-h-0 data-fill:shrink data-fill:grow data-fill:basis-0 data-fill:grid-rows-1"
-      >
-        {#if ready}
-          <div
-            data-slot="slot"
-            class="col-start-1 row-start-1 flex min-w-0 flex-col gap-space-4"
-            in:reveal
-            {@attach holding && !settling ? settleThen : undefined}
-          >
-            {#if toolbar}
-              <div class="flex flex-wrap items-center gap-space-2">
-                {@render toolbar()}
-              </div>
-            {/if}
-            {#if problem}
-              {@render fault(problem)}
-            {/if}
-            {#each refusedUndos as said (said.key)}
-              <RowFault
-                again={said.again}
-                data-unrestored={said.key}
-                reason={said.reason}
-              />
-            {/each}
-            {@render children()}
-          </div>
-        {:else}
-          <div
-            data-slot="slot"
-            class="col-start-1 row-start-1 flex min-w-0 flex-col gap-space-4"
-            out:reveal
-          >
-            <SkeletonRows fill={card !== null} />
-          </div>
-        {/if}
-      </div>
+      <SkeletonOf loading={!ready} name="views-config-rows" slot={rowsSlot}>
+        <div
+          data-slot="slot"
+          class="flex min-w-0 flex-col gap-space-4"
+          {@attach holding && !settling ? settleThen : undefined}
+        >
+          {#if toolbar}
+            <div class="flex flex-wrap items-center gap-space-2">
+              {@render toolbar()}
+            </div>
+          {/if}
+          {#if problem}
+            {@render fault(problem)}
+          {/if}
+          {#each refusedUndos as said (said.key)}
+            <RowFault
+              again={said.again}
+              data-unrestored={said.key}
+              reason={said.reason}
+            />
+          {/each}
+          {@render children()}
+        </div>
+      </SkeletonOf>
     {/if}
   </div>
 </div>

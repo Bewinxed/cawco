@@ -6,27 +6,27 @@
    *
    * An editor whose parts arrive after it opens (`settling`: a document
    * editor still drawing, a history still read) stands at the height it
-   * settled at last time (cards) with skeleton rows over its sections, and
-   * shows them, all at once and in place, when they are all in: nothing in
-   * it moves while it assembles.
+   * settled at last time (cards) with its sections' captured skeleton over
+   * them (SkeletonOf, `views-editor-sections`), and shows them, all at once
+   * and in place, when they are all in: nothing in it moves while it
+   * assembles.
    *
    * Every editor's sections also stand veiled under the skeleton for the
    * frame after they mount: a textarea fits its text in that frame, and a
    * section drawn before it would move down once it has. The skeleton hands
-   * its place to them in its reveal (motion/curves `reveal`), in their final
-   * places.
+   * its place to them as they show, in their final places.
    */
   import { configureWords } from "@cawco/core/words/configure";
   import { onMount, type Snippet, untrack } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconTrash } from "#lib/icons.js";
   import {
     CURVE,
     dur,
     motionOk,
-    reveal,
     revealHere,
   } from "#lib/platform/motion/curves.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
@@ -36,7 +36,6 @@
   import { rememberCard } from "./cards";
   import EditorFooter, { type EditorQuestion } from "./EditorFooter.svelte";
   import { hubDown } from "./hub.svelte";
-  import SkeletonRows from "./SkeletonRows.svelte";
   import { SECTIONS } from "./sections";
 
   let {
@@ -127,6 +126,8 @@
   const section = $derived(
     SECTIONS.find((entry) => entry.slug === page.url.pathname.split("/")[2])
   );
+  /** The skeleton's slot under this editor's section. */
+  const sectionSlot = $derived(section?.slug ?? "none");
 </script>
 
 <svelte:head><title>{configureWords.documentTitle(title)}</title></svelte:head>
@@ -217,16 +218,19 @@
         >
           {@render children()}
         </div>
-        {#if veiled}
-          <div
-            data-slot="slot"
-            aria-hidden="true"
-            class="col-start-1 row-start-1 flex flex-col gap-space-4 min-w-0"
-            out:reveal
-          >
-            <SkeletonRows fill={card !== null} />
-          </div>
-        {/if}
+        <!-- The sections' captured skeleton over them while they are
+             veiled: it holds no content of its own, since the sections
+             under it must be drawn for them to settle. -->
+        <div
+          aria-hidden="true"
+          class="pointer-events-none col-start-1 row-start-1 min-w-0"
+        >
+          <SkeletonOf
+            loading={veiled}
+            name="views-editor-sections"
+            slot="views:editor-sections:{sectionSlot}"
+          />
+        </div>
       </div>
       <EditorFooter
         {canSave}

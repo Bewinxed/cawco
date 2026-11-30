@@ -83,6 +83,7 @@
         <li
           class="flex flex-wrap items-center justify-between gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
           data-flip
+          data-bones-row
         >
           <span class="flex flex-col gap-space-1">
             <span class="type-label text-tx">{version.name}</span>
