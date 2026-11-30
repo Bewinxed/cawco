@@ -441,6 +441,9 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
 
+  /* Tailwind's bare `ring` is the kit's edge, at its width. */
+  --default-ring-width: var(--edge-w);
+
   --shadow-sm:
     0 1px 3px var(--color-shadow), 0 1px 1px var(--color-shadow),
     inset 0 0 0 1px var(--color-rim);
@@ -731,7 +734,7 @@
   @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
-    0 0 0 1px var(--color-ui-2),
+    0 0 0 var(--edge-w) var(--color-ui-2),
     inset 0 1px 0 var(--color-rim),
     0 1px 2px
       oklch(
@@ -779,7 +782,7 @@
   @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
-    0 0 0 1px var(--lift-ring, var(--color-ui-2)),
+    0 0 0 var(--edge-w) var(--lift-ring, var(--color-ui-2)),
     inset 0 1px 0 var(--color-rim),
     0 1px 2px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha)),
     0 2px 4px oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
@@ -823,7 +826,7 @@
   @apply surface-ground;
   background-color: var(--surface-ground);
   box-shadow:
-    0 0 0 1px var(--lift-ring, var(--color-ui-2)),
+    0 0 0 var(--edge-w) var(--lift-ring, var(--color-ui-2)),
     inset 0 1px 2px
       oklch(from var(--color-shadow-ink) l c h / calc(0.75 * alpha));
 }
@@ -950,8 +953,11 @@
       transparent
     );
   /* Its lift is the ladder's at one step: the night rim along its top and
-     the two tight layers; its edge is its own border, which states turn. */
+     the two tight layers; its edge is its own border, which states turn,
+     and what of the edge's width the border leaves (half a pixel under
+     1.5x, none above) a ring outside it in the same colour. */
   box-shadow:
+    0 0 0 calc(var(--edge-w) - var(--box-edge)) var(--control-edge),
     var(--control-halo),
     var(
       --control-lift,
@@ -1134,6 +1140,9 @@
   &:is(:disabled, [aria-disabled="true"]) {
     --control-edge: var(--color-ui-2);
     border-style: dashed;
+    /* The dashes are its whole edge: a solid ring outside them would
+       join them into a line. */
+    --edge-w: var(--box-edge);
   }
 }
 
@@ -1241,7 +1250,7 @@
   box-shadow:
     inset 0 1px 0 var(--color-lens-shine),
     inset 0 -1px 0 var(--color-lens-low),
-    0 0 0 1px var(--color-ui),
+    0 0 0 var(--edge-w) var(--color-ui),
     0 1px 2px var(--color-shadow),
     0 2px 6px var(--color-shadow);
 
@@ -1420,6 +1429,25 @@
 }
 
 @layer theme {
+  /* The edge's width: every kit edge (the ladder's ring, a lift's, a recess's,
+     Tailwind's bare `ring`, a control's border with its ring) draws it. A 1px
+     edge is one device pixel on a screen under 1.5 device pixels per CSS
+     pixel: a straight run fills that pixel, but a curve splits it over two
+     at about half ink, so a corner reads fainter than its sides. Half a
+     pixel more keeps the curve whole and leaves the straight run's own
+     pixel as it was; from 1.5x up the 1px edge already covers the curve.
+     Border widths snap to whole device pixels (css-values-4) and a
+     box-shadow's spread does not, so the extra half is always a ring. */
+  :root {
+    --edge-w: 1px;
+  }
+
+  @media (resolution < 1.5x) {
+    :root {
+      --edge-w: 1.5px;
+    }
+  }
+
   :root.dark,
   [data-scheme="dark"] {
     --breath-floor: 0.66;

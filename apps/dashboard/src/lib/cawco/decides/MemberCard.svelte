@@ -62,7 +62,7 @@
   bind:this={card}
   aria-labelledby="member-{member.id}"
   class={[
-    "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-bg p-space-3 text-tx shadow-sm transition-control data-over:bg-ui data-over:inset-ring-1 data-over:inset-ring-accent",
+    "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-bg p-space-3 text-tx shadow-sm transition-control data-over:bg-ui data-over:inset-ring-(length:--edge-w) data-over:inset-ring-accent",
     editing && "inset-ring-2 inset-ring-accent",
   ]}
   data-editing={editing || undefined}
