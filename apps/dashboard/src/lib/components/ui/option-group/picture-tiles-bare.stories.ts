@@ -10,7 +10,7 @@ import PictureTilesFrame from "./picture-tiles-frame.svelte";
 export default {
   title: "Kit/Picture tiles/On the tile",
   component: PictureTilesFrame,
-  args: { picture: "bare", padding: 8, lineGap: 4 },
+  args: { picture: "bare", padding: 8, lineGap: 4, pictureGap: 12 },
 };
 
 /** The picture straight on the tile's ground, on the words' edge. */
