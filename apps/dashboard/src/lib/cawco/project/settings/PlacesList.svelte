@@ -176,13 +176,11 @@
         {#snippet badge()}
           {#if place.missing}
             <Badge icon={IconError} variant="fail"
-              ><span>{words.places.missing}</span
-              ></Badge
+              ><span>{words.places.missing}</span></Badge
             >
           {:else if moving}
             <Badge icon={IconWorking} variant="live"
-              ><span>{words.places.moving}</span
-              ></Badge
+              ><span>{words.places.moving}</span></Badge
             >
           {:else if offline}
             <Badge variant="attn"><span>{words.places.away}</span></Badge>
