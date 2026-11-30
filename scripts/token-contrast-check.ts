@@ -311,6 +311,22 @@ const PAIRS: Pair[] = [
     floor: { light: 1.36, dark: 1.43 },
     source: "token ui-2 (theme.css)",
   },
+  // A float's edge (theme.css `surface` at level 2 and up): its ring over the
+  // page, read against the float's own fill. By night the ring's share steps
+  // to ui-3's at level 2 and 0.05 more each level up.
+  ...(
+    [
+      [2, "0.064"],
+      [3, "0.114"],
+    ] as const
+  ).map(([level, step]) => ({
+    label: `float edge at level ${level} against its fill`,
+    fg: `light-dark({color.ui-2}, oklch(from {color.ui-2} l c h / calc(alpha + ${step})))`,
+    bg: ["bg"],
+    against: [LIFT_GROUNDS.find(([l]) => l === level)?.[1] ?? ""],
+    floor: { light: 1.35, dark: 1.35 },
+    source: "the surface ladder's float edge (theme.css surface)",
+  })),
   ...["bg", "bg-2", "ui"].map((bg) => ({
     label: `accent focus ring on ${bg}`,
     fg: "accent",
