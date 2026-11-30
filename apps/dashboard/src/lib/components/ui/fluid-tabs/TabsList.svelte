@@ -8,8 +8,8 @@
    * item add up to the control height, 36px by default and 28px compact, so
    * the control lines up with the buttons, selects and inputs beside it; a
    * finger takes one step up the ladder, its shape unchanged. `--shape` is
-   * the corner the overlays and items share, `--sheet` the chosen segment's
-   * surface.
+   * the corner the overlays and items share, `--sheet` a folder tab's
+   * chosen surface.
    *
    * - `folder`: no well. The items stand on the row's shelf, the chosen one
    *   a sheet with a rounded top and no bottom flaring out at its foot, so
@@ -35,11 +35,11 @@
           "[--px:var(--spacing-space-3)] coarse:[--item:calc(var(--spacing)_*_7)]",
       },
       variant: {
-        /* The kit's one segmented recipe (ui/segmented): its groove, pad,
-           segment height and concentric corners, on a page's ground (in a
-           bar's glass the switch is BarSegments); the chosen segment
-           lifted in surface-lift. */
-        segmented: `${SEGMENTED_TRACK} [--sheet:var(--color-bg)]`,
+        /* The kit's one segmented recipe (ui/segmented): its recessed
+           track, pad, segment height and concentric corners (in a bar's
+           glass the switch is BarSegments); the chosen segment lifted
+           (theme.css `lift`). */
+        segmented: SEGMENTED_TRACK,
         folder:
           "isolate gap-0 rounded-none bg-transparent [--item:calc(var(--spacing)_*_7)] [--pad:var(--spacing-space-1)] [--radius:var(--radius-sm)] [--sheet:var(--color-bg)] ps-[calc(var(--flare)_+_var(--overlap))] pe-(--flare) pb-0 [--choose-dur:var(--duration-slow)] [--choose-ease:var(--ease-in-out)] [--flare:var(--radius)] [--overlap:var(--flare)] [--shape:var(--radius)_var(--radius)_0_0] [--slope-end:calc(var(--spacing)_*_0)] [--slope-start:calc(var(--spacing)_*_0.25)] [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:relative [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:isolate [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:z-(--z,var(--z-rest,1)) [&>:not([data-slot=segment],[data-slot=ring],[data-slot^=highlight-])]:-ms-(--overlap)",
       },
@@ -1165,7 +1165,7 @@
   <!-- The segment and the ring are placed by `transform`, not `left`/`top`:
        moving between tabs is then a compositor-only translate. Only the
        width change lays out, and it lays out one empty absolutely-positioned
-       box. The active segment: raised, at the moderate tier — critically
+       box. The active segment: lifted (theme.css `lift`), at the moderate tier — critically
        damped, lands without overshoot. Folder tabs draw their own sheet
        (TabItem): it has to sit exactly on the chosen tab in the same frame
        the tabs reflow, and a box placed from measurements lands a frame
@@ -1175,7 +1175,7 @@
     <div
       data-slot="segment"
       aria-hidden="true"
-      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) bg-(--sheet) shadow-sm in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
+      class="pointer-events-none absolute start-0 top-0 z-1 rounded-(--shape) lift in-variant-folder:hidden hover-hover:beside-ghost:opacity-85 data-travelling:transition-off motion-safe:transition-segment motion-safe:data-travelling:transition-off"
       style:transform="translate({at.left}px,{at.top}px)"
       style:width="{at.width}px"
       style:height="{at.height}px"

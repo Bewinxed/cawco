@@ -33,8 +33,8 @@
    * - `segment`: a segment of a segmented group that opens what the group
    *   has no room for (the repository picker's "+N" owners): the kit's
    *   segment (ui/segmented), pressed with the tint as an unpicked toggle
-   *   item is, standing under the lens while it is open (in place: nothing
-   *   slides to it), its words numerals; `segment-compact` on the compact
+   *   item is, lifted as the picked segment is (theme.css `lift`) while it
+   *   is open (in place: nothing slides to it), its words numerals; `segment-compact` on the compact
    *   segment, beside compact toggle items.
    */
   export const popoverTriggerVariants = tv({
@@ -52,8 +52,8 @@
         mark: "pressable inline-flex rounded-xs",
         swatch:
           "hitbox pointer-fine:hitbox:pointer-area grid place-items-center rounded-xs border border-transparent focus-halo",
-        segment: `${segmentedVariants().segment()} num focus-fill shrink-0 aria-expanded:lens aria-expanded:text-tx`,
-        "segment-compact": `${segmentedVariants({ compact: true }).segment()} num focus-fill shrink-0 aria-expanded:lens aria-expanded:text-tx`,
+        segment: `${segmentedVariants().segment()} num focus-fill shrink-0 aria-expanded:lift aria-expanded:text-tx`,
+        "segment-compact": `${segmentedVariants({ compact: true }).segment()} num focus-fill shrink-0 aria-expanded:lift aria-expanded:text-tx`,
         meter:
           "mark-box mark-h-row-compact flex h-row-compact items-center rounded-sm text-tx-2 type-label tabular-nums transition-[background-color,color] duration-(--duration-fast) ease-out hover:bg-ui data-compacting:text-tx data-critical:not-data-compacting:text-danger data-warn:not-data-critical:not-data-compacting:text-caution",
       },
