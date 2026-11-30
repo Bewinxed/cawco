@@ -121,13 +121,12 @@
     page?: PiecePage;
     /**
      * How a state is said: its live glyph alone, its word kept for a screen
-     * reader (today's); a badge holding the glyph and its word at its own
-     * width, every badge on the list's right edge (`badge`); or that badge
-     * only for a state that asks something of the person (live, needs you),
-     * a resting state its glyph and word bare and muted (`quiet`), the two
-     * drawn for the owner to pick between.
+     * reader (today's); or a badge holding the glyph and its word, every
+     * badge of a list one width, the glyph and word centred in it
+     * (`centred`) or the glyph on its start edge and the word centred in the
+     * rest (`split`), the two drawn for the owner to pick between.
      */
-    stateLook?: "glyph" | "badge" | "quiet";
+    stateLook?: "glyph" | "centred" | "split";
   } = $props();
 
   const ICON = { server: IconServer, key: IconKey, folder: IconFolder };
@@ -145,14 +144,15 @@
     away: "secondary",
     needs: "attn",
   } as const;
-  /** A resting state, which asks nothing of the person. */
-  const RESTING = new Set(["idle", "away"]);
 </script>
 
 {#if piece === "rows"}
   <div class="w-full rounded-lg bg-bg px-space-3 py-space-2 edge-flat">
     {#if machines.length}
-      <RowList aria-label="Machines">
+      <RowList
+        aria-label="Machines"
+        evenTrail={stateLook === "glyph" ? undefined : stateLook}
+      >
         {#each machines as machine, k (k)}
           {@const mark = ICON[machine.icon]}
           <Row data-bones-row>
@@ -165,9 +165,8 @@
               {#if machine.state && stateLook !== "glyph"}
                 <Badge
                   status={GLYPH[machine.state]}
-                  variant={stateLook === "quiet" && RESTING.has(machine.state)
-                    ? "ghost"
-                    : BADGE[machine.state]}><span>{machine.badge}</span></Badge
+                  variant={BADGE[machine.state]}
+                  ><span>{machine.badge}</span></Badge
                 >
               {:else if machine.state}
                 <span class="mark-line" data-box title={machine.badge}

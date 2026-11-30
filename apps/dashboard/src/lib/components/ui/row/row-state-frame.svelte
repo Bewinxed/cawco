@@ -48,7 +48,7 @@
   }: {
     /** The list's machines: four, one in each state a row says. */
     machines?: PieceMachine[];
-    stateLook: "glyph" | "badge" | "quiet";
+    stateLook: "glyph" | "centred" | "split";
   } = $props();
 </script>
 
