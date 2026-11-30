@@ -72,19 +72,13 @@
 
   let {
     lang = "en",
-    stateLook,
   }: {
     /** The words' language: English, or German, whose words run longest. */
     lang?: "en" | "de";
-    stateLook: "glyph" | "badge";
   } = $props();
 </script>
 
 <div class="flex w-full max-w-measure flex-col gap-space-4" {lang}>
-  <SkeletonPieces
-    machines={lang === "de" ? FLEET_DE : FLEET}
-    piece="rows"
-    {stateLook}
-  />
-  <SkeletonPieces piece="card" session={SESSION[lang]} {stateLook} />
+  <SkeletonPieces machines={lang === "de" ? FLEET_DE : FLEET} piece="rows" />
+  <SkeletonPieces piece="card" session={SESSION[lang]} />
 </div>
