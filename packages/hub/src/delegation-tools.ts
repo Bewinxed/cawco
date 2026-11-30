@@ -706,7 +706,7 @@ export function handoffTools(view: ToolView) {
     handoffTool(
       "delegate",
       "Bounded work run by a new session in its own workspace with fresh context, which reports back once the hub has landed its commits. " +
-        "Use it for substantial work worth a whole session (multi-file implementation, a sweep of dozens of reads, builds or deploys with verification loops, browser audits, independent pieces run at once); one command, a few reads, a restart or edits to files you are changing, you do yourself.",
+        "Use it for self-contained work (pieces run at once, a multi-file build, a sweep whose raw output would flood your context, a check made blind to the work); work that needs this conversation, like tracing a cause or a small edit, you do yourself.",
       {
         prompt: z
           .string()
@@ -1568,14 +1568,19 @@ export function handoffInstructions(
         : "";
     return `This session is a leaf delegate: do the assigned work yourself and call finish_item when it is done.${starts}\n\n${LEAF_FINISHING}\n\n${naming}${loading}${images}`;
   }
-  // The orchestrator's seat, the same on every model: an Opus orchestrator
-  // made 387 shell and about 50 browser calls in one day (killing dev
-  // servers, probing sockets, reading journals) where a brief belonged.
+  // The orchestrator's seat, the same on every model. Work splits by
+  // context: a delegate takes self-contained work (the delegate tool's
+  // description names the cases), and the session that traces a cause
+  // decides its fix, since a delegate's report hands back a summary and
+  // every delegate pays a fresh session's start-up reading (claude.com,
+  // "Building agents: When to fold subagents into your main agent loop",
+  // 2026-10-22; the owner's pick on decision page delegation-by-context,
+  // 2026-11-30).
   // Claude Code cuts a server's instructions at 4,096 characters
   // (code.claude.com/docs/en/mcp, "For MCP server authors"), so what the
   // seat must read comes first and the block stays well inside the cap.
   return [
-    "This session orchestrates: it plans, briefs, reads reports and decides, and takes a delegate's report as the evidence for its work. Substantial execution goes to a delegate, so this session stays free for the person and the plan: implementation, builds, browser checks and probes. Give each delegate a concrete deliverable. `owns` keeps two items from overlapping; work on a screen owns the whole screen. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
+    "This session orchestrates: it plans and decides, does the work that needs this conversation itself, and delegates self-contained work, each with a concrete deliverable. `owns` keeps two items from overlapping; a screen goes to one delegate whole, its behaviour and the person's pins on it included. Reports arrive by themselves, so independent parent work keeps moving. Finished work goes to the person as it is; a review runs when they ask for one. CawCo's delegate is not the harness's own subagents, which do not resolve CawCo's types.",
     "When a delegate call is refused, read the refusal and fix the call (another type, a missing field, a narrower brief), then call again. When no type fits or the refusal stands, tell the person with its error; bulk exploration still goes to a delegate once one can run.",
     `${naming}${loading}${images}`,
   ].join("\n\n");
