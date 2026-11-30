@@ -18,11 +18,16 @@
       },
       /** A field for a short figure (a share, minutes, thousands of
           tokens): the number field's width, tight pads, and its figure
-          centred in tabular widths (DESIGN.md, The Tabular Figure Rule). */
+          centred in tabular widths (DESIGN.md, The Tabular Figure Rule).
+          The engine's step arrows are not drawn: Blink and WebKit keep
+          their room at the field's end even while they are hidden, which
+          stood the figure 7.5px before the field's centre; the arrow keys
+          still step it. */
       field: {
         number: {
           box: "w-16",
-          field: "px-space-2 text-center tabular-nums",
+          field:
+            "px-space-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
         },
         /** A figure before its unit, at the field's end (a dial's value). */
         figure: { field: "text-end tabular-nums" },
