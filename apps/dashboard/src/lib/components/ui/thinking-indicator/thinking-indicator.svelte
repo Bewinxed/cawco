@@ -129,10 +129,10 @@
           >{word}
           {#if motion.current}
             <span
-              class="loops motion-safe:pointer-events-none motion-safe:absolute motion-safe:inset-y-0 motion-safe:start-0 motion-safe:text-tx motion-safe:sheen-band motion-safe:animate-thinking-sheen"
+              class="loops pointer-events-none absolute inset-y-0 start-0 text-tx sheen-band animate-thinking-sheen"
               data-slot="sheen"
               ><span
-                class="loops motion-safe:inline-block motion-safe:animate-thinking-sheen-hold"
+                class="loops inline-block animate-thinking-sheen-hold"
                 data-slot="sheen-word">{word}</span
               ></span
             >
