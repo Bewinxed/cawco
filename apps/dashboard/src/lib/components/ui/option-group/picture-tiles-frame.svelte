@@ -41,7 +41,7 @@
   const tracks = tileTracks(2, "calc(var(--spacing) * 64)");
 </script>
 
-<div class="w-xl max-w-full">
+<div class="w-phone max-w-full">
   <OptionGroup
     aria-label="Which size for the status marks in Sessions' rows?"
     layout="tiles"
@@ -53,7 +53,11 @@
         <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
           {#if picture === "well"}
             <span class="grid min-w-0 rounded-sm recess p-space-3">
-              <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
+              <LiveDotFrame
+                rows={[...ROWS]}
+                sizes={[option.size]}
+                view="rows"
+              />
             </span>
           {:else}
             <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
@@ -66,7 +70,9 @@
             >{option.name}</span
           >
           {#if option.recommended}
-            <Badge variant="brand"><span>{decisionsWords.recommended}</span></Badge>
+            <Badge variant="brand"
+              ><span>{decisionsWords.recommended}</span></Badge
+            >
           {/if}
         </span>
         <span class="text-pretty wrap-anywhere text-tx-2 type-meta"

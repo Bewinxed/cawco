@@ -607,6 +607,7 @@
 @custom-variant slot-row-ask (&[data-slot="row-ask"]);
 @custom-variant slot-row-fault (&[data-slot="row-fault"]);
 @custom-variant slot-row-list (&[data-slot="row-list"]);
+@custom-variant slot-row-trail (&[data-slot="row-trail"]);
 @custom-variant slot-ruler-lane (&[data-slot="ruler-lane"]);
 @custom-variant slot-run-bar (&[data-slot="run-bar"]);
 @custom-variant slot-run-entry (&[data-slot="run-entry"]);

@@ -147,6 +147,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "components/ui/icon-tile/icon-tile.stories.ts" },
       { file: "components/ui/alert/alert.stories.ts" },
       { file: "components/ui/live-dot/live-dot.stories.ts" },
+      { file: "components/ui/row/row-state.stories.ts", wide: true },
       { file: "components/ui/agent-mark/agent-mark.stories.ts", wide: true },
       { file: "components/ui/spinner/spinner.stories.ts" },
       { file: "components/ui/progress/progress.stories.ts" },
@@ -181,7 +182,10 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   {
     title: "Picks in a reply",
     families: [
-      { file: "components/ui/option-group/picture-tiles.stories.ts", wide: true },
+      {
+        file: "components/ui/option-group/picture-tiles.stories.ts",
+        wide: true,
+      },
       {
         file: "cawco/transcript/InlineBlock.stories.ts",
         wide: true,
