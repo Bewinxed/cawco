@@ -209,7 +209,7 @@
         {meta.sendFailed}
       </p>
     {/if}
-    <Collapsible.Content reveal>
+    <Collapsible.Content>
       <div data-slot="body" class="mt-space-2 rail-hang">
         <MessageBody source={message.content} />
       </div>

@@ -7,7 +7,6 @@
 
   let {
     ref = $bindable(null),
-    reveal = false,
     fade = false,
     entering = false,
     ...restProps
@@ -18,16 +17,6 @@
      * mounts, as a mounted one does when it opens.
      */
     entering?: boolean;
-    /**
-     * Grow open (240ms) and fold shut (160ms, --duration-base), both on
-     * --ease-out, on the Web Animations API,
-     * from whatever height is drawn at the moment, so a toggle caught
-     * mid-flight turns back from where it is. bits-ui waits on the fold
-     * before it unmounts the content. Each fold announces itself with a
-     * bubbling `revealstart` / `revealend`, which the transcript uses to keep
-     * its bottom pinned while a row grows.
-     */
-    reveal?: boolean;
     /** Fade the content in and out with the height. */
     fade?: boolean;
   } = $props();
@@ -56,9 +45,20 @@
   });
   const grows = $derived(entering || !openAtMount);
 
+  /**
+   * Every disclosure grows open (--duration-slow) and folds shut
+   * (--duration-base), both on --ease-out, on the Web Animations API, from
+   * whatever height is drawn at the moment, so a toggle caught mid-flight
+   * turns back from where it is; one that snapped open read as no motion at
+   * all (the owner's pins on the board's fold: "why is this accordion not
+   * animated"). bits-ui waits on the fold before it unmounts the content.
+   * Each fold announces itself with a bubbling `revealstart` /
+   * `revealend`, which the transcript uses to keep its bottom pinned while
+   * a row grows.
+   */
   $effect(() => {
     const node = ref;
-    if (!(reveal && node)) {
+    if (!node) {
       return;
     }
     const run = (opening: boolean, from?: number) => {

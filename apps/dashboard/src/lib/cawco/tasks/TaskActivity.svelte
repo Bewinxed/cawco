@@ -365,7 +365,7 @@
                   )}</span
                 >
               </Collapsible.Trigger>
-              <Collapsible.Content fade reveal>
+              <Collapsible.Content fade>
                 <ol
                   data-slot="inner"
                   class="m-0 flex list-none flex-col gap-space-2 pt-space-2 pr-0 pb-0 pl-space-4"

@@ -41,7 +41,7 @@
         </Button>
       {/snippet}
     </Collapsible.Trigger>
-    <Collapsible.Content reveal>
+    <Collapsible.Content>
       <pre
         class="mx-0 mb-0 mt-space-1 p-space-3 rounded-sm code-well type-code text-tx whitespace-pre-wrap wrap-anywhere">{ask.details.join(
           "\n"

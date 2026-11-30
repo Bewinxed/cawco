@@ -326,7 +326,7 @@
           </Collapsible.Trigger>
           <!-- Folds like the row that holds it: grows open and folds shut
                from the header, which the transcript holds in place. -->
-          <Collapsible.Content reveal>
+          <Collapsible.Content>
             <div data-slot="doc-body" class="pt-space-1 pb-space-2">
               {@render well(doc.content)}
             </div>

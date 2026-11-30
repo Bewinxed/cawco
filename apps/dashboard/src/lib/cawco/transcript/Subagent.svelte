@@ -176,7 +176,7 @@
       </p>
     {/if}
 
-    <Collapsible.Content reveal>
+    <Collapsible.Content>
       <!-- The branch's transcript exists only while it is open (and folding
            shut): bits-ui keeps a closed Content's children mounted. The
            subagent's own transcript, in a well of its own. Concentric: the

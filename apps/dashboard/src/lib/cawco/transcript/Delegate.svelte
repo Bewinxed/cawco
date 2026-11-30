@@ -632,7 +632,7 @@
       {/each}
     </ul>
 
-    <Collapsible.Content reveal>
+    <Collapsible.Content>
       <InlineTranscript afterCount={report ? 1 : 0} {agentName} {id} {open}>
         {#snippet delegate(child: Message)}
           <Self message={child} />

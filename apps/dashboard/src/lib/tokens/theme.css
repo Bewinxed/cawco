@@ -1211,9 +1211,15 @@
   );
   --control-on-layer: var(--control-press, var(--color-ui-2));
 
+  /* Off, the pointer on it or a press shows the ground it rises to, so
+     turning it on adds only the ring and the lift, and the rise is what
+     moves (the owner's pin: "the initial hover grey bg color obscures the
+     animation"). */
   &:is(.control-quiet, .control-outline) {
     --control-transitions: --control-edge, box-shadow, background-color, color;
     --control-duration: var(--duration-base);
+    --control-hover: var(--surface-ground);
+    --control-press: var(--surface-ground);
   }
   /* Raised, it shows no hover layer: the pointer is still on it when it is
      turned on, and a grey hover over the lifted ground hid the rise (the
