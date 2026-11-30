@@ -375,6 +375,16 @@
   --color-spark: var(--pigment-spark);
   --color-paper: var(--pigment-paper);
   --color-crow-ink: var(--pigment-crow-ink);
+  /* An empty state's picture (5): an object's faces lit from above in both
+     schemes, its top the lightest and its far side the darkest, by day and
+     by night alike (a text grey would turn the light over at night), with a
+     recess and the ink of its fine lines. What stands under it is `ui`, and
+     its one colour is coral (`accent`). */
+  --color-art-lit: light-dark(var(--neutral-100), var(--base-750));
+  --color-art-face: light-dark(var(--neutral-85), var(--base-850));
+  --color-art-side: light-dark(var(--neutral-77), var(--base-900));
+  --color-art-recess: light-dark(var(--neutral-70), var(--base-950));
+  --color-art-ink: light-dark(var(--neutral-48), var(--base-700));
 
   /* =========================================================================
      Typography — 3 faces, 2 weights, 4 sizes, 3 4px-grid leadings, 2 trackings

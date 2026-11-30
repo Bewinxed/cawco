@@ -158,6 +158,16 @@ export const GROUPS: { title: string; families: Family[] }[] = [
         fill: true,
       },
       { file: "components/ui/empty/empty-state.stories.ts" },
+      {
+        file: "components/ui/empty/empty-state-flat.stories.ts",
+        wide: true,
+        fill: true,
+      },
+      {
+        file: "components/ui/empty/empty-state-isometric.stories.ts",
+        wide: true,
+        fill: true,
+      },
     ],
   },
   {
