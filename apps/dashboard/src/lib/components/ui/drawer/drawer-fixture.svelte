@@ -1,13 +1,14 @@
 <script lang="ts">
+  import SheetRows, {
+    type SheetRow,
+  } from "#lib/components/ui/sheet/sheet-rows.svelte";
   /**
    * The kit's Drawer in a frame of its own (its states file's): a bottom
    * sheet open at its head, contained in a layer the frame's size (the
    * portal off), its grabber, its header and a body of the kit's Buttons,
    * as the phone's sheets compose it.
    */
-  import SheetRows, {
-    type SheetRow,
-  } from "#lib/components/ui/sheet/sheet-rows.svelte";
+  import { cn } from "#lib/utils.js";
   import * as Drawer from "./index.js";
 
   let {
@@ -47,7 +48,7 @@
         {title}
         trapFocus={false}
       >
-        <SheetRows class={["-mx-4", Drawer.scroller]} {rows} />
+        <SheetRows class={cn("-mx-4", Drawer.scroller)} {rows} />
       </Drawer.Content>
     </Drawer.Root>
   {/if}

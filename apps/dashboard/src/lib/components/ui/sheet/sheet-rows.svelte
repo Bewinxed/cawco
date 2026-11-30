@@ -15,15 +15,15 @@
    * the glyph stands on the sheet title's text edge (design.css
    * `mark-hang`).
    */
-  import type { ClassValue } from "svelte/elements";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { cn } from "#lib/utils.js";
 
-  let { rows, class: className }: { rows: SheetRow[]; class?: ClassValue } =
+  let { rows, class: className }: { rows: SheetRow[]; class?: string } =
     $props();
 </script>
 
 <div
-  class={["flex min-h-0 flex-col gap-space-1 overflow-y-auto p-4", className]}
+  class={cn("flex min-h-0 flex-col gap-space-1 overflow-y-auto p-4", className)}
 >
   {#each rows as row (row.label)}
     <Button align="row" class="mark-hang" variant="ghost"
