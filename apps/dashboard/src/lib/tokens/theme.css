@@ -861,17 +861,13 @@
   );
 }
 /* A status said by a solid fill (a status's icon tile; the owner's pick of
-   2026-11-30, pin 110): `lift-tint`'s ring and the lift's rim and shadow,
-   its ground filled with the status's solid ink (`--lift-solid`, a
-   `--color-*-fill`) and its glyph white (`on-fill`). */
+   2026-11-30, pin 110): the lift's own neutral ring, rim and shadow, never
+   a ring in its fill's colour, which would halo it (pin 113), its ground
+   filled with the status's solid ink (`--lift-solid`, a `--color-*-fill`)
+   and its glyph white (`on-fill`). */
 @utility lift-solid {
-  @apply lift-tint;
+  @apply lift-ink;
   --lift-on: var(--color-on-fill);
-  /* A glyph on a solid fill is one solid tone: a duotone's half-ink layer
-     would sink into the fill (the owner's pin 112). */
-  & svg [opacity] {
-    opacity: 1;
-  }
 }
 
 /* One step down (a well, a recessed tile): the ground one level below the
