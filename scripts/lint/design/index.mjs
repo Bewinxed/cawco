@@ -198,7 +198,6 @@ const INLINE_STYLES = {
     "width",
   ],
   "src/lib/cawco/transcript/Transcript.svelte": ["padding-top"],
-  "src/lib/cawco/transcript/TranscriptSkeleton.svelte": ["width"],
   "src/lib/cawco/updates/ChannelCards.svelte": [
     "inset-inline-end",
     "inset-inline-start",
