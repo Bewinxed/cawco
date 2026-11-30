@@ -61,6 +61,7 @@
     working: "live",
     thinking: "accent",
     loading: "live",
+    sending: "live",
     connecting: "muted",
     needs: "needs",
     queued: "muted",

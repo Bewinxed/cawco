@@ -65,6 +65,7 @@
     icon: Icon,
     pending = false,
     pendingLabel,
+    pendingGlyph = "loading",
     failed: failedFlag = false,
     reason = null,
     progress,
@@ -83,6 +84,8 @@
     pending?: boolean;
     /** What the label says while pending ("Saving…"); unchanged if unset. */
     pendingLabel?: string;
+    /** The glyph its slot plays while pending: the spinner's comet, or a send's arrow flying out. */
+    pendingGlyph?: "loading" | "sending";
     /** The work that just ended failed: no check. */
     failed?: boolean;
     /**
@@ -308,6 +311,7 @@
           aria-hidden="true"
           class="size-(--btn-icon)"
           role="presentation"
+          status={pendingGlyph}
         />
       {:else if key === "ring"}
         <svg

@@ -226,6 +226,7 @@
       disabled={key.trim() === "" || targets.length === 0}
       label={words.send}
       pending={sending}
+      pendingGlyph="sending"
       pendingLabel={words.sending}
       size="sm"
       type="submit"

@@ -7,6 +7,7 @@ export type GlyphStatus =
   | "working"
   | "thinking"
   | "loading"
+  | "sending"
   | "connecting"
   | "needs"
   | "queued"
@@ -17,4 +18,4 @@ export type GlyphStatus =
 export const ONCE: ReadonlySet<GlyphStatus> = new Set(["done", "failed"]);
 
 /** Keeps turning under reduced motion (The Reduced Motion Rule). */
-export const KEEPS: ReadonlySet<GlyphStatus> = new Set(["loading"]);
+export const KEEPS: ReadonlySet<GlyphStatus> = new Set(["loading", "sending"]);
