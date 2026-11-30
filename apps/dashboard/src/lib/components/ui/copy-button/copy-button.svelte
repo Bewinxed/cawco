@@ -2,7 +2,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCheck, IconClose, IconCopyLinear } from "#lib/icons.js";
-  import { cn } from "#lib/utils.js";
   import type { CopyButtonProps } from "./types";
 
   let {
@@ -34,9 +33,11 @@
   });
 </script>
 
+<!-- Its glyph and words stand as the kit Button's do: the mark box's gap
+     between them, the same room a Button given `icon` and `label` keeps. -->
 <Button
   {...rest}
-  class={cn("flex items-center gap-2", className)}
+  class={className}
   name="copy"
   onclick={async () => {
     const status = await clipboard.copy(text);

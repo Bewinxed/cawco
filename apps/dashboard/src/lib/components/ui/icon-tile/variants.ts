@@ -16,7 +16,7 @@ import { tv } from "#lib/utils.js";
  *   ("Connect a machine…", "New project…").
  * - `size`: the lead column's 24px (`md`), the size every tile beside a
  *   line of words takes (a row's, a notice's, a dialog's header's, a card's
- *   head), or 36px (`lg`, an empty state's).
+ *   head), or 36px (`lg`, a card that adds the thing: decides/AddCard).
  *
  * It is a mark on the lead grid's axis (design.css `lead-mark`): its glyph
  * centred in it, and a baseline at its centre, so beside words that share

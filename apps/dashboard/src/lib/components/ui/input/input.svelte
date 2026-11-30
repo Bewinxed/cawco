@@ -18,11 +18,16 @@
       },
       /** A field for a short figure (a share, minutes, thousands of
           tokens): the number field's width, tight pads, and its figure
-          centred in tabular widths (DESIGN.md, The Tabular Figure Rule). */
+          centred in tabular widths (DESIGN.md, The Tabular Figure Rule).
+          The engine's step arrows are not drawn: Blink and WebKit keep
+          their room at the field's end even while they are hidden, which
+          stood the figure 7.5px before the field's centre; the arrow keys
+          still step it. */
       field: {
         number: {
           box: "w-16",
-          field: "px-space-2 text-center tabular-nums",
+          field:
+            "px-space-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
         },
         /** A figure before its unit, at the field's end (a dial's value). */
         figure: { field: "text-end tabular-nums" },
@@ -159,7 +164,7 @@
     look === "bare" ? "" : "control control-field",
     area ? "rounded-inherit" : "rounded-sm",
     "h-control-md w-full min-w-0",
-    "px-3 text-tx",
+    "px-space-3 text-tx",
     "type-body file:inline-flex file:h-7",
     "file:border-0 file:bg-transparent file:font-medium",
     "file:text-tx file:type-label",
@@ -174,7 +179,11 @@
    * (WebCore html.css) are left unpainted where they stand (Blink takes an
    * author `opacity` there but not `display`), so a press on them still
    * opens the list; Gecko draws none. The field keeps the glyph's room
-   * itself (`pe-space-8`), so typed text stops before it in every engine.
+   * itself (`pe-space-8`), so typed text stops a `space-1` before it in
+   * every engine. The glyph ends its words' inset (`space-3`) inside the
+   * field's edge, as a select's and a native select's do: the area has no
+   * edge of its own, so the glyph stands in a box laid on the field's
+   * inside.
    */
   const suggests = $derived(!!restProps.list);
   /** Its classes: with an area, the caller's placement sizes the area and
@@ -224,11 +233,13 @@
   >
     {@render control()}
     {#if suggests}
-      <IconUnfold
-        aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 right-space-3 size-icon-md -translate-y-1/2 text-tx-2"
-        data-slot="input-suggests"
-      />
+      <!-- The field's inside, its edge's hairline in from the area. -->
+      <span aria-hidden="true" class="pointer-events-none absolute inset-px">
+        <IconUnfold
+          class="absolute top-1/2 end-space-3 size-icon-md -translate-y-1/2 text-tx-2"
+          data-slot="input-suggests"
+        />
+      </span>
     {/if}
   </FieldArea>
 {:else}

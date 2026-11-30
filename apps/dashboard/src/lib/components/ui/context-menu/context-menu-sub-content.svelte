@@ -55,7 +55,7 @@
     data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
-      floatingSurface(),
+      floatingSurface({ inset: "rows" }),
       "relative min-w-32 origin-(--kit-origin) overflow-y-auto overflow-x-hidden",
       contextMenuSubContentVariants({ min, width, pad }),
       className

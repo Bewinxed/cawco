@@ -137,8 +137,7 @@
         data-slot="strategy-picker-card"
         aria-checked={checked}
         aria-label={words.card(strategy.label, strategy.line)}
-        class="group flex min-w-0 flex-col gap-space-3 rounded-sm select-none bg-transparent p-space-3 text-start transition-[box-shadow,background-color] duration-(--duration-base) ease-out aria-checked:edge-ink-accent aria-checked:bg-ui/45 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 motion-safe:transition-pick-card motion-safe:active:transform-(--card-press) edge-flat"
-        style:--card-press="scale(var(--press-scale))"
+        class="group flex min-w-0 flex-col gap-space-3 rounded-sm select-none bg-transparent p-space-3 text-start transition-[box-shadow,background-color] duration-(--duration-base) ease-out aria-checked:edge-ink-accent aria-checked:bg-ui/45 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 press-tint edge-flat"
         onclick={(event) => {
           if (!(
             event.target instanceof Element &&

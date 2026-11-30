@@ -62,7 +62,7 @@
     </Select.Content>
   </Select.Root>
   {#if live}
-    <Badge variant="live"><IconWorking /><span>Working</span></Badge>
+    <Badge icon={IconWorking} variant="live"><span>Working</span></Badge>
   {:else if queued}
     <Badge variant="secondary"><span>Queued</span></Badge>
   {/if}

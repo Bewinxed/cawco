@@ -19,10 +19,11 @@
      */
     compact?: boolean;
     /**
-     * The segment gives up its side room before its row scrolls: its
-     * `c-segment-pad-x` each side is a grid track that grows to it and
-     * counts nothing toward the segment's least width, its words between at
-     * their own width (each track holds an empty cell, so the words, bare
+     * The segment gives up its side room before its row scrolls: its side
+     * room each side, the mark box's `--mark-px` that every segment and tab
+     * stands its words in from its edges, is a grid track that grows to it
+     * and counts nothing toward the segment's least width, its words between
+     * at their own width (each track holds an empty cell, so the words, bare
      * text the mark line leaves as it was, fall in the middle one). A group
      * a little wider than its row fits whole; only a row narrower than the
      * words alone leaves the group to its caller's scroller. Words only.
@@ -44,9 +45,9 @@
 <ToggleGroupPrimitive.Item
   class={cn(
     segmentedVariants({ compact }).segment(),
-    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
     fit &&
-      "grid shrink grid-cols-[minmax(0,var(--spacing-space-3))_max-content_minmax(0,var(--spacing-space-3))] gap-0 px-0",
+      "grid shrink grid-cols-[minmax(0,var(--mark-px))_max-content_minmax(0,var(--mark-px))] gap-0 px-0",
     className
   )}
   children={fit ? fitted : children}

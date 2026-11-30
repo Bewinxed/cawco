@@ -55,7 +55,7 @@
 <div
   class={cn(
     "hitbox [--hit-edge:1px] pointer-coarse:hitbox:touch-area",
-    "relative flex h-9 w-full min-w-0 items-center rounded-sm",
+    "relative flex h-control-md w-full min-w-0 items-center rounded-sm",
     // Its fill, edge and states are the control surface's (theme.css
     // `control-field`), drawn on the frame; its own input draws none.
     "control control-field",
@@ -72,10 +72,10 @@
     // `:has()` stood outside the rule's subject, where Blink's one shared
     // invalidation set restyles a whole subtree under every anchor on the
     // page (apps/dashboard/scripts/has-subject-check.ts).
-    "[&>input:is([data-align=block-end]~*,:has(~[data-align=block-end]))]:pt-3",
-    "[&>input:is([data-align=inline-end]~*,:has(~[data-align=inline-end]))]:pr-1.5",
-    "[&>input:is([data-align=block-start]~*,:has(~[data-align=block-start]))]:pb-3",
-    "[&>input:is([data-align=inline-start]~*,:has(~[data-align=inline-start]))]:pl-1.5",
+    "[&>input:is([data-align=block-end]~*,:has(~[data-align=block-end]))]:pt-space-3",
+    "[&>input:is([data-align=inline-end]~*,:has(~[data-align=inline-end]))]:pe-1.5",
+    "[&>input:is([data-align=block-start]~*,:has(~[data-align=block-start]))]:pb-space-3",
+    "[&>input:is([data-align=inline-start]~*,:has(~[data-align=inline-start]))]:ps-1.5",
     // A value's frame is dragged across: every part of it says so to the
     // pointer until its field holds the caret, a horizontal drag is the
     // frame's under a finger (a vertical one still scrolls), and its edge

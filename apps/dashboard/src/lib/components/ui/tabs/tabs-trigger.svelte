@@ -16,7 +16,7 @@
 <TabsPrimitive.Trigger
   class={cn(
     segment(),
-    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 group-data-fill/segmented:flex-1 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon-md [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 group-data-fill/segmented:flex-1 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-(--mark-size) [&_svg]:pointer-events-none [&_svg]:shrink-0",
     className
   )}
   data-slot="tabs-trigger"

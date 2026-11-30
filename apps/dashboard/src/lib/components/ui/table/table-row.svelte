@@ -2,8 +2,11 @@
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
+  /* Its one change of look is its selected fill, which eases in on the
+     house's default clock; its rule and its ink stand still (a scheme's
+     change recolours every row at once, with no tween row by row). */
   const tableRowVariants = tv({
-    base: "border-b transition-colors data-[state=selected]:bg-bg-2",
+    base: "border-b transition-[background-color] data-[state=selected]:bg-bg-2",
     variants: {
       variant: {
         /** The header's band: no rule, on the band surface. */

@@ -98,6 +98,7 @@
 )::before,
 :where(:where(.icon-swap:not(.lead-words)))::before,
 :where(:where(.lead-mark:not(.lead-words)))::before,
+:where(:where(.mark-icon:not(.lead-words)))::before,
 :where(
   :where([data-variant="folder"])
     .in-variant-folder\:aria-selected\:before\:-inset-x-\(--flare\)[aria-selected="true"]

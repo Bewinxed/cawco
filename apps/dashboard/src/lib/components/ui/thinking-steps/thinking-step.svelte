@@ -97,7 +97,8 @@
   /**
    * A step's glyph changing cross-fades in its cell (--duration-fast), and the
    * connector a step gains when the next one starts draws down from it
-   * (--duration-base). Neither plays on a step's first render.
+   * (--duration-base), or fades in with less motion. Neither plays on a
+   * step's first render.
    */
   function glyphFade(_node: Element) {
     return {
@@ -107,10 +108,12 @@
     };
   }
   function draw(_node: Element) {
+    const travel = motionOk.current;
     return {
       duration: dur("--duration-base"),
       easing: easeOut,
-      css: (t: number) => `transform-origin: top; scale: 1 ${t}`,
+      css: (t: number) =>
+        travel ? `transform-origin: top; scale: 1 ${t}` : `opacity: ${t}`,
     };
   }
 </script>

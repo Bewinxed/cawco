@@ -70,12 +70,7 @@ const twMergeConfig = {
       "bg-image": [{ bg: utilities("bg") }],
       // The theme's transition utilities, and app.css's `transition-off`.
       transition: [{ transition: [...utilities("transition"), "off"] }],
-      animate: [
-        "sheet-fade",
-        "animate-fade-out",
-        "animate-rise-in",
-        "animate-rise-out",
-      ],
+      animate: ["sheet-fade", "animate-fade-out", "animate-rise-in"],
       content: [{ content: ["data-n", "placeholder"] }],
       "grid-rows": [{ "grid-rows": ["shut", "open"] }],
       "grid-cols": [{ "grid-cols": ["fluid-auto"] }, "rows-grid", "row-cells"],
