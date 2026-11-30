@@ -74,7 +74,7 @@
     "mark-line flex w-fit",
     "items-center justify-between gap-1.5 whitespace-nowrap",
     "[--hit-edge:1px]",
-    "px-3 text-tx",
+    "px-space-3 text-tx",
     "type-body disabled:cursor-not-allowed",
     "data-placeholder:text-tx-2",
     "[&>[data-slot=select-value]]:line-clamp-1",
