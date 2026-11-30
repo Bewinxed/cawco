@@ -44,3 +44,16 @@ export const InARow = {
     words: "Running checks on studio-mac",
   },
 };
+
+/** The four statuses a session's row shows, beside their sessions, at 12px and at 16px. */
+export const InRows = {
+  args: {
+    view: "rows",
+    rows: [
+      { status: "working", words: "Release notes on build-box" },
+      { status: "needs", words: "Pairing a phone on studio-mac" },
+      { status: "done", words: "Nightly checks on cloud-runner" },
+      { status: "failed", words: "Migrations on build-box" },
+    ],
+  },
+};
