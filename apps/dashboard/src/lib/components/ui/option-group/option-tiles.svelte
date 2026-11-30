@@ -11,8 +11,8 @@
    * choice tile's least width (160px), else one a
    * row, so no tile stands alone under a row of others.
    *
-   * With `glide`, the pick is the kit's selection pill (OptionGroup
-   * `glide`): it slides from the tile left to the one chosen.
+   * The pick is the kit's selection pill (OptionGroup): it slides from the
+   * tile left to the one chosen.
    *
    * `glyph`, drawn for each option's id, leads its tile with a mark of what
    * picking it does, on its name's line; the note then hangs under the
@@ -32,7 +32,6 @@
     disabled = false,
     digits = false,
     glyph,
-    glide = false,
     wraps = false,
   }: {
     value: T | null;
@@ -46,8 +45,6 @@
     disabled?: boolean;
     /** Each tile wears its digit, which picks it. */
     digits?: boolean;
-    /** The pick slides from tile to tile (OptionGroup `glide`). */
-    glide?: boolean;
     /** One a row where `cols` tiles would stand under the choice tile's least width. */
     wraps?: boolean;
   } = $props();
@@ -67,7 +64,6 @@
     }
   }
   {disabled}
-  {glide}
   layout="tiles"
   style="--tiles-cols: {tracks}; --tiles-cols-phone: {wraps
     ? tracks

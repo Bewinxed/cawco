@@ -3,7 +3,7 @@ import { getContext, setContext, untrack } from "svelte";
 /** What a group is given by its root: its props, read live. */
 export interface OptionGroupProps {
   disabled: () => boolean;
-  /** The chosen option's mark glides from the last one (one pick only): the kit's `highlight` pill, the chips' own fill and edge clear. */
+  /** The chosen option's mark glides from the last one (one pick, every group): the kit's `highlight` pill, the options' own fill and edge clear. */
   glide: () => boolean;
   /** How the options stand (option-group.svelte `optionGroupVariants`). */
   layout: () => "chips" | "list" | "tiles";

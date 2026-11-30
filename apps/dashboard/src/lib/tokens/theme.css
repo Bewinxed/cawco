@@ -627,6 +627,15 @@
   inherits: false;
   initial-value: 0;
 }
+/* Whether what stands here stands inside a part lifted a step off its
+   surface (`lift`, `control`: 1), inherited down to the next surface, which
+   sets it back to 0. The level a recess inside it steps down to is that
+   lifted part's base, not one below the surface (`recess`). */
+@property --surface-lift {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
 
 @utility surface-ground {
   --surface-step-0: clamp(
@@ -831,6 +840,7 @@
   @apply surface-ground;
   background-color: var(--surface-ground);
   @apply edge-float;
+  --surface-lift: 0;
 }
 
 /* A panel in the page's flow (a card), one step above what it stands in,
@@ -840,6 +850,7 @@
   @apply surface-ground;
   background-color: var(--surface-ground);
   @apply edge-flow;
+  --surface-lift: 0;
 }
 
 /* One step of lift (a badge, an alert): the ground one level above the
@@ -856,6 +867,7 @@
   /* One step up; a thumb in a recessed track sets `--lift-offset: 0` to
      stand on the surface's own ground (the owner's recessed/base pick). */
   --surface-offset: var(--lift-offset, 1);
+  --surface-lift: var(--lift-offset, 1);
   @apply surface-ground;
   background-color: var(--lift-solid, var(--surface-ground));
   @apply edge-flow;
@@ -864,57 +876,82 @@
 /* A tooltip (the kit's, a mention's, a rail's label): the page's own
    scheme, light on light and dark on dark, one level above the surface it
    names (`--surface-level`, the kit sets it from the surface it opens in),
-   floating with the edge rule's float; its words in the strong ink (the
-   owner's pin on the tooltip: "the same light on light, dark on dark, just
-   1 level elevated"). A key in it is the badge's lift, a step above it. */
+   its words in the strong ink (the owner's pin on the tooltip: "the same
+   light on light, dark on dark, just 1 level elevated"). A key in it is the
+   badge's lift, a step above it.
+
+   It is one bubble with its arrow (`tip-arrow`): one silhouette, one edge,
+   one shadow (the owner, on the arrow's join: "a simple tooltip bubble
+   shape"). Floating UI's FloatingArrow is the model: the arrow is an SVG of
+   the bubble's ground laid over the bubble's edge, its own stroke on its
+   two outer edges only, so the edge runs unbroken round the tip and the
+   bubble's ring is hidden under the arrow's base. The edge is the float's
+   ring alone (`--edge`, the edge rule's ink by level); its contact, step
+   and tier fall as one `drop-shadow` filter on the whole bubble, which
+   follows the arrow where a box-shadow could only follow the box. */
 @utility tip {
   --surface-offset: 1;
   @apply surface-ground;
   background-color: var(--surface-ground);
   color: var(--color-tx);
   @apply edge-float;
-  /* Its ring's ink, for its arrow (`--ring` does not inherit). */
+  box-shadow: var(--edge);
+  filter: drop-shadow(var(--edge-contact)) drop-shadow(var(--edge-step))
+    drop-shadow(0 4px 8px var(--edge-tier-ink));
+  /* Its ring's ink and its ground, for its arrow: `--ring` does not
+     inherit, and the arrow's own level is not the bubble's. */
   --tip-ring: var(--ring);
+  --tip-ground: var(--surface-ground);
 }
-/* A tooltip's arrow: a sharp triangle of its ground, 12 by 6, on the side
-   it opened from (its `data-side`), its tip at the anchor's centre
-   (`--kit-arrow-at`, kept clear of the corners), its base laid a pixel
-   over the tooltip's ring so the ring breaks for it, its two outer edges
-   ringed in the tooltip's ring. */
+/* A tooltip's arrow (`tip`): an SVG 12 wide whose fill (its first path)
+   is a triangle of the bubble's own ground, 7 deep from its base, and whose
+   edge (its second path, `data-edge`) is the bubble's ring along its two
+   outer edges, starting where the bubble's ring runs. Its base stands a
+   pixel inside the bubble on the side it opened from (its `data-side`), so
+   the fill covers the bubble's ring there and the ring turns down the
+   arrow's edges and back with nothing across the base. Drawn pointing
+   down, turned on its base's centre for every other side; that centre
+   stands on the anchor's centre along the side (`--kit-arrow-at`, kept
+   clear of the corners). */
 @utility tip-arrow {
   position: absolute;
   overflow: visible;
   pointer-events: none;
-  fill: var(--surface-ground);
-  stroke: var(--tip-ring);
-  stroke-width: 1px;
-  stroke-linejoin: miter;
+  transform-origin: 50% 0;
+  translate: -50% 0;
   --tip-along: clamp(
     var(--spacing-space-3),
     var(--kit-arrow-at, 50%),
     calc(100% - var(--spacing-space-3))
   );
+  & > :first-child {
+    fill: var(--tip-ground);
+    stroke: none;
+  }
+  & > [data-edge] {
+    fill: none;
+    stroke: var(--tip-ring);
+    stroke-width: var(--ring-w);
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
+  }
   [data-side="top"] > & {
     top: calc(100% - 1px);
     left: var(--tip-along);
-    translate: -50% 0;
   }
   [data-side="bottom"] > & {
-    bottom: calc(100% - 1px);
+    top: 1px;
     left: var(--tip-along);
-    translate: -50% 0;
     rotate: 180deg;
   }
   [data-side="left"] > & {
-    left: calc(100% - 4px);
+    left: calc(100% - 1px);
     top: var(--tip-along);
-    translate: 0 -50%;
     rotate: -90deg;
   }
   [data-side="right"] > & {
-    right: calc(100% - 4px);
+    left: 1px;
     top: var(--tip-along);
-    translate: 0 -50%;
     rotate: 90deg;
   }
 }
@@ -957,18 +994,32 @@
   --lift-on: var(--color-on-fill);
 }
 
-/* One step down (a well, a recessed tile): the ground one level below the
-   surface it stands in (`--surface-offset: -1`), so on the page it is the
-   recess under it (level -1: bg-2 by day, the page's black by night), in a
-   panel the page's ground, in a dialog a panel's. It is sunk, not raised:
-   the edge rule's ring (or a tint's, `lift-tint`) over the contact shadow
-   inside its top edge (`edge-sunk`), no shadow under it. Its words take `lift-ink` at
-   the ink as it is. */
+/* One step down (a well, a picture's ground in a tile, a code well): the
+   ground one level below the part it is cut into, read off the ladder.
+   In a lifted part (`--surface-lift`: a control, a tile, a badge) that is
+   the lifted part's own base, the surface's level; elsewhere one level
+   under the surface: in a panel the page's ground, in a dialog a panel's,
+   on the page the recess under it (level -1: bg-2 by day, the page's black
+   by night). It draws as the level it lands on (the owner's pin on a tile's
+   picture: "if it's 1 level up, and then the content is 1 level down, then
+   why does it look recessed? it should be base"): a level that is some
+   surface's own ground is flat, with the edge rule's ring alone
+   (`edge-flat`); only a part below the page, level -1, is sunk, the ring
+   over the contact shadow inside its top edge (`edge-sunk`). Its words take
+   `lift-ink` at the ink as it is. */
 @utility recess {
-  --surface-offset: -1;
+  --surface-offset: calc(var(--surface-lift) - 1);
   @apply surface-ground;
   background-color: var(--lift-solid, var(--surface-ground));
-  @apply edge-sunk;
+  @apply edge-ring;
+  /* 1 below the page, 0 on any surface's own ground. */
+  --recess-sunk: clamp(0, 1 - var(--surface-level) - var(--surface-lift), 1);
+  box-shadow:
+    var(--edge),
+    inset 0 1px 2px
+      oklch(
+        from var(--edge-contact-ink) l c h / calc(alpha* var(--recess-sunk))
+      );
   --ring: var(--lift-ring, var(--edge-ink));
 }
 
@@ -1052,8 +1103,10 @@
   border: var(--box-edge) solid transparent;
   background-clip: border-box;
   /* Lifted one step above the surface it stands in, as a badge is: its
-     ground is the ladder's next level unless its look fills it otherwise. */
+     ground is the ladder's next level unless its look fills it otherwise;
+     a recess inside it steps back down to its base (`--surface-lift`). */
   --surface-offset: 1;
+  --surface-lift: 1;
   @apply surface-ground;
   background-color: var(--control-fill, var(--surface-ground));
   /* Positioned and isolated for its layer, at no weight, so a caller's
@@ -1423,6 +1476,27 @@
    asked is never made more inviting (The Consequential Grant Rule). */
 @utility control-steady {
   --control-hover: transparent;
+}
+
+/* An option not picked, under the pointer: its ring alone steps up to the
+   strong edge ink, a hint that it can be picked, never the pick's fill or
+   edge (the owner's pins: "do i have to repeat the hovering highlight
+   comment each time"; the toggle's rule, pin 8). A picked option keeps its
+   pick as it stands. */
+@utility control-hint {
+  --control-hover: transparent;
+  @media (hover: hover) {
+    &:hover:not(
+        :disabled,
+        [aria-disabled="true"],
+        [aria-checked="true"],
+        [aria-pressed="true"],
+        [data-chosen],
+        [data-state="on"]
+      ) {
+      --control-edge: var(--color-tx-3);
+    }
+  }
 }
 
 /* A record of a pick already made (a read-only option group's option): its

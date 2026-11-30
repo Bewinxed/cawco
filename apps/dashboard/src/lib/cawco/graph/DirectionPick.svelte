@@ -62,7 +62,6 @@
   class="w-full"
   rows="own"
   data-slot="direction-pick"
-  glide={false}
   layout="tiles"
   readonly={still || !onpick}
   style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"

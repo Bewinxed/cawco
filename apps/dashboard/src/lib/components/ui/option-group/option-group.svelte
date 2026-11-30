@@ -58,7 +58,15 @@
    * whose own act it is. A digit is heard only while focus is in the group
    * (WCAG 2.1.4).
    *
-   * `value` is the chosen set: one value at most for a single pick.
+   * `value` is the chosen set: one value at most for a single pick. A
+   * single pick is shown by one mark that moves, in every group: the kit's
+   * selection pill (`highlight`, `look: "card"`, the option's own picked
+   * edge over its picked fill) glides from the option left to the one
+   * chosen, across a wrap too, the way the segmented control's thumb
+   * slides, and the options stand over it with no pick of their own (the
+   * owner's pins: "do i have to repeat the morphing highlight feedback
+   * every time"). An unpicked option under the pointer shows its ring
+   * alone, never the pick's fill (the toggle's rule, pin 8).
    *
    * `readonly`: a record of a pick already made: its options stand at full
    * ink, the chosen one marked, each still reached by Tab and the arrows
@@ -74,7 +82,6 @@
     multiple = false,
     disabled = false,
     readonly = false,
-    glide = true,
     layout,
     rows,
     onenter,
@@ -89,14 +96,6 @@
     disabled?: boolean;
     /** A record of a pick already made: read as it stands, changed by no press. */
     readonly?: boolean;
-    /**
-     * One pick whose mark moves: the kit's selection pill (`highlight`,
-     * `look: "card"`, the chip's own picked edge over its picked fill) glides
-     * from the option left to the one chosen, across a wrap too, the way
-     * the segmented control's thumb slides; the options stand over it with
-     * no fill or edge of their own while chosen. On unless turned off.
-     */
-    glide?: boolean;
     layout?: OptionGroupLayout;
     /** Tiles: every row as tall as the tallest, or each as tall as it holds. */
     rows?: OptionGroupRows;
@@ -109,7 +108,7 @@
     multiple: () => multiple,
     disabled: () => disabled,
     readonly: () => readonly,
-    glide: () => glide && !multiple,
+    glide: () => !multiple,
     layout: () => layout ?? "chips",
     setValue: (next) => {
       value = next;
@@ -220,15 +219,15 @@
   role={multiple ? "group" : "radiogroup"}
   bind:this={ref}
   {...restProps}
-  {@attach glide && !multiple
-    ? highlight({
+  {@attach multiple
+    ? undefined
+    : highlight({
         rows: '[data-slot="option"]',
         selected: '[data-slot="option"][aria-checked="true"]',
         axis: "xy",
         ghost: false,
         look: "card",
-      })
-    : undefined}
+      })}
 >
   {@render children?.()}
 </div>

@@ -125,7 +125,6 @@
     <OptionGroup
       aria-label={label}
       bind:value={() => [value], (next) => next[0] && onchange(next[0])}
-      glide
     >
       {#each options as option, at (option)}
         {#if swatches}

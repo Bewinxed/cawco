@@ -235,7 +235,6 @@
         <div class="flex min-w-0 flex-wrap items-start gap-space-2">
           {#if keys.length > 0}
             <OptionGroup
-              glide
               aria-labelledby="{uid}-lfs-key"
               bind:value={
                 () => (lfsConnectionDraft ? [lfsConnectionDraft] : []),
