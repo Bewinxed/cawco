@@ -30,13 +30,12 @@
   );
 </script>
 
-<DropdownMenu.Label>{words.glyph}</DropdownMenu.Label>
 <DropdownMenu.RadioGroup
-  aria-label={words.glyph}
   onValueChange={(next) =>
     onlook({ icon: STAGE_ICONS.find((one) => one === next) })}
   value={stage.icon ?? ""}
 >
+  <DropdownMenu.GroupHeading>{words.glyph}</DropdownMenu.GroupHeading>
   <div
     class="grid grid-cols-7 gap-space-1 px-space-1 pb-space-1 coarse:phone:grid-cols-5"
   >
@@ -57,13 +56,12 @@
   </div>
 </DropdownMenu.RadioGroup>
 <DropdownMenu.Separator />
-<DropdownMenu.Label>{words.color}</DropdownMenu.Label>
 <DropdownMenu.RadioGroup
-  aria-label={words.color}
   onValueChange={(next) =>
     onlook({ color: STAGE_COLORS.find((one) => one === next) })}
   value={stage.color ?? ""}
 >
+  <DropdownMenu.GroupHeading>{words.color}</DropdownMenu.GroupHeading>
   <div class="flex gap-space-1 px-space-1 pb-space-1">
     <DropdownMenu.RadioItem
       aria-label={words.noColor}
