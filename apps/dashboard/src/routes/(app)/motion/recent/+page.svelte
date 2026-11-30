@@ -24,7 +24,7 @@
   import type { ProjectRow } from "#lib/cawco/projects.js";
   import type { Machine } from "#lib/cawco/stores/board.svelte.js";
   import type { CommandRequest } from "#lib/cawco/stores/command-request.js";
-  import { MINI, BUILDPC, STORED, storedListing } from "./stored-listing";
+  import { BUILD_BOX, MINI, STORED, storedListing } from "./stored-listing";
 
   /**
    * The sidebar's one Recent list (tsk-323) on a bench: the real rail around
@@ -82,13 +82,13 @@
   ];
   const PROJECTS: [id: string, name: string, area: string, machine: string][] =
     [
-      ["p-cawco-dev", "cawco-dev", "area-cawco", BUILDPC],
+      ["p-cawco-dev", "cawco-dev", "area-cawco", BUILD_BOX],
       ["p-cawco-site", "cawco.dev", "area-cawco", MINI],
-      ["p-landing", "landing-site", "area-cawco", BUILDPC],
+      ["p-landing", "landing-site", "area-cawco", BUILD_BOX],
       ["p-infra", "infra", "area-cawco", MINI],
-      ["p-storefront", "storefront", "area-acme", BUILDPC],
-      ["p-socials", "socials", "area-acme", BUILDPC],
-      ["p-brand", "brand", "area-acme", BUILDPC],
+      ["p-storefront", "storefront", "area-acme", BUILD_BOX],
+      ["p-socials", "socials", "area-acme", BUILD_BOX],
+      ["p-brand", "brand", "area-acme", BUILD_BOX],
       ["p-moving", "Moving house", "area-home", MINI],
       ["p-paperwork", "Paperwork", "area-home", MINI],
     ];
@@ -270,7 +270,7 @@
     seed: Seed,
     extra: Partial<InstanceRow> = {}
   ): InstanceRow => {
-    const machineId = projectOf(seed.project)?.[3] ?? BUILDPC;
+    const machineId = projectOf(seed.project)?.[3] ?? BUILD_BOX;
     const ended =
       seed.doing === "working" ? null : now - seed.ago + 2 * MINUTE_MS;
     return {
@@ -628,7 +628,7 @@
       where: {
         cwd: "/srv/storefront",
         harness: "claude",
-        machineId: BUILDPC,
+        machineId: BUILD_BOX,
         sessionKey: STORED.inStorefront,
       },
     };
@@ -668,7 +668,7 @@
 
   function standSketch(): void {
     debug.boardState.machines = [
-      { machineId: BUILDPC, hostname: BUILDPC, os: "linux-x64" },
+      { machineId: BUILD_BOX, hostname: BUILD_BOX, os: "linux-x64" },
       { machineId: MINI, hostname: MINI, os: "darwin-arm64" },
     ].map((machine): Machine => ({
       ...machine,
@@ -716,7 +716,7 @@
         rebalances: [],
         routing: [],
         signins: ACCOUNTS.flatMap((account) =>
-          [BUILDPC, MINI].map((machineId) => ({
+          [BUILD_BOX, MINI].map((machineId) => ({
             accountId: account.id,
             checkedAt: now,
             machineId,

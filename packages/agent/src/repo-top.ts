@@ -10,7 +10,7 @@
  *
  * It was read so until 2026-11-10: `kindAt` took any failure of
  * `git rev-parse --show-toplevel` for a plain folder. While
- * /home/bewinxed/cockpit's config said `core.bare = true`
+ * /home/you/cockpit's config said `core.bare = true`
  * (core git-repository-env.ts says how it came to), that command died with
  * "this operation must be run in a work tree", and each delegate started
  * there worked in a view of the shared checkout itself: 39 commits behind

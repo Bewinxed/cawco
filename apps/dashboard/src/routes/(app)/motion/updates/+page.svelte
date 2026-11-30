@@ -118,8 +118,8 @@
     ...over,
   });
   const NAMES = [
-    ["m1", "buildpc-example1", "linux"],
-    ["m2", "Robin-MacBook-Pro", "darwin"],
+    ["m1", "build-box", "linux"],
+    ["m2", "studio-mac", "darwin"],
     ["m3", "nixbox", "linux"],
   ] as const;
   const trio = (
@@ -138,10 +138,10 @@
       status: "offline",
       binaryUpdate: update({ phase: "available" }),
     }),
-    machine("r2", "Robin-MacBook-Pro", "darwin", {
+    machine("r2", "studio-mac", "darwin", {
       build: { commit: "abc1234def" },
     }),
-    machine("r3", "buildpc-example1", "linux", {
+    machine("r3", "build-box", "linux", {
       binaryUpdate: update({
         phase: "failed-rolled-back",
         failedVersion: "1.4.2",
@@ -151,10 +151,10 @@
     machine("r4", "nixbox", "linux", {
       binaryUpdate: update({ phase: "failed", error: "Download failed." }),
     }),
-    machine("r5", "Robin-MacBook-Pro", "darwin", {
+    machine("r5", "studio-mac", "darwin", {
       binaryUpdate: update({ phase: "installing" }),
     }),
-    machine("r6", "buildpc-example1", "linux", {
+    machine("r6", "build-box", "linux", {
       binaryUpdate: update({
         phase: "downloading",
         download: { received: 45_200_000, total: 117_733_127 },
@@ -163,13 +163,13 @@
     machine("r7", "nixbox", "linux", {
       binaryUpdate: update({ phase: "ready", waitingOn: WAITING_ON }),
     }),
-    machine("r8", "Robin-MacBook-Pro", "darwin", {
+    machine("r8", "studio-mac", "darwin", {
       binaryUpdate: update({
         phase: "waiting-sessions",
         installedVersion: "1.4.2",
       }),
     }),
-    machine("r9", "buildpc-example1", "linux", {
+    machine("r9", "build-box", "linux", {
       binaryUpdate: update({ phase: "waiting-sessions", heldChildren: 2 }),
     }),
     machine("r10", "nixbox", "linux", {
@@ -180,10 +180,10 @@
         availableVersion: undefined,
       }),
     }),
-    machine("r11", "Robin-MacBook-Pro", "darwin", {
+    machine("r11", "studio-mac", "darwin", {
       binaryUpdate: update({ phase: "available" }),
     }),
-    machine("r12", "buildpc-example1", "linux", {
+    machine("r12", "build-box", "linux", {
       binaryUpdate: update({ phase: "none", installedVersion: "1.4.2" }),
     }),
     machine("r12-handing", "nixbox", "linux", {
@@ -193,7 +193,7 @@
         retiringKeepers: [{ version: NIGHTLY, sessions: 3 }],
       }),
     }),
-    machine("r12-kept", "buildpc-example1", "linux", {
+    machine("r12-kept", "build-box", "linux", {
       binaryUpdate: update({
         phase: "none",
         installedVersion: "1.4.2",
@@ -216,10 +216,10 @@
         sessiondKept: [CONMON[0], SLEEP],
       }),
     }),
-    machine("r14", "Robin-MacBook-Pro", "darwin", {
+    machine("r14", "studio-mac", "darwin", {
       binaryUpdate: update({ phase: "waiting-for-hub", hubWait: "behind" }),
     }),
-    machine("r14-unanswered", "buildpc-example1", "linux", {
+    machine("r14-unanswered", "build-box", "linux", {
       binaryUpdate: update({ phase: "waiting-for-hub", hubWait: "unanswered" }),
     }),
     machine("r14-trial", "nixbox", "linux", {

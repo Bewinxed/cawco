@@ -717,7 +717,7 @@ const BLOCK_EXAMPLES = [
     "Release health",
     `root = Column([figures, table])
 figures = Row([StatTile("Merged", 14, "done"), StatTile("Waiting on review", 3, "attn"), StatTile("Failed checks", 1, "fail")])
-table = Table(["Pull request", "Owner", "Checks"], [["Inline blocks", "Ana", Badge("Passed", "done")], ["Tray chips", "Omar", Badge("Running", "live")], ["Sign-in move", "Lea", Badge("Failed", "fail")]])`
+table = Table(["Pull request", "Owner", "Checks"], [["Inline blocks", "Ana", Badge("Passed", "done")], ["Tray chips", "Sam", Badge("Running", "live")], ["Sign-in move", "Lea", Badge("Failed", "fail")]])`
   ),
   fenced(
     "Weekly spend",

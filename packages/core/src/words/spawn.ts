@@ -137,10 +137,10 @@ export const spawnWords = {
     at: (span: string, clock: string) => `in ${span} (${clock})`,
     /** When it takes sessions again: "back in 5d 19h (19:30)". */
     back: (at: string) => `back ${at}`,
-    /** One account and why: "bewinxed@gmail.com is benched, back in 5d 19h (19:30)". */
+    /** One account and why: "you@example.com is benched, back in 5d 19h (19:30)". */
     account: (name: string, why: string, back: string | null) =>
       `${name} is ${why}${back ? `, ${back}` : ""}`,
-    /** One provider's accounts: "ChatGPT: bewinxed@gmail.com is benched, back in 5d 19h (19:30)." */
+    /** One provider's accounts: "ChatGPT: you@example.com is benched, back in 5d 19h (19:30)." */
     provider: (provider: string, accounts: readonly string[]) =>
       `${provider}: ${accounts.join("; ")}.`,
     /**

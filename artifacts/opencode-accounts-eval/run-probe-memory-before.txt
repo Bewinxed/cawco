@@ -78,27 +78,27 @@ MEMORY TREES {
     "processes": [
       {
         "pid": 520,
-        "command": "/home/bewinxed/.bun/bin/opencode serve --hostname=127.0.0.1 --port=46803",
+        "command": "/home/you/.bun/bin/opencode serve --hostname=127.0.0.1 --port=46803",
         "rssMiB": 601
       },
       {
         "pid": 573,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 574,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       },
       {
         "pid": 1381,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1382,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 22
       }
     ],
@@ -108,27 +108,27 @@ MEMORY TREES {
     "processes": [
       {
         "pid": 596,
-        "command": "/home/bewinxed/.bun/bin/opencode serve --hostname=127.0.0.1 --port=36571",
+        "command": "/home/you/.bun/bin/opencode serve --hostname=127.0.0.1 --port=36571",
         "rssMiB": 648
       },
       {
         "pid": 1049,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1050,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       },
       {
         "pid": 1520,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1521,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       }
     ],
@@ -138,17 +138,17 @@ MEMORY TREES {
     "processes": [
       {
         "pid": 793,
-        "command": "/home/bewinxed/.bun/bin/opencode serve --hostname=127.0.0.1 --port=38315",
+        "command": "/home/you/.bun/bin/opencode serve --hostname=127.0.0.1 --port=38315",
         "rssMiB": 489
       },
       {
         "pid": 1528,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1529,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       }
     ],
@@ -158,17 +158,17 @@ MEMORY TREES {
     "processes": [
       {
         "pid": 1115,
-        "command": "/home/bewinxed/.bun/bin/opencode serve --hostname=127.0.0.1 --port=45781",
+        "command": "/home/you/.bun/bin/opencode serve --hostname=127.0.0.1 --port=45781",
         "rssMiB": 439
       },
       {
         "pid": 1536,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1537,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       }
     ],
@@ -178,27 +178,27 @@ MEMORY TREES {
     "processes": [
       {
         "pid": 1258,
-        "command": "/home/bewinxed/.bun/bin/opencode serve --hostname=127.0.0.1 --port=43795",
+        "command": "/home/you/.bun/bin/opencode serve --hostname=127.0.0.1 --port=43795",
         "rssMiB": 579
       },
       {
         "pid": 1289,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 22
       },
       {
         "pid": 1290,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 22
       },
       {
         "pid": 1544,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-one",
         "rssMiB": 23
       },
       {
         "pid": 1545,
-        "command": "/home/bewinxed/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
+        "command": "/home/you/.bun/bin/bun /tmp/accounts-probe-RMosH5/fake-mcp.ts local-two",
         "rssMiB": 23
       }
     ],

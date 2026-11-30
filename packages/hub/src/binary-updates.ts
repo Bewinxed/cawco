@@ -546,7 +546,7 @@ export function createBinaryUpdates(options: Options) {
             // where every agent ever shipped reads it: 2026-11-16, nightly
             // 8193, this answer's progress was a JSON string inside
             // `detail`, no agent read it as a wait, and the hub's own
-            // machine and uwucloud each spent their five attempts in ten
+            // machine and cloud-runner each spent their five attempts in ten
             // seconds and failed while the hub was 0.0 MB into its fetch.
             const { fetching } = {
               fetching: { received: archive.received, total: archive.total },

@@ -12,7 +12,7 @@
 
 ## Assessment B — Deterministic Detector
 
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3b.json`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3b.json`
 - Exit: **0** (`"status":"ran"`, 16 rules, stderr empty)
 - Findings: **18, all `nested-cards` (high)**. The other 15 rules — including the purple-triplet, cyan-on-dark, gradient, and shadcn-default rules — returned **0**.
 - Opened only after Assessment A findings were frozen: **YES**

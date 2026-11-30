@@ -38,8 +38,8 @@ const BEWINXED: GhRepoOwner = {
   avatarUrl:
     "data:image/jpeg;base64,/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIACgAKAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AKfgHRLS+vr+XULcPNHIFVJB90Y9K9Gk8N6SIt32KNmA6lc15d4Be7vriSSw1BhO64ePjcm08E7s5BB/SvR7mO+vbaGzuLx1YuVd0O0t6dK5nfqdsPhPJ/GWmwWHii3FtGsKy4GR8qk55qM2ciKpeaABhlcyDkdK7bxJoVlYtZyXYE0cLvKQB1UIxx+gPvivMDrlvLO006SiIY2RoOwwAuT0474P0px5nZIyqxSdzYFpk83Nv/33/wDWp32Nf+fm3/77P+FYFzrVy6wr5PloARHmMKSOvJAyevU1B/adz/eX8qu0u5jbyL3gXXBoviS3uSdkEx8qViRwD/8AXxXsLalrF3sliFtHbiTfGjDLNwO/FeIQaColX529ST/SvRfD9lNd2UkFvqZj42ujqWKd8ryOtRK1z0YUKsaXtHHQzviVrT3otbXAUo2ZthyAef6VlLZaPHpcV8DGW8pUc5GzPQk575rU1y1sbSJLGBvOdXLyyn+JumK46fRpZHdbe6McDHJiOcA/SqpyWxVTLa84KpFb9BmpTQEx4ULjIyBgGs/zovWrWo2xtHSS5ieWDJBMbYPse+Ko+fpP/Ptef9/1/wDiauCdjjxMHCpZo7NBwXzzn9Kt209xZs8ltIUZlxke9VU+4fpVhPuioSPv1CM48sldERGRuPBNRMoB4qc/dX6VC3f6UGr1IpYlkVo3AKFcMD3qn/ZNj/zwStBv4vpUVBy1aFObvKKZ/9k=",
 };
-const PETRALAB: GhRepoOwner = {
-  login: "petralab",
+const HERONWORKS: GhRepoOwner = {
+  login: "heronworks",
   kind: "org",
   avatarUrl:
     "data:image/png;base64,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",
@@ -72,7 +72,7 @@ const REPOS: GhRepo[] = [
   ),
   repo(BEWINXED, "bewinxed.com", "Personal site and writing", false, 3 * HOUR),
   repo(
-    PETRALAB,
+    HERONWORKS,
     "agent-evals",
     "Harness-agnostic eval suites for long-running coding agents",
     true,
@@ -85,7 +85,7 @@ const REPOS: GhRepo[] = [
     true,
     30 * HOUR
   ),
-  repo(PETRALAB, "petralab.ai", "Marketing site", false, 3 * DAY),
+  repo(HERONWORKS, "heronworks.ai", "Marketing site", false, 3 * DAY),
   repo(
     BEWINXED,
     "hairline",
@@ -102,7 +102,7 @@ const REPOS: GhRepo[] = [
   ),
   repo(BEWINXED, "dotfiles", null, false, 22 * DAY),
   repo(
-    PETRALAB,
+    HERONWORKS,
     "infra",
     "Terraform and Tailscale ACLs for the lab",
     true,
@@ -160,7 +160,7 @@ const MORE_OWNERS: [GhRepoOwner, number][] = [
     64,
   ],
   [{ login: "supabase", kind: "org", avatarUrl: avatar("S", "#15803d") }, 2],
-  [PETRALAB, 38],
+  [HERONWORKS, 38],
   [OXIDELABS, 21],
   [
     {
@@ -297,13 +297,13 @@ const VECTORPRESS_AVATAR = svg(
 /** The URLs the pasted-URL dial pastes, by what each one's lookup answers. */
 export const PASTES = {
   "Nothing pasted": "",
-  "One of my repositories": "git@github.com:petralab/agent-evals.git",
+  "One of my repositories": "git@github.com:heronworks/agent-evals.git",
   "GitHub, with a picture": "https://github.com/oxidelabs/quarry",
   "GitHub, no picture": "git@github.com:ayaanmehta/tidy-diff.git",
-  "GitHub, nothing there": "https://github.com/petralab/roadmap-2027",
+  "GitHub, nothing there": "https://github.com/heronworks/roadmap-2027",
   GitLab: "https://gitlab.com/inkpress/vectorpress.git",
   "Our own server, over ssh":
-    "git@git.petralab.ai:platform/billing-service.git",
+    "git@git.example.com:platform/billing-service.git",
 } as const;
 export type MockPaste = keyof typeof PASTES;
 

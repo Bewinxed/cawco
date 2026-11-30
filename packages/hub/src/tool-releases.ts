@@ -14,7 +14,7 @@
  * stream-json process on pipes, which is never interactive ("return
  * n||t||o||!process.stdout.isTTY", 2.1.311's bundle). Nothing turns the
  * updater off; it is simply never reached, so a machine where nobody opens
- * `claude` in a terminal stays on its build (niftybot on 2.1.308).
+ * `claude` in a terminal stays on its build (edge-runner on 2.1.308).
  *
  * The hub reads each kept CLI's release (upstreams.ts `TOOL_RELEASES`, the
  * catalog's URLs) as it starts and every {@link RELEASE_READ_MS}, and each

@@ -18,19 +18,19 @@
     "allowAllUnixSockets": true
   },
   "filesystem": {
-    "denyRead": ["/home/bewinxed", "/run", "/var/run", "/tmp"],
+    "denyRead": ["/home/you", "/run", "/var/run", "/tmp"],
     "allowRead": [
       "/tmp/proto/ws",
       "/tmp/proto/st2/ro",
-      "/home/bewinxed/cockpit/.git/objects",
-      "/home/bewinxed/.bun/bin",
-      "/home/bewinxed/.nvm",
-      "/home/bewinxed/.local/bin",
-      "/home/bewinxed/.cargo/bin",
-      "/home/bewinxed/.rustup",
-      "/home/bewinxed/.gitconfig",
-      "/home/bewinxed/.config/git",
-      "/home/bewinxed/.cache/ms-playwright",
+      "/home/you/cockpit/.git/objects",
+      "/home/you/.bun/bin",
+      "/home/you/.nvm",
+      "/home/you/.local/bin",
+      "/home/you/.cargo/bin",
+      "/home/you/.rustup",
+      "/home/you/.gitconfig",
+      "/home/you/.config/git",
+      "/home/you/.cache/ms-playwright",
       "/run/user/1000/cawco-srt/63a84ad1",
       "/run/systemd/resolve"
     ],
@@ -70,7 +70,7 @@
     "allowGitConfig": true
   },
   "ripgrep": {
-    "command": "/home/bewinxed/.cache/srt-eval/bin/rg"
+    "command": "/home/you/.cache/srt-eval/bin/rg"
   },
   "mandatoryDenySearchDepth": 3
 }

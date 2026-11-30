@@ -62,7 +62,7 @@ export const VIEWS = [
 
 export const PROJECT = {
   title: "Cawco-Dev",
-  machine: "buildpc-example1",
+  machine: "build-box",
   os: "linux-x64",
   /** The live head's "51 places": this machine and 50 more. */
   more: 50,

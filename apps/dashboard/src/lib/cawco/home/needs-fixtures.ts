@@ -23,10 +23,10 @@ import {
   waitingIn,
 } from "./home-state.svelte";
 
-const CWD = "/home/omar/cockpit";
+const CWD = "/home/you/cockpit";
 const PROJECT: ProjectMarking = { name: "Cawco-Dev", hue: markHue(CWD) };
-const BUILDPC = { name: "buildpc", os: "linux-x64" };
-const MACBOOK = { name: "Robin-MacBook-Pro", os: "darwin-arm64" };
+const BUILD_BOX = { name: "build-box", os: "linux-x64" };
+const MACBOOK = { name: "studio-mac", os: "darwin-arm64" };
 
 const ago = (minutes: number) => Date.now() - minutes * 60_000;
 
@@ -83,7 +83,7 @@ const question = (over: {
 const ACCOUNT_QUESTION = question({
   key: "ask-account",
   title: "Antigravity harness: sign-in route",
-  machine: BUILDPC,
+  machine: BUILD_BOX,
   minutes: 4,
   input: {
     blocks: true,
@@ -92,7 +92,7 @@ const ACCOUNT_QUESTION = question({
     questions: [
       {
         question:
-          "Which Google account should the Antigravity harness sign in with on buildpc?",
+          "Which Google account should the Antigravity harness sign in with on build-box?",
         header: "Account",
         multiSelect: false,
         options: [
@@ -125,11 +125,11 @@ const BILLING_PAGE: ArtifactItem = {
   cwd: CWD,
   href: "/s/s-ask-account?artifact=antigravity-billing",
   instanceId: "s-ask-account",
-  machine: BUILDPC,
-  machineId: BUILDPC.name,
+  machine: BUILD_BOX,
+  machineId: BUILD_BOX.name,
   ownSend: true,
   pending: [{ kind: "answers", asked: 3, answered: 1 }],
-  place: `${BUILDPC.name} · ${PROJECT.name}`,
+  place: `${BUILD_BOX.name} · ${PROJECT.name}`,
   project: PROJECT,
   raisedAt: ago(18),
   stale: false,
@@ -253,10 +253,10 @@ const CHECK_PERMISSION: AskItem = {
   instanceId: "s-ask-check",
   cwd: CWD,
   origin: null,
-  machineId: BUILDPC.name,
-  machine: BUILDPC,
+  machineId: BUILD_BOX.name,
+  machine: BUILD_BOX,
   title: "Fix the tray chip overflow",
-  place: `${BUILDPC.name} · ${PROJECT.name}`,
+  place: `${BUILD_BOX.name} · ${PROJECT.name}`,
   project: PROJECT,
   isQuestion: false,
   ask: "Run bun run check",
@@ -287,11 +287,11 @@ const HOVER_GRAPH: ArtifactItem = {
   cwd: CWD,
   href: `/s/s-dark-pass?artifact=${TWO_DIRECTIONS.artifact.id}`,
   instanceId: "s-dark-pass",
-  machine: BUILDPC,
-  machineId: BUILDPC.name,
+  machine: BUILD_BOX,
+  machineId: BUILD_BOX.name,
   ownSend: false,
   pending: [{ kind: "answers", asked: 1, answered: 0 }],
-  place: `${BUILDPC.name} · ${PROJECT.name}`,
+  place: `${BUILD_BOX.name} · ${PROJECT.name}`,
   project: PROJECT,
   raisedAt: ago(33),
   stale: false,
@@ -370,7 +370,7 @@ export const NEEDS: NeedsEntry[] = [
   ANTIGRAVITY,
   {
     kind: "machine",
-    key: "machine:robin-macbook-pro",
+    key: "machine:studio-mac",
     name: MACBOOK.name,
     hub: false,
     minutes: 10,

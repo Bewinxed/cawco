@@ -6,7 +6,7 @@
    * item by name, then the harnesses and the reason in a few words, never the machine's reply; Show details lists
    * its items, and one Retry sends them all again (DESIGN.md: a failure is
    * told and recoverable). 141 items that failed for one reason read as one
-   * failure (niftybot.art, 2026-10-23).
+   * failure (edge-runner, 2026-10-23).
    */
   import {
     causeKey,

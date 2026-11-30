@@ -5,7 +5,7 @@
  * owner's own tools made read-only: Go leaves its module cache's folders
  * (`gopath/pkg/mod/**`) read-only, and on 2026-10-23 a discard of a
  * workspace whose scratch dir held one failed with "EACCES:
- * permission denied, rm '/home/bewinxed/.cawco/tmp/271eb386'" until a
+ * permission denied, rm '/home/you/.cawco/tmp/271eb386'" until a
  * `chmod -R u+w` by hand. CawCo makes one too: the read-only `.opencode`
  * stand-in (core workspace-policy.ts `OPENCODE_DIR`, 0555), in a clone and
  * in a workspace layer's upper, which may hold what was written there. Bun's

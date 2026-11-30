@@ -1,13 +1,13 @@
 # Design Review: Phase 3 — Cockpit / FlowAI overhaul (review 8)
 
 ## Rendered Evidence (Step 0)
-- Screenshots read as pixels: `/home/bewinxed/cockpit/mocks/v2-fleet.png`, `v2-dark.png`, `v2-mobile.png`, `v3-assistant.png`, `v4-transcript.png`
+- Screenshots read as pixels: `/home/you/cockpit/mocks/v2-fleet.png`, `v2-dark.png`, `v2-mobile.png`, `v3-assistant.png`, `v4-transcript.png`
 - Additional renders captured by me for probing: forced-colors @1440, `prefers-contrast: more` @320 and @390, coarse-pointer target sweep at 320/360/768/1024/1280/1440 × both schemes
 - Surface: three high-fidelity mocks (fleet board, assistant panel, session transcript) plus `DESIGN.md` (865 lines) as the contract
-- Suite re-run independently: `bash /home/bewinxed/cockpit/mocks/verify.sh` → **121 PASS, 0 FAIL, exit 0**, and its own byte-identity gates held (`a fresh build reproduces the checked-in mocks byte for byte`; `DESIGN.md regenerates byte for byte from the current reports`)
+- Suite re-run independently: `bash /home/you/cockpit/mocks/verify.sh` → **121 PASS, 0 FAIL, exit 0**, and its own byte-identity gates held (`a fresh build reproduces the checked-in mocks byte for byte`; `DESIGN.md regenerates byte for byte from the current reports`)
 
 ## Assessment B — Deterministic Detector
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3h.json`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3h.json`
 - Exit: **0** (`"status": "ran"`), stderr empty
 - Findings: **18, all one rule — `nested-cards` (high)**. Zero hits on every other rule in the catalog (no `purple-triplet`, no generic-shadow, no default-radius, nothing else).
 - Opened only after Assessment A findings were frozen: **YES**

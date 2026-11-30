@@ -109,7 +109,7 @@
   const MACHINES: (UpdateMachine & { os: string })[] = [
     {
       machineId: "m1",
-      hostname: "buildpc",
+      hostname: "build-box",
       os: "linux",
       status: "online",
       binaryUpdate: binary({
@@ -124,7 +124,7 @@
     },
     {
       machineId: "m2",
-      hostname: "Robin-MacBook-Pro",
+      hostname: "studio-mac",
       os: "darwin",
       status: "online",
       binaryUpdate: binary({}),
@@ -176,7 +176,7 @@
     asks: true,
     candidates: 1,
     done: false,
-    machine: { name: "buildpc", address: "203.0.113.128", lan: null },
+    machine: { name: "build-box", address: "203.0.113.128", lan: null },
     open: true,
     revision: 1,
     steps: [
@@ -239,35 +239,35 @@
     login(
       account("a1", "design@example.com", "anthropic", "orange"),
       "design@example.com",
-      "from Claude Code on buildpc",
+      "from Claude Code on build-box",
       0,
       5
     ),
     login(
       account("a2", "…4DEY", "anthropic", "cyan", "api_key"),
       "Anthropic key ••••4DEY",
-      "from OpenCode on Robin-MacBook-Pro",
+      "from OpenCode on studio-mac",
       2,
       4
     ),
     login(
-      account("a3", "marketing@example.com", "openai", "green"),
-      "marketing@example.com",
-      "from pi on buildpc",
+      account("a3", "you@example.com", "openai", "green"),
+      "you@example.com",
+      "from pi on build-box",
       0,
       3
     ),
     login(
       account("a4", "…Q2NM", "openai", "amber", "api_key"),
       "OpenAI key ••••Q2NM",
-      "from OpenCode on buildpc",
+      "from OpenCode on build-box",
       1,
       2
     ),
     login(
-      account("a5", "dana@example.com", "anthropic", "blue"),
-      "dana@example.com",
-      "from Claude Code on Robin-MacBook-Pro",
+      account("a5", "rand@example.com", "anthropic", "blue"),
+      "rand@example.com",
+      "from Claude Code on studio-mac",
       0,
       1
     ),
@@ -337,9 +337,9 @@
       key: "s1",
       title: "Answer a question in anbar",
       project: "anbar",
-      machine: "buildpc",
+      machine: "build-box",
       os: "linux-x64",
-      cwd: "/home/omar/anbar",
+      cwd: "/home/you/anbar",
       toolName: "AskUserQuestion",
       input: {
         questions: [
@@ -361,9 +361,9 @@
       key: "s2",
       title: "Fix tray chip overflow",
       project: "cockpit",
-      machine: "Robin-MacBook-Pro",
+      machine: "studio-mac",
       os: "darwin-arm64",
-      cwd: "/Users/omar/cockpit",
+      cwd: "/Users/you/cockpit",
       toolName: "Bash",
       input: { command: "bun run build" },
       summary: "Run bun run build in apps/dashboard",

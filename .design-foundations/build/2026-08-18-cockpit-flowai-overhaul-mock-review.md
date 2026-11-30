@@ -5,17 +5,17 @@ Reviewed 2026-08-18. Dual-blind: Assessment A (cross-pillar critique) frozen bef
 ## Rendered Evidence (Step 0)
 
 - Screenshots read directly:
-  - `/home/bewinxed/cockpit/mocks/session-fleet-board.png`
-  - `/home/bewinxed/cockpit/mocks/session-transcript.png`
-  - `/home/bewinxed/cockpit/mocks/session-transcript-top.png`
-- Sources: `/home/bewinxed/cockpit/mocks/session-fleet-board.html`, `/home/bewinxed/cockpit/mocks/session-transcript.html`
+  - `/home/you/cockpit/mocks/session-fleet-board.png`
+  - `/home/you/cockpit/mocks/session-transcript.png`
+  - `/home/you/cockpit/mocks/session-transcript-top.png`
+- Sources: `/home/you/cockpit/mocks/session-fleet-board.html`, `/home/you/cockpit/mocks/session-transcript.html`
 - `DESIGN.md` / `JOURNEY.md` at project root: confirmed absent (`ls` exit 2). Wireframe register.
 - **Pixels re-measured, not eyeballed.** Both pages were re-rendered over CDP against the live debug browser at `http://localhost:9222`, viewport set to **1600×1000** (matching the screenshots' 3200×2000 @2×), and probed for computed geometry, computed colour, and contrast. Every number in this report is a measured value, not an estimate.
 - Build-agent intent comments are present in both HTML files. They were **not** treated as evidence; every claim below was re-derived from the rendered DOM.
 
 ## Assessment B — Deterministic Detector
 
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs /home/bewinxed/cockpit/mocks/session-fleet-board.html /home/bewinxed/cockpit/mocks/session-transcript.html > /home/bewinxed/cockpit/.design-foundations/build/detect.json`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs /home/you/cockpit/mocks/session-fleet-board.html /home/you/cockpit/mocks/session-transcript.html > /home/you/cockpit/.design-foundations/build/detect.json`
 - Exit: **0 (ran)** · `"status": "ran"` · 16 rules
 - Findings: **80** — `nested-cards` ×77 (high), `em-dash-overuse` ×2 (medium), `numbered-section-markers` ×1 (advisory)
 - Opened only after Assessment A findings were frozen: **YES**
