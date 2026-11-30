@@ -249,6 +249,13 @@ export abstract class NetworkDevice {
   readonly name = $derived(deviceName(this.network, this.nameTaken));
   /** The long name, under the network's suffix. */
   readonly long = $derived(`${this.name}.${this.facts.domain}`);
+  readonly #hub: () => string | undefined;
+  /** The machine the hub runs on, as the board names it; undefined until the board has read it, and where no hub is joined (the static preview). */
+  readonly hub: string | undefined = $derived.by(() => this.#hub());
+
+  constructor(hub: () => string | undefined = () => undefined) {
+    this.#hub = hub;
+  }
 
   abstract go(step: (typeof REDO)[keyof typeof REDO]): void;
 
@@ -411,8 +418,12 @@ export class AddressTray extends NetworkDevice {
     }
   );
 
-  constructor(init: Partial<Pick<AddressTray, "network" | "source">> = {}) {
-    super();
+  constructor(
+    init: Partial<Pick<AddressTray, "network" | "source">> & {
+      hub?: () => string | undefined;
+    } = {}
+  ) {
+    super(init.hub);
     if (init.network) {
       this.network = init.network;
     }

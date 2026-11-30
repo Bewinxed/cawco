@@ -38,6 +38,7 @@
   import TrayView from "../../address/preview/TrayView.svelte";
   import { AddressTray, type Network } from "../../address/tray.svelte";
   import SideSurface from "../../side/SideSurface.svelte";
+  import { hubMachineName } from "../../stores/board.svelte";
   import DesignGraph from "../DesignGraph.svelte";
   import type { GraphHead } from "../graph-head";
   import { directionItems } from "../graph-head";
@@ -186,7 +187,7 @@
   const against = $derived(trayOf(compared?.against ?? null));
   /** A tray held at its view on the network set: made anew as either changes. */
   const trayAt = (view: (typeof TRAY_STATES)[number]["view"], on: Network) => {
-    const tray = new AddressTray({ network: on });
+    const tray = new AddressTray({ network: on, hub: hubMachineName });
     tray.jump(view);
     return tray;
   };
