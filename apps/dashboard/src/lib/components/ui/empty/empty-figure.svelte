@@ -1,0 +1,43 @@
+<script lang="ts">
+  /**
+   * An empty state's figure: a small, real instrument drawn with the
+   * Anatomy kit, whose working is what the empty means (the owner's pin on
+   * the pictures: "use the /anatomy skill"). The drawing is made once, at
+   * build time (scripts/empty-figures.ts), and comes here whole as its SVG,
+   * so the page only shows it. It stands at the size its drawing names
+   * (every figure of the set at one scale), never wider than its place.
+   * It takes its inks from the ground it stands on (`figure-inks`,
+   * theme.css), its one lit part coral; the sheet that paints the kit's
+   * parts in them is the build's too (tokens/empty-figure.css, in design.css). Its one moving part runs only
+   * while the figure is on screen and motion is allowed; still, it stands
+   * at rest, which is what it says.
+   */
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+
+  let {
+    svg,
+  }: {
+    /** The figure's whole drawing, as the build makes it. */
+    svg: string;
+  } = $props();
+
+  let seen = $state(false);
+
+  function watch(node: HTMLElement) {
+    const view = new IntersectionObserver(([entry]) => {
+      seen = entry?.isIntersecting ?? false;
+    });
+    view.observe(node);
+    return () => view.disconnect();
+  }
+</script>
+
+<!-- The drawing is the build's own markup (scripts/empty-figures.ts), never
+     anyone's input. -->
+<div
+  class="empty-figure figure-inks max-w-full"
+  data-run={seen && motionOk.current ? "" : undefined}
+  {@attach watch}
+>
+  {@html svg}
+</div>

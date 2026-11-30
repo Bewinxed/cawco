@@ -120,6 +120,10 @@
       "!.mcp.json",
       "!packages/jsonl-parser",
       "!packages/hub/drizzle/meta",
+      // The Anatomy kit, vendored as published (vendor/anatomy/README.md).
+      "!vendor/anatomy",
+      // The empty states' figures, written by apps/dashboard/scripts/empty-figures.ts (`bun run empty-figures`).
+      "!apps/dashboard/src/lib/cawco/empty-figures/*.svg",
       // the kit's skeleton bones and their registry, written by boneyard-js
       // (`bun run bones`, apps/dashboard/scripts/bones.ts) as it writes them.
       "!apps/dashboard/src/lib/components/ui/skeleton/bones",

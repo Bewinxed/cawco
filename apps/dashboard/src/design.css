@@ -36,6 +36,9 @@
 @import "./lib/tokens/libraries.css";
 /* The dot-matrix status glyphs' strips (scripts/dot-matrix.ts writes it). */
 @import "./lib/tokens/dot-matrix.css";
+/* The empty states' figures: the kit's parts in their inks, and their one
+   moving part (scripts/empty-figures.ts writes it). */
+@import "./lib/tokens/empty-figure.css";
 
 /* The screen's bottom inset, on the boxes that stand on the screen's bottom
    (data-safe-bottom), and nowhere else: not inherited, so the keyboard's
