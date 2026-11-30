@@ -74,7 +74,6 @@ const twMergeConfig = {
         "sheet-fade",
         "animate-fade-out",
         "animate-rise-in",
-        "animate-rise-out",
       ],
       content: [{ content: ["data-n", "placeholder"] }],
       "grid-rows": [{ "grid-rows": ["shut", "open"] }],
