@@ -19,8 +19,8 @@ interface Scene {
 }
 
 export const SCENES: Record<FigureScene, Scene> = {
-  /* A rack cabinet, its hub's beacon breathing as it listens, its three
-     bays empty. */
+  /* A tower, a server unit, a half-closed laptop and a mini desktop, none
+     joined: every light dark but the laptop's sleep light, breathing. */
   machines: {
     svg: machines,
     title: "No machines have joined yet",

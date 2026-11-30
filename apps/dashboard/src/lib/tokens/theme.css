@@ -1598,8 +1598,8 @@
    up through the sides to the top, so the light falls from above in both.
    Its lines in four inks from strong to faint, the text's own at the
    strong end; its one lit part coral (`accent`), a lit solid's faces that
-   coral over its tones; the soft shadow under a part that stands on
-   another. */
+   coral over its tones; a dark screen's glass; the soft shadow under a
+   part that stands on another. */
 @utility figure-inks {
   --figure-ground: var(--surface-ground, var(--ground));
   --figure-paper: var(--figure-ground);
@@ -1646,6 +1646,10 @@
     in oklch,
     var(--color-accent) 70%,
     var(--figure-shade-1)
+  );
+  --figure-glass: light-dark(
+    var(--neutral-30),
+    oklch(from var(--figure-ground) calc(l - 0.04) c h)
   );
   --figure-glow: color-mix(in oklch, var(--color-accent) 45%, transparent);
   --figure-halo: light-dark(
