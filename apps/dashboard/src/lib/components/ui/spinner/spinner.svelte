@@ -4,10 +4,10 @@
 
   /**
    * The spinner (DESIGN.md, Spinner): the dot-matrix loading glyph in the
-   * kit's dot-matrix language (tokens/dot-matrix.css), a comet running
-   * round the grid's rim a dot a step while its core breathes: a 4×4 of 3px
-   * squares (15px) in its 16px box, a 4×4 of 4px squares (22px) at 24px,
-   * a 3×3 (11px) at 12px. It keeps turning under reduced motion (The
+   * kit's dot-matrix language (tokens/dot-matrix.css), on the agent marks'
+   * 5×5 grid, a comet running round its rim a dot a step while its inner
+   * ring breathes: 2px squares on a 3px step (14px) in its 12px and 16px
+   * boxes, a row mark's 3px on 4px (19px) at 24px. It keeps turning under reduced motion (The
    * Reduced Motion Rule: an indeterminate spinner keeps turning).
    */
   const spinnerVariants = tv({

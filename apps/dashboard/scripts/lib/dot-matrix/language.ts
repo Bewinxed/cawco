@@ -33,8 +33,13 @@ export interface Geometry {
   pitch: number;
 }
 
-/** The two sizes every piece is drawn at. */
+/**
+ * The sizes every piece is drawn at: a row's (3px squares on a 4px step), a
+ * list's (4px on 6px), and a status dot's beside a line of words (2px on
+ * 3px, the list's share of square to step), whose 5×5 stands 14px.
+ */
 export const GEOMETRY = {
+  dot: { pitch: 3, dot: 2 },
   row: { pitch: 4, dot: 3 },
   list: { pitch: 6, dot: 4 },
 } as const satisfies Record<string, Geometry>;
@@ -251,6 +256,9 @@ export function glyphCells(
   }
   if (kind === "check") {
     // the short stroke down to the foot's dot, the long one up to the far corner
+    if (n === 5) {
+      return [cell(0, 3), cell(1, 4), cell(2, 3), cell(3, 2), cell(4, 1)];
+    }
     return n === 3
       ? [cell(0, 1), cell(1, 2), cell(2, 1), cell(2, 0)]
       : [cell(0, 2), cell(1, 3), cell(2, 2), cell(3, 1)];
