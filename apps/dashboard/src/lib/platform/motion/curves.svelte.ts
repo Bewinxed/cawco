@@ -527,18 +527,10 @@ export function revealHere(node: Element): void {
  * rendered goes at once, as with reduced motion.
  */
 export function revealOut(node: HTMLElement): TransitionConfig {
-  return revealOutWith(node, pinned(node));
-}
-
-/** {@link revealOut} lifted by its own `lift` (pinned over its parent's whole box, held at a height). */
-export function revealOutWith(
-  node: HTMLElement,
-  lift: () => Record<string, string>
-): TransitionConfig {
   if (!(motionOk.current && node.checkVisibility())) {
     return { duration: 0 };
   }
-  return lifting(node, lift, reveal());
+  return lifting(node, pinned(node), reveal());
 }
 
 /**

@@ -94,8 +94,6 @@ declare global {
       instances: import("@cawco/core/protocol").InstanceRow[];
       projects: import("#lib/cawco/projects.js").ProjectRow[];
     };
-    /** The /motion/skeleton bench's two states, for the spec to drive. */
-    __skeletonBench: { load: () => void; wait: () => void };
     /** Dev only: how many times each transcript, by session id, has built its rows (row-build.svelte.ts `countBuild`); a probe counts them. */
     __transcriptBuilds?: Record<string, number>;
     /** The decision overlay's bridge, once its script has run (decisions/host/page.svelte.ts). */

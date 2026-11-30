@@ -68,7 +68,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconBolt,
     IconHistory,
@@ -79,9 +79,10 @@
     IconTrash,
   } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { connectionStore } from "../../../../lib/cawco/hub/socket.svelte";
+  import MarketplaceListing from "./MarketplaceListing.svelte";
 
   /**
    * Two ways to the same thing: fetch a skill and the hub downloads its files
@@ -732,29 +733,22 @@
                 onresolved={resolved}
               />
               {#if historyOf === row.name}
-                {#if versionsOf[row.name] === undefined && !versionsFailed[row.name]}
-                  <div
-                    data-slot="listing"
-                    aria-label={words.readingVersions(row.name)}
-                    class="flex flex-col gap-space-1"
-                    role="status"
-                    out:revealOut
-                  >
-                    {#each [0, 1] as line (line)}
-                      <Skeleton class="w-full" height="item" />
-                    {/each}
-                  </div>
-                {:else}
-                  <div in:reveal>
-                    <PreviousVersions
-                      failed={versionsFailed[row.name]}
-                      onrestore={(version) => restoreSkill(row.name, version)}
-                      {restoreFailed}
-                      {restoring}
-                      versions={versionsOf[row.name] ?? []}
-                    />
-                  </div>
-                {/if}
+                <SkeletonOf
+                  count={versionsOf[row.name]?.length}
+                  loading={versionsOf[row.name] === undefined &&
+                    !versionsFailed[row.name]}
+                  name="views-skill-versions"
+                  slot="views:skill-versions:{row.name}"
+                  typical={{ count: 2 }}
+                >
+                  <PreviousVersions
+                    failed={versionsFailed[row.name]}
+                    onrestore={(version) => restoreSkill(row.name, version)}
+                    {restoreFailed}
+                    {restoring}
+                    versions={versionsOf[row.name] ?? []}
+                  />
+                </SkeletonOf>
               {/if}
             {/snippet}
           </SectionRow>
@@ -875,90 +869,27 @@
                 onresolved={resolved}
               />
               {#if browsing === row.name}
-                {#if reading[row.name]}
-                  <div
-                    data-slot="listing"
-                    aria-label={words.reading(row.name)}
-                    class="flex flex-col gap-space-1"
-                    role="status"
-                    out:revealOut
-                  >
-                    {#each [0, 1, 2] as line (line)}
-                      <Skeleton class="w-full" height="item" />
-                    {/each}
-                  </div>
-                {:else if unread[row.name]}
+                {#if unread[row.name]}
                   <p class="type-meta text-orange" role="alert" in:reveal>
                     {unread[row.name]}
                   </p>
-                {:else if (listings[row.name] ?? []).length === 0}
-                  <p
-                    data-slot="note"
-                    class="type-meta max-w-measure text-tx-2"
-                    in:reveal
-                  >
-                    {words.listsNothing}
-                  </p>
                 {:else}
-                  <ul data-slot="listing" class="flex flex-col" in:reveal>
-                    {#each listings[row.name] as plugin (plugin.name)}
-                      {@const id = `${plugin.name}@${row.name}`}
-                      <li
-                        class="flex flex-wrap items-center gap-space-2 py-space-2 not-first:border-t not-first:border-t-ui"
-                      >
-                        <span
-                          data-slot="text"
-                          class="flex min-w-0 shrink grow basis-60 flex-col gap-space-1"
-                        >
-                          <span
-                            class="flex flex-wrap items-baseline gap-space-2"
-                          >
-                            <span class="type-label text-tx">{plugin.name}</span
-                            >
-                            {#if plugin.version}
-                              <span
-                                data-slot="note"
-                                class="type-meta max-w-measure text-tx-2"
-                                >{plugin.version}</span
-                              >
-                            {/if}
-                            {#if plugin.category}
-                              <span
-                                data-slot="note"
-                                class="type-meta max-w-measure text-tx-2"
-                                >{plugin.category}</span
-                              >
-                            {/if}
-                          </span>
-                          {#if plugin.description}
-                            <span
-                              data-slot="note"
-                              class="type-meta max-w-measure text-tx-2"
-                              >{plugin.description}</span
-                            >
-                          {/if}
-                        </span>
-                        {#if installed(id)}
-                          <span
-                            data-slot="note"
-                            class="type-meta max-w-measure text-tx-2"
-                            >{words.added}</span
-                          >
-                        {:else}
-                          <Button
-                            failed={id in installFailed}
-                            label={words.install}
-                            onclick={() => install(plugin, row.name)}
-                            pending={busy[id] === true}
-                            pendingLabel={words.adding}
-                            size="sm"
-                            variant="outline"
-                          />
-                        {/if}
-                        <RowFault reason={installFailed[id]} />
-                      </li>
-                    {/each}
-                  </ul>
+                  <SkeletonOf
+                    count={listings[row.name]?.length}
+                    loading={reading[row.name] === true}
+                    name="views-marketplace-listing"
+                    slot="views:marketplace-listing:{row.name}"
+                    typical={{ count: 3 }}
+                  >
+                    <MarketplaceListing
+                      {busy}
+                      {installed}
+                      {installFailed}
+                      marketplace={row.name}
+                      oninstall={(plugin) => install(plugin, row.name)}
+                      plugins={listings[row.name] ?? []}
+                    />
+                  </SkeletonOf>
                 {/if}
               {/if}
             {/snippet}
