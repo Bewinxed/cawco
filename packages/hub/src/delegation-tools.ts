@@ -1516,7 +1516,7 @@ const LEAF_FINISHING =
  * generated from the block library, core openui-views.ts).
  */
 const BLOCKS =
-  "Blocks: a block is a small UI drawn inline in this chat's transcript, between your reply's paragraphs, and read on a desk and on a phone. When a reply compares options, tracks many items, or shows figures, a chart or a diagram, draw it as a block in place of a markdown table. Prose stays prose, and a choice for the person goes through ask or a decision page. Load the inline-block skill before your first block.";
+  "Blocks: a block is a small UI drawn inline in this chat's transcript, between your reply's paragraphs, and read on a desk and on a phone. When a reply compares options, tracks many items, or shows figures, a chart or a diagram, draw it as a block in place of a markdown table. Prose stays prose. A block shows a page or a design live with Preview, and asks a quick choice with a Pick, each option under what shows it, answered where it is drawn as an ask is; a choice a task waits on by its handle goes on a decision page. Load the inline-block skill before your first block.";
 
 /**
  * Where a session that may call memory_note ({@link UpfrontFor} `notes`)

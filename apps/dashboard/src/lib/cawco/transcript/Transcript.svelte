@@ -160,6 +160,7 @@
     transcriptSources(() => ({
       instanceId: session.instanceId,
       machineId: session.machineId,
+      pending: session.pending,
       projectId: boardStore.instanceIndex.byId.get(session.instanceId)
         ?.projectId,
     }))

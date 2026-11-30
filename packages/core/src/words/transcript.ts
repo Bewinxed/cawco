@@ -144,6 +144,67 @@ export const transcriptWords = {
     `${name} didn't open: ${why}`,
   /** A block's Preview's frame, as a reader is told it. */
   blockPageFrame: (title: string): string => `Page: ${title}`,
+  /** A block's Pick its id can't keep (core `DECISION_ID`), as its agent reads it. */
+  blockPickId: (id: string): string =>
+    `its id “${id}” is not lowercase letters, digits and dashes.`,
+  /** A block's Pick with no question, as its agent reads it. */
+  blockPickNoQuestion: "it asks no question.",
+  /** A block's Pick with fewer than two options, as its agent reads it. */
+  blockPickFewOptions: "it needs two or more Options.",
+  /** A block's Pick two of whose options share a label, as its agent reads it. */
+  blockPickSameLabel: (label: string): string =>
+    `two of its Options are labelled “${label}”: the answer reaches you by the label, so each needs its own.`,
+  /** A block's Pick one of whose options has no label, as its agent reads it. */
+  blockPickNoLabel:
+    "an Option has no label: the answer reaches you by the label.",
+  /** A block's Pick recommending more than one option, as its agent reads it. */
+  blockPickRecommended: "it recommends more than one Option; give one.",
+  /** A block's Pick with neither or both of `waiting` and `meanwhile`, as its agent reads it. */
+  blockPickWaiting:
+    "it needs exactly one of `waiting` (what your work holds until the answer) or `meanwhile` (what you go ahead with).",
+  /** What a session is told of a Pick in its reply that the hub could not ask (hub block-picks.ts), the reason after. */
+  blockPickRefused: (block: string, pick: string, why: string): string =>
+    `The Pick “${pick}” in your block “${block}” was not asked: ${why} Write the block again under the same name with the Pick fixed.`,
+  /** What a session is told of its block's open question that its newest version of the block no longer holds. */
+  blockPickGone: "its block's newest version no longer holds its Pick",
+  /** A block's Pick answered from the phone or Mac app, by the device's name. */
+  blockPickAnsweredOn: (device: string): string => `Answered on ${device}`,
+  /** A block's Pick answered from an app the hub knows no name of. */
+  blockPickAnsweredInApp: "Answered in the app",
+  /** A block's Pick answered by another session (a delegate's parent), by its name. */
+  blockPickAnsweredBy: (session: string): string => `Answered by ${session}`,
+  /** A block's Pick answered by a session the hub knows no name of. */
+  blockPickAnsweredBySession: "Answered by another session",
+  /** A block's Pick recorded from his words elsewhere, by the session that recorded them. */
+  blockPickRecordedBy: (session: string): string =>
+    `Recorded by ${session} from your words`,
+  /** A block's Pick recorded from his words, by a session the hub knows no name of. */
+  blockPickAnsweredInWords: "Answered in your words",
+  /** A block's Pick answered in the agent's own interface. */
+  blockPickAnsweredInHarness: "Answered in the agent's own interface",
+  /** A block's Pick answered in words no option has (Other, or recorded from his message): what he said, quoted. */
+  blockPickOwnWords: (words: string): string => `You said: ${words}`,
+  /** A block's Pick he put down without an answer. */
+  blockPickDismissed: "Dismissed",
+  /** A block's Pick that no longer waits on him: its agent took it back, or its session ended. */
+  blockPickWithdrawn: "No longer asked",
+  /** A press on a block's Pick whose question is no longer open. */
+  blockPickClosed: "This question is closed.",
+  /** A block's Pick whose answer the hub didn't take, its reason unsaid. */
+  blockPickNotSent: "Your answer wasn't sent.",
+  /** A block's Pick whose answer the hub didn't take, with its reason. */
+  blockPickRefusedAnswer: (why: string): string =>
+    `Your answer wasn't sent: ${why}`,
+  /** A block's Preview: the press that opens its page or design in the panel. */
+  blockOpenInPanel: "Open in panel",
+  /** A block's Preview that didn't open in the panel, the hub's words after. */
+  blockOpenFailed: (title: string, why: string): string =>
+    `${title} didn't open: ${why}`,
+  /** A block's Preview naming no page or design of its conversation. */
+  blockArtifactMissing: (name: string): string =>
+    `No page or design named “${name}” in this conversation.`,
+  /** A block's Preview of a design, in a replaced block: what stands in the design's place. */
+  blockDesignStill: (title: string): string => `Design: ${title}`,
   /** A kept block refused for markup in its words, the markup's start quoted. */
   blockMarkupRefused: (markup: string): string =>
     `“${markup}” holds markup: a block's words are plain.`,

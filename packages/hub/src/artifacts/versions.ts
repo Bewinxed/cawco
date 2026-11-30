@@ -89,28 +89,35 @@ export const createVersions = (ctx: VersionsContext) => {
   /**
    * A create into its maker's own panel, marked as its maker's own reading
    * (`meta.reading`) or not, anew by each create: a reading is readied and
-   * never shown; any other is shown, then readied ({@link handOver}).
+   * never shown; one made for its maker's reply (`inline`) is readied and
+   * not shown, a block's Preview showing it; any other is shown, then
+   * readied ({@link handOver}).
    */
   const ownShown = async <Unready>(
     row: ArtifactRow,
-    reading: boolean,
+    { reading, inline }: { inline: boolean; reading: boolean },
     ready: (() => Promise<Unready | undefined>) | undefined
   ) => {
-    if (reading !== (getMeta(docs.doc(row.id), "reading") === true)) {
-      docs.transact(row.id, "hub", (doc) => {
-        if (reading) {
-          docMeta(doc).set("reading", true);
-        } else {
-          docMeta(doc).delete("reading");
-        }
-      });
+    const marks = { reading, inline } as const;
+    for (const mark of ["reading", "inline"] as const) {
+      if (marks[mark] !== (getMeta(docs.doc(row.id), mark) === true)) {
+        docs.transact(row.id, "hub", (doc) => {
+          if (marks[mark]) {
+            docMeta(doc).set(mark, true);
+          } else {
+            docMeta(doc).delete(mark);
+          }
+        });
+      }
     }
-    const shown = reading
-      ? ({
-          opened: false,
-          started: true,
-          why: artifactToolWords.keptForReading,
-        } as const)
+    let kept: string | false = false;
+    if (reading) {
+      kept = artifactToolWords.keptForReading;
+    } else if (inline) {
+      kept = artifactToolWords.keptInline(row.name);
+    }
+    const shown = kept
+      ? ({ opened: false, started: true, why: kept } as const)
       : await ctx.show(row);
     const unready = await ready?.();
     return unready === undefined ? shown : unready;
@@ -314,7 +321,11 @@ export const createVersions = (ctx: VersionsContext) => {
     holding?: { fresh: boolean; next: ArtifactRow } | null
   ): Promise<Awaited<ReturnType<typeof ctx.show>> | Unready> => {
     if (!handing(making)) {
-      return await ownShown(row, making.reading === true, ready);
+      return await ownShown(
+        row,
+        { reading: making.reading === true, inline: making.inline === true },
+        ready
+      );
     }
     if (holding && before) {
       const unready = await heldOver(making, before, holding, ready);

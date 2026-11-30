@@ -7,7 +7,8 @@
    * the sheet the page says once the file is loaded). No second renderer:
    * the page mounts the real component exactly as the graph's stage does,
    * at the well's width, in the dashboard's scheme, and says how tall it
-   * drew, which the well takes.
+   * drew, which the well takes; a design folder's page stands at a screen's
+   * 16:10 instead ({@link screen}).
    *
    * The page is greeted as the panel greets it (`cawco:hello`, joining the
    * artifact's doc), turned away once it enters through the entry with the
@@ -24,6 +25,7 @@
     PREVIEW_LOCKED_MESSAGE,
     previewRoute,
   } from "@cawco/core/preview/routes";
+  import { PAGE_FILE } from "@cawco/core/stage";
   import {
     STAGE_LOAD,
     STAGE_REACH,
@@ -60,6 +62,14 @@
     /** Its live story; null for the file's first. */
     story?: string | null;
   } = $props();
+
+  /**
+   * A design folder's page (core `PAGE_FILE`): its canvas lays it out as a
+   * device's screen as tall as its own frame (agent canvas/pages.ts `laid`),
+   * so the height it says is the frame's and never its content's. It stands
+   * at a screen's 16:10 of the well's width, the page scrolling inside it.
+   */
+  const screen = $derived(PAGE_FILE.test(file));
 
   /** How long a framed page has to say anything before the well says it didn't answer, ms: the panel's own wait for a page that says nothing (core preview-reach `PAGE_SILENT_MS` is its cousin). Our call. */
   const SILENT_MS = 20_000;
@@ -320,8 +330,11 @@
   {#if src}
     {#key src}
       <iframe
-        class="block h-(--tall,auto) w-full border-none bg-transparent scheme-light scheme-dark:scheme-dark"
-        style:--tall={tall === null ? undefined : `${tall}px`}
+        class={[
+          "block w-full border-none bg-transparent scheme-light scheme-dark:scheme-dark",
+          screen ? "aspect-16/10" : "h-(--tall,auto)",
+        ]}
+        style:--tall={tall === null || screen ? undefined : `${tall}px`}
         allow="clipboard-write"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
         {src}

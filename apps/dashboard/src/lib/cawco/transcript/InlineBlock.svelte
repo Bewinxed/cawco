@@ -36,10 +36,11 @@
    * plain markup (`frozen`, handed back by `onfreeze` once it has settled):
    * a transcript of replaced blocks holds no live renderer.
    *
-   * Its pictures, clips, sounds and pages read through what the transcript
-   * gives (block-media.ts). Folded, they stand as stills: no player and no
-   * frame, so its clip playing stops as it is replaced, and its frozen
-   * drawing holds none.
+   * Its pictures, clips, sounds, pages, designs and Picks read through what
+   * the transcript gives (block-media.ts), each Pick's question by this
+   * block's name. Folded, they stand as stills: no player and no frame, so
+   * its clip playing stops as it is replaced, and its frozen drawing holds
+   * none; its Picks stand at rest, unmarked, taking no press.
    */
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
@@ -100,6 +101,10 @@
     src: (file) => sources?.src(file) ?? null,
     open: (shots, index) => sources?.open(shots, index),
     ...(sources?.pages ? { pages: sources.pages } : {}),
+    ...(sources?.picks ? { picks: sources.picks } : {}),
+    get block() {
+      return name;
+    },
     get still() {
       return still;
     },

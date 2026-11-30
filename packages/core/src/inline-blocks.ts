@@ -12,8 +12,11 @@
  * ({@link inlineBlockSlug}), so the transcript knows the artifact again.
  */
 
+import type { AskAnswer, AskedQuestion, AskState } from "./asks";
+import { DECISION_ID } from "./decision-id";
 import { fencedBlocks } from "./markdown-code";
 import { nameSlug } from "./name-slug";
+import { transcriptWords } from "./words/transcript";
 
 /** A block's fence language. */
 export const INLINE_BLOCK_LANG = "openui";
@@ -109,3 +112,119 @@ export const blockFile = (file: string): BlockFile | null => {
     ? { on: "machine", path }
     : { on: "folder", path: path.replace(DOT_SLASH, "") };
 };
+
+/**
+ * One answer of a block's Pick (views-library.ts `Option`), as the question
+ * reads it: its label, its line, and whether its agent recommends it. What
+ * shows it is the block's to draw.
+ */
+export interface BlockPickOption {
+  label: string;
+  line?: string;
+  recommended?: boolean;
+}
+
+/**
+ * A block's Pick (views-library.ts `Pick`, tsk-599): a question the person
+ * answers in the block, kept by the block's name and its id. `waiting`
+ * makes it block its asker's work; `meanwhile` says what goes on.
+ */
+export interface BlockPick {
+  id: string;
+  meanwhile?: string;
+  multiple: boolean;
+  options: BlockPickOption[];
+  question: string;
+  waiting?: string;
+}
+
+/** The label an option is asked and answered by: its own, marked when it is the recommended one (as decisions.ts writes a turned-down option). */
+export const pickAskLabel = (option: BlockPickOption): string =>
+  option.recommended ? `${option.label} (recommended)` : option.label;
+
+/** Why a Pick can't be asked, in a sentence its agent reads; null when it can. */
+const pickRefusal = (pick: BlockPick): string | null => {
+  if (!DECISION_ID.test(pick.id)) {
+    return transcriptWords.blockPickId(pick.id);
+  }
+  if (!pick.question.trim()) {
+    return transcriptWords.blockPickNoQuestion;
+  }
+  if (pick.options.length < 2) {
+    return transcriptWords.blockPickFewOptions;
+  }
+  const labels = pick.options.map((one) => one.label.trim());
+  if (labels.includes("")) {
+    return transcriptWords.blockPickNoLabel;
+  }
+  const twice = labels.find((label, at) => labels.indexOf(label) !== at);
+  if (twice !== undefined) {
+    return transcriptWords.blockPickSameLabel(twice);
+  }
+  if (pick.options.filter((one) => one.recommended).length > 1) {
+    return transcriptWords.blockPickRecommended;
+  }
+  const waiting = pick.waiting?.trim();
+  const meanwhile = pick.meanwhile?.trim();
+  if (!waiting === !meanwhile) {
+    return transcriptWords.blockPickWaiting;
+  }
+  return null;
+};
+
+/**
+ * A Pick as the question its block asks (core asks.ts `QUESTION_ASKED`):
+ * its question under the block's name, each option by {@link pickAskLabel}
+ * with its line, kept by the block's name, the Pick's id and `at`, the
+ * reply that drew it. A sentence, for its agent, when it can't be asked.
+ */
+export const pickQuestion = (
+  block: string,
+  at: string,
+  pick: BlockPick
+): AskedQuestion | string => {
+  const refused = pickRefusal(pick);
+  if (refused) {
+    return refused;
+  }
+  const waiting = pick.waiting?.trim();
+  const meanwhile = pick.meanwhile?.trim();
+  return {
+    kind: "question",
+    questions: [
+      {
+        header: block,
+        question: pick.question.trim(),
+        multiSelect: pick.multiple,
+        options: pick.options.map((one) => ({
+          label: pickAskLabel(one),
+          description: one.line?.trim() ?? "",
+        })),
+      },
+    ],
+    blocks: waiting !== undefined,
+    ...(waiting === undefined ? { meanwhile } : { waiting }),
+    block: { name: block, pick: pick.id, at },
+  };
+};
+
+/**
+ * A block's Pick as the session's question stands
+ * (`GET /api/instances/:id/block-picks`): its ask, by the block's name and
+ * the Pick's id; whether it was answered or dismissed; the labels answered
+ * (each {@link pickAskLabel}'s); and who answered, where.
+ */
+export interface BlockPickRecord {
+  answers: string[];
+  askId: string;
+  block: string;
+  by: AskAnswer | null;
+  outcome: "answered" | "dismissed" | null;
+  pick: string;
+  state: AskState;
+}
+
+/** `GET /api/instances/:id/block-picks`: a session's block questions, whatever their state, newest last. */
+export interface BlockPicksRead {
+  picks: BlockPickRecord[];
+}

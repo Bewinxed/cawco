@@ -4,7 +4,14 @@
    * pane draws it (Transcript's column padding, MessageRow's turns): the
    * person's message in its well, then the agent's reply with a block
    * (InlineBlock) between its two paragraphs, so the block is judged where
-   * it lives. Its files and pages are the story's own (block-fixture.ts).
+   * it lives. Its files, pages and designs are the story's own
+   * (block-fixture.ts), each design's direction drawn by the graph's
+   * stand-in (DirectionStandIn).
+   *
+   * Its Picks are the mock hub's: `picks` says how each question stands
+   * (open, answered where, dismissed, withdrawn), and a press on an open
+   * one is answered as the hub answers it, the question settling as
+   * answered from this page.
    */
   import type { ComponentProps } from "svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -12,7 +19,13 @@
   import Well from "../turn/Well.svelte";
   import Who from "../turn/Who.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
-  import { type FixturePage, fixtureSources } from "./block-fixture";
+  import {
+    type FixtureDesign,
+    type FixturePage,
+    type FixturePicks,
+    fixtureSources,
+  } from "./block-fixture";
+  import DirectionStandIn from "./DirectionStandIn.svelte";
   import InlineBlock from "./InlineBlock.svelte";
   import { REPLY_FRAME } from "./reply-frame";
 
@@ -22,6 +35,8 @@
     after = "",
     files = {},
     pages = [],
+    designs = [],
+    picks,
     ...block
   }: {
     /** The person's message the reply answers. */
@@ -34,11 +49,49 @@
     files?: Record<string, string>;
     /** The page artifacts its conversation made. */
     pages?: FixturePage[];
+    /** The designs its conversation made. */
+    designs?: FixtureDesign[];
+    /** How each Pick's question stands on the mock hub, by `block#pick`; none: the block draws in no session. */
+    picks?: FixturePicks;
   } & ComponentProps<typeof InlineBlock> = $props();
+
+  /** What the mock hub took since the story opened: each Pick answered here, by `block#pick`. */
+  let answered = $state<Record<string, string[]>>({});
+
   provideBlockSources(
     fixtureSources(
       () => files,
-      () => pages
+      () => pages,
+      {
+        designs: () => designs,
+        drawer: DirectionStandIn,
+        ...(picks
+          ? {
+              picks: () => {
+                const held: FixturePicks = { ...picks };
+                for (const [key, labels] of Object.entries(answered)) {
+                  const was = held[key];
+                  if (was?.record) {
+                    held[key] = {
+                      open: false,
+                      record: {
+                        ...was.record,
+                        state: "answered",
+                        outcome: "answered",
+                        answers: labels,
+                        by: { via: "page", behavior: "allow" },
+                      },
+                    };
+                  }
+                }
+                return held;
+              },
+              onanswer: (key, labels) => {
+                answered = { ...answered, [key]: labels };
+              },
+            }
+          : {}),
+      }
     )
   );
 </script>

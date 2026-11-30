@@ -10,9 +10,21 @@
  * file (block-fixtures/): canvas captures of this block, the phone app's
  * paywall story, a narration made with ElevenLabs for this story, and the
  * written reply's capture scrolled top to bottom as a wide clip.
+ *
+ * The Pick stories (tsk-599) are a reply that shows a design live and asks
+ * which way to take it, the question answered where it is drawn. The
+ * designs are drawn by the graph's stand-in (DirectionStandIn), the
+ * question's state is the mock hub's (InlineBlockReply's `picks`), and a
+ * press on an open one is taken as the hub takes it.
  */
 
 import { madeWords } from "@cawco/core/words/made";
+import {
+  type FixtureDesign,
+  type FixturePicks,
+  pickKey,
+  pickRecord,
+} from "./block-fixture";
 import cawTap from "./block-fixtures/caw-tap.webp?url";
 import checksPage from "./block-fixtures/checks.html?raw";
 import paywallStory from "./block-fixtures/paywall-story.mp4?url";
@@ -21,6 +33,7 @@ import replyScroll from "./block-fixtures/reply-scroll.mp4?url";
 import replyWriting from "./block-fixtures/reply-writing.png?url";
 import replyWritten from "./block-fixtures/reply-written.png?url";
 import InlineBlockReply from "./InlineBlockReply.svelte";
+import { TWO_DIRECTIONS } from "./parked-fixtures";
 
 /** A product's maturity is a fact, not a CawCo status: its badge is neutral (The Reserved Hue Rule). */
 type Status = [string, string];
@@ -390,5 +403,204 @@ export const LivePage = {
     ],
     source: `root = Column([page])
 page = Preview("checks-live", "Last run's times, looped")`,
+  },
+};
+
+/* --- A Pick (tsk-599) -------------------------------------------------- */
+
+/** The status marks as a design of their own, one story: what the weight question is about. */
+const STATUS_MARKS: FixtureDesign = {
+  name: "status-marks",
+  title: "Status marks",
+  ask: "Judge the four status marks at 16px",
+  directions: [
+    {
+      file: "apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts",
+      name: "Status marks",
+      line: "Running, waiting on you, done and failed, at 16px",
+    },
+  ],
+};
+
+/** The night hover grey as one design with two directions, its pick the graph's own. */
+const HOVER_GREY: FixtureDesign = {
+  name: TWO_DIRECTIONS.artifact.name,
+  title: TWO_DIRECTIONS.artifact.title,
+  ask: TWO_DIRECTIONS.ask,
+  directions: TWO_DIRECTIONS.directions.map(({ file, name, line }) => ({
+    file,
+    name,
+    line,
+  })),
+};
+
+/** One direction of the hover grey as a design of its own, for a Pick between two designs. */
+const greyAlone = (at: 0 | 1): FixtureDesign => {
+  const direction = HOVER_GREY.directions[at] ?? HOVER_GREY.directions[0];
+  return {
+    name: at === 0 ? "hover-one-step" : "hover-two-steps",
+    title: direction?.name ?? "",
+    ask: "",
+    directions: direction ? [direction] : [],
+  };
+};
+
+const WEIGHT_BLOCK = "Status marks";
+const WEIGHT = pickKey(WEIGHT_BLOCK, "weight");
+
+/** The weight question as the agent wrote it: the marks live, and two weights under them. */
+const WEIGHT_SOURCE = `root = Column([marks, weight])
+marks = Preview("status-marks", "The four status marks at 16px, light and dark")
+weight = Pick("weight", "Which line weight for the status marks?", [regular, heavy], "Committing the status marks")
+regular = Option("Regular", null, "Solar's own 1.5 line, as every other glyph in the app")
+heavy = Option("Heavy", null, "A 2.5 line with round caps, so a mark reads at a glance in a dense list", true)`;
+
+/** How the weight question stands on the hub: open, or settled one way. */
+const weightPicks = (
+  record: Parameters<typeof pickRecord>[2] = {}
+): FixturePicks => ({
+  [WEIGHT]: {
+    open: (record.state ?? "open") === "open",
+    record: pickRecord(WEIGHT_BLOCK, "weight", record),
+  },
+});
+
+const WEIGHT_ARGS = {
+  name: WEIGHT_BLOCK,
+  asked:
+    "the status marks look thin next to the text, can we try a heavier line?",
+  before:
+    "Here are the four marks at 16px as they stand in Sessions' rows. A heavier line is one setting on the icon set, so pick the weight and I'll commit it:",
+  after: "",
+  designs: [STATUS_MARKS],
+  source: WEIGHT_SOURCE,
+};
+
+/** The agent asks which line weight to take, the marks live above the question; a press answers it. */
+export const PickOpen = {
+  args: { ...WEIGHT_ARGS, picks: weightPicks() },
+};
+
+/** He picked Heavy right in the reply: it stands marked, the other at rest. */
+export const PickAnsweredHere = {
+  args: {
+    ...WEIGHT_ARGS,
+    picks: weightPicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["Heavy (recommended)"],
+      by: { via: "page", behavior: "allow" },
+    }),
+  },
+};
+
+/** He answered from his phone's push: the reply marks it and says where. */
+export const PickAnsweredOnPhone = {
+  args: {
+    ...WEIGHT_ARGS,
+    picks: weightPicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["Regular"],
+      by: { via: "app", behavior: "allow" },
+    }),
+  },
+};
+
+/** He answered in his own words from the composer's Other line. */
+export const PickAnsweredInWords = {
+  args: {
+    ...WEIGHT_ARGS,
+    picks: weightPicks({
+      state: "answered",
+      outcome: "answered",
+      answers: ["Try 2.0 first, 2.5 looks heavy beside the avatars"],
+      by: { via: "page", behavior: "allow" },
+    }),
+  },
+};
+
+/** He put the question down without an answer. */
+export const PickDismissed = {
+  args: {
+    ...WEIGHT_ARGS,
+    picks: weightPicks({
+      state: "answered",
+      outcome: "dismissed",
+      by: { via: "page", behavior: "deny" },
+    }),
+  },
+};
+
+/** The agent took the question back before he answered. */
+export const PickWithdrawn = {
+  args: {
+    ...WEIGHT_ARGS,
+    picks: weightPicks({ state: "withdrawn" }),
+  },
+};
+
+/** Scrolled back to an earlier version of the block: folded and greyed, its options at rest. */
+export const PickFossil = {
+  args: { ...WEIGHT_ARGS, picks: weightPicks(), mode: "fossil" },
+};
+
+const GREY_BLOCK = "Hover grey";
+
+/** A design with two directions in the reply, side by side, the second picked as the graph holds it. */
+export const DesignDirectionsPicked = {
+  args: {
+    name: GREY_BLOCK,
+    asked: "hovered rows vanish on the raised panels at night",
+    before:
+      "Two greys for hover at night, each live on the menus and rows it reaches. Pick one here or on the graph:",
+    after: "",
+    designs: [{ ...HOVER_GREY, picked: HOVER_GREY.directions[1]?.file }],
+    source: `root = Column([grey])
+grey = Preview("${HOVER_GREY.name}")`,
+  },
+};
+
+/** A Pick between two designs, each live under its option: answered by a press. */
+export const PickBetweenDesigns = {
+  args: {
+    name: GREY_BLOCK,
+    asked: "hovered rows vanish on the raised panels at night",
+    before:
+      "Two greys for hover at night, each live on the controls it reaches:",
+    after: "",
+    designs: [greyAlone(0), greyAlone(1)],
+    picks: {
+      [pickKey(GREY_BLOCK, "grey")]: {
+        open: true,
+        record: pickRecord(GREY_BLOCK, "grey", {}),
+      },
+    },
+    source: `root = Column([grey])
+grey = Pick("grey", "Which grey do hovered rows use at night?", [one, two], null, "Keeping neutral 4 until you pick")
+one = Option("One step up", Preview("hover-one-step", null, "small"), "Neutral 4, as today")
+two = Option("Two steps up", Preview("hover-two-steps", null, "small"), "A step lighter, so a hovered row shows on a raised panel", true)`,
+  },
+};
+
+/** A question with several answers: picks wait for Answer. */
+export const PickSeveral = {
+  args: {
+    name: "Release notes",
+    asked: "what should the release notes cover this week?",
+    before: "Four changes landed since Monday. Pick the ones worth a line:",
+    after: "",
+    picks: {
+      [pickKey("Release notes", "notes")]: {
+        open: true,
+        record: pickRecord("Release notes", "notes", {}),
+      },
+    },
+    source: `root = Column([notes])
+notes = Pick("notes", "Which changes go in this week's notes?", [blocks, tray, sign, faces], "Writing the notes", null, true)
+blocks = Option("Picks in replies", null, "Answer an agent's question where it drew it")
+tray = Option("Tray chips wrap", null, "No chip is cut off on a phone")
+sign = Option("Sign-in moved", null, "Settings, Account")
+faces = Option("House faces preload", null, "Words draw in the house face on first paint")`,
   },
 };
