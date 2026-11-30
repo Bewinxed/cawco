@@ -2,37 +2,37 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
 import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
 import { tv } from "#lib/utils.js";
-import { refract } from "./refraction.js";
 
 /**
- * The segmented control's one recipe: a recessed capsule track holding a
- * Liquid Glass lens (theme.css `lens`, bent at its edge where Chromium
- * draws it: refraction.ts) over the picked segment and the segments, every corner
- * concentric with the track (the owner's pin of 2026-11-24, "redo these
- * based on liquid glass"; the decision page's "Segmented on the shared
- * segment"). Its geometry is custom properties every part reads: `--radius`
+ * The segmented control's one recipe: a capsule track sunk one step below
+ * the surface it stands in (theme.css `recess`, as every well is) holding
+ * a lens over the picked segment lifted one step above it (theme.css
+ * `lift`: ring, rim and tight shadow, as every lifted control is), and the
+ * segments, every corner concentric with the track (the owner's pin 100,
+ * 2026-11-30: "use the recessed/elevated style, across all similar
+ * components"; the decision page's "Segmented on the shared segment"). Its geometry is custom properties every part reads: `--radius`
  * the track's corner (a pill), `--pad` its inset, `--item` a segment's
  * height, `--shape` the lens's and the segments' corner (the track's less
- * the pad). It stands on a page's ground: in a bar's glass a segmented
+ * the pad). It stands on a surface's ground: in a bar's glass a segmented
  * control is BarSegments (ui/bar-glass), the glass its list and each segment
  * a bar item. The single ToggleGroup and the kit's Tabs draw it from the
  * slots below; the fluid Tabs' segmented track (fluid-tabs/TabsList) takes
- * {@link SEGMENTED_TRACK} and reads the same properties. By day `surface-
- * hover` is the track's own colour, so a segment's hover is `ui-2`, painted
+ * {@link SEGMENTED_TRACK} and reads the same properties. A segment's hover
+ * is `ui-2` over the recessed ground, painted
  * by the kit's segments and, through the track's `--ghost` that the kit
  * ghost (components/ui/highlight) reads, by the fluid track's ghost.
  */
 export const SEGMENTED_TRACK =
-  "rounded-(--radius) bg-bg-2 p-(--pad) inset-shadow-[0_1px_2px_var(--color-shadow)] [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:calc(var(--spacing)_*_0.75)] [--radius:var(--radius-pill)] [--shape:max(0px,calc(var(--radius)_-_var(--pad)))]";
+  "rounded-(--radius) recess p-(--pad) [--ghost:var(--color-ui-2)] [--item:var(--spacing-control-sm)] [--pad:calc(var(--spacing)_*_0.75)] [--radius:var(--radius-pill)] [--shape:max(0px,calc(var(--radius)_-_var(--pad)))]";
 
 /**
  * The kit's segmented parts: the track (its recipe above), the lens that
  * {@link segmentedLens} places over the picked segment, and the segments:
  * label weight at line-height 1, muted until picked, each a mark box at the
  * segment's height (design.css `mark-box`), so its words stand centred on
- * their capitals with the same room at their sides, and always above the lens, never
- * under its blur (the lens comes first in the track, each segment is
- * positioned after it). An unpicked segment under a resting pointer takes
+ * their capitals with the same room at their sides, and always above the
+ * lens (the lens comes first in the track, each segment is positioned
+ * after it). An unpicked segment under a resting pointer takes
  * the track's hover fill and presses with the tint (`press-tint`); the
  * picked one presses by swelling its lens (`data-pressed`, a little past
  * the track, where motion is welcome) and can be dragged across. A group
@@ -43,7 +43,7 @@ export const SEGMENTED_TRACK =
 export const segmentedVariants = tv({
   slots: {
     group: `group/segmented relative inline-flex items-center gap-space-1 ${SEGMENTED_TRACK}`,
-    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lens opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
+    lens: "pointer-events-none absolute top-0 left-0 rounded-(--shape) lift opacity-0 loops group-data-pending/segmented:breathe motion-safe:transition-[scale,background-color] motion-safe:duration-(--duration-base) motion-safe:ease-spring motion-safe:data-pressed:scale-[1.08_1.24]",
     segment:
       "relative mark-box inline-flex h-(--item) items-center justify-center rounded-(--shape) font-sans text-base leading-none font-medium whitespace-nowrap text-tx-2 mark-h-(--item) transition-control not-data-[state=active]:not-data-[state=on]:press-tint hover:not-data-[state=active]:not-data-[state=on]:not-aria-expanded:bg-ui-2 data-[state=active]:touch-pan-y data-[state=active]:text-tx data-[state=on]:touch-pan-y data-[state=on]:text-tx",
   },
@@ -96,9 +96,8 @@ const boxOf = (one: HTMLElement): Box => ({
 });
 
 /**
- * Stands the lens on `box`, on whole pixels, so its glass and the bend
- * under it ({@link refract}, sized to the same whole box) never blur
- * across a pixel's edge.
+ * Stands the lens on `box`, on whole pixels, so its ring and rim never
+ * blur across a pixel's edge.
  */
 const write = (lens: HTMLElement, box: Box) => {
   const x = Math.round(box.x);
@@ -108,7 +107,6 @@ const write = (lens: HTMLElement, box: Box) => {
   lens.style.translate = `${x}px ${y}px`;
   lens.style.width = `${w}px`;
   lens.style.height = `${h}px`;
-  refract(lens, w, h);
 };
 
 /**

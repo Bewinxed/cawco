@@ -327,33 +327,6 @@
     transparent,
     oklch(from var(--neutral-93) l c h / 0.07)
   );
-  /* The lens a segmented control lays over its picked segment (Liquid
-     Glass, the owner's pins of 2026-11-24 and pin 65): a see-through glass
-     the track shows through, clear white by day and smoked by night; the
-     sheen down from its top; the bright line along its top edge; the faint
-     line inside its bottom edge; and the solid fill it takes where the
-     reader asks for less transparency or more contrast, a step above the
-     track in either scheme. */
-  --color-lens: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.46),
-    oklch(from var(--neutral-100) l c h / 0.12)
-  );
-  --color-lens-sheen: light-dark(
-    oklch(from var(--neutral-100) l c h / 0.5),
-    oklch(from var(--neutral-100) l c h / 0.1)
-  );
-  --color-lens-shine: light-dark(
-    var(--neutral-100),
-    oklch(from var(--neutral-100) l c h / 0.24)
-  );
-  --color-lens-low: light-dark(
-    oklch(from var(--neutral-0) l c h / 0.05),
-    oklch(from var(--neutral-100) l c h / 0.05)
-  );
-  --color-lens-solid: light-dark(
-    var(--neutral-100),
-    color-mix(in oklab, var(--base-200) 16%, var(--base-950))
-  );
   --color-shadow: light-dark(
     oklch(from var(--neutral-30) l c h / 0.09),
     oklch(from var(--neutral-18) l c h / 0.55)
@@ -1251,49 +1224,6 @@
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     --control-fill: var(--color-bg);
     --control-default-edge: var(--color-tx-2);
-  }
-}
-
-/* A segmented control's lens (ui/segmented): a pane of glass over the
-   track. Its fill is translucent with a sheen falling from its top, what
-   is under it shows through blurred and saturated, and its bevel is a
-   bright line along its top edge, a faint one inside its bottom edge, a
-   fine edge round it and a soft lift under it. Pressed, it clears a little
-   as it swells. Where Chromium draws an SVG filter in a backdrop
-   (segmented `refraction.ts`), its edge also bends what is under it as a
-   convex squircle of glass does: `--lens-bend-rest` names that filter,
-   `--lens-bend-pressed` the stronger one a press takes, and the blur
-   eases to leave the bend readable. Solid, with no blur or bend, where the
-   reader asks for less transparency or more contrast, and in forced
-   colours. */
-@utility lens {
-  --lens-refraction: var(--lens-bend-rest,);
-  background-color: var(--color-lens);
-  background-image: linear-gradient(
-    to bottom,
-    var(--color-lens-sheen),
-    transparent 60%
-  );
-  backdrop-filter: blur(var(--lens-blur, var(--spacing)))
-    var(--lens-refraction,) saturate(1.6);
-  box-shadow:
-    inset 0 1px 0 var(--color-lens-shine),
-    inset 0 -1px 0 var(--color-lens-low),
-    0 0 0 1px var(--color-ui),
-    0 1px 2px var(--color-shadow),
-    0 2px 6px var(--color-shadow);
-
-  &[data-pressed] {
-    --lens-refraction: var(--lens-bend-pressed,);
-    background-color: oklch(from var(--color-lens) l c h / calc(0.7 * alpha));
-  }
-
-  @media (prefers-contrast: more),
-    (prefers-reduced-transparency: reduce),
-    (forced-colors: active) {
-    background-color: var(--color-lens-solid);
-    background-image: none;
-    backdrop-filter: none;
   }
 }
 
