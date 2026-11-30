@@ -63,7 +63,7 @@
   import PendingContent from "#lib/components/ui/button/pending-content.svelte";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { IconSend, IconTick, IconWarningTriangle } from "#lib/icons.js";
+  import { IconSend, IconTick } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -326,7 +326,7 @@
         {/if}
       </header>
       {#if !bridge()}
-        <Alert variant="warning" icon={IconWarningTriangle}>
+        <Alert variant="warning">
           <AlertDescription>
             Picks are kept only when CawCo shows this page: publish it with <code
               class="text-sm wrap-anywhere">artifact_create</code

@@ -133,7 +133,7 @@
 
   <section class="flex w-72 max-w-full flex-col gap-space-2">
     <h3 class="type-meta text-tx-2">Alert</h3>
-    <Alert icon={IconInfo}>
+    <Alert>
       <AlertTitle>{words.alert}</AlertTitle>
       <AlertDescription>Nothing running is lost.</AlertDescription>
     </Alert>

@@ -1,7 +1,6 @@
 <script lang="ts">
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconWarningTriangle } from "#lib/icons.js";
   /**
    * An editor before its row is read: the editor's own frame, footer and
    * all, standing at the height that editor settled at last time (cards),
@@ -40,7 +39,7 @@
     <Skeleton class="w-2/5" line="title" />
   {/snippet}
   {#if problem}
-    <Alert.Root variant="destructive" icon={IconWarningTriangle}>
+    <Alert.Root variant="destructive">
       <Alert.Description>{problem}</Alert.Description>
     </Alert.Root>
   {/if}

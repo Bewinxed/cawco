@@ -39,7 +39,7 @@
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconFolder, IconGlobe, IconWarningTriangle } from "#lib/icons.js";
+  import { IconFolder, IconGlobe } from "#lib/icons.js";
   import { WhoDecides } from "./decides.svelte";
   import KindsOfChoice from "./KindsOfChoice.svelte";
   import WhoRoster from "./WhoRoster.svelte";
@@ -114,7 +114,7 @@
     </div>
   {:else}
     {#if who.routesUnread}
-      <Alert role="status" variant="warning" icon={IconWarningTriangle}>
+      <Alert role="status" variant="warning">
         <AlertDescription>{decidesWords.routesUnread}</AlertDescription>
       </Alert>
     {/if}

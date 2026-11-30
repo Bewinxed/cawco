@@ -2752,14 +2752,13 @@
     in:unfold|global
     out:unfold
   >
-    <Alert role="status" variant="warning">
-      <!-- What puts it right, as its Configure page is marked: the CLI's
-           glyph for a harness's command-line tool, the key for a sign-in. -->
-      {#if placementFix?.slug === "cli-tools"}
-        <Terminal />
-      {:else}
-        <IconKey />
-      {/if}
+    <!-- What puts it right, as its Configure page is marked: the CLI's
+         glyph for a harness's command-line tool, the key for a sign-in. -->
+    <Alert
+      icon={placementFix?.slug === "cli-tools" ? Terminal : IconKey}
+      role="status"
+      variant="warning"
+    >
       <AlertTitle>{placementRefusal}</AlertTitle>
       {#if placementFix}
         <AlertDescription>

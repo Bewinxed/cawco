@@ -3,13 +3,8 @@
     Toaster as Sonner,
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
+  import { STATUS_GLYPH } from "#lib/components/ui/icon-tile/status.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import {
-    IconError,
-    IconInfo,
-    IconSuccess,
-    IconWarningTriangle,
-  } from "#lib/icons.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -175,16 +170,16 @@
       <Spinner class="size-icon-md" />
     {/snippet}
     {#snippet successIcon()}
-      <IconSuccess class="size-icon-md" />
+      <STATUS_GLYPH.success class="size-icon-md" />
     {/snippet}
     {#snippet errorIcon()}
-      <IconError class="size-icon-md" />
+      <STATUS_GLYPH.danger class="size-icon-md" />
     {/snippet}
     {#snippet infoIcon()}
-      <IconInfo class="size-icon-md" />
+      <STATUS_GLYPH.info class="size-icon-md" />
     {/snippet}
     {#snippet warningIcon()}
-      <IconWarningTriangle class="size-icon-md" />
+      <STATUS_GLYPH.warning class="size-icon-md" />
     {/snippet}
   </Sonner>
 </div>

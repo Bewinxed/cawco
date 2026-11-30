@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { tv } from "#lib/utils.js";
+  import { STATUS_GLYPH, type Status } from "./status.js";
 
   /**
    * A status tile's ink: the glyph in it, the ring round it tinted with it
@@ -21,6 +22,14 @@
 
   export type IconTileTone =
     "default" | "muted" | "live" | "accent" | "caution" | "success" | "danger";
+
+  /** The status each status tone says, whose glyph it draws by default. */
+  export const TONE_STATUS: Partial<Record<IconTileTone, Status>> = {
+    live: "info",
+    caution: "warning",
+    success: "success",
+    danger: "danger",
+  };
 </script>
 
 <script lang="ts">
@@ -29,7 +38,8 @@
    * square holding a glyph, one step above the surface it stands in
    * (`elevation="lift"`, the default) or one step below it (`recess`), in a
    * status's ink when it says one (`tone`), dashed while `empty`, inverted
-   * while `chosen`.
+   * while `chosen`. A status tone draws the kit's glyph for its status
+   * (status.ts) unless it is given a glyph of its own or children.
    */
   import type { Component } from "svelte";
   import type { HTMLAttributes, SVGAttributes } from "svelte/elements";
@@ -53,11 +63,17 @@
     elevation?: "lift" | "recess";
     /** A dashed outline with no fill: a row that adds the thing. */
     empty?: boolean;
-    /** Its glyph, drawn in the tile's ink. */
+    /** A glyph that says no status, drawn in the tile's ink; a status
+        tone draws its own when this is left out. */
     icon?: Component<SVGAttributes<SVGSVGElement>>;
     size?: "sm" | "md" | "lg";
     tone?: IconTileTone;
   } = $props();
+
+  const status = $derived(TONE_STATUS[tone]);
+  const Glyph = $derived(
+    Icon ?? (children || !status ? undefined : STATUS_GLYPH[status])
+  );
 </script>
 
 <span
@@ -70,8 +86,8 @@
   data-slot="icon-tile"
   {...rest}
 >
-  {#if Icon}
-    <Icon aria-hidden="true" />
+  {#if Glyph}
+    <Glyph aria-hidden="true" />
   {/if}
   {@render children?.()}
 </span>

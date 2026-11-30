@@ -596,7 +596,7 @@
                   in:unfold
                   out:unfold
                 >
-                  <Alert role="alert" variant="destructive" icon={IconError}>
+                  <Alert role="alert" variant="destructive">
                     <!-- The machine's words, unless they only repeat the step's. -->
                     {#if job.error.message !== row.label}
                       <AlertTitle>{job.error.message}</AlertTitle>

@@ -21,7 +21,7 @@
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconCloudCross, IconError, IconRefresh } from "#lib/icons.js";
+  import { IconCloudCross, IconRefresh } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import AccountColumn from "./AccountColumn.svelte";
@@ -166,7 +166,7 @@
 </script>
 
 {#snippet sectionReadFailed(section: SectionId, stage: StageId, reason: string)}
-  <Alert variant="destructive" icon={IconError}>
+  <Alert variant="destructive">
     <AlertTitle>
       {words.readFailedTitle(words.sections[section])}
     </AlertTitle>

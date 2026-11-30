@@ -6,7 +6,6 @@
    */
   import AlertFrame from "#lib/components/ui/alert/alert-frame.svelte";
   import RowFrame from "#lib/components/ui/row/row-frame.svelte";
-  import { IconInfo } from "#lib/icons.js";
 </script>
 
 <div class="grid gap-space-6">
@@ -18,7 +17,6 @@
     <figcaption class="text-tx-2 type-meta">A notice</figcaption>
     <AlertFrame
       action="Restart now"
-      icon={IconInfo}
       line="The daemon restarts in about a minute; nothing running is lost."
       title="Sessions on build-box pause while it updates"
     />
