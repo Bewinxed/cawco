@@ -159,6 +159,12 @@ export default {
         // scripts/check.ts
         "scripts/page-imports-check.ts",
         // scripts/check.ts
+        "scripts/flexoki-dark-check.ts",
+        // scripts/check.ts
+        "scripts/dashboard-languages-check.ts",
+        // scripts/check.ts
+        "scripts/apple-hold-check.ts",
+        // scripts/check.ts
         "scripts/resolution-check.ts",
         // scripts/check.ts
         "scripts/git-door-words-check.ts",

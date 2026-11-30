@@ -616,6 +616,14 @@ const gated: Gated[] = [
   // Each Biome plugin reports its planted mistakes and nothing else.
   bun("scripts/lint/biome-plugins.ts"),
   bun("scripts/token-contrast-check.ts"),
+  // The dark scheme's Flexoki hues are Flexoki's published steps.
+  bun("scripts/flexoki-dark-check.ts"),
+  // The dashboard's code is TypeScript or Rust, another language only where
+  // apps/dashboard/other-languages.txt says why.
+  bun("scripts/dashboard-languages-check.ts"),
+  // While apps/apple/PAUSED stands, a change leaves the app's hand-written
+  // code alone; its verdict is over the diff from the base, so keyed by it.
+  { ...bun("scripts/apple-hold-check.ts"), extra: async () => [base ?? ""] },
   bun("scripts/page-imports-check.ts"),
   { ...run("packages/hub", "openapi:check"), extra: shippedBases },
   // Its freeze holds every migration to the base and the newest nightly.
