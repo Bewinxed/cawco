@@ -2428,9 +2428,16 @@ function pageFootNow(): number {
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
-/** The page's foot read and told in the next frame the window's size holds in (steady-frame.ts): read on each frame of a drag, it laid the page out ahead of the frame's own layout. */
+/**
+ * The page's foot read and told in the next frame the window's size holds
+ * in (steady-frame.ts): read on each frame of a drag, it laid the page out
+ * ahead of the frame's own layout. Read only once a host has said hello:
+ * on a page no host frames, it laid the whole page out as it mounted, for
+ * no one.
+ */
 function tellPageFoot() {
-  if (pageFootAsked) {
+  // No host has said hello: none floats anything over the page's foot to tell.
+  if (pageFootAsked || !greeted) {
     return;
   }
   pageFootAsked = true;

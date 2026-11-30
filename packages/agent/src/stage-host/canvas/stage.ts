@@ -369,11 +369,32 @@ function propertyOf(animation: Animation): string {
   return [...keys].join(", ");
 }
 
+/**
+ * Each token's length on the page's own tokens, px, as first read: a
+ * token is the page's sheet's, the same until that sheet is updated or the
+ * stage writes one on the root ({@link tokensMoved}). Read afresh each time,
+ * a read in the middle of the drawing's mount or a scroll computed the
+ * whole page's style to answer a value that had not changed.
+ */
+const tokens = new Map<string, number>();
 /** A token's length on the page's own tokens, px. */
-const tokenPx = (name: string): number =>
-  Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(name)
-  ) || 0;
+const tokenPx = (name: string): number => {
+  let px = tokens.get(name);
+  if (px === undefined) {
+    const said = getComputedStyle(document.documentElement)
+      .getPropertyValue(name)
+      .trim();
+    px = Number.parseFloat(said) || 0;
+    // A token the page's sheet doesn't say yet (its tokens still loading) is read again.
+    if (said !== "") {
+      tokens.set(name, px);
+    }
+  }
+  return px;
+};
+/** The page's tokens as read let go: its sheet was updated, a dial set, or the stage wrote one on the root. */
+const tokensMoved = () => tokens.clear();
+addEventListener("cawco:after-update", tokensMoved);
 
 /* --- A drawing: what every page of the stage draws a story as ----------- */
 
@@ -837,8 +858,6 @@ export function bootStage(page: Page): Mode {
   const tell = <Type extends StageAnswer>(type: Type, body: PageBody<Type>) =>
     dispatchEvent(new CustomEvent(type, { detail: body }));
 
-  /** The head's room over the page's top, px (`--stage-room`, {@link STAGE_ROOM}): read once, then kept as the panel says it. */
-  let headRoom: number | null = null;
   /**
    * Whether each of the drawing's scrollers has its top under the head,
    * read the first time it scrolls and kept until the page is laid out
@@ -847,10 +866,11 @@ export function bootStage(page: Page): Mode {
    * computed its style ahead of the frame, the scroll's own frame included.
    */
   let underHeadOf = new WeakMap<Element, boolean>();
+  /** The room the panel's head takes over the page's top, px, as the panel last said it (`--stage-room`, {@link STAGE_ROOM}); none before it says one. */
+  let headRoom = 0;
   const underHead = (scroller: Element): boolean => {
     let under = underHeadOf.get(scroller);
     if (under === undefined) {
-      headRoom ??= tokenPx(STAGE_ROOM_VAR);
       under = scroller.getBoundingClientRect().top < headRoom;
       underHeadOf.set(scroller, under);
     }
@@ -879,7 +899,8 @@ export function bootStage(page: Page): Mode {
       (event) => {
         const whole = document.scrollingElement ?? root;
         const at = event.target === document ? whole : event.target;
-        if (!(at instanceof Element)) {
+        // A page no panel frames has no head to draw an edge under, nor tools to step aside: nothing reads its scroll.
+        if (!(framed && at instanceof Element)) {
           return;
         }
         if (at !== whole) {
@@ -910,22 +931,16 @@ export function bootStage(page: Page): Mode {
   const scheme = (): Column["scheme"] =>
     view.scheme === "both" ? "light" : view.scheme;
   /**
-   * The window's room ({@link windowRoom}) as the task laying the drawing
-   * out first read it, before its writes. The root's `clientWidth` lays the
-   * page out to answer: read again after a write (the drawing's width, its
-   * frame's), each read laid the whole drawing out in the middle of a
-   * resize, and the frame laid it out once more.
+   * The window's room ({@link windowRoom}) as the browser last laid the
+   * page out for it: the root's box in the last delivery of
+   * {@link layoutRead}, which comes after the layout every frame already
+   * does. Read off the root itself only before that first delivery (a
+   * measuring page, which reads no layout of its own). Read off the root on
+   * demand, the board's mount laid out all its 10,000 elements to answer,
+   * before its first paint, and a resize's write laid it out twice.
    */
-  let roomRead: number | null = null;
-  const roomNow = (): number => {
-    if (roomRead === null) {
-      roomRead = windowRoom();
-      queueMicrotask(() => {
-        roomRead = null;
-      });
-    }
-    return roomRead;
-  };
+  let roomSeen: number | null = null;
+  const roomNow = (): number => roomSeen ?? windowRoom();
   /** The page's room for the drawing: its own width inside its scroller's gutters, less its gutters. */
   const room = () => roomNow() - 2 * tokenPx(GUTTER);
   /** The view draws at the page's own window: the design graph's Adapt, and a design folder's content (core `ViewScreen`, no width picked). */
@@ -1131,9 +1146,9 @@ export function bootStage(page: Page): Mode {
       faulted(target, into.error);
       return;
     }
-    if (page.fillsScreen(target.section, target.story, drawing)) {
-      dress(drawing, target);
-    }
+    // Whether it fills its screen is read on the layout the next delivery reports ({@link readLaid}).
+    fillDue = target;
+    layoutSoon();
     await restOf(drawing);
     holdHeight(false);
     laid();
@@ -1628,8 +1643,6 @@ export function bootStage(page: Page): Mode {
     if (!live || frame.hidden) {
       return;
     }
-    // The room read before any write here (it is kept for this task): read after them, it laid the page out to answer.
-    roomNow();
     const slot = slotOf(live.story);
     if (slot === "window") {
       laidAtWindow(live);
@@ -1678,6 +1691,29 @@ export function bootStage(page: Page): Mode {
 
   /** The drawing's words and controls brought into view in the next delivery of {@link layoutRead} (`inkInView`). */
   let inkDue = false;
+  /**
+   * The state just mounted, whose drawing is read for a height of its own
+   * (runtime `fillsScreen`) on the layout the next delivery of
+   * {@link layoutRead} reports, never in the middle of its mount: read
+   * there, it laid the whole new drawing out before its first paint.
+   */
+  let fillDue: Target | null = null;
+  /** Whether the state just mounted ({@link fillDue}) stands as tall as its screen from now: dressed so, and read on the layout that makes. */
+  function filledNow(on: Live): boolean {
+    const filling = fillDue;
+    fillDue = null;
+    if (!(
+      filling?.section === on.section &&
+      filling.story === on.story &&
+      page.fillsScreen(filling.section, filling.story, drawing)
+    )) {
+      return false;
+    }
+    dress(drawing, filling);
+    layoutSoon();
+    return true;
+  }
+
   /** A frame callback is asked for that lays the drawing out again at the own width a read found. */
   let relayFrame = 0;
 
@@ -1701,6 +1737,9 @@ export function bootStage(page: Page): Mode {
   function readLaid(): void {
     if (!live || frame.hidden) {
       inkDue = false;
+      return;
+    }
+    if (filledNow(live)) {
       return;
     }
     const slot = slotOf(live.story);
@@ -1794,8 +1833,6 @@ export function bootStage(page: Page): Mode {
     if (!live) {
       return;
     }
-    // The room read before the writes below, and kept for the task ({@link roomNow}).
-    roomNow();
     dress(drawing, live);
     ground();
     mark(live);
@@ -1876,7 +1913,7 @@ export function bootStage(page: Page): Mode {
     }
     const scroller = document.scrollingElement ?? document.documentElement;
     // The window's own width: what the drawing reads as `innerWidth` is the frame's (viewport.ts).
-    const across = windowRoom();
+    const across = roomNow();
     if (scroller.scrollWidth <= across) {
       return;
     }
@@ -2151,6 +2188,7 @@ export function bootStage(page: Page): Mode {
     const asking = stageDialsOf(event.detail);
     if (asking) {
       page.applyDials(asking.values);
+      tokensMoved();
     }
   });
 
@@ -2408,37 +2446,45 @@ export function bootStage(page: Page): Mode {
     if (page.measuring) {
       layoutRead.disconnect();
     }
-    relaidUnderHead();
+    let roomMoved = false;
     for (const entry of entries) {
       const [box] = entry.contentBoxSize;
       if (entry.target === document.body && box) {
         windowAcross = box.inlineSize;
+      } else if (entry.target === document.documentElement && box) {
+        // The window laid out anew: where each scroller's top stands is read again as it scrolls.
+        relaidUnderHead();
+        roomMoved = roomSeen !== null && roomSeen !== box.inlineSize;
+        roomSeen = box.inlineSize;
       }
+    }
+    if (roomMoved && live && !adapting()) {
+      roomFollowed(live);
+      return;
     }
     readLaid();
   });
-  if (!page.measuring) {
-    layoutRead.observe(document.body);
-    layoutRead.observe(drawing);
-  }
-  // At the page's own window CSS lays the drawing out in the layout that
-  // resizes the window, and the delivery that follows reads it: relaid
-  // here, each step of a split's drag read the window's width and wrote
-  // the drawing's ahead of the frame's own layout.
-  // At a width of his pick or the story's own, only the scale and the gutter
-  // follow the room ({@link laid}); the drawing is dressed at its width
-  // again only where that width is the room's own (no pick, no form: the
-  // desk's up to the room).
-  addEventListener("resize", () => {
-    if (!live || adapting()) {
-      return;
-    }
-    if (view.widths?.[0] === undefined && !live.story.form) {
+  /**
+   * The window's room moved (a resize): at a width of his pick or the
+   * story's own, only the scale and the gutter follow it ({@link laid});
+   * the drawing is dressed at its width again only where that width is the
+   * room's own (no pick, no form: the desk's up to the room). Written in the
+   * delivery of the layout that resized it, which lays out again in the
+   * same frame and delivers what it wrote to the next read. At the page's
+   * own window CSS lays the drawing out in that layout already.
+   */
+  function roomFollowed(on: Live): void {
+    if (view.widths?.[0] === undefined && !on.story.form) {
       relay();
     } else {
       laid();
     }
-  });
+  }
+  if (!page.measuring) {
+    layoutRead.observe(document.documentElement);
+    layoutRead.observe(document.body);
+    layoutRead.observe(drawing);
+  }
   // Each layer the drawing opens collides with the drawing, as with the app's window at its width.
   drawingsAsViewport(
     () => (live && !frame.hidden ? [drawing] : []),
@@ -2525,7 +2571,7 @@ export function bootStage(page: Page): Mode {
             Math.ceil(
               frame.offsetHeight +
                 (screenKey === null
-                  ? 2 * tokenPx(GUTTER) + tokenPx(STAGE_ROOM_VAR)
+                  ? 2 * tokenPx(GUTTER) + headRoom
                   : tokenPx(GUTTER)) -
                 windowHeight()
             )
