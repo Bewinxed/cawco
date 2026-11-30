@@ -1380,14 +1380,6 @@ public enum Words {
         /// A block's Pick answered by a session the hub knows no name of.
         public static let blockPickAnsweredBySession = "Answered by another session"
 
-        /// A block's Pick recorded from his words elsewhere, by the session that recorded them.
-        public static func blockPickRecordedBy(session: String) -> String {
-            "Recorded by \(session) from your words"
-        }
-
-        /// A block's Pick recorded from his words, by a session the hub knows no name of.
-        public static let blockPickAnsweredInWords = "Answered in your words"
-
         /// A block's Pick answered in the agent's own interface.
         public static let blockPickAnsweredInHarness = "Answered in the agent's own interface"
 
@@ -1426,9 +1418,9 @@ public enum Words {
             "No page or design named “\(name)” in this conversation."
         }
 
-        /// A block's Preview of a design, in a replaced block: what stands in the design's place.
-        public static func blockDesignStill(title: String) -> String {
-            "Design: \(title)"
+        /// A replaced block's page or design that no picture was kept of for this version, by its name.
+        public static func blockNoStill(title: String) -> String {
+            "No picture of \(title) was kept for this version"
         }
 
         /// A kept block refused for markup in its words, the markup's start quoted.

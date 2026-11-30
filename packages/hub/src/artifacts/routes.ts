@@ -8,6 +8,7 @@
  */
 
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
+import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
 import { DESIGN_MAP_LIMITS } from "@cawco/core/stage";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
@@ -456,6 +457,41 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           return problem(404, {
             code: "no-picture-yet",
             detail: "No picture yet.",
+          });
+        }
+        set.headers["content-type"] = "image/png";
+        set.headers["cache-control"] = "private, max-age=31536000, immutable";
+        return new Blob([new Uint8Array(png)]);
+      }
+    )
+    // A design's still for one drawing of a reply's block version (core
+    // block-stills.ts): what the stage drew of it as that version was
+    // written, which the block stands as once a newer version replaces it.
+    // Its key names the version, so the picture under it never changes.
+    .get(
+      "/api/artifacts/:artifact/stills/:key",
+      {
+        params: t.Object({
+          artifact: t.String(),
+          key: t.String({ pattern: BLOCK_STILL_KEY.source }),
+        }),
+        query: t.Object({
+          scheme: t.Union([t.Literal("light"), t.Literal("dark")]),
+        }),
+      },
+      ({ params, query, set }) => {
+        const png = artifacts.stillFile(
+          params.artifact,
+          params.key,
+          query.scheme
+        );
+        if (png instanceof ElysiaStatus) {
+          return png;
+        }
+        if (!png) {
+          return problem(404, {
+            code: "no-still-kept",
+            detail: "No still was kept of this version.",
           });
         }
         set.headers["content-type"] = "image/png";

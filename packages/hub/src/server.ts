@@ -362,6 +362,7 @@ import { createAtLimit } from "./at-limit";
 import { mergeBeats } from "./beat-merge";
 import { createBinaryUpdates } from "./binary-updates";
 import { createBlockPicks } from "./block-picks";
+import { createBlockStills } from "./block-stills";
 import { blockRoutes, createBlocks } from "./blocks";
 import { createBoard } from "./board";
 import { bodyLimitRefusal } from "./body-limits";
@@ -1745,6 +1746,7 @@ export const createServer = (
     agentProtocols: () => agentProtocols,
     binaryUpdateStates: () => binaryUpdateStates,
     blockPicks: () => blockPicks,
+    blockStills: () => blockStills,
     board: () => board,
     launches: () => launches,
     processFailed: () => processFailed,
@@ -2875,6 +2877,10 @@ export const createServer = (
       tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
     tell: (instanceId, text, origin) =>
       tellSession(instanceId, text, { name: origin }),
+  });
+  /** The stills a session's blocks keep of the designs they show, drawn by the stage as each reply lands. */
+  const blockStills = createBlockStills({
+    keep: (instanceId, shown) => artifacts.keepBlockStills(instanceId, shown),
   });
   /**
    * A harness's permission prompt or question whose process went, kept as
