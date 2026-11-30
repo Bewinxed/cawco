@@ -1,7 +1,7 @@
 /**
- * The dot-matrix status glyphs' statuses (B · Micro-glyph, the owner's pick
- * on artifact 5b3d81ce), as tokens/dot-matrix.css draws them: which loop,
- * which play once and hold, and which keep turning under reduced motion.
+ * The dot-matrix status glyphs' statuses, as tokens/dot-matrix.css draws
+ * them in the kit's dot-matrix language: which loop, which play once and
+ * hold, and which keep turning under reduced motion.
  */
 export type GlyphStatus =
   | "working"
