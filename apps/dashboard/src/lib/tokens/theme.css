@@ -381,10 +381,6 @@
     oklch(from var(--neutral-100) l c h / 0.14),
     oklch(from var(--neutral-0) l c h / 0.16)
   );
-  --color-tip-key-shadow: light-dark(
-    oklch(from var(--neutral-0) l c h / 0.5),
-    oklch(from var(--neutral-0) l c h / 0.22)
-  );
   /* Brand art pigments (3): mascot, favicon, OG art. */
   --color-spark: var(--pigment-spark);
   --color-paper: var(--pigment-paper);
@@ -886,16 +882,15 @@
 }
 /* One step above a tooltip's ground: the tooltip is the page's ink
    inverted, no level on the ladder, so its key takes a ground of its own a
-   step lighter than that ink, the edge rule's ring in the ink's scale over
-   its contact shadow, its word in the tooltip's own ink (bg). */
+   step lighter than that ink, raised as a badge is, the edge rule's one
+   step (`edge-flow`) with its ring in the ink's scale, its word in the
+   tooltip's own ink (bg); the owner's pin: "this should use the single
+   elevated style as the badges". */
 @utility tip-key {
   background-color: var(--color-tip-key);
   color: var(--color-bg);
+  @apply edge-flow;
   --ring: var(--color-tip-key-ring);
-  @apply edge-ring;
-  box-shadow:
-    var(--edge),
-    0 1px 1px var(--color-tip-key-shadow);
 }
 @utility lift-ink {
   color: var(
