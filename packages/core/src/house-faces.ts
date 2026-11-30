@@ -1,14 +1,16 @@
 /**
- * The house faces every CawCo web surface draws in: Atkinson Hyperlegible
- * Next for the product and Atkinson Hyperlegible Mono for code, paths and
- * IDs (the owner's word on the design system board, moving the house off
- * Figtree and JetBrains Mono), and Nunito for the wordmark: the dashboard,
- * the canvas's chrome and every decision page, each from the same files and
- * the same rules. Each is one variable file, so a page draws every character
- * the font holds, not only a web subset's. The Atkinson files are Google
- * Fonts' `ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf`
- * and `ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf`
- * (2.001), kept with their licences in the repository's `assets/fonts/`;
+ * The house faces every CawCo web surface draws in: Geist for the product
+ * and Geist Mono for code, paths and IDs (the owner's pick on the design
+ * system board, 2026-11-30, moving the house off Atkinson Hyperlegible), and
+ * Nunito for the wordmark: the dashboard, the canvas's chrome and every
+ * decision page, each from the same files and the same rules. Each is one
+ * variable file, so a page draws every character the font holds, not only a
+ * web subset's. The Geist files are `Geist/variable/Geist[wght].ttf` and
+ * `GeistMono/variable/GeistMono[wght].ttf` from Vercel's geist-font v1.9.2
+ * release (`geist-font-v1.9.2.zip`, the release scripts/type-pairs.ts
+ * measured, SHA-256
+ * 15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8), kept
+ * with their licence (its `OFL.txt`) in the repository's `assets/fonts/`;
  * the Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as
  * a TTF), the one the Apple app ships (CawCoDesign's Resources/Fonts). None
  * is patched.
@@ -98,8 +100,9 @@ interface HouseFace {
 /**
  * `aalt` (Access All Alternates) is for a design app's glyph picker: no
  * browser applies it and CSS has no way to ask for it but
- * `font-feature-settings`, which no house stylesheet writes, and every
- * alternate it lists another feature reaches too.
+ * `font-feature-settings`, which no house stylesheet writes. A face whose
+ * `aalt` lists an alternate no other feature reaches keeps it (the sans
+ * face keeps every glyph: the faces script holds it to that).
  */
 const PICKER_ONLY = ["aalt"] as const;
 
@@ -112,23 +115,25 @@ const ARIAL: LocalFallback = {
 const HOUSE_FACES: readonly HouseFace[] = [
   {
     role: "sans",
-    family: "Atkinson Hyperlegible Next Variable",
-    file: "AtkinsonHyperlegibleNext.ttf",
+    family: "Geist Variable",
+    file: "Geist.ttf",
     dir: "assets",
     hinting: true,
-    axis: "200 800",
-    weight: "200 800",
-    leaves: PICKER_ONLY,
+    axis: "100 900",
+    weight: "100 900",
+    // Geist's aalt alone reaches its four white-bracket alternates
+    // (braceleft.alt.white and its kin), 0.7 KB of the latin piece.
+    leaves: [],
     fallback: ARIAL,
   },
   {
     role: "mono",
-    family: "Atkinson Hyperlegible Mono Variable",
-    file: "AtkinsonHyperlegibleMono.ttf",
+    family: "Geist Mono Variable",
+    file: "GeistMono.ttf",
     dir: "assets",
     // Dropped by the owner's pick on decision page small-calls-1029.
     hinting: false,
-    axis: "200 800",
+    axis: "100 900",
     fallback: { metrics: "courierNew", alike: ["Liberation Mono", "Cousine"] },
     // Every weight a house surface sets code in: 400 and 500 from the
     // weight tokens ("Nothing in product UI goes above 500"), and 700 where

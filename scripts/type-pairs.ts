@@ -145,10 +145,6 @@ const FIRA_CODE: Release = {
   url: `${GITHUB}/tonsky/FiraCode/releases/download/6.2/Fira_Code_v6.2.zip`,
   sha256: "0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79",
 };
-const GEIST: Release = {
-  url: `${GITHUB}/vercel/geist-font/releases/download/v1.9.2/geist-font-v1.9.2.zip`,
-  sha256: "15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8",
-};
 
 const statics = (member: (style: string) => string): FaceFile[] =>
   (
@@ -293,23 +289,6 @@ const PAIRS: readonly PairSource[] = [
             "1d41e10031ab125302780a05ec4c91d218e47db0c7e37cf315cce5e608cdc25c",
         },
       },
-    },
-  },
-  {
-    slug: "geist",
-    sans: {
-      family: "Pair Geist",
-      short: "Geist",
-      from: GEIST,
-      files: [{ member: "geist-font/Geist/variable/Geist[wght].ttf" }],
-      licence: { from: GEIST, member: "geist-font/OFL.txt" },
-    },
-    mono: {
-      family: "Pair Geist Mono",
-      short: "Geist Mono",
-      from: GEIST,
-      files: [{ member: "geist-font/GeistMono/variable/GeistMono[wght].ttf" }],
-      licence: { from: GEIST, member: "geist-font/OFL.txt" },
     },
   },
 ];
@@ -707,16 +686,8 @@ const pairRule = (
 
 const records: Record<string, { sans: FaceRecord; mono: FaceRecord }> = {
   today: {
-    sans: await todayOf(
-      "AtkinsonHyperlegibleNext.ttf",
-      "Atkinson Hyperlegible Next Variable",
-      "Atkinson Hyperlegible Next"
-    ),
-    mono: await todayOf(
-      "AtkinsonHyperlegibleMono.ttf",
-      "Atkinson Hyperlegible Mono Variable",
-      "Atkinson Hyperlegible Mono"
-    ),
+    sans: await todayOf("Geist.ttf", "Geist Variable", "Geist"),
+    mono: await todayOf("GeistMono.ttf", "Geist Mono Variable", "Geist Mono"),
   },
 };
 const faceRules: string[] = [];

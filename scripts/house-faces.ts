@@ -7,7 +7,7 @@
  * `unicode-range` is not what it holds, a piece without the face's `wght`
  * axis, or a glyph text can reach in the whole file (HarfBuzz's closure of
  * every code point it holds, through every layout feature the face keeps:
- * all of Figtree's) that no piece holds; when a face's declared axis is not
+ * all of the sans face's) that no piece holds; when a face's declared axis is not
  * its file's; and when a piece's axis is not the weight range it serves.
  * Beside it, each face's local fallback, sized to the face by Capsize's
  * `createFontStack` from the face's own file (`@capsizecss/unpack`) and the
@@ -165,7 +165,7 @@ for (const face of readHouseFaces()) {
   // The same cut with each glyph's name kept, against the whole file cut
   // as one: every glyph text reaches in the file through the features the
   // face keeps stands in a piece, the alternates those features reach
-  // included. A glyph nothing reaches (Figtree's `.null`) stands in neither.
+  // included. A glyph nothing reaches (a `.null`) stands in neither.
   const glyphs = new Set(
     piecesOf(named, face.file).flatMap((piece) => [
       ...glyphNames(fontOf(piece.bytes)),
