@@ -72,9 +72,11 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    one): a strip of the panel showed through it. */
 html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; background: var(--color-surface-page);
   scroll-padding-block-start: var(--stage-room, 0px);
-  /* What the column keeps above and below the drawing (its padding below): a drawing whose screen is the window's (width.ts
-     \`windowDown\`, the design graph's Adapt) stands as tall as the room left, so an h-dvh app fills the stage under the head. */
-  ${WINDOW_INSET}: calc(2 * var(--spacing-space-4) + var(--stage-room, 0px)); }
+  /* What the column keeps below a drawing whose screen is the window's (width.ts \`windowDown\`, the design graph's Adapt): its
+     gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
+     stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
+     inset (--stage-room, stage.ts), the way a page reads a safe area's. */
+  ${WINDOW_INSET}: var(--spacing-space-4); }
 /* The stage's floating head (the panel's StagePane) over the page's top: the column pads its top by its room (--stage-room,
    said by the panel), so the drawing at rest stands clear of it and scrolls beneath it, and the scroll edge effect under it
    blurs and fades what scrolls there into the page's ground, clear at rest (DESIGN.md, The Title Bars Follow Liquid Glass Rule). */
@@ -90,6 +92,11 @@ html.cawco-stage-page body { margin: 0; min-block-size: 100%; container-type: in
 html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3);
   box-sizing: border-box; inline-size: max-content; min-inline-size: 100%; min-block-size: 100dvh;
   padding: calc(var(--spacing-space-4) + var(--stage-room, 0px)) var(--stage-gutter, var(--spacing-space-4)) var(--spacing-space-4); }
+/* A whole screen at the page's own window (stage.ts \`screenKey\`: a drawing as tall as its screen under Adapt) stands from the
+   window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
+   clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
+html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0; }
+html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room: 0px; }
 /* The drawing laid out at its width (a container its rules answer), shown at its own: no paper stands beside a component held
    to its measure. Its height held while the next drawing mounts, so the page's scroll stays where it stood. What spills
    past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md, Shadows: the overlay's 48px blur): cut at

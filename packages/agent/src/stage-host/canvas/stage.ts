@@ -201,8 +201,16 @@ const IDLE_MOST_MS = 2000;
 const GUTTER = "--spacing-space-4";
 /** The gutter the page keeps beside the drawing now (page-style.ts): {@link GUTTER}'s, or less where the window lacks the room. */
 const STAGE_GUTTER_VAR = "--stage-gutter";
-/** The room the stage's floating head takes over the page's top (page-style.ts), px as the panel said it. */
+/**
+ * The room the stage's floating head takes over the page's top (page-style.ts), px as the panel said it, set on the page's
+ * root. A drawing reads it, inherited, as its top inset, the way a page reads a safe area's: a whole screen at the page's
+ * own window (Adapt, {@link SCREEN_CLASS}) stands from the window's top under the head, so its scrollers pad their top by
+ * it and its bars stand below it, while its content scrolls beneath the head. Any other drawing stands clear of the head
+ * under the column's padding, and reads 0px (page-style.ts sets it on the frame).
+ */
 const STAGE_ROOM_VAR = "--stage-room";
+/** On the page's root while the drawing is a whole screen at the page's own window (`screenKey`): page-style.ts stands it from the window's top. */
+const SCREEN_CLASS = "cawco-stage-screen";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
 /** The gap between the kept drawing and the compared one where the two stand side by side. */
@@ -701,14 +709,6 @@ export function bootStage(page: Page): Mode {
   // browser, a reload put the page back where the last load stood, and
   // the board laid out tall while it loaded let it land at its foot.
   history.scrollRestoration = "manual";
-  // The scroll edge effect under the panel's floating head shows once the
-  // page has scrolled: clear at rest (page-style.ts).
-  const edge = () =>
-    document.documentElement.classList.toggle(
-      "cawco-stage-scrolled",
-      scrollY > 0
-    );
-  addEventListener("scroll", edge, { passive: true });
   const canvas = canvasOf();
   canvas.classList.add("cawco-stage");
   /** The one drawing: the live instance of the state the panel keeps. */
@@ -831,18 +831,52 @@ export function bootStage(page: Page): Mode {
   const tell = <Type extends StageAnswer>(type: Type, body: PageBody<Type>) =>
     dispatchEvent(new CustomEvent(type, { detail: body }));
 
-  // Which way the page scrolled, said once it turns past a dead zone: the
-  // panel's tools over the drawing's foot leave on the way down and come
-  // back on the way up.
+  // The stage's scroll: the page's own, or a scroller of the drawing's
+  // whose top stands under the head (a whole screen's, which scrolls
+  // inside itself beneath it, page-style.ts). The scroll edge effect under
+  // the panel's floating head shows once either has left its top, clear at
+  // rest; and which way it scrolled is said once it turns past a dead
+  // zone: the panel's tools over the drawing's foot leave on the way down
+  // and come back on the way up. Heard in the capture phase, where an
+  // element's scroll, which never bubbles, passes the document too.
   {
     const scrolled = scrollTurns((down) => tell(STAGE_SCROLLED, { down }));
-    addEventListener(
+    /** The drawing's scrollers under the head that stand scrolled from their top. */
+    const awayUnder = new Set<Element>();
+    const root = document.documentElement;
+    document.addEventListener(
       "scroll",
-      () =>
-        scrolled(
-          (document.scrollingElement ?? document.documentElement).scrollTop
-        ),
-      { passive: true }
+      (event) => {
+        const whole = document.scrollingElement ?? root;
+        const at = event.target === document ? whole : event.target;
+        if (!(at instanceof Element)) {
+          return;
+        }
+        if (at !== whole) {
+          if (
+            !drawing.contains(at) ||
+            at.getBoundingClientRect().top >= tokenPx(STAGE_ROOM_VAR)
+          ) {
+            return;
+          }
+          if (at.scrollTop > 0) {
+            awayUnder.add(at);
+          } else {
+            awayUnder.delete(at);
+          }
+        }
+        for (const one of awayUnder) {
+          if (!one.isConnected) {
+            awayUnder.delete(one);
+          }
+        }
+        root.classList.toggle(
+          "cawco-stage-scrolled",
+          whole.scrollTop > 0 || awayUnder.size > 0
+        );
+        scrolled(at.scrollTop);
+      },
+      { capture: true, passive: true }
     );
   }
 
@@ -1683,6 +1717,7 @@ export function bootStage(page: Page): Mode {
       return;
     }
     drawnWidth = drawn;
+    standsAsScreen(atWindow ? fitKey(live) : null);
     const scale = scaleOf(drawn);
     // The window's own width inside its scroller's gutters: at the window, the one the delivery found.
     const inside = atWindow ? windowAcross : windowRoom();
@@ -1705,6 +1740,35 @@ export function bootStage(page: Page): Mode {
     }
     reread();
     guidesSoon();
+  }
+
+  /**
+   * The drawing at the page's own window that stands as a whole screen,
+   * by {@link fitKey}: null while none does. A drawing as tall as its
+   * screen (an `h-dvh` app, one drawn to fill it) is a screen and stands
+   * from the window's top under the head, reading the head's room as its
+   * top inset ({@link STAGE_ROOM_VAR}); one shorter or taller is content
+   * the page holds clear of the head and scrolls beneath it. Once a screen,
+   * it stays one as it grows past its screen (its own inset added to a
+   * `min-h-dvh` root's content), until it stands shorter than it or
+   * another drawing takes its place.
+   */
+  let screenKey: string | null = null;
+
+  /** Whether the drawing laid out at the page's own window under `key` (null: at a width) is a whole screen, read on the delivery's layout, and the page's root marked so. */
+  function standsAsScreen(key: string | null): void {
+    let screen = false;
+    if (key !== null) {
+      const tall = drawing.offsetHeight;
+      // Its screen: the window less what the page keeps below it (page-style.ts WINDOW_INSET, the column's padding there).
+      const down =
+        windowHeight() -
+        Number.parseFloat(getComputedStyle(canvas).paddingBlockEnd);
+      screen =
+        key === screenKey ? tall >= down - 1 : Math.abs(tall - down) <= 1;
+    }
+    screenKey = screen ? key : null;
+    document.documentElement.classList.toggle(SCREEN_CLASS, screen);
   }
 
   /**
@@ -2526,8 +2590,9 @@ export function bootStage(page: Page): Mode {
             0,
             Math.ceil(
               frame.offsetHeight +
-                2 * tokenPx(GUTTER) +
-                tokenPx(STAGE_ROOM_VAR) -
+                (screenKey === null
+                  ? 2 * tokenPx(GUTTER) + tokenPx(STAGE_ROOM_VAR)
+                  : tokenPx(GUTTER)) -
                 windowHeight()
             )
           ),
