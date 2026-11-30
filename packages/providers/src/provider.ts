@@ -81,7 +81,7 @@ export interface ExternalActor {
   /** Their picture on the source; null when it gave none. */
   avatarUrl: string | null;
   kind: "person" | "bot" | "app";
-  /** `bewinxed` on GitHub; a Linear user's name. A comment's heading names them by it. */
+  /** `robinvale` on GitHub; a Linear user's name. A comment's heading names them by it. */
   login: string;
   /** The fleet member they are, once a login → member map exists (tsk-138); null until then. */
   memberId: string | null;

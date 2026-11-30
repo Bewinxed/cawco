@@ -5,6 +5,7 @@
 """Traces Caw's loop takes into the vector drawings the status files (../caw/<status>.riv) are built from.
 
 usage: uv run trace.py [loop ...]        (default: every loop in ../loops/takes.json)
+       BACKLOT_ORIGIN=https://<host> fetches takes not yet cached
        uv run trace.py --halo [loop ...] yellow traced where the take has none, per drawing on disk
        uv run trace.py --eyes [loop ...] eye whites the drawings on disk show see-through; exits
                                          non-zero if any loop has one
@@ -49,7 +50,9 @@ STILLS = HERE.parent / "stills"
 # Where takes are fetched to: the XDG Base Directory spec's cache home, which is $XDG_CACHE_HOME
 # when it is set and not empty and ~/.cache otherwise (a workspace sets it to a writable place).
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "caw-loops"
-MEDIA = "https://backlot.bewinxed.com/api/takes/{}/media"
+# The Backlot that holds the takes, as an origin (https://<host>): BACKLOT_ORIGIN, read where a take
+# is fetched, with no default.
+MEDIA = "/api/takes/{}/media"
 # The repo formatter's line width (Biome).
 LINE = 80
 
@@ -261,7 +264,11 @@ def frames_of(state: str, take: str) -> np.ndarray:
     CACHE.mkdir(parents=True, exist_ok=True)
     mp4 = CACHE / f"{take}.mp4"
     if not mp4.exists():
-        subprocess.run(["curl", "-fsS", "-o", str(mp4), MEDIA.format(take)], check=True)
+        origin = os.environ.get("BACKLOT_ORIGIN")
+        if not origin:
+            sys.exit(f"take {take} is not cached: set BACKLOT_ORIGIN to the Backlot holding it")
+        url = origin.rstrip("/") + MEDIA.format(take)
+        subprocess.run(["curl", "-fsS", "-o", str(mp4), url], check=True)
     probe = subprocess.run(
         [
             "ffprobe",

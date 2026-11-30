@@ -2,8 +2,8 @@ import { getDomain, parse } from "tldts";
 
 /**
  * Where a name's registrable domain begins, by the Public Suffix List
- * (publicsuffix.org, read through tldts): `outpost.bewinxed.com` is
- * `bewinxed.com`, `relay.northwind.co.uk` is `northwind.co.uk`, and
+ * (publicsuffix.org, read through tldts): `outpost.example.com` is
+ * `example.com`, `relay.northwind.co.uk` is `northwind.co.uk`, and
  * `foo.s3.amazonaws.com` is `foo.s3.amazonaws.com`, a private suffix's
  * own. Null for an address or a name under no public suffix (localhost, a
  * .local name).

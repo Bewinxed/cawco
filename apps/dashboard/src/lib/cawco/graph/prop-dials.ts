@@ -54,7 +54,7 @@ const IDENTIFIER =
 const SAMPLE = {
   long: "The tray's chips wrap onto a second line once a project has more than nine sessions, and the last chip slides under the composer, so pressing it opens the wrong session.",
   longIdentifier:
-    "https://github.com/bewinxed/cockpit/compare/main...cawco/5d20079d-fix-tray-chip-overflow-when-a-project-has-more-than-nine-sessions",
+    "https://github.com/robinvale/cockpit/compare/main...cawco/5d20079d-fix-tray-chip-overflow-when-a-project-has-more-than-nine-sessions",
   noSpaces: "Donaudampfschiffahrtsgesellschaftskapitänsmützenabzeichen",
   emoji: "🚀 Ship the tray fix 🎉🔥 before Thursday 👀",
   rightToLeft: "إصلاح شريحة CawCo tray على iOS 27 قبل الإصدار",

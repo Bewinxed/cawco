@@ -2,9 +2,9 @@
  * A task's activity, its comments drawn (Component Story Format 3, live
  * components): a comment carried from GitHub is its words alone under its
  * author's login, with GitHub's mark and a link out to it there. The data
- * is tsk-127's comment by Bewinxed on Bewinxed/cawco issue #1, as its entry
+ * is tsk-127's comment by robinvale on Bewinxed/cawco issue #1, as its entry
  * reads once the file pass recast its heading
- * (`### Bewinxed · github · <url> · <time>`).
+ * (`### robinvale · github · <url> · <time>`).
  */
 import type { ExternalComment } from "@cawco/core/external-items";
 import { HOUR_MS } from "@cawco/core/time";
@@ -19,7 +19,7 @@ const hookTest: ExternalComment = {
   url: "https://github.com/Bewinxed/cawco/issues/1#issuecomment-6401439683",
   author: {
     source: "github",
-    login: "Bewinxed",
+    login: "robinvale",
     name: null,
     avatarUrl: null,
     url: null,
@@ -34,7 +34,7 @@ const hookTest: ExternalComment = {
 /** tsk-127's carried comment, as its heading names it. */
 const carried: TaskComment = {
   at: HOOK_TEST_AT,
-  author: { name: "Bewinxed", mover: null, id: null },
+  author: { name: "robinvale", mover: null, id: null },
   text: "Hook test: this comment should reach tsk-127 on the CawCo board by itself.",
   via: hookTest,
 };
@@ -59,10 +59,10 @@ export default {
   },
 };
 
-/** tsk-127's comment from GitHub: Bewinxed's words, GitHub's mark, a link out. */
+/** tsk-127's comment from GitHub: robinvale's words, GitHub's mark, a link out. */
 export const CarriedFromGitHub = {};
 
-/** The same comment after Bewinxed changed its words on GitHub. */
+/** The same comment after robinvale changed its words on GitHub. */
 export const EditedOnGitHub = {
   args: {
     comments: [

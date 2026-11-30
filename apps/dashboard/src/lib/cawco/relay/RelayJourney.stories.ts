@@ -2,8 +2,8 @@
  * The stream relay journey's sheet (Component Story Format 3, live
  * components): every state of the guided set-up from the journey design,
  * on the owner's own setup (build-box at 37.211.158.28 behind a router at
- * 192.168.1.20, reached through outpost.bewinxed.com, the relay's name
- * turn.bewinxed.com). Each state stands twice: in Settings › Browsers at
+ * 192.168.1.20, reached through outpost.example.com, the relay's name
+ * turn.example.com). Each state stands twice: in Settings › Browsers at
  * 1440 and in Caw's panel or on a phone at 390. The meta's args are every
  * story's; a story's own args are what it changes. The model is core's
  * (stream-relay.ts), as the hub sends it.
@@ -20,7 +20,7 @@ const machine = {
   address: "37.211.158.28",
   lan: "192.168.1.20",
 };
-const name = "turn.bewinxed.com";
+const name = "turn.example.com";
 /** 17 Jan 2027, 10:00 UTC: the certificate's end. */
 const ENDS = Date.UTC(2027, 0, 17, 10);
 /** Today, 14:02: when the phone proved it. */
@@ -74,7 +74,7 @@ export default {
   component: RelayJourney,
   args: {
     view: "journey",
-    domain: "outpost.bewinxed.com",
+    domain: "outpost.example.com",
     machine,
     candidates: 1,
     steps: path({}),
@@ -159,7 +159,7 @@ const tokenRefused = {
       name,
       finding: "proxied",
       tokenWhy:
-        "Cloudflare refused the token (Invalid API Token, code 1000). Make one from the Edit zone DNS template for bewinxed.com, then paste it again.",
+        "Cloudflare refused the token (Invalid API Token, code 1000). Make one from the Edit zone DNS template for example.com, then paste it again.",
     },
   }),
 };
@@ -202,7 +202,7 @@ const certificateTokenRefused = {
       step: "certificate",
       state: "needs",
       tokenWhy:
-        "Cloudflare has no zone bewinxed.com this token can reach. Make one from the Edit zone DNS template for bewinxed.com, then paste it again.",
+        "Cloudflare has no zone example.com this token can reach. Make one from the Edit zone DNS template for example.com, then paste it again.",
     },
   }),
 };
@@ -279,7 +279,7 @@ const certificateFailed = {
     certificate: {
       step: "certificate",
       state: "failed",
-      why: "Let's Encrypt did not issue a certificate for turn.bewinxed.com (DNS problem: NXDOMAIN looking up TXT). Check the token can edit bewinxed.com's DNS, then Retry.",
+      why: "Let's Encrypt did not issue a certificate for turn.example.com (DNS problem: NXDOMAIN looking up TXT). Check the token can edit example.com's DNS, then Retry.",
     },
     start: { step: "start", state: "waiting" },
   }),
@@ -380,7 +380,7 @@ export const NoName = { args: noName, parameters: { viewport: 1440 } };
 /** F · No name, on a phone. */
 export const NoNamePhone = { args: noName, parameters: { viewport: 390 } };
 
-/** Needs you's ticked row, in Caw's panel: live at turn.bewinxed.com, and Settings › Browsers to open. */
+/** Needs you's ticked row, in Caw's panel: live at turn.example.com, and Settings › Browsers to open. */
 export const DonePhone = {
   args: { view: "done", summary: proven, row: true },
   parameters: { viewport: 390 },

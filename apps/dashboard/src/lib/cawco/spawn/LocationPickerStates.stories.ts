@@ -31,12 +31,12 @@ export const Picked = {
 
 /** A repository already cloned there: the session uses that clone. */
 export const AlreadyCloned = {
-  args: { repo: "https://github.com/bewinxed/cockpit.git" },
+  args: { repo: "https://github.com/robinvale/cockpit.git" },
 };
 
 /** A folder of the repository's name holds another one: nothing can be cloned there. */
 export const FolderInTheWay = {
-  args: { repo: "https://github.com/bewinxed/dotfiles.git" },
+  args: { repo: "https://github.com/robinvale/dotfiles.git" },
 };
 
 /** A git URL from another host, taken as it is written. */

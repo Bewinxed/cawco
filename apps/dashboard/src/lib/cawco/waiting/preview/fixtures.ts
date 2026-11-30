@@ -91,7 +91,7 @@ const PARKED: WaitingAsk[] = [
   {
     kind: "permission",
     requestId: "r-push",
-    summary: "Push 3 commits to bewinxed/cockpit on cawco/2d728bdf",
+    summary: "Push 3 commits to robinvale/cockpit on cawco/2d728bdf",
     from: {
       id: "s-land",
       title: "Land the title bars",
