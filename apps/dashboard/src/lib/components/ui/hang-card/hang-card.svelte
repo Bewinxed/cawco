@@ -791,7 +791,7 @@
      stacking context the card's own z-index is held inside, or the card
      stood under the page's dock. -->
 <Content
-  style="--surface-level: {surfaceLevel}"
+  data-level={surfaceLevel}
   preventOverflowTextSelection={false}
   data-glass-card={glass || undefined}
   data-safe-bottom

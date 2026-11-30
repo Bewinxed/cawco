@@ -84,7 +84,7 @@
 
 <div class="flex justify-center bg-bg px-space-3 pt-space-4 pb-space-6">
   <div
-    style:--surface-level={surfaceLevel}
+    data-level={surfaceLevel}
     class={floatingSurface({
       class:
         "flex max-h-(--card-max) w-full max-w-(--card-w) flex-col p-space-3",

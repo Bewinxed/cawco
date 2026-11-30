@@ -13,14 +13,13 @@
       tone: {
         default: "",
         muted: "text-tx-2",
-        live: "lift-solid [--lift-ink:var(--color-live)] [--lift-solid:var(--color-live-fill)]",
-        accent: "lift-tint [--lift-ink:var(--color-accent)]",
+        live: "lift-solid ink-live [--lift-solid:var(--color-live-fill)]",
+        accent: "lift-tint ink-accent",
         caution:
-          "lift-solid [--lift-ink:var(--color-caution)] [--lift-solid:var(--color-caution-fill)]",
+          "lift-solid ink-caution [--lift-solid:var(--color-caution-fill)]",
         success:
-          "lift-solid [--lift-ink:var(--color-success)] [--lift-solid:var(--color-success-fill)]",
-        danger:
-          "lift-solid [--lift-ink:var(--color-danger)] [--lift-solid:var(--color-danger-fill)]",
+          "lift-solid ink-success [--lift-solid:var(--color-success-fill)]",
+        danger: "lift-solid ink-danger [--lift-solid:var(--color-danger-fill)]",
       },
     },
   });

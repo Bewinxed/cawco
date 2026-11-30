@@ -15,36 +15,35 @@
         /* Kept for its callers: every lifted badge now takes the ground a
            step above whatever it stands on, a recess included. */
         raised: "text-tx",
-        secondary: "lift-ink [--lift-ink:var(--color-tx-2)]",
+        secondary: "lift-ink ink-tx-2",
         outline: "text-tx",
         ghost: "bg-transparent text-tx-2",
-        destructive: "lift-tint [--lift-ink:var(--color-danger)]",
-        live: "lift-tint [--lift-ink:var(--color-live)]",
+        destructive: "lift-tint ink-danger",
+        live: "lift-tint ink-live",
         /* Needs you: its ink over its tint, its Status dot before its word
            (the dot drawn before its children) unless a glyph leads it.
            Every status badge is its ink on a tint of that ink (owner,
            2026-11-24: "colored badges with matching text color"). */
-        attn: "lift-tint [--lift-ink:var(--color-needs)]",
-        done: "lift-tint [--lift-ink:var(--color-success)]",
-        fail: "lift-tint [--lift-ink:var(--color-danger)]",
+        attn: "lift-tint ink-needs",
+        done: "lift-tint ink-success",
+        fail: "lift-tint ink-danger",
         /* A release note's section (Caw's panel's surface brief, Update notice: "New in
            `note-new-*` with stars, Improved in `note-improved-*` with a
            rising graph, Fixed in `note-fixed-*` with a bug; each ink holds
            4.5:1 on its fill in both themes"). */
-        "note-new": "lift-tint [--lift-ink:var(--color-success)]",
-        "note-improved": "lift-tint [--lift-ink:var(--color-live)]",
-        "note-fixed": "lift-tint [--lift-ink:var(--color-caution)]",
+        "note-new": "lift-tint ink-success",
+        "note-improved": "lift-tint ink-live",
+        "note-fixed": "lift-tint ink-caution",
         link: "bg-transparent text-accent underline-offset-4 hover:underline",
         /* A count of what is set in its control's own hue (a filter's
            active count): the brand ink over its tint. A count, so in
            tabular figures (The Tabular Figure Rule) and at least square. */
-        brand:
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-accent)]",
+        brand: "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-accent",
         /* A count of what waits on the person (a settings section's
            faults): the attention pair, filled, for a figure with no word to
            carry the Status dot. */
         "attn-count":
-          "min-w-icon-lg lift-tint px-space-1 tabular-nums [--lift-ink:var(--color-needs)]",
+          "min-w-icon-lg lift-tint px-space-1 tabular-nums ink-needs",
       },
       /* The looks its callers draw over a variant, each as they drew it. */
       /**
@@ -97,8 +96,8 @@
         success: "text-success",
         muted: "text-tx-2",
         subtle: "text-tx-2",
-        "success-edge": "lift-tint [--lift-ink:var(--color-success)]",
-        "warning-edge": "lift-tint [--lift-ink:var(--color-caution)]",
+        "success-edge": "lift-tint ink-success",
+        "warning-edge": "lift-tint ink-caution",
         "muted-edge": "text-tx-2",
       },
       /** Its glyph and words a hairline apart. */

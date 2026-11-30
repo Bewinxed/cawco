@@ -597,7 +597,7 @@
      is the sheet's own content: the sheet draws the surface and the corners,
      and the card neither (no second sheet inside it). -->
 <section
-  style:--surface-level={surfaceLevel}
+  data-level={surfaceLevel}
   data-slot="side-card"
   data-side-card={of}
   data-side-surface-expanded={expanded || undefined}

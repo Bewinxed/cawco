@@ -19,10 +19,10 @@
            a status notice keeps that ground and the neutral ring and wears
            its status in its ink and its tile (pin 109). */
         default: "text-tx",
-        destructive: "lift-ink [--lift-ink:var(--color-danger)]",
-        warning: "lift-ink [--lift-ink:var(--color-caution)]",
-        success: "lift-ink [--lift-ink:var(--color-success)]",
-        info: "lift-ink [--lift-ink:var(--color-live)]",
+        destructive: "lift-ink ink-danger",
+        warning: "lift-ink ink-caution",
+        success: "lift-ink ink-success",
+        info: "lift-ink ink-live",
       },
       /** A notice on a card: the card's corner, sharing the lifted surface. */
       surface: {
@@ -98,8 +98,7 @@
   class={cn("lift", alertVariants({ variant, surface }), className)}
   data-slot="alert"
   role="alert"
-  style:--surface-level={level}
-  style:--surface-offset={0}
+  data-level={level}
   bind:this={ref}
   {...restProps}
 >

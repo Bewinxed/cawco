@@ -727,8 +727,8 @@
 @layer components {
   /* A toast is a float on the surface ladder (theme.css `surface`, as a
      popover's card and a dialog are): two steps above the page it opens
-     over (ui/elevated's float), its ground, ring, night rim and layered
-     shadow that level's, in place of sonner's own fill, edge and shadow;
+     over (ui/elevated's float; sonner.svelte names it `level-2`), its
+     ground, ring, night rim and layered shadow that level's, in place of sonner's own fill, edge and shadow;
      its buttons stand a step above it (sonner.svelte). It is a box on the
      lead grid (design.css `lead-grid`), one inset step round its ink: its
      glyph (sonner's `data-icon` cell) centred in the lead column, its title
@@ -740,7 +740,6 @@
      never wraps: the words shrink first, centred by `align-content`). */
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
     @apply surface lead-axis;
-    --surface-level: 2;
     flex-wrap: wrap;
     gap: var(--spacing-space-3);
     min-block-size: calc(var(--spacing-lead) + 2 * var(--spacing-space-3));
@@ -1127,7 +1126,7 @@
     --tw-prose-links: var(--color-accent);
     --tw-prose-bold: var(--color-tx);
     --tw-prose-counters: var(--color-tx-2);
-    --tw-prose-bullets: oklch(from var(--color-tx-2) l c h / 0.55);
+    --tw-prose-bullets: var(--prose-bullet);
     --tw-prose-hr: var(--color-ui-2);
     --tw-prose-quotes: var(--color-tx-2);
     --tw-prose-quote-borders: var(--color-ui-2);

@@ -161,7 +161,7 @@
        The theme's `sheet-pan` component rule says it, keyed on this
        element's data-slot and data-side. -->
   <SheetPrimitive.Content
-    style="--surface-level: {surfaceLevel}"
+    data-level={surfaceLevel}
     class={cn(
       "fixed side-bottom:inset-x-0 side-top:inset-x-0 side-left:inset-y-0 side-right:inset-y-0 side-top:top-0 side-right:right-0 side-bottom:bottom-0 side-left:left-0 z-(--layer-float) flex side-bottom:h-auto side-left:h-full side-right:h-full side-top:h-auto side-left:w-3/4 side-right:w-3/4 side-left:phone:max-w-96 side-right:phone:max-w-96 flex-col surface bg-clip-padding text-tx type-label timeline-scope-transcript-head",
       /* It travels its whole size from the edge it belongs to (`--sheet-away`),

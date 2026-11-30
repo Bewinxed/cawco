@@ -218,7 +218,8 @@
               event.preventDefault();
             }
           }}
-          style={`--ns-pop-width:${popoverWidth(surface.width)};--surface-level:${surfaceLevel}`}
+          style={`--ns-pop-width:${popoverWidth(surface.width)}`}
+          data-level={surfaceLevel}
           trapFocus={surface.trapFocus}
         >
           {#snippet child({ props, open })}

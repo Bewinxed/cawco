@@ -268,7 +268,7 @@
      the page has its pointer back at the dismissal (floating-presence). -->
 <PopoverPortal {...portalProps}>
   <PopoverPrimitive.ContentStatic
-    style="--surface-level: {surfaceLevel}"
+    data-level={surfaceLevel}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface({ motion }),

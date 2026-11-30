@@ -1743,7 +1743,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape inside the shelf is heard on the region, as it passes up from the row's field -->
         <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape inside the shelf (a row's reason field, then the shelf) is heard on the region; every control in it is its own button or field -->
         <section
-          style:--surface-level={surfaceLevel}
+          data-level={surfaceLevel}
           data-slot="shelf"
           aria-label={shelf === "failed"
             ? "Failed delegates"

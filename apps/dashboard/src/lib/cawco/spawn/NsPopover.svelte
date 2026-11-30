@@ -276,7 +276,8 @@
               event.preventDefault();
             }
           }}
-          style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px;--surface-level:${surfaceLevel}`}
+          style={`--ns-pop-width:${popoverWidth(width)};--ns-pop-gap:${gap}px`}
+          data-level={surfaceLevel}
           {trapFocus}
         >
           {#snippet child({ props, open })}

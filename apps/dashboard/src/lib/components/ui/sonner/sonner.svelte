@@ -162,7 +162,9 @@
       : pageDirection()}
     toastOptions={{
       ...restProps.toastOptions,
-      class: cn("pointer-events-auto", restProps.toastOptions?.class),
+      /* A toast floats two steps up the ladder, as a float over the page
+         does (`level-2`, tokens.css; app.css draws it as `surface`). */
+      class: cn("pointer-events-auto level-2", restProps.toastOptions?.class),
       /* A toast's action and cancel are the kit Button (TOAST_BUTTON):
          its sizes, its 44 under a finger, its press, a step above the
          toast on the control surface. Its title and line are the words of

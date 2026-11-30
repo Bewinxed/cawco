@@ -51,7 +51,7 @@
      coordinates. -->
 <DropdownMenuPortal {...portalProps}>
   <DropdownMenuPrimitive.SubContentStatic
-    style="--surface-level: {surface.level}"
+    data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface(),

@@ -49,7 +49,6 @@
   data-slot="elevated"
   data-level={level}
   class={cn(elevatedVariants({ look }), className)}
-  style:--surface-level={level}
   {...rest}
 >
   {@render children()}

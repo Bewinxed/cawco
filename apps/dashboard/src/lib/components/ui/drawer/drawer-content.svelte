@@ -244,16 +244,9 @@
    * whose host or content draws its head (`hosted`, `ownHead`) draws none
    * of this.
    */
-  /** Its step on the surface ladder (ui/elevated), held on its own box
-      (vaul writes its style) for its surface, drawn on ::before, to read. */
+  /** Its step on the surface ladder (ui/elevated), said on its own box
+      (`data-level`) for its surface, drawn on ::before, to read. */
   const surfaceLevel = rise();
-  $effect(() => {
-    const node = ref;
-    if (!node) {
-      return;
-    }
-    return holdStyle(node, { "--surface-level": String(surfaceLevel) });
-  });
 
   const floats = $derived(!(hosted || ownHead));
   let room = $state(0);
@@ -280,6 +273,7 @@
        120ms"); vaul's slide stands in the `vendor` layer under it
        (vite.config.ts, vendorComponentSheets). -->
   <DrawerPrimitive.Content
+    data-level={surfaceLevel}
     class={cn(
       "motion-reduce:sheet-fade group/drawer-content fixed z-(--layer-float) flex h-auto flex-col bg-transparent p-4 text-tx type-label before:absolute before:inset-2 before:-z-1 before:rounded-lg before:surface data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=left]:phone:max-w-96 data-[vaul-drawer-direction=right]:phone:max-w-96 data-[vaul-drawer-direction=bottom]:pb-[calc(--spacing(4)+var(--safe-bottom))] data-[vaul-drawer-direction=bottom]:before:inset-x-0 data-[vaul-drawer-direction=bottom]:before:bottom-0 data-[vaul-drawer-direction=bottom]:before:rounded-b-none",
       drawerContentVariants({ pad, height, width, closed, look }),

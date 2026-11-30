@@ -65,7 +65,7 @@
      the page has its pointer back at the dismissal (floating-presence). -->
 <ContextMenuPortal {...portalProps}>
   <ContextMenuPrimitive.ContentStatic
-    style="--surface-level: {surface.level}"
+    data-level={surface.level}
     {preventOverflowTextSelection}
     class={cn(
       floatingSurface({ motion }),

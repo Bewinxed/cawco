@@ -147,7 +147,7 @@
      pane's `{#if}` that shuts it is outside this component, a snippet
      render between. -->
 <section
-  style:--surface-level={surfaceLevel}
+  data-level={surfaceLevel}
   data-slot="plan"
   aria-labelledby={titleId}
   class={floatingSurface({

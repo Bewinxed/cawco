@@ -82,7 +82,7 @@
 </script>
 
 <section
-  style:--surface-level={surfaceLevel}
+  data-level={surfaceLevel}
   data-slot="waiting"
   aria-labelledby={titleId}
   class={floatingSurface({

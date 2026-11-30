@@ -76,7 +76,7 @@
         className
       )}
       data-slot="tooltip-content"
-      style="--surface-level: {surfaceLevel}"
+      data-level={surfaceLevel}
       {escapeKeydownBehavior}
       {interactOutsideBehavior}
       bind:ref
