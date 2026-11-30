@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from "svelte/elements";
+  import { tickVariants } from "#lib/components/ui/checkbox/checkbox.svelte";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { IconTick } from "#lib/icons.js";
   import { cn, type WithElementRef } from "#lib/utils.js";
@@ -126,9 +127,10 @@
       data-slot="option-mark"
     >
       {#if group.multiple}
-        {#if chosen}
-          <IconTick class="size-icon-sm" />
-        {/if}
+        <!-- The kit's one tick (checkbox `tickVariants`): it draws itself in
+             as its option is chosen and runs back out, on the checkbox's
+             clock, where it popped in and out whole. -->
+        <IconTick class={[tickVariants(), "size-icon-sm"]} data-on={chosen} />
       {:else}
         <!-- A radio's dot, drawn in its ring: it scales in on a spring as its
              option is chosen and out as another is, so the pick never

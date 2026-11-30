@@ -25,8 +25,9 @@
    * A tick that draws itself (DESIGN.md, Ticks and dots: "a checkbox tick
    * draws itself along its stroke over 160ms (120ms in a menu)"; "With
    * reduced motion both only fade"), the kit's one tick: the checkbox's, a
-   * menu item's, a select item's and a button's done check. Its stroke is
-   * dashed to the tick's length, which Tick.svelte sets to 1 (`pathLength`):
+   * menu item's, a select item's, an option's mark and a button's done
+   * check. Its stroke is dashed to the tick's length, which Tick.svelte
+   * sets to 1 (`pathLength`):
    * one dash a little longer than the path, then a gap longer than it, the
    * dash offset past the path's start so that no dash end (and no round
    * cap) sits on the path until it draws, and it draws in over its clock
