@@ -41,12 +41,16 @@ export interface JoinedDesign {
   keep: (key: "picked", file: string) => string | null;
 }
 
-/** What draws one direction of a design in a story, standing in for the graph's own stage page (graph/DirectionStage). */
+/**
+ * What mounts one direction of a design where no stage serves its page (a
+ * states fixture): its states file's story, the real component with its
+ * args, as the graph's stage mounts it (graph/DirectionStage in the product).
+ */
 export type DirectionDrawer = Component<{ direction: ParkedDirection }>;
 
 /** A conversation's page and design artifacts, as a reply's Preview finds one by its name and frames it. */
 interface BlockPages {
-  /** Draws one direction of a design in a story; the graph's own stage page when left out. */
+  /** Mounts one direction of a design where no stage serves it (a states fixture); the graph's own stage page when left out. */
   drawer?: DirectionDrawer;
   /** Where `page` is loaded from, with the origin its frame's words are heard from; or why it can't be. */
   frame: (
@@ -63,8 +67,20 @@ interface BlockPages {
   open: (artifact: ArtifactSummary) => Promise<string | null>;
   /** A name the list holds no artifact of: the list is read again, once per name. */
   seek: (name: string) => void;
-  /** The page's last picture, its still once its block is replaced; null when none was taken. */
-  still: (page: ArtifactSummary) => string | null;
+  /**
+   * Where the still the hub kept of one drawing of `artifact` (a design's
+   * drawing by its states file, a page by its name), as block `block` (its
+   * fence's program `source`) showed it when that version was written, is
+   * served, in either scheme (core block-stills.ts): what a replaced
+   * block stands as; null where none could be (a story's artifact it holds
+   * no picture of).
+   */
+  still: (
+    artifact: ArtifactSummary,
+    block: string,
+    source: string,
+    file: string
+  ) => { dark: string; light: string } | null;
 }
 
 /** A Pick's question as the session holds it: its record once asked, and whether it waits now. */
@@ -99,8 +115,10 @@ export interface BlockSources {
 
 /** A block's media sources, with whether the block was replaced. */
 export interface BlockMedia extends BlockSources {
-  /** The block's name, which its Picks' questions are kept by; none on a kept page. */
+  /** The block's name, which its Picks' questions and its designs' stills are kept by; none on a kept page. */
   readonly block?: string;
+  /** The block's program as its fence holds it, which its designs' stills are kept by; none on a kept page. */
+  readonly source?: string;
   /** Replaced: clips, sounds, pages and designs stand as stills, nothing live, and its Picks take no press. */
   readonly still: boolean;
 }

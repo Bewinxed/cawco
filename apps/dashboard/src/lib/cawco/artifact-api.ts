@@ -62,6 +62,18 @@ export async function searchArtifacts(
   );
 }
 
+/**
+ * Where the still the hub kept of one drawing of artifact `id` for a
+ * reply's block version (core block-stills.ts `blockStillKey`) is served
+ * in `scheme`: an element's src, which a replaced block stands as.
+ */
+export const blockStillUrl = (
+  id: string,
+  key: string,
+  scheme: "light" | "dark"
+): string =>
+  hubPath(hub.api.artifacts({ artifact: id }).stills({ key }), { scheme });
+
 /** Where an artifact's latest picture is served in `scheme`, named by when it was drawn. */
 export const thumbnailUrl = (
   id: string,

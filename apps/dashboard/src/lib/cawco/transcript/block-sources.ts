@@ -10,15 +10,17 @@
  * - a picture full size in the dashboard's Lightbox;
  * - a Preview's page or design among the session's artifacts as Files
  *   reads them: a page loaded from the origin that serves it
- *   (preview/page-source.ts), its still the thumbnail a pane last took of
- *   it; a design joined live, its pick written as the graph's head writes
- *   it, and opened on its graph in the session's panel;
+ *   (preview/page-source.ts); a design joined live, its pick written as
+ *   the graph's head writes it, and opened on its graph in the session's
+ *   panel; either's still the picture the hub kept of it as the block's
+ *   version was written (core block-stills.ts);
  * - a Pick's question among the session's parked asks (its open one, by
  *   the block and Pick it carries, core asks.ts `block`) and its record
  *   (block-picks.svelte.ts), answered as the composer answers a question
  *   (stores/commands.svelte.ts `permission.answer`).
  */
 
+import { blockStillKey } from "@cawco/core/block-stills";
 import { type BlockPickRecord, blockFile } from "@cawco/core/inline-blocks";
 import { isRecord } from "@cawco/core/is-record";
 import { projectPagePlace } from "@cawco/core/preview/routes";
@@ -28,8 +30,7 @@ import { transcriptWords } from "@cawco/core/words/transcript";
 import { hub } from "#lib/platform/hub.js";
 import { hubFile } from "#lib/platform/hub-file.js";
 import { failureWords } from "#lib/platform/hub-read.js";
-import { theme } from "#lib/theme.svelte.js";
-import { showArtifact, thumbnailUrl } from "../artifact-api";
+import { blockStillUrl, showArtifact } from "../artifact-api";
 import { artifactsOf, readArtifacts } from "../files/files.svelte";
 import { lightbox } from "../lightbox/lightbox-state.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
@@ -136,10 +137,13 @@ export const transcriptSources = (
             : { instance: session().instanceId },
           projectPagePlace(page.id)
         ),
-      still: (page) =>
-        page.thumbnail
-          ? thumbnailUrl(page.id, page.thumbnail, theme.resolved)
-          : null,
+      still: (artifact, block, source, file) => {
+        const key = blockStillKey(block, source, file);
+        return {
+          light: blockStillUrl(artifact.id, key, "light"),
+          dark: blockStillUrl(artifact.id, key, "dark"),
+        };
+      },
       seek: (name) => {
         if (sought.has(name)) {
           return;

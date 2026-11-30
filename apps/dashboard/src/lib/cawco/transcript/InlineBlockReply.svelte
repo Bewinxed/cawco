@@ -5,8 +5,8 @@
    * person's message in its well, then the agent's reply with a block
    * (InlineBlock) between its two paragraphs, so the block is judged where
    * it lives. Its files, pages and designs are the story's own
-   * (block-fixture.ts), each design's direction drawn by the graph's
-   * stand-in (DirectionStandIn).
+   * (block-fixture.ts), each design's direction its states file's story
+   * mounted as the graph's stage mounts it (StatesMount).
    *
    * Its Picks are the mock hub's: `picks` says how each question stands
    * (open, answered where, dismissed, withdrawn), and a press on an open
@@ -25,9 +25,9 @@
     type FixturePicks,
     fixtureSources,
   } from "./block-fixture";
-  import DirectionStandIn from "./DirectionStandIn.svelte";
   import InlineBlock from "./InlineBlock.svelte";
   import { REPLY_FRAME } from "./reply-frame";
+  import StatesMount from "./StatesMount.svelte";
 
   let {
     asked,
@@ -64,7 +64,7 @@
       () => pages,
       {
         designs: () => designs,
-        drawer: DirectionStandIn,
+        drawer: StatesMount,
         ...(picks
           ? {
               picks: () => {
