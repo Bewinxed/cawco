@@ -3,8 +3,9 @@
   conversation made, found by the name the agent gave it among the
   session's artifacts, live in the block. A design (a component artifact)
   is framed on its graph's own stage (BlockDesign); an HTML page
-  (artifact_create with `html`) as follows. Either carries one act under
-  it, opening it in the session's panel, a design on its design graph,
+  (artifact_create with `html`) as follows. Either stands in one frame
+  with its caption, and carries one act on the frame's foot, opening it in
+  the session's panel, a design on its design graph,
   where he pins it. A name the list doesn't hold yet reads the list again
   once (an artifact made for the reply, `inline`, is listed as it is made). The page
   stands at its own address on the origin that serves it (`/__cawco/page/
@@ -17,8 +18,8 @@
   It loads only once its block draws (TranscriptBlock draws a block as it
   nears the view). Sized by its agent it takes that room, unsized the
   reply's measure (block-size.ts), at a screen's 16:10, the page scrolling
-  inside it. Replaced, its block holds no frame: it stands as the page's
-  last picture (its thumbnail), or a box of the frame's shape naming it.
+  inside it. Replaced, its block holds no live page: it stands as the
+  picture kept of it as the block's version was written (KeptStill).
   A name no page of the conversation has, or a page that can't open, says
   so in one line in its place; a page nothing serves any more (the proxy's
   own page in its frame) draws every frame's down state over it.
@@ -33,7 +34,7 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
-  import { IconArtifactPageLinear, IconExternal } from "#lib/icons.js";
+  import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
@@ -41,6 +42,7 @@
   import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
   import { BLOCK_ROOM, blockSize } from "./block-size";
+  import KeptStill from "./KeptStill.svelte";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
   let {
@@ -91,7 +93,8 @@
     }
     openRefused = await media.pages.open(found);
   }
-  const still = $derived(page && media.pages ? media.pages.still(page) : null);
+  /** Open in panel stands under it: a live block whose session can open it. */
+  const opens = $derived(Boolean(found && media.pages?.open && !media.still));
 
   let frame = $state<HTMLIFrameElement>();
   let served = $state<{ origin: string; src: string } | null>(null);
@@ -200,105 +203,96 @@
   });
 </script>
 
-<!-- mark-line: the page stands over its caption, in a column -->
-<figure
-  class={["m-0 min-w-0 max-w-full", BLOCK_ROOM[size]]}
-  data-slot="block-preview"
->
-  {#if found === null}
-    <p
-      class="m-0 type-meta text-tx-2 wrap-anywhere"
-      data-slot="media-gone"
-    >
-      {transcriptWords.blockArtifactMissing(asked)}
-    </p>
-  {:else if design}
-    <BlockDesign {design} frame={frameAsked} />
-  {:else if problem}
-    <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
-      {transcriptWords.blockPageFailed(title, problem)}
-    </p>
-  {:else if media.still}
-    {#if still}
-      <img
-        alt={title}
-        class="block aspect-16/10 w-full rounded-sm object-cover object-top outline-1 -outline-offset-1 outline-tx/10"
-        data-slot="page-still"
-        src={still}
-      />
-    {:else}
-      <!-- As tall as its title, never a screen's 16:10: a replaced block is
-           folded to its first rows (InlineBlock), and an empty screen-sized
-           box there left the fold blank, its title below it. -->
-      <div
-        class="mark-line flex w-full min-w-0 items-center gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-2 text-tx-2"
-        data-slot="page-still"
+<!-- One framed unit: a panel one step above the reply (`surface-flow`)
+     holding the drawing in its well, inset one step so the well's corner
+     nests in the panel's, and the caption and Open in panel on the foot
+     under it, the caption on the well's text inset. A name no artifact of
+     the conversation has stands as a line, with no frame to hold nothing. -->
+{#if found === null}
+  <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
+    {transcriptWords.blockArtifactMissing(asked)}
+  </p>
+{:else}
+  <!-- mark-line: the drawing stands over its foot, in a column -->
+  <figure
+    class={[
+      "m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-space-1 surface-flow [&>[data-slot=direction-well]]:grow",
+      BLOCK_ROOM[size],
+    ]}
+    data-slot="block-preview"
+  >
+    {#if design}
+      <BlockDesign {design} frame={frameAsked} />
+    {:else if problem}
+      <p
+        class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
+        data-slot="media-gone"
       >
-        <IconArtifactPageLinear class="size-icon-md flex-none" />
-        <span class="min-w-0 type-meta wrap-anywhere">{title}</span>
+        {transcriptWords.blockPageFailed(title, problem)}
+      </p>
+    {:else if media.still}
+      {#if page}
+        <KeptStill artifact={page} file={page.name} name={title} />
+      {/if}
+    {:else}
+      <div class="relative aspect-16/10 w-full overflow-clip rounded-sm recess">
+        {#if served}
+          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
+          <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
+          <iframe
+            bind:this={frame}
+            class="block size-full border-0 bg-transparent"
+            loading="lazy"
+            onload={hello}
+            src={served.src}
+            title={transcriptWords.blockPageFrame(title)}
+          ></iframe>
+        {/if}
+        {#if down}
+          <!-- Nothing serves the page: every frame's down state, over its frame. -->
+          <FrameDown
+            class="absolute inset-0"
+            down={down.down}
+            onretry={() => {
+              down = null;
+              if (frame && served) {
+                frame.src = served.src;
+              }
+            }}
+            why={down.why}
+          />
+        {:else if !loaded}
+          <div aria-hidden="true" class="absolute inset-0">
+            <Skeleton fill="frame" />
+          </div>
+        {/if}
       </div>
     {/if}
-  {:else}
-    <div
-      class="relative aspect-16/10 w-full overflow-clip rounded-sm bg-bg outline-1 -outline-offset-1 outline-tx/10"
-    >
-      {#if served}
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
-        <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
-        <iframe
-          bind:this={frame}
-          class="block size-full border-0 bg-transparent"
-          loading="lazy"
-          onload={hello}
-          src={served.src}
-          title={transcriptWords.blockPageFrame(title)}
-        ></iframe>
-      {/if}
-      {#if down}
-        <!-- Nothing serves the page: every frame's down state, over its frame. -->
-        <FrameDown
-          class="absolute inset-0"
-          down={down.down}
-          onretry={() => {
-            down = null;
-            if (frame && served) {
-              frame.src = served.src;
-            }
-          }}
-          why={down.why}
-        />
-      {:else if !loaded}
-        <div aria-hidden="true" class="absolute inset-0">
-          <Skeleton fill="frame" />
-        </div>
-      {/if}
-    </div>
-  {/if}
-  {#if caption || (found && media.pages?.open && !media.still)}
-    <!-- mark-line: the caption and the act share the line under the frame -->
-    <figcaption
-      class="mt-space-2 flex min-w-0 flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1"
-    >
-      <span class="min-w-0 type-meta text-tx-2 wrap-anywhere"
-        >{caption}</span
+    {#if caption || opens}
+      <!-- mark-line: the caption and the act share the foot's line -->
+      <figcaption
+        class="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-x-space-3 gap-y-space-1 ps-space-2"
       >
-      {#if found && media.pages?.open && !media.still}
-        <Button
-          icon={IconExternal}
-          label={transcriptWords.blockOpenInPanel}
-          onclick={openInPanel}
-          size="xs"
-          variant="ghost"
-        />
-      {/if}
-    </figcaption>
-  {/if}
-  {#if openRefused}
-    <p
-      class="mt-space-1 type-meta text-status-fail-ink wrap-anywhere"
-      role="alert"
-    >
-      {transcriptWords.blockOpenFailed(title, openRefused)}
-    </p>
-  {/if}
-</figure>
+        <span class="min-w-0 type-meta text-tx-2 wrap-anywhere">{caption}</span>
+        {#if opens}
+          <Button
+            class="ms-auto"
+            icon={IconExternal}
+            label={transcriptWords.blockOpenInPanel}
+            onclick={openInPanel}
+            size="xs"
+            variant="ghost"
+          />
+        {/if}
+      </figcaption>
+    {/if}
+    {#if openRefused}
+      <p
+        class="m-0 ps-space-2 type-meta text-danger wrap-anywhere"
+        role="alert"
+      >
+        {transcriptWords.blockOpenFailed(title, openRefused)}
+      </p>
+    {/if}
+  </figure>
+{/if}

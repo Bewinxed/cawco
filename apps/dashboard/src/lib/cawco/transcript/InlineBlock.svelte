@@ -13,14 +13,15 @@
    * words clear of it. The room is kept from its first word, while it is
    * still written, so nothing moves when the capsule comes. Its body is the
    * program's own surfaces (a ledger, stat tiles) standing in the reply: the
-   * block draws no card of its own round them (The Frame Recesses Rule).
+   * block draws no card of its own round them (The Frame Recesses Rule),
+   * save a replaced one's frame, which holds what it was (`fossil`).
    *
    * - `latest`: the newest version under its name, with Keep as artifact.
    * - `fossil`: a newer version under the same name came later in the
-   *   conversation. It folds to its first rows under the scrim (the scrim's
-   *   fill: the page's background at --scrim-mix, no blur, so a long
+   *   conversation. It stands in one frame, its first rows greyed and
+   *   folded under the house edge fade (no veil and no blur, so a long
    *   transcript of replaced blocks scrolls with no filter to redraw), and
-   *   one capsule of glass on the veil says so and jumps to the newest.
+   *   Jump to latest version on the frame's foot takes him to the newest.
    * - `promoted`: the block was kept as an artifact. It stays whole and live
    *   as the newest draws (the owner's pin on MovedToArtifact: "moving a
    *   panel to an artifact doesn't justify that it gets removed from the
@@ -45,7 +46,8 @@
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconArtifactPage } from "#lib/icons.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { IconArrowDown, IconArtifactPage } from "#lib/icons.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
     blockSourcesHere,
@@ -104,6 +106,9 @@
     ...(sources?.picks ? { picks: sources.picks } : {}),
     get block() {
       return name;
+    },
+    get source() {
+      return source;
     },
     get still() {
       return still;
@@ -211,41 +216,49 @@
   class="group/block relative my-space-4 data-acts:mt-10.75 w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-accent/20 motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
-    <!-- Replaced: its first rows as they were drawn, under the scrim, inert; the one act is the capsule standing on the veil. -->
+    <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
+         first rows as they were drawn, inert and greyed as a control that
+         takes no press is (DESIGN.md, Buttons: 50%), folded at 10rem under
+         the house edge fade where more stands below; the way to the newest
+         version stands on the frame's foot, attached to what it replaces,
+         on the rows' text edge, so the frame says what stood here and
+         where it went. -->
     <div
+      class="flex min-w-0 flex-col gap-space-3 rounded-lg p-space-3 edge-flat"
       data-slot="block-body"
-      class="relative max-h-40 min-w-0 overflow-hidden"
     >
-      {#if frozen}
-        <div data-frozen inert {@attach standFrozen(frozen)}></div>
-      {:else}
-        <div inert {@attach freezeWhenSettled}>
-          <OpenUiRenderer
-            caw={animatedCaw}
-            class="min-w-0"
-            label={`block "${name}"`}
-            library={BLOCK_LIBRARY}
-            onError={reported}
-            response={source}
-          />
-        </div>
-      {/if}
       <div
-        aria-hidden="true"
-        data-slot="fossil-veil"
-        class="pointer-events-none absolute inset-0 bg-bg/72"
-      ></div>
-      <div class="absolute inset-0 grid place-items-center">
-        <BarGlass form="group">
-          <BarItem
-            form="words"
-            label={transcriptWords.jumpToLatestVersion}
-            onclick={onjump}
-            tip={false}
-          >
-            {transcriptWords.jumpToLatestVersion}
-          </BarItem>
-        </BarGlass>
+        class="kit-edge-fade-block max-h-40 min-w-0 overflow-hidden"
+        data-slot="fossil-fold"
+      >
+        {#if frozen}
+          <div
+            class="opacity-50"
+            data-frozen
+            inert
+            {@attach standFrozen(frozen)}
+          ></div>
+        {:else}
+          <div class="opacity-50" inert {@attach freezeWhenSettled}>
+            <OpenUiRenderer
+              caw={animatedCaw}
+              class="min-w-0"
+              label={`block "${name}"`}
+              library={BLOCK_LIBRARY}
+              onError={reported}
+              response={source}
+            />
+          </div>
+        {/if}
+      </div>
+      <div class="flex min-w-0" data-slot="fossil-foot">
+        <Button
+          icon={IconArrowDown}
+          label={transcriptWords.jumpToLatestVersion}
+          onclick={onjump}
+          size="sm"
+          variant="outline"
+        />
       </div>
     </div>
   {:else}
@@ -308,7 +321,7 @@
     </figcaption>
   {/if}
   {#if said}
-    <p class="mt-space-2 type-meta text-red wrap-anywhere" role="status">
+    <p class="mt-space-2 type-meta text-danger wrap-anywhere" role="status">
       {said}
     </p>
   {/if}

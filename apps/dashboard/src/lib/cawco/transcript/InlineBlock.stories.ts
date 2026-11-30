@@ -12,10 +12,13 @@
  * written reply's capture scrolled top to bottom as a wide clip.
  *
  * The Pick stories (tsk-599) are a reply that shows a design live and asks
- * which way to take it, the question answered where it is drawn. The
- * designs are drawn by the graph's stand-in (DirectionStandIn), the
- * question's state is the mock hub's (InlineBlockReply's `picks`), and a
- * press on an open one is taken as the hub takes it.
+ * which way to take it, the question answered where it is drawn. Each
+ * design is a kit states file, its story mounted as the graph's stage
+ * mounts it (StatesMount); a replaced block's still is the picture the
+ * stage drew of the status marks' story, in either scheme
+ * (block-fixtures/status-marks-*.png); the question's state is the mock
+ * hub's (InlineBlockReply's `picks`), and a press on an open one is taken
+ * as the hub takes it.
  */
 
 import { madeWords } from "@cawco/core/words/made";
@@ -32,8 +35,9 @@ import releaseNarration from "./block-fixtures/release-narration.mp3?url";
 import replyScroll from "./block-fixtures/reply-scroll.mp4?url";
 import replyWriting from "./block-fixtures/reply-writing.png?url";
 import replyWritten from "./block-fixtures/reply-written.png?url";
+import statusMarksDark from "./block-fixtures/status-marks-dark.png?url";
+import statusMarksLight from "./block-fixtures/status-marks-light.png?url";
 import InlineBlockReply from "./InlineBlockReply.svelte";
-import { TWO_DIRECTIONS } from "./parked-fixtures";
 
 /** A product's maturity is a fact, not a CawCo status: its badge is neutral (The Reserved Hue Rule). */
 type Status = [string, string];
@@ -408,87 +412,105 @@ page = Preview("checks-live", "Last run's times, looped")`,
 
 /* --- A Pick (tsk-599) -------------------------------------------------- */
 
-/** The status marks as a design of their own, one story: what the weight question is about. */
+/** The kit's live mark states file, as a design graph's canvas names it. */
+const LIVE_DOT = "src/lib/components/ui/live-dot/live-dot.stories.ts";
+/** The kit's agent mark states file. */
+const AGENT_MARK = "src/lib/components/ui/agent-mark/agent-mark.stories.ts";
+
+/** The status marks as a design of their own: the live mark's states file at its four statuses in rows, at 12 and 16px. */
 const STATUS_MARKS: FixtureDesign = {
   name: "status-marks",
   title: "Status marks",
-  ask: "Judge the four status marks at 16px",
+  ask: "Judge the four status marks in Sessions' rows",
   directions: [
     {
-      file: "apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts",
+      file: LIVE_DOT,
       name: "Status marks",
-      line: "Running, waiting on you, done and failed, at 16px",
+      line: "Working, waiting on you, done and failed, at 12 and 16px",
     },
   ],
+  named: { [LIVE_DOT]: ["InRows"] },
+  stills: {
+    [LIVE_DOT]: { light: statusMarksLight, dark: statusMarksDark },
+  },
 };
 
-/** The night hover grey as one design with two directions, its pick the graph's own. */
-const HOVER_GREY: FixtureDesign = {
-  name: TWO_DIRECTIONS.artifact.name,
-  title: TWO_DIRECTIONS.artifact.title,
-  ask: TWO_DIRECTIONS.ask,
-  directions: TWO_DIRECTIONS.directions.map(({ file, name, line }) => ({
-    file,
-    name,
-    line,
-  })),
+/** Which mark leads a working session's row, as one design with two directions, each a kit states file. */
+const ROW_MARK: FixtureDesign = {
+  name: "row-mark",
+  title: "A working row's mark",
+  ask: "Which mark leads a working session's row?",
+  directions: [
+    {
+      file: LIVE_DOT,
+      name: "Status dot",
+      line: "The 5×5 working glyph beside the session's name, as today",
+    },
+    {
+      file: AGENT_MARK,
+      name: "Agent mark",
+      line: "The agent's own mark at work, so the row says who is working",
+    },
+  ],
+  named: { [LIVE_DOT]: ["InARow"], [AGENT_MARK]: ["Working"] },
 };
 
-/** One direction of the hover grey as a design of its own, for a Pick between two designs. */
-const greyAlone = (at: 0 | 1): FixtureDesign => {
-  const direction = HOVER_GREY.directions[at] ?? HOVER_GREY.directions[0];
+/** One direction of the row's mark as a design of its own, for a Pick between two designs. */
+const markAlone = (at: 0 | 1): FixtureDesign => {
+  const direction = ROW_MARK.directions[at] ?? ROW_MARK.directions[0];
   return {
-    name: at === 0 ? "hover-one-step" : "hover-two-steps",
+    name: at === 0 ? "row-mark-dot" : "row-mark-agent",
     title: direction?.name ?? "",
     ask: "",
     directions: direction ? [direction] : [],
+    named: ROW_MARK.named,
   };
 };
 
-const WEIGHT_BLOCK = "Status marks";
-const WEIGHT = pickKey(WEIGHT_BLOCK, "weight");
+const SIZE_BLOCK = "Status marks";
+const SIZE = pickKey(SIZE_BLOCK, "size");
 
-/** The weight question as the agent wrote it: the marks live, and two weights under them. */
-const WEIGHT_SOURCE = `root = Column([marks, weight])
-marks = Preview("status-marks", "The four status marks at 16px, light and dark")
-weight = Pick("weight", "Which line weight for the status marks?", [regular, heavy], "Committing the status marks")
-regular = Option("Regular", null, "Solar's own 1.5 line, as every other glyph in the app")
-heavy = Option("Heavy", null, "A 2.5 line with round caps, so a mark reads at a glance in a dense list", true)`;
+/** The size question as the agent wrote it: the marks live at both sizes, and the two sizes under them. */
+const SIZE_SOURCE = `root = Column([marks, size])
+marks = Preview("status-marks", "The four status marks in Sessions' rows, at 12 and 16px")
+size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
+small = Option("12px", null, "As today: the mark stands as tall as the row's capitals")
+large = Option("16px", null, "The 5×5 reads at a glance in a dense list, a step taller than the words", true)`;
 
-/** How the weight question stands on the hub: open, or settled one way. */
-const weightPicks = (
+/** How the size question stands on the hub: open, or settled one way. */
+const sizePicks = (
   record: Parameters<typeof pickRecord>[2] = {}
 ): FixturePicks => ({
-  [WEIGHT]: {
+  [SIZE]: {
     open: (record.state ?? "open") === "open",
-    record: pickRecord(WEIGHT_BLOCK, "weight", record),
+    record: pickRecord(SIZE_BLOCK, "size", record),
   },
 });
 
-const WEIGHT_ARGS = {
-  name: WEIGHT_BLOCK,
+const SIZE_ARGS = {
+  name: SIZE_BLOCK,
   asked:
-    "the status marks look thin next to the text, can we try a heavier line?",
+    "the status marks look small next to the text, can we try them bigger?",
   before:
-    "Here are the four marks at 16px as they stand in Sessions' rows. A heavier line is one setting on the icon set, so pick the weight and I'll commit it:",
+    "Here are the four marks as Sessions' rows show them, at today's 12px and at 16px. It's one size on the row's mark, so pick one and I'll commit it:",
   after: "",
   designs: [STATUS_MARKS],
-  source: WEIGHT_SOURCE,
+  source: SIZE_SOURCE,
 };
 
-/** The agent asks which line weight to take, the marks live above the question; a press answers it. */
+/** The agent asks which size to take, the marks live above the question; a press answers it. */
 export const PickOpen = {
-  args: { ...WEIGHT_ARGS, picks: weightPicks() },
+  args: { ...SIZE_ARGS, picks: sizePicks() },
 };
 
-/** He picked Heavy right in the reply: it stands marked, the other at rest. */
+/** He picked 16px right in the reply: it stands marked, the other at rest. */
 export const PickAnsweredHere = {
   args: {
-    ...WEIGHT_ARGS,
-    picks: weightPicks({
+    ...SIZE_ARGS,
+    picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["Heavy (recommended)"],
+      answers: ["16px (recommended)"],
       by: { via: "page", behavior: "allow" },
     }),
   },
@@ -497,11 +519,11 @@ export const PickAnsweredHere = {
 /** He answered from his phone's push: the reply marks it and says where. */
 export const PickAnsweredOnPhone = {
   args: {
-    ...WEIGHT_ARGS,
-    picks: weightPicks({
+    ...SIZE_ARGS,
+    picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["Regular"],
+      answers: ["12px"],
       by: { via: "app", behavior: "allow" },
     }),
   },
@@ -510,11 +532,11 @@ export const PickAnsweredOnPhone = {
 /** He answered in his own words from the composer's Other line. */
 export const PickAnsweredInWords = {
   args: {
-    ...WEIGHT_ARGS,
-    picks: weightPicks({
+    ...SIZE_ARGS,
+    picks: sizePicks({
       state: "answered",
       outcome: "answered",
-      answers: ["Try 2.0 first, 2.5 looks heavy beside the avatars"],
+      answers: ["Try 14px first, 16px crowds the avatars"],
       by: { via: "page", behavior: "allow" },
     }),
   },
@@ -523,8 +545,8 @@ export const PickAnsweredInWords = {
 /** He put the question down without an answer. */
 export const PickDismissed = {
   args: {
-    ...WEIGHT_ARGS,
-    picks: weightPicks({
+    ...SIZE_ARGS,
+    picks: sizePicks({
       state: "answered",
       outcome: "dismissed",
       by: { via: "page", behavior: "deny" },
@@ -535,51 +557,50 @@ export const PickDismissed = {
 /** The agent took the question back before he answered. */
 export const PickWithdrawn = {
   args: {
-    ...WEIGHT_ARGS,
-    picks: weightPicks({ state: "withdrawn" }),
+    ...SIZE_ARGS,
+    picks: sizePicks({ state: "withdrawn" }),
   },
 };
 
-/** Scrolled back to an earlier version of the block: folded and greyed, its options at rest. */
+/** Scrolled back to an earlier version of the block: its design as the stage drew it then, greyed in its frame, the way to the newest version on the frame's foot. */
 export const PickFossil = {
-  args: { ...WEIGHT_ARGS, picks: weightPicks(), mode: "fossil" },
+  args: { ...SIZE_ARGS, picks: sizePicks(), mode: "fossil" },
 };
 
-const GREY_BLOCK = "Hover grey";
+const MARK_BLOCK = "Row mark";
 
 /** A design with two directions in the reply, side by side, the second picked as the graph holds it. */
 export const DesignDirectionsPicked = {
   args: {
-    name: GREY_BLOCK,
-    asked: "hovered rows vanish on the raised panels at night",
+    name: MARK_BLOCK,
+    asked: "could a working row lead with the agent's mark instead of the dot?",
     before:
-      "Two greys for hover at night, each live on the menus and rows it reaches. Pick one here or on the graph:",
+      "Two marks for a working session's row, each live as Sessions draws it. Pick one here or on the graph:",
     after: "",
-    designs: [{ ...HOVER_GREY, picked: HOVER_GREY.directions[1]?.file }],
-    source: `root = Column([grey])
-grey = Preview("${HOVER_GREY.name}")`,
+    designs: [{ ...ROW_MARK, picked: AGENT_MARK }],
+    source: `root = Column([mark])
+mark = Preview("${ROW_MARK.name}")`,
   },
 };
 
-/** A Pick between two designs, each live under its option: answered by a press. */
+/** A Pick between two designs, each live over its option: answered by a press. */
 export const PickBetweenDesigns = {
   args: {
-    name: GREY_BLOCK,
-    asked: "hovered rows vanish on the raised panels at night",
-    before:
-      "Two greys for hover at night, each live on the controls it reaches:",
+    name: MARK_BLOCK,
+    asked: "could a working row lead with the agent's mark instead of the dot?",
+    before: "Two marks for a working session's row, each live:",
     after: "",
-    designs: [greyAlone(0), greyAlone(1)],
+    designs: [markAlone(0), markAlone(1)],
     picks: {
-      [pickKey(GREY_BLOCK, "grey")]: {
+      [pickKey(MARK_BLOCK, "mark")]: {
         open: true,
-        record: pickRecord(GREY_BLOCK, "grey", {}),
+        record: pickRecord(MARK_BLOCK, "mark", {}),
       },
     },
-    source: `root = Column([grey])
-grey = Pick("grey", "Which grey do hovered rows use at night?", [one, two], null, "Keeping neutral 4 until you pick")
-one = Option("One step up", Preview("hover-one-step", null, "small"), "Neutral 4, as today")
-two = Option("Two steps up", Preview("hover-two-steps", null, "small"), "A step lighter, so a hovered row shows on a raised panel", true)`,
+    source: `root = Column([mark])
+mark = Pick("mark", "Which mark leads a working session's row?", [dot, agent], null, "Keeping the dot until you pick")
+dot = Option("Status dot", Preview("row-mark-dot", null, "small"), "The 5×5 working glyph, as today")
+agent = Option("Agent mark", Preview("row-mark-agent", null, "small"), "The agent's own mark, so the row says who is working", true)`,
   },
 };
 

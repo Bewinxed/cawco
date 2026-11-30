@@ -1,7 +1,9 @@
 /**
  * The core kit components the board presents, each read from its states file
- * beside the component (`lib/components/ui`). States are written once in their
- * stories file so the board and the design graph draw the same thing.
+ * beside the component (`lib/components/ui`), and the product's pieces built
+ * on the kit that the owner judges with it (a reply's Pick, from its own
+ * states file in `lib/cawco`). States are written once in their stories file
+ * so the board and the design graph draw the same thing.
  */
 import type { Component } from "svelte";
 
@@ -25,24 +27,27 @@ type StatesFile = Record<string, unknown> & {
   };
 };
 
-const ROOT = "../components/ui/";
+const ROOT = "../";
 
-/** Every kit states file, as the stage loads it. */
+/** Every kit states file, and the product's the board draws, as the stage loads it. */
 const MODULES = import.meta.glob<StatesFile>(
-  "../components/ui/**/*.stories.ts",
-  {
-    eager: true,
-  }
+  [
+    "../components/ui/**/*.stories.ts",
+    "../cawco/transcript/InlineBlock.stories.ts",
+  ],
+  { eager: true }
 );
-/** Every kit states file's own text: its exports in declaration order. */
-const SOURCES = import.meta.glob<string>("../components/ui/**/*.stories.ts", {
-  eager: true,
-  import: "default",
-  query: "?raw",
-});
+/** Every such states file's own text: its exports in declaration order. */
+const SOURCES = import.meta.glob<string>(
+  [
+    "../components/ui/**/*.stories.ts",
+    "../cawco/transcript/InlineBlock.stories.ts",
+  ],
+  { eager: true, import: "default", query: "?raw" }
+);
 
 export interface Family {
-  /** The component's states file, from lib/components/ui. */
+  /** The component's states file, from lib (`components/ui/…` for the kit's). */
   file: string;
   /** Each frame takes its pane's full width (a dialog, sheet, or table). */
   fill?: boolean;
@@ -74,7 +79,7 @@ function wordsOf(name: string): string {
 function statesOf(family: Family): { module: StatesFile; source: string } {
   const module = MODULES[`${ROOT}${family.file}`];
   if (!module) {
-    throw new Error(`No states file at lib/components/ui/${family.file}`);
+    throw new Error(`No states file at lib/${family.file}`);
   }
   return { module, source: SOURCES[`${ROOT}${family.file}`] ?? "" };
 }
@@ -110,53 +115,89 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   {
     title: "Actions and navigation",
     families: [
-      { file: "button/button.stories.ts", forced: true },
-      { file: "toggle/toggle.stories.ts", forced: true },
-      { file: "toggle-group/toggle-group.stories.ts", forced: true },
-      { file: "icon-toggle/icon-toggle.stories.ts", forced: true },
-      { file: "tabs/tabs.stories.ts", forced: true },
+      { file: "components/ui/button/button.stories.ts", forced: true },
+      { file: "components/ui/toggle/toggle.stories.ts", forced: true },
+      {
+        file: "components/ui/toggle-group/toggle-group.stories.ts",
+        forced: true,
+      },
+      {
+        file: "components/ui/icon-toggle/icon-toggle.stories.ts",
+        forced: true,
+      },
+      { file: "components/ui/tabs/tabs.stories.ts", forced: true },
     ],
   },
   {
     title: "Inputs and picks",
     families: [
-      { file: "input/input.stories.ts", forced: true },
-      { file: "input-group/input-group.stories.ts" },
-      { file: "textarea/textarea.stories.ts" },
-      { file: "checkbox/checkbox.stories.ts", forced: true },
-      { file: "switch/switch.stories.ts", forced: true },
-      { file: "select/select.stories.ts" },
-      { file: "option-group/option-group.stories.ts" },
+      { file: "components/ui/input/input.stories.ts", forced: true },
+      { file: "components/ui/input-group/input-group.stories.ts" },
+      { file: "components/ui/textarea/textarea.stories.ts" },
+      { file: "components/ui/checkbox/checkbox.stories.ts", forced: true },
+      { file: "components/ui/switch/switch.stories.ts", forced: true },
+      { file: "components/ui/select/select.stories.ts" },
+      { file: "components/ui/option-group/option-group.stories.ts" },
     ],
   },
   {
     title: "Status and feedback",
     families: [
-      { file: "badge/badge.stories.ts" },
-      { file: "icon-tile/icon-tile.stories.ts" },
-      { file: "alert/alert.stories.ts" },
-      { file: "live-dot/live-dot.stories.ts" },
-      { file: "agent-mark/agent-mark.stories.ts", wide: true },
-      { file: "spinner/spinner.stories.ts" },
-      { file: "progress/progress.stories.ts" },
-      { file: "skeleton/skeleton.stories.ts" },
-      { file: "sonner/sonner.stories.ts", wide: true, fill: true },
-      { file: "empty/empty-state.stories.ts" },
+      { file: "components/ui/badge/badge.stories.ts" },
+      { file: "components/ui/icon-tile/icon-tile.stories.ts" },
+      { file: "components/ui/alert/alert.stories.ts" },
+      { file: "components/ui/live-dot/live-dot.stories.ts" },
+      { file: "components/ui/agent-mark/agent-mark.stories.ts", wide: true },
+      { file: "components/ui/spinner/spinner.stories.ts" },
+      { file: "components/ui/progress/progress.stories.ts" },
+      { file: "components/ui/skeleton/skeleton.stories.ts" },
+      {
+        file: "components/ui/sonner/sonner.stories.ts",
+        wide: true,
+        fill: true,
+      },
+      { file: "components/ui/empty/empty-state.stories.ts" },
     ],
   },
   {
     title: "Surfaces and structure",
     families: [
-      { file: "popover/popover.stories.ts" },
-      { file: "dropdown-menu/dropdown-menu.stories.ts" },
-      { file: "tooltip/tooltip.stories.ts", fill: true },
-      { file: "command/command.stories.ts" },
-      { file: "dialog/dialog.stories.ts", wide: true, fill: true },
-      { file: "sheet/sheet.stories.ts", wide: true, fill: true },
-      { file: "drawer/drawer.stories.ts", fill: true },
-      { file: "table/table.stories.ts", wide: true, fill: true },
-      { file: "row/row.stories.ts", fill: true },
-      { file: "kbd/kbd.stories.ts" },
+      { file: "components/ui/popover/popover.stories.ts" },
+      { file: "components/ui/dropdown-menu/dropdown-menu.stories.ts" },
+      { file: "components/ui/tooltip/tooltip.stories.ts", fill: true },
+      { file: "components/ui/command/command.stories.ts" },
+      {
+        file: "components/ui/dialog/dialog.stories.ts",
+        wide: true,
+        fill: true,
+      },
+      { file: "components/ui/sheet/sheet.stories.ts", wide: true, fill: true },
+      { file: "components/ui/drawer/drawer.stories.ts", fill: true },
+      { file: "components/ui/table/table.stories.ts", wide: true, fill: true },
+      { file: "components/ui/row/row.stories.ts", fill: true },
+      { file: "components/ui/kbd/kbd.stories.ts" },
+    ],
+  },
+  {
+    title: "Picks in a reply",
+    families: [
+      {
+        file: "cawco/transcript/InlineBlock.stories.ts",
+        wide: true,
+        fill: true,
+        pick: [
+          "PickOpen",
+          "PickBetweenDesigns",
+          "DesignDirectionsPicked",
+          "PickSeveral",
+          "PickAnsweredHere",
+          "PickAnsweredOnPhone",
+          "PickAnsweredInWords",
+          "PickDismissed",
+          "PickWithdrawn",
+          "PickFossil",
+        ],
+      },
     ],
   },
 ];

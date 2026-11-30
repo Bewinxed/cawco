@@ -42,7 +42,7 @@
 <figure
   aria-busy={drawing.state === "loading" || undefined}
   aria-label={graphWords.directionWell(name)}
-  class="relative m-0 grid min-h-40 min-w-0 overflow-clip rounded-sm bg-bg-2"
+  class="relative m-0 grid min-h-40 min-w-0 overflow-clip rounded-sm recess"
   data-drawing={drawing.state}
   data-slot="direction-well"
 >
@@ -69,7 +69,7 @@
       <p class="m-0 flex items-start gap-space-2 mark-line text-tx type-meta">
         <IconAlert
           aria-hidden="true"
-          class="mt-px size-icon-md flex-none text-red"
+          class="size-icon-md flex-none text-danger"
         /><span class="min-w-0 text-pretty wrap-anywhere">{drawing.why}</span>
       </p>
       {#if onretry}

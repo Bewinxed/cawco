@@ -6,9 +6,9 @@
   answered first; the block reads it by its name and the Pick's id
   (block-media.ts `picks`).
 
-  - Open: each Option is an option chip under what shows it, its digit on
-    it. One press answers a single pick; a several-pick holds its picks
-    until Answer.
+  - Open: each Option is a tile under what shows it, its digit picking
+    it while focus is in the group. One press answers a single pick; a
+    several-pick holds its picks until Answer.
   - Answered: the chosen option is marked, the others stand at rest and
     take no press; a line says where it was answered when that was not a
     page of the dashboard, and what he said when he answered in words of
@@ -24,7 +24,10 @@
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { OptionGroup } from "#lib/components/ui/option-group/index.js";
+  import {
+    OptionGroup,
+    tileTracks,
+  } from "#lib/components/ui/option-group/index.js";
   import { IconCheck } from "#lib/icons.js";
   import { blockMediaHere } from "./block-media";
   import { providePick } from "./block-pick";
@@ -115,7 +118,6 @@
     get shows() {
       return shows;
     },
-    chosen: (value) => chosen.includes(value),
     placeOf: (value) => values.indexOf(value),
   });
 
@@ -130,10 +132,6 @@
         return name
           ? transcriptWords.blockPickAnsweredBy(name)
           : transcriptWords.blockPickAnsweredBySession;
-      case "words":
-        return name
-          ? transcriptWords.blockPickRecordedBy(name)
-          : transcriptWords.blockPickAnsweredInWords;
       case "harness":
         return transcriptWords.blockPickAnsweredInHarness;
       case "page":
@@ -163,25 +161,30 @@
       : [];
   });
   const failed = $derived(refused ?? asked?.refused ?? null);
+
+  /**
+   * How many tiles stand across: all of up to three, four as two rows of
+   * two; each keeps the choice tile's least width, or a picture's room to
+   * compare where an option shows one (tiles.ts).
+   */
+  const across = $derived(
+    options.length === 4 ? 2 : Math.min(Math.max(options.length, 1), 3)
+  );
+  const tracks = $derived(
+    shows ? tileTracks(across, "calc(var(--spacing) * 64)") : tileTracks(across)
+  );
 </script>
 
-{#snippet grid()}
-  <!-- Each option a column: what shows it on top, so the pictures start on
-       one line whatever their words, then its chip, then its line, each on
-       the row every column shares (a subgrid). Side by side once each
-       column holds a picture worth comparing; one under another below. -->
-  <div
-    class="grid w-full min-w-0 grid-cols-1 gap-x-space-3 gap-y-space-5 @min-[34rem]/pick:grid-cols-(--options) @min-[34rem]/pick:gap-y-space-2"
-    data-slot="pick-options"
-    style:--options="repeat({Math.min(Math.max(options.length, 1), 3)},
-    minmax(0, 1fr))"
-  >
-    {@render renderNode(options)}
-  </div>
-{/snippet}
-
+<!-- The question over its options, one unit on the reply's text edge:
+     the options are the kit's equal tiles (OptionGroup `tiles`), each its
+     name, Recommended trailing it, over its line; what an option shows
+     stands over its tile, every column's rows shared (a subgrid), so the
+     pictures, the names and the lines each start on one line. As many
+     across as hold their least width, else one a row (tiles.ts). Answered,
+     dismissed, withdrawn or replaced, the same tiles are a record: read as
+     they stand, the chosen one marked, taking no press. -->
 <div
-  class={["@container/pick flex min-w-0 flex-col gap-space-3", MEASURE_ROOM]}
+  class={["flex min-w-0 flex-col gap-space-2", MEASURE_ROOM]}
   data-slot="block-pick"
   data-state={record?.outcome ?? record?.state ?? "unasked"}
 >
@@ -191,25 +194,21 @@
   >
     {question}
   </p>
-  {#if live}
-    <OptionGroup
-      aria-labelledby="{uid}-question"
-      class="w-full"
-      {multiple}
-      bind:value={() => picking, choose}
-    >
-      {@render grid()}
-    </OptionGroup>
-  {:else}
-    <fieldset
-      aria-labelledby="{uid}-question"
-      class="m-0 w-full min-w-0 border-0 p-0"
-    >
-      {@render grid()}
-    </fieldset>
-  {/if}
+  <OptionGroup
+    aria-labelledby="{uid}-question"
+    class="w-full"
+    rows="own"
+    glide={false}
+    layout="tiles"
+    {multiple}
+    readonly={!live}
+    style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+    bind:value={() => chosen, choose}
+  >
+    {@render renderNode(options)}
+  </OptionGroup>
   {#if failed}
-    <p class="m-0 type-meta text-status-fail-ink wrap-anywhere" role="alert">
+    <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
       {failed}
     </p>
   {:else if said.length > 0}

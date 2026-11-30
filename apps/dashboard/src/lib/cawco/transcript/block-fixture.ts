@@ -3,8 +3,10 @@
  * (views/openui/block-media.ts), in place of a session's machine, folder,
  * artifacts and asks: each file the story names by the address the stage
  * serves it from; its page artifacts by name, each framed from its own
- * address; its designs by name, each direction drawn by the graph's
- * stand-in (DirectionStandIn), their pick held as the story's own; and
+ * address; its designs by name, each direction its states file's story
+ * mounted as the graph's stage mounts it (StatesMount), their pick held as
+ * the story's own, and each drawing's still a picture the stage drew of
+ * it; and
  * each Pick's question as the story's mock hub holds it (`picks`). A
  * picture opens in the Lightbox, which a story doesn't mount.
  */
@@ -26,9 +28,15 @@ import {
 export interface FixturePage {
   name: string;
   src: string;
-  /** Its last picture, for its still. */
-  still?: string;
+  /** The picture kept of it, its still once its block is replaced, in either scheme. */
+  still?: FixtureStill;
   title: string;
+}
+
+/** A picture drawn of a page or a design's drawing, in either scheme. */
+interface FixtureStill {
+  dark: string;
+  light: string;
 }
 
 /** A design a story's conversation made: its name, its title, its ask, and its directions, each a states file. */
@@ -36,8 +44,12 @@ export interface FixtureDesign {
   ask: string;
   directions: CanvasDirection[];
   name: string;
+  /** The story each states file draws, by the file: the graph's live story for it. */
+  named?: Record<string, string[]>;
   /** The direction picked, by its file; none while none is. */
   picked?: string;
+  /** The picture the stage drew of each drawing, by its states file: its still once its block is replaced. */
+  stills?: Record<string, FixtureStill>;
   title: string;
 }
 
@@ -76,7 +88,10 @@ const designSummary = (design: FixtureDesign): ArtifactSummary => ({
     "component",
     canvasPath(
       design.directions.map((one) => one.file),
-      { directions: design.directions }
+      {
+        directions: design.directions,
+        ...(design.named ? { named: design.named } : {}),
+      }
     )
   ),
   ask: design.ask,
@@ -85,7 +100,7 @@ const designSummary = (design: FixtureDesign): ArtifactSummary => ({
 /** A Pick's question as a story's mock hub holds it, by the block's name and the Pick's id. */
 export type FixturePicks = Record<string, Omit<BlockPickState, "refused">>;
 
-/** What a story's blocks read besides files and pages: its designs, a direction's stand-in, its Picks and what a press on one does. */
+/** What a story's blocks read besides files and pages: its designs, what mounts a direction's states file, its Picks and what a press on one does. */
 export interface FixtureMore {
   designs?: () => readonly FixtureDesign[];
   drawer?: DirectionDrawer;
@@ -166,7 +181,12 @@ export const fixtureSources = (
             : { problem: `${page.name} has no address in this story.` }
         );
       },
-      still: (page) => named(page)?.still ?? null,
+      still: (artifact, _block, _source, file) => {
+        const kept =
+          named(artifact)?.still ??
+          designs().find((one) => one.name === artifact.name)?.stills?.[file];
+        return kept ?? null;
+      },
     },
     ...(more.picks
       ? {

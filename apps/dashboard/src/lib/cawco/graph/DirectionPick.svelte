@@ -5,23 +5,25 @@
    * (transcript/ParkedPrompt.svelte) and where a reply's block shows the
    * design (views/openui/BlockPreview.svelte, tsk-599). Each direction is a
    * column: its live drawing on top (`drawing`, the graph's own stage page,
-   * DirectionStage, in the product), so the drawings start on one line
-   * whatever their words, then its name's option chip with its digit, then
-   * the agent's line on where it shows, each on the row every column shares
-   * (a subgrid). Side by side once each column holds the narrowest drawing
-   * worth comparing, one under another below (its own container).
+   * DirectionStage, in the product), then its tile, the kit's option tile
+   * (OptionGroup `tiles`), its name over the agent's line on where it
+   * shows, each on the row every column shares (a subgrid), so the
+   * drawings, the names and the lines each start on one line whatever
+   * their words. As many across as hold the narrowest drawing worth
+   * comparing, one under another below (tiles.ts).
    *
    * A press, Space or the digit picks, handing the direction's file to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
    * does; `picked` marks the one picked wherever it was. `still`: a
-   * replaced block's, its chips at rest, unmarked and taking no press.
+   * replaced block's, its tiles a record at rest, unmarked, taking no
+   * press; with no `onpick`, a record of the pick as it stands.
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
-  import { Kbd } from "#lib/components/ui/kbd/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
+    tileTracks,
   } from "#lib/components/ui/option-group/index.js";
 
   let {
@@ -37,7 +39,7 @@
     directions: ParkedDirection[];
     /** The direction picked, by its file; null while none is. */
     picked: string | null;
-    /** A replaced block's: the chips at rest, unmarked, taking no press. */
+    /** A replaced block's: the tiles a record at rest, unmarked, taking no press. */
     still?: boolean;
     /** The id of what the pick asks, which names the group. */
     labelledby?: string;
@@ -49,58 +51,49 @@
 
   const uid = $props.id();
   const id = $derived(`${uid}-${artifact.id}`);
+  /** As many across as there are, each at least the narrowest drawing worth comparing (tiles.ts). */
+  const tracks = $derived(
+    tileTracks(Math.max(directions.length, 1), "calc(var(--spacing) * 64)")
+  );
 </script>
 
-<div class="@container/directions w-full min-w-0" data-slot="direction-pick">
-  <OptionGroup
-    aria-labelledby={labelledby}
-    class="w-full"
-    disabled={still || !onpick}
-    bind:value={
-      () => (picked && !still ? [picked] : []),
-      (next) => {
-        const [file] = next;
-        if (file && file !== picked) {
-          onpick?.(file);
-        }
+<OptionGroup
+  aria-labelledby={labelledby}
+  class="w-full"
+  rows="own"
+  data-slot="direction-pick"
+  glide={false}
+  layout="tiles"
+  readonly={still || !onpick}
+  style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+  bind:value={
+    () => (picked && !still ? [picked] : []),
+    (next) => {
+      const [file] = next;
+      if (file && file !== picked) {
+        onpick?.(file);
       }
     }
-  >
+  }
+>
+  {#each directions as direction, at (direction.file)}
     <div
-      class="grid w-full min-w-0 grid-cols-1 gap-x-space-3 gap-y-space-4 @min-[34rem]/directions:grid-cols-(--directions) @min-[34rem]/directions:gap-y-space-2"
-      data-slot="directions"
-      style:--directions="repeat({directions.length}, minmax(0, 1fr))"
+      class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2"
+      data-slot="direction"
     >
-      {#each directions as direction, at (direction.file)}
-        <div
-          class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2"
-          data-slot="direction"
+      {@render drawing(direction)}
+      <OptionGroupItem
+        digit={at < 9 && !still && onpick ? at + 1 : undefined}
+        id="{id}-{at}"
+        value={direction.file}
+      >
+        <span class="min-w-0 text-pretty wrap-anywhere type-label"
+          >{direction.name}</span
         >
-          {@render drawing(direction)}
-          <div class="flex min-w-0 flex-wrap items-center gap-space-2">
-            <OptionGroupItem
-              aria-describedby="{id}-{at}-line"
-              digit={at < 9 && !still ? at + 1 : undefined}
-              id="{id}-{at}"
-              value={direction.file}
-            >
-              {#if at < 9 && !still}<Kbd
-                  aria-hidden="true"
-                  data-box
-                  look="keycap"
-                  reach="keyboard">{at + 1}</Kbd
-                >{/if}<span class="min-w-0 text-pretty wrap-anywhere"
-                >{direction.name}</span
-              >
-            </OptionGroupItem>
-          </div>
-          <label
-            class="max-w-measure min-w-0 text-pretty wrap-anywhere text-tx-2 type-meta"
-            for="{id}-{at}"
-            id="{id}-{at}-line">{direction.line}</label
-          >
-        </div>
-      {/each}
+        <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+          >{direction.line}</span
+        >
+      </OptionGroupItem>
     </div>
-  </OptionGroup>
-</div>
+  {/each}
+</OptionGroup>
