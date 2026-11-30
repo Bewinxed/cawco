@@ -1,7 +1,7 @@
 <script lang="ts">
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { glyphIn, glyphOut } from "#lib/platform/motion/glyph.js";
+  import { glyphFade } from "#lib/platform/motion/glyph.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { sessionStatusOf } from "./session-status";
 
@@ -40,8 +40,7 @@
       <span
         data-slot="mark"
         class="row-start-1 col-start-1 inline-flex"
-        in:glyphIn
-        out:glyphOut
+        transition:glyphFade
       >
         {#if status.icon}
           <status.icon aria-hidden="true" class="size-icon-md flex-none" />
