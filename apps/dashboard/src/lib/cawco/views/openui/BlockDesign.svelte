@@ -20,7 +20,7 @@
   directions are a record, taking no press.
 -->
 <script lang="ts">
-  import { designDrawings } from "@cawco/core/block-stills";
+  import { designDrawings, drawingOf } from "@cawco/core/block-stills";
   import type { ChoiceEntry } from "@cawco/core/choices";
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import type { ArtifactSummary } from "@cawco/core/protocol";
@@ -100,7 +100,7 @@
   {:else}
     <DirectionStage
       {artifact}
-      file={direction.file}
+      file={drawingOf(direction)}
       name={direction.name}
       path={stage}
       story={direction.story}

@@ -667,7 +667,7 @@ const libraryOf = <C, N extends AnyComponentName>(
 
   const Option = define(
     "Option",
-    "One answer of a Pick, under what shows it. Pressed, it is the person's answer, and reaches you as its label.",
+    "One answer of a Pick, drawn as a tile: what shows it inside, over its label and line. Pressed, it is the person's answer, and reaches you as its label.",
     z.object({
       label: z
         .string()
@@ -676,7 +676,7 @@ const libraryOf = <C, N extends AnyComponentName>(
         .nullable()
         .optional()
         .describe(
-          "What shows it: a Preview of a design, an Image, a Diagram, a Row of them. Left out (null), the label stands alone."
+          "That option drawn small inside its tile, every tile's at one height: a Preview of its design (`frame` naming the story that draws this option), an Image, a Diagram. A choice about how something looks gives every Option one, so the person sees each answer where they press it; left out (null) only when the choice is not about a look."
         ),
       line: z
         .string()
@@ -813,11 +813,10 @@ chart = Diagram("xychart-beta\\ntitle \\"Spend per week\\"\\nx-axis [W1, W2, W3,
   ),
   fenced(
     "Status marks",
-    `root = Column([marks, weight])
-marks = Preview("status-marks", "The four status marks at 16px, light and dark")
-weight = Pick("weight", "Which line weight for the status marks?", [regular, heavy], "Committing the status marks")
-regular = Option("Regular", null, "Solar's own 1.5 line")
-heavy = Option("Heavy", null, "A 2.5 line with round caps", true)`
+    `root = Column([size])
+size = Pick("size", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
+small = Option("12px", Preview("status-marks", null, null, "InRows12"), "As today: as tall as the row's capitals")
+large = Option("24px", Preview("status-marks", null, null, "InRows24"), "Reads at a glance in a dense list", true)`
   ),
   fenced(
     "Tray chips, before and after",
@@ -846,7 +845,8 @@ Write it in your reply as a fenced code block opened with \`${BLOCK_FENCE}\`, a 
     "Revise a block by writing a later fence under the same name: it becomes the block's newer version, and the earlier one folds and points to it. A new name is a new block.",
     'Keep a block past this message as a page: artifact_create with kind "page", does "judge", the program as `program` and its name in lowercase words joined by dashes as `name`; revise it there with artifact_update\'s statements.',
     "Write every figure, row and word as a literal: the data you have now.",
-    "A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each under what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick exactly one of `waiting` (your work holds until the answer) or `meanwhile` (what you go ahead with), two or more Options with labels of their own, and at most one recommended. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.",
+    "A block shows information, and may ask the person with a Pick: its options stand where they are drawn, each a tile holding what shows it, and their press is your question's answer, reaching you as the option's label like an `ask` answer. Give a Pick exactly one of `waiting` (your work holds until the answer) or `meanwhile` (what you go ahead with), two or more Options with labels of their own, and at most one recommended. Its id keeps the answer: redraw the block with the same id and it is not asked again; change the question or its options while it is open and it is asked anew. A choice a task must wait on by its handle goes on a decision page.",
+    "A choice about how something looks (a size, a weight, a colour, a layout) gives each Option a `shows` with that option drawn: a Preview of a design at the story that draws it, an Image or a Diagram. It stands small inside the option's tile, so no separate picture of all the options is needed above the Pick. Text alone is for a choice that is not about a look.",
     "A design's directions are picked by the design's own pick: Preview draws them side by side with it, so no Pick goes around them. A Pick between designs is between different artifacts, each in its Option's Preview.",
     "Every word in a block is plain text; diagram syntax lives in a Diagram's Mermaid.",
     "The block draws no title of its own: a heading is a Text in the program.",

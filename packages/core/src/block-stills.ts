@@ -7,7 +7,7 @@
  *
  * The block and the hub read the same drawings ({@link designDrawings}) and
  * name a still by the same key ({@link blockStillKey}): the block's name,
- * its fence's program and the drawing's states file, so a block finds its
+ * its fence's program and the drawing ({@link drawingOf}), so a block finds its
  * own version's still from what it holds, with no id of the reply between.
  */
 
@@ -88,6 +88,13 @@ export const blockStillWidth = (alone: boolean): number => (alone ? 768 : 390);
 
 /** The two schemes a still is kept in, as the dashboard draws in either. */
 export const BLOCK_STILL_SCHEMES = ["light", "dark"] as const;
+
+/**
+ * One drawing, as a still's key names it: its states file and its story,
+ * so two options drawing two stories of one file keep two stills.
+ */
+export const drawingOf = (drawing: ParkedDirection): string =>
+  drawing.story ? `${drawing.file}:${drawing.story}` : drawing.file;
 
 /** Hex of 32 bits, padded. */
 const hex = (value: number): string => value.toString(16).padStart(8, "0");

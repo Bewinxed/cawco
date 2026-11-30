@@ -3013,11 +3013,21 @@
      mark, the words' first line, and every trailing badge and control
      stand on it (`align-items: first baseline`, every mark given a
      baseline by `lead-mark`), as a Swiss grid hangs every element from one
-     line: each mark's top, and each trailing badge's or control's, stands
-     on the first line's cap top, however many lines the words run to (the
-     owner's rule of 2026-11-30, pins 103, 108, 12 and 27: "the icon
-     container's top border is not aligned to the header"). The box hands
-     that down as `--lead-hang` (`start`), which each of its marks takes.
+     line. Where the box holds one line of words (a speaker line, a menu
+     row, a one-line row), its marks centre on that line's capitals (the
+     owner's pin on the speaker line, 2026-11-30: "the agent's name should
+     be centerely aligned to the icon, this isn't a modal"). Where words
+     stand under the first line in the same box (a title over its line, a
+     row's name over its note), each mark's top, and each trailing badge's
+     or control's, stands on the first line's cap top (pins 103 and 108).
+     The box's structure says which, never a component: a second run inside
+     its words (`lead-words`), or a second item of words after them
+     (`lead-words`, `lead-last`). A box whose mark heads it whatever its
+     words run to (a notice's tile, a dialog's head, an empty state's
+     glyph: pins 12 and 27, "the icon container's top border is not
+     aligned to the header") says so once in its recipe (`lead-hang`). The
+     box hands the choice down as `--lead-hang`, which each of its marks
+     takes.
    - Even room, measured to the ink. The words are trimmed to their cap
      height and last baseline (`lead-words`), the way a text crop takes the
      line's half-leading off, so the box's padding is the room a person sees
@@ -3038,8 +3048,8 @@
 @utility lead-inset-* {
   --lead-inset: --value(--spacing-*);
 }
-/* A lead-grid box's marks hang from its first line's cap top (`start`);
-   anything else centres on its capitals (`auto`, the mark's own centring).
+/* Whether a lead-grid box's marks hang from its first line's cap top
+   (`start`) or centre on its capitals (`auto`, the mark's own centring).
    Not inherited: a box sets it, and only the marks that stand in the box
    take it (`inherit`), so a mark further in (a button's glyph in a notice)
    keeps its own centring. */
@@ -3061,7 +3071,23 @@
 @utility lead-axis {
   align-items: first baseline;
   align-content: center;
-  --lead-hang: start;
+  --lead-hang: auto;
+  &:has(
+    > .lead-words > :nth-child(2),
+    > .lead-words ~ :is(.lead-words, .lead-last)
+  ) {
+    --lead-hang: start;
+  }
+}
+/* A box whose mark heads it whatever its words run to (a notice, a dialog's
+   head, an empty state): the mark's top on the first line's cap top on one
+   line too, since a tile taller than the line stood above the title's top
+   when centred (pins 12 and 27), and CSS cannot see a title wrap. Set in
+   the box's own recipe. */
+@utility lead-hang {
+  &:is(.lead-axis, .lead-grid) {
+    --lead-hang: start;
+  }
 }
 /* The kit's accordion (ui/collapsible's Content; transitions.dev's
    accordion): a track of one row that grows from 0fr to its body's height
