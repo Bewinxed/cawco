@@ -212,8 +212,13 @@
   --spacing-tile-px: calc(var(--spacing) * 2);
   --spacing-tile-gap: calc(var(--spacing) * 1);
   --spacing-tile-picture-gap: calc(var(--spacing) * 3);
-  /* A reply's Preview frame: its padding round what it holds (BlockPreview). */
-  --spacing-preview-frame: calc(var(--spacing) * 1);
+  /* A bare option's room under a drawing (OptionGroupItem tile "bare"), the
+     owner's pick on the preview pick (2026-12-01: 4 at its sides, none
+     above and below, the mark box's own rest). */
+  --spacing-tile-bare-px: calc(var(--spacing) * 1);
+  /* A reply's Preview frame: its padding round what it holds (BlockPreview),
+     the owner's pick on the preview pick (2026-12-01: 8). */
+  --spacing-preview-frame: calc(var(--spacing) * 2);
 
   --spacing-row-compact: calc(var(--spacing) * 7);
   /* The lead column of a composite row or block (design.css `lead-grid`):
@@ -695,29 +700,6 @@
 
    The ground is the ladder's (`surface`, `surface-flow`, `lift`,
    `recess`); these carry the edge alone, for what draws its own ground. */
-/* An option tile's room, registered as lengths so it computes to px: a
-   dial on a design graph reads it as a figure and turns it (stage.ts
-   `writtenOf`), where an unregistered one computes to its calc() words. */
-@property --spacing-tile-py {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 8px;
-}
-@property --spacing-tile-px {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 8px;
-}
-@property --spacing-tile-gap {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 4px;
-}
-@property --spacing-tile-picture-gap {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 12px;
-}
 @property --ring {
   syntax: "*";
   inherits: false;

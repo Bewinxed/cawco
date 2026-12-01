@@ -37,11 +37,6 @@
     pages = [],
     designs = [],
     picks,
-    look,
-    tilePy = 8,
-    tilePx = 8,
-    tileGap = 4,
-    tilePictureGap = 12,
     ...block
   }: {
     /** The person's message the reply answers. */
@@ -58,16 +53,6 @@
     designs?: FixtureDesign[];
     /** How each Pick's question stands on the mock hub, by `block#pick`; none: the block draws in no session. */
     picks?: FixturePicks;
-    /** How a Preview draws a design's directions to pick between (block-media.ts `look`). */
-    look?: "framed" | "pick";
-    /** An option tile's padding above and below its words, px (the pick page's dial), the kit's own step at rest. */
-    tilePy?: number;
-    /** An option tile's padding at its sides, px (the pick page's dial). */
-    tilePx?: number;
-    /** The room between a tile's name and its line, px (the pick page's dial). */
-    tileGap?: number;
-    /** The room between a shown tile's drawing and its name, px (the pick page's dial). */
-    tilePictureGap?: number;
   } & ComponentProps<typeof InlineBlock> = $props();
 
   /** What the mock hub took since the story opened: each Pick answered here, by `block#pick`. */
@@ -80,7 +65,6 @@
       {
         designs: () => designs,
         drawer: StatesMount,
-        ...(look ? { look } : {}),
         ...(picks
           ? {
               picks: () => {
@@ -115,10 +99,6 @@
 <div
   data-slot="transcript"
   class="tx-columns min-h-0 ps-space-6 pe-space-6 pt-space-2 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
-  style:--tile-py="{tilePy}px"
-  style:--tile-px="{tilePx}px"
-  style:--tile-gap="{tileGap}px"
-  style:--tile-picture-gap="{tilePictureGap}px"
 >
   <Turn you>
     <Who name="You" timestamp="2026-11-11T14:02:00Z" you />

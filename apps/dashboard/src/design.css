@@ -2962,7 +2962,7 @@
 @utility tile-bleed {
   margin-inline: calc(var(--tile-bleed, 0px) * -1);
   margin-block-end: calc(var(--tile-bleed, 0px) * -1);
-  --mark-px: calc(var(--spacing-tile-px) + var(--tile-bleed, 0px));
+  --mark-px: calc(var(--spacing-tile-bare-px) + var(--tile-bleed, 0px));
   padding-block-end: calc(var(--mark-py) + var(--tile-bleed, 0px));
 }
 /* A box whose sides take a spacing step of their own in place of the even
