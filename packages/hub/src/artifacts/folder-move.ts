@@ -24,7 +24,7 @@ import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ArtifactsDb } from "../db/artifacts";
 import type { HubLifetimeShape } from "../lifetime";
-import type { createDesignFiles } from "./design-files";
+import type { MachineFiles } from "./design-files";
 import type { DesignFile } from "./design-folder";
 
 /** Where a pin's copy stood in its state dir (agent stage-clone.ts). */
@@ -35,7 +35,7 @@ const REFUSED = 400;
 
 export interface FolderMoveDeps {
   db: Pick<ArtifactsDb, "folderMoved" | "foldersOn" | "foldersToMove">;
-  folderFiles: ReturnType<typeof createDesignFiles>;
+  folderFiles: MachineFiles["folder"];
   /** Folder preview `id` can't be shown again, `why` in the person's words; null: it can. */
   gone: (id: string, why: string | null) => void;
   /** Machine `machineId` told the pins still to move: it lets every other go (core `STAGE_PINS`). */

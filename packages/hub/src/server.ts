@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir, networkInterfaces, hostname as osHostname } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import type { EndedBy } from "@cawco/core/accounts";
 import { CONTROL_PI_DEFAULT_MODEL } from "@cawco/core/accounts/controls";
 import {
@@ -183,7 +183,6 @@ import type {
   PermissionResult,
   SentMessage,
 } from "@cawco/core/session-messages";
-import { shellQuote } from "@cawco/core/shell-quote";
 import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
@@ -269,6 +268,7 @@ import {
   CONTROL_REPO_ROOT,
   CONTROL_WORKSPACE_BOUNDARY,
 } from "@cawco/core/workspace/controls";
+import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { quote } from "@cawco/providers/quote";
 import { Context, Effect } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
@@ -347,6 +347,7 @@ import {
   cawRoutes,
   createCaw,
   type PersonsSend,
+  placeRefOf,
   stagePlaceRef,
 } from "./caw";
 import { stallOffer } from "./chatgpt-offer";
@@ -827,7 +828,7 @@ import {
   type WorkItemRequest,
 } from "./work-items";
 import { createWorkspaceRetire } from "./workspace-retire";
-import { outputsFolder, type Unlanded } from "./workspaces";
+import { isHostFolder, outputsFolder, type Unlanded } from "./workspaces";
 import { createWrites, type MachineWriteCall } from "./writes";
 
 /** What an artifact's name keeps of a Diagram's statement name: lowercase letters, digits and dashes. */
@@ -866,9 +867,6 @@ function searchMiss<T>(answer: Bounded<CallAnswer<T>>): string {
       throw unreachable(answer);
   }
 }
-
-/** How long a states file's read in its workspace may take before a handed input is refused: a `cat` of one source file. Our call. */
-const WORKSPACE_READ_MS = 15_000;
 
 /** The fleet's browser tool, by its fleet name (agent browser/door.ts `CHROME_DEVTOOLS`). */
 const CHROME_DEVTOOLS = "chrome-devtools";
@@ -1483,6 +1481,7 @@ export const createServer = (
     projectTypes: () => projectTypes,
     publishUsage: () => publishUsage,
     pushAgents: () => pushAgents,
+    reachCalls: () => reachCalls,
     readMachineMedia: () => readMachineMedia,
     readMarketplaceSource: () => readMarketplaceSource,
     registry: () => registry,
@@ -1541,6 +1540,8 @@ export const createServer = (
     moveJobOf: () => moveJobOf,
     nameFromLiveTurn: () => nameFromLiveTurn,
     planChanges: () => planChangesPort.now(),
+    machineFiles: () => machineFiles,
+    placeWhere: () => placeWhere,
     places: () => places,
     plans: () => plans,
     push: () => push,
@@ -4892,6 +4893,38 @@ export const createServer = (
     stranded,
     under: (instance) => sessionsUnder(db, instance.id),
   });
+  /**
+   * The sessions working in tree `tree` now, whom a write the hub made
+   * there is owed to (work-items.ts `writtenFor`): a clone workspace's
+   * items' sessions; a place's, each session not ended that works in its
+   * folder outside any workspace; none in a design folder, which the hub
+   * alone writes.
+   */
+  const workersAt = (tree: string): InstanceRow[] => {
+    switch (workspaceIdKindOf(tree)) {
+      case "clone":
+        return db.getInstancesByIds(
+          db.workItemsIn(tree).map((item) => item.instanceId)
+        );
+      case "place":
+        return db
+          .listInstances()
+          .filter(
+            (one) =>
+              !ENDED_STATUSES.has(one.status) &&
+              stagePlaceRef(one).id === tree &&
+              !workItems.workspaceOf(one)
+          );
+      case "design":
+      case undefined:
+        return [];
+    }
+  };
+  // What reads files off a machine as a reader there reads them (design-files.ts).
+  const machineFiles = createDesignFiles({
+    call: (machineId, method, args) => callMachine(machineId, method, args),
+    workspaceOf: (row) => workItems.workspaceOf(row),
+  });
   const places = createPlaces({
     artifact: (id) => db.artifacts.get(id),
     grants: db.reachGrants,
@@ -4900,6 +4933,10 @@ export const createServer = (
       db.getInstancesByIds(db.find.idsByPrefix(prefix)),
     machines: () => db.namedMachines(),
     nameable: (caller) => artifacts.nameable(caller),
+    hostPlaceOf: (workspace) =>
+      isHostFolder(workspace)
+        ? placeRefOf(workspace.machineId, workspace.path).id
+        : undefined,
     openedIn: (workspace) => workItems.openedIn(workspace),
     ownWorkspace: (session) => workItems.workspaceOf(session)?.id,
     placeIdOf: (session) => stagePlaceRef(session).id,
@@ -5065,7 +5102,7 @@ export const createServer = (
     places,
     placeWhere,
     writtenFor: (tree, file, by, holder) =>
-      workItems.writtenFor(tree, file, by, holder),
+      workItems.writtenFor(workersAt(tree), file, by, holder),
     machines: () => db.namedMachines(),
     machineHome: (machineId) => db.machineHome(machineId),
     hubMachine: () => ownMachineIdRead,
@@ -5202,10 +5239,7 @@ export const createServer = (
         );
       }
     },
-    folderFiles: createDesignFiles({
-      call: (machineId, method, args) => callMachine(machineId, method, args),
-      workspaceOf: (row) => workItems.workspaceOf(row),
-    }),
+    folderFiles: machineFiles.folder,
     // A design graph drawn by its workspace's daemon in the machine's own Chromium.
     stageRender: async (at, ask, signal) => {
       const staged = await onStage(at, STAGE_RENDER, (ref) => [ref, ask], {
@@ -11396,30 +11430,32 @@ export const createServer = (
     }
   }
   /**
-   * A text file of tree `at` (a clone workspace, a place, a design folder)
-   * by `path` from its root, read as its own sessions read it: inside a
-   * clone's boundary, on the host for a place, a retired workspace brought
-   * back first (artifact-events.ts `placeWhere`, tsk-615: a graph's states
-   * files read after its workspace retired). A path that leaves the root,
-   * through `..` or a link, is refused there. The place's refusal when it
-   * is gone; throws in the machine's words when the read fails.
+   * The files `path` names in tree `at` (a clone workspace, a place, a
+   * design folder), by path from its root: a file, or a folder's at any
+   * depth, as bytes, read as a session bound to that root reads them (agent
+   * inputs.ts: a path that leaves the root, through `..` or a link, is
+   * refused there, and what every boundary hides), a retired workspace
+   * brought back first (artifact-events.ts `placeWhere`, tsk-615: a graph's
+   * states files read after its workspace retired). Refused in words when
+   * the tree is gone or the machine refuses.
    */
-  const placeText = async (at: string, path: string) => {
+  const treeFiles = async (at: string, path: string) => {
     const where = await placeWhere(at);
     if (where instanceof ElysiaStatus) {
       return where;
     }
-    const read = await runOnMachine(
-      where.machineId,
-      where.root.path,
-      `root=$(realpath -e .) && file=$(realpath -e -- ${shellQuote(path)}) && case "$file" in "$root"/*) cat -- "$file" ;; *) echo ${shellQuote(`${path} is outside the place's root`)} >&2; exit 3 ;; esac`,
-      WORKSPACE_READ_MS,
-      where.bound ? where.root : undefined
-    );
-    if (read.exitCode !== 0) {
-      throw new Error(read.stderr.trim() || `cat exited ${read.exitCode}`);
+    const { root } = where;
+    const named = posix.resolve(root.path, path);
+    if (!named.startsWith(`${root.path}/`)) {
+      return problem(400, {
+        code: "place-path-outside",
+        detail: `${path} is outside the tree's root; name a path from its root, inside it.`,
+      });
     }
-    return read.stdout;
+    return await machineFiles.read(
+      { machineId: where.machineId, reach: [root, null] },
+      named
+    );
   };
   // What a session hands another by name, as files (handed-inputs.ts).
   const handedInputs = createHandedInputs({
@@ -11490,7 +11526,7 @@ export const createServer = (
                 : []
             );
       }),
-    workspaceText: placeText,
+    treeFiles,
   });
   /** What `update_machines` and its approved run do: look for the build, and update a machine. */
   const buildCalls = {

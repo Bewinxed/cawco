@@ -99,7 +99,9 @@ import { ROUTINE_TARGETS, type RoutineTarget } from "@cawco/core/routine-kinds";
 import { TASK_EDGES } from "@cawco/core/task-edges";
 import { TASK_MOVERS, type TaskMover } from "@cawco/core/views";
 import { waitHandle, waitTarget } from "@cawco/core/wait-targets";
+import { taskLinkWords } from "@cawco/core/words/task-links";
 import { commentOfUrl, linkOfUrl } from "@cawco/providers/registry";
+import { problem } from "elysia";
 import type { WorkBudget } from "./db/stored-types";
 
 /** The front matter fields a task file knows, in the order a new file writes them. */
@@ -352,15 +354,21 @@ const linkedTask = (
   return (linked?.kind === "task" && taskReference(linked.id)) || undefined;
 };
 
-/** Whether `ref` is a link to a task of a project other than `projectId`: a task id alone names one in the project it is read in. */
-export const ofAnotherProject = (projectId: string, ref: string): boolean => {
+/**
+ * The refusal of `ref` where project `projectId`'s tasks are read, when it
+ * links a task of another project (a task id alone names one in the
+ * project it is read in): every task tool acts in the link's project only,
+ * and this call's is another. Undefined for any other reference.
+ */
+export const anotherProjectRefused = (projectId: string, ref: string) => {
   const linked = linkedTask(ref);
-  return linked !== undefined && linked.project !== projectId;
+  return linked === undefined || linked.project === projectId
+    ? undefined
+    : problem(400, {
+        code: "task-of-another-project",
+        detail: taskLinkWords.anotherProject(ref),
+      });
 };
-
-/** The words refusing `ref`, a link to another project's task, where `projectId`'s are read. */
-export const anotherProjectWords = (ref: string): string =>
-  `“${ref}” is a task of another project; this one's tasks are named like tsk-12.`;
 
 /** The number a task reference names (its id, or its link), or undefined when it names none. */
 export const taskNumber = (ref: string): number | undefined => {

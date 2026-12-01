@@ -68,11 +68,7 @@ import {
 } from "./presenters/tasks";
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
-import {
-  anotherProjectWords,
-  normaliseTaskRef,
-  ofAnotherProject,
-} from "./task-file";
+import { anotherProjectRefused, normaliseTaskRef } from "./task-file";
 import { TASK_TOOL_NAMES } from "./task-tool-names";
 import { sessionActor, type Tasks, type TaskView } from "./tasks";
 
@@ -796,11 +792,9 @@ export function taskTools(context: TaskToolContext | undefined) {
     projectId: string,
     input: z.infer<typeof TASK_UPDATE_INPUT> & Record<string, unknown>
   ) => {
-    if (ofAnotherProject(projectId, input.id)) {
-      return problem(400, {
-        code: "task-id-unfit",
-        detail: anotherProjectWords(input.id),
-      });
+    const another = anotherProjectRefused(projectId, input.id);
+    if (another) {
+      return another;
     }
     const id = normaliseTaskRef(input.id) ?? input.id;
     const routine = context?.routines?.byTask(projectId, id);
@@ -1198,11 +1192,9 @@ export function taskTools(context: TaskToolContext | undefined) {
           return scoped;
         }
         const { projectId } = scoped;
-        if (ofAnotherProject(projectId, id)) {
-          return problem(400, {
-            code: "task-id-unfit",
-            detail: anotherProjectWords(id),
-          });
+        const another = anotherProjectRefused(projectId, id);
+        if (another) {
+          return another;
         }
         // A routine's start by hand is its run now (§5.5).
         const routine = context?.routines?.byTask(

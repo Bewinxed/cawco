@@ -48,6 +48,9 @@ const unread = (dir: string, why: string) =>
     detail: `${dir} wasn't read: ${why}`,
   });
 
+/** Why files weren't read: the machine's refusal, or its not answering. */
+type FolderUnread = ReturnType<typeof unread> | MachineProblem["problem"];
+
 export const createDesignFiles = (deps: DesignFilesDeps) => {
   /** Admitted `files` read off `machineId` whole, by their names; or the machine's refusal. */
   const readAll = async (
@@ -102,25 +105,32 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
       ],
     };
   };
-  /** Every file of folder `dir` as `reader` reads it, by its path from `dir`; refused in words. */
-  return async (reader: FolderReader, dir: string) => {
+  /**
+   * The files `path` names as `reader` reads them: a file, or a folder's
+   * at any depth, each by the name it lands under (agent inputs.ts: a
+   * file's own name, a folder's `<folder's name>/<its path in it>`), its
+   * bytes whole. Refused in words.
+   */
+  const read = async (
+    reader: FolderReader,
+    path: string
+  ): Promise<{ bytes: Buffer; name: string }[] | FolderUnread> => {
     const { machineId, reach } = placeOf(reader);
     try {
       const admitted = await deps.call(machineId, CONTROL_INPUTS_ADMIT, [
-        [dir],
+        [path],
         ...reach,
       ]);
       if ("refused" in admitted) {
-        return unread(dir, admitted.refused);
+        return unread(path, admitted.refused);
       }
       const { files } = admitted;
       const pieces = await readAll(machineId, reach, files);
       if (typeof pieces === "string") {
-        return unread(dir, pieces);
+        return unread(path, pieces);
       }
-      // Each lands as `<folder's name>/<its path in it>`: its path from the folder.
-      return files.map((file): DesignFile => ({
-        path: file.name.split("/").slice(1).join("/"),
+      return files.map((file) => ({
+        name: file.name,
         bytes: Buffer.concat(pieces.get(file.name) ?? []),
       }));
     } catch (error) {
@@ -130,4 +140,18 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
       throw error;
     }
   };
+  /** Every file of folder `dir` as `reader` reads it ({@link read}), by its path from `dir`; refused in words. */
+  const folder = async (reader: FolderReader, dir: string) => {
+    const files = await read(reader, dir);
+    return Array.isArray(files)
+      ? files.map((file): DesignFile => ({
+          path: file.name.split("/").slice(1).join("/"),
+          bytes: file.bytes,
+        }))
+      : files;
+  };
+  return { folder, read };
 };
+
+/** What reads files off a machine ({@link createDesignFiles}): a folder whole, or what a path names. */
+export type MachineFiles = ReturnType<typeof createDesignFiles>;

@@ -6,7 +6,13 @@
  */
 
 import { isObject } from "@cawco/core/comments/model";
+import {
+  isReachRight,
+  REACH_ASK_TOOL,
+  type ReachRight,
+} from "@cawco/core/reach-rights";
 import { getToolGlance } from "@cawco/core/transcript-rules";
+import { delegateReachWords } from "@cawco/core/words/delegates";
 import { cutShort } from "@cawco/core/words/helpers";
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import type { Message } from "../types";
@@ -204,6 +210,10 @@ export function askShortOf(
   if (questions.length > 0) {
     return questions[0].split("\n")[0];
   }
+  const reach = reachAsked(toolName, input);
+  if (reach) {
+    return delegateReachWords.asks(reach.right, reach.at);
+  }
   const tool = toolName ?? "ask";
   const filepath = input.filepath ?? input.filePath ?? input.path;
   if (typeof filepath === "string") {
@@ -235,7 +245,24 @@ export function askDetailOf(
   if (typeof input.command === "string") {
     return input.command;
   }
+  const reach = reachAsked(_toolName, input);
+  if (reach) {
+    return reach.reason;
+  }
   return JSON.stringify(input, null, 2);
+}
+
+/** What a delegate's reach ask asks (hub reach-calls.ts `ask`): the right, the handle it names, and why; null for any other ask. */
+function reachAsked(
+  toolName: string | null,
+  input: Record<string, unknown>
+): { at: string; reason: string; right: ReachRight } | null {
+  const { at, reason, right } = input;
+  return toolName === REACH_ASK_TOOL &&
+    typeof at === "string" &&
+    isReachRight(right)
+    ? { at, reason: typeof reason === "string" ? reason : "", right }
+    : null;
 }
 
 /**

@@ -45,20 +45,34 @@ export const workspaceRoutes = (
       // What a held workspace's clone holds that is nowhere else, as its
       // machine read it once its boundary was closed: what a discard saves
       // to a carry before deleting.
-      // The work item a workspace's chip opens (dashboard
-      // reference-things.svelte.ts): the newest worked there.
-      .get("/api/workspaces/:id/item", ({ params }) => {
-        const [item] = ctx.db.workItemsIn(params.id);
-        return item
-          ? workItemOut(
+      // Where a workspace's chip opens (dashboard reference-things.svelte.ts),
+      // for every tree a workspace id names (places.ts `opensOf`): the work
+      // item that worked there newest, a session, an artifact or a machine.
+      .get("/api/workspaces/:id/opens", ({ params }) => {
+        const opens = ctx.places.opensOf(params.id);
+        if (!opens) {
+          return problem(404, {
+            code: "no-workspace",
+            detail: `the hub holds no workspace ${params.id}`,
+          });
+        }
+        if ("item" in opens) {
+          const { item } = opens;
+          return {
+            kind: "item" as const,
+            item: workItemOut(
               item,
               ctx.db.workItemOutputs(item.id),
               ctx.db.workItemWaits(item.id)
-            )
-          : problem(404, {
-              code: "no-work-item",
-              detail: `no work item in workspace ${params.id}`,
-            });
+            ),
+          };
+        }
+        if ("session" in opens) {
+          return { kind: "session" as const, instanceId: opens.session.id };
+        }
+        return "artifact" in opens
+          ? { kind: "artifact" as const, artifactId: opens.artifact.id }
+          : { kind: "machine" as const, machineId: opens.machine };
       })
       .get("/api/workspaces/:id/held", ({ params }) =>
         workItems.held(params.id)

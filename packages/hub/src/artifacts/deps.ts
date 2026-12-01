@@ -44,7 +44,7 @@ import type { ProblemsOf } from "../refusal";
 import type { CardsRouted, PageCards, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
 import type { StateAsk } from "./component";
-import type { createDesignFiles } from "./design-files";
+import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
 import type {
   Browsed,
@@ -230,7 +230,7 @@ export interface ArtifactServiceDeps {
    * boundary hides) and read whole within its limits, each by its path from
    * `dir`; refused in the machine's words.
    */
-  folderFiles: ReturnType<typeof createDesignFiles>;
+  folderFiles: MachineFiles["folder"];
   /** Whether a dashboard (or the app) follows the session's stream now: one shows it. */
   followed: (instanceId: string) => boolean;
   /**

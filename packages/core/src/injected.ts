@@ -522,17 +522,18 @@ export interface WrittenFile {
 }
 
 /**
- * The hub's line to a session whose workspace CawCo wrote into for someone
- * else (hub artifacts/kinds/component.ts `writeSheet`: the person's Save on
- * a design graph another session holds, another session's
- * `artifact_update`), so it reads each file again before it edits it.
+ * The hub's line to a session whose files CawCo wrote into for someone
+ * else, its workspace's or the folder it works in (hub
+ * artifacts/kinds/component.ts `writeSheet`: the person's Save on a design
+ * graph another session holds, another session's `artifact_update`), so it
+ * reads each file again before it edits it.
  */
 const writtenLine = (written: readonly WrittenFile[]): string =>
-  `[CawCo] CawCo wrote into your workspace for someone else: ${written.map(({ file, by }) => `${file} for ${by}`).join("; ")}. Read each again before you edit it.`;
+  `[CawCo] CawCo wrote into the files you work in for someone else: ${written.map(({ file, by }) => `${file} for ${by}`).join("; ")}. Read each again before you edit it.`;
 
 /**
  * `text` with {@link writtenLine} right after any hand-off marker: the
- * first message a session reads after CawCo wrote into its workspace.
+ * first message a session reads after CawCo wrote where it works.
  */
 export const withWrittenLine = (
   text: string,

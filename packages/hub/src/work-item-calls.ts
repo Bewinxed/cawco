@@ -1,6 +1,7 @@
 import type { InstanceRow } from "@cawco/core/protocol";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { ElysiaStatus, problem } from "elysia";
+import type { ArtifactServiceDeps } from "./artifacts/deps";
 import type { DbShape } from "./db";
 import type { AttemptAsk } from "./db/stored-types";
 import type { DelegateResult } from "./delegate-result";
@@ -76,6 +77,12 @@ export interface WorkItemCallsDeps {
   ) => Promise<Discarded>;
   /** Where a handle's work is, and whether a session reaches it (places.ts). */
   readonly places: Pick<Places, "placeOf" | "reachedPlace">;
+  /**
+   * The tree `at` stands for now, a retired workspace brought back first
+   * (artifact-events.ts `placeWhere`): every use of a workspace by name
+   * reads it so, `from` among them.
+   */
+  readonly placeWhere: ArtifactServiceDeps["placeWhere"];
   /** A session as the fleet names it. */
   readonly sessionName: (row: {
     derivedTitle?: string | null;
@@ -129,11 +136,13 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
    * The workspace a `delegate`'s `from` or `workspace` names, any handle
    * read by places.ts: a workspace, its session, its work item, an artifact
    * drawn from it. `from` copies it, so its caller reaches it to copy
-   * (reach.ts); `workspace` gives its session a turn, whose rule stays
-   * work-items.ts's own. Refused in words when it names no delegate's
-   * workspace.
+   * (reach.ts), and reads it where it stands now, one that retired brought
+   * back first ({@link WorkItemCallsDeps.placeWhere}), so a name still
+   * resolves after its workspace retires; `workspace` gives its session a
+   * turn, whose rule stays work-items.ts's own. Refused in words when it
+   * names no delegate's workspace, or one that can't come back.
    */
-  const workspaceNamed = (
+  const workspaceNamed = async (
     parent: InstanceRow,
     field: "from" | "workspace",
     asked: string
@@ -145,12 +154,17 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
     if (place instanceof ElysiaStatus) {
       return place;
     }
-    return place.kind === "tree" && workspaceIdKindOf(place.id) === "clone"
-      ? place.id
-      : problem(400, {
-          code: "work-item-place-unfit",
-          detail: `${field} takes a delegate's workspace, or its session, work item or artifact; "${asked}" names ${place.said}.`,
-        });
+    if (!(place.kind === "tree" && workspaceIdKindOf(place.id) === "clone")) {
+      return problem(400, {
+        code: "work-item-place-unfit",
+        detail: `${field} takes a delegate's workspace, or its session, work item or artifact; "${asked}" names ${place.said}.`,
+      });
+    }
+    if (field === "workspace") {
+      return place.id;
+    }
+    const where = await ctx.placeWhere(place.id);
+    return where instanceof ElysiaStatus ? where : where.root.id;
   };
   return {
     /** `delegate`: one work item for `parentInstanceId`, or an attempt at its `task`; `from` and `workspace` read as {@link workspaceNamed} reads them. */
@@ -165,13 +179,13 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
         });
       }
       const from = given.from
-        ? workspaceNamed(parent, "from", given.from)
+        ? await workspaceNamed(parent, "from", given.from)
         : undefined;
       if (from instanceof ElysiaStatus) {
         return from;
       }
       const workspace = given.workspace
-        ? workspaceNamed(parent, "workspace", given.workspace)
+        ? await workspaceNamed(parent, "workspace", given.workspace)
         : undefined;
       if (workspace instanceof ElysiaStatus) {
         return workspace;

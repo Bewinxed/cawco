@@ -42,7 +42,11 @@ export type ReferenceMark =
   /** A decision card's. */
   | { of: "decision" }
   /** A spot an update changed. */
-  | { of: "change" };
+  | { of: "change" }
+  /** A task's, a commit's and a file's: the mark their finder row wears. */
+  | { of: "task" }
+  | { of: "commit" }
+  | { of: "file" };
 
 /** A reference's face: what its chip shows, as the dashboard reads it now. */
 export interface ReferenceFace {
@@ -89,6 +93,9 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
         : undefined;
     case "decision":
     case "change":
+    case "task":
+    case "commit":
+    case "file":
       return { of: value.of };
     default:
       return undefined;

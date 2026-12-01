@@ -96,8 +96,8 @@ export interface HandedInputDeps {
   attachments: (instanceId: string) => Promise<SessionAttachment[]>;
   /**
    * The place `at` names, when `caller` reaches it to see (places.ts
-   * `reachedPlace`): how a sentence names it, and its tree's id, whose text
-   * files {@link HandedInputDeps.workspaceText} reads.
+   * `reachedPlace`): how a sentence names it, and its tree's id, whose
+   * files {@link HandedInputDeps.treeFiles} reads.
    */
   filesAt: (
     caller: InstanceRow,
@@ -128,12 +128,17 @@ export interface HandedInputDeps {
   /** A work item's report and summary, by its id (db `workItemTexts`). */
   texts: (itemId: string) => Pick<WorkItemTexts, "result" | "summary">;
   /**
-   * A text file of a tree (a clone workspace, a place, a design folder), by
-   * path from its root and inside it, read inside a clone's boundary, a
-   * retired workspace brought back first (artifact-events.ts
-   * `placeWhere`); throws in the machine's words.
+   * The files a path names in a tree (a clone workspace, a place, a design
+   * folder), by path from its root and inside it: a file, or a folder's at
+   * any depth, as bytes, each by the name it lands under (a file its own, a
+   * folder's `<folder>/<path in it>`), read as a session bound to that root
+   * reads them, a retired workspace brought back first (artifact-events.ts
+   * `placeWhere`); refused in words.
    */
-  workspaceText: (tree: string, path: string) => Promise<string | AnyProblem>;
+  treeFiles: (
+    tree: string,
+    path: string
+  ) => Promise<{ bytes: Buffer; name: string }[] | AnyProblem>;
 }
 
 /** Media types an attachment's picture lands with, by extension. */
@@ -191,6 +196,25 @@ const folderFiles = async (projectId: string, dir: string) => {
   return listed.entries.flatMap((entry) =>
     entry.kind === "file" ? [entry.path] : []
   );
+};
+
+/**
+ * A file `path` named at a place (`said`) as it lands: a file under its
+ * path, its slashes made dashes; a folder's under that name and its path in
+ * the folder (agent inputs.ts names it `<folder>/<path in it>`).
+ */
+const landed = (
+  path: string,
+  said: string,
+  file: { bytes: Buffer; name: string }
+): HandedFile => {
+  const landing = inputFileName(path, "");
+  const inside = file.name.split("/").slice(1).join("/");
+  return {
+    name: inside ? `${landing}/${inside}` : landing,
+    bytes: file.bytes,
+    from: `${inside ? `${path}/${inside}` : path} in ${said}`,
+  };
 };
 
 export const createHandedInputs = (deps: HandedInputDeps) => {
@@ -308,20 +332,20 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
                 entry,
                 `its states file ${path} can't be read from workspace ${states.workspace}: ${why}`
               );
-            try {
-              const text = await deps.workspaceText(states.workspace, path);
-              if (isProblem(text)) {
-                return unread(text.status, text.response.detail);
-              }
-              const source: HandedFile = {
-                name: `artifact-${row.name}-${inputFileName(path, `artifact-${row.name}-`)}`,
-                bytes: Buffer.from(text),
-                from: `${path}, a states file of ${from}`,
-              };
-              return source;
-            } catch (error) {
-              return unread(502, failure(error));
+            const read = await deps.treeFiles(states.workspace, path);
+            if (isProblem(read)) {
+              return unread(read.status, read.response.detail);
             }
+            const [file] = read;
+            if (!file || read.length > 1) {
+              return unread(409, "it is no file");
+            }
+            const source: HandedFile = {
+              name: `artifact-${row.name}-${inputFileName(path, `artifact-${row.name}-`)}`,
+              bytes: file.bytes,
+              from: `${path}, a states file of ${from}`,
+            };
+            return source;
           })
         )
       : [];
@@ -660,9 +684,10 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
   };
 
   /**
-   * Text files at the place `at` names, each by its path from its root
-   * ({@link HandedInputDeps.filesAt}, {@link HandedInputDeps.workspaceText}),
-   * each landing under its path, its slashes made dashes.
+   * Files at the place `at` names, each by its path from its root
+   * ({@link HandedInputDeps.filesAt}, {@link HandedInputDeps.treeFiles}), as
+   * bytes, whatever they hold: a file lands under its path, its slashes made
+   * dashes; a folder's files under that name and their path in it.
    */
   const filesAt = async (
     caller: InstanceRow,
@@ -681,27 +706,16 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     }
     const files: HandedFile[] = [];
     for (const path of typeof paths === "string" ? [paths] : paths) {
-      const unread = (status: number, why: string) =>
-        unhanded(
-          status,
+      const read = await deps.treeFiles(place.tree, path);
+      if (isProblem(read)) {
+        return unhanded(
+          read.status,
           "handed-files-unread",
           entry,
-          `${path} can't be read in ${place.said}: ${why}`
+          `${path} can't be read in ${place.said}: ${read.response.detail}`
         );
-      let text: Awaited<ReturnType<HandedInputDeps["workspaceText"]>>;
-      try {
-        text = await deps.workspaceText(place.tree, path);
-      } catch (error) {
-        return unread(502, failure(error));
       }
-      if (isProblem(text)) {
-        return unread(text.status, text.response.detail);
-      }
-      files.push({
-        name: inputFileName(path, ""),
-        bytes: Buffer.from(text),
-        from: `${path} in ${place.said}`,
-      });
+      files.push(...read.map((file) => landed(path, place.said, file)));
     }
     return files;
   };

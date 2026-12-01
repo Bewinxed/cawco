@@ -25,6 +25,7 @@ export const workItemRoutes = (
     | "discardAsked"
     | "discarded"
     | "identities"
+    | "placeWhere"
     | "retryFromTray"
     | "sessionName"
     | "places"

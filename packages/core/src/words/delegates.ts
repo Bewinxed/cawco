@@ -1,3 +1,4 @@
+import type { ReachRight } from "../reach-rights";
 import { unhandled } from "../unhandled";
 
 /**
@@ -186,4 +187,29 @@ export const delegateCostWords = {
         return unhandled("cache state", cost.cache);
     }
   },
+};
+
+/** A right as the card's register names the ask for it. */
+const rightAsked: Record<ReachRight, string> = {
+  see: "See",
+  copy: "Copy and run in",
+  message: "Message",
+};
+
+/**
+ * What a delegate's card says of its reach ask (hub reach-calls.ts), which
+ * the person answers there as its parent would: the person-facing words.
+ */
+export const delegateReachWords = {
+  /** The ask in the card's register: the right it asks, on the handle it names. */
+  asks: (right: ReachRight, at: string) => `${rightAsked[right]} ${at}`,
+  allow: "Allow",
+  deny: "Deny",
+  allowing: "Allowing…",
+  denying: "Denying…",
+  /** The button's accessible name: the act and the ask it answers. */
+  allowAsk: (ask: string) => `Allow ${ask}`,
+  denyAsk: (ask: string) => `Deny ${ask}`,
+  /** The hub refused the person's answer. */
+  refused: "The hub refused that answer",
 };

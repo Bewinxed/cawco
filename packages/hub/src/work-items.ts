@@ -5758,47 +5758,40 @@ export const createWorkItems = ({
     },
 
     /**
-     * The writes the hub made into session `instanceId`'s workspace for
-     * someone else since a message was last handed to a session of it
-     * ({@link writtenFor}); taken, so only the first message handed there
-     * says them. Called as a message is handed to the machine.
+     * The writes the hub made where session `instanceId` works for someone
+     * else since a message was last handed to it ({@link writtenFor});
+     * taken, so only the first message handed to it says them. Called as a
+     * message is handed to the machine.
      */
     writesTold(instanceId: string): UntoldWrite[] {
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      return item ? db.reachGrants.takeWrites(item.workspaceId) : [];
+      return db.reachGrants.takeWrites(instanceId);
     },
 
     /**
-     * The hub wrote `file` into tree `tree` for `by` (the person, or a
-     * session): owed to the workspace's session with its next message
-     * ({@link writesTold}), unless `by` works there, or the person's Save
-     * goes to `holder`, who works there and hears it with the person's
-     * marks. A place or a design folder has no workspace session to tell.
+     * The hub wrote `file` for `by` (the person, or a session) into the
+     * tree sessions `workers` work in (a clone workspace's sessions, or
+     * those working in a folder, server.ts `workersAt`): owed to each of
+     * them with its next message ({@link writesTold}) but the one it was
+     * written for: `by`, or for the person's Save `holder`, who hears it
+     * with the person's marks.
      */
     writtenFor(
-      tree: string,
+      workers: readonly InstanceRow[],
       file: string,
       by: InstanceRow | "person",
       holder: InstanceRow | undefined
     ): void {
-      if (workspaceIdKindOf(tree) !== "clone") {
-        return;
-      }
-      const workers = new Set(
-        db.workItemsIn(tree).map((item) => item.instanceId)
-      );
       const told = by === "person" ? holder : by;
-      if (workers.size === 0 || (told && workers.has(told.id))) {
-        return;
-      }
-      db.reachGrants.writeUntold(tree, {
-        file,
-        by:
-          by === "person"
-            ? workWords.writtenForPerson
-            : sessionLink(by.id, sessionLabel(by).name),
-      });
+      db.reachGrants.writeUntold(
+        workers.flatMap((one) => (one.id === told?.id ? [] : [one.id])),
+        {
+          file,
+          by:
+            by === "person"
+              ? workWords.writtenForPerson
+              : sessionLink(by.id, sessionLabel(by).name),
+        }
+      );
     },
 
     /**

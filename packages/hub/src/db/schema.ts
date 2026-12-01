@@ -7509,24 +7509,26 @@ export const reachGrants = sqliteTable(
 );
 
 /**
- * A write the hub made into a workspace's files for someone other than
- * the session working there (hub artifacts/kinds/component.ts
- * `writeSheet`: the person's Save, another session's `artifact_update`):
- * the next message handed to a session of the workspace says it (core
- * injected.ts `withWrittenLine`), and its rows go.
+ * A write the hub made into a tree's files (a clone workspace, or the
+ * folder a session works in) for someone other than a session working
+ * there (hub artifacts/kinds/component.ts `writeSheet`: the person's Save,
+ * another session's `artifact_update`), owed to each other session working
+ * there: the next message handed to that session says it (core injected.ts
+ * `withWrittenLine`), and its rows go.
  */
 export const untoldWrites = sqliteTable(
   "untold_writes",
   {
     id: text("id").primaryKey(),
-    workspaceId: text("workspace_id")
+    /** The session it is owed to. */
+    instanceId: sessionColumn("instance_id")
       .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
-    /** The file written, from the clone's root. */
+      .references(() => instances.id, { onDelete: "cascade" }),
+    /** The file written, from the tree's root. */
     file: text("file").notNull(),
     /** Who it was written for, as the line names them: "the person", or a session's link. */
     by: text("by").notNull(),
     at: stampedNow("at"),
   },
-  (table) => [index("untold_writes_workspace").on(table.workspaceId)]
+  (table) => [index("untold_writes_session").on(table.instanceId)]
 );

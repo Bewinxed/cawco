@@ -41,6 +41,7 @@ import type {
   storiesSaid,
   weightSaid,
 } from "./component";
+import type { FolderReader } from "./design-files";
 import type { Question } from "./questions";
 
 /** Starts the stages and servers a decision page's Previews show, once its program is read (kinds/preview.ts `warmPreviews`). */
@@ -800,15 +801,27 @@ export type ShowStep = "open" | "reach" | "publish" | "shown wait";
 export type StageAt = string;
 
 /**
- * What a page is built from: a decision page's `program` (with the folder
- * its relative Image files are in, when it has one, and on a revision the
- * pictures the page already shows), inline `html`, a work folder's page.oui
- * or page.html (`dir`), or the project folder's `decisions/<name>/`.
+ * A page's work folder at its place (place-reads.ts `folderAt`): its
+ * absolute path on the machine it is on, and who reads it there, with the
+ * reach of the place's own sessions.
+ */
+export interface WorkFolder {
+  dir: string;
+  machineId: string;
+  reader: FolderReader;
+}
+
+/**
+ * What a page is built from: a decision page's `program` (with the work
+ * folder its relative Image files are in, when it has one, and on a
+ * revision the pictures the page already shows), inline `html`, a work
+ * folder's page.oui or page.html (`work`), or the project folder's
+ * `decisions/<name>/`.
  */
 export type PageFrom =
   | {
       program: string;
-      dir?: string | undefined;
+      work?: WorkFolder | undefined;
       /**
        * A revision's: each picture the page shows, by the name its Image
        * gives. A name is read where its file stands, as on a create; one
@@ -824,7 +837,7 @@ export type PageFrom =
       readOn?: (file: string) => string | undefined;
     }
   | { html: string }
-  | { dir: string }
+  | { work: WorkFolder }
   | { folder: true };
 
 /**
