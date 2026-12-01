@@ -104,6 +104,8 @@ export type FixturePicks = Record<string, Omit<BlockPickState, "refused">>;
 export interface FixtureMore {
   designs?: () => readonly FixtureDesign[];
   drawer?: DirectionDrawer;
+  /** How a Preview draws a design's directions to pick between (block-media.ts `look`). */
+  look?: "framed" | "pick";
   /** A Pick answered in a block: the mock hub's answer. */
   onanswer?: (key: string, labels: string[]) => void;
   /** A design's direction picked in a block, by the design's name. */
@@ -188,6 +190,7 @@ export const fixtureSources = (
         return kept ?? null;
       },
     },
+    ...(more.look ? { look: more.look } : {}),
     ...(more.picks
       ? {
           picks: {

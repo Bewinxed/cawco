@@ -37,6 +37,7 @@
     pages = [],
     designs = [],
     picks,
+    look,
     ...block
   }: {
     /** The person's message the reply answers. */
@@ -53,6 +54,8 @@
     designs?: FixtureDesign[];
     /** How each Pick's question stands on the mock hub, by `block#pick`; none: the block draws in no session. */
     picks?: FixturePicks;
+    /** How a Preview draws a design's directions to pick between (block-media.ts `look`). */
+    look?: "framed" | "pick";
   } & ComponentProps<typeof InlineBlock> = $props();
 
   /** What the mock hub took since the story opened: each Pick answered here, by `block#pick`. */
@@ -65,6 +68,7 @@
       {
         designs: () => designs,
         drawer: StatesMount,
+        ...(look ? { look } : {}),
         ...(picks
           ? {
               picks: () => {
