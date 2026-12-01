@@ -33,7 +33,7 @@
    * `wellVariants`.
    */
   export const wellVariants = tv({
-    base: "rounded-sm",
+    base: "min-w-0 rounded-sm",
     variants: {
       look: {
         well: "recess p-space-3",
