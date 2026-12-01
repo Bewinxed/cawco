@@ -2646,15 +2646,53 @@ function writeTarget(asked: SheetWrite): { file: string; write: FileWrite } {
   return { file: holder.file, write: withStory(asked, story, holder.file) };
 }
 
+/** How many times a write is made again on the file's newer text before it is refused. */
+const WRITE_TRIES = 3;
+
 /**
  * Writes a sheet's story file as `write` says (story-file.ts), refused by
  * name when a value doesn't fit its prop's type or the file can't take it.
  * The project's watcher sees the file change and the sheet redraws.
+ *
+ * A write changes only what it names (an args write sets its values, a
+ * story op moves its one statement), so it is made on the file as it stands
+ * when it lands: the text it was made from is read again just before the
+ * write, and when someone else (the session's agent, an editor) wrote the
+ * file meanwhile, the write is made again on their text instead of putting
+ * back the text it read. A file that keeps changing is refused, unwritten.
  */
 async function written(asked: SheetWrite): Promise<SheetWritten> {
   const { file, write } = writeTarget(asked);
   const abs = resolve(root, file);
-  const text = readFileSync(abs, "utf8");
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const text = readFileSync(abs, "utf8");
+    const { by, out } = await rewritten(file, abs, write, text);
+    if (readFileSync(abs, "utf8") !== text) {
+      continue;
+    }
+    writeFileSync(abs, out.text);
+    return {
+      file,
+      lines: out.lines,
+      formatted: by,
+      sheet: await sheetRead(file, out.text),
+    };
+  }
+  throw new StoryRefusal({
+    message: `Save failed. ${file} kept changing.`,
+  });
+}
+
+/** Story file `file`'s `text` with `write` made on it, and the formatter that shaped what it printed (none for a write that only moves text). */
+async function rewritten(
+  file: string,
+  abs: string,
+  write: FileWrite,
+  text: string
+): Promise<{
+  by: string | null;
+  out: { lines: { from: number; to: number }; text: string };
+}> {
   let out: { lines: { from: number; to: number }; text: string };
   if ("args" in write) {
     const before = await sheetRead(file, text);
@@ -2697,13 +2735,7 @@ async function written(asked: SheetWrite): Promise<SheetWritten> {
   if (printedInto) {
     ({ by, ...out } = await inProjectStyle(file, abs, out.text, printedInto));
   }
-  writeFileSync(abs, out.text);
-  return {
-    file,
-    lines: out.lines,
-    formatted: by,
-    sheet: await sheetRead(file, out.text),
-  };
+  return { by, out };
 }
 
 /** The story whose statement a write printed values into: an args write's, an added or duplicated one's; none for a removal or a move, which only move text. */
