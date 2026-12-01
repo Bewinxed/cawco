@@ -14,9 +14,9 @@
  * `aria-describedby`). It stands on its preferred side
  * (`position-area`), `sideOffset` off its anchor and `collisionPadding`
  * clear of the viewport's edges, as margins; where that does not hold it,
- * it turns to the other side or the other end, the side with more room
- * first (`position-try-fallbacks`, `position-try-order`, design.css's
- * `@position-try` rules), and where neither holds it whole it stands on
+ * it turns to the other side, then the other end, in that order
+ * (`position-try-fallbacks`, design.css's `@position-try` rules: the
+ * platform's own order), and where neither holds it whole it stands on
  * that side centred on its anchor and kept inside the viewport, its height
  * capped there and what it holds scrolling (`--kit-span-block`). A submenu
  * that fits on neither side of its row hangs from the row's foot
@@ -298,8 +298,7 @@ function marginsOf(place: Placement): Record<LayerSide, number> {
  * (Chromium tries no more: a sixth never stood). Beside the anchor: its
  * other side and its other end; then spanning the viewport across, centred
  * on the anchor and kept inside it, its height capped (the rule's bottom,
- * flipped for the top), `most-block-size` trying the side with more room
- * first.
+ * flipped for the top), on its own side first.
  */
 function blockFallbacks(place: Placement, side: LayerSide): string[] {
   const near = side === "bottom" ? "" : "flip-block ";
@@ -367,9 +366,13 @@ function placeStyle(given: Placement): Record<string, string> {
     "margin-right": `${margin.right}px`,
     "margin-bottom": `${margin.bottom}px`,
     "margin-left": `${margin.left}px`,
+    // Tried in the order written, its own place first: the platform's own
+    // rule (CSS Anchor Positioning, `position-try-order: normal`), as
+    // Floating UI's flip and the OS menus do. The owner, 2026-12-01, asked
+    // whether a primitive already decides this: it does, and the kit had
+    // overridden it with `most-block-size`, which sorts the base side in
+    // too, so a top tooltip in the screen's upper half opened below.
     "position-try-fallbacks": fallbacks.join(", "),
-    "position-try-order":
-      block && !place.fixedSide ? "most-block-size" : "normal",
     // Its room's width (its area's, which spans it), less its margins.
     "inline-size": place.spans
       ? `calc(100% - ${margin.left + margin.right}px)`
