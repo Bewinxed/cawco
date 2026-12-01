@@ -4,10 +4,10 @@
    The pairs the board's Type pair dial sets it in, for the board only:
    nothing in the product reads these families. The board names its pair
    by `data-pair` and each hold button by `data-pair-hold`; holding a
-   pair's button down (`:active`, by pointer or by keyboard) sets the
-   board in that pair for as long as it is held. CSS alone: the hold's
-   rule outweighs the pair's. A face is fetched only when text is set in
-   it, so the board loads a pair's pieces once it is picked or held. */
+   pair's button down (by pointer or by keyboard) points `data-pair` at
+   it for as long as it is held (DesignBoard.svelte). A face is fetched
+   only when text is set in it, so the board loads a pair's pieces once it
+   is picked or held. */
 @font-face {
   font-family: "Pair Recursive Sans";
   font-style: normal;
@@ -731,7 +731,6 @@
 }
 
 @layer components {
-  [data-board]:has([data-pair-hold="today"]:active),
   [data-pair-hold="today"] {
     --font-sans:
       "Geist Variable", "Geist Variable Fallback", ui-sans-serif, system-ui,
@@ -742,7 +741,6 @@
     --cap-height-sans: 0.71;
   }
   [data-board][data-pair="recursive"],
-  [data-board]:has([data-pair-hold="recursive"]:active),
   [data-pair-hold="recursive"] {
     --font-sans:
       "Pair Recursive Sans", "Pair Recursive Sans Fallback", ui-sans-serif,
@@ -753,7 +751,6 @@
     --cap-height-sans: 0.7;
   }
   [data-board][data-pair="inter"],
-  [data-board]:has([data-pair-hold="inter"]:active),
   [data-pair-hold="inter"] {
     --font-sans:
       "Pair Inter", "Pair Inter Fallback", ui-sans-serif, system-ui, sans-serif;
@@ -763,7 +760,6 @@
     --cap-height-sans: 0.7275;
   }
   [data-board][data-pair="iosevka"],
-  [data-board]:has([data-pair-hold="iosevka"]:active),
   [data-pair-hold="iosevka"] {
     --font-sans:
       "Pair Iosevka Aile", "Pair Iosevka Aile Fallback", ui-sans-serif,
@@ -773,7 +769,6 @@
     --cap-height-sans: 0.735;
   }
   [data-board][data-pair="space"],
-  [data-board]:has([data-pair-hold="space"]:active),
   [data-pair-hold="space"] {
     --font-sans:
       "Pair Space Grotesk", "Pair Space Grotesk Fallback", ui-sans-serif,
@@ -783,7 +778,6 @@
     --cap-height-sans: 0.7;
   }
   [data-board][data-pair="host"],
-  [data-board]:has([data-pair-hold="host"]:active),
   [data-pair-hold="host"] {
     --font-sans:
       "Pair Host Grotesk", "Pair Host Grotesk Fallback", ui-sans-serif,
@@ -792,8 +786,7 @@
       "Pair Fira Code", "Pair Fira Code Fallback", ui-monospace, monospace;
     --cap-height-sans: 0.7;
   }
-  [data-board][data-pair="timeless"],
-  [data-board]:has([data-pair-hold="timeless"]:active) {
+  [data-board][data-pair="timeless"] {
     --font-sans:
       "Pair Timeless Sans", "Pair Timeless Sans Fallback", ui-sans-serif,
       system-ui, sans-serif;
@@ -805,8 +798,7 @@
     --font-weight-medium: 400;
     --pair-weight-mono: var(--weight-mono);
   }
-  [data-board][data-pair="timeless-serif"],
-  [data-board]:has([data-pair-hold="timeless-serif"]:active) {
+  [data-board][data-pair="timeless-serif"] {
     --font-sans:
       "Pair Timeless Sans", "Pair Timeless Sans Fallback", ui-sans-serif,
       system-ui, sans-serif;

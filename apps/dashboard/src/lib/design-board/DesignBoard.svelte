@@ -20,10 +20,61 @@
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
   import "./guides.css";
   import "./type-pairs/faces.css";
-  import { PAIRS, type Pair, slugOf, TODAY } from "./type-pairs/pairs.js";
+  import {
+    PAIRS,
+    type Pair,
+    type Slug,
+    slugOf,
+    TODAY,
+  } from "./type-pairs/pairs.js";
 
   /** The Sans + Mono pair the whole board is set in (its switcher's). */
   let { pair = TODAY }: { pair?: Pair } = $props();
+
+  /**
+   * The pair whose hold button is down, by pointer or by key: the board
+   * stands in it for as long as it is held (`data-pair`). A state of the
+   * board's own, never a `:has(:active)` on the board's root: Chromium
+   * restyled the root on every node put anywhere under it (a toast's
+   * mount, "Affected by :has()"), each time matching its pairs' `:has()`
+   * over the board's 26,000 elements, 20ms a toast.
+   */
+  let held = $state<Slug | null>(null);
+
+  /** A hold button's presses: down holds its pair, up or away lets go. */
+  const holding = (slug: Slug) => ({
+    onpointerdown: (event: PointerEvent) => {
+      if (event.button !== 0) {
+        return;
+      }
+      if (event.currentTarget instanceof Element) {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+      held = slug;
+    },
+    onpointerup: () => {
+      held = null;
+    },
+    onpointercancel: () => {
+      held = null;
+    },
+    onlostpointercapture: () => {
+      held = null;
+    },
+    onkeydown: (event: KeyboardEvent) => {
+      if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+        held = slug;
+      }
+    },
+    onkeyup: (event: KeyboardEvent) => {
+      if (event.key === " " || event.key === "Enter") {
+        held = null;
+      }
+    },
+    onblur: () => {
+      held = null;
+    },
+  });
 
   /** The layout guides drawn over the kit's lead-grid pieces (guides.css). */
   let guides = $state(false);
@@ -259,6 +310,7 @@
       <Button
         align="row"
         data-pair-hold={slug}
+        {...holding(slug)}
         label={short}
         size="sm"
         variant="ghost"
@@ -291,7 +343,7 @@
   class="flex h-dvh bg-bg text-tx"
   data-board
   data-guides={guides || undefined}
-  data-pair={slugOf(pair)}
+  data-pair={held ?? slugOf(pair)}
 >
   <nav
     aria-label="Sections"

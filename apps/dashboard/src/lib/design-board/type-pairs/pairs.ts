@@ -39,7 +39,7 @@ export const PAIRS = [
 ] as const;
 
 export type Pair = (typeof PAIRS)[number]["name"];
-type Slug = (typeof PAIRS)[number]["slug"];
+export type Slug = (typeof PAIRS)[number]["slug"];
 
 /** Today's pair: the board as the product draws it. */
 export const TODAY: Pair = "Geist + Geist Mono (today)";
