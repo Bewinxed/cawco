@@ -49,17 +49,13 @@
   } = $props();
 
   /**
-   * Its paddings and rooms read `--tile-py`, `--tile-px`, `--tile-gap` and
-   * `--tile-picture-gap` where a pick page's dials set them, the kit's own
-   * steps until then.
-   *
    * A `shown` tile's picture, under glass (the owner's pick on the picture
    * tiles, 2026-11-30): the picture fills the tile to its edges, spanning
    * its rows (subgrid) with its drawing in the first, a space-3 clear of the
    * name; the name and its note stand on a glass strip over its foot.
    */
   const SHOWN =
-    "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]>*]:row-start-1 [&>[data-slot=tile-picture]>*]:mb-(--tile-picture-gap,var(--spacing-space-3)) [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground";
+    "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]>*]:row-start-1 [&>[data-slot=tile-picture]>*]:mb-tile-picture-gap [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground";
 
   const group = useOptionGroup();
   $effect(() => group.register(value));
@@ -84,7 +80,7 @@
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
-            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-(--tile-gap,var(--spacing-space-1)) control-dashed-off mark-py-(--tile-py,var(--spacing-space-2)) mark-px-(--tile-px,var(--spacing-space-2)) text-start disabled:bg-transparent disabled:text-tx-2",
+            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off mark-py-tile-py mark-px-tile-px text-start disabled:bg-transparent disabled:text-tx-2",
             // A picture under its words: every tile's rows one height (the
             // group's rows, shared by subgrid).
             tile === "shown"
