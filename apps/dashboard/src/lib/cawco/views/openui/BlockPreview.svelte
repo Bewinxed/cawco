@@ -351,9 +351,16 @@
   <div class="grid min-w-0" data-slot="block-preview">{@render drawing()}</div>
 {:else}
   <!-- mark-line: the drawing stands over its caption, in a column -->
+  <!-- A design drawn whole stands its directions straight in the reply, no
+       frame round them: each is already its own well and name (the owner's
+       pins on the preview pick: "try removing this wrapper", "the fuck?").
+       One page, picture or single frame keeps the frame its caption joins. -->
   <figure
     class={[
-      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-space-1 surface-flow [&>[data-slot=direction-well]]:grow",
+      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 [&>[data-slot=direction-well]]:grow",
+      design && frameAsked === null
+        ? "gap-space-2"
+        : "rounded-lg p-space-1 surface-flow",
       BLOCK_ROOM[size],
     ]}
     data-slot="block-preview"
