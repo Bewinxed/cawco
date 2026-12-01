@@ -216,8 +216,48 @@ const meantRung = (ladder: Element[]): number => {
 };
 
 /** What a person calls an element: its component, else its tag. */
-const nameOf = (el: Element): string =>
-  callsOf(el)[0]?.component ?? el.localName;
+/** The most of an element's own words its name quotes. Ours: a tile's title, a button's label. */
+const NAME_WORDS = 32;
+
+/** Whether `el` is the outermost element its innermost component draws. */
+const beginsComponent = (el: Element): boolean => {
+  const own = framesOf(el).find((key) => key.startsWith("component:"));
+  return own !== undefined && !framesOf(el.parentElement).includes(own);
+};
+
+/** An element's own words: its label, else the first line of a control's or a text element's text; none for a container of other text. */
+const wordsOf = (el: Element): string => {
+  const label = el.getAttribute("aria-label")?.trim();
+  if (label) {
+    return label;
+  }
+  const leaf = [...el.children].every(
+    (child) => child instanceof SVGElement || !child.textContent?.trim()
+  );
+  if (!(leaf || el.matches(INTERACTIVE))) {
+    return "";
+  }
+  const line =
+    (el instanceof HTMLElement ? el.innerText : (el.textContent ?? ""))
+      .trim()
+      .split("\n")[0]
+      ?.trim() ?? "";
+  return line.length > NAME_WORDS ? `${line.slice(0, NAME_WORDS - 1)}…` : line;
+};
+
+/**
+ * What a person calls the element chosen: its component where it is the
+ * component's outermost element (a tile is `OptionGroupItem`), else its
+ * tag (`span`, `h2`), with its own words where it has them, so a step to
+ * its parent or child names another element.
+ */
+const nameOf = (el: Element): string => {
+  const kind = beginsComponent(el)
+    ? (callsOf(el)[0]?.component ?? el.localName)
+    : el.localName;
+  const said = wordsOf(el);
+  return said ? `${kind} “${said}”` : kind;
+};
 
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
@@ -919,6 +959,15 @@ export function startTune(deps: TuneDeps) {
       })),
     };
     deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
+    // The marks stand on the element read, at once; the panel's mark fills in what a change moves.
+    markedId = id;
+    marks.mark({
+      el,
+      name: selection.name,
+      tag: "",
+      grips: { across: "", down: "", corner: "" },
+      reach: [],
+    });
   };
 
   /** What the page can't see through for a part: a running animation's value, or a winner in a sheet it can't read; null for neither. */
@@ -962,7 +1011,7 @@ export function startTune(deps: TuneDeps) {
         at: source.at,
         here: reach.filter((el) => frame.contains(el)).length,
         graph: reach.length,
-        files: source.files.length,
+        files: source.files,
         beyond: source.files.filter(
           (file) => !index.files.has(fileFrom(file, one.traced.root))
         ),

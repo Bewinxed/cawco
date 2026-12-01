@@ -3,13 +3,15 @@
    * What a change moves, chosen and said for what it is: This line, every
    * element the line that draws the element draws (counted in its frame);
    * Every use, every element and file that uses the place the value is set
-   * (counted in files), and under it the files beyond the drawing by name.
+   * (counted in files), and under it the files beyond the drawing by name,
+   * each counting every change waiting on the element together.
    * A scope no value of the element can be written at stands disabled.
    */
-  import type { TuneReached, TuneScope } from "@cawco/core/stage-tune";
+  import type { TuneScope } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import Choice from "#lib/cawco/config/Choice.svelte";
   import { IconLayersLinear } from "#lib/icons.js";
+  import type { TuneReachSum } from "./tune-session.svelte";
 
   let {
     moves: scope,
@@ -20,9 +22,9 @@
     /** What a change moves now. */
     moves: TuneScope;
     /** What This line moves; null where no value can be written there. */
-    line: TuneReached | null;
+    line: TuneReachSum | null;
     /** What Every use moves; null where no value can be written there. */
-    every: TuneReached | null;
+    every: TuneReachSum | null;
     onscope: (next: TuneScope) => void;
   } = $props();
 
@@ -55,7 +57,7 @@
       {
         value: "every",
         label: every
-          ? tuneFaceWords.everyUseCount(every.files)
+          ? tuneFaceWords.everyUseCount(every.files.length)
           : tuneFaceWords.everyUse,
         disabled: !every,
       },

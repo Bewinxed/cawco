@@ -1,37 +1,18 @@
 <script lang="ts">
   /**
    * Tune's Controls face as it stands beside the drawing (TuneFace, its
-   * states in TuneFace.stories.ts): the real face on a real TuneSession,
-   * fed what the page answers a click (tune-fixtures.ts), in the glass card
-   * the design graph raises it in, at the graph's room for it. A keep
-   * answers as the stage does; nothing reaches a page or the hub.
+   * states in TuneFace.stories.ts): the real face on a real TuneSession
+   * (TuneFaceSeeded), drawn anew for each state picked, in the glass card
+   * the design graph raises it in, at the graph's room for it and below the
+   * graph's own head, where the graph places it.
    */
-  import { TUNE_SELECTED, type TuneScope } from "@cawco/core/stage-tune";
-  import { untrack } from "svelte";
+  import type { TuneScope } from "@cawco/core/stage-tune";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
-  import TuneFace from "./TuneFace.svelte";
-  import {
-    KEPT_CORNER,
-    optionTile,
-    retryChange,
-    type TileBlocked,
-  } from "./tune-fixtures";
-  import {
-    type FieldKey,
-    TuneSession,
-    type TuneStatus,
-  } from "./tune-session.svelte";
+  import TuneFaceSeeded from "./TuneFaceSeeded.svelte";
+  import type { TileBlocked } from "./tune-fixtures";
+  import type { FieldKey, TuneStatus } from "./tune-session.svelte";
 
-  let {
-    chosen = "tile",
-    blocked = "none",
-    moved = {},
-    movedBefore = {},
-    scope = "line",
-    status = null,
-    refusal = null,
-    reading = null,
-  }: {
+  let props: {
     /** The element chosen as the page opens; none for a face that waits for a click. */
     chosen?: "tile" | "retry" | null;
     /** Which of the tile's values the trace can't write. */
@@ -50,42 +31,14 @@
     reading?: string | null;
   } = $props();
 
-  const session = new TuneSession({
-    post: () => undefined,
-    keep: () => Promise.resolve(KEPT_CORNER),
-    tell: () => Promise.resolve(),
-  });
-  untrack(() => {
-    session.setOn(true);
-    const pick = (selection: ReturnType<typeof optionTile>) =>
-      session.heard({ type: TUNE_SELECTED, ask: 0, selection });
-    const other = chosen === "retry" ? optionTile(blocked) : retryChange();
-    if (Object.keys(movedBefore).length > 0) {
-      pick(other);
-      for (const [key, token] of Object.entries(movedBefore)) {
-        if (token) {
-          session.set(key as FieldKey, token);
-        }
-      }
-    }
-    if (chosen) {
-      pick(chosen === "tile" ? optionTile(blocked) : retryChange());
-      session.setScope(scope);
-      for (const [key, token] of Object.entries(moved)) {
-        if (token) {
-          session.set(key as FieldKey, token);
-        }
-      }
-    } else {
-      session.current = null;
-    }
-    session.status = status;
-    session.refusal = refusal;
-    session.reading = reading;
-  });
+  /** The state picked: a new one seeds the face afresh. */
+  const seed = $derived(JSON.stringify(props));
 </script>
 
-<div class="flex h-dvh items-start justify-end bg-surface-page p-space-3">
+<div
+  class="flex h-dvh items-start justify-end bg-surface-page px-space-3 pt-(--top) pb-space-3"
+  style:--top="calc(var(--spacing-space-3) + var(--stage-room, 0px))"
+>
   <div
     class={[
       floatingSurface({ motion: "pop" }),
@@ -93,6 +46,8 @@
     ]}
     data-slot="graph-rising"
   >
-    <TuneFace {session} />
+    {#key seed}
+      <TuneFaceSeeded {...props} />
+    {/key}
   </div>
 </div>
