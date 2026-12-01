@@ -142,7 +142,7 @@ import {
   undeclaredEndpoint,
 } from "./host-lfs";
 import { outputsOf } from "./host-scratch";
-import { fillFromPool } from "./host-store-fill";
+import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
   createdAt,
@@ -171,6 +171,7 @@ import {
   viewArgv,
   viewPath,
 } from "./layer";
+import { watchEveryWorkspace } from "./lockfile-watch";
 import {
   borrowFromPool,
   conversionOf,
@@ -536,6 +537,16 @@ export const clearUnfinished = (): Promise<void> => {
 const sweepUnfinished = async (): Promise<void> => {
   await clearEachUnfinished();
   await reclaimPools();
+  // The host's stores filled from each repository's default branch, then
+  // every workspace's lockfiles watched, each filling from what it holds
+  // now: in the background, as a fill may download (host-store-fill.ts).
+  fillEveryPool()
+    .then(() => watchEveryWorkspace())
+    .catch((error: unknown) =>
+      console.warn(
+        `[stores] the host's stores were not filled as the agent started: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
   // The package cache workspaces shared before, once nothing binds it: in
   // the background, as it may hold tens of gigabytes.
   retireWorkspaceCache().catch((error: unknown) =>
