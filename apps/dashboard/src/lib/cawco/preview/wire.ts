@@ -39,6 +39,7 @@ import {
   TUNE_CHECKED,
   TUNE_GRIP,
   TUNE_PREVIEWED,
+  TUNE_READING,
   TUNE_SELECTED,
 } from "@cawco/core/stage-tune";
 import { quote } from "@cawco/providers/quote";
@@ -585,6 +586,7 @@ const PAGE_MESSAGES = [
   "cawco:error",
   "cawco:resolved",
   // Tune on a design graph's stage or a served preview (core stage-tune.ts; each read by its reader there).
+  TUNE_READING,
   TUNE_SELECTED,
   TUNE_PREVIEWED,
   TUNE_CHECKED,

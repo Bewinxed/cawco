@@ -168,6 +168,7 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
   );
   return {
     id: `tile-${blocked}`,
+    ladder: { parent: true, child: true },
     name: "OptionGroupItem",
     at: "src/lib/components/ui/option-group/option-group-item.svelte:48",
     properties: [
@@ -310,6 +311,7 @@ const xsEvery = (steps: TuneStep[]) =>
 export function retryChange(): TuneSelection {
   return {
     id: "retry",
+    ladder: { parent: true, child: true },
     name: "Button",
     at: RETRY,
     properties: [

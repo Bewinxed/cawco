@@ -30,6 +30,7 @@ import {
   TUNE_PICK,
   TUNE_PREVIEW,
   TUNE_PREVIEWED,
+  TUNE_READING,
   TUNE_SELECT,
   TUNE_SELECTED,
   type TuneChange,
@@ -50,6 +51,7 @@ import {
   tuneCheckedOf,
   tuneGrippedOf,
   tunePreviewedOf,
+  tuneReadingOf,
   tuneSelectedOf,
 } from "@cawco/core/stage-tune";
 import { tuneFaceWords, tuneWords } from "@cawco/core/words/tune";
@@ -172,6 +174,8 @@ export class TuneSession {
   current = $state<string | null>(null);
   /** Why the last click chose nothing (the page's words); null after one that did. */
   refusal = $state<string | null>(null);
+  /** The element a click chose, by name, while the page reads and traces it; null once its selection or refusal comes. */
+  reading = $state<string | null>(null);
   /** A step pointed at in a field's menu: drawn until the pointing ends. */
   pointing = $state<{ key: FieldKey; step: string } | null>(null);
   /** A keep under way. */
@@ -251,6 +255,7 @@ export class TuneSession {
     this.held = {};
     this.current = null;
     this.refusal = null;
+    this.reading = null;
     this.pointing = null;
     this.#checks.clear();
     this.#rereads.clear();
@@ -264,6 +269,14 @@ export class TuneSession {
   /** A message from the page; true when it was Tune's. */
   heard(message: { type: string } & Record<string, unknown>): boolean {
     switch (message.type) {
+      case TUNE_READING: {
+        const said = tuneReadingOf(message);
+        if (said) {
+          this.reading = said.name;
+          this.refusal = null;
+        }
+        return true;
+      }
       case TUNE_SELECTED: {
         const said = tuneSelectedOf(message);
         if (said) {
@@ -308,6 +321,7 @@ export class TuneSession {
   ) {
     const reread = this.#rereads.get(ask);
     this.#rereads.delete(ask);
+    this.reading = null;
     if (!selection) {
       // A read again that found nothing leaves the element as it was.
       if (reread === undefined) {
@@ -370,6 +384,18 @@ export class TuneSession {
     if (at) {
       const { property, field } = GRIP_FIELD[grip];
       this.stepBy(fieldKey(property, field), by, at);
+    }
+  }
+
+  /** The face's element's parent chosen, or its child toward where the click that chose it landed. */
+  step(to: "parent" | "child") {
+    const one = this.element;
+    if (one?.selection.ladder[to]) {
+      this.#post(TUNE_SELECT, {
+        ask: this.#next(),
+        id: one.selection.id,
+        step: to,
+      });
     }
   }
 

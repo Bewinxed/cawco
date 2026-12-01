@@ -69,6 +69,8 @@ const STYLE = `
   }
   .tag .name { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--color-ink-strong); }
   .tag .said { flex:none; color:var(--color-ink-muted); font-variant-numeric:tabular-nums; }
+  .tag .spin { flex:none; width:var(--spacing-icon-sm); height:var(--spacing-icon-sm); color:var(--color-ink-muted); animation:tune-spin var(--duration-loop) linear infinite; }
+  @keyframes tune-spin { to { rotate:1turn; } }
   .grip {
     position:fixed; top:0; left:0; box-sizing:border-box; padding:0; margin:0;
     pointer-events:auto; touch-action:none; border-radius:var(--radius-pill);
@@ -124,6 +126,13 @@ const padOf = (style: CSSStyleDeclaration) => ({
   left: Number.parseFloat(style.paddingLeft) || 0,
 });
 
+/** An element's corners as drawn, at the scale it is drawn at. */
+const radiusOf = (style: CSSStyleDeclaration, scale: number): string =>
+  style.borderRadius
+    .split(" ")
+    .map((each) => `${(Number.parseFloat(each) || 0) * scale}px`)
+    .join(" ");
+
 /** How much an element is drawn larger than its own layout (a stage frame's fit). */
 const scaleOf = (el: Element, rect: DOMRect): number =>
   el instanceof HTMLElement && el.offsetWidth > 0
@@ -148,7 +157,16 @@ export function tuneMarks(
   tagName.className = "name";
   const tagSaid = document.createElement("span");
   tagSaid.className = "said";
-  tag.append(tagName, tagSaid);
+  // The kit's spinner (DESIGN.md, Spinner): a ring at 25% with a 25% arc, turning once a loop; it keeps turning under reduced motion.
+  const spin = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  spin.setAttribute("class", "spin");
+  spin.setAttribute("viewBox", "0 0 24 24");
+  spin.setAttribute("fill", "none");
+  spin.setAttribute("stroke", "currentColor");
+  spin.setAttribute("aria-hidden", "true");
+  spin.innerHTML =
+    '<circle cx="12" cy="12" r="9" stroke-width="2.5" opacity="0.25"/><circle cx="12" cy="12" r="9" stroke-width="2.5" pathLength="100" stroke-dasharray="25 100" stroke-linecap="round"/>';
+  tag.append(tagName, tagSaid, spin);
   const grips = {} as Record<TuneGrip, HTMLButtonElement>;
   for (const which of ["across", "down", "corner"] as const) {
     const button = document.createElement("button");
@@ -170,12 +188,15 @@ export function tuneMarks(
 
   let hovered: Element | null = null;
   let marking: Marking | null = null;
+  /** The element a click chose, while the page reads and traces it: edged, its capsule turning. */
+  let reading: { el: Element; name: string } | null = null;
   /** The grip pointed at, and the one held. */
   let pointed: TuneGrip | null = null;
   let held: TuneGrip | null = null;
   let frame = 0;
 
-  const drawn = (): boolean => hovered !== null || marking !== null;
+  const drawn = (): boolean =>
+    hovered !== null || marking !== null || reading !== null;
 
   /** The padding the active grip sets, washed: across its left and right, down its top and bottom. */
   const wash = (
@@ -279,10 +300,7 @@ export function tuneMarks(
     const style = getComputedStyle(one.el);
     const scale = scaleOf(one.el, rect);
     const pad = padOf(style);
-    const radius = style.borderRadius
-      .split(" ")
-      .map((each) => `${(Number.parseFloat(each) || 0) * scale}px`)
-      .join(" ");
+    const radius = radiusOf(style, scale);
     place(edge, rect, radius);
     place(
       content,
@@ -306,12 +324,17 @@ export function tuneMarks(
 
   const paint = () => {
     frame = 0;
-    hoverBox.hidden = !(hovered?.isConnected && hovered !== marking?.el);
+    hoverBox.hidden = !(
+      hovered?.isConnected &&
+      hovered !== marking?.el &&
+      hovered !== reading?.el
+    );
     if (hovered && !hoverBox.hidden) {
       place(hoverBox, hovered.getBoundingClientRect());
     }
-    const one = marking;
+    const one = reading ? null : marking;
     const shown = one?.el.isConnected === true;
+    spin.style.display = reading ? "" : "none";
     for (const node of [
       content,
       edge,
@@ -324,6 +347,20 @@ export function tuneMarks(
     }
     if (one && shown) {
       paintChosen(one);
+    } else if (reading?.el.isConnected) {
+      // Read under way: its edge and its capsule, the grips and the reach once it is read.
+      edge.hidden = false;
+      tag.hidden = false;
+      const rect = reading.el.getBoundingClientRect();
+      place(
+        edge,
+        rect,
+        radiusOf(getComputedStyle(reading.el), scaleOf(reading.el, rect))
+      );
+      tag.style.left = `${rect.left}px`;
+      tag.style.top = `${rect.top - TAG_GAP}px`;
+      tagName.textContent = reading.name;
+      tagSaid.textContent = "";
     }
     if (drawn()) {
       frame = requestAnimationFrame(paint);
@@ -414,8 +451,14 @@ export function tuneMarks(
         repaint();
       }
     },
+    /** The element a click chose while it is read, or none (its read refused): the chosen element's marks stand again. */
+    reading: (next: { el: Element; name: string } | null) => {
+      reading = next;
+      repaint();
+    },
     /** The chosen element's marks, or none. */
     mark: (next: Marking | null) => {
+      reading = null;
       marking = next;
       if (!next) {
         held = null;
