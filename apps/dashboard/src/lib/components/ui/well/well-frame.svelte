@@ -79,7 +79,10 @@ biome check (every file) · 8.4s · ok`;
   {/if}
 {/snippet}
 
-<div class="grid w-phone max-w-full gap-space-3 bg-bg p-space-4">
+<!-- One column no wider than the frame (`grid-cols-1`, a 0 floor): an
+     auto column took the panel's least width, its line's whole command,
+     and both wells ran past the frame at 390. -->
+<div class="grid w-phone max-w-full grid-cols-1 gap-space-3 bg-bg p-space-4">
   {@render well()}
   <Elevated look="panel">
     {@render well()}

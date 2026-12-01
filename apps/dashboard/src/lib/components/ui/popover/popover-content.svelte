@@ -179,9 +179,10 @@
 
   // Never flush with the screen's edge: it keeps the pages' gutter from it,
   // pushed back in when its place would run it off. Under the phone line it
-  // is the viewport less the screen's margin each side (DESIGN.md,
-  // Breakpoints: "popovers widen to the viewport less 24px"), so it stands
-  // that margin in. The tokens are read in the browser, where it opens.
+  // spans the room it stands in less the screen's margin each side
+  // (DESIGN.md, Breakpoints: "popovers widen to the viewport less 24px"):
+  // the viewport, or the box that holds it drawn in place (a states
+  // file's frame). The tokens are read in the browser, where it opens.
   const phone = new MediaQuery(PHONE_QUERY);
   const inset = $derived(
     collisionPadding ??
@@ -226,6 +227,7 @@
     collisionPadding: inset,
     customAnchor,
     fixedSide,
+    spans: phoneWide && phone.current,
   }));
 
   // A popover whose content changes (a list arrives, an error appears)
@@ -291,10 +293,9 @@
         gap,
         look,
       }),
-      /* Its least and greatest width both, so whatever width its site
-         gives stands at this one under the phone line. */
-      phoneWide &&
-        "max-phone:min-w-[calc(100vw-2*var(--spacing-space-3))] max-phone:max-w-[calc(100vw-2*var(--spacing-space-3))]",
+      /* Under the phone line its layer spans its room (`spans`), and it
+         fills its layer, whatever width its site gives. */
+      phoneWide && "max-phone:w-full max-phone:max-w-none",
       className
     )}
     data-slot="popover-content"

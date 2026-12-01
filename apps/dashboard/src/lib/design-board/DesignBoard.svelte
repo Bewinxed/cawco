@@ -192,17 +192,18 @@
   ];
 </script>
 
-<!-- A section is a container only where what it holds asks its width (a
-     foundation's views, `@phone:`): a container's subtree is styled again
-     at every width it is laid out at, and all 39 sections were containers.
-     Its two schemes stand side by side from 640px by their own grid, each
-     at least half the phone tier (`grid-cols-fit-80`), as the phone tier's
-     query had them. -->
+<!-- A section's schemes are containers only where what they hold asks its
+     width (a foundation's views, `@phone:`): a container's subtree is styled
+     again at every width it is laid out at, and all 39 sections were
+     containers. Each scheme is the container, never the section: the two
+     stand side by side from 640px by their own grid, each at least half the
+     phone tier (`grid-cols-fit-80`), so a view read the section's width
+     there and laid out twice the room its scheme has. -->
 {#snippet shell(title: string, pane: Snippet, note?: string, major = false)}
   <section
     class={[
       "flex break-inside-avoid flex-col gap-space-3",
-      major ? "@container mb-space-8" : "mb-space-4",
+      major ? "mb-space-8" : "mb-space-4",
     ]}
     aria-label={title}
     id={anchorOf(title)}
@@ -237,6 +238,7 @@
           data-scheme={scheme.scheme}
           class={[
             "flex min-w-0 flex-col gap-space-3 bg-bg p-space-4 text-tx",
+            major && "@container",
             scheme.scheme === "dark" ? "scheme-dark" : "scheme-light",
           ]}
         >

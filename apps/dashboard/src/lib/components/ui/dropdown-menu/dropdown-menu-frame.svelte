@@ -2,7 +2,8 @@
   /**
    * The kit's DropdownMenu in a frame of its own (its states file's): open
    * under its trigger, drawn in place (the portal off) in a box with room
-   * for it, standing on its trigger as anywhere (anchored.svelte.ts), holding
+   * for it (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's),
+   * standing on its trigger as anywhere (anchored.svelte.ts), holding
    * its items, a checkbox item and a separator: the floating surface round
    * the menu item recipe (DESIGN.md, Popover, dropdown; Menu item).
    */
@@ -25,7 +26,7 @@
 </script>
 
 <div
-  class="relative min-h-(--frame-h) p-space-4"
+  class="relative min-h-(--frame-h) w-sm max-w-full p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
 >
   <DropdownMenu.Root open>

@@ -4,7 +4,8 @@
    * a single ToggleGroup of owners whose last segment, "+N", opens the rest
    * in a popover, as the repository picker composes it. Open, the "+N"
    * segment stands under the lens in place, beside the group's own lens on
-   * the picked owner (ui/segmented).
+   * the picked owner (ui/segmented). It is drawn in place (the portal off)
+   * in a box with room for it (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's).
    */
   import * as Command from "#lib/components/ui/command/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -36,7 +37,7 @@
 </script>
 
 <div
-  class="relative flex min-h-(--frame-h) items-start justify-end p-space-4"
+  class="relative flex min-h-(--frame-h) w-sm max-w-full items-start justify-end p-space-4 contain-layout"
   style:--frame-h={`${height}px`}
 >
   <ToggleGroup.Root aria-label="Owners" type="single" bind:value>
