@@ -211,5 +211,5 @@ export const delegateReachWords = {
   allowAsk: (ask: string) => `Allow ${ask}`,
   denyAsk: (ask: string) => `Deny ${ask}`,
   /** The hub refused the person's answer. */
-  refused: "The hub refused that answer",
+  refused: "Answer rejected",
 };
