@@ -176,6 +176,40 @@ export const readyPool = (
   });
 
 /**
+ * Branch `branch` of pool `pool`'s origin fetched into it from the remote,
+ * once whoever holds the pool lets it go: a landing's base, after its push
+ * (host-store-fill.ts). A fetch names every object by its content, so the
+ * pool takes in nothing a workspace wrote. Answers the commit it is at.
+ * `run` is git in the pool, with the remote's credential and
+ * {@link poolGitEnv}. A pool that is not there is not made: nothing is
+ * fetched, and none is answered.
+ */
+export const fetchIntoPool = (
+  pool: string,
+  branch: string,
+  run: Git
+): Promise<string | undefined> =>
+  withPool(pool, async () => {
+    if (!(await lstat(pool).catch(() => undefined))) {
+      return;
+    }
+    await run(
+      pool,
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "origin",
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`
+    );
+    return await run(
+      pool,
+      "rev-parse",
+      "--verify",
+      `refs/remotes/origin/${branch}^{commit}`
+    );
+  });
+
+/**
  * Pool `source.pool` as it stands, for a cut that starts from a checkout's
  * own HEAD rather than the remote's default branch (stage-clone.ts `cut`):
  * made first when it is not there ({@link makePool}, seeded from the

@@ -646,7 +646,8 @@ export const createLandingRun = ({
       timeoutMs: number | undefined,
       noWait = false,
       lands = false,
-      moves?: string
+      moves?: string,
+      landsOn?: string
     ): Promise<CommandResult> =>
       command(
         workspace.machineId,
@@ -658,6 +659,7 @@ export const createLandingRun = ({
           onWait: (words) => landingWait(item.id, words),
           noWait,
           ...(moves ? { moves } : {}),
+          ...(landsOn ? { landsOn } : {}),
           ...(lands ? {} : { stop: landingStops.get(item.id)?.signal }),
         }
       );

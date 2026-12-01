@@ -144,12 +144,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       "close the landing gate's clones",
       Effect.tryPromise(() => ctx.workItems.closeGateClones(message.machineId))
     );
-    // The folders its workspaces' node_modules link into that no live
-    // workspace owns go (workspaces.ts `dropLeftModules`).
-    ctx.lifetime.fork(
-      "let go of the module folders no live workspace owns",
-      Effect.tryPromise(() => ctx.workItems.dropLeftModules(message.machineId))
-    );
     // A checkout coming online can be where a ready task's
     // workspace is cut.
     ctx.dispatcher.machineOnline(message.machineId);

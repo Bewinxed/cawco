@@ -29,7 +29,8 @@
  * - Linux: one @anthropic-ai/sandbox-runtime (srt) sandbox per workspace,
  *   hosted by `boundary-host.ts` in library mode. Inside it a command reads
  *   nothing in the home dir but what the policy reads back, writes only the
- *   clone, its scratch dir and the workspaces' cache (a write anywhere else,
+ *   clone, its scratch dir, what every workspace shares and, through its
+ *   view's overlays, the host stores it reaches (a write anywhere else,
  *   the read-denied home dir, `/tmp` and `/run` among them, fails at once
  *   with EROFS: `srtSettings` in boundary-policy.ts), sees and signals only
  *   the workspace's processes (its own pid namespace), and reaches the
@@ -93,7 +94,14 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { lstat, readdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  appendFile,
+  lstat,
+  readdir,
+  readFile,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { atMost } from "@cawco/core/at-most";
 import { makeFolder } from "@cawco/core/folders";
@@ -129,10 +137,10 @@ import { openGitDoor } from "../hub-git";
 import { ensureView, layerOf, ownFolderSync, ownModules } from "../layer";
 import { borrowFromPool } from "../object-pool";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
+import { dropRetiredModules, retireWorkspaceCache } from "../retired-cache";
 import type { SessiondClient } from "../sessiond-client";
 import { hasLeftDirs, listStandIns, rewriteLeftFiles } from "../stand-ins";
 import { openToolDoor } from "../tool-door";
-import { linkWorkspaceModules } from "../workspace-modules";
 import { keepBorrowedObjects, keepPlaceFolder } from "../workspace-records";
 import {
   behindGate,
@@ -210,6 +218,7 @@ import {
   heldProc,
   isClosing,
   isStarting,
+  noticeOf,
   procsHeld,
   READY,
   type Retiring,
@@ -233,6 +242,7 @@ import {
   stopBoundary,
   stopGeneration,
 } from "./stop";
+import { readyStores } from "./stores";
 import {
   boundaryAlive,
   endKeepingListed,
@@ -800,12 +810,10 @@ export const start = async (
   ref: WorkspaceRef
 ): Promise<Held> => {
   const gen = randomBytes(4).toString("hex");
+  // The host's stores it reaches, laid over (Linux) or cloned (macOS),
+  // before its package managers' configs name them and its plan reads them.
+  await readyStores(ref);
   await makeDirs(ref.id);
-  await linkWorkspaceModules(ref).catch((error: unknown) => {
-    console.warn(
-      `[workspace] ${ref.id}: its node_modules could not be linked into the workspaces' cache, so bun copies what its global store cannot hold: ${error instanceof Error ? error.message : String(error)}`
-    );
-  });
   await makeFolder(join(stateDir(ref.id), "boundaries"));
   // Its generation's dir is made here and nowhere else, and only by this
   // start: one already there is another start's, whose files this one
@@ -850,13 +858,18 @@ const launch = async (
   const own =
     workspaceIdKind(ref.id) === "clone" && ownFolderSync(ref.id, ref.path);
   const procId = boundaryProcId(ref.id, gen);
+  // Only with no sandbox of the workspace running: a handover starts this
+  // one beside an older one whose work runs on in the same clone.
+  const alone = own && (await sandboxes(ref.id)).length === 0;
+  if (alone && (await dropRetiredModules(ref.path))) {
+    await appendFile(
+      noticeOf(ref.id),
+      `cawco: this workspace's node_modules linked into the package cache workspaces shared before, which is gone, so it was removed: install again, and the install links from the host's own stores.\n`,
+      { mode: 0o600 }
+    );
+  }
   if (linux) {
-    // Only with no sandbox of the workspace running: a handover starts this
-    // one beside an older one whose work runs on in the same clone.
-    const split =
-      own && (await sandboxes(ref.id)).length === 0
-        ? await ownInodes(ref.path)
-        : 0;
+    const split = alone ? await ownInodes(ref.path) : 0;
     if (split > 0) {
       console.info(
         `[workspace] ${ref.id}: ${split} file(s) in its clone shared an inode with a file outside it, and each now has its own`
@@ -921,6 +934,13 @@ const launch = async (
     // beside it held one there (staleness.ts `stubbed`).
     restartWhenIdle(ref);
   }
+  // The package cache workspaces shared before goes once no boundary of an
+  // older build binds it.
+  retireWorkspaceCache().catch((error: unknown) =>
+    console.warn(
+      `[workspace] the package cache workspaces shared before could not be removed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
   // Followed from its ready line on, before armHook would follow it from now.
   await watchHost(ref.id, held, readyAt);
   // armHook writes the executor.

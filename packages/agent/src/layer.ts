@@ -46,6 +46,17 @@
  * own, its work in its git) has no layer record: it is the `clone` form,
  * known by its path ({@link layerOf}), and retires as a copy of its own does.
  *
+ * Every Linux workspace has a view all the same, a clone's, a place's and a
+ * design folder's as well as a folder's: the view lays an overlay over each
+ * host package store the workspace reaches, at the store's own path, the
+ * host's store its read-only lower layer and an upper of the workspace's
+ * own its private layer (host-stores.ts, core workspace-stores.ts), and its
+ * boundary's srt host runs in it (boundary/decisions.ts `viewOfBoundary`).
+ * Only a folder's view lays one over the folder too, and only a folder's
+ * view has the harnesses enter it ({@link enterSpawn}): every other
+ * workspace's harnesses run on the host, where its file tools only read the
+ * stores (core workspace-policy.ts `writeRoots`).
+ *
  * The change set ({@link changesOf}) is the upper on Linux and the clone's
  * differences from its base on the Mac, the root `node_modules`, every
  * path the boundary denies the delegate writing and every path a harness
@@ -103,9 +114,17 @@ import type {
 import { resolveDenied } from "@cawco/core/workspace-judge";
 import { systemProgram, trustedPath } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
+import type { StoreMount } from "@cawco/core/workspace-stores";
 import { Clock, Effect, Schema } from "effect";
 import { z } from "zod";
 import { runPromise } from "./daemon-runtime";
+import {
+  forgetStores,
+  hostStores,
+  noteStoresSeen,
+  viewStores,
+  writeStores,
+} from "./host-stores";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 
@@ -124,7 +143,6 @@ const LayerMountSchema = z.object({
   upper: z.string(),
   work: z.string(),
 });
-type LayerMount = z.infer<typeof LayerMountSchema>;
 
 /**
  * A workspace's layer, as `layer.json` in its state dir records it: written
@@ -356,6 +374,43 @@ const mountsUnder = (
   };
 };
 
+/**
+ * The filesystem `path` lies on, as this host's mount table has it: the
+ * type of the deepest mount that holds it.
+ */
+const fsTypeOf = (path: string): string | undefined => {
+  let found: { at: string; type: string } | undefined;
+  for (const line of readFileSync("/proc/self/mountinfo", "utf8").split("\n")) {
+    const [head, tail] = line.split(" - ");
+    if (!(head && tail)) {
+      continue;
+    }
+    const at = unescapeMount(head.split(" ")[4] ?? "");
+    if (at && within(path, at) && (!found || at.length >= found.at.length)) {
+      found = { at, type: tail.split(" ")[0] ?? "" };
+    }
+  }
+  return found?.type;
+};
+
+/**
+ * Whether a host store at `path` can be a view's lower layer: on a
+ * filesystem whose files are its own ({@link LAYERED_TYPES}) or a tmpfs. A
+ * store on any other (a network or FUSE mount) is left out of the view, said
+ * in the log, so its refused mount never refuses the workspace's view whole.
+ */
+const storeLayerable = (path: string): boolean => {
+  const type = fsTypeOf(path);
+  const layerable =
+    type !== undefined && (LAYERED_TYPES.has(type) || type === "tmpfs");
+  if (!layerable) {
+    console.warn(
+      `[stores] the host store at ${path} is on ${type ?? "no filesystem this host names"}, which a view does not lay an overlay over, so no workspace reaches it`
+    );
+  }
+  return layerable;
+};
+
 /** The host's cache dir as a harness on this machine reads it: `XDG_CACHE_HOME`, else the platform's own under the home. */
 const hostCacheDir = (): string =>
   process.platform === "darwin"
@@ -498,7 +553,7 @@ type ViewMount =
  * and work dirs, CawCo's own. On the host it stays an empty folder, the
  * mount point.
  */
-const standInsDir = (mount: LayerMount): string =>
+const standInsDir = (mount: { upper: string }): string =>
   join(dirname(mount.upper), "stand-ins");
 
 /**
@@ -625,24 +680,39 @@ const absentUnderFolders = async (
 };
 
 /**
- * The mounts of workspace `id`'s view of `layer`, in the order the mounter
- * ({@link MOUNTER}) makes them: each of its overlays, shallowest first, then what under F is
- * the host's again, then its mark ({@link viewMarked}). Each later mount
- * goes on top of the overlays it lies under.
+ * The mounts of workspace `id`'s view, in the order the mounter
+ * ({@link MOUNTER}) makes them: each overlay of its folder `layer` when it
+ * is a folder's view, shallowest first; then each overlay over a host store
+ * (`stores`, host-stores.ts `viewStores`), over an empty stand-ins layer of
+ * its own; then what under F is the host's again, then its mark
+ * ({@link viewMarked}). Each later mount goes on top of the overlays it
+ * lies under: a store under F is laid over the host's store itself, opened
+ * before the first mount, and what passes through to the host
+ * ({@link PASSTHROUGH}) is bound over both.
  */
 const viewPlan = (
   id: string,
-  layer: Layer,
-  standIns: readonly (readonly StandIn[])[]
+  layer: Layer | undefined,
+  standIns: readonly (readonly StandIn[])[],
+  stores: readonly StoreMount[]
 ): ViewMount[] => [
-  ...(layer.mounts ?? []).map((mount, n) => ({
+  ...(layer?.mounts ?? []).map((mount, n) => ({
     overlay: mount.at,
     standIns: standInsDir(mount),
     standInsMade: standIns[n] ?? [],
     upper: mount.upper,
     work: mount.work,
   })),
-  ...[...hostTrees(layer), layerDir(id)].map((path) => ({ bind: path })),
+  ...stores.map((mount) => ({
+    overlay: mount.at,
+    standIns: standInsDir(mount),
+    standInsMade: [],
+    upper: mount.upper,
+    work: mount.work,
+  })),
+  ...[...(layer ? hostTrees(layer) : []), layerDir(id)].map((path) => ({
+    bind: path,
+  })),
 ];
 
 /**
@@ -762,6 +832,16 @@ export const viewMember = (
 };
 
 /**
+ * Whether workspace `id`'s view runs nothing but its holder: no boundary,
+ * session or command of the workspace is in it, so it may be ended and
+ * mounted again with nothing lost. True when it is not running.
+ */
+export const viewIdle = (id: string): boolean => {
+  const record = readViewRecord(id);
+  return !record || viewMembers(id, record).every((pid) => pid === record.pid);
+};
+
+/**
  * Whether process `pid` runs in workspace `id`'s view: in its mount
  * namespace. The one test of a process being the view's, since its path is
  * the person's folder, where the person's own processes and every other
@@ -794,9 +874,12 @@ class ViewRefused extends Schema.TaggedError<ViewRefused>()("ViewRefused", {
 /**
  * Workspace `id`'s view, running: a live member's pid. With none, the
  * holder starts it, detached from the agent, and the mounter
- * ({@link mountView}) mounts it there once, only when no process holds an earlier mount of the same upper.
+ * ({@link mountView}) mounts it there once, only when no process holds an
+ * earlier mount of the same upper. Every Linux workspace has one: it lays
+ * an overlay over each host store the workspace reaches (host-stores.ts),
+ * and, for a folder's view (`layer`), over the folder itself.
  */
-export const ensureView = (id: string, layer: Layer): Promise<number> => {
+export const ensureView = (id: string, layer?: Layer): Promise<number> => {
   const member = viewMember(id);
   if (member) {
     return Promise.resolve(member.pid);
@@ -810,13 +893,28 @@ type HolderLook =
   | { readonly kind: "named"; readonly record: ViewRecord }
   | { readonly kind: "exited"; readonly code: number };
 
-const startView = Effect.fnUntraced(function* (id: string, layer: Layer) {
+/** What a view's start is of: a folder's view, or the view of a workspace whose own tree lies outside it. */
+const viewWhat = (id: string, layer: Layer | undefined): string =>
+  layer
+    ? `workspace ${id}'s view of ${layer.folder}`
+    : `workspace ${id}'s view`;
+
+const startView = Effect.fnUntraced(function* (
+  id: string,
+  layer: Layer | undefined
+) {
   // Each program the view runs on, found before anything of it is made.
   const bwrap = systemProgram("bwrap");
   const perl = systemProgram("perl");
   systemProgram("nsenter");
-  const standIns = yield* fromPromise(async () => {
-    for (const mount of layer.mounts ?? []) {
+  const { standIns, stores } = yield* fromPromise(async () => {
+    const planned = viewStores(
+      id,
+      (await hostStores()).filter(
+        (store) => store.readOnly || storeLayerable(store.host)
+      )
+    );
+    for (const mount of [...(layer?.mounts ?? []), ...planned.mounts]) {
       await makeFolder(mount.upper, { mode: 0o700 });
       await makeFolder(mount.work, { mode: 0o700 });
       // The stand-ins layer's mount point, empty: what an earlier agent made
@@ -824,9 +922,12 @@ const startView = Effect.fnUntraced(function* (id: string, layer: Layer) {
       await removeTree(standInsDir(mount));
       await makeFolder(standInsDir(mount), { mode: 0o700 });
     }
-    const made = await standInsOf(id, layer);
+    // Its mark's mount point ({@link viewMarked}).
+    await makeFolder(layerDir(id), { mode: 0o700 });
+    const made = layer ? await standInsOf(id, layer) : [];
     await rm(viewFile(id), { force: true });
-    return made;
+    await forgetStores(id);
+    return { standIns: made, stores: planned };
   });
   const env = { ...hostEnvironment(), PATH: trustedPath() };
   // The holder outlives this start and the agent: the view is the
@@ -857,7 +958,7 @@ const startView = Effect.fnUntraced(function* (id: string, layer: Layer) {
     }).pipe(
       Effect.andThen(
         new ViewRefused({
-          message: `workspace ${id}'s view of ${layer.folder} ${why}`,
+          message: `${viewWhat(id, layer)} ${why}`,
         })
       )
     );
@@ -890,7 +991,7 @@ const startView = Effect.fnUntraced(function* (id: string, layer: Layer) {
   const { record } = seen;
   const said = yield* mountView(
     record,
-    viewPlan(id, layer, standIns),
+    viewPlan(id, layer, standIns, stores.mounts),
     env,
     perl
   );
@@ -898,9 +999,13 @@ const startView = Effect.fnUntraced(function* (id: string, layer: Layer) {
     return yield* refuse(`was not mounted: ${said}`);
   }
   yield* fromPromise(async () => {
+    // What each store held as the view laid over it, then the record that
+    // names them: the boundary reaches a store only once both are written.
+    await noteStoresSeen(id, stores.stores);
+    await writeStores(id, stores);
     holder.stdin.write(`${VIEW_MOUNTED}\n`);
     await holder.stdin.end();
-    await openWorkDirs(layer);
+    await openWorkDirs([...(layer?.mounts ?? []), ...stores.mounts]);
   });
   return record.pid;
 });
@@ -1087,20 +1192,18 @@ const refusal = (at: string, code: number, kind: MountKind): string => {
   const errno =
     Object.entries(constants.errno).find(([, value]) => value === code)?.[0] ??
     `errno ${code}`;
-  const instead =
-    "or delegate in a git repository, whose workspace is a clone of its own";
   const call = `mount(2) of ${MOUNT_WORDS[kind]} at ${at} in the view's user namespace said ${errno} on Linux ${release()}`;
   if (errno === "EPERM" && overlay && kernelBelowFloor()) {
-    return `${at} could not be layered: ${call}, and Linux before ${USERNS_OVERLAY.join(".")} mounts no overlay of a user's own. Upgrade the kernel, ${instead}.`;
+    return `${at} could not be layered: ${call}, and Linux before ${USERNS_OVERLAY.join(".")} mounts no overlay of a user's own. Upgrade the kernel.`;
   }
   if (errno === "EPERM") {
     const facts = gatesRead();
-    return `${at} could not be mounted in the view: ${call}${facts.length > 0 ? `; ${facts.join(", and ")}` : ""}. Delegate in a git repository instead, whose workspace is a clone of its own.`;
+    return `${at} could not be mounted in the view: ${call}${facts.length > 0 ? `; ${facts.join(", and ")}` : ""}.`;
   }
   if (errno === "ENODEV" && overlay) {
     return overlayLoadable()
-      ? `${at} could not be layered: ${call}, so the kernel has no overlay filesystem loaded, and it can load one. Load it with \`sudo modprobe overlay\` (and name \`overlay\` in /etc/modules-load.d to keep it), ${instead}.`
-      : `${at} could not be layered: ${call}, so the kernel has no overlay filesystem, and none is among its modules. Run a kernel built with overlayfs, ${instead}.`;
+      ? `${at} could not be layered: ${call}, so the kernel has no overlay filesystem loaded, and it can load one. Load it with \`sudo modprobe overlay\` (and name \`overlay\` in /etc/modules-load.d to keep it).`
+      : `${at} could not be layered: ${call}, so the kernel has no overlay filesystem, and none is among its modules. Run a kernel built with overlayfs.`;
   }
   return `${at} could not be mounted in the view: ${call}.`;
 };
@@ -1206,9 +1309,11 @@ const VIEW_CD = 'cd -- "$1" || exit 125; shift; exec "$@"';
  * scratch fleet's collection: EACCES). The overlay itself works in it as
  * the mounter, its owner.
  */
-const openWorkDirs = async (layer: Layer): Promise<void> => {
+const openWorkDirs = async (
+  mounts: readonly { work: string }[]
+): Promise<void> => {
   await Promise.all(
-    (layer.mounts ?? []).map((mount) =>
+    mounts.map((mount) =>
       chmod(join(mount.work, "work"), 0o700).catch(() => undefined)
     )
   );
@@ -1318,7 +1423,11 @@ const endViewNow = Effect.fnUntraced(function* (
           })
         );
   if (left.length === 0) {
-    yield* fromPromise(() => rm(viewFile(id), { force: true }));
+    yield* fromPromise(async () => {
+      await rm(viewFile(id), { force: true });
+      // Nothing lays over the host's stores any more.
+      await forgetStores(id);
+    });
   }
   return {
     ended: [...ended]
@@ -1526,14 +1635,15 @@ export const markMade = async (id: string): Promise<void> => {
  * the view will not end.
  */
 export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
-  if (layer.form === "overlay") {
-    const { left } = await endView(id);
-    if (left.length > 0) {
-      throw new Error(
-        `workspace ${id}'s view still holds pid ${left.join(", ")} after SIGKILL, so its layer was not removed`
-      );
-    }
-  } else if (layer.path !== layer.folder) {
+  // Every Linux workspace's view, a clone's too: its layer dir holds the
+  // uppers its overlays write.
+  const { left } = await endView(id);
+  if (left.length > 0) {
+    throw new Error(
+      `workspace ${id}'s view still holds pid ${left.join(", ")} after SIGKILL, so its layer was not removed`
+    );
+  }
+  if (layer.form !== "overlay" && layer.path !== layer.folder) {
     const removing = `${layer.path}.cawco-removing`;
     await removeTree(removing);
     await rename(layer.path, removing).catch((error: NodeJS.ErrnoException) => {

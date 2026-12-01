@@ -17,8 +17,9 @@ import type {
   GhRepoLookup,
 } from "@cawco/core/connections";
 import { boundedWhileLive } from "@cawco/core/effect/bounded";
+import { sharedWorkspaceWrites } from "@cawco/core/paths/host-policy";
 import { workspaceScratchRoot } from "@cawco/core/paths/roots";
-import { workspaceCacheDir, workspacesDir } from "@cawco/core/paths/workspace";
+import { workspacesDir } from "@cawco/core/paths/workspace";
 import { repoIdentity } from "@cawco/core/protocol";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { GhRepoSchema } from "@cawco/core/stored-shapes";
@@ -29,7 +30,7 @@ import { fromPromise } from "./rejected";
 
 /** Where a workspace writes, so nothing run on the host is found there. */
 const writableInside = (): string[] => [
-  workspaceCacheDir(),
+  ...sharedWorkspaceWrites(),
   workspacesDir(),
   workspaceScratchRoot(),
   join(homedir(), ".worktrees"),

@@ -171,7 +171,6 @@ const EVERYTHING = [
   /^scripts\/lib\/checks\.ts$/u,
   /^scripts\/lib\/repo-files\.ts$/u,
   /^scripts\/lib\/workspace-imports\.ts$/u,
-  /^scripts\/(?:lib\/)?real-modules\.ts$/u,
   /^scripts\/lint\//u,
 ];
 const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
@@ -457,16 +456,10 @@ const BIOME_READS =
 const biomed = [...reached].filter(
   (p) => BIOME_READS.test(p) && present.has(p)
 );
-/** What gives Biome a `node_modules` it reads a package's types through (lib/real-modules.ts), and declares what Biome reads. */
-const REAL_MODULES_RUN = "scripts/real-modules.ts";
 {
-  // "package types": a pass from before Biome read them in a workspace is
-  // none of this one's.
-  const key = await keyOf(
-    [...biomed, ...inputsFor([REAL_MODULES_RUN]).files],
-    everything ? "all" : "",
-    "package types"
-  );
+  // "workspace modules": a pass from before a workspace's node_modules was a
+  // folder of its own is none of this one's.
+  const key = await keyOf(biomed, everything ? "all" : "", "workspace modules");
   if (biomed.length === 0 && !everything) {
     skipped.push("biome check (no file it reads changed)");
   } else if (await passed("biome", key)) {
@@ -477,17 +470,13 @@ const REAL_MODULES_RUN = "scripts/real-modules.ts";
         ? "biome check (every file)"
         : `biome check (${biomed.length} files)`,
       dir: ROOT,
-      // Through a real node_modules, where Biome reads a package's types.
       argv: [
-        BUN,
-        REAL_MODULES_RUN,
         join(ROOT, "node_modules/.bin/biome"),
         "check",
         "--no-errors-on-unmatched",
         "--files-ignore-unknown=true",
         ...(everything ? [] : biomed),
       ],
-      alone: true,
       stamp: { file: stampFile("biome"), key },
     });
   }

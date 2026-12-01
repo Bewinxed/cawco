@@ -203,8 +203,6 @@ import {
   CONTROL_WORKSPACE_CLONES,
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
-  CONTROL_WORKSPACE_MODULES,
-  CONTROL_WORKSPACE_MODULES_DROP,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
@@ -453,7 +451,6 @@ import {
   workspaceOutputs,
   worktreeFolders,
 } from "./workspace";
-import { dropModuleFolders, moduleFolders } from "./workspace-modules";
 import { cloneHolding } from "./workspace-records";
 
 /** How often the machine's interfaces are compared, for a network change (our call: a minute's stale address is a minute's wrong relay candidate). */
@@ -3614,13 +3611,6 @@ const startDaemon = (rediscover = false) =>
     // The hub's sweep: which folders under ~/.worktrees stand, so an
     // archived workspace whose clone is still there is closed again.
     supervisor.declareControl(CONTROL_WORKSPACE_CLONES, worktreeFolders);
-    // As this machine registers: the folders workspaces' node_modules link
-    // into, and the hub's word on those no live workspace here owns.
-    supervisor.declareControl(CONTROL_WORKSPACE_MODULES, moduleFolders);
-    supervisor.declareControl(
-      CONTROL_WORKSPACE_MODULES_DROP,
-      dropModuleFolders
-    );
     // An archive whose unlanded work a person let go: a carry first.
     supervisor.declareControl(
       CONTROL_WORKSPACE_DISCARD,

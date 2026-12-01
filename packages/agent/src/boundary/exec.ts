@@ -13,6 +13,7 @@ import { makeFolder } from "@cawco/core/folders";
 import {
   workspaceClaudeTmpDir,
   workspacePolicyFile,
+  workspaceRuntimeDir,
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
 import { watchTreeCpu } from "@cawco/core/run-captured";
@@ -26,9 +27,8 @@ import { Deferred, Effect, Schema } from "effect";
 import {
   AGENT_SOCKET_ENV,
   hostCaEnv,
-  workspaceCacheEnv,
   workspaceMaestroEnv,
-  workspaceRuntimeDir,
+  workspaceStoreEnv,
   workspaceXdgEnv,
 } from "../boundary-env";
 import { runPromise } from "../daemon-runtime";
@@ -181,7 +181,7 @@ export class Unstarted extends Schema.TaggedError<Unstarted>()("Unstarted", {
 
 /**
  * What every command runs with besides its caller's environment: the
- * workspaces' own cache (`workspaceCacheEnv`), its own XDG config, data and
+ * host stores it reaches and its own caches (`workspaceStoreEnv`), its own XDG config, data and
  * state homes (`workspaceXdgEnv`), Maestro's home and temp dir in the
  * workspace (`workspaceMaestroEnv`), the host's CA store (`hostCaEnv`: TLS
  * verifies against it whatever binary is first on PATH), node's own clients
@@ -210,7 +210,7 @@ const commandEnv = (id: string, clone: string): string[] => [
   "unset CLAUDE_CODE_TMPDIR",
   `for name in $(compgen -e); do case $name in ${FORGE_TOKEN_ENV.join(" | ")}) unset "$name" ;; esac; done`,
   ...Object.entries({
-    ...workspaceCacheEnv(),
+    ...workspaceStoreEnv(id),
     ...workspaceXdgEnv(id),
     ...workspaceMaestroEnv(id),
     ...hostCaEnv(),
@@ -528,15 +528,15 @@ exit "$status"
 };
 
 /**
- * The runtime dir every command runs with (agent boundary-env.ts `workspaceRuntimeDir`),
- * mode 0700 whatever the umask: pnpm takes no other for its store locks, and
- * one other users can write to it ignores. Every workspace writes the cache,
- * so it is opened without following a link (a link a workspace planted
- * there is never changed through, and the log says so) and changed through
- * that handle.
+ * The runtime dir every command of workspace `id` runs with (core
+ * paths/workspace.ts `workspaceRuntimeDir`), mode 0700 whatever the umask:
+ * pnpm takes no other for its store locks, and one other users can write to
+ * it ignores. The workspace writes its scratch dir, so it is opened without
+ * following a link (a link a workspace planted there is never changed
+ * through, and the log says so) and changed through that handle.
  */
 export const makeRuntimeDir = async (id: string): Promise<void> => {
-  const dir = workspaceRuntimeDir();
+  const dir = workspaceRuntimeDir(id);
   await makeFolder(dir, { exclusive: true }).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") {

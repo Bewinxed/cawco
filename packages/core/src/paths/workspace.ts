@@ -8,27 +8,52 @@ import { shortLink } from "../socket-root";
 import { darwinSocketRoot, workspaceScratchRoot } from "./roots";
 
 /**
- * The one cache every workspace on this machine shares, and no host process
- * ever reads: bun's and npm's package caches, the XDG cache, uv's, and on
- * macOS Xcode's DerivedData and SwiftPM's. Every host cache is read-only
- * inside a workspace, so nothing a workspace writes reaches a file the host
- * runs; bun links a workspace's `node_modules` to the files here, never to the
- * host's.
+ * The machine's heavy-work slots and their queue (heavy-slots.ts): the one
+ * folder every workspace's boundary and the host's own shells write, as
+ * every heavy run on the machine takes a slot there. It holds only lock
+ * files and who holds each, which no host process runs.
  */
-export const workspaceCacheDir = (): string =>
-  join(homedir(), ".cawco", "workspace-cache");
+export const heavySlotsDir = (): string =>
+  join(homedir(), ".cawco", "heavy-slots");
 
 /**
- * The folders in {@link workspaceCacheDir} each workspace's `node_modules`
- * links into, one per workspace (agent workspace-modules.ts), and nothing
- * else: what is here is a workspace's own, and goes with it.
+ * macOS: the root of every iOS Simulator build a workspace on this Mac makes,
+ * one folder per workspace (apps/apple/scripts/build-both.sh `APPLE_ROOT`),
+ * and the Mac's one build slot and two simulator slots in its `.locks`
+ * (build-both.sh, mac-slot.sh), which every caller shares: every workspace
+ * on the Mac writes it, and the person's own shell reads the app a probe
+ * finds there. Its name ends in `.noindex`, so Spotlight indexes nothing a
+ * build writes.
  */
-export const workspaceModulesDir = (): string =>
-  join(workspaceCacheDir(), "modules");
+export const appleBuildsDir = (): string =>
+  join(homedir(), ".cawco", "apple-builds.noindex");
 
-/** The folder of {@link workspaceModulesDir} workspace `id`'s `node_modules` links into. */
-export const workspaceModulesOf = (id: string): string =>
-  join(workspaceModulesDir(), id);
+/**
+ * A workspace's record of the host's package stores it reaches
+ * (workspace-stores.ts `WorkspaceStores`): in its state dir, written by the
+ * agent alone.
+ */
+export const workspaceStoresFile = (id: string): string =>
+  join(workspaceStateDir(id), "stores.json");
+
+/**
+ * A workspace's own cache dir, in its scratch dir, so made with it and gone
+ * with it: Go's build cache on every OS (it touches each entry it uses,
+ * which over an overlay would copy every entry up), Gradle's own home, and
+ * on macOS its `XDG_CACHE_HOME` and Xcode's and SwiftPM's caches and build
+ * dirs (agent boundary-env.ts `workspaceStoreEnv`, boundary/shims.ts).
+ */
+export const workspaceCacheHome = (id: string): string =>
+  join(workspaceScratchDir(id), "cache");
+
+/**
+ * A workspace's `XDG_RUNTIME_DIR`, in its scratch dir, mode 0700 (agent
+ * boundary/exec.ts `makeRuntimeDir`): pnpm 12 keeps the locks of the
+ * processes sharing a store there, and every process sharing a workspace's
+ * store is that workspace's own (agent boundary-env.ts `workspaceStoreEnv`).
+ */
+export const workspaceRuntimeDir = (id: string): string =>
+  join(workspaceScratchDir(id), "run");
 
 /**
  * Where a workspace's unlanded work is saved when a person archives it

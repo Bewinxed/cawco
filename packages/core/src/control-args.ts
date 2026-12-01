@@ -494,8 +494,6 @@ const ARGS: {
   workspaceDiscard: tuple([WorkspaceArchive]),
   workspaceOutputs: tuple([WorkspaceRef]),
   workspaceClones: tuple([]),
-  workspaceModules: tuple([]),
-  workspaceModulesDrop: tuple([array(named)]),
   hostOutputs: tuple([HostScratchAsk]),
   hostScratchRemove: tuple([HostScratchAsk]),
   workspaceWorkEnd: tuple([

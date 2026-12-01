@@ -21,7 +21,6 @@ import {
   open,
   readdir,
   readFile,
-  readlink,
   realpath,
   rm,
   stat,
@@ -43,11 +42,9 @@ import {
 import { ownCommitsShell } from "@cawco/core/own-commits";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import {
-  workspaceCacheDir,
+  appleBuildsDir,
   workspaceCarriesDir,
   workspaceCreateFile,
-  workspaceModulesDir,
-  workspaceModulesOf,
   workspaceScratchDir,
   workspacesDir,
   workspaceTmpDir,
@@ -94,10 +91,7 @@ import {
   holdsNothing,
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import {
-  refuseShortOfWorkspace,
-  systemProgram,
-} from "@cawco/core/workspace-needs";
+import { refuseShortOfWorkspace } from "@cawco/core/workspace-needs";
 import { excludedPaths, IGNORED_STATUS } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
@@ -148,6 +142,7 @@ import {
   undeclaredEndpoint,
 } from "./host-lfs";
 import { outputsOf } from "./host-scratch";
+import { fillFromPool } from "./host-store-fill";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
   createdAt,
@@ -186,6 +181,7 @@ import { PACKAGE_TREES } from "./package-trees";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
+import { retireWorkspaceCache } from "./retired-cache";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
@@ -540,6 +536,13 @@ export const clearUnfinished = (): Promise<void> => {
 const sweepUnfinished = async (): Promise<void> => {
   await clearEachUnfinished();
   await reclaimPools();
+  // The package cache workspaces shared before, once nothing binds it: in
+  // the background, as it may hold tens of gigabytes.
+  retireWorkspaceCache().catch((error: unknown) =>
+    console.warn(
+      `[workspace] the package cache workspaces shared before could not be removed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
 };
 
 /** Each workspace's unfinished create cleared ({@link clearUnfinished}); never throws. */
@@ -1006,6 +1009,15 @@ const cutClone = async (
       plain,
       gitLive(poolGitEnv(remoteEnv)),
       known
+    );
+    // The host's bun store filled from the default branch's lockfile the
+    // pool just fetched, so this workspace and the next link what it holds:
+    // in the background, as an install may download.
+    fillFromPool(pooled.pool, `refs/remotes/origin/${base}`).catch(
+      (error: unknown) =>
+        console.warn(
+          `[stores] the host's bun store was not filled from ${repoRoot}'s ${base}: ${error instanceof Error ? error.message : String(error)}`
+        )
     );
     // The origin it was cut from, as this host read it from the source: the
     // one URL an archive refreshes the base from ({@link refreshBase}).
@@ -1951,113 +1963,23 @@ const carriedFrom = async (
   return COMMIT.test(commit) ? { branch: base, commit } : undefined;
 };
 
-/** Trees a search for a clone's Swift packages passes over: never a package of the clone's own. */
-const NOT_PACKAGES = new Set([
-  ...PACKAGE_TREES,
-  ".git",
-  ".build",
-  ".swiftpm",
-  "DerivedData",
-]);
-
-/** The folders of the clone that hold a `Package.swift`, down to `depth` levels. */
-const swiftPackages = async (dir: string, depth = 6): Promise<string[]> => {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const found = entries.some(
-    (entry) => entry.isFile() && entry.name === "Package.swift"
-  )
-    ? [dir]
-    : [];
-  if (depth === 0) {
-    return found;
-  }
-  const below = await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory() && !NOT_PACKAGES.has(entry.name))
-      .map((entry) => swiftPackages(join(dir, entry.name), depth - 1))
-  );
-  return [...found, ...below.flat()];
-};
-
 /**
- * The folders in the workspaces' cache (paths/workspace.ts `workspaceCacheDir`) that
- * belong to workspace `id` alone, its copy at `clone`, each built from it and
- * read by nothing else, beside the one named by its id, `modules/<id>`, which
- * goes with its state dir (boundary/stop.ts `removeWorkspaceDirs`); none for a
- * view, whose path is the person's folder, which names nothing of the
- * workspace's. For a copy:
- * - on Linux, the folder of `modules/` its `node_modules` link leads into
- *   when that is named otherwise (a clone linked before the folders were
- *   named by workspace has `modules/<clone's folder name>`);
- * - its Apple build root, `xdg/cawco-apple.noindex/<clone's folder name>`,
- *   where build-both.sh syncs, builds (DerivedData) and logs (~5 GB), and
- *   its lock;
- * - on macOS, Xcode's DerivedData folders whose `info.plist` names a project
- *   inside the clone (the boundary's xcodebuild puts every build's in
- *   `DerivedData.noindex/`), and SwiftPM's build dirs for each of the clone's
- *   packages, `swiftpm/build/<md5 of the package dir>` (boundary/'s swift
- *   shim names them so).
- * Read before the copy goes: its packages are found in it.
+ * The folders workspace `id` alone owns outside its clone, scratch and state
+ * dirs, each built from its copy at `clone` and read by nothing else: on
+ * macOS its iOS Simulator build root in the Apple builds' root
+ * (paths/workspace.ts `appleBuildsDir`), `<clone's folder name>`, where
+ * build-both.sh syncs, builds (DerivedData) and logs (~5 GB), and its lock
+ * there. None for a Linux view, whose path is the person's folder, nor
+ * elsewhere: everything else a workspace caches is its own, in its scratch
+ * dir (`workspaceCacheHome`) or its view's uppers (host-stores.ts), and goes
+ * with them.
  */
-const cacheOfWorkspace = async (
-  id: string,
-  clone: string,
-  form: LayerForm
-): Promise<string[]> => {
-  if (form === "overlay") {
+const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
+  if (process.platform !== "darwin" || form === "overlay") {
     return [];
   }
-  const cache = workspaceCacheDir();
-  const apple = join(cache, "xdg", "cawco-apple.noindex");
   const name = basename(clone);
-  const linked = await readlink(join(clone, "node_modules")).catch(() => "");
-  const linkedModules =
-    dirname(dirname(linked)) === workspaceModulesDir() &&
-    basename(linked) === "node_modules" &&
-    dirname(linked) !== workspaceModulesOf(id)
-      ? [dirname(linked)]
-      : [];
-  const owned = [
-    join(apple, name),
-    join(apple, ".locks", name),
-    ...linkedModules,
-  ];
-  if (process.platform !== "darwin") {
-    return owned;
-  }
-  const derived = join(cache, "DerivedData.noindex");
-  const builds = await readdir(derived).catch(() => []);
-  const ofClone = await Promise.all(
-    builds.map(async (build) => {
-      const plutil = Bun.spawn(
-        [
-          systemProgram("plutil"),
-          "-extract",
-          "WorkspacePath",
-          "raw",
-          "-o",
-          "-",
-          join(derived, build, "info.plist"),
-        ],
-        { env: hostEnvironment(), stdout: "pipe", stderr: "ignore" }
-      );
-      const [named] = await Promise.all([
-        new Response(plutil.stdout).text(),
-        plutil.exited,
-      ]);
-      const project = named.trim();
-      return project.startsWith(`${clone}/`) ? [join(derived, build)] : [];
-    })
-  );
-  const packages = (await swiftPackages(clone)).map((dir) =>
-    join(
-      cache,
-      "swiftpm",
-      "build",
-      new Bun.CryptoHasher("md5").update(dir).digest("hex")
-    )
-  );
-  return [...owned, ...ofClone.flat(), ...packages];
+  return [join(appleBuildsDir(), name), join(appleBuildsDir(), ".locks", name)];
 };
 
 /**
@@ -2172,8 +2094,8 @@ const carryChanged = (
  * the clone holds that is nowhere else is read on this host
  * ({@link holding}, {@link WorkspaceUnlanded}). Anything there keeps the
  * clone, its state and scratch dirs, and answers `held`: nothing is
- * deleted. Holding nothing, the clone is deleted with what it owns in the
- * workspaces' cache ({@link cacheOfWorkspace}), the files a tracked
+ * deleted. Holding nothing, the clone is deleted with what it owns outside
+ * it ({@link cacheOfWorkspace}), the files a tracked
  * `.gitignore` covers with it;
  * `closeBoundary` takes its state and scratch dirs and its module folder
  * (boundary/stop.ts `removeWorkspaceDirs`).
@@ -2306,16 +2228,14 @@ const processWords = (left: readonly LeftInside[]): string =>
     .join("; ");
 
 /**
- * A Linux view's processes, every process in its namespace, ended whole
- * (layer.ts `endView`), each named in the log as {@link endLeftInside}
- * names what it ends: its path is the person's folder, whose own processes
- * run outside the view and are never the workspace's.
+ * A Linux workspace's view's processes, every process in its namespace,
+ * ended whole (layer.ts `endView`; every Linux workspace has a view, which
+ * lays its overlays over the host's stores), each named in the log as
+ * {@link endLeftInside} names what it ends: a folder's view's path is the
+ * person's folder, whose own processes run outside the view and are never
+ * the workspace's. Nothing for a workspace whose view is not running.
  */
 const endViewProcesses = async (workspace: WorkspaceRef): Promise<void> => {
-  const layer = await readLayer(workspace.id).catch(() => undefined);
-  if (layer?.form !== "overlay") {
-    return;
-  }
   const { ended, left } = await endView(workspace.id);
   if (ended.length > 0) {
     console.info(
@@ -2552,12 +2472,11 @@ const closeCloneNow = async (
       skip,
     });
   } finally {
-    // A Linux view the reads above ran in (`accessTo` starts it again) ends
-    // with them: a workspace kept holds nothing running, and one removed
-    // ended it already.
-    if (layer.form === "overlay") {
-      await endView(request.id).catch(() => undefined);
-    }
+    // A Linux view the reads above ran in (`accessTo` starts a folder's
+    // again) ends with them, and so does a clone's view over the host's
+    // stores: a workspace kept holds nothing running, and one removed ended
+    // it already.
+    await endView(request.id).catch(() => undefined);
   }
 };
 
@@ -2630,7 +2549,7 @@ const readAndClose = async (
                 )
               : undefined,
         };
-  const cached = await cacheOfWorkspace(request.id, path, layer.form);
+  const cached = cacheOfWorkspace(path, layer.form);
   await removeLayer(request.id, layer);
   await closeBoundary(workspace);
   // Its place's file goes with it (fleet-place-set.ts): nothing else of the

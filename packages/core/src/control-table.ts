@@ -570,8 +570,6 @@ interface ControlTable {
     WorkspaceCheckout
   >;
   workspaceDiscard: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
-  workspaceModules: Entry<[], string[]>;
-  workspaceModulesDrop: Entry<[names: string[]], string[]>;
   workspaceOutputs: Entry<[ref: WorkspaceRef], WorkspaceOutputs>;
   workspaceSave: Entry<
     [ref: WorkspaceRef, named: string, png: string],

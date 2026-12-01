@@ -12,13 +12,16 @@
  * leak-watch.ts tells a session what its runs leak).
  */
 import { join } from "node:path";
-import { workspaceCacheDir } from "../../packages/core/src/paths/workspace";
 
 const DISK_ROOM = join(import.meta.dir, "disk-room.sh");
 
+/** The checkout this script runs from: the run writes its build, fleet or release there. */
+const CHECKOUT = join(import.meta.dir, "..", "..");
+
 /**
  * Why `what` must not start for want of disk space on the filesystem the
- * workspaces' cache is on (disk-room.sh's sentence), or nothing.
+ * checkout is on (disk-room.sh's sentence), or nothing: the folder the run
+ * writes in, which a workspace's own run reads as well as the host's.
  */
 const diskProblem = (what: string): string | undefined => {
   const checked = Bun.spawnSync(
@@ -28,7 +31,7 @@ const diskProblem = (what: string): string | undefined => {
       'source "$1" && disk_room "$2" "$3"',
       "disk-room",
       DISK_ROOM,
-      workspaceCacheDir(),
+      CHECKOUT,
       what,
     ],
     { env: process.env, stdout: "ignore", stderr: "pipe" }

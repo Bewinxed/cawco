@@ -76,6 +76,14 @@ export const QUEUE_WAIT_MAX_MS = 3 * HOUR_MS;
 export interface CommandRun {
   id: string;
   /**
+   * The command lands work on this branch of the workspace's origin: a
+   * landing's push to its base (hub landing.ts). Once it has run, the
+   * machine fills its host's bun store from the lockfile the branch holds on
+   * origin (agent host-store-fill.ts), so the next workspace links what it
+   * installs. Given only with a workspace.
+   */
+  landsOn?: string;
+  /**
    * The command moves the workspace's worktree to this commit: a landing's
    * `git reset --keep` to its rebased commit (hub landing.ts
    * `landedRebase`), a checkout of it. A move that would write a path the boundary

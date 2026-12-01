@@ -7,8 +7,10 @@
  * shell commands, file tools and both OSes answer to this one policy.
  *
  * - Reads: the whole home dir is denied, and back come the workspace's own
- *   trees (its clone, its state dir's read-only part and its scratch dir, the
- *   shared workspace cache, and the objects its git borrows as the agent
+ *   trees (its clone, its state dir's read-only part and its scratch dir, what
+ *   every workspace shares (`sharedWorkspaceWrites`), the host's package
+ *   stores it reaches (workspace-stores.ts: on Linux the host's own, under
+ *   its view's overlay, on macOS its clones of them), and the objects its git borrows as the agent
  *   recorded them (`borrowedObjects`): a clone's object pool, a place's
  *   repository's alternates),
  *   the `package.json` of each folder
@@ -29,7 +31,9 @@
  *   one its harness tells the model to read (`spillDirs`). A Claude session's
  *   file tools also read its own `projects/<slug>/` dir, which the judge adds
  *   from the transcript the CLI names.
- * - Writes: the clone, the scratch dir and the workspace caches only; never
+ * - Writes: the clone, the scratch dir and what every workspace shares
+ *   only (its boundary also writes the host stores its Linux view lays an
+ *   overlay over, each write landing in its own upper); never
  *   the clone's git config, hooks, submodule dirs or alternates, or the harness project
  *   config the host loads at the next session, outside any boundary
  *   ({@link cloneDenies}).
@@ -90,8 +94,8 @@ import {
   darwinUserDirs,
   hostToolCaches,
   isSecretFileName,
+  sharedWorkspaceWrites,
   userGitConfigDir,
-  workspaceCaches,
 } from "./paths/host-policy";
 import { hubProjectsDir } from "./paths/hub";
 import { workspaceScratchRoot, xdgDataHome } from "./paths/roots";
@@ -120,6 +124,7 @@ import {
   resolveReal,
 } from "./workspace-judge";
 import { findProgram, hostJavaHome, startedPath } from "./workspace-needs";
+import { readWorkspaceStores } from "./workspace-stores";
 
 /**
  * What CawCo writes into a clone and keeps out of its status itself, by path
@@ -437,13 +442,20 @@ const instructionHolds = async (id: string) =>
     return harness ? [harness] : [];
   });
 
-/** Every root workspace `workspace` writes, each a real path: its clone, its scratch dir and the package caches. */
+/**
+ * Every root workspace `workspace` writes as the host has it, each a real
+ * path: its clone, its scratch dir and what every workspace shares
+ * (`sharedWorkspaceWrites`). The host stores its Linux view lays an overlay
+ * over are written only through that overlay, by its boundary (agent
+ * boundary/plan.ts `overlaid`), never here: its file tools, judged on the
+ * host, only read them.
+ */
 const writeRoots = async (workspace: WorkspaceRef): Promise<string[]> =>
   unique(
     [
       workspace.path,
       workspaceScratchDir(workspace.id),
-      ...workspaceCaches(),
+      ...sharedWorkspaceWrites(),
       ...(await darwinUserDirs()),
     ].map(resolveReal)
   );
@@ -840,9 +852,11 @@ const workspaceWritten = async (home: string): Promise<string[]> => {
   return unique([
     ...folders.flat(),
     ...designs.flat(),
-    ...[clonesDir(home), workspaceScratchRoot(home), ...workspaceCaches()].map(
-      resolveReal
-    ),
+    ...[
+      clonesDir(home),
+      workspaceScratchRoot(home),
+      ...sharedWorkspaceWrites(),
+    ].map(resolveReal),
   ]);
 };
 
@@ -1512,7 +1526,10 @@ export const workspacePolicy = async (
   const scratch = resolveReal(workspaceScratchDir(workspace.id));
   const stores = denied(credentialStores());
   const mac = process.platform === "darwin";
-  const caches = [...workspaceCaches(), ...(await darwinUserDirs())];
+  const caches = [...sharedWorkspaceWrites(), ...(await darwinUserDirs())];
+  // The host stores it reaches: on Linux the host's own, which its view lays
+  // an overlay over, on macOS its own clones of them (workspace-stores.ts).
+  const packageStores = (await readWorkspaceStores(workspace.id))?.stores ?? [];
   const javaHome = hostJavaHome();
   const allowWrite = await writeRoots(workspace);
   const allowRead = unique([
@@ -1525,6 +1542,7 @@ export const workspacePolicy = async (
       // Its door sockets, under the runtime dir on Linux (`workspaceDoorDir`).
       workspaceDoorDir(workspace.id),
       ...caches,
+      ...packageStores.map((store) => store.at),
       ...(await homeToolchains(home)),
       ...ancestorManifests(workspace.path, home),
       ...ancestorManifests(clone, home),
