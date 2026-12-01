@@ -793,7 +793,13 @@ const placesOf = (slug: string, today: boolean, uncut: boolean) => [
   ...(uncut ? [] : [`[data-pair-hold="${slug}"]`]),
 ];
 
-/** A pair's rule: its faces (a display face for the title and kpi roles, theme.css `type-title`, `type-kpi`) and, for an uncut pair, its own UI weights. */
+/**
+ * A pair's rule: its faces (a display face for the title and kpi roles,
+ * theme.css `type-title`, `type-kpi`) and, for an uncut pair, its own UI
+ * weights. Its weights cut its sans and display faces alone: mono keeps
+ * its own (theme.css `--weight-mono`, which `type-code` reads), and the
+ * pair names it for mono that only inherits a weight (MONO_HELD, below).
+ */
 const pairRule = (
   places: string[],
   { sans, mono, display, weights }: PairRecord
@@ -809,9 +815,22 @@ const pairRule = (
       weights
         ? `
     --font-weight-normal: ${weights.normal};
-    --font-weight-medium: ${weights.medium};`
+    --font-weight-medium: ${weights.medium};
+    --pair-weight-mono: var(--weight-mono);`
         : ""
     }
+  }`;
+
+/**
+ * What sets the mono face and leaves its weight to inheritance (the base
+ * sheet's code elements, design.css `font-mono`, `mono-figure`) takes the
+ * weight a cut pair names for mono. Under a pair that names none the
+ * declaration is invalid at computed-value time, so the weight inherits as
+ * it would with no rule here. In the components layer, a weight a utility
+ * sets (a role, `font-medium`) still wins.
+ */
+const MONO_HELD = `  [data-board] :is(code, kbd, samp, pre, .font-mono, .mono-figure) {
+    font-weight: var(--pair-weight-mono);
   }`;
 
 /** A pair as pairs.json keeps it. */
@@ -876,6 +895,7 @@ ${faceRules.join("\n")}
 
 @layer components {
 ${placed.map(({ places, record }) => pairRule(places, record)).join("\n")}
+${MONO_HELD}
 }
 `;
 const cssPath = join(OUT, "faces.css");
