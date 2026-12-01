@@ -572,7 +572,7 @@ export const PickFossil = {
 const MARK_BLOCK = "Row mark";
 
 /** The reply showing a design's two directions, the second picked as the graph holds it. */
-const DIRECTIONS_ARGS = {
+export const DIRECTIONS_ARGS = {
   name: MARK_BLOCK,
   asked: "could a working row lead with the agent's mark instead of the dot?",
   before:
