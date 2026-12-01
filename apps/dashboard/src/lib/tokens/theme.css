@@ -200,6 +200,10 @@
   --spacing-control-sm: calc(var(--spacing) * 8);
   --spacing-control-md: calc(var(--spacing) * 9);
   --spacing-control-lg: calc(var(--spacing) * 11);
+  /* The room an inline block keeps at its trailing side for its acts'
+     glass (InlineBlock): the capsule (control-md and its glass's space-1
+     each side) and space-2 from the block. */
+  --spacing-block-acts: calc(var(--spacing) * 13);
 
   --spacing-row-compact: calc(var(--spacing) * 7);
   /* The lead column of a composite row or block (design.css `lead-grid`):
@@ -1693,31 +1697,6 @@
     oklch(from var(--figure-ground) calc(l - 0.04) c h)
   );
   --figure-glow: color-mix(in oklch, var(--color-accent) 45%, transparent);
-  /* Caw's plumage, black under the same light: by day near the text's ink,
-     by night just under and over the ground, so he stands darker than the
-     paper parts round him in both; his edge, and his eyes' white. */
-  --figure-plume-top: light-dark(
-    oklch(42% 0 0),
-    oklch(from var(--figure-ground) calc(l + 0.09) c h)
-  );
-  --figure-plume-3: light-dark(
-    oklch(35% 0 0),
-    oklch(from var(--figure-ground) calc(l + 0.055) c h)
-  );
-  --figure-plume-2: light-dark(
-    oklch(29% 0 0),
-    oklch(from var(--figure-ground) calc(l + 0.03) c h)
-  );
-  --figure-plume-1: light-dark(
-    oklch(24% 0 0),
-    oklch(from var(--figure-ground) calc(l + 0.01) c h)
-  );
-  --figure-plume-0: light-dark(
-    oklch(19% 0 0),
-    oklch(from var(--figure-ground) calc(l - 0.03) c h)
-  );
-  --figure-plume-edge: light-dark(var(--neutral-17), var(--figure-ink-mid));
-  --figure-eye: light-dark(var(--neutral-100), var(--base-200));
   --figure-halo: light-dark(
     oklch(from var(--neutral-50) l c h / 0.3),
     oklch(from var(--neutral-0) l c h / 0.75)

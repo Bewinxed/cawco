@@ -7,12 +7,15 @@
    *
    * It has no head: a title is the program's own, where the agent wants one.
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
-   * standing over its top trailing corner, in the room the block keeps
-   * above itself (`mt-11`: the capsule's height, `control-md`'s nine
-   * steps, and the two of `space-2` under it), never over its content: a short
-   * block (a sound's row, a failure's line) keeps its own controls and
-   * words clear of it. The room is kept from its first word, while it is
-   * still written, so nothing moves when the capsule comes. Its body is the
+   * standing beside the block, level with its top, in the room the block
+   * keeps at its trailing side (`block-acts`: the capsule's width,
+   * `control-md` and its glass's `space-1` each side, and `space-2` from
+   * the block), never over its content and never taking a line of the
+   * reply's height: the reply has room beside a block, not above it (the
+   * owner, 2026-12-01: "there's plenty of space on the side of any
+   * artifact that we don't need to take up useless vertical space"). The
+   * room is kept from its first word, while it is still written, so
+   * nothing moves when the capsule comes. Its body is the
    * program's own surfaces (a ledger, stat tiles) standing in the reply: the
    * block draws no card of its own round them (The Frame Recesses Rule),
    * save a replaced one's frame, which holds what it was (`fossil`).
@@ -28,7 +31,8 @@
    *   as the newest draws (the owner's pin on MovedToArtifact: "moving a
    *   panel to an artifact doesn't justify that it gets removed from the
    *   block"); only its act changes, Keep as artifact giving way to Open
-   *   and the artifact's title, which opens the kept page in the panel. A
+   *   (its symbol, the artifact's title in its name and tooltip, as a
+   *   preview's Open in panel is), which opens the kept page in the panel. A
    *   kept block a later version replaces folds as any replaced one does.
    *
    * It is as wide as what it shows, never wider (a Diagram hugs its
@@ -48,7 +52,7 @@
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { IconArtifactPage } from "#lib/icons.js";
+  import { IconArtifactPage, IconExternal } from "#lib/icons.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
     blockSourcesHere,
@@ -214,7 +218,7 @@
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
-  class="group/block relative my-space-4 data-acts:mt-11 w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-accent/20 motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
+  class="group/block relative my-space-4 data-acts:pe-block-acts w-fit max-w-full min-w-0 has-data-[slot=ledger]:w-auto data-marked:before:pointer-events-none data-marked:before:absolute data-marked:before:-inset-space-2 data-marked:before:rounded-sm data-marked:before:bg-accent/20 motion-safe:data-marked:before:animate-(--mark-in) marked-off:before:opacity-0 motion-safe:data-marked:before:transition-opacity motion-safe:data-marked:before:duration-(--duration-slow) motion-safe:data-marked:before:ease-out"
 >
   {#if still}
     <!-- Replaced: one frame on the page's ground (`edge-flat`) holding its
@@ -286,27 +290,23 @@
         </div>
       {/if}
     </div>
-    <!-- Its act floats at its top trailing corner (The Title Bars Follow
-         Liquid Glass Rule: "A panel opened by its name carries none, its
-         actions floating over its content"), lifted into the room the block
-         keeps above itself, so it never stands on what the block holds;
-         its pad bridges the step to the block, so the hover holds on the
-         way up to it. There under a hover or focus on a desk, always under
-         a finger. -->
+    <!-- Its act floats beside the block's top trailing edge (The Title Bars
+         Follow Liquid Glass Rule: "A panel opened by its name carries none,
+         its actions floating over its content"), in the room the block keeps
+         at its side, so it never stands on what the block holds; that room
+         is the block's own box, so the hover holds on the way to it. There
+         under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 bottom-full pb-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
+        class="absolute end-0 top-0 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
         <BarGlass form="group">
           {#if mode === "promoted"}
             <BarItem
-              form="words"
+              icon={IconExternal}
               label={transcriptWords.openArtifact(artifact?.title ?? name)}
               onclick={onopen}
-              tip={false}
-            >
-              {transcriptWords.openArtifact(artifact?.title ?? name)}
-            </BarItem>
+            />
           {:else}
             <BarItem
               aria-busy={keeping || undefined}
