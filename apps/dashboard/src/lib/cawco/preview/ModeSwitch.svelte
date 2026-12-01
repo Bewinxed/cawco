@@ -14,16 +14,23 @@
     IconCommentLinear,
     IconInteractLinear,
     IconPenLinear,
+    IconTuneLinear,
   } from "#lib/icons.js";
 
   let {
     mode,
+    tunes = false,
     onchange,
+    ontune,
   }: {
-    /** The mode it stands on. */
-    mode: PreviewMode;
-    /** A segment chosen. */
+    /** The mode it stands on: a preview's, or Tune on a design graph. */
+    mode: PreviewMode | "tune";
+    /** The design graph's fourth tool, Tune (tsk-618): a click opens the element's values. */
+    tunes?: boolean;
+    /** A preview's mode chosen. */
     onchange: (next: PreviewMode) => void;
+    /** Tune chosen. */
+    ontune?: () => void;
   } = $props();
 
   const SEGMENTS = [
@@ -49,13 +56,26 @@
       tip: previewWords.modeTips.draw,
     },
   ] as const;
+  const TUNE = {
+    value: "tune",
+    label: previewWords.modes.tune,
+    icon: IconTuneLinear,
+    keys: "T",
+    tip: previewWords.modeTips.tune,
+  } as const;
 </script>
 
 <div data-slot="modes">
   <BarSegments
     label={previewWords.previewMode}
-    onValueChange={(next) => onchange(previewMode(next) ?? "interact")}
-    segments={SEGMENTS}
+    onValueChange={(next) => {
+      if (next === "tune") {
+        ontune?.();
+      } else {
+        onchange(previewMode(next) ?? "interact");
+      }
+    }}
+    segments={tunes ? [...SEGMENTS, TUNE] : SEGMENTS}
     value={mode}
   />
 </div>

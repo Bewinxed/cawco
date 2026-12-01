@@ -148,6 +148,9 @@
     changesTools,
     modeCompact,
     page = false,
+    tune,
+    tuning = false,
+    ontune,
   }: {
     /** The line to the stage page: what it said, and what the graph asks of it. */
     link: StageLink;
@@ -193,6 +196,12 @@
     modeTools?: Snippet;
     /** The mode as one button, where the tools have no room for its three segments. */
     modeCompact?: Snippet;
+    /** Tune (tsk-618): what the Controls face holds while he tunes the element he clicked on the stage; the face stands with it whatever the agent sent. */
+    tune?: Snippet;
+    /** The Tune tool is on (the mode's fourth tool): the Controls face stands beside the drawing while it is. */
+    tuning?: boolean;
+    /** The Controls face rose or went: while it stands, a click on the stage chooses an element to tune. */
+    ontune?: (on: boolean) => void;
     /**
      * A design folder (core stage.ts `designOf`): each page one state,
      * drawn in a frame of its own, so nothing moves between states to
@@ -408,7 +417,9 @@
     };
   });
   /** The Dials card has rows: the agent's dials, or the props of the state on the stage. */
-  const tunable = $derived(dials.length > 0 || stateProps !== null);
+  const tunable = $derived(
+    tune !== undefined || dials.length > 0 || stateProps !== null
+  );
   /** Dials back to as written: Reset all (`all`) leaves Undo reset; a row's restore glyph doesn't. */
   const resetDials = (names: string[], all: boolean) => {
     if (all) {
@@ -444,6 +455,21 @@
   let rising = $state<"map" | "move" | "dials" | null>(
     untrack(() => (page && startFace !== "dials" ? null : startFace)) ?? null
   );
+  $effect(() => {
+    const on = rising === "dials";
+    untrack(() => ontune?.(on));
+  });
+  // The Tune tool raises the Controls face as it turns on and lowers it as it turns off.
+  $effect(() => {
+    const on = tuning;
+    untrack(() => {
+      if (tune && on && rising !== "dials") {
+        rising = "dials";
+      } else if (tune && !on && rising === "dials") {
+        rising = null;
+      }
+    });
+  });
   /** The tools' height over the drawing's foot, px: what rises stands above them. */
   let toolsHeight = $state(0);
   /** Under the phone line, what rises stands as a bottom sheet, drawn until it has slid down. */
@@ -1428,6 +1454,14 @@
 {/snippet}
 
 {#snippet dialsBody()}
+  {#if tune}
+    {@render tune()}
+  {:else}
+    {@render agentDials()}
+  {/if}
+{/snippet}
+
+{#snippet agentDials()}
   <Dials
     bind:open={dialOpen}
     {dials}
@@ -2007,13 +2041,16 @@
        Glass Rule). -->
   <div data-slot="graph-page" class="flex min-h-0 min-w-0 flex-1 overflow-clip">
     <div
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+      class="relative flex min-h-0 min-w-0 flex-1 flex-col pe-(--tune-room)"
       {@attach frameSize(
         (node: HTMLElement) => node.clientWidth,
         (value) => {
           stageAcross = value;
         }
       )}
+      style:--tune-room={tune && rising === "dials" && !narrow
+        ? "calc(min(var(--spacing-c-graph-room), 50%) + 2 * var(--spacing-space-3))"
+        : "0px"}
     >
       <StagePane
         compare={againstState
@@ -2047,11 +2084,20 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
-            rising === "map"
-              ? "h-1/2 max-w-c-graph-stage-min"
-              : "max-h-1/2 max-w-c-measure p-space-3",
+            tune && rising === "dials"
+              ? // Tune's face stands beside the drawing, its whole height
+                // (the owner's pick, graph-dials-questions `face`: open beside
+                // the drawing while he presses it), so it never covers the
+                // element he tunes.
+                "absolute end-space-3 top-(--top-room) z-2 flex max-h-(--face-max) w-c-graph-room min-h-0 max-w-1/2 flex-col overflow-hidden p-space-3"
+              : "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
+            !(tune && rising === "dials") &&
+              (rising === "map"
+                ? "h-1/2 max-w-c-graph-stage-min"
+                : "max-h-1/2 max-w-c-measure p-space-3"),
           ]}
+          style:--top-room="{stageRoom}px"
+          style:--face-max="calc(100% - {stageRoom}px - {riseFoot})"
           data-slot="graph-rising"
           style:--rise-foot={riseFoot}
           in:rise={"--duration-panel"}

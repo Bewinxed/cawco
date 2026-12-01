@@ -814,6 +814,8 @@
   --spacing-c-graph-figure-w: 168px;
   /* The narrowest the design graph's stage stands beside its room on a desk (spec: at 1440 the stage never under 600px); under it the room becomes the drawer. */
   --spacing-c-graph-stage-min: 600px;
+  /* Tune's Controls face standing beside the drawing (tsk-618): the inspector grid whole, its names' column (c-graph-move-name-w), a control (c-graph-control-w) and the undo glyph's column, with the card's pad and the grid's gaps. */
+  --spacing-c-graph-room: 520px;
   --spacing-c-mark: 26px;
   --spacing-c-row-mark: 18px;
   --spacing-c-pill-h: 24px;
