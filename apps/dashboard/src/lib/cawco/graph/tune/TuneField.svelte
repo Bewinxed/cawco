@@ -51,26 +51,27 @@
 
 <script lang="ts">
   /**
-   * One value as a compact field, drawn as visual design tools draw a value
-   * in their inspectors (Framer's and Subframe's style panels): its glyph
-   * leading (which value, which side; a type role's "Aa" at its size, an
-   * ink's swatch), what it is, and its steps' menu trailing. A figure
-   * (spacing, a corner) is typed and kept as the nearest step; typing a
-   * step's name picks it; a type size or an ink reads as its step's name.
-   * A figure takes the menu, a scroll over the field a step at a time, the
-   * arrows and a drag across its glyph (`scrubber`); a list of named steps
-   * (a type size, an ink) takes the menu or typing, never a drag or a
-   * scroll through it. Pointing at a step in the menu draws it on the page
-   * (`onpoint`) until the menu closes or he picks one. A value written off
-   * the design system's steps names its class in the advice ink. Only the
-   * steps the scope can write are offered.
+   * One value as a compact field, drawn as visual design tools draw a
+   * figure in their inspectors (Framer's and Subframe's style panels): its
+   * glyph leading (which value, which side), its figure, and its step's name
+   * trailing. A figure (spacing, a corner) is typed and kept as the nearest
+   * step, or a step's name picks that step; the arrows, a scroll over the
+   * field and a drag across its glyph (`scrubber`) move it a step at a time.
+   * Every step is a figure he knows, so no menu holds them (fuck-dropdowns:
+   * "Something the person knows → Typed input").
+   *
+   * A list of named steps too long to show whole (TuneChoices shows a short
+   * one) is the same field, typed as a typeahead: the platform's suggestion
+   * list (`datalist`) offers the steps whose names hold what he typed, the
+   * steps in the design system's order; never a drag or a scroll through
+   * it. A value written off the design system's steps names its class in
+   * the advice ink. Only the steps the scope can write are offered.
    */
   import type { TuneStep } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import type { Component } from "svelte";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
-  import { IconChevronDown, IconWarningTriangle } from "#lib/icons.js";
+  import { IconWarningTriangle } from "#lib/icons.js";
   import TuneGlyph, { type GlyphKind } from "./TuneGlyph.svelte";
   import { stepSaid, type TuneFieldView } from "./tune-session.svelte";
 
@@ -81,24 +82,22 @@
     draw = "figure",
     onset,
     onstep,
-    onpoint,
   }: {
     view: TuneFieldView;
     /** Its name, said to a reader. */
     label: string;
     glyph: { icon?: Component; kind?: GlyphKind };
-    /** What the field is: a figure in px, a type size, an ink. */
-    draw?: "figure" | "type" | "ink";
+    /** What the field is: a figure in px, or a long list of named steps (a type role, an ink) typed as a typeahead. */
+    draw?: "figure" | "named";
     /** A step chosen, by its token. */
     onset: (token: string) => void;
     /** A move of `by` steps. */
     onstep: (by: number) => void;
-    /** A step pointed at in the menu, drawn on the page; null when the pointing ends. */
-    onpoint: (token: string | null) => void;
   } = $props();
 
+  const uid = $props.id();
   const disabled = $derived(view.stop !== null || view.steps.length === 0);
-  /** A step's figure in px, or its value's own words for an ink. */
+  /** A step's figure in px. */
   const figureOf = (value: string) => {
     const figure = Number.parseFloat(value);
     return Number.isFinite(figure)
@@ -118,8 +117,12 @@
   );
   /** Written off the steps as nothing at all (`gap-0`, `py-0`): no advice, a zero needs none. */
   const zero = $derived(Number.parseFloat(view.off?.value ?? "") === 0);
+  const said = $derived(
+    view.step
+      ? stepSaid(view.step)
+      : tuneFaceWords.offStep(view.off?.code ?? view.value)
+  );
   let typing = $state<string | null>(null);
-  let open = $state(false);
 
   /** The step nearest a figure in px. */
   const nearest = (px: number): TuneStep | null => {
@@ -151,13 +154,16 @@
     const typed = Number(words.replace(/\s|px/giu, ""));
     const next =
       named ??
-      (draw !== "ink" && Number.isFinite(typed) ? nearest(typed) : null);
+      (draw === "figure" && Number.isFinite(typed) ? nearest(typed) : null);
     if (next && next.token !== view.step?.token) {
       onset(next.token);
     }
   };
   const key = (event: KeyboardEvent) => {
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (
+      draw === "figure" &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
       event.preventDefault();
       typing = null;
       if (!disabled) {
@@ -178,7 +184,7 @@
   const wheel = (node: HTMLElement) => {
     let travel = 0;
     const turn = (event: WheelEvent) => {
-      if (disabled || open || draw !== "figure") {
+      if (disabled || draw !== "figure") {
         return;
       }
       event.preventDefault();
@@ -194,35 +200,6 @@
   };
 </script>
 
-<!-- A step's own mark, drawn as what it sets. -->
-{#snippet mark(value: string | undefined, large: boolean)}
-  {#if draw === "ink"}
-    <span
-      aria-hidden="true"
-      class={[
-        "block flex-none rounded-full border border-border-control bg-(--paint)",
-        large ? "size-icon-lg" : "size-icon-md",
-      ]}
-      data-box
-      style:--paint={value}
-    ></span>
-  {:else if draw === "type"}
-    <span
-      aria-hidden="true"
-      class="flex w-space-7 flex-none items-center justify-center text-(length:--size) leading-none"
-      data-box
-      style:--size="{Math.min(
-        Number.parseFloat(value ?? '') || 13,
-        large ? 20 : 16
-      )}px">Aa</span
-    >
-  {:else if glyph.icon}
-    <glyph.icon class="size-icon-md" />
-  {:else}
-    <TuneGlyph class="size-icon-md" kind={glyph.kind} />
-  {/if}
-{/snippet}
-
 <div class="min-w-0" data-tune-field={view.key} {@attach wheel}>
   <InputGroup.Root data-disabled={disabled || undefined}>
     <InputGroup.Addon>
@@ -236,94 +213,67 @@
         data-tune-scrub={draw === "figure" || undefined}
         {@attach scrubber(onstep, () => disabled || draw !== "figure")}
       >
-        {@render mark(view.step?.value ?? view.value, false)}
+        {#if glyph.icon}
+          <glyph.icon class="size-icon-md" />
+        {:else}
+          <TuneGlyph class="size-icon-md" kind={glyph.kind} />
+        {/if}
       </span>
     </InputGroup.Addon>
-    <InputGroup.Input
-      aria-label={label}
-      aria-valuemax={view.steps.length > 0 ? view.steps.length : undefined}
-      aria-valuemin={view.steps.length > 0 ? 1 : undefined}
-      aria-valuenow={place > 0 ? place : undefined}
-      aria-valuetext={view.step
-        ? stepSaid(view.step)
-        : tuneFaceWords.offStep(view.off?.code ?? view.value)}
-      autocomplete="off"
-      {disabled}
-      face={draw === "figure" ? undefined : "mono"}
-      inputmode={draw === "figure" ? "decimal" : "text"}
-      onblur={keep}
-      oninput={(event) => {
-        typing = event.currentTarget.value;
-      }}
-      onkeydown={key}
-      role="spinbutton"
-      spellcheck={false}
-      value={typing ?? shown}
-    />
+    {#if draw === "figure"}
+      <InputGroup.Input
+        aria-label={label}
+        aria-valuemax={view.steps.length > 0 ? view.steps.length : undefined}
+        aria-valuemin={view.steps.length > 0 ? 1 : undefined}
+        aria-valuenow={place > 0 ? place : undefined}
+        aria-valuetext={said}
+        autocomplete="off"
+        {disabled}
+        inputmode="decimal"
+        onblur={keep}
+        oninput={(event) => {
+          typing = event.currentTarget.value;
+        }}
+        onkeydown={key}
+        role="spinbutton"
+        spellcheck={false}
+        value={typing ?? shown}
+      />
+    {:else}
+      <InputGroup.Input
+        aria-label={label}
+        autocomplete="off"
+        {disabled}
+        face="mono"
+        list="{uid}-steps"
+        onblur={keep}
+        onchange={(event) => {
+          // A suggestion picked from the list lands whole: kept at once.
+          typing = event.currentTarget.value;
+          keep();
+        }}
+        oninput={(event) => {
+          typing = event.currentTarget.value;
+        }}
+        onkeydown={key}
+        spellcheck={false}
+        value={typing ?? shown}
+      />
+      <datalist id="{uid}-steps">
+        {#each view.steps as one (one.token)}
+          <option value={one.name}></option>
+        {/each}
+      </datalist>
+    {/if}
     <InputGroup.Addon align="inline-end">
-      <DropdownMenu.Root
-        bind:open={
-          () => open,
-          (next) => {
-            open = next;
-            if (!next) {
-              onpoint(null);
-            }
-          }
-        }
-      >
-        <DropdownMenu.Trigger {disabled}>
-          {#snippet child({ props })}
-            <InputGroup.Button
-              {...props}
-              aria-label="{label}: {view.step
-                ? stepSaid(view.step)
-                : tuneFaceWords.offStep(view.off?.code ?? view.value)}"
-            >
-              {#if !view.step && view.off?.written && !zero}
-                <IconWarningTriangle class="text-status-attn-ink" />
-                <span class="font-mono text-status-attn-ink"
-                  >{view.off?.code}</span
-                >
-              {:else if !view.step && view.off?.written}
-                <span class="font-mono text-ink-muted">{view.off?.code}</span>
-              {:else if view.step && draw === "figure"}
-                <span class="font-mono text-ink-muted">{view.step.name}</span>
-              {:else if view.step && draw === "type"}
-                <span class="text-ink-muted num"
-                  >{figureOf(view.step.value)} px</span
-                >
-              {/if}
-              <IconChevronDown class="text-ink-muted" />
-            </InputGroup.Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end" side="bottom" width="wide">
-          <DropdownMenu.RadioGroup
-            onValueChange={(next: string) => {
-              onpoint(null);
-              onset(next);
-            }}
-            value={view.step?.token ?? ""}
-          >
-            {#each view.steps as one (one.token)}
-              <DropdownMenu.RadioItem
-                onfocus={() => onpoint(one.token)}
-                onpointerenter={() => onpoint(one.token)}
-                value={one.token}
-              >
-                {#if draw !== "figure"}{@render mark(one.value, true)}{/if}
-                <span class="flex-1 font-mono">{one.name}</span>
-                {#if draw !== "ink"}
-                  <span class="type-meta text-ink-muted num"
-                    >{figureOf(one.value)} px</span
-                  >
-                {/if}
-              </DropdownMenu.RadioItem>
-            {/each}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+      {#if !view.step && view.off?.written && !zero}
+        <IconWarningTriangle class="text-status-attn-ink" />
+        <span class="font-mono text-status-attn-ink">{view.off?.code}</span>
+      {:else if !view.step && view.off?.written}
+        <span class="font-mono text-ink-muted">{view.off?.code}</span>
+      {:else if view.step && draw === "figure"}
+        <span class="font-mono text-ink-muted">{view.step.name}</span>
+      {/if}
     </InputGroup.Addon>
   </InputGroup.Root>
 </div>

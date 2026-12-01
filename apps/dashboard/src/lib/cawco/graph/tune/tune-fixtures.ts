@@ -54,10 +54,10 @@ const TYPE: TuneStep[] = [
   ["label", "13px"],
   ["body", "14px"],
   ["prose", "14px"],
+  ["button", "14px"],
   ["row", "16px"],
   ["title", "20px"],
-  ["heading", "24px"],
-  ["display", "32px"],
+  ["kpi", "24px"],
 ].map(([name, value]) => ({
   name: name ?? "",
   token: `--type-${name}`,
