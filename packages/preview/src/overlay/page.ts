@@ -673,7 +673,6 @@ const ink = startInk({
   ended: (id) => requestAnimationFrame(() => groupPicture(id)),
   pageSized,
   freehand,
-  shapes: () => shapesNow(document),
   textOf,
   locate,
   judges: (anchor) => judges(anchor, documentOf(anchor)),
@@ -2098,15 +2097,11 @@ const NAMED_BY = [
   "src",
 ] as const;
 
-/**
- * The element's text as a pin keeps it: its words in order, white space
- * run together; with none, its name ({@link NAMED_BY}).
- */
-function textOf(el: Element): string {
-  const words = wordsOf(el);
-  if (words) {
-    return words;
-  }
+/** Any element given a name ({@link NAMED_BY}). */
+const NAMED_ANY = NAMED_BY.map((name) => `[${name}]`).join(",");
+
+/** The name an element is given, the first of {@link NAMED_BY} it carries, white space run together; "" for none. */
+function givenName(el: Element): string {
   for (const attribute of NAMED_BY) {
     const name = el.getAttribute(attribute)?.replace(/\s+/gu, " ").trim();
     if (name) {
@@ -2116,8 +2111,25 @@ function textOf(el: Element): string {
   return "";
 }
 
+/**
+ * The element's text as a pin keeps it: its words in order, white space
+ * run together; with none, its name ({@link NAMED_BY}).
+ */
+function textOf(el: Element): string {
+  return wordsOf(el) || givenName(el);
+}
+
 /** The element's words, as {@link textOf} reads them. */
 function wordsOf(el: Element): string {
+  return readWords(el, Number.POSITIVE_INFINITY) ?? "";
+}
+
+/**
+ * The element's words ({@link wordsOf}), read no further than `most`
+ * characters: null once they run longer, so a look for words of a known
+ * length reads no more of a long element than those.
+ */
+function readWords(el: Element, most: number): string | null {
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   let parent: Node | null = null;
@@ -2128,6 +2140,13 @@ function wordsOf(el: Element): string {
     // Words of another element than the last are words apart.
     text += `${parent && node.parentNode !== parent ? " " : ""}${node.textContent ?? ""}`;
     parent = node.parentNode;
+    if (text.length > most) {
+      text = text.replace(/\s+/gu, " ").trimStart();
+      // One space past `most` may yet be trimmed from the end.
+      if (text.length > most + 1) {
+        return null;
+      }
+    }
   }
   return text.replace(/\s+/gu, " ").trim();
 }
@@ -2316,21 +2335,11 @@ const ANCHOR_READS: MutationObserverInit = {
  * document {@link locate} reads (the page's, each same-origin frame's) is
  * watched from its first read, the overlay's own nodes left out, and the
  * window's width counts too (a kept box read as the page's own, core
- * `pageOf`). What {@link locate} found is kept while the count stands, so a
- * draw the page's scroll, a resize of a box or a timer asked for reads none
- * of it again.
+ * `pageOf`). While the count stands, what {@link locate} found stands
+ * unread, so a draw the page's scroll, a resize of a box or a timer asked
+ * for reads none of it again.
  */
 let changesSeen = 0;
-/**
- * Of {@link changesSeen}, those that changed more than words: an element put
- * in, taken out or renamed, or the window's width. Words alone (a text
- * node's own, or text nodes put in or taken out) never change which element
- * a selector names, nor put one under another, so the ink's draw reads only
- * whether each mark still finds its element and its words (ink.ts
- * `whereNow`): a page writing a counter on every scroll frame draws no mark
- * again for it.
- */
-let shapesSeen = 0;
 /** Whether a change wrote words alone: a text node's data, or text nodes alone put in or taken out. */
 const wordsAlone = (record: MutationRecord): boolean =>
   record.type === "characterData" ||
@@ -2338,21 +2347,21 @@ const wordsAlone = (record: MutationRecord): boolean =>
     ![...record.addedNodes, ...record.removedNodes].some(
       (node) => node.nodeType === Node.ELEMENT_NODE
     ));
-/** The page's own changes among `records`, counted ({@link changesSeen}, {@link shapesSeen}). */
+/**
+ * The page's own changes among `records`, counted ({@link changesSeen}), and
+ * read for what they may make an anchor find ({@link heardChanges}).
+ */
 const tally = (records: MutationRecord[]) => {
   const page = records.filter((record) => !ownNode(record.target));
   if (page.length > 0) {
     changesSeen += 1;
-  }
-  if (page.some((record) => !wordsAlone(record))) {
-    shapesSeen += 1;
+    heardChanges(page);
   }
 };
 const anchorReads = new MutationObserver(tally);
 const readDocs = new WeakSet<Document>();
 addEventListener("resize", () => {
   changesSeen += 1;
-  shapesSeen += 1;
 });
 
 /** Whether a change may change an element's computed style: anything but words, and words in a stylesheet. */
@@ -2479,19 +2488,22 @@ function changesNow(doc: Document): number {
   return changesSeen;
 }
 
-/** The count of the page's changes of more than words as they stand now ({@link shapesSeen}). */
-function shapesNow(doc: Document): number {
-  tallyNow(doc);
-  return shapesSeen;
-}
-
-/** What {@link locate} found, in which document, at which count of the page's changes; null where nothing was. */
+/**
+ * What {@link locate} found for an anchor, in which document, at which count
+ * of the page's changes ({@link changesSeen}); null where nothing was. One
+ * that found nothing keeps the element its selector named then
+ * ({@link namedBy}), and is looked for again only once a change may make it
+ * find something (`stale`, {@link mayFind}).
+ */
 interface Kept {
+  anchor: PageAnchor;
   doc: Document;
   found: AnchorFound<Element> | null;
+  named: Element | null;
   seen: number;
+  stale: boolean;
 }
-/** What each anchor found, by the anchor as kept: its frames, its selector and its words. */
+/** What each anchor found, by the anchor as kept: its frames, its selector, its words and its source. */
 const foundBy = new Map<string, Kept>();
 const foundKey = (anchor: PageAnchor) =>
   JSON.stringify([
@@ -2499,11 +2511,13 @@ const foundKey = (anchor: PageAnchor) =>
     anchor.selector,
     anchor.text ?? "",
     anchor.page ?? "",
+    anchorSource(anchor) ?? "",
   ]);
 
 /** Forgets what every anchor found: the page was drawn again in place (a morph, an HMR update), its nodes holding other parts now. */
 function forgetFound() {
   foundBy.clear();
+  sourcesRead = new WeakMap();
 }
 
 /** The document `anchor` stands in: down its frames from this page's; null when one is not there or not of this origin. */
@@ -2544,11 +2558,15 @@ function stillThere(
  * Where a page's anchor stands now (core `findAnchor`: down its frames, then
  * file:line, then selector, then text, else the element it last found, still
  * at its place: {@link stillThere}); one that leads into a frame of another
- * origin, where its embed found it (embeds.ts). Read again only once the
- * page changed ({@link changesNow}): until then what it found, or that it
- * found nothing, stands, and a pin no anchor finds costs no draw a look
- * through the page. What it finds is how a pin's anchor is written again
- * with its element's words as they read now (pins.ts `reanchor`).
+ * origin, where its embed found it (embeds.ts). What it found stands while
+ * it still answers the anchor ({@link stillFinds}): the page changing
+ * elsewhere (an animation, a toast, a streamed reply) moves no mark and
+ * reads nothing of the page, and only an anchor whose element left, or no
+ * longer reads as it was found by, is looked for afresh. What found nothing
+ * is looked for again once a change may make it find something
+ * ({@link mayFind}), or the page grew to its kept box (core `pageOf`). What
+ * it finds is how a pin's anchor is written again with its element's words
+ * as they read now (pins.ts `reanchor`).
  */
 function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   const remote = embeds.find(anchor);
@@ -2562,16 +2580,20 @@ function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   const seen = changesNow(doc);
   const key = foundKey(anchor);
   const was = foundBy.get(key);
-  if (
-    was?.doc === doc &&
-    was.seen === seen &&
-    (was.found === null || was.found.el.isConnected)
-  ) {
+  if (was?.doc === doc && stands(was, seen)) {
+    was.seen = seen;
     return was.found;
   }
   const found = findAnchorHere(anchor) ?? stillThere(anchor, was);
   foundBy.delete(key);
-  foundBy.set(key, { doc, found, seen });
+  foundBy.set(key, {
+    anchor,
+    doc,
+    found,
+    named: found ? null : namedBy(doc, anchor.selector),
+    seen,
+    stale: false,
+  });
   if (foundBy.size > FOUND_MOST) {
     const [oldest] = foundBy.keys();
     if (oldest !== undefined) {
@@ -2581,81 +2603,483 @@ function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   return found;
 }
 
-/**
- * A document's own elements (the page's, or a frame's), any overlay's left
- * out, with each one's own source and words as an anchor finds them by,
- * each part only once one asks for it. The elements and their sources are
- * read once while the page's shape stands ({@link shapesNow}): words alone
- * changing (a streamed reply, a morphing label) put no element in or out
- * and move no source, so they read the page again only for its words
- * ({@link changesNow}).
- */
-interface PageRead {
-  elements: Element[];
-  /** The elements by their own source's `file:line`. */
-  sources?: Map<string, Element[]>;
-  /** The elements by their words ({@link textOf}), at the count of the page's changes they were read at. */
-  words?: { seen: number; by: Map<string, Element[]> };
-}
-let pageReads = new WeakMap<Document, PageRead>();
-let readAt = -1;
-
-/** `doc` read as {@link PageRead} says, at the count of the page's changes of more than words now. */
-function pageRead(doc: Document): PageRead {
-  const shaped = shapesNow(doc);
-  if (readAt !== shaped) {
-    pageReads = new WeakMap();
-    readAt = shaped;
+/** Whether what `entry` found stands at the page's count of changes `seen`. */
+function stands(entry: Kept, seen: number): boolean {
+  const { anchor, doc, found } = entry;
+  if (entry.seen === seen) {
+    return found === null || found.el.isConnected;
   }
-  let read = pageReads.get(doc);
-  if (!read) {
-    read = {
-      elements: [...(doc.body?.querySelectorAll("*") ?? [])].filter(
-        (el) => !el.closest(OVERLAY_OWN)
-      ),
-    };
-    pageReads.set(doc, read);
+  if (found) {
+    return stillFinds(anchor, found, doc);
+  }
+  return !(
+    entry.stale ||
+    (anchor.box &&
+      !stableSelector(anchor.selector) &&
+      pageSizedBox(doc, anchor.box))
+  );
+}
+
+/** Whether words `now` hold an anchor's `text` (core `findAnchor`'s `holds`): the same, or those and more as they stream on. */
+const holdsWords = (now: string, text: string): boolean =>
+  now === text || (text !== "" && now.startsWith(text));
+
+/** Whether `el` is one `selector` names; false for a selector the browser cannot read. */
+function matchesSelector(el: Element, selector: string): boolean {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the element `found` names still answers `anchor` by what it was
+ * found by, in `doc`, read off that element alone: by its source, still
+ * written at the anchor's line; by its selector, an identity it still
+ * carries, or the anchor's words it still reads; by its words, those words;
+ * by its place, a selector that still names it; the page, still the body. A
+ * mark in the file viewer stands on a spot the viewer lays out again, and
+ * is looked for afresh.
+ */
+function stillFinds(
+  anchor: PageAnchor,
+  found: AnchorFound<Element>,
+  doc: Document
+): boolean {
+  const { by, el } = found;
+  if (
+    !el.isConnected ||
+    el.ownerDocument !== doc ||
+    (!anchor.frames?.length && readFileSpot(anchor.file))
+  ) {
+    return false;
+  }
+  const text = anchor.text?.trim() ?? "";
+  switch (by) {
+    case "page":
+      return el === doc.body;
+    case "source":
+      return sourceKeyOf(el) === anchorSource(anchor);
+    case "selector":
+      return stableSelector(anchor.selector)
+        ? matchesSelector(el, anchor.selector)
+        : holdsWords(textOf(el), text);
+    case "text":
+      return textOf(el) === text;
+    case "place":
+      return matchesSelector(el, anchor.selector);
+    default:
+      return false;
+  }
+}
+
+/** `file:line`, as a document's sources key one ({@link sourcesRead}). */
+const sourceKey = (file: string, line: number) => `${file}:${line}`;
+
+/** `el`'s own source ({@link ownSource}) by its key; null where it has none with a line. */
+function sourceKeyOf(el: Element): string | null {
+  const own = ownSource(el);
+  return own?.file && own.line !== null ? sourceKey(own.file, own.line) : null;
+}
+
+/** The source an anchor finds its element by (core `findAnchor`: its own, with a line), by its key; null for none. */
+const anchorSource = ({ source }: PageAnchor): string | null =>
+  source?.file && source.line !== null && source.of === "self"
+    ? sourceKey(source.file, source.line)
+    : null;
+
+/**
+ * A document's elements by their own source ({@link sourceKeyOf}): what core
+ * `findAnchor` asks `bySource`. Read whole once, as the first anchor asks,
+ * then kept as the page's changes put elements in, take them out or write
+ * their inspector's path ({@link heardChanges}), so a look costs the
+ * elements one line writes, never the page's.
+ */
+interface SourcesRead {
+  by: Map<string, Set<Element>>;
+  keyOf: WeakMap<Element, string>;
+}
+let sourcesRead = new WeakMap<Document, SourcesRead>();
+
+/** `root` and each element under it, the overlay's own left out. */
+function eachPageElement(root: Element, visit: (el: Element) => void) {
+  if (ownNode(root)) {
+    return;
+  }
+  visit(root);
+  let own: Element | null = null;
+  for (const el of root.querySelectorAll("*")) {
+    if (own?.contains(el)) {
+      continue;
+    }
+    if (el.matches(OVERLAY_OWN)) {
+      own = el;
+      continue;
+    }
+    visit(el);
+  }
+}
+
+/** `doc`'s sources as they stand now ({@link SourcesRead}): changes not yet delivered taken first. */
+function sourcesOf(doc: Document): SourcesRead {
+  tallyNow(doc);
+  const held = sourcesRead.get(doc);
+  if (held) {
+    return held;
+  }
+  const read: SourcesRead = { by: new Map(), keyOf: new WeakMap() };
+  sourcesRead.set(doc, read);
+  for (const el of doc.body?.children ?? []) {
+    eachPageElement(el, (one) => indexSource(read, one));
   }
   return read;
 }
 
-/** `doc`'s elements by their words now ({@link PageRead}'s `words`). */
-function wordsRead(doc: Document): Map<string, Element[]> {
-  const read = pageRead(doc);
-  const seen = changesNow(doc);
-  if (read.words?.seen !== seen) {
-    read.words = {
-      seen,
-      by: byKey(read.elements, (el) => textOf(el) || null),
-    };
+/** `el` kept under its own source now, and under no other. */
+function indexSource(read: SourcesRead, el: Element) {
+  const key = sourceKeyOf(el);
+  const was = read.keyOf.get(el) ?? null;
+  if (was === key) {
+    return;
   }
-  return read.words.by;
+  if (was !== null) {
+    dropSource(read, el, was);
+  }
+  if (key !== null) {
+    const same = read.by.get(key);
+    if (same) {
+      same.add(el);
+    } else {
+      read.by.set(key, new Set([el]));
+    }
+    read.keyOf.set(el, key);
+  }
 }
 
-/** Each of `elements` under its `keyOf` (none where it gives null), in page order. */
-function byKey(
-  elements: Element[],
-  keyOf: (el: Element) => string | null
-): Map<string, Element[]> {
-  const all = new Map<string, Element[]>();
-  for (const el of elements) {
-    const key = keyOf(el);
-    if (key !== null) {
-      const same = all.get(key);
-      if (same) {
-        same.push(el);
-      } else {
-        all.set(key, [el]);
+/** `el` kept under no source: taken out of the page. */
+function unindexSource(read: SourcesRead, el: Element) {
+  const was = read.keyOf.get(el);
+  if (was !== undefined) {
+    dropSource(read, el, was);
+  }
+}
+
+function dropSource(read: SourcesRead, el: Element, key: string) {
+  const same = read.by.get(key);
+  same?.delete(el);
+  if (same?.size === 0) {
+    read.by.delete(key);
+  }
+  read.keyOf.delete(el);
+}
+
+/** `els` in the order the page holds them. */
+function inPageOrder(els: Element[]): Element[] {
+  return els.length < 2
+    ? els
+    : els.sort((a, b) =>
+        // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+      );
+}
+
+/** The elements of `doc`'s body whose own source is `file` at `line`, in page order. */
+function writtenAt(doc: Document, file: string, line: number): Element[] {
+  const same = sourcesOf(doc).by.get(sourceKey(file, line));
+  return same
+    ? inPageOrder(
+        [...same].filter(
+          (el) => el.ownerDocument === doc && !!doc.body?.contains(el)
+        )
+      )
+    : [];
+}
+
+/**
+ * Each text node in `doc`'s body that shows words, with those words (white
+ * space run together), read once per count of the page's changes: where a
+ * look for an anchor's words starts ({@link readingAs}).
+ */
+const textsRead = new WeakMap<
+  Document,
+  { seen: number; texts: [Text, string][] }
+>();
+function textsOf(doc: Document): [Text, string][] {
+  const seen = changesNow(doc);
+  const held = textsRead.get(doc);
+  if (held?.seen === seen) {
+    return held.texts;
+  }
+  const texts: [Text, string][] = [];
+  if (doc.body) {
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = UNSHOWN.has(node.parentElement?.localName ?? "")
+        ? ""
+        : (node.textContent ?? "").replace(/\s+/gu, " ").trim();
+      if (words) {
+        texts.push([node as Text, words]);
       }
     }
   }
-  return all;
+  textsRead.set(doc, { seen, texts });
+  return texts;
 }
 
-/** `file:line`, as {@link PageRead} keys a source. */
-const sourceKey = (file: string, line: number) => `${file}:${line}`;
+/**
+ * Each element from `from` up, below the body, whose words are `text`,
+ * added to `matches`. Each is read no further than `text`'s length, and
+ * words only lengthen upward, so the climb ends at the first that reads
+ * longer, or at one `read` already holds (another climb read it and what
+ * stands over it).
+ */
+function wordsUp(
+  from: Element | null,
+  text: string,
+  read: Set<Element>,
+  matches: Element[]
+) {
+  for (
+    let el = from;
+    el && el !== el.ownerDocument.body;
+    el = el.parentElement
+  ) {
+    if (read.has(el)) {
+      return;
+    }
+    read.add(el);
+    const words = readWords(el, text.length);
+    if (words === null) {
+      return;
+    }
+    if (words === text) {
+      matches.push(el);
+    }
+  }
+}
 
-/** {@link locate} in this page and its same-origin frames: core `findAnchor` alone, over the page read once ({@link pageRead}). */
+/**
+ * The deepest element of `doc`'s body whose text ({@link textOf}) is
+ * `text`, the first in page order where several are: its words, climbed to
+ * from each text node they could start with; or, with no words, its name.
+ * Reads the page's text nodes and the elements that start reading as
+ * `text`, never each element's whole subtree.
+ */
+function readingAs(doc: Document, text: string): Element | null {
+  const read = new Set<Element>();
+  const matches: Element[] = [];
+  for (const [node, words] of textsOf(doc)) {
+    if (text.startsWith(words) && !ownNode(node)) {
+      wordsUp(node.parentElement, text, read, matches);
+    }
+  }
+  for (const el of doc.body?.querySelectorAll(NAMED_ANY) ?? []) {
+    if (givenName(el) === text && !ownNode(el) && readWords(el, 0) === "") {
+      matches.push(el);
+    }
+  }
+  const ordered = inPageOrder(matches);
+  return (
+    ordered.find(
+      (el) => !ordered.some((other) => other !== el && el.contains(other))
+    ) ?? null
+  );
+}
+
+/** A step of a selector of places ({@link selectorOf}): a tag and its place among its kind. */
+const PLACE_STEP = /^(.+):nth-of-type\((\d+)\)$/u;
+
+/** The first element `selector` names in `doc`; null for none, or a selector the browser cannot read. */
+function firstNamed(doc: Document, selector: string): Element | null {
+  try {
+    return doc.querySelector(selector);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The element `selector` names in `doc`. One {@link selectorOf} writes (the
+ * body, the root or an identity, then places) is walked down from its root
+ * child by child, reading the children along its path and never the
+ * page's; any other is asked of `querySelector`. Null when none.
+ */
+function namedBy(doc: Document, selector: string): Element | null {
+  const [root = "", ...steps] = selector.split(" > ");
+  if (PLACE_STEP.test(root)) {
+    return firstNamed(doc, selector);
+  }
+  let at: Element | null;
+  if (root === "body") {
+    at = doc.body;
+  } else if (root === "html") {
+    at = doc.documentElement;
+  } else {
+    at = firstNamed(doc, root);
+  }
+  for (const step of steps) {
+    const place = step.match(PLACE_STEP);
+    if (!place) {
+      return firstNamed(doc, selector);
+    }
+    let left = Number(place[2]);
+    let next: Element | null = null;
+    for (
+      let child = at?.firstElementChild ?? null;
+      child && !next;
+      child = child.nextElementSibling
+    ) {
+      if (CSS.escape(child.localName) === place[1]) {
+        left -= 1;
+        next = left === 0 ? child : null;
+      }
+    }
+    at = next;
+  }
+  return at;
+}
+
+/**
+ * What a batch of the page's changes did in one document: the elements put
+ * in (each under every element it brought) or renamed (`put`), the elements
+ * whose words may read otherwise now (`worded`), and whether an element was
+ * put in, taken out or renamed, which may change what a selector of places
+ * names (`shaped`).
+ */
+interface Changed {
+  put: Element[];
+  shaped: boolean;
+  worded: Element[];
+}
+
+/** `record` read into `changed`, and into `sources` where the document keeps them. */
+function noteChange(
+  record: MutationRecord,
+  changed: Changed,
+  sources: SourcesRead | undefined
+) {
+  const { target } = record;
+  if (record.type === "attributes") {
+    const el = target as Element;
+    changed.put.push(el);
+    changed.shaped = true;
+    if (sources) {
+      indexSource(sources, el);
+    }
+    return;
+  }
+  if (record.type === "characterData") {
+    if (target.parentElement) {
+      changed.worded.push(target.parentElement);
+    }
+    return;
+  }
+  if (target.nodeType === Node.ELEMENT_NODE) {
+    changed.worded.push(target as Element);
+  }
+  for (const node of record.removedNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      changed.shaped = true;
+      if (sources) {
+        unindexSource(sources, node as Element);
+        for (const el of (node as Element).querySelectorAll("*")) {
+          unindexSource(sources, el);
+        }
+      }
+    }
+  }
+  for (const node of record.addedNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      changed.shaped = true;
+      eachPageElement(node as Element, (el) => {
+        changed.put.push(el);
+        if (sources) {
+          indexSource(sources, el);
+        }
+      });
+    }
+  }
+}
+
+/**
+ * The page's changes `records` taken in (each record in the order it was
+ * made): the elements they put in or take out kept in each document's
+ * sources ({@link sourcesRead}), and each anchor that found nothing marked
+ * to be looked for again where they may make it find something
+ * ({@link mayFind}). Reads the elements the records name and those over
+ * them, never the page's.
+ */
+function heardChanges(records: MutationRecord[]) {
+  const unfound = [...foundBy.values()].filter(
+    (entry) => entry.found === null && !entry.stale
+  );
+  const byDoc = new Map<Document, Changed>();
+  for (const record of records) {
+    const doc = record.target.ownerDocument ?? (record.target as Document);
+    const sources = sourcesRead.get(doc);
+    if (!(sources || unfound.some((entry) => entry.doc === doc))) {
+      continue;
+    }
+    let changed = byDoc.get(doc);
+    if (!changed) {
+      changed = { put: [], shaped: false, worded: [] };
+      byDoc.set(doc, changed);
+    }
+    noteChange(record, changed, sources);
+  }
+  for (const entry of unfound) {
+    const changed = byDoc.get(entry.doc);
+    if (changed && mayFind(entry, changed)) {
+      entry.stale = true;
+    }
+  }
+}
+
+/**
+ * Whether `changed` may make an anchor that found nothing find something
+ * (core `findAnchor`'s parts, each read off what changed alone): an element
+ * put in or renamed that its source, its selector or its name names; the
+ * element its selector names changing, or that element's words; an
+ * element whose words changed or came, or one over it, reading its words.
+ * A mark in the file viewer is looked for after any change, as the viewer
+ * lays its spots out.
+ */
+function mayFind(entry: Kept, changed: Changed): boolean {
+  const { anchor, doc } = entry;
+  const namedThen = entry.named;
+  if (!anchor.frames?.length && readFileSpot(anchor.file)) {
+    return true;
+  }
+  const text = anchor.text?.trim() ?? "";
+  const source = anchorSource(anchor);
+  if (
+    changed.put.some(
+      (el) =>
+        (source !== null && sourceKeyOf(el) === source) ||
+        matchesSelector(el, anchor.selector) ||
+        (text !== "" && givenName(el) === text)
+    ) ||
+    (namedThen && changed.worded.some((el) => namedThen.contains(el))) ||
+    (changed.shaped && namedBy(doc, anchor.selector) !== namedThen)
+  ) {
+    return true;
+  }
+  if (text === "") {
+    return false;
+  }
+  const read = new Set<Element>();
+  const matches: Element[] = [];
+  for (const el of [...changed.worded, ...changed.put]) {
+    wordsUp(el, text, read, matches);
+    if (matches.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** {@link locate} in this page and its same-origin frames: core `findAnchor` alone, over the elements its source names ({@link writtenAt}) and those that read its words ({@link readingAs}). */
 function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
   // A mark in the viewer's file stands on its spot there: a PDF's page, a
   // text's line, the image, the file as a whole.
@@ -2671,33 +3095,10 @@ function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
     pageSized: pageSizedBox,
     samePage: ({ page }, within) => !!page && page === documentHash(within),
     content: isContent,
-    bySource: (within, file, line) => {
-      const read = pageRead(within);
-      read.sources ??= byKey(read.elements, (el) => {
-        const own = ownSource(el);
-        return own?.file && own.line !== null
-          ? sourceKey(own.file, own.line)
-          : null;
-      });
-      return read.sources.get(sourceKey(file, line)) ?? [];
-    },
-    bySelector: (within, selector) => {
-      try {
-        return within.querySelector(selector);
-      } catch {
-        return null;
-      }
-    },
+    bySource: writtenAt,
+    bySelector: firstNamed,
     textOf,
-    byText: (within, text) => {
-      const matches = wordsRead(within).get(text) ?? [];
-      // The deepest: the one holding no other match.
-      return (
-        matches.find(
-          (el) => !matches.some((other) => other !== el && el.contains(other))
-        ) ?? null
-      );
-    },
+    byText: readingAs,
   });
 }
 
