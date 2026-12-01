@@ -435,3 +435,23 @@ export const lossWords = (loss: StoreLoss): string =>
   loss.cleared
     ? `the host's ${loss.store.name} store (${loss.store.host}) was removed`
     : `${loss.gone} entr${loss.gone === 1 ? "y" : "ies"} of the host's ${loss.store.name} store (${loss.store.host}) ${loss.gone === 1 ? "was" : "were"} removed`;
+
+/**
+ * pnpm's global config turning its global virtual store on, with its store
+ * `store` when there is one: what every workspace's config home holds
+ * (boundary/package-managers.ts `writePnpmConfig`), and what the daemon's
+ * fill of the host's pnpm store installs with (host-store-fill.ts), so both
+ * make and link the same entries in `<store>/links/`. `yaml` for pnpm 11 and
+ * later (`$XDG_CONFIG_HOME/pnpm/config.yaml`), `rc` for pnpm 10
+ * (`$XDG_CONFIG_HOME/pnpm/rc`).
+ */
+export const pnpmGlobalConfig = (
+  store: string | undefined
+): { rc: string; yaml: string } => {
+  const said =
+    "# CawCo: pnpm's global virtual store, in the host's pnpm store, so this workspace's\n# installs link from it. A project's own setting overrides it.\n";
+  return {
+    yaml: `${said}${store ? `storeDir: ${JSON.stringify(store)}\n` : ""}enableGlobalVirtualStore: true\n`,
+    rc: `${said}${store ? `store-dir=${store}\n` : ""}enable-global-virtual-store=true\n`,
+  };
+};

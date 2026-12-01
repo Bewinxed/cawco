@@ -46,7 +46,9 @@ import { unhandled } from "@cawco/core/unhandled";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { z } from "zod";
+import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
+import { overlaySync } from "./layer";
 
 /** Each lockfile and the manager it names, in core move.ts `LOCKFILES` order. */
 const LOCK_MANAGER: Record<(typeof LOCKFILES)[number], PackageManager> = {
@@ -306,6 +308,25 @@ export const installProject = async (
   );
 };
 
+/**
+ * The host's stores filled from the lockfiles in `dir` (host-store-fill.ts
+ * `fillFromFolder`), on Linux, where the install runs in the workspace's
+ * view over them: none for a folder's view, whose folder the host reads as
+ * the person keeps it, not as the view has it. A fill that fails is said in
+ * the log, and the install goes on, making in its own layer what the host
+ * lacks.
+ */
+const fillBeforeInstall = async (at: ProjectAt, dir: string): Promise<void> => {
+  if (process.platform !== "linux" || overlaySync(at.boundary.id)) {
+    return;
+  }
+  await fillFromFolder(dir).catch((error: unknown) =>
+    console.warn(
+      `[stage] ${shortId(at.boundary.id)}: the host's stores were not filled from ${dir} before its install: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
+};
+
 const runInstall = async (
   at: ProjectAt,
   {
@@ -316,6 +337,10 @@ const runInstall = async (
   }: NonNullable<Awaited<ReturnType<typeof lookAt>>>
 ): Promise<void> => {
   const where = shown(at, install.dir);
+  // Every entry the install links to on the host first (host-store-fill.ts):
+  // the install inside the view then links to the host's entries and writes
+  // none of its own, so the folder resolves on the host as inside its view.
+  await fillBeforeInstall(at, install.dir);
   const result = await runHubCommand(
     install.dir,
     `command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command}`,
@@ -341,6 +366,11 @@ const runInstall = async (
     throw new Error(
       `${where} did not install: \`${command}\` (${install.named}) exited ${result.exitCode}:\n${last}`
     );
+  }
+  // A plain install wrote its lockfile just now: what it named goes into the
+  // host's stores too.
+  if (at.design) {
+    await fillBeforeInstall(at, install.dir);
   }
   const record = await readInstalled(at.boundary.id);
   // A plain install wrote the lockfile it now stands installed from.

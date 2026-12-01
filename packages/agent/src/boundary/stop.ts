@@ -19,6 +19,7 @@ import { closeWorkspaceBrowsers } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
 import { closeGitDoor } from "../hub-git";
 import { ownFolderSync } from "../layer";
+import { unwatchLockfiles } from "../lockfile-watch";
 import { boundaryProcId, isBoundaryOf, isJudgeOf } from "../proc-id";
 import { removeTree } from "../remove-tree";
 import { endSandbox } from "../sandbox-end";
@@ -338,6 +339,7 @@ const closeAll = async (ref: WorkspaceRef): Promise<void> => {
  * a close that finds no copy to close (workspace.ts `closeCloneNow`).
  */
 export const removeWorkspaceDirs = async (id: string): Promise<void> => {
+  unwatchLockfiles(id);
   await removeTree(stateDir(id));
   await removeTree(scratchOf(id));
   forgetWorkspaceTmp(id);

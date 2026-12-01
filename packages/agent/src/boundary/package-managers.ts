@@ -37,6 +37,7 @@ import {
   workspaceMaestroHome,
   workspaceXdgDirs,
 } from "../boundary-env";
+import { pnpmGlobalConfig } from "../host-stores";
 import { makeRuntimeDir, ownInScratch } from "./exec";
 import { gitTemplateOf, roOf, scratchOf, stateDir } from "./state";
 
@@ -226,18 +227,10 @@ const writePnpmConfig = async (
     return;
   }
   await makeFolder(dir);
-  const store = storeAt(id, "pnpm");
-  const said =
-    "# CawCo: pnpm's global virtual store, in the host's pnpm store, so this workspace's\n# installs link from it. A project's own setting overrides it.\n";
+  const config = pnpmGlobalConfig(storeAt(id, "pnpm"));
   await Promise.all([
-    writeOwn(
-      join(dir, "config.yaml"),
-      `${said}${store ? `storeDir: ${JSON.stringify(store)}\n` : ""}enableGlobalVirtualStore: true\n`
-    ),
-    writeOwn(
-      join(dir, "rc"),
-      `${said}${store ? `store-dir=${store}\n` : ""}enable-global-virtual-store=true\n`
-    ),
+    writeOwn(join(dir, "config.yaml"), config.yaml),
+    writeOwn(join(dir, "rc"), config.rc),
   ]);
 };
 

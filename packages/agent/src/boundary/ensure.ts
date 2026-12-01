@@ -135,6 +135,7 @@ import { isGitDir } from "../git-dir";
 import { openGithubDoor } from "../github-door";
 import { openGitDoor } from "../hub-git";
 import { ensureView, layerOf, ownFolderSync, ownModules } from "../layer";
+import { watchLockfiles } from "../lockfile-watch";
 import { borrowFromPool } from "../object-pool";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
 import { dropRetiredModules, retireWorkspaceCache } from "../retired-cache";
@@ -813,6 +814,9 @@ export const start = async (
   // The host's stores it reaches, laid over (Linux) or cloned (macOS),
   // before its package managers' configs name them and its plan reads them.
   await readyStores(ref);
+  // Its lockfiles watched from here on, each change filling the host's
+  // stores (lockfile-watch.ts).
+  watchLockfiles(ref);
   await makeDirs(ref.id);
   await makeFolder(join(stateDir(ref.id), "boundaries"));
   // Its generation's dir is made here and nowhere else, and only by this
