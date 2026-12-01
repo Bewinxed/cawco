@@ -12,6 +12,9 @@
    * In a `list` group it is a full-width row whose keycap stands on the
    * label's first line.
    *
+   * `swatch`: a mark alone, as a colour well's preset (an ink's swatch),
+   * on a round chip the option chip's height, its name its accessible name.
+   *
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
@@ -23,6 +26,7 @@
     value,
     digit,
     tile = "words",
+    swatch = false,
     disabled = false,
     class: className,
     onclick,
@@ -37,6 +41,8 @@
     digit?: number;
     /** In a `tiles` group: its name over its note, or a picture filling a square tile. */
     tile?: "words" | "picture";
+    /** A mark alone on a round chip (an ink's swatch). */
+    swatch?: boolean;
   } = $props();
 
   const group = useOptionGroup();
@@ -54,6 +60,7 @@
     // over the picked fill); the option stands over it, clear while chosen.
     group.glide &&
       "relative z-2 bg-transparent aria-checked:border-transparent aria-checked:bg-transparent",
+    swatch && "size-c-btn-h-sm justify-center rounded-full p-0",
     group.layout === "list" &&
       "items-box-start grid min-w-0 grid-cols-auto-fluid",
     group.layout === "tiles" &&

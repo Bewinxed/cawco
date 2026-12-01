@@ -290,6 +290,7 @@
 @custom-variant glyph-fail (&[data-glyph="fail"]);
 @custom-variant glyph-none (&[data-glyph="none"]);
 @custom-variant grid-4px (&[data-grid="4px"]);
+@custom-variant grip-across (&[data-grip="across"]);
 @custom-variant justify-between (&[data-justify="between"]);
 @custom-variant justify-center (&[data-justify="center"]);
 @custom-variant justify-end (&[data-justify="end"]);

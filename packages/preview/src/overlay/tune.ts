@@ -22,7 +22,6 @@ import {
   TUNE_READING,
   TUNE_SELECTED,
   type TuneAsk,
-  type TuneCall,
   type TuneChange,
   type TuneChecked,
   type TuneGripped,
@@ -63,6 +62,7 @@ import {
   widthCondition,
   winnerOf,
 } from "./tune-cascade";
+import { callsOf, ladderOf, meantRung, nameOf, stampOf } from "./tune-choose";
 import { tuneMarks } from "./tune-marks";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
@@ -94,171 +94,6 @@ const LEADING_SLASHES = /^\/+/u;
 /** The first class selector in a class's CSS: the class a preview gives the reach's marker. */
 const CLASS_SELECTOR = /\.((?:\\.|[^\s{}:.,>+~[\]()\\])+)/u;
 const VAR_ONLY = /^var\(\s*(--[\w-]+)\s*(?:,[\s\S]*)?\)$/u;
-/** A stamped element's place (`data-insp-path="<file>:<line>:<column>:<tag>"`). */
-const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
-
-/** Svelte's dev stack on an element. */
-interface DevStack {
-  column: number;
-  componentTag?: string;
-  file: string;
-  line: number;
-  parent?: DevStack | null;
-  type: string;
-}
-type DevElement = Element & {
-  __svelte_meta?: {
-    loc?: { column: number; file: string; line: number };
-    parent?: DevStack | null;
-  };
-};
-
-/** Where an element is written: Svelte's dev stack, else the stage's stamp. */
-function stampOf(el: Element): TuneStamp | null {
-  const loc = (el as DevElement).__svelte_meta?.loc;
-  if (loc) {
-    return { file: loc.file, line: loc.line, column: loc.column + 1 };
-  }
-  const [, file, line, column] =
-    el.getAttribute("data-insp-path")?.match(STAMPED) ?? [];
-  return file === undefined
-    ? null
-    : { file, line: Number(line), column: Number(column) };
-}
-
-/** The component call sites an element stands in, innermost first. */
-function callsOf(el: Element): TuneCall[] {
-  const calls: TuneCall[] = [];
-  for (let at = (el as DevElement).__svelte_meta?.parent; at; at = at.parent) {
-    if (at.type === "component") {
-      calls.push({
-        file: at.file,
-        line: at.line,
-        column: at.column + 1,
-        component: at.componentTag ?? "component",
-      });
-    }
-  }
-  return calls;
-}
-
-/** What a press can land on as a control of its own: the element a person means when they click its label or glyph. */
-const INTERACTIVE =
-  'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="checkbox"], [role="radio"], [role="switch"]';
-
-/** A frame of Svelte's dev stack as a key: its kind and where it is written. */
-const frameKey = (frame: DevStack): string =>
-  `${frame.type}:${frame.file}:${frame.line}:${frame.column}`;
-
-/** The keys of an element's dev stack, innermost first. */
-const framesOf = (el: Element | null): string[] => {
-  const keys: string[] = [];
-  for (
-    let at = el ? (el as DevElement).__svelte_meta?.parent : null;
-    at;
-    at = at.parent
-  ) {
-    keys.push(frameKey(at));
-  }
-  return keys;
-};
-
-/**
- * Whether `el` begins one item of a repeated list: the outermost element
- * one pass of an `each` draws, itself or as the one component that pass
- * draws (a tile, a row, a card), which its parent is drawn outside of.
- */
-const beginsItem = (el: Element): boolean => {
-  const mine = framesOf(el);
-  const theirs = new Set(framesOf(el.parentElement));
-  let components = 0;
-  for (const key of mine) {
-    if (key.startsWith("component:")) {
-      components += 1;
-      if (components > 1) {
-        return false;
-      }
-    } else if (key.startsWith("each:")) {
-      return !theirs.has(key);
-    }
-  }
-  return false;
-};
-
-/** The stamped elements from `target` out to its frame (a stage's story frame, else the page's body), innermost first. */
-const ladderOf = (target: Element): Element[] => {
-  const ladder: Element[] = [];
-  for (let at: Element | null = target; at; at = at.parentElement) {
-    if (at.matches("[data-cawco-story], body, html")) {
-      break;
-    }
-    if (stampOf(at)) {
-      ladder.push(at);
-    }
-  }
-  return ladder;
-};
-
-/**
- * The rung a click means (the pitch's click on a tile choosing the tile):
- * as a design tool selects the group under the pointer before its layers
- * (Figma's and Framer's click), the click chooses the nearest control it
- * lands in (a button, a link, a field, a tab) or the nearest item of a
- * repeated list (a tile, a row, a card), else the element it landed on.
- * The same rule holds at every width; a double-click goes one step in,
- * and the face steps out to the parent and back.
- */
-const meantRung = (ladder: Element[]): number => {
-  const rung = ladder.findIndex(
-    (el) => el.matches(INTERACTIVE) || beginsItem(el)
-  );
-  return rung === -1 ? 0 : rung;
-};
-
-/** What a person calls an element: its component, else its tag. */
-/** The most of an element's own words its name quotes. Ours: a tile's title, a button's label. */
-const NAME_WORDS = 32;
-
-/** Whether `el` is the outermost element its innermost component draws. */
-const beginsComponent = (el: Element): boolean => {
-  const own = framesOf(el).find((key) => key.startsWith("component:"));
-  return own !== undefined && !framesOf(el.parentElement).includes(own);
-};
-
-/** An element's own words: its label, else the first line of a control's or a text element's text; none for a container of other text. */
-const wordsOf = (el: Element): string => {
-  const label = el.getAttribute("aria-label")?.trim();
-  if (label) {
-    return label;
-  }
-  const leaf = [...el.children].every(
-    (child) => child instanceof SVGElement || !child.textContent?.trim()
-  );
-  if (!(leaf || el.matches(INTERACTIVE))) {
-    return "";
-  }
-  const line =
-    (el instanceof HTMLElement ? el.innerText : (el.textContent ?? ""))
-      .trim()
-      .split("\n")[0]
-      ?.trim() ?? "";
-  return line.length > NAME_WORDS ? `${line.slice(0, NAME_WORDS - 1)}…` : line;
-};
-
-/**
- * What a person calls the element chosen: its component where it is the
- * component's outermost element (a tile is `OptionGroupItem`), else its
- * tag (`span`, `h2`), with its own words where it has them, so a step to
- * its parent or child names another element.
- */
-const nameOf = (el: Element): string => {
-  const kind = beginsComponent(el)
-    ? (callsOf(el)[0]?.component ?? el.localName)
-    : el.localName;
-  const said = wordsOf(el);
-  return said ? `${kind} “${said}”` : kind;
-};
-
 /** An element as a holder of a value it hands down (core stage-tune `TuneHolder`); null where it carries no stamp. */
 const holderOf = (el: Element): TuneHolder | null => {
   const stamp = stampOf(el);

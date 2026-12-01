@@ -6,26 +6,31 @@
    * step laid out on the screen). Three sections under their titles,
    * Spacing, Shape and Text, one row per value on one grid: its name in the
    * leading column (a drag across it steps a figure's first field, as
-   * Framer's labels scrub), then one compact field per value or side
-   * (TuneField), padding's two axes side by side, and the undo glyph's
-   * column last, in the edit's ink on a row he changed. Under a field: the
-   * place it is set where two places hold it, and a value the scope can't
-   * write, sunk with its reason (TuneStop).
+   * Framer's labels scrub), then one compact field per figure or side
+   * (TuneField), padding's two axes side by side, a type role's or an
+   * ink's steps shown whole (TuneChoices; the owner's pin "/fuck-dropdowns",
+   * 2026-12-01), and the undo glyph's column last, in the edit's ink on a
+   * row he changed. Under a field: the place it is set where two places
+   * hold it, each place a chip, and a value the scope can't write, sunk
+   * with its reason (TuneStop).
    */
   import type { TuneProperty } from "@cawco/core/stage-tune";
   import { graphWords } from "@cawco/core/words/graph";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import type { Component } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import {
+    OptionGroup,
+    OptionGroupItem,
+  } from "#lib/components/ui/option-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
-    IconChevronDown,
     IconGapAcross,
     IconPalette,
     IconReset,
     IconTypeSize,
   } from "#lib/icons.js";
+  import TuneChoices from "./TuneChoices.svelte";
   import TuneField, { scrubber } from "./TuneField.svelte";
   import type { GlyphKind } from "./TuneGlyph.svelte";
   import TuneStop from "./TuneStop.svelte";
@@ -39,7 +44,8 @@
   let { session }: { session: TuneSession } = $props();
 
   interface Field {
-    draw?: "figure" | "ink" | "type";
+    /** Named steps (a type role, an ink), shown whole while their list is short; a figure's field otherwise. */
+    draw?: "ink" | "type";
     field: string;
     glyph: { icon?: Component; kind?: GlyphKind };
     label: string;
@@ -157,41 +163,51 @@
       return view ? [{ field, view }] : [];
     });
   const scope = $derived(session.element?.scope ?? "line");
+  /**
+   * The most named steps shown whole; a longer list is a typeahead
+   * (fuck-dropdowns: "A long list few people change → Typeahead"). Ours:
+   * the brief's whole lists, the design system's ten type roles and five
+   * inks, shown whole with their samples; a project whose scale is its
+   * theme's whole colour namespace types instead.
+   */
+  const WHOLE = 12;
   const FILE_DIR = /^.*\//u;
 </script>
 
+<!-- Where two places hold a value: which one a change writes, each place
+     shown whole as a chip by its file's short name (its whole path its
+     tooltip), as the kit's one pick. -->
 {#snippet sourcePick(view: TuneFieldView, label: string)}
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          aria-label="{label}: {words.setIn} {view.choices[view.chosen]?.at}"
-          size="xs"
-          variant="ghost"
-          ><span class="text-ink-muted">{words.setIn}</span><span
-            class="min-w-0 truncate font-mono"
-            >{view.choices[view.chosen]?.at.replace(FILE_DIR, "")}</span
-          ><IconChevronDown class="text-ink-muted" /></Button
-        >
-      {/snippet}
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="start" side="bottom" width="wide">
-      <DropdownMenu.RadioGroup
-        onValueChange={(next: string) =>
-          session.setSource(view.key, Number(next))}
-        value={String(view.chosen)}
-      >
-        {#each view.choices as choice (choice.index)}
-          <DropdownMenu.RadioItem value={String(choice.index)}>
-            <span class="min-w-0 flex-1 font-mono wrap-anywhere"
-              >{choice.at}</span
+  <div class="flex min-w-0 items-start gap-space-2">
+    <span
+      class="flex h-c-btn-h-sm flex-none items-center type-meta text-ink-muted"
+      >{words.setIn}</span
+    >
+    <OptionGroup
+      aria-label="{label}: {words.setIn}"
+      bind:value={
+        () => [String(view.chosen)],
+        (next) => {
+          const [picked] = next;
+          if (picked !== undefined && Number(picked) !== view.chosen) {
+            session.setSource(view.key, Number(picked));
+          }
+        }
+      }
+    >
+      {#each view.choices as choice (choice.index)}
+        <Tip label={choice.at}>
+          {#snippet children(tip)}
+            <OptionGroupItem {...tip} value={String(choice.index)}
+              ><span class="min-w-0 truncate font-mono type-meta"
+                >{choice.at.replace(FILE_DIR, "")}</span
+              ></OptionGroupItem
             >
-          </DropdownMenu.RadioItem>
-        {/each}
-      </DropdownMenu.RadioGroup>
-    </DropdownMenu.Content>
-  </DropdownMenu.Root>
+          {/snippet}
+        </Tip>
+      {/each}
+    </OptionGroup>
+  </div>
 {/snippet}
 
 <!-- One grid for every row (each row a subgrid of it): the name's column,
@@ -217,6 +233,9 @@
       {@const views = viewsOf(row.fields)}
       {@const moved = views.filter((one) => one.view.changed)}
       {@const first = views[0]}
+      <!-- A row of named steps shown whole may wrap: its name and its undo
+           stand at its first line of options, a chip's height. -->
+      {@const listed = first?.field.draw !== undefined}
       <div
         class="col-span-full grid grid-cols-subgrid items-center gap-y-space-2"
         data-tune-row={row.name}
@@ -224,7 +243,8 @@
         <!-- The row's name scrubs its first figure, as Framer's labels do. -->
         <span
           class={[
-            "col-start-1 row-start-1 flex h-c-input-h min-w-0 items-center truncate type-label text-ink-muted select-none",
+            "col-start-1 row-start-1 flex min-w-0 items-center truncate type-label text-ink-muted select-none",
+            listed ? "h-c-btn-h-sm self-start" : "h-c-input-h",
             first &&
               !first.field.draw &&
               first.view.stop === null &&
@@ -253,20 +273,32 @@
                 "col-start-3 max-phone:col-start-2 max-phone:row-start-2",
             ]}
           >
-            <TuneField
-              draw={field.draw}
-              glyph={field.glyph}
-              label={field.label}
-              onpoint={(token) => session.point(view.key, token)}
-              onset={(token) => session.set(view.key, token)}
-              onstep={(by) => session.stepBy(view.key, by)}
-              {view}
-            />
+            {#if field.draw && view.steps.length <= WHOLE}
+              <TuneChoices
+                draw={field.draw}
+                label={field.label}
+                onpoint={(token) => session.point(view.key, token)}
+                onset={(token) => session.set(view.key, token)}
+                {view}
+              />
+            {:else}
+              <TuneField
+                draw={field.draw ? "named" : "figure"}
+                glyph={field.glyph}
+                label={field.label}
+                onset={(token) => session.set(view.key, token)}
+                onstep={(by) => session.stepBy(view.key, by)}
+                {view}
+              />
+            {/if}
           </div>
         {/each}
         <!-- The undo glyph's own column, at the row's first line. -->
         <span
-          class="-col-start-2 -col-end-1 row-start-1 flex size-c-btn-h-xs items-center justify-center"
+          class={[
+            "-col-start-2 -col-end-1 row-start-1 flex w-c-btn-h-xs items-center justify-center",
+            listed ? "h-c-btn-h-sm self-start" : "h-c-btn-h-xs",
+          ]}
         >
           {#if moved.length > 0}
             {@const was = moved.map((one) => one.view.was).join(" and ")}
