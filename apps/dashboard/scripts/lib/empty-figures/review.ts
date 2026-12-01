@@ -1,441 +1,257 @@
 /**
- * No tasks in review: a review desk. A task an agent finished comes down
- * the chute at the back once it has passed the gauge that stands over it
- * (its checks), and lands on the light table, between four corner guides,
- * for the person to look at under the loupe and accept or send back with
- * one of the two stamps in the rack. The signal flag on the chute's side
- * stands up while a result waits; nothing waits, so it lies down, the one
- * lit part, settling as the panel shows. Caw stands beside the empty glass.
+ * No tasks in review: the project's board itself, drawn as an object. Its
+ * head carries the project's name, the Board and Table tabs (Board chosen)
+ * and the New task button; under it, the four columns a code project's
+ * stages make (hub stages.ts, the `code` template: ready, working, review,
+ * done), each a recessed tray with its stage mark, its name and its count
+ * at its head. Tasks wait in ready, two are being worked on (each with its
+ * attempt's live dot), and three are done; the review column is empty. Its
+ * stage mark is the one lit part, breathing: the column that waits on the
+ * person, with nothing in it.
  */
-import type { Plan, Point3 } from "../../../../../vendor/anatomy/iso-kit.mjs";
+import type { Flat, Plan } from "../../../../../vendor/anatomy/iso-kit.mjs";
 import {
   boxCorners,
-  corners,
+  cameraOf,
   insetPlan,
+  lineOnTop,
+  onTop,
   planOutline,
-  sideMatrix,
+  ring,
+  sideSeam,
   slabOf,
 } from "../../../../../vendor/anatomy/iso-kit.mjs";
-import { caw } from "./caw";
-import { BENCH_H, camera, figure, pen } from "./draw";
+import { camera, figure, pen } from "./draw";
 
-const BENCH = { x: -44, y: -52, w: 80, d: 104, r: 5 };
-/** The light table, its glass on top. */
-const TABLE = { x: -24, y: -12, w: 38, d: 54, r: 2 };
-const TABLE_FOOT = 1.4;
-const TABLE_TOP = 12;
-const GLASS = insetPlan(TABLE, 3);
-/** Where a result lands on the glass: a sheet's place, between its guides. */
-const SHEET = { x: -17, y: -2, w: 24, d: 34, r: 0 };
-/** The chute down from the gauge onto the table's back edge, across y from `y0` to `y1`. */
-const CHUTE = {
-  x0: -41,
-  z0: 26,
-  x1: -21,
-  z1: TABLE_TOP + 0.6,
-  y0: 2,
-  y1: 26,
-  wall: 3,
-  t: 1,
-};
-/** The gauge over the chute's top: its posts' x, and its beam's height. */
-const GAUGE = { x: -37, z: 35 };
-/** The flag's pivot on the chute's near rail, and how long its arm is. */
-const FLAG = { x: -27, arm: 11 };
-const CAW_H = 34;
-const CAW_AT: Point3 = [10, -33, 0];
-/** The stamp rack in front of the table, on the left. */
-const RACK = { x: 18, y: -6, w: 8, d: 20, r: 1.2 };
+/** The board: its plate and its top. */
+const BOARD = { x: -35, y: -52, w: 64, d: 104, r: 3 };
+const TOP = 2.4;
+/** How deep a column's tray is sunk into the plate. */
+const SINK = 0.8;
+const FLOOR = TOP - SINK;
+/** A card's thickness: it stands proud of the plate's top. */
+const CARD_H = 1.2;
+/** Where the columns start, behind them the board's head. */
+const HEAD = 11;
+const GAP = 2;
+const MARGIN = 3;
 
-const VIEW = camera(
-  [
-    ...boxCorners(BENCH, -BENCH_H - 3, 0),
-    [GAUGE.x, CHUTE.y1 + 3, GAUGE.z + 3],
-    [GAUGE.x, CHUTE.y0 - 3, GAUGE.z + 3],
-    [CAW_AT[0], CAW_AT[1], CAW_H],
-  ],
-  32
-);
+/** The code template's stages, left to right, each with its tasks: how many, and what each card says past its title. */
+const COLUMNS = [
+  { name: 7.5, cards: ["label", "plain", "label"] },
+  { name: 10, cards: ["live", "live"] },
+  { name: 8.5, cards: [] },
+  { name: 6, cards: ["done", "done", "done"] },
+] as const;
+const REVIEW = 2;
+type Card = (typeof COLUMNS)[number]["cards"][number];
+
+const COLUMN_D = (BOARD.d - MARGIN * 2 - GAP * (COLUMNS.length - 1)) / 4;
+/** Each column's tray, in plan: the first on the left of the screen (the larger y). */
+const TRAYS: Plan[] = COLUMNS.map((_, index) => ({
+  x: BOARD.x + HEAD,
+  y: BOARD.y + BOARD.d - MARGIN - (index + 1) * COLUMN_D - index * GAP,
+  w: BOARD.w - HEAD - MARGIN,
+  d: COLUMN_D,
+  r: 1,
+}));
+
+const VIEW = camera([...boxCorners(BOARD, 0, TOP + CARD_H)], 32);
 const { P } = VIEW;
-const {
-  axis,
-  turn,
-  puck,
-  ribs,
-  arc,
-  bench,
-  housing,
-  box,
-  S,
-  L,
-  D,
-  at,
-  frontRect,
-  sideRect,
-  halo,
-  screwTop,
-  screwFront,
-} = pen(P);
+const { S, L, D, halo } = pen(P);
 
-const FACE = TABLE.x + TABLE.w;
+/** A rule line standing for words: along y from `y` leftward by `length`, on a top at `z`. */
+const words = (x: number, y: number, length: number, z: number) =>
+  L(lineOnTop([x, y], [x, y - length], z, P), "lo", true);
 
-/** The chute's floor at `x`: its height there. */
-const floorAt = (x: number) =>
-  CHUTE.z0 + ((x - CHUTE.x0) / (CHUTE.x1 - CHUTE.x0)) * (CHUTE.z1 - CHUTE.z0);
-
-function table() {
-  const out = [
-    housing(TABLE, {
-      feet: 4,
-      foot: TABLE_FOOT,
-      top: TABLE_TOP,
-      steps: 4,
-      seam: 2.6,
-    }),
-  ];
-  // The glass, let into the top in its frame, lit from under: its paper.
-  out.push(
-    `<path class="fig-paper" d="${planOutline(GLASS, TABLE_TOP, P, 3)}"/>`
-  );
-  out.push(L(planOutline(GLASS, TABLE_TOP, P, 3), "mid"));
-  out.push(L(planOutline(insetPlan(GLASS, 1), TABLE_TOP, P, 3), "faint"));
-  for (const corner of corners(TABLE, 1.5)) {
-    out.push(screwTop(corner, TABLE_TOP, 0.6));
-  }
-  // The four corner guides where a result lands: each an L of two low
-  // strips standing on the glass.
-  const { x, y, w, d } = SHEET;
-  const arm = 4.4;
-  const strip = 0.9;
-  for (const [cx, cy, sx, sy] of [
-    [x, y, 1, 1],
-    [x, y + d, 1, -1],
-    [x + w, y, -1, 1],
-    [x + w, y + d, -1, -1],
-  ] as const) {
-    const along = {
-      x: sx > 0 ? cx - strip : cx - arm,
-      y: sy > 0 ? cy - strip : cy,
-      w: arm + strip,
-      d: strip,
-      r: 0.2,
-    };
-    const across = {
-      x: sx > 0 ? cx - strip : cx,
-      y: sy > 0 ? cy : cy - arm,
-      w: strip,
-      d: arm,
-      r: 0.2,
-    };
-    out.push(S(slabOf(across, TABLE_TOP, 0.5, P, 1), { tone: "lo" }));
-    out.push(S(slabOf(along, TABLE_TOP, 0.5, P, 1), { tone: "lo" }));
-  }
-  // The table's face: the lamp switch, a vent row, the badge plate.
-  out.push(L(frontRect(FACE, -1, -7, 4, 9, 0.6), "mid"));
-  out.push(L(frontRect(FACE, -3, -5, 5.2, 7.8, 0.4), "lo"));
-  for (let vent = 38; vent >= 21; vent -= 2.4) {
-    out.push(L(frontRect(FACE, vent, vent - 1.1, 4, 9.4, 0.5), "lo"));
-  }
-  out.push(L(frontRect(FACE, 16, 3, 4.4, 9, 0.6), "lo"));
-  out.push(screwFront(FACE, 14.6, 6.7, 0.45), screwFront(FACE, 4.4, 6.7, 0.45));
-  // Its side: the mains inlet.
-  const side = TABLE.y + TABLE.d;
-  out.push(L(sideRect(side, TABLE.x + 4, TABLE.x + 10, 4, 8.6, 0.8), "mid"));
-  return out.join("");
+/**
+ * Where a tray's floor and its two far walls show through its opening:
+ * sunk `SINK`, the floor stands where the opening would stand moved toward
+ * the viewer by SINK·cot(elevation), so each part is a plan shape inside
+ * the opening, on the plate's top, and nothing is clipped. The wall at the
+ * back (facing +x) and the one on the right (facing +y) take the shade
+ * their facing takes; the near walls face away.
+ */
+function tray(plan: Plan) {
+  const { sinA, cosA, sinE, cosE } = cameraOf(P);
+  const reach = (SINK * cosE) / sinE;
+  const [dx, dy] = [reach * cosA, reach * sinA];
+  const shadeOf = (normal: [number, number]) =>
+    Math.min(
+      3,
+      Math.max(
+        0,
+        Math.floor(((-sinA * normal[0] + cosA * normal[1] + 1) / 2) * 4)
+      )
+    );
+  const { x, y, w, d } = plan;
+  const quad = (points: Flat[], shade: number) =>
+    `<path class="iso-shade shade-${shade}" d="${onTop(points, TOP, P, true)}"/>`;
+  return [
+    `<path class="iso-shade shade-${shadeOf([1, 0])}" d="${planOutline(plan, TOP, P, 4)}"/>`,
+    quad(
+      [
+        [x, y],
+        [x + w, y],
+        [x + w, y + dy],
+        [x + dx, y + dy],
+      ],
+      shadeOf([0, 1])
+    ),
+    quad(
+      [
+        [x + dx, y + dy],
+        [x + w, y + dy],
+        [x + w, y + d],
+        [x + dx, y + d],
+      ],
+      2
+    ),
+    L(planOutline(plan, TOP, P, 4), "lo"),
+  ].join("");
 }
 
-/** The loupe on the glass's front corner: a ring foot, its barrel, a knurled grip, its lens. */
-function loupe() {
+/** A column's head on its tray's floor: its stage mark, its name, and its count. */
+function columnHead(plan: Plan, index: number) {
+  const column = COLUMNS[index];
+  if (!column) {
+    return "";
+  }
+  const x = plan.x + 3.2;
+  const left = plan.y + plan.d;
   const out: string[] = [];
-  const [x, y] = [GLASS.x + GLASS.w - 5, GLASS.y + 5];
-  const F = axis([x, y, TABLE_TOP], [0, 0, 1]);
-  out.push(
-    halo({ x: x - 3.6, y: y - 3.6, w: 7.2, d: 7.2, r: 3.6 }, TABLE_TOP, 0.4)
-  );
-  out.push(
-    S(
-      turn(
-        [
-          [0, 2.6],
-          [0, 3.6],
-          [1.2, 3.6],
-          [1.6, 3.2],
-          [3, 2.8],
-          [3, 2.6],
-        ],
-        F,
-        { hole: 2.6 }
-      ),
-      { tone: "mid" }
-    )
-  );
-  out.push(S(puck(3, 4.6, 3.2, F), { tone: "mid" }));
-  out.push(L(ribs(F, 3.2, 4.4, 3.2, 36), "lo"));
-  out.push(
-    `<path class="fig-glass" d="${planOutline({ x: x - 2.4, y: y - 2.4, w: 4.8, d: 4.8, r: 2.4 }, 4.6 + TABLE_TOP, P, 12)}"/>`
-  );
-  out.push(
-    L(
-      planOutline(
-        { x: x - 2.4, y: y - 2.4, w: 4.8, d: 4.8, r: 2.4 },
-        4.6 + TABLE_TOP,
-        P,
-        12
-      ),
-      "mid"
-    )
-  );
-  return out.join("");
-}
-
-/** The chute: its floor, its two rails, the post under its top. */
-function chute(part: "back" | "front") {
-  const out: string[] = [];
-  const top: Point3 = [CHUTE.x0, CHUTE.y0, CHUTE.z0 - CHUTE.t];
-  const along: Point3 = [CHUTE.x1 - CHUTE.x0, 0, CHUTE.z1 - CHUTE.z0];
-  const thick: Point3 = [0, 0, CHUTE.t];
-  if (part === "back") {
-    // The post under its top end, on its foot.
+  if (index === REVIEW) {
+    // The review column's mark: the one lit part, breathing.
     out.push(
-      S(
-        slabOf(
-          {
-            x: CHUTE.x0 - 1,
-            y: (CHUTE.y0 + CHUTE.y1) / 2 - 4,
-            w: 6,
-            d: 8,
-            r: 1,
-          },
-          0,
-          1.2,
+      `<path class="fig-glow loops" d="${ring(x, left - 3, 1.9, FLOOR, P, 24)}"/>`,
+      `<path class="fig-lens" d="${ring(x, left - 3, 0.85, FLOOR, P, 20)}"/>`
+    );
+  } else {
+    out.push(
+      L(ring(x, left - 3, 0.9, FLOOR, P, 20), "mid"),
+      D([[x, left - 3, FLOOR]], 0.4, "mid")
+    );
+  }
+  out.push(words(x, left - 5.4, column.name, FLOOR));
+  if (column.cards.length > 0) {
+    out.push(words(x, plan.y + 3.4, 1.2, FLOOR));
+  }
+  return out.join("");
+}
+
+/** One task's card, lying in its tray: its id, its title, and what it says past that. */
+function card(plan: Plan, kind: Card) {
+  const z = FLOOR + CARD_H;
+  const out = [
+    halo(insetPlan(plan, 0.6), FLOOR, 0.2),
+    S(slabOf(plan, FLOOR, CARD_H, P, 3, 0.3), { tone: "mid" }),
+  ];
+  const left = plan.y + plan.d - 1.8;
+  const row = (at: number) => plan.x + at;
+  // Its id, in the code face: a short rule.
+  out.push(words(row(1.8), left, 4.2, z));
+  // Its title, one or two lines.
+  out.push(words(row(3.7), left, plan.d * 0.72, z));
+  if (kind !== "done") {
+    out.push(words(row(5.3), left, plan.d * 0.44, z));
+  }
+  if (kind === "live") {
+    // An attempt working on it: its live dot and the agent's name.
+    out.push(
+      L(ring(row(7.5), left - 0.6, 0.6, z, P, 16), "mid"),
+      D([[row(7.5), left - 0.6, z]], 0.34, "mid"),
+      words(row(7.5), left - 2, 6, z)
+    );
+  } else if (kind === "label") {
+    // A label on it.
+    out.push(
+      L(
+        planOutline(
+          { x: row(6.7), y: left - 8.6, w: 1.6, d: 8.6, r: 0.8 },
+          z,
           P,
           3
         ),
-        { tone: "lo" }
+        "lo"
       )
     );
-    out.push(
-      S(
-        slabOf(
-          {
-            x: CHUTE.x0 + 0.5,
-            y: (CHUTE.y0 + CHUTE.y1) / 2 - 1.5,
-            w: 3,
-            d: 3,
-            r: 0.5,
-          },
-          1.2,
-          floorAt(CHUTE.x0 + 2) - CHUTE.t - 1.2,
-          P,
-          2
-        ),
-        { tone: "mid" }
-      )
-    );
-    // The far rail, then the floor.
-    out.push(
-      S(
-        box(
-          [CHUTE.x0, CHUTE.y0 - 1, CHUTE.z0 - CHUTE.t],
-          along,
-          [0, 1, 0],
-          [0, 0, CHUTE.wall + CHUTE.t]
-        ),
-        { tone: "mid" }
-      )
-    );
-    out.push(
-      S(box(top, along, [0, CHUTE.y1 - CHUTE.y0, 0], thick), { tone: "mid" })
-    );
-    // The floor's runners, edge to edge along it.
-    for (const y of [CHUTE.y0 + 6, CHUTE.y0 + 12, CHUTE.y0 + 18]) {
+  }
+  return out.join("");
+}
+
+/** The board's head: the project's name, the Board and Table tabs with Board chosen, the New task button. */
+function head() {
+  const out: string[] = [];
+  const x = BOARD.x + 5.5;
+  const left = BOARD.y + BOARD.d - 4;
+  out.push(words(x - 0.8, left, 22, TOP), words(x + 1, left, 14, TOP));
+  // The tabs: a groove holding two, the chosen one raised in it.
+  const tabs = { x: x - 2.3, y: BOARD.y + 22, w: 4.6, d: 24, r: 2.3 };
+  out.push(L(planOutline(tabs, TOP, P, 6), "lo"));
+  const chosen = { x: tabs.x + 0.5, y: tabs.y + 12, w: 3.6, d: 11.5, r: 1.8 };
+  out.push(
+    S(slabOf(chosen, TOP, 0.5, P, 6, 0.2), { tone: "mid", crease: "none" })
+  );
+  out.push(
+    words(x, chosen.y + chosen.d - 3, 5.5, TOP + 0.5),
+    words(x, tabs.y + 9.5, 5, TOP)
+  );
+  // The New task button: its plus and its words.
+  const button = { x: x - 2.3, y: BOARD.y + 4, w: 4.6, d: 14, r: 2.3 };
+  out.push(S(slabOf(button, TOP, 0.6, P, 6, 0.2), { tone: "mid" }));
+  const zb = TOP + 0.6;
+  const plus = button.y + button.d - 2.6;
+  out.push(
+    L(lineOnTop([x - 0.9, plus], [x + 0.9, plus], zb, P), "mid", true),
+    L(lineOnTop([x, plus + 0.9], [x, plus - 0.9], zb, P), "mid", true),
+    words(x, plus - 2.2, 7.4, zb)
+  );
+  return out.join("");
+}
+
+function board() {
+  const out = [halo(insetPlan(BOARD, 1), 0, 0.6)];
+  out.push(
+    S(slabOf(BOARD, 0, TOP, P, 8, 0.6), {
+      tone: "mid",
+      inner: L(sideSeam(BOARD, 0.8, P, 8), "faint"),
+    })
+  );
+  out.push(head());
+  TRAYS.forEach((plan, index) => {
+    out.push(tray(plan), columnHead(plan, index));
+  });
+  // The cards, far ones first: the columns right to left, each from its head down.
+  for (let index = TRAYS.length - 1; index >= 0; index -= 1) {
+    const plan = TRAYS[index];
+    const column = COLUMNS[index];
+    if (!(plan && column)) {
+      continue;
+    }
+    const long = column.cards.some((kind) => kind !== "done");
+    const w = long ? 9.4 : 6.6;
+    column.cards.forEach((kind, at) => {
       out.push(
-        L(
-          `M${at([CHUTE.x0, y, CHUTE.z0]).join(" ")}L${at([CHUTE.x1, y, CHUTE.z1]).join(" ")}`,
-          "faint"
+        card(
+          {
+            x: plan.x + 6.4 + at * (w + 1.4),
+            y: plan.y + 1.4,
+            w,
+            d: plan.d - 2.8,
+            r: 0.8,
+          },
+          kind
         )
       );
-    }
-    return out.join("");
+    });
   }
-  // The near rail, and on its face the flag.
-  const rail = CHUTE.y1;
-  out.push(
-    S(
-      box(
-        [CHUTE.x0, rail, CHUTE.z0 - CHUTE.t],
-        along,
-        [0, 1, 0],
-        [0, 0, CHUTE.wall + CHUTE.t]
-      ),
-      { tone: "mid" }
-    )
-  );
-  const pivotZ = floorAt(FLAG.x) + CHUTE.wall / 2;
-  out.push(
-    D(
-      [
-        [CHUTE.x0 + 2, rail + 1, floorAt(CHUTE.x0 + 2) + CHUTE.wall / 2],
-        [CHUTE.x1 - 2, rail + 1, floorAt(CHUTE.x1 - 2) + CHUTE.wall / 2],
-      ],
-      0.42,
-      "mid"
-    )
-  );
-  // The flag: its arm lying back along the rail, the coral plate at its end,
-  // drawn in the rail's own face so it turns there; the pivot over its root.
-  const plane = sideMatrix([FLAG.x, rail + 1.3], pivotZ, P, "left");
-  const slope = Math.atan2(CHUTE.z0 - CHUTE.z1, CHUTE.x1 - CHUTE.x0);
-  const lie = (slope * 180) / Math.PI;
-  out.push(
-    `<g transform="${plane}"><g class="fig-flag" style="rotate:${lie.toFixed(2)}deg"><g class="fig-flag-arm"><path class="iso-line fig-lit-line" d="M0 0L${-FLAG.arm} 0"/><path class="fig-lens" d="M${-FLAG.arm} -0.4L${-FLAG.arm + 5} -0.4L${-FLAG.arm + 5} -3.6L${-FLAG.arm} -3.6Z"/></g></g><path class="fig-lens" d="M0.9 0A0.9 0.9 0 1 1 -0.9 0A0.9 0.9 0 1 1 0.9 0Z"/></g>`
-  );
-  return out.join("");
-}
-
-/** The gauge over the chute's top: two posts, the beam, the plate with its go and no-go jaws. */
-function gauge(part: "back" | "front") {
-  const out: string[] = [];
-  const post = (y: number) =>
-    S(
-      slabOf(
-        { x: GAUGE.x - 1.5, y, w: 3, d: 3, r: 0.4 },
-        0,
-        GAUGE.z,
-        P,
-        2,
-        0.3
-      ),
-      { tone: "mid" }
-    );
-  if (part === "back") {
-    out.push(post(CHUTE.y0 - 4.5));
-    // The beam across, and the plate hung under it.
-    out.push(
-      S(
-        slabOf(
-          {
-            x: GAUGE.x - 2,
-            y: CHUTE.y0 - 5,
-            w: 4,
-            d: CHUTE.y1 - CHUTE.y0 + 10,
-            r: 0.6,
-          },
-          GAUGE.z,
-          2.4,
-          P,
-          2,
-          0.3
-        ),
-        { tone: "mid" }
-      )
-    );
-    return out.join("");
-  }
-  out.push(post(CHUTE.y1 + 1.5));
-  const plate: Plan = {
-    x: GAUGE.x - 0.6,
-    y: CHUTE.y0 + 1,
-    w: 1.2,
-    d: CHUTE.y1 - CHUTE.y0 - 2,
-    r: 0.2,
-  };
-  const bottom = floorAt(GAUGE.x) + 4.6;
-  out.push(S(slabOf(plate, bottom, GAUGE.z - bottom, P, 2), { tone: "mid" }));
-  // Its two jaws on its face, the wider go and the narrower no-go, and their screws.
-  const face = plate.x + plate.w;
-  out.push(
-    L(
-      frontRect(
-        face,
-        CHUTE.y1 - 3,
-        CHUTE.y1 - 11,
-        bottom + 1.6,
-        GAUGE.z - 1.6,
-        0.6
-      ),
-      "lo"
-    )
-  );
-  out.push(
-    L(
-      frontRect(
-        face,
-        CHUTE.y0 + 10,
-        CHUTE.y0 + 4,
-        bottom + 1.6,
-        GAUGE.z - 3.6,
-        0.6
-      ),
-      "lo"
-    )
-  );
-  out.push(
-    screwFront(face, CHUTE.y0 + 13.5, GAUGE.z - 2, 0.45),
-    screwFront(face, CHUTE.y1 - 13.5, GAUGE.z - 2, 0.45)
-  );
-  return out.join("");
-}
-
-/** The stamp rack: its block, the ink pad's tin in front, two stamps standing in it. */
-function rack() {
-  const out = [halo(insetPlan(RACK, 1), 0, 0.4)];
-  out.push(S(slabOf(RACK, 0, 3, P, 3, 0.4), { tone: "mid" }));
-  out.push(L(planOutline(insetPlan(RACK, 1), 3, P, 3), "faint"));
-  for (const y of [RACK.y + 6, RACK.y + RACK.d - 6]) {
-    const F = axis([RACK.x + RACK.w / 2, y, 3], [0, 0, 1]);
-    out.push(
-      S(
-        slabOf(
-          { x: RACK.x + 1.5, y: y - 3, w: RACK.w - 3, d: 6, r: 0.4 },
-          3,
-          2.4,
-          P,
-          2
-        ),
-        { tone: "lo" }
-      )
-    );
-    out.push(S(puck(2.4, 5.4, 0.9, F), { tone: "mid" }));
-    out.push(
-      S(
-        turn(
-          [
-            [5, 0],
-            [5, 1.6],
-            [6, 2.4, 1],
-            [7.4, 2.6, 1],
-            [8.6, 2, 1],
-            [9.2, 0],
-          ],
-          F
-        ),
-        { tone: "hi" }
-      )
-    );
-    out.push(L(arc(F, 5.8, 2.24, { slope: 0.8 }), "faint"));
-  }
-  // The ink pad in its tin, beside the rack.
-  const pad = { x: RACK.x, y: RACK.y - 11, w: 8, d: 8, r: 1 };
-  out.push(S(slabOf(pad, 0, 1.8, P, 3, 0.3), { tone: "mid" }));
-  out.push(L(planOutline(insetPlan(pad, 1), 1.8, P, 3), "lo"));
   return out.join("");
 }
 
 export function review() {
   return figure(
     VIEW,
-    "A review desk: a chute brings each finished task through its checks onto a light table, to be looked at under a loupe and stamped accepted or sent back. The glass is empty, the chute's flag lies down, and Caw stands beside the table, waiting.",
-    [
-      bench(BENCH, true),
-      gauge("back"),
-      chute("back"),
-      gauge("front"),
-      table(),
-      chute("front"),
-      loupe(),
-      rack(),
-      caw(P, { at: CAW_AT, size: CAW_H, facing: 1.25, eyes: "open" }),
-    ]
+    "A project's board: its four columns, ready, working, review and done, each a tray with its stage mark and name at its head. Tasks wait in ready, two are being worked on, three are done, and the review column is empty, its mark breathing.",
+    [board()]
   );
 }
