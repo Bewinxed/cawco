@@ -236,8 +236,9 @@ export type DialSet = number | string | boolean;
 /**
  * Page → pane: each of the agent's dials as written, read off the drawing
  * once it first mounts (a `cssVar` dial's value as the drawing's root
- * computes it, an `arg` dial's as the kept story's args hold it), by name.
- * A dial the drawing holds no value for is left out.
+ * computes it, an `arg` dial's as the kept story's args hold it, else
+ * as its prop's default), by name. A `cssVar` dial the drawing holds no
+ * value for is left out; an `arg` dial always has one ({@link dialsWritten}).
  */
 export const STAGE_DIALS_WRITTEN = "cawco:stage-dials-written";
 export interface StageDialsWritten {
@@ -1312,15 +1313,78 @@ function figureOf(raw: string, unit: string | undefined): number | null {
   return said !== "" && Number.isFinite(figure) ? figure : null;
 }
 
+/** A prop as its default is read off it (core stage.ts `PropMeta`): its name and its default as written. */
+interface PropDefault {
+  defaultValue: string | null;
+  name: string;
+}
+
+/** A JS literal a prop's default is written as (`"neutral"`, `'md'`, `4`, `true`). */
+const QUOTED = /^(["'`])(.*)\1$/su;
+
+/**
+ * Prop `name`'s default as its source writes it (core stage.ts
+ * `PropMeta.defaultValue`), read as the value it is: a quoted string's
+ * words, a boolean, a number; undefined where it has none or it is code
+ * (an expression, a call), which no dial can show.
+ */
+function propDefault(props: readonly PropDefault[], name: string): unknown {
+  const written = props.find((one) => one.name === name)?.defaultValue?.trim();
+  if (!written) {
+    return;
+  }
+  const quoted = QUOTED.exec(written);
+  if (quoted) {
+    return quoted[2];
+  }
+  if (written === "true" || written === "false") {
+    return written === "true";
+  }
+  const figure = Number(written);
+  return Number.isFinite(figure) ? figure : undefined;
+}
+
+/**
+ * Where an `arg` dial starts when neither the story's args nor its prop's
+ * default give a value it can show: a number at its `min` (else 0), a
+ * toggle off, a select at its first option, empty words, black.
+ */
+function dialStart(dial: DialTarget & StartBounds): DialSet {
+  switch (dial.kind) {
+    case "toggle":
+      return false;
+    case "select":
+      return dial.options?.[0] ?? "";
+    case "text":
+      return "";
+    case "color":
+      return "#000000";
+    default:
+      return dial.min ?? 0;
+  }
+}
+
+/** What a dial's start is read from ({@link dialStart}): its least figure and its options. */
+interface StartBounds {
+  min?: number | undefined;
+  options?: string[] | undefined;
+}
+
 /**
  * Each dial's value as written on `body`: a `cssVar` dial's as the body
  * computes it with no dial set on it (each set one lifted for the read and
- * put back), an `arg` dial's as `own`, the story's args, hold it.
+ * put back), left out where it computes none the dial can show. An `arg`
+ * dial's as `own`, the story's args, hold it; where they leave it unset,
+ * its prop's default in `props` (the story's component's, as docgen reads
+ * them); else where it starts ({@link dialStart}). The hub took the dial
+ * only once the component takes its arg (hub artifacts/component.ts
+ * `argDialsProblem`), so every `arg` dial has a value and draws.
  */
 export function dialsWritten(
-  dials: readonly DialTarget[],
+  dials: readonly (DialTarget & StartBounds)[],
   body: HTMLElement,
-  own: Record<string, unknown>
+  own: Record<string, unknown>,
+  props: readonly PropDefault[] = []
 ): Record<string, DialSet> {
   const lifted = new Map<string, string>();
   for (const dial of dials) {
@@ -1336,14 +1400,21 @@ export function dialsWritten(
   const style = getComputedStyle(body);
   const values: Record<string, DialSet> = {};
   for (const dial of dials) {
-    const raw =
-      "cssVar" in dial.target
-        ? style.getPropertyValue(dial.target.cssVar).trim()
-        : own[dial.target.arg];
-    const value = dialValueOf(dial.kind, raw, dial.unit);
-    if (value !== null) {
-      values[dial.name] = value;
+    if ("cssVar" in dial.target) {
+      const value = dialValueOf(
+        dial.kind,
+        style.getPropertyValue(dial.target.cssVar).trim(),
+        dial.unit
+      );
+      if (value !== null) {
+        values[dial.name] = value;
+      }
+      continue;
     }
+    const { arg } = dial.target;
+    const raw = arg in own ? own[arg] : propDefault(props, arg);
+    values[dial.name] =
+      dialValueOf(dial.kind, raw, dial.unit) ?? dialStart(dial);
   }
   for (const [name, value] of lifted) {
     body.style.setProperty(name, value);

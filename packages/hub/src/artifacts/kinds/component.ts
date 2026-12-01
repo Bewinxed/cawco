@@ -1,4 +1,4 @@
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -6,6 +6,7 @@ import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import {
+  type CanvasDial,
   type CanvasShapes,
   type CanvasSpec,
   canvasPath,
@@ -39,6 +40,7 @@ import type { Place } from "../../places";
 import { openProblem } from "../../preview-stops";
 import type { AnyProblem } from "../../refusal";
 import {
+  argDialsProblem,
   COMPONENT_EXAMPLE,
   canvasProblem,
   type DesignPartAsked,
@@ -655,6 +657,29 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     });
   };
   /**
+   * Why a create's opened canvas (`staged`, its states files `files` from
+   * the toolchain root) can't be the graph asked: its named stories
+   * ({@link reportUnfit}), else an `arg` dial no story's component takes
+   * ({@link argDialsUnfit}); undefined when it can.
+   */
+  const stagedUnfit = async (
+    staged: { files: string[]; opened: StageOpened; workspace: string },
+    named: Record<string, string[]>,
+    dials: readonly CanvasDial[] | undefined
+  ) =>
+    reportUnfit(staged.opened.report, named) ??
+    (await argDialsUnfit(
+      "artifact-sheet-unfit",
+      {
+        workspace: staged.workspace,
+        dir: staged.opened.dir,
+        files: staged.files.map((one) => join(staged.opened.dir, one)),
+      },
+      staged.opened,
+      dials,
+      named
+    ));
+  /**
    * A design graph's row placed in its owner's panel on its workspace's
    * stage (`at`): the one of that name made again where it stands, or a
    * new one.
@@ -769,7 +794,11 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         return stories === undefined || as === undefined ? [] : [[as, stories]];
       })
     );
-    const unfit = reportUnfit(staged.opened.report, named);
+    const unfit = await stagedUnfit(
+      { workspace, opened: staged.opened, files },
+      named,
+      input.dials
+    );
     if (unfit) {
       return unfit;
     }
@@ -1086,6 +1115,55 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     };
   };
   /**
+   * `dials` refused with `code` where an `arg` dial can't draw on the
+   * canvas of states files `sheet.files` (hub component.ts
+   * `argDialsProblem`, against each file's sheet as its stage reads it,
+   * docgen's props and all); a stage that can't read a file answers its
+   * own refusal. Undefined when each draws or none is an `arg` dial.
+   */
+  const argDialsUnfit = async <Code extends string>(
+    code: Code,
+    sheet: Parameters<typeof sheetsRead>[0],
+    opened: StageOpened,
+    dials: readonly CanvasDial[] | undefined,
+    named?: Record<string, string[]>
+  ) => {
+    if (!dials?.some((one) => "arg" in one.target)) {
+      return;
+    }
+    const sheets = await sheetsRead(sheet, opened);
+    if (sheets instanceof ElysiaStatus) {
+      return sheets;
+    }
+    const unfit = argDialsProblem(dials, sheets, named);
+    return unfit ? problem(400, { code, detail: unfit }) : undefined;
+  };
+  /**
+   * `artifact_update`'s new dials on design graph `row` refused where an
+   * `arg` dial names a prop a story's component doesn't take, or one of a
+   * kind its type can't hold (core `argDialsProblem`); undefined when each
+   * draws.
+   */
+  const argDialsRefused = async (
+    row: ArtifactRow,
+    dials: readonly CanvasDial[] | undefined
+  ) => {
+    const sheet = sheetOf(row);
+    if (!(sheet && dials?.some((one) => "arg" in one.target))) {
+      return;
+    }
+    const read = await stageRead(sheet);
+    return "unreached" in read
+      ? undefined
+      : argDialsUnfit(
+          "artifact-canvas-spec-unfit",
+          sheet,
+          read.opened,
+          dials,
+          sheet.spec.named
+        );
+  };
+  /**
    * Sheet `row`'s stage opened on the workspace it was made in: the author's
    * working copy as it is now, the stage the person's panel shows; why it
    * can't be reached when it can't.
@@ -1112,7 +1190,10 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * direction and section, the first file's already read (`opened`).
    */
   const sheetsRead = async (
-    sheet: NonNullable<ReturnType<typeof sheetOf>>,
+    sheet: Pick<
+      NonNullable<ReturnType<typeof sheetOf>>,
+      "dir" | "files" | "workspace"
+    >,
     opened: StageOpened
   ) => {
     const read: { file: string; sheet: SheetRead }[] = [];
@@ -1452,6 +1533,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   };
 
   return {
+    argDialsRefused,
     askVerify,
     comparedStill,
     componentHash,

@@ -73,6 +73,7 @@ import {
   type Interaction,
   interactionOf,
   type PageError,
+  type PropMeta,
   type Story,
   storyRefOf,
 } from "@cawco/core/stage";
@@ -2148,10 +2149,24 @@ export function bootStage(page: Page): Mode {
   /** The dials' values as written, as last told the panel: each said once it changes. */
   let writtenSaid = "";
   /**
+   * The props of the component story `target` mounts, as docgen read them:
+   * from its section's sheet the page told the pane (runtime.ts `said`),
+   * none until it has.
+   */
+  const propsOfTarget = (target: Target): PropMeta[] => {
+    const sheet = window.__cawcoSheetsOnPage?.[target.section.file];
+    const story = sheet?.stories.find((one) => one.name === target.story.name);
+    const component = story?.component ?? sheet?.meta.component;
+    return sheet?.components.find((one) => one.file === component)?.props ?? [];
+  };
+
+  /**
    * Each of the agent's dials as written, read off the drawing as it
    * mounts and told the panel, which draws the dials once it has them: a
    * `cssVar` dial's value as the drawing computes it with no dial set on
-   * it, an `arg` dial's as the story's own args hold it.
+   * it, an `arg` dial's as the story's own args hold it, else as its
+   * prop's default (core `dialsWritten`). Told again once the section's
+   * props come, a default the first telling could not read.
    */
   function tellDials(target: Target): void {
     const dials = page.spec.dials ?? [];
@@ -2161,7 +2176,8 @@ export function bootStage(page: Page): Mode {
     const values = dialsWritten(
       dials,
       drawing,
-      page.ownArgsOf(target.section, target.story.name)
+      page.ownArgsOf(target.section, target.story.name),
+      propsOfTarget(target)
     );
     const said = JSON.stringify(values);
     if (said !== writtenSaid) {
@@ -2181,6 +2197,14 @@ export function bootStage(page: Page): Mode {
       );
       headRoom = said.px;
       relaidUnderHead();
+    }
+  });
+
+  // The section's props came (runtime.ts `said`): an `arg` dial its story
+  // leaves unset reads its prop's default.
+  window.addEventListener("cawco:sheet", () => {
+    if (live) {
+      tellDials(live);
     }
   });
 
