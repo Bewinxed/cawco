@@ -148,6 +148,7 @@ import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
+import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
@@ -1647,12 +1648,15 @@ function mode(next: PreviewMode, again: string | null = null) {
 
 interface Fiber {
   _debugOwner?: Fiber;
+  /** React 18 and before: where its element is written. */
   _debugSource?: {
     fileName: string;
     lineNumber: number;
     columnNumber?: number;
   };
-  type?: { name?: string };
+  /** React 19: an Error captured where its element was created (./react-stack.ts). */
+  _debugStack?: unknown;
+  type?: { name?: string } | string;
 }
 
 /** One entry of Svelte's dev stack (`__svelte_meta.parent`): a block or a component's call site, its column 0-based. */
@@ -1775,28 +1779,63 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
 // @limit external: the widest display standard, UHD at 3840 pixels (ITU-R BT.2020, https://www.itu.int/rec/R-REC-BT.2020)
 const CANVAS_WIDTH_MAX = 3840;
 
+/**
+ * React 19 elements' places, by their stacks' source maps. As maps arrive,
+ * whatever named an element by one while it loaded reads it again: the
+ * hover label, the page's sources by line, and the pins, whose anchors take
+ * the place read now (pins.ts `reanchor`).
+ */
+const stackPlace = reactStackPlaces(() => {
+  sourcesRead = new WeakMap();
+  if (looked) {
+    looked.words = null;
+  }
+  paint();
+  pins.draw();
+});
+
+/**
+ * Where a React element is written: its fiber's place, else the place its
+ * owners' are, innermost first. React 18 gives it as `_debugSource`, React
+ * 19 as `_debugStack` mapped through its module's source map. Its place is
+ * unknown (`file` null, its component named where one is) where React
+ * captured none, and while a map it waits on loads.
+ */
 function reactSource(
   el: Element
 ): Omit<NonNullable<PreviewElement["source"]>, "of"> | null {
   const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
   let fiber = key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
-  let component: string | undefined;
-  while (fiber) {
-    if (fiber._debugSource) {
-      const loc = fiber._debugSource;
-      return {
-        file: loc.fileName,
-        line: loc.lineNumber,
-        column: loc.columnNumber ?? null,
-        framework: "react",
-      };
-    }
-    component ??= fiber.type?.name;
-    fiber = fiber._debugOwner;
+  if (!fiber) {
+    return null;
   }
-  return component
-    ? { file: null, line: null, column: null, framework: "react", component }
-    : null;
+  let component: string | undefined;
+  for (; fiber; fiber = fiber._debugOwner) {
+    const loc = fiber._debugSource;
+    const place = loc
+      ? {
+          file: loc.fileName,
+          line: loc.lineNumber,
+          column: loc.columnNumber ?? null,
+        }
+      : stackPlace(fiber._debugStack);
+    if (place === "pending") {
+      break;
+    }
+    if (place) {
+      return { ...place, framework: "react" };
+    }
+    if (typeof fiber.type !== "string") {
+      component ??= fiber.type?.name;
+    }
+  }
+  return {
+    file: null,
+    line: null,
+    column: null,
+    framework: "react",
+    ...(component ? { component } : {}),
+  };
 }
 
 type Source = NonNullable<PreviewElement["source"]>;
@@ -1841,6 +1880,9 @@ function sourceAt(el: DevElement, of: Source["of"]): Source | null {
   return null;
 }
 
+/** A file in dependency code: from the project's root (a React 19 place) or absolute. */
+const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
+
 /**
  * The nearest source the agent can actually edit. A leaf often belongs to a
  * library component — a text-morph glyph, an icon's path — whose file sits in
@@ -1859,7 +1901,7 @@ function sourceOf(element: Element): PreviewElement["source"] {
     // Only a real file outside dependency code ends the walk; a component
     // name with no file, or a file in node_modules, is kept in case nothing
     // better is on the way up.
-    if (found.file && !found.file.includes("/node_modules/")) {
+    if (found.file && !DEPENDENCY_FILE.test(found.file)) {
       return found;
     }
     fallback ??= found;
