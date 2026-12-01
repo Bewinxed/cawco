@@ -46,11 +46,9 @@
   import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
   import { pickHere } from "./block-pick";
-  import { BLOCK_ROOM, blockSize, MEASURE_ROOM } from "./block-size";
+  import { BLOCK_ROOM, blockSize } from "./block-size";
   import KeptStill from "./KeptStill.svelte";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
-
-  const uid = $props.id();
 
   let {
     props,
@@ -64,9 +62,7 @@
   const media = blockMediaHere();
   /** It shows an option inside its tile (BlockOption): the drawing alone. */
   const inTile = pickHere() !== undefined;
-  /** A design's directions drawn as a Pick's own tiles, with no frame (block-media.ts `look`). */
-  const asPick = !inTile && media.look === "pick";
-  if (inTile || asPick) {
+  if (inTile) {
     // The tile's picture is the drawing's well (OptionGroupItem, under glass).
     bareWells();
   }
@@ -91,8 +87,6 @@
   const page = $derived(found?.kind === "page" ? found : null);
   const design = $derived(found?.kind === "component" ? found : null);
   const frameAsked = $derived(props.frame ? String(props.frame) : null);
-  /** Its design's directions as a Pick's tiles: a design drawn whole, not one frame of it. */
-  const tiled = $derived(asPick && design !== null && frameAsked === null);
   const title = $derived(found?.title || asked);
 
   // A name its list doesn't hold: read again once, an artifact made for this reply among it.
@@ -239,12 +233,7 @@
 
 {#snippet drawing()}
   {#if design}
-    <BlockDesign
-      askedBy={tiled ? `${uid}-ask` : undefined}
-      {design}
-      frame={frameAsked}
-      look={tiled ? "pick" : "framed"}
-    />
+    <BlockDesign {design} frame={frameAsked} />
   {:else if problem}
     <p
       class="m-0 px-space-2 py-space-2 type-meta text-tx-2 wrap-anywhere"
@@ -306,44 +295,6 @@
   <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
     {transcriptWords.blockArtifactMissing(asked)}
   </p>
-{:else if tiled}
-  <!-- A Pick's look: its ask over the directions' tiles, each drawing
-       inside its tile, no frame round them (the Pick's own, BlockPick);
-       Open in panel floats as glass over the tiles' top trailing corner,
-       as it floats over a framed drawing's, and its caption under them. -->
-  <div
-    class={["flex min-w-0 flex-col gap-space-2", MEASURE_ROOM]}
-    data-slot="block-preview"
-  >
-    <p
-      class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
-      id="{uid}-ask"
-    >
-      {design?.ask || title}
-    </p>
-    <div class="relative grid min-w-0">
-      {@render drawing()}
-      {#if opens}
-        <div class="absolute end-space-3 top-space-3 z-1">
-          <BarGlass form="group">
-            <BarItem
-              icon={IconExternal}
-              label={transcriptWords.blockOpenInPanel}
-              onclick={openInPanel}
-            />
-          </BarGlass>
-        </div>
-      {/if}
-    </div>
-    {#if caption}
-      <p class="m-0 type-meta text-pretty text-tx-2 wrap-anywhere">{caption}</p>
-    {/if}
-    {#if openRefused}
-      <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
-        {transcriptWords.blockOpenFailed(title, openRefused)}
-      </p>
-    {/if}
-  </div>
 {:else if inTile}
   <!-- Inside an option's tile: the drawing alone, at the tile's width,
        with no frame, caption or act of its own: the tile is its frame and

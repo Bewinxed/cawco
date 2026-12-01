@@ -103,15 +103,6 @@ interface BlockPicks {
 
 /** Where a block's media come from where it is drawn. */
 export interface BlockSources {
-  /**
-   * How a Preview draws a design's directions to pick between: `framed`
-   * (none given), each a card in the Preview's frame; `pick`, as a Pick's
-   * own option tiles, the drawing inside each tile, under the ask, with no
-   * frame. Two looks on trial side by side on the design board (the
-   * owner's pin 22, "two different designs?") until he picks one; the
-   * agent's program names neither.
-   */
-  look?: "framed" | "pick";
   /** Opens `shots` full size, at `index`. */
   open: (shots: BlockShot[], index: number) => void;
   /** A reply's pages: none where a Preview is the host's own (a kept block). */

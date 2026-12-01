@@ -33,17 +33,11 @@
   let {
     design,
     frame = null,
-    look = "framed",
-    askedBy,
   }: {
     /** The component artifact, as the conversation lists it. */
     design: ArtifactSummary;
     /** One direction by its name, or one story by its export; null for the design whole. */
     frame?: string | null;
-    /** Its directions as cards in its Preview's frame, or as a Pick's option tiles (block-media.ts `look`). */
-    look?: "framed" | "pick";
-    /** The id of its ask where its Preview draws it, which names its pick; none, it says its ask to a screen reader itself. */
-    askedBy?: string;
   } = $props();
 
   const media = blockMediaHere();
@@ -121,15 +115,12 @@
     {artifact}
     {directions}
     {drawing}
-    inTile={look === "pick"}
-    labelledby={askedBy ?? `${uid}-ask`}
+    labelledby="{uid}-ask"
     onpick={media.pages && !media.still ? pick : undefined}
     {picked}
     still={media.still}
   />
-  {#if !askedBy}
-    <p class="sr-only" id="{uid}-ask">{design.ask || design.title}</p>
-  {/if}
+  <p class="sr-only" id="{uid}-ask">{design.ask || design.title}</p>
   {#if refused}
     <p class="m-0 ps-space-2 type-meta text-danger" role="alert">
       {parkedWords.notKept(refused)}
