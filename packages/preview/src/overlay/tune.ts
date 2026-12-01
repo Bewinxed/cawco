@@ -19,6 +19,7 @@ import {
   TUNE_GRIP,
   TUNE_PREVIEWED,
   TUNE_PROPERTIES,
+  TUNE_READING,
   TUNE_SELECTED,
   type TuneAsk,
   type TuneCall,
@@ -141,14 +142,77 @@ function callsOf(el: Element): TuneCall[] {
   return calls;
 }
 
-/** The nearest element from `el` up that carries a stamp. */
-const stamped = (el: Element | null): Element | null => {
-  for (let at = el; at; at = at.parentElement) {
-    if (stampOf(at)) {
-      return at;
+/** What a press can land on as a control of its own: the element a person means when they click its label or glyph. */
+const INTERACTIVE =
+  'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="checkbox"], [role="radio"], [role="switch"]';
+
+/** A frame of Svelte's dev stack as a key: its kind and where it is written. */
+const frameKey = (frame: DevStack): string =>
+  `${frame.type}:${frame.file}:${frame.line}:${frame.column}`;
+
+/** The keys of an element's dev stack, innermost first. */
+const framesOf = (el: Element | null): string[] => {
+  const keys: string[] = [];
+  for (
+    let at = el ? (el as DevElement).__svelte_meta?.parent : null;
+    at;
+    at = at.parent
+  ) {
+    keys.push(frameKey(at));
+  }
+  return keys;
+};
+
+/**
+ * Whether `el` begins one item of a repeated list: the outermost element
+ * one pass of an `each` draws, itself or as the one component that pass
+ * draws (a tile, a row, a card), which its parent is drawn outside of.
+ */
+const beginsItem = (el: Element): boolean => {
+  const mine = framesOf(el);
+  const theirs = new Set(framesOf(el.parentElement));
+  let components = 0;
+  for (const key of mine) {
+    if (key.startsWith("component:")) {
+      components += 1;
+      if (components > 1) {
+        return false;
+      }
+    } else if (key.startsWith("each:")) {
+      return !theirs.has(key);
     }
   }
-  return null;
+  return false;
+};
+
+/** The stamped elements from `target` out to its frame (a stage's story frame, else the page's body), innermost first. */
+const ladderOf = (target: Element): Element[] => {
+  const ladder: Element[] = [];
+  for (let at: Element | null = target; at; at = at.parentElement) {
+    if (at.matches("[data-cawco-story], body, html")) {
+      break;
+    }
+    if (stampOf(at)) {
+      ladder.push(at);
+    }
+  }
+  return ladder;
+};
+
+/**
+ * The rung a click means (the pitch's click on a tile choosing the tile):
+ * as a design tool selects the group under the pointer before its layers
+ * (Figma's and Framer's click), the click chooses the nearest control it
+ * lands in (a button, a link, a field, a tab) or the nearest item of a
+ * repeated list (a tile, a row, a card), else the element it landed on.
+ * The same rule holds at every width; a double-click goes one step in,
+ * and the face steps out to the parent and back.
+ */
+const meantRung = (ladder: Element[]): number => {
+  const rung = ladder.findIndex(
+    (el) => el.matches(INTERACTIVE) || beginsItem(el)
+  );
+  return rung === -1 ? 0 : rung;
 };
 
 /** What a person calls an element: its component, else its tag. */
@@ -649,9 +713,13 @@ interface Chosen {
   ask: TuneAsk;
   el: Element;
   id: string;
+  /** The stamped elements from where the click landed out to its frame, innermost first: a step to the parent or the child moves along it. */
+  ladder: Element[];
   parts: ChosenPart[];
   /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
   place: number;
+  /** Where on the ladder the chosen element stands. */
+  rung: number;
   /** Each property's steps as the element resolves them. */
   steps: Map<TuneProperty, TuneStep[]>;
   traced: TuneTraced;
@@ -740,9 +808,40 @@ export function startTune(deps: TuneDeps) {
   const elementAt = (x: number, y: number): Element | null =>
     document.elementsFromPoint(x, y).find((one) => !deps.own(one)) ?? null;
 
-  /** An element read whole and traced: its selection, said to the panel. */
-  const choose = async (target: Element, ask: number): Promise<void> => {
-    const el = stamped(target);
+  /** An element's trace by the stage host, through the hub on this page's origin; why there is none where it fails. */
+  const traceOf = async (ask: TuneAsk): Promise<TuneTraced | TuneRefusal> => {
+    const at = stampKey(ask.stamp);
+    try {
+      return (
+        (await artifact.tune(ask)) ??
+        refusalOf(
+          "unreadable",
+          words.unreadable(at, "this page joined no artifact")
+        )
+      );
+    } catch (error) {
+      return refusalOf(
+        "unreadable",
+        words.unreadable(
+          at,
+          error instanceof Error ? error.message : String(error)
+        )
+      );
+    }
+  };
+
+  /** The newest read: an older one still tracing answers nothing. */
+  let reads = 0;
+  /** The element chosen last: a double-click inside it steps in. */
+  let last: Chosen | null = null;
+
+  /** Rung `rung` of `ladder` read whole and traced: its selection, said to the panel; while it is read, the page marks it and the panel says it is reading. */
+  const choose = async (
+    ladder: Element[],
+    rung: number,
+    ask: number
+  ): Promise<void> => {
+    const el = ladder[rung] ?? null;
     const stamp = el ? stampOf(el) : null;
     if (!(el && stamp)) {
       deps.post(TUNE_SELECTED, {
@@ -751,6 +850,10 @@ export function startTune(deps: TuneDeps) {
       });
       return;
     }
+    reads += 1;
+    const mine = reads;
+    marks.reading({ el, name: nameOf(el) });
+    deps.post(TUNE_READING, { ask, name: nameOf(el) });
     const parts = readParts(el);
     const utilities = utilitiesBlock();
     const tuneAsk: TuneAsk = {
@@ -764,30 +867,14 @@ export function startTune(deps: TuneDeps) {
       declared: declaredNames(),
       utilities: utilities ? sheetFile(utilities.sheet) : null,
     };
-    let traced: TuneTraced | null;
-    try {
-      traced = await artifact.tune(tuneAsk);
-    } catch (error) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf(
-          "unreadable",
-          words.unreadable(
-            stampKey(stamp),
-            error instanceof Error ? error.message : String(error)
-          )
-        ),
-      });
+    const traced = await traceOf(tuneAsk);
+    // A newer click is being read: this one's answer would only replace it.
+    if (mine !== reads) {
       return;
     }
-    if (!traced) {
-      deps.post(TUNE_SELECTED, {
-        ask,
-        refusal: refusalOf(
-          "unreadable",
-          words.unreadable(stampKey(stamp), "this page joined no artifact")
-        ),
-      });
+    if ("code" in traced) {
+      marks.reading(null);
+      deps.post(TUNE_SELECTED, { ask, refusal: traced });
       return;
     }
     const id = crypto.randomUUID().slice(0, 8);
@@ -803,6 +890,8 @@ export function startTune(deps: TuneDeps) {
       ask: tuneAsk,
       el,
       id,
+      ladder,
+      rung,
       place: Math.max(
         0,
         (index.byStamp.get(keyOf(stamp, traced.root)) ?? []).indexOf(el)
@@ -815,8 +904,10 @@ export function startTune(deps: TuneDeps) {
       traced,
     };
     chosen.set(id, picked);
+    last = picked;
     const selection: TuneSelection = {
       id,
+      ladder: { parent: rung < ladder.length - 1, child: rung > 0 },
       name: nameOf(el),
       at: `${stamp.file}:${stamp.line}`,
       properties: TUNE_PROPERTIES.map((property): TuneRead => ({
@@ -1558,9 +1649,13 @@ export function startTune(deps: TuneDeps) {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (event.type === "click") {
-      choose(target, 0);
+    if (event.type !== "click") {
+      return;
     }
+    const ladder = ladderOf(target);
+    // The second click of a double-click inside the chosen element steps one in toward the pointer.
+    const inside = last && event.detail >= 2 ? ladder.indexOf(last.el) : -1;
+    choose(ladder, inside > 0 ? inside - 1 : meantRung(ladder), 0);
   };
   for (const type of ["pointerdown", "mousedown", "click"] as const) {
     addEventListener(type, onPress as EventListener, { capture: true });
@@ -1583,7 +1678,9 @@ export function startTune(deps: TuneDeps) {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
-      marks.hover(target && !deps.own(target) ? stamped(target) : null);
+      // What a click here would choose.
+      const ladder = target && !deps.own(target) ? ladderOf(target) : [];
+      marks.hover(ladder[meantRung(ladder)] ?? null);
     },
     { capture: true, passive: true }
   );
@@ -1624,7 +1721,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Element `id` read again: where the page drew it anew (a kept change's update), the element its line draws at its place. */
-  const reselect = (id: string, ask: number) => {
+  const reselect = (id: string, ask: number, step?: "parent" | "child") => {
     const one = chosen.get(id);
     if (!one) {
       deps.post(TUNE_SELECTED, {
@@ -1651,7 +1748,19 @@ export function startTune(deps: TuneDeps) {
       });
       return;
     }
-    choose(el, ask);
+    // Its ladder as the page draws it now: the rungs under it, where the page drew them anew, from its own first child in.
+    const inner = one.ladder
+      .slice(0, one.rung)
+      .filter((each) => el.contains(each));
+    const ladder = [...inner, ...ladderOf(el)];
+    const rung = inner.length;
+    if (step === "parent" && rung < ladder.length - 1) {
+      choose(ladder, rung + 1, ask);
+    } else if (step === "child" && rung > 0) {
+      choose(ladder, rung - 1, ask);
+    } else {
+      choose(ladder, rung, ask);
+    }
   };
 
   return {
@@ -1665,13 +1774,14 @@ export function startTune(deps: TuneDeps) {
     /** The element at a point of the viewport, chosen; or a chosen one read again. */
     select: (said: TuneSelect) => {
       if ("id" in said) {
-        reselect(said.id, said.ask);
+        reselect(said.id, said.ask, said.step);
         return;
       }
       const { x, y, ask } = said;
       const el = elementAt(x, y);
       if (el) {
-        choose(el, ask);
+        const ladder = ladderOf(el);
+        choose(ladder, meantRung(ladder), ask);
       } else {
         deps.post(TUNE_SELECTED, {
           ask,

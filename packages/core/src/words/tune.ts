@@ -107,6 +107,11 @@ export const tuneWords = {
 export const tuneFaceWords = {
   /** Nothing chosen yet. */
   empty: "Click anything on the drawing to tune it.",
+  /** The page reads the element a click chose, to a reader. */
+  reading: (name: string) => `Reading ${name}`,
+  /** The head's steps: out to the chosen element's parent, and back in toward where the click landed. */
+  selectParent: "Select parent",
+  selectChild: "Select child",
   /** The switch of what a change moves, to a reader. */
   scope: "What a change moves",
   thisLine: "This line",
