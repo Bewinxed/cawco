@@ -6,7 +6,10 @@
  */
 import meta, { DesignDirectionsAsPick } from "./InlineBlock.stories";
 
-export default { ...meta, title: "Transcript/Preview of directions, as a Pick" };
+export default {
+  ...meta,
+  title: "Transcript/Preview of directions, as a Pick",
+};
 
 /** Each design under glass in the Pick's tile, no outer frame. */
 export const AsPick = DesignDirectionsAsPick;
