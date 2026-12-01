@@ -49,7 +49,10 @@
  *
  * The files a fill installs from are copied into a folder of the daemon's
  * own that goes once the install ends: the lockfile, each manifest it names,
- * the tool's config at the root and the patches the root manifest names.
+ * the tool's config at the root, the patches the root manifest names, and
+ * every local package a manifest or the lockfile names (a `file:` or
+ * `link:` tarball or folder, a uv `path` or `directory` source), each
+ * inside the source's root.
  * From the repository's object pool (object-pool.ts) for what has landed;
  * from a workspace's clone or place for what it installs now, each file
  * read only as a regular file under it, through no link. The registry each
@@ -129,8 +132,15 @@ const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/u;
 /** One fill at a time on this machine. */
 const filling = makeLock();
 
-/** Reads a file of a fill's source by its path from the source's root; none when it has none there. */
-type Reader = (path: string) => Promise<Buffer | undefined>;
+/**
+ * A fill's source, read by path from its root: `read` gives a file's bytes,
+ * none when it has no file there; `list` gives the files under a folder of
+ * it, by path from the root, none when it has no folder there.
+ */
+interface Source {
+  readonly list: (dir: string) => Promise<string[]>;
+  readonly read: (path: string) => Promise<Buffer | undefined>;
+}
 
 /** A path's leading `./`, which names nothing. */
 const LEADING_DOT = /^\.\//u;
@@ -138,53 +148,123 @@ const LEADING_DOT = /^\.\//u;
 /** A path relative to a source's root, inside it: no `..`, not absolute. */
 const insidePath = (path: string): string | undefined => {
   const plain = normalize(path).replace(LEADING_DOT, "");
-  return plain && !isAbsolute(plain) && !plain.split("/").includes("..")
+  return plain &&
+    plain !== "." &&
+    !isAbsolute(plain) &&
+    !plain.split("/").includes("..")
     ? plain
     : undefined;
 };
 
+/** The folders a local package's copy leaves out: what its own install and git make, never what an install reads. */
+const NOT_COPIED: ReadonlySet<string> = new Set(["node_modules", ".git"]);
+
 /**
- * A folder's file as a fill reads it: a regular file at `rel` under `root`,
- * with no link at it or on the way to it, so nothing a workspace planted
- * leads the daemon out of its folder.
+ * Whether `rel` under `root` is reached through no link: each name on the
+ * way, and itself, a folder or file of the root's own, so nothing a
+ * workspace planted leads the daemon out of its folder. Answers what is at
+ * `rel` when it is.
  */
-const folderReader =
-  (root: string): Reader =>
-  async (path) => {
-    const rel = insidePath(path);
-    if (!rel) {
+const ownEntry = async (
+  root: string,
+  rel: string
+): Promise<Awaited<ReturnType<typeof lstat>> | undefined> => {
+  let at = root;
+  let info: Awaited<ReturnType<typeof lstat>> | undefined;
+  for (const part of rel.split("/")) {
+    at = join(at, part);
+    info = await lstat(at).catch(() => undefined);
+    if (!info || info.isSymbolicLink()) {
       return;
     }
-    let at = root;
-    for (const part of rel.split("/")) {
-      at = join(at, part);
-      const info = await lstat(at).catch(() => undefined);
-      if (!info || info.isSymbolicLink()) {
+  }
+  return info;
+};
+
+/**
+ * A folder as a fill reads it: a regular file at a path under `root`, and
+ * the regular files under a folder there, each reached through no link
+ * ({@link ownEntry}); a link inside a listed folder is passed over.
+ */
+const folderSource = (root: string): Source => ({
+  read: async (path) => {
+    const rel = insidePath(path);
+    const info = rel ? await ownEntry(root, rel) : undefined;
+    return rel && info?.isFile() ? await readFile(join(root, rel)) : undefined;
+  },
+  list: async (dir) => {
+    const rel = insidePath(dir);
+    if (!(rel && (await ownEntry(root, rel))?.isDirectory())) {
+      return [];
+    }
+    const walk = async (at: string): Promise<string[]> => {
+      const entries = await readdir(join(root, at), {
+        withFileTypes: true,
+      }).catch(() => []);
+      const found = await Promise.all(
+        entries.map((entry) => {
+          const path = `${at}/${entry.name}`;
+          if (entry.isFile()) {
+            return Promise.resolve([path]);
+          }
+          return entry.isDirectory() && !NOT_COPIED.has(entry.name)
+            ? walk(path)
+            : Promise.resolve([]);
+        })
+      );
+      return found.flat();
+    };
+    return walk(rel);
+  },
+});
+
+/**
+ * A pool's files at commit `commit`, as git holds them: a blob's bytes
+ * untrimmed (a frozen install compares the lockfile it would write with the
+ * one it read; a tarball is binary), and the blobs under a tree.
+ */
+const poolSource = (pool: string, commit: string): Source => {
+  const env = { ...poolGitEnv(hostEnvironment()), ...SAFE_GIT_ENV };
+  return {
+    read: async (path) => {
+      const rel = insidePath(path);
+      if (!rel) {
         return;
       }
-    }
-    const info = await lstat(at);
-    return info.isFile() ? await readFile(at) : undefined;
+      const shown = Bun.spawn(
+        safeGitArgv(["-C", pool, "cat-file", "blob", `${commit}:${rel}`]),
+        { env, stdin: "ignore", stdout: "pipe", stderr: "ignore" }
+      );
+      const [bytes, code] = await Promise.all([
+        new Response(shown.stdout).arrayBuffer(),
+        shown.exited,
+      ]);
+      return code === 0 ? Buffer.from(bytes) : undefined;
+    },
+    list: async (dir) => {
+      const rel = insidePath(dir);
+      if (!rel) {
+        return [];
+      }
+      const listed = await gitLive(poolGitEnv(hostEnvironment()))(
+        pool,
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        commit,
+        "--",
+        rel
+      ).catch(() => "");
+      return listed
+        .split("\0")
+        .filter(
+          (path) =>
+            path && !path.split("/").some((part) => NOT_COPIED.has(part))
+        );
+    },
   };
-
-/** A pool's file at commit `commit`, as git holds it; none when the commit has none there. */
-const poolReader =
-  (pool: string, commit: string): Reader =>
-  async (path) => {
-    const rel = insidePath(path);
-    if (!rel) {
-      return;
-    }
-    // Its bytes as git holds them, untrimmed: a frozen install compares the
-    // lockfile it would write with the one it read.
-    const shown = await runLive(
-      safeGitArgv(["-C", pool, "cat-file", "blob", `${commit}:${rel}`]),
-      { env: { ...poolGitEnv(hostEnvironment()), ...SAFE_GIT_ENV } }
-    ).catch(() => undefined);
-    return shown?.kind === "answered" && shown.value.code === 0
-      ? Buffer.from(shown.value.stdout, "utf8")
-      : undefined;
-  };
+};
 
 const BunLockSchema = z.object({
   workspaces: z.record(z.string(), z.unknown()).optional(),
@@ -211,6 +291,7 @@ const UvLockSchema = z.object({
           .object({
             directory: z.string().optional(),
             editable: z.string().optional(),
+            path: z.string().optional(),
             virtual: z.string().optional(),
           })
           .optional(),
@@ -287,17 +368,68 @@ const patchesOf = (files: ReadonlyMap<string, Buffer>): string[] => {
   ];
 };
 
+/** The dependency fields of a `package.json`, Bun's and pnpm's alike. */
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+const ManifestDepsSchema = z.object(
+  Object.fromEntries(
+    DEPENDENCY_FIELDS.map((field) => [
+      field,
+      z.record(z.string(), z.string()).optional(),
+    ])
+  ) as Record<
+    (typeof DEPENDENCY_FIELDS)[number],
+    z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>
+  >
+);
+
+/** A local package's spec: a tarball or folder by its path from the manifest naming it. */
+const LOCAL_SPEC = /^(?:file|link):(.+)$/u;
+
+/**
+ * The local packages a `package.json` at `manifest` names (`file:` and
+ * `link:` tarballs and folders, Bun's and pnpm's), by path from the
+ * source's root; one outside the root is none.
+ */
+const localsOf = (manifest: string, text: Buffer): string[] => {
+  const deps = parsed(text, JSON.parse, ManifestDepsSchema);
+  return DEPENDENCY_FIELDS.flatMap((field) =>
+    Object.values(deps?.[field] ?? {}).flatMap((spec) => {
+      const path = LOCAL_SPEC.exec(spec)?.[1];
+      const rel = path ? insidePath(join(dirname(manifest), path)) : undefined;
+      return rel ? [rel] : [];
+    })
+  );
+};
+
+/** uv's local sources whole: a wheel, an archive or a folder by its path from the root (`path`, `directory`). */
+const uvLocalsOf = (files: ReadonlyMap<string, Buffer>): string[] =>
+  (
+    parsed(files.get(LOCKFILE.uv), Bun.TOML.parse, UvLockSchema)?.package ?? []
+  ).flatMap(({ source }) => {
+    const path = source?.path ?? source?.directory;
+    const rel = path === undefined ? undefined : insidePath(path);
+    return rel ? [rel] : [];
+  });
+
 /**
  * Every file `tool`'s install reads from a source, by path from its root:
  * its lockfile, its config at the root, each manifest the lockfile names
- * ({@link namedBy}), and the patches the root's manifests name. None when
- * the source has no such lockfile.
+ * ({@link namedBy}), the patches the root's manifests name, and every local
+ * package a manifest or the lockfile names, a tarball's file or a folder's
+ * files ({@link localsOf}, {@link uvLocalsOf}), a local folder's own
+ * manifest looked through in turn. None when the source has no such
+ * lockfile.
  */
 const filesOf = async (
   tool: FilledTool,
-  read: Reader
+  source: Source
 ): Promise<Map<string, Buffer> | undefined> => {
-  const lock = await read(LOCKFILE[tool]);
+  const lock = await source.read(LOCKFILE[tool]);
   if (!lock) {
     return;
   }
@@ -305,16 +437,50 @@ const filesOf = async (
   const take = async (paths: readonly string[]) => {
     for (const path of paths) {
       const rel = insidePath(path);
-      const text = rel && !files.has(rel) ? await read(rel) : undefined;
+      const text = rel && !files.has(rel) ? await source.read(rel) : undefined;
       if (rel && text) {
         files.set(rel, text);
       }
     }
   };
+  /** A local package whole: its file, or each file under its folder. */
+  const takeLocal = async (path: string) => {
+    if (files.has(path)) {
+      return;
+    }
+    const text = await source.read(path);
+    await (text ? take([path]) : take(await source.list(path)));
+  };
   await take(ROOT_CONFIG[tool]);
   await take(namedBy(tool, files));
   await take(patchesOf(files));
-  return files;
+  if (tool === "uv") {
+    for (const path of uvLocalsOf(files)) {
+      await takeLocal(path);
+    }
+    return files;
+  }
+  // Each manifest's local packages, and theirs in turn, until none is new.
+  const looked = new Set<string>();
+  for (;;) {
+    const manifests = [...files.keys()].filter(
+      (path) =>
+        (path === "package.json" || path.endsWith("/package.json")) &&
+        !looked.has(path)
+    );
+    if (manifests.length === 0) {
+      return files;
+    }
+    for (const manifest of manifests) {
+      looked.add(manifest);
+      for (const path of localsOf(
+        manifest,
+        files.get(manifest) ?? Buffer.alloc(0)
+      )) {
+        await takeLocal(path);
+      }
+    }
+  }
 };
 
 /** The hash of a fill's files: what it installs from, whichever source gave them. */
@@ -455,14 +621,14 @@ const fillTool = async (
   }
 };
 
-/** Every tool's store filled from what `read` gives ({@link fillTool}), each tool whose lockfile it has. */
-const fillFrom = (read: Reader, from: string): Promise<void> =>
+/** Every tool's store filled from what `source` gives ({@link fillTool}), each tool whose lockfile it has. */
+const fillFrom = (source: Source, from: string): Promise<void> =>
   filling.run(async () => {
     const tools = (Object.keys(LOCKFILE) as FilledTool[]).filter(
       (tool) => findProgram(tool) !== undefined
     );
     const found = await Promise.all(
-      tools.map(async (tool) => [tool, await filesOf(tool, read)] as const)
+      tools.map(async (tool) => [tool, await filesOf(tool, source)] as const)
     );
     const present = found.filter(
       (each): each is readonly [FilledTool, Map<string, Buffer>] =>
@@ -485,7 +651,7 @@ const fillFrom = (read: Reader, from: string): Promise<void> =>
  * lockfile changes.
  */
 export const fillFromFolder = (dir: string): Promise<void> =>
-  fillFrom(folderReader(dir), dir);
+  fillFrom(folderSource(dir), dir);
 
 /**
  * The host's stores filled from the lockfiles at `ref` in pool `pool` (a
@@ -504,7 +670,7 @@ export const fillFromPool = async (
   ).catch(() => undefined);
   if (commit) {
     await fillFrom(
-      poolReader(pool, commit),
+      poolSource(pool, commit),
       `${pool} ${ref} at ${commit.slice(0, 12)}`
     );
   }
