@@ -30,6 +30,7 @@ import {
   MEASURE_SPEEDS,
 } from "@cawco/core/stage-measure";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { reachWords } from "@cawco/core/words/reach";
 import { z } from "zod";
 import { QUESTION_SHAPE } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
@@ -65,7 +66,7 @@ export const isStateStory = (name: string): boolean => {
 const story = z.string();
 const argValues = z.record(z.string(), z.unknown());
 
-const id = z.string().min(1).describe("Its name, handle or id.");
+const id = z.string().min(1).describe("Its name, handle, id or cawco: link.");
 
 /** An Excalidraw element skeleton: its type, an id you choose, and Excalidraw's own fields. */
 const skeleton = z.looseObject({
@@ -194,7 +195,7 @@ export const artifactCreate = {
       .string()
       .regex(ARTIFACT_NAME)
       .describe(
-        "Like onboarding. The same kind and name again replaces it, picks kept, whoever in your delegation tree made it."
+        "Like onboarding. The same kind and name again replaces it, picks kept, whoever in your line made it."
       ),
     program: z
       .string()
@@ -250,7 +251,7 @@ export const artifactCreate = {
       .min(1)
       .optional()
       .describe(
-        "Where file, dir and serve.cwd are read from: a workspace, session, work item, artifact or machine, by its handle; default yours. Yours, your delegation tree's, or one handed to you by its link; serve only below you."
+        `${reachWords.place}: where file, dir and serve.cwd are read from; default yours. ${reachWords.sees} serve runs there only with the copy right. ${reachWords.copies}`
       ),
     serve: z
       .object({
@@ -284,7 +285,7 @@ export const artifactCreate = {
 export const artifactUpdate = {
   name: "artifact_update" as const,
   description:
-    "Changes an artifact of yours or your delegation tree's, or one a cold session of your project left. Use it to revise one the person has open; the later write wins.",
+    "Changes an artifact of yours or your line's (the sessions above you and those under you), or one a cold session of your project left. Use it to revise one the person has open; the later write wins.",
   input: {
     id,
     elements: elements.describe(
@@ -423,7 +424,9 @@ export const artifactRead = {
   description:
     "The person's picks, notes and values on an artifact, each choice picked or not. Use it when the person has acted on an artifact, or to see one as they see it.",
   input: {
-    id: id.optional().describe("Its name, handle or id; none, your newest."),
+    id: id
+      .optional()
+      .describe("Its name, handle, id or cawco: link; none, your newest."),
     since: z
       .number()
       .int()
@@ -442,7 +445,10 @@ export const artifactRead = {
       .enum(["summary", "story"])
       .optional()
       .describe("story: a component story's args."),
-    story: z.string().optional(),
+    story: z
+      .string()
+      .optional()
+      .describe("With detail story: the story whose args it answers."),
     save: z
       .string()
       .optional()
@@ -494,7 +500,7 @@ export const LIST_PAGE = 25;
 export const artifactList = {
   name: "artifact_list" as const,
   description:
-    "Every artifact your artifact tools act on (yours, your tree's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
+    "Every artifact your artifact tools act on (yours, your line's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
     "Use it to find an artifact's name before acting on it; what you asked the person is in open_items.",
   input: {
     cursor: z
@@ -509,7 +515,7 @@ export const artifactList = {
 export const artifactShow = {
   name: "artifact_show" as const,
   description:
-    "Brings an artifact, yours or your delegation tree's, to the front of your panel at its newest version. Use it when a delegate handed you one the person must see, or to put one back in front of them.",
+    "Brings an artifact you see to the front of your panel at its newest version. Use it when a delegate handed you one the person must see, or to put one back in front of them.",
   input: { id },
 };
 
@@ -552,9 +558,13 @@ export const designMap = {
       .min(1)
       .optional()
       .describe(
-        "Whose library: a workspace, session, work item or artifact, by its handle; default yours. Yours, your delegation tree's, or one handed to you by its link."
+        `Whose library: ${reachWords.work}; default yours. ${reachWords.sees}`
       ),
-    query: z.string().min(1).optional(),
+    query: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Only the components whose name holds it."),
     component: z
       .string()
       .min(1)
@@ -562,8 +572,13 @@ export const designMap = {
       .describe(
         "A component's file: answers its card, with props, stories, moves and call sites."
       ),
-    limit: z.number().int().min(1).optional(),
-    cursor: z.string().optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("Components a page holds."),
+    cursor: z.string().optional().describe("A page's next_cursor."),
   },
 };
 
@@ -577,8 +592,11 @@ export const commentRead = {
   input: {
     artifact: id
       .optional()
-      .describe("Its name, handle or id; none, all of yours."),
-    filter: z.enum(["open", "resolved", "all"]).default("open"),
+      .describe("Its name, handle, id or cawco: link; none, all of yours."),
+    filter: z
+      .enum(["open", "resolved", "all"])
+      .default("open")
+      .describe("Which pins: open (default), resolved or all."),
     since: z
       .string()
       .datetime()

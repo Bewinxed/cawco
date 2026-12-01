@@ -313,16 +313,23 @@ const conditions = {
     .describe(
       "{pr,issue}.{opened,closed,reopened}, pr.merged, issue.labeled, comment.created, discussion{,_comment}.created, item."
     ),
-  author: z.string().optional(),
-  label: z.string().optional(),
+  author: z.string().optional().describe("The login that wrote it."),
+  label: z.string().optional().describe("A label it carries."),
   branch: z.string().optional().describe("PR head branch."),
   regex: z.string().optional().describe("Over title and body."),
 };
 
 const pollFields = {
-  args: z.record(z.string(), z.unknown()).optional(),
+  args: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe("The tool's arguments on every call."),
   // @limit measured: a connector poll is due no sooner than the one poll loop's 60 s period (CONNECTOR_MIN_S, providers connection/descriptor.ts)
-  interval_s: z.number().int().min(CONNECTOR_MIN_S),
+  interval_s: z
+    .number()
+    .int()
+    .min(CONNECTOR_MIN_S)
+    .describe(`Seconds between calls, ${CONNECTOR_MIN_S} or more.`),
   items_path: z
     .string()
     .optional()
@@ -1174,7 +1181,7 @@ const EVENT_ROUTE_CREATE_DEFINITION = defineTool(
     task: z
       .string()
       .describe(
-        "The routine's task, like tsk-12: a task that starts on its own."
+        "The routine's task: its id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
       ),
     mode: z
       .enum(SESSION_CHOSEN_MODES)
@@ -1188,7 +1195,14 @@ const EVENT_ROUTE_LIST_DEFINITION = defineTool(
   "event_route_list",
   "Your project's event routes, whether its GitHub repository is polled and why not, its connector polls and its newest inbound events. Use it to see what reaches your routines, and why an event did not.",
   {
-    skip: z.number().int().min(0).optional(),
+    skip: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "Newest events to pass over: the answer's next, for older ones."
+      ),
   },
   ingressWords
 );
@@ -1200,9 +1214,18 @@ const EVENT_ROUTE_UPDATE_DEFINITION = defineTool(
     id: ref(),
     ...conditions,
     source: conditions.source.optional(),
-    task: z.string().optional().describe("The routine's task, like tsk-12."),
+    task: z
+      .string()
+      .optional()
+      .describe(
+        "The routine's task: its id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
+      ),
     enabled: z.boolean().optional().describe("false pauses it."),
-    mode: z.enum(SESSION_CHOSEN_MODES).nullable().optional(),
+    mode: z
+      .enum(SESSION_CHOSEN_MODES)
+      .nullable()
+      .optional()
+      .describe("Its run's start mode; null: the routine's."),
   },
   routeWords
 );
@@ -1218,7 +1241,9 @@ const CONNECTOR_POLL_CREATE_DEFINITION = defineTool(
   "connector_poll_create",
   "Connector polls: a read-only tool of a connection your project grants, called every interval, each new or changed item becoming an inbound event for your routes. Use it to bring a service without webhooks into your routines.",
   {
-    connection: z.string(),
+    connection: z
+      .string()
+      .describe("A connection your project grants, by name."),
     tool: z
       .string()
       .describe("The tool's own name on the connection's server."),

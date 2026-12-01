@@ -2111,7 +2111,10 @@ const FOLDER_WRITE_DEFINITION = defineTool(
       .describe(
         "stages.md must parse; a delegates/ type waits for the person's approval unless their setup page's Send gave it."
       ),
-    content: z.string().max(FOLDER_CONTENT_LIMIT),
+    content: z
+      .string()
+      .max(FOLDER_CONTENT_LIMIT)
+      .describe("The file's whole text, or its bytes in base64."),
     encoding: z.enum(FOLDER_ENCODINGS).optional().describe("base64 for bytes."),
   },
   folderWrittenWords
@@ -2127,7 +2130,12 @@ const VIEW_DRAFT_DEFINITION = defineTool(
       .enum(BLOCK_PAGES)
       .optional()
       .describe("Stands there as a block; else a tab."),
-    position: z.number().int().min(0).optional(),
+    position: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("With page: its place among the page's blocks; default last."),
   },
   viewDraftedWords
 );
@@ -2136,8 +2144,11 @@ const VIEW_QUERY_DEFINITION = defineTool(
   "view_query",
   "What a view's Query(tool, args) reads, for your project. Use it to see the data a view will show before you draft it.",
   {
-    tool: z.enum(VIEW_TOOLS),
-    args: z.record(z.string(), z.unknown()).optional(),
+    tool: z.enum(VIEW_TOOLS).describe("The Query's tool."),
+    args: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("The Query's args, as the view passes them."),
   },
   viewQueryWords
 );
@@ -2157,7 +2168,7 @@ const PROJECT_SETUP_DEFINITION = defineTool(
 const PROJECT_NAME_DEFINITION = defineTool(
   "project_name",
   "Names your project. Use it while the project has its placeholder name.",
-  { name: z.string().min(1) },
+  { name: z.string().min(1).describe("The project's new name.") },
   (named: { name: string }) => `Named the project “${named.name}”.`
 );
 

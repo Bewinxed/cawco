@@ -95,11 +95,16 @@ const RESPONSE_FORMATS = ["concise", "detailed"] as const;
 export type ResponseFormat = (typeof RESPONSE_FORMATS)[number];
 
 /**
- * `response_format`, the same on every tool that has a whole record to give.
- * Its meaning is said once, in the server's instructions (delegation-tools.ts
- * `ANSWERS`), not again on each of the tools that carry it.
+ * `response_format`, the same on every tool that has a whole record to give,
+ * its meaning said on the parameter itself, where a harness shows it.
  */
-const responseFormat = () => z.enum(RESPONSE_FORMATS).optional();
+const responseFormat = () =>
+  z
+    .enum(RESPONSE_FORMATS)
+    .optional()
+    .describe(
+      "concise (default): the answer in words. detailed: the hub's whole record as JSON, for when the words leave out what you need."
+    );
 
 /**
  * The one key CawCo adds to a call's arguments that no tool takes: the

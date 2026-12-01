@@ -324,6 +324,16 @@ interface AdminWords {
   writeActions?: string;
 }
 
+/** What a group's actions do, where its words say nothing more: its one action, or put and remove of the row `name` names. */
+const actionsSaid = (actions: readonly string[]): string => {
+  if (actions.length === 1) {
+    return `${actions[0]}, its one action.`;
+  }
+  return actions.join(",") === "put,remove"
+    ? "put: add or replace the row `name` names. remove: delete it."
+    : `One of ${actions.join(", ")}.`;
+};
+
 /**
  * One group of fleet settings as two tools, named group first (§5.3):
  * `admin_<group>_read`, which takes only its read actions, and
@@ -352,9 +362,7 @@ function admin<G extends string, T extends z.ZodRawShape, R>(
     `admin_${group}_read` as const,
     words.read,
     {
-      action: words.readActions
-        ? z.enum(reads).describe(words.readActions)
-        : z.enum(reads),
+      action: z.enum(reads).describe(words.readActions ?? actionsSaid(reads)),
       ...Object.fromEntries(readFields.map((name) => [name, input[name]])),
     },
     // A read names its action and the fields it was given; every other field is the write's.
@@ -370,9 +378,9 @@ function admin<G extends string, T extends z.ZodRawShape, R>(
     `admin_${group}_write` as const,
     words.write,
     {
-      action: words.writeActions
-        ? z.enum(writes).describe(words.writeActions)
-        : z.enum(writes),
+      action: z
+        .enum(writes)
+        .describe(words.writeActions ?? actionsSaid(writes)),
       reason,
       ...input,
     },
@@ -636,7 +644,10 @@ export function adminTools() {
           .describe("stdio: a command the hub runs."),
         url: z.string().optional().describe("Changing it drops the key."),
         command: z.string().optional().describe("Changing it drops the key."),
-        args: z.array(z.string()).optional(),
+        args: z
+          .array(z.string())
+          .optional()
+          .describe("stdio: the command's arguments."),
         auth: z
           .enum(MADE_AUTHS)
           .optional()

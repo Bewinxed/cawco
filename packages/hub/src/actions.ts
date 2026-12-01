@@ -1041,7 +1041,7 @@ const ACTION_PROPOSE_DEFINITION = defineTool(
       .string()
       .optional()
       .describe(
-        "The task it is for, like tsk-12: what ends its link, cawco:task/<project>/tsk-12."
+        "The task it is for: its id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
       ),
     then_stage: z
       .string()
@@ -1061,7 +1061,14 @@ const ACTION_LIST_DEFINITION = defineTool(
       .enum(ACTION_STATES)
       .optional()
       .describe("Only actions in this state."),
-    skip: z.number().int().min(0).optional(),
+    skip: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "Newest actions to pass over: the answer's next, for older ones."
+      ),
   },
   actionListWords
 );

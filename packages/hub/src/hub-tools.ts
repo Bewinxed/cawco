@@ -275,7 +275,10 @@ const DESIGN_WRITE_DEFINITION = defineTool(
             .describe("A file where you work, in place of content."),
         })
       )
-      .min(1),
+      .min(1)
+      .describe(
+        "Each file by its path under design/: its content, or from a file."
+      ),
     why: z
       .string()
       .optional()
@@ -309,7 +312,10 @@ const DESIGN_VERDICT_DEFINITION = defineTool(
       .describe(
         "When the result offers variants: the one that holds to the system best, and why."
       ),
-    summary: z.string().min(1),
+    summary: z
+      .string()
+      .min(1)
+      .describe("The verdict in one or two sentences: pass, or what fails."),
   },
   designVerdictWords
 );

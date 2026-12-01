@@ -94,7 +94,7 @@ export const artifactToolWords = {
     "Waiting on the person in their composer, where a quick pick is made; their panel stays as it was.",
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is the maker of another delegation tree, still at work, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameTaken: (what: string, by: string) =>
-    `The panel this goes to already holds ${what}, made by ${by}, which is outside your delegation tree and still at work: create yours under another name.`,
+    `The panel this goes to already holds ${what}, made by ${by}, which is outside your line and still at work: create yours under another name.`,
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is that session's own reading, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameReading: (what: string, by: string) =>
     `The panel this goes to already holds ${what}, ${by}'s own reading: create yours under another name.`,
@@ -154,7 +154,7 @@ export const artifactToolWords = {
     `${subject} is gone with its workspace, so this version can't be shown again. Make it again from a workspace that runs and hand that up; showing this one again changes nothing.`,
   /** An artifact another session in the tree made: `what` ("The page …"), `session` its short id. */
   othersArtifact: (what: string, session: string) =>
-    `${what} is session ${session}'s: your delegation tree reads it, and only that session changes it.`,
+    `${what} is session ${session}'s: your line sees it, and only that session changes it.`,
   noArtifact: (id: string) => `This session has no artifact ${id}.`,
   /** The person's show of `name` from a session that doesn't hold it (hub artifacts/service.ts `show`): the answer's address takes them to the session that does. */
   inItsSession: (name: string) =>
@@ -178,7 +178,7 @@ export const artifactToolWords = {
   pictureSaved: (path: string) => `Its picture is saved at ${path}.`,
   /** A decision page's Canvas or Preview (`component`) naming `id`, which is neither its panel's, its delegation tree's nor a page of its project. */
   noMediaArtifact: (component: string, id: string) =>
-    `${component}("${id}"): no artifact ${id} is this page's session's, its delegation tree's or a page of its project.`,
+    `${component}("${id}"): no artifact ${id} is this page's session's, its line's or a page of its project.`,
   /** `artifact_update`'s patch on a decision page: its state is the person's picks, settle's and record_pick's alone. */
   patchDecisionPage: (name: string) =>
     `${name} is a decision page: its cards' picks are the person's, settle's by the project's Who decides, or record_pick's from his own words, and no patch writes its state. Nothing was changed.`,
@@ -209,13 +209,13 @@ export const artifactToolWords = {
     `The quote is not in his ${where === "pin" ? "comment" : "message"}: copy the words that answer the card as he wrote them. Nothing was changed.`,
   /** A pin on no artifact the session reads: its own, its delegation tree's, its project's pages, what its project's cold sessions left. */
   noPin: (pin: string) =>
-    `No artifact this session reads holds pin ${pin}: not its own, its delegation tree's, its project's pages or what its project's cold sessions left. comment_read with the artifact lists its pins with their ids.`,
+    `No artifact this session reads holds pin ${pin}: not its own, its line's, its project's pages or what its project's cold sessions left. comment_read with the artifact lists its pins with their ids.`,
   /** A delete asked up the tree of an artifact whose maker's work item is still live: `whose` names it and its maker. */
   makerDeletes: (whose: string) =>
-    `${whose}, and its work item is still live: that session deletes it now (a handoff asks it to). Once its item ends (done, failed or cancelled), you, up its delegation tree, can delete it.`,
+    `${whose}, and its work item is still live: that session deletes it now (a handoff asks it to). Once its item ends (done, failed or cancelled), you, above it, can delete it.`,
   /** A delete asked by a session outside the maker's delegation tree while its holder, its maker or a session up their tree is warm: `whose` names it and its holder. */
   notInTree: (whose: string) =>
-    `${whose}, and a session that made it, or one up its delegation tree, is warm, so it is still theirs. Once its item ends, the sessions up its delegation tree can delete it; once that whole line is cold, any session of its project can, its pins resolved first. The person can from the dashboard.`,
+    `${whose}, and a session that made it, or one above it, is warm, so it is still theirs. Once its item ends, the sessions above it can delete it; once that whole line is cold, any session of its project can, its pins resolved first. The person can from the dashboard.`,
   /** A delete, by a session of its project, of what a cold session left, its pins not all resolved: `whose` names it and its maker. */
   pinsOpenFirst: (whose: string, open: number) =>
     `${whose}, which is cold, and ${open === 1 ? "1 of its pins is" : `${open} of its pins are`} still open. Answer each and resolve it (comment_read with the artifact lists them, comment_resolve resolves one), then delete it.`,

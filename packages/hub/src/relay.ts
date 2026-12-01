@@ -1868,7 +1868,12 @@ const RELAY_CREATE_DEFINITION = defineTool(
   "relay_create",
   "Relays: public webhook paths over Tailscale Funnel, opened once the owner approves. Use it when a service must push events to your project's routes.",
   {
-    provider: z.enum(RELAY_PROVIDERS).optional(),
+    provider: z
+      .enum(RELAY_PROVIDERS)
+      .optional()
+      .describe(
+        "The service that pushes; the fields after it say which each is for."
+      ),
     repo: z
       .string()
       .optional()
@@ -1892,7 +1897,7 @@ const RELAY_LIST_DEFINITION = defineTool(
 const RELAY_REMOVE_DEFINITION = defineTool(
   "relay_remove",
   "Turns a relay off, with the webhook the hub made for it. Use it for a relay no longer wanted.",
-  { id: z.string().trim().min(1) },
+  { id: z.string().trim().min(1).describe("Its id, as relay_list names it.") },
   relayRemovedWords
 );
 
