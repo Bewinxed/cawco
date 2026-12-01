@@ -24,7 +24,6 @@ import { t } from "elysia";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
 import { CREATE_SHAPE } from "./component";
-import { WORKSPACE_ID } from "./tools";
 
 /** A canvas's skeleton elements: a type, an optional id, and Excalidraw's own fields. */
 const skeletons = t.Array(
@@ -96,6 +95,10 @@ const folderField = t.String({
   pattern: "^/",
 });
 
+/** A folder a create or a design's directions read at a place: absolute, or from the place's root (places.ts). */
+// @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
+const placedFolderField = t.String({ minLength: 1, maxLength: 4096 });
+
 /** A page's whole document. */
 const htmlField = t.String({ minLength: 1, maxLength: PAGE_LIMIT });
 
@@ -105,7 +108,7 @@ const designDirections = t.Optional(
     t.Object({
       file: t.Optional(statesFile),
       html: t.Optional(htmlField),
-      dir: t.Optional(folderField),
+      dir: t.Optional(placedFolderField),
       ...directionWords,
     })
   )
@@ -207,13 +210,12 @@ export const createBody = t.Object({
   html: t.Optional(htmlField),
   program: t.Optional(t.String({ minLength: 1, maxLength: PROGRAM_MAX })),
   file: t.Optional(t.Union([statesFile, t.Array(statesFile, { minItems: 1 })])),
-  dir: t.Optional(folderField),
+  dir: t.Optional(placedFolderField),
   content: designMark,
   // @limit external: a TCP port is 16 bits, 1 to 65,535 (RFC 9293 §3.1)
   port: t.Optional(t.Integer({ minimum: 1, maximum: 65_535 })),
   path: t.Optional(t.String({ pattern: PREVIEW_START_PATH.source })),
-  machine: t.Optional(t.String({ minLength: 1 })),
-  workspace: t.Optional(t.String({ pattern: WORKSPACE_ID.source })),
+  at: t.Optional(t.String({ minLength: 1 })),
   serve: t.Optional(
     t.Object({
       command: t.String({
@@ -247,7 +249,7 @@ export const componentBody = t.Object({
   ...canvasFields,
   directions: designDirections,
   html: t.Optional(htmlField),
-  dir: t.Optional(folderField),
+  dir: t.Optional(placedFolderField),
   content: designMark,
 });
 

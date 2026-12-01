@@ -222,9 +222,6 @@ export const artifactToolWords = {
   /** The same, while one's item is still live. */
   leftoverLive:
     "Their work items are still live: a handoff to each asks it to delete what it left.",
-  /** A preview of a workspace the session may not preview. */
-  notYourDelegate: (workspace: string) =>
-    `"${workspace}" is not your delegate's workspace — you can only preview your own workspace or your delegates'.`,
   /** A preview's server, and the port nothing listens on. */
   serverOnPort: (port: number | string, where: string) =>
     `The server on port ${port} ${where}`,

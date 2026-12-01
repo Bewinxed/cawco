@@ -741,44 +741,30 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     return staged;
   };
   /**
-   * Where a stage runs, with its machine: a session's work item's workspace,
-   * else its place (caw.ts `stagePlaceRef`), on the session's machine; or
-   * the workspace or place a sheet or a port preview was made in (a port
-   * preview's kept as its create named it, {@link placeFor}); or a design folder's tree,
-   * its folder under the artifacts root on the hub's machine (core stage.ts
+   * Where a stage runs, with its machine: the workspace or place a sheet or
+   * a port preview was made in (a session's own: its work item's workspace,
+   * else its place, places.ts `sessionPlace`; a port preview's kept as its
+   * create named it, {@link placeFor}); or a design folder's tree, its
+   * folder under the artifacts root on the hub's machine (core stage.ts
    * `designOf`). Undefined when that is gone: a workspace the hub no longer
    * has, a place no session names any more.
    */
   const stageWhere = (
     at: StageAt
   ): { machineId?: string; workspace: WorkspaceRef } | undefined => {
-    if ("session" in at) {
-      const own = ctx.workItems.workspaceOf(at.session);
-      return own
-        ? {
-            workspace: own,
-            machineId:
-              ctx.db.workspacesNamed(own.id)[0]?.machineId ??
-              at.session.machineId,
-          }
-        : {
-            workspace: stagePlaceRef(at.session),
-            machineId: at.session.machineId,
-          };
-    }
-    switch (workspaceIdKindOf(at.workspace)) {
+    switch (workspaceIdKindOf(at)) {
       case undefined:
         return;
       case "design":
         return {
           workspace: {
-            id: at.workspace,
-            path: designFolderOf(ARTIFACTS_ROOT, at.workspace),
+            id: at,
+            path: designFolderOf(ARTIFACTS_ROOT, at),
           },
           machineId: ctx.ownMachineIdRead,
         };
       case "place": {
-        const kept = ctx.db.stagePlaces.get(at.workspace);
+        const kept = ctx.db.stagePlaces.get(at);
         if (kept) {
           return { workspace: kept.ref, machineId: kept.machineId };
         }
@@ -786,15 +772,14 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           .listInstances()
           .find(
             (one) =>
-              stagePlaceRef(one).id === at.workspace &&
-              !ctx.workItems.workspaceOf(one)
+              stagePlaceRef(one).id === at && !ctx.workItems.workspaceOf(one)
           );
         return row
           ? { workspace: stagePlaceRef(row), machineId: row.machineId }
           : undefined;
       }
       case "clone": {
-        const workspace = ctx.workItems.workspaceRef(at.workspace);
+        const workspace = ctx.workItems.workspaceRef(at);
         return workspace
           ? {
               workspace,
@@ -828,10 +813,10 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    */
   const stageRevived = async (at: StageAt) => {
     const retired =
-      "workspace" in at && workspaceIdKindOf(at.workspace) === "clone"
+      workspaceIdKindOf(at) === "clone"
         ? ctx.db
-            .workspacesNamed(at.workspace)
-            .find((one) => one.id === at.workspace && one.state === "archived")
+            .workspacesNamed(at)
+            .find((one) => one.id === at && one.state === "archived")
         : undefined;
     if (!retired) {
       const as: { at: StageAt } = { at };
@@ -839,9 +824,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     const revived = await ctx.workItems.revive(retired.id);
     if (revived.kind === "here") {
-      const here: { at: StageAt } = {
-        at: { workspace: revived.workspace.id },
-      };
+      const here: { at: StageAt } = { at: revived.workspace.id };
       return here;
     }
     const gone = goneDownOf(revived.why);
@@ -857,9 +840,44 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         });
   };
   /**
-   * A stage method (core stage.ts) on a workspace's machine (a session's
-   * own, or the one a sheet was made in, brought back when it retired,
-   * {@link stageRevived}), with the arguments `args` makes of the
+   * The folder tree `at` stands for now, with its machine, a workspace that
+   * retired brought back first ({@link stageRevived}): where a stage runs
+   * ({@link onStage}) and where a read of its files goes (a design folder's
+   * or a folder preview's `dir`, a handed `{ files, at }`), inside a clone
+   * workspace's boundary (`bound`), on the host for a place. Refused saying
+   * why it is gone.
+   */
+  const placeWhere = async (stageAt: StageAt) => {
+    const revived = await stageRevived(stageAt);
+    if (revived instanceof ElysiaStatus) {
+      return revived;
+    }
+    const { at } = revived;
+    const where = stageWhere(at);
+    if (!where) {
+      return problem(409, {
+        code: "stage-workspace-gone",
+        detail: goneWords(at),
+      });
+    }
+    const { workspace, machineId } = where;
+    if (machineId === undefined) {
+      return problem(409, {
+        code: "stage-workspace-unplaced",
+        detail: `The workspace ${shortId(workspace.id)} it was made in is on no machine the hub knows, so its stage can't run.`,
+      });
+    }
+    const placed: { bound: boolean; machineId: string; root: WorkspaceRef } = {
+      bound: workspaceIdKindOf(at) === "clone",
+      machineId,
+      root: workspace,
+    };
+    return placed;
+  };
+  /**
+   * A stage method (core stage.ts) on a workspace's machine (the tree a
+   * sheet was made in, or the one a create named, brought back when it
+   * retired, {@link placeWhere}), with the arguments `args` makes of the
    * workspace: its answer, or a refusal saying why the stage can't be
    * reached or said no.
    */
@@ -870,27 +888,11 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     /** A read the stage stops once its asker lets it go (machine-calls.ts `readStoppable`); none for a call that changes the stage. */
     read?: { caller: string; signal: AbortSignal }
   ) => {
-    const revived = await stageRevived(stageAt);
-    if (revived instanceof ElysiaStatus) {
-      return revived;
+    const placed = await placeWhere(stageAt);
+    if (placed instanceof ElysiaStatus) {
+      return placed;
     }
-    const { at } = revived;
-    const where = stageWhere(at);
-    if (!where) {
-      // Only an artifact's names one that can be gone: a session always has a place.
-      const named = "workspace" in at ? at.workspace : "";
-      return problem(409, {
-        code: "stage-workspace-gone",
-        detail: goneWords(named),
-      });
-    }
-    const { workspace, machineId } = where;
-    if (machineId === undefined) {
-      return problem(409, {
-        code: "stage-workspace-unplaced",
-        detail: `The workspace ${shortId(workspace.id)} it was made in is on no machine the hub knows, so its stage can't run.`,
-      });
-    }
+    const { root: workspace, machineId } = placed;
     // A stage installs its project first when its lockfile moved (agent
     // stage-install.ts); a place's runs in a clone of its checkout, cut on
     // its first use (agent stage-clone.ts): its call waits for that too. A
@@ -1063,6 +1065,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     recordFollows,
     onStage,
     placeFor,
+    placeWhere,
     stranded,
     itemEnded,
     itemLive,

@@ -13362,6 +13362,10 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "at": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "content": {
                     "enum": [
                       "chart",
@@ -13454,9 +13458,8 @@
                     }
                   },
                   "dir": {
-                    "minLength": 2,
+                    "minLength": 1,
                     "maxLength": 4096,
-                    "pattern": "^/",
                     "type": "string"
                   },
                   "directions": {
@@ -13465,9 +13468,8 @@
                       "type": "object",
                       "properties": {
                         "dir": {
-                          "minLength": 2,
+                          "minLength": 1,
                           "maxLength": 4096,
-                          "pattern": "^/",
                           "type": "string"
                         },
                         "file": {
@@ -13604,10 +13606,6 @@
                     ],
                     "type": "string"
                   },
-                  "machine": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
                   "mermaid": {
                     "minLength": 1,
                     "type": "string"
@@ -13657,10 +13655,6 @@
                   },
                   "title": {
                     "minLength": 1,
-                    "type": "string"
-                  },
-                  "workspace": {
-                    "pattern": "^[0-9a-f][0-9a-f-]{7,35}$",
                     "type": "string"
                   }
                 },
@@ -14133,6 +14127,15 @@
             }
           },
           {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
             "name": "query",
             "in": "query",
             "required": false,
@@ -14195,6 +14198,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DesignMap"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "getApiInstancesByIdArtifactsDesignMap 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdArtifactsDesignMap400"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "getApiInstancesByIdArtifactsDesignMap 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiInstancesByIdArtifactsDesignMap403"
                 }
               }
             }
@@ -95717,13 +95740,13 @@
           }
         ]
       },
-      "getApiInstancesByIdArtifactsDesignMap404": {
+      "getApiInstancesByIdArtifactsDesignMap400": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
             "enum": [
-              "artifact-session-unknown"
+              "design-map-unplaced"
             ]
           },
           "detail": {
@@ -95735,7 +95758,7 @@
           "status": {
             "type": "number",
             "enum": [
-              404
+              400
             ]
           },
           "title": {
@@ -95753,8 +95776,156 @@
           "type"
         ]
       },
+      "getApiInstancesByIdArtifactsDesignMap403": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "place-unreached"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              403
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiInstancesByIdArtifactsDesignMap404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-session-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-unnamed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
       "getApiInstancesByIdArtifactsDesignMap409": {
         "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-none"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
           {
             "type": "object",
             "properties": {
@@ -145008,6 +145179,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "artifact-preview-unplaced"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "artifact-preview-unserved"
                 ]
               },
@@ -145081,6 +145288,42 @@
                 "type": "string",
                 "enum": [
                   "artifact-sheet-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-sheet-unplaced"
                 ]
               },
               "detail": {
@@ -145764,6 +146007,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "place-folder-relative"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-id-unfit"
                 ]
               },
@@ -145838,7 +146117,7 @@
           "code": {
             "type": "string",
             "enum": [
-              "artifact-workspace-not-delegates"
+              "place-unreached"
             ]
           },
           "detail": {
@@ -145876,115 +146155,7 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "artifact-preview-machine-unknown"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  404
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "artifact-session-unknown"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  404
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "artifact-workspace-ambiguous"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  404
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "artifact-workspace-unknown"
                 ]
               },
               "detail": {
@@ -146165,6 +146336,42 @@
                 "type": "string",
                 "enum": [
                   "page-unpublished"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-unnamed"
                 ]
               },
               "detail": {
@@ -146565,6 +146772,42 @@
                 "type": "string",
                 "enum": [
                   "folder-write-under-file"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-none"
                 ]
               },
               "detail": {
@@ -181230,42 +181473,6 @@
               "title",
               "type"
             ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "workspace-from-not-yours"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  403
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
           }
         ]
       },
@@ -191989,42 +192196,6 @@
               "title",
               "type"
             ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "workspace-from-not-yours"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  403
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
           }
         ]
       },
@@ -200039,42 +200210,6 @@
                 "type": "string",
                 "enum": [
                   "work-item-may-not-start"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  403
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "workspace-from-not-yours"
                 ]
               },
               "detail": {

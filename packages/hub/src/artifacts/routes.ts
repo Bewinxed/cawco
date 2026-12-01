@@ -319,6 +319,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       {
         query: t.Object({
           dir: t.Optional(t.String({ minLength: 1 })),
+          at: t.Optional(t.String({ minLength: 1 })),
           query: t.Optional(t.String({ minLength: 1 })),
           component: t.Optional(t.String({ minLength: 1 })),
           limit: t.Optional(t.Numeric({ minimum: 1 })),
@@ -329,14 +330,18 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
         }),
       },
       async ({ params, query }) =>
-        await artifacts.designMap(params.id, {
-          ...(query.dir ? { dir: query.dir } : {}),
-          ...(query.query ? { query: query.query } : {}),
-          ...(query.component ? { component: query.component } : {}),
-          ...(query.limit ? { limit: query.limit } : {}),
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-          ...(query.response_format === "detailed" ? { detailed: true } : {}),
-        })
+        await artifacts.designMap(
+          params.id,
+          {
+            ...(query.dir ? { dir: query.dir } : {}),
+            ...(query.query ? { query: query.query } : {}),
+            ...(query.component ? { component: query.component } : {}),
+            ...(query.limit ? { limit: query.limit } : {}),
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+            ...(query.response_format === "detailed" ? { detailed: true } : {}),
+          },
+          query.at
+        )
     )
     // Removes the artifact (the panel's Remove; artifact_delete with by=agent).
     // The panel that showed it shows the next newest after the person's

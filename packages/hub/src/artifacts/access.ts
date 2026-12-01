@@ -13,6 +13,7 @@ import type { ArtifactRow } from "../db/artifacts";
 import type { ArtifactUnnamed } from "../decision-program";
 import { byHandle, type Handled, namesAny } from "../handles";
 import { sessionLabel } from "../labels";
+import { artifactReachable } from "../reach";
 import { isSetupPage } from "../setup";
 import type { ArtifactServiceDeps } from "./deps";
 
@@ -106,34 +107,27 @@ export const createAccess = (ctx: AccessContext) => {
       detail: "Session not found.",
     });
   /**
-   * Whether `row` is another session's of `instance`'s delegation tree in
-   * the same project ({@link ArtifactServiceDeps.tree}): the tree reads it
-   * and writes it ({@link sharesWith}); its holder alone shows, sends,
-   * promotes and deletes it.
+   * How `instance` reaches `row` to see it (reach.ts `reaches`): its own
+   * (it holds or made it), its delegation tree's, its project's as its lead,
+   * left to its project, or granted; null when it does not.
    */
-  const inTree = (instance: InstanceRow, row: ArtifactRow): boolean => {
-    const owner = holder(row);
-    return (
-      !!owner &&
-      owner.id !== instance.id &&
-      owner.projectId === instance.projectId &&
-      deps.tree(instance).has(owner.id)
-    );
-  };
+  const seenBy = (instance: InstanceRow, row: ArtifactRow) =>
+    deps.reach.reaches(instance, artifactReachable(row), "see");
   /**
    * Whether `instance` writes `row` as one of its delegation tree: another
-   * session of the tree holds it ({@link inTree}), whether its maker is at
-   * work or ended, and it is no one's own reading (`meta.reading`), which
-   * stays its maker's alone. The owner's pick of 2026-11-22 (card "Stop the
-   * duplicate stories?", "One per screen"): a design one tree builds is one
-   * artifact, updated in place by whichever of its sessions writes next,
-   * after one screen of the repository picker reached him as
-   * `location-picker` and `location-picker-now` when a sibling's create of
-   * the same name was refused while its maker was still at work.
+   * session of the tree holds or made it (reach.ts, way `tree`), whether its
+   * maker is at work or ended, and it is no one's own reading
+   * (`meta.reading`), which stays its maker's alone. The owner's pick of
+   * 2026-11-22 (card "Stop the duplicate stories?", "One per screen"): a
+   * design one tree builds is one artifact, updated in place by whichever
+   * of its sessions writes next, after one screen of the repository picker
+   * reached him as `location-picker` and `location-picker-now` when a
+   * sibling's create of the same name was refused while its maker was
+   * still at work.
    */
   const sharesWith = (instance: InstanceRow, row: ArtifactRow): boolean =>
     row.heldFor === null &&
-    inTree(instance, row) &&
+    seenBy(instance, row) === "tree" &&
     getMeta(docs.doc(row.id), "reading") !== true;
   /**
    * The other sessions of `instance`'s delegation tree that hold an
@@ -160,7 +154,7 @@ export const createAccess = (ctx: AccessContext) => {
       return row && artifacts ? [{ row, artifacts }] : [];
     });
   };
-  /** The artifacts of the other sessions of `instance`'s delegation tree in its project ({@link inTree}). */
+  /** The artifacts of the other sessions of `instance`'s delegation tree in its project. */
   const ofTree = (
     instance: InstanceRow,
     holders = holdersInTree(instance)
@@ -224,7 +218,12 @@ export const createAccess = (ctx: AccessContext) => {
       return id;
     }
     const row = db.get(id);
-    if (row && row.instanceId !== instance.id && inTree(instance, row)) {
+    // Another session of its tree holds it: said as theirs, never as missing.
+    const way =
+      row?.instanceId &&
+      row.instanceId !== instance.id &&
+      seenBy(instance, row);
+    if (row && (way === "own" || way === "tree")) {
       return problem(403, {
         code: "artifact-others",
         detail: artifactToolWords.othersArtifact(
@@ -264,107 +263,15 @@ export const createAccess = (ctx: AccessContext) => {
     }
     return { owner, row };
   };
-  /** The sessions above `writer`: its parent, that one's parent, up to the top. */
-  const above = (writer: InstanceRow): Set<string> => {
-    const up = new Set<string>();
-    let at = writer.parentInstanceId;
-    while (at && !up.has(at)) {
-      up.add(at);
-      at = deps.instance(at)?.parentInstanceId ?? null;
-    }
-    return up;
-  };
-  /**
-   * Whether session `writer` can never act again, nor anyone for it: it is
-   * stranded ({@link ArtifactServiceDeps.stranded}), or its work item ended
-   * and no session up its delegation tree can still act (none there is
-   * stranded or past its own item's end).
-   */
-  const goneForGood = (writer: InstanceRow): boolean =>
-    deps.stranded(writer) ||
-    (deps.itemEnded(writer) &&
-      !deps
-        .instances([...above(writer)])
-        .some((up) => !(deps.stranded(up) || deps.itemEnded(up))));
-  /**
-   * Whether `row` is what its writers left in `instance`'s project: its
-   * holder, and its maker when another session made it, each of that
-   * project, neither the session itself, and each cold
-   * ({@link ArtifactServiceDeps.cold}, handoff's test, so none takes work
-   * without being asked) or gone for good ({@link goneForGood}). Any
-   * session of the project then reads it, answers and resolves its pins,
-   * revises it, and deletes it once its pins are resolved
-   * ({@link deletable}), so the person's pins never wait on a session no one
-   * can wake. A running or warm writer keeps its own, and a warm session up
-   * a writer's delegation tree keeps its tree's ({@link lineKeeps}). `find`
-   * reads a session's row; `judged` keeps each verdict across one walk.
-   */
+  /** The sessions above `writer` (reach.ts `above`). */
+  const above = (writer: InstanceRow): Set<string> => deps.reach.above(writer);
+  /** Whether `row` is what its writers left in `instance`'s project (reach.ts `left`). */
   const leftFor = (
     instance: InstanceRow,
     row: ArtifactRow,
-    find: (id: string) => InstanceRow | undefined = deps.instance,
-    judged = new Map<string, boolean>()
-  ): boolean =>
-    !!instance.projectId &&
-    row.heldFor === null &&
-    row.instanceId !== null &&
-    row.projectId === instance.projectId &&
-    [...new Set([row.instanceId, row.madeBy ?? row.instanceId])].every((id) =>
-      writerLeft(instance, id, id === row.instanceId, find, judged)
-    );
-  /**
-   * Whether writer `id` of an artifact has left it to `instance`'s project
-   * ({@link leftFor}): of that project, not the session itself, and cold or
-   * gone for good, judged once per walk in `judged`. A maker the hub no
-   * longer holds acts no more; a holder it doesn't hold is no one's panel.
-   */
-  const writerLeft = (
-    instance: InstanceRow,
-    id: string,
-    holds: boolean,
-    find: (id: string) => InstanceRow | undefined,
-    judged: Map<string, boolean>
-  ): boolean => {
-    if (id === instance.id) {
-      return false;
-    }
-    const writer = find(id);
-    if (!writer) {
-      return !holds;
-    }
-    if (writer.projectId !== instance.projectId) {
-      return false;
-    }
-    let left = judged.get(id);
-    if (left === undefined) {
-      left =
-        (deps.cold(writer) || goneForGood(writer)) &&
-        !lineKeeps(writer, judged);
-      judged.set(id, left);
-    }
-    return left;
-  };
-  /**
-   * Whether a session up `writer`'s delegation tree keeps what the writer
-   * left: one warm ({@link ArtifactServiceDeps.cold} false) and not
-   * stranded, so it can still act on its tree's artifacts, as the up-tree
-   * delete lets it ({@link deletable}). Each one judged once in `judged`,
-   * under its own key.
-   */
-  const lineKeeps = (
-    writer: InstanceRow,
-    judged: Map<string, boolean>
-  ): boolean =>
-    [...above(writer)].some((id) => {
-      const key = `up:${id}`;
-      let keeps = judged.get(key);
-      if (keeps === undefined) {
-        const up = deps.instance(id);
-        keeps = !!up && !deps.stranded(up) && !deps.cold(up);
-        judged.set(key, keeps);
-      }
-      return keeps;
-    });
+    find?: (id: string) => InstanceRow | undefined,
+    judged?: Map<string, boolean>
+  ): boolean => deps.reach.left(instance, artifactReachable(row), find, judged);
   /**
    * Every artifact of `instance`'s project its writers left there
    * ({@link leftFor}): one read of the project's artifacts and one of their
@@ -470,7 +377,7 @@ export const createAccess = (ctx: AccessContext) => {
   /**
    * Artifact `id` for a look that changes nothing (a show, a view's word that
    * it has it): the session's own, one it made, or another
-   * session's of its delegation tree ({@link inTree}); refused as not there
+   * session's it sees ({@link sees}); refused as not there
    * otherwise. Every change keeps to {@link own}.
    */
   const viewable = (instance: InstanceRow, asked: string) => {
@@ -527,16 +434,13 @@ export const createAccess = (ctx: AccessContext) => {
           href: artifactStopHref(row.instanceId, row.id, at),
         };
   /**
-   * Whether `instance` may show and read `row` without changing it: its
-   * own, one it made, or another session's of its delegation tree
-   * ({@link inTree}). The one rule for a look ({@link viewable}), and the
-   * heart of what a decision page's Canvas and Preview pieces show
-   * ({@link embeds}).
+   * Whether `instance` may show and read `row` without changing it: it
+   * reaches it to see (reach.ts `reaches`). The one rule for a look
+   * ({@link viewable}), and the heart of what a decision page's Canvas and
+   * Preview pieces show ({@link embeds}).
    */
   const sees = (instance: InstanceRow, row: ArtifactRow): boolean =>
-    row.instanceId === instance.id ||
-    row.madeBy === instance.id ||
-    inTree(instance, row);
+    seenBy(instance, row) !== null;
   /**
    * Page `id` of the session's own project, whoever wrote it: a later
    * session there, or its Caw, reads its program and revises it (a link is
@@ -607,10 +511,9 @@ export const createAccess = (ctx: AccessContext) => {
   /**
    * Artifact `id`, when the session answers its pins ({@link answerable}),
    * or when it is a page of a project the session is the conversation of or works in
-   * ({@link projectPage}), whatever became of its writer, or when another
-   * session of its delegation tree holds it ({@link inTree}), or when its
-   * writers left it in the session's project ({@link leftFor}); refused
-   * when none. A held next version is read by
+   * ({@link projectPage}), whatever became of its writer, or when it sees
+   * it ({@link sees}: its delegation tree's, its led project's, left to its
+   * project, or granted); refused when none. A held next version is read by
    * whoever reads its artifact: the parent reviews what its maker changed.
    */
   const readable = (
@@ -630,9 +533,7 @@ export const createAccess = (ctx: AccessContext) => {
       answerable(instance).find((one) => one.id === id) ??
       ledPage(instance, id) ??
       projectPage(instance, id) ??
-      (next && (inTree(instance, next) || leftFor(instance, next))
-        ? next
-        : undefined);
+      (next && sees(instance, next) ? next : undefined);
     return (
       row ??
       problem(404, {

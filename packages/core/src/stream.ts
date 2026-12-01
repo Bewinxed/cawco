@@ -582,12 +582,17 @@ import type { TailnetServing } from "./tailnet-https";
  *    longer `memoryProposal`, and no session runs in the `curator` role
  *    (hub memory.ts, the cut of 2026-11-26). A page built for 116 reads the
  *    old name, so it reloads first.
+ * 118: an artifact's create takes `at` (the place its files are read from,
+ *    hub places.ts) where it took `workspace` and `machine`, and a create
+ *    or a design map may refuse with a place's codes (`place-unreached`,
+ *    `place-unnamed`, `place-none`). A page built for 117 reads those
+ *    refusals closed, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 117;
+export const WIRE_PROTOCOL = 118;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

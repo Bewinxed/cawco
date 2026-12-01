@@ -282,8 +282,8 @@ const handoffShape = (startsNone: boolean) => ({
     .string()
     .describe(
       startsNone
-        ? "A handle (cockpit#5a167bde), a mention, an id, a directory or a title."
-        : "A handle (cockpit#5a167bde), a mention, an id, a directory or a title. A delegate that reported reopens its item in the same session."
+        ? "A handle (cockpit#5a167bde), a mention, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there."
+        : "A handle (cockpit#5a167bde), a mention, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there. A delegate that reported reopens its item in the same session."
     ),
   message: z
     .string()
@@ -305,7 +305,7 @@ const inputsParameter = () =>
   handedInputsListed
     .optional()
     .describe(
-      "Files for its inputs folder: absolute paths to files or folders on your machine; what the hub holds, as {report|assets|artifact|pins|find|attachment: id or handle}; or {text, name} or {blob: base64, name}."
+      "Files for its inputs folder: absolute paths to files or folders on your machine; what the hub holds, as {report|assets|artifact|pins|find|attachment: id or handle}; text files of a workspace or session you see, as {files: paths from its root, at: its handle}; or {text, name} or {blob: base64, name}."
     );
 
 /** `handoff`'s call: the message, with files for the receiver's inputs folder. */
@@ -748,13 +748,13 @@ export function handoffTools(view: ToolView) {
           .string()
           .optional()
           .describe(
-            "An earlier delegate's workspace: the brief goes to its last session as a follow-up, landing as this call's `lands` says, never the earlier item's. Not with type, model, harness, skills, fork or machine."
+            "An earlier delegate's workspace, or its session, work item or artifact, by handle: the brief goes to its last session as a follow-up, landing as this call's `lands` says, never the earlier item's. Not with type, model, harness, skills, fork or machine."
           ),
         from: z
           .string()
           .optional()
           .describe(
-            "An ended delegate's workspace: the new one is cut at its branch head, its commits included. New or clean-slate work leaves it out."
+            "An ended delegate's workspace, or its session, work item or artifact, by handle: the new one is cut at its branch head, its commits included. Only a session above that work, or its project's lead, copies it. New or clean-slate work leaves it out."
           ),
         fork: z
           .boolean()
@@ -1348,15 +1348,18 @@ export function handoffTools(view: ToolView) {
       designMap.name,
       designMap.description,
       designMap.input,
-      ({ dir, query, component, limit, cursor }, format, bound) =>
-        bound.actions.artifacts.designMap({
-          ...(dir ? { dir } : {}),
-          ...(query ? { query } : {}),
-          ...(component ? { component } : {}),
-          ...(limit ? { limit } : {}),
-          ...(cursor ? { cursor } : {}),
-          ...(format === "detailed" ? { detailed: true } : {}),
-        }),
+      ({ dir, at, query, component, limit, cursor }, format, bound) =>
+        bound.actions.artifacts.designMap(
+          {
+            ...(dir ? { dir } : {}),
+            ...(query ? { query } : {}),
+            ...(component ? { component } : {}),
+            ...(limit ? { limit } : {}),
+            ...(cursor ? { cursor } : {}),
+            ...(format === "detailed" ? { detailed: true } : {}),
+          },
+          at
+        ),
       designMapWords,
       { annotations: READ_ONLY }
     ),

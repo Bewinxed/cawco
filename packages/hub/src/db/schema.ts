@@ -54,6 +54,7 @@ import {
   type SendPayload,
   type SpawnPayload,
 } from "@cawco/core/protocol";
+import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { RELAY_STATES } from "@cawco/core/relays";
 import {
   CHECK_OUTCOMES,
@@ -7475,4 +7476,55 @@ export const heldTriggers = sqliteTable(
     at: timestamp("at").notNull(),
   },
   (table) => [index("held_triggers_project").on(table.projectId, table.at)]
+);
+
+/**
+ * What one session may reach of work outside its own delegation tree's
+ * (hub reach.ts `reaches`): `grantee` and the sessions of its delegation
+ * tree see `thing` (`see`), or `grantee` and the sessions under it copy it
+ * or run there too (`copy`), from `at` until `revokedAt`. Written when a
+ * message the hub carries names the thing by its link and its sender sees
+ * it (hub reach.ts `handed`), right `see`, the sender its grantor; null
+ * when the person sent it. `thing` is its key, `<kind>:<id>` (hub reach.ts
+ * `Reachable.keys`).
+ */
+export const reachGrants = sqliteTable(
+  "reach_grants",
+  {
+    id: text("id").primaryKey(),
+    grantor: sessionColumn("grantor").references(() => instances.id, {
+      onDelete: "cascade",
+    }),
+    grantee: sessionColumn("grantee")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    thing: text("thing").notNull(),
+    right: text("right", { enum: REACH_RIGHTS }).notNull(),
+    at: stampedNow("at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (table) => [index("reach_grants_thing").on(table.thing, table.grantee)]
+);
+
+/**
+ * A write the hub made into a workspace's files for someone other than
+ * the session working there (hub artifacts/kinds/component.ts
+ * `writeSheet`: the person's Save, another session's `artifact_update`):
+ * the next message handed to a session of the workspace says it (core
+ * injected.ts `withWrittenLine`), and its rows go.
+ */
+export const untoldWrites = sqliteTable(
+  "untold_writes",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** The file written, from the clone's root. */
+    file: text("file").notNull(),
+    /** Who it was written for, as the line names them: "the person", or a session's link. */
+    by: text("by").notNull(),
+    at: stampedNow("at"),
+  },
+  (table) => [index("untold_writes_workspace").on(table.workspaceId)]
 );

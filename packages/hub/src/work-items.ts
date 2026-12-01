@@ -135,6 +135,7 @@ import {
   type WorkspaceRow,
 } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
+import type { UntoldWrite } from "./db/reach-grants";
 import type {
   DelegateCall,
   ItemBlock,
@@ -3952,9 +3953,7 @@ export const createWorkItems = ({
     projectId: string | null,
     inputs: Inputs
   ) => {
-    const source = asked.from
-      ? workspaces.fromSource(asked.from, parent)
-      : undefined;
+    const source = asked.from ? workspaces.fromSource(asked.from) : undefined;
     if (source instanceof ElysiaStatus) {
       return source;
     }
@@ -5759,6 +5758,50 @@ export const createWorkItems = ({
     },
 
     /**
+     * The writes the hub made into session `instanceId`'s workspace for
+     * someone else since a message was last handed to a session of it
+     * ({@link writtenFor}); taken, so only the first message handed there
+     * says them. Called as a message is handed to the machine.
+     */
+    writesTold(instanceId: string): UntoldWrite[] {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const item = row ? itemOf(row) : undefined;
+      return item ? db.reachGrants.takeWrites(item.workspaceId) : [];
+    },
+
+    /**
+     * The hub wrote `file` into tree `tree` for `by` (the person, or a
+     * session): owed to the workspace's session with its next message
+     * ({@link writesTold}), unless `by` works there, or the person's Save
+     * goes to `holder`, who works there and hears it with the person's
+     * marks. A place or a design folder has no workspace session to tell.
+     */
+    writtenFor(
+      tree: string,
+      file: string,
+      by: InstanceRow | "person",
+      holder: InstanceRow | undefined
+    ): void {
+      if (workspaceIdKindOf(tree) !== "clone") {
+        return;
+      }
+      const workers = new Set(
+        db.workItemsIn(tree).map((item) => item.instanceId)
+      );
+      const told = by === "person" ? holder : by;
+      if (workers.size === 0 || (told && workers.has(told.id))) {
+        return;
+      }
+      db.reachGrants.writeUntold(tree, {
+        file,
+        by:
+          by === "person"
+            ? workWords.writtenForPerson
+            : sessionLink(by.id, sessionLabel(by).name),
+      });
+    },
+
+    /**
      * A send from `origin` reached the session: its parent's, its conversation's or
      * the reader's ends the interrupt's hold on its item. Answers whether it
      * did, so what the hold kept goes right behind it.
@@ -6509,6 +6552,9 @@ export const createWorkItems = ({
 
     /** A workspace a design is opened from cut again when it went, or why it can't come back (workspaces.ts `revive`). */
     revive: workspaces.revive,
+
+    /** The workspace what a workspace served is opened in now (workspaces.ts `openedIn`). */
+    openedIn: workspaces.openedIn,
 
     /** Why what a workspace served can't come back as it is opened, from the hub's records alone; null when it can (workspaces.ts `wontComeBack`). */
     wontComeBack: workspaces.wontComeBack,

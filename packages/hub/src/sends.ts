@@ -27,6 +27,7 @@ import {
   undeliveredNotice,
   withMovedLine,
   withReminder,
+  withWrittenLine,
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -155,6 +156,16 @@ const wireRefusal = (
   }
   return { refusal };
 };
+
+/** The words a send's content carries: itself, or its text parts joined. */
+const contentText = (
+  content: HubEnvelope<"send">["payload"]["message"]["message"]["content"]
+): string =>
+  typeof content === "string"
+    ? content
+    : content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n");
 
 /** A record as it goes out: on the stream, and with a history read. */
 const toSendRecord = (row: SentMessageRow): SendRecord => ({
@@ -444,6 +455,7 @@ export type SendsContext = Pick<
   | "nameFromLiveTurn"
   | "notifications"
   | "openAsks"
+  | "places"
   | "planChanges"
   | "pulses"
   | "push"
@@ -2309,11 +2321,13 @@ export const createSends = (ctx: SendsContext) => {
    * The message `envelope` carries, opened with the hub's line that CawCo
    * moved its session's checkout (core injected.ts `withMovedLine`: cut
    * again, or rebased as it landed) when this is the first message handed
-   * to a session of it since the move (work-items.ts `movedTold`). Called
-   * as a send is handed to its machine, whichever way it goes there (at
-   * once, or released after a hold), so a handoff, a follow-up's or retry's
-   * brief and a continuation all carry it, on any harness. A keep-alive ping
-   * never does. Answers whether it did.
+   * to a session of it since the move (work-items.ts `movedTold`), and its
+   * line naming the files CawCo wrote there for someone else since the last
+   * one (core `withWrittenLine`, work-items.ts `writesTold`). Called as a
+   * send is handed to its machine, whichever way it goes there (at once, or
+   * released after a hold), so a handoff, a follow-up's or retry's brief and
+   * a continuation all carry them, on any harness. A keep-alive ping never
+   * does. Answers whether it did.
    */
   const toldMove = (envelope: HubEnvelope<"send">): boolean => {
     const { instanceId, message } = envelope.payload;
@@ -2321,13 +2335,18 @@ export const createSends = (ctx: SendsContext) => {
       return false;
     }
     const move = ctx.workItems.movedTold(instanceId);
-    if (!move) {
+    const written = ctx.workItems.writesTold(instanceId);
+    if (!move && written.length === 0) {
       return false;
     }
+    const opened = (text: string): string => {
+      const told = written.length > 0 ? withWrittenLine(text, written) : text;
+      return move ? withMovedLine(told, move) : told;
+    };
     const { content } = message.message;
     let next: typeof content;
     if (typeof content === "string") {
-      next = withMovedLine(content, move);
+      next = opened(content);
     } else {
       const at = content.findIndex((part) => part.type === "text");
       const first = content[at];
@@ -2335,12 +2354,9 @@ export const createSends = (ctx: SendsContext) => {
         first?.type === "text"
           ? content.with(at, {
               ...first,
-              text: withMovedLine(first.text, move),
+              text: opened(first.text),
             })
-          : [
-              { type: "text", text: withMovedLine("", move).trim() },
-              ...content,
-            ];
+          : [{ type: "text", text: opened("").trim() }, ...content];
     }
     // A copy: the send's record keeps the words as they were sent, so the
     // line, which is the agent's alone, never stands in its sender's row.
@@ -2348,12 +2364,21 @@ export const createSends = (ctx: SendsContext) => {
       ...envelope.payload,
       message: { ...message, message: { ...message.message, content: next } },
     };
-    const how =
-      move.kind === "recut"
-        ? `its clone was cut again at ${shortSha(move.commit)} on ${move.branch}`
-        : `its checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)} as it landed on ${move.branch}`;
+    const moved = move
+      ? [
+          move.kind === "recut"
+            ? `its clone was cut again at ${shortSha(move.commit)} on ${move.branch}`
+            : `its checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)} as it landed on ${move.branch}`,
+        ]
+      : [];
+    const wrote =
+      written.length > 0
+        ? [
+            `CawCo wrote ${written.map((one) => one.file).join(", ")} there for someone else`,
+          ]
+        : [];
     console.log(
-      `[hub] send ${message.uuid} to ${instanceId} opens with the hub's line that ${how}`
+      `[hub] send ${message.uuid} to ${instanceId} opens with the hub's line that ${[...moved, ...wrote].join(", and ")}`
     );
     return true;
   };
@@ -2706,6 +2731,13 @@ export const createSends = (ctx: SendsContext) => {
       if (from) {
         ctx.workItems.delivered(from, instanceId);
       }
+      // A link it carries hands its receiver the sight of what it names
+      // (places.ts `handed`), as its sender's words wrote it.
+      ctx.places.handed(
+        message.origin,
+        instanceId,
+        contentText(asSent.message.message.content)
+      );
       afterSend(envelope);
     }
     return record;

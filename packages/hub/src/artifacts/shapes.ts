@@ -81,6 +81,14 @@ export interface ArtifactInput {
    * person's own composer canvas (`draft`), which asks them nothing.
    */
   ask?: string | undefined;
+  /**
+   * Where `file`, `directions[].file`, `dir` and `serve.cwd` are read from
+   * (places.ts `placeOf`): a workspace, a session, a work item, an artifact
+   * drawn from one, or a machine, by a handle; the caller's own when
+   * absent. Reached to see, or to copy and run for a port's server
+   * (reach.ts).
+   */
+  at?: string | undefined;
   /** What a design folder holds (core `DESIGN_MARKS`): a screen where it names none. */
   content?: DesignMark | undefined;
   /** A design graph's dials: a CSS variable on every frame, or an arg. */
@@ -100,7 +108,7 @@ export interface ArtifactInput {
   edges?: CanvasEdge[] | undefined;
   /** A canvas's skeleton elements (Excalidraw's `convertToExcalidrawElements`). */
   elements?: SkeletonElement[] | undefined;
-  /** A design graph's states file (or files, one section each), from the session's clone's root or absolute. */
+  /** A design graph's states file (or files, one section each), from the root of the place `at` names, or absolute. */
   file?: string | string[] | undefined;
   /** A design graph's groups: story → the parent story or heading it stands under. */
   group?: Record<string, string> | undefined;
@@ -113,7 +121,6 @@ export interface ArtifactInput {
   inline?: boolean | undefined;
   /** A browser artifact is the hub's alone (browsers.ts): no session makes one. */
   kind: Exclude<ArtifactKind, "browser">;
-  machine?: string | undefined;
   /** A canvas's Mermaid diagram. */
   mermaid?: string | undefined;
   name: string;
@@ -129,9 +136,8 @@ export interface ArtifactInput {
    */
   reading?: boolean | undefined;
   /**
-   * What serves a workspace's port (core `ServeSpec`): the command the
-   * workspace's stage runs and keeps up on `port`, in `cwd` from the clone's
-   * root. A preview of a port in a workspace names it.
+   * What serves a port (core `ServeSpec`): the command the stage of the
+   * place `at` names runs and keeps up on `port`, in `cwd` from its root.
    */
   serve?: { command: string; cwd?: string | undefined } | undefined;
   /**
@@ -140,12 +146,6 @@ export interface ArtifactInput {
    * composer canvas (`draft`) takes the dashboard's.
    */
   title?: string | undefined;
-  /**
-   * The workspace whose dev server a port is: the caller's own, or one of its
-   * delegates'. Omitted, the caller's own when it runs in one, unless
-   * `machine` names the host the port is on.
-   */
-  workspace?: string | undefined;
 }
 
 /** What says where an artifact is served from, before it has a row or with one. */
@@ -792,11 +792,12 @@ export type MarksOutcome = { ok: true } | { ok: false; reason: string };
 export type ShowStep = "open" | "reach" | "publish" | "shown wait";
 
 /**
- * Where a stage runs: a session's own workspace (a sheet being made), or
- * the workspace a sheet was made in (every use after), whichever session's
- * panel it is in.
+ * Where a stage runs: the id of the tree it runs in (core workspace-id.ts: a
+ * clone workspace, a place over a session's folder, a design folder), the
+ * place a create named (places.ts `placeOf`) or the one a sheet was made in
+ * (every use after), whichever session's panel it is in.
  */
-export type StageAt = { session: InstanceRow } | { workspace: string };
+export type StageAt = string;
 
 /**
  * What a page is built from: a decision page's `program` (with the folder

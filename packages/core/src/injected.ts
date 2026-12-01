@@ -515,6 +515,30 @@ const movedLine = (move: CheckoutMove): string =>
 export const withMovedLine = (text: string, move: CheckoutMove): string =>
   afterMarker(text, movedLine(move));
 
+/** A write CawCo made into a session's workspace for someone else: the file, and who it was made for ("the person", or a session's link). */
+export interface WrittenFile {
+  by: string;
+  file: string;
+}
+
+/**
+ * The hub's line to a session whose workspace CawCo wrote into for someone
+ * else (hub artifacts/kinds/component.ts `writeSheet`: the person's Save on
+ * a design graph another session holds, another session's
+ * `artifact_update`), so it reads each file again before it edits it.
+ */
+const writtenLine = (written: readonly WrittenFile[]): string =>
+  `[CawCo] CawCo wrote into your workspace for someone else: ${written.map(({ file, by }) => `${file} for ${by}`).join("; ")}. Read each again before you edit it.`;
+
+/**
+ * `text` with {@link writtenLine} right after any hand-off marker: the
+ * first message a session reads after CawCo wrote into its workspace.
+ */
+export const withWrittenLine = (
+  text: string,
+  written: readonly WrittenFile[]
+): string => afterMarker(text, writtenLine(written));
+
 /**
  * Where the person is, as a session is told at the start of each turn (hub
  * sends.ts `presenced`, from notifications.ts `person`):

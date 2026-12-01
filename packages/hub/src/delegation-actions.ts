@@ -775,6 +775,8 @@ export interface HandoffDeps {
   readonly lifetime: Reads;
   /** The person's message this session has read still has no reply: `no_reply_needed` refuses. */
   readonly personOwed: () => boolean;
+  /** The session that works where `target` names a workspace, work item or artifact (places.ts `sessionNamed`); none for a session's own name. */
+  readonly placeSession?: (target: string) => InstanceRow | undefined;
   /**
    * The project holding folder `cwd` on machine `machineId` ("" for this
    * session's own), a project's folder on the hub included (server.ts
@@ -1533,6 +1535,7 @@ export const handoffActions = ({
   shownRefusal,
   fleet,
   instancesByShortId,
+  placeSession,
   work,
   calls,
   lifetime,
@@ -1742,30 +1745,49 @@ export const handoffActions = ({
 
     async handoff(target: string, message: string, inputs?: unknown[]) {
       const { peers, asleep, own, hosts, rows } = roster(fleet, instanceId);
-      // A session named by a former id is reached by its id now; one a
-      // continuation took the work item of, by its continuation's.
-      const followed =
-        formerOf(formerIds(), target) ??
-        continuedOf(rows, target, instanceById);
-      const addressed = followed?.now ?? target;
-      const unlisted =
-        followed && ![...peers, ...asleep].some((p) => p.row.id === addressed)
-          ? instanceById(addressed)
-          : undefined;
-      // A short id the board no longer lists (a session stopped a day ago):
-      // still the session it names, woken to read it like any asleep one.
-      const beyond = beyondBoard(
-        instancesByShortId,
-        addressed,
-        [...peers, ...asleep],
-        instanceId
-      );
-      const sleeping = [
-        ...asleep,
-        ...(unlisted ? [toPeer(unlisted, hosts)] : []),
-        ...beyond.map((row) => toPeer(row, hosts)),
-      ];
-      const peer = resolveHandoff(peers, sleeping, addressed, own);
+      /**
+       * The session `name` names: one named by a former id by its id now,
+       * one a continuation took the work item of by its continuation's.
+       */
+      const peerOf = (name: string) => {
+        const followed =
+          formerOf(formerIds(), name) ?? continuedOf(rows, name, instanceById);
+        const addressed = followed?.now ?? name;
+        const unlisted =
+          followed && ![...peers, ...asleep].some((p) => p.row.id === addressed)
+            ? instanceById(addressed)
+            : undefined;
+        // A short id the board no longer lists (a session stopped a day ago):
+        // still the session it names, woken to read it like any asleep one.
+        const beyond = beyondBoard(
+          instancesByShortId,
+          addressed,
+          [...peers, ...asleep],
+          instanceId
+        );
+        const sleeping = [
+          ...asleep,
+          ...(unlisted ? [toPeer(unlisted, hosts)] : []),
+          ...beyond.map((row) => toPeer(row, hosts)),
+        ];
+        return {
+          followed,
+          peer: resolveHandoff(peers, sleeping, addressed, own),
+        };
+      };
+      // A session's own name first; else a workspace, work item or
+      // artifact, reached through the session that works there.
+      let found: ReturnType<typeof peerOf>;
+      try {
+        found = peerOf(target);
+      } catch (error) {
+        const there = placeSession?.(target);
+        if (!there) {
+          throw error;
+        }
+        found = peerOf(there.id);
+      }
+      const { followed, peer } = found;
       // A fork's copied history names its origin's delegates; they are not its.
       const owner = forkOwner(forkOrigins(), peer.row, own);
       if (owner) {

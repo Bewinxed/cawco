@@ -35,9 +35,6 @@ import { QUESTION_SHAPE } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
 
-/** A workspace id, or the 8-character prefix delegate reports. */
-export const WORKSPACE_ID = /^[0-9a-f][0-9a-f-]{7,35}$/u;
-
 export const ARTIFACT_TOOLS = [
   "artifact_list",
   "artifact_create",
@@ -228,7 +225,12 @@ export const artifactCreate = {
       `Required with directions or a decision page's cards. ${artifactToolWords.pickJudged}`
     ),
     // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
-    dir: z.string().startsWith("/").max(4096).optional().describe("Absolute."),
+    dir: z
+      .string()
+      .min(1)
+      .max(4096)
+      .optional()
+      .describe("Absolute, or from `at`'s root."),
     content: designMark,
     port: z
       .number()
@@ -243,23 +245,20 @@ export const artifactCreate = {
       .regex(PREVIEW_START_PATH)
       .optional()
       .describe("Its start page, like /settings."),
-    machine: z
+    at: z
       .string()
       .min(1)
       .optional()
-      .describe("A `dir`'s machine; default yours."),
-    workspace: z
-      .string()
-      .regex(WORKSPACE_ID)
-      .optional()
-      .describe("Whose server the port is: yours (default) or a delegate's."),
+      .describe(
+        "Where file, dir and serve.cwd are read from: a workspace, session, work item, artifact or machine, by its handle; default yours. Yours, your delegation tree's, or one handed to you by its link; serve only below you."
+      ),
     serve: z
       .object({
         command: z.string().min(1),
         cwd: z
           .string()
           .optional()
-          .describe("The app's folder: absolute, or from yours (default)."),
+          .describe("The app's folder: absolute, or from `at`'s root."),
       })
       .optional()
       .describe(
@@ -547,7 +546,14 @@ export const designMap = {
       .string()
       .min(1)
       .optional()
-      .describe("From your workspace's root; default its source folder."),
+      .describe("From `at`'s root; default its source folder."),
+    at: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Whose library: a workspace, session, work item or artifact, by its handle; default yours. Yours, your delegation tree's, or one handed to you by its link."
+      ),
     query: z.string().min(1).optional(),
     component: z
       .string()

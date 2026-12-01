@@ -458,6 +458,8 @@ export function createDelegationMcp(options: {
   instanceById: (id: string) => InstanceRow | undefined;
   /** Sessions whose id starts with `prefix`, in any state find holds: a mention of one past the board's listing. */
   instancesByShortId: (prefix: string) => InstanceRow[];
+  /** The session that works where `target` names a workspace, work item or artifact, for `actor`'s handoff (places.ts `sessionNamed`). */
+  placeSession: (actor: InstanceRow, target: string) => InstanceRow | undefined;
   /** The board and the machines, read in the hub's own process (delegation-actions.ts). */
   fleet: Fleet;
   /** Who decides' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
@@ -1348,6 +1350,7 @@ export function createDelegationMcp(options: {
       sendToUser: (message) => options.sendToUser(actor, message),
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
       instancesByShortId: options.instancesByShortId,
+      placeSession: (target) => options.placeSession(actor, target),
       deliver: (envelope) => options.deliver(envelope, actor),
       handOff: (target, inputs, compose) =>
         options.handOff(target, inputs, compose, actor),

@@ -187,6 +187,7 @@ import {
   stageSaid,
 } from "./component";
 import type { ArtifactServiceDeps, HandedArtifactFile } from "./deps";
+import type { FolderReader } from "./design-files";
 import type { DesignFile } from "./design-folder";
 import {
   createFacts,
@@ -281,12 +282,12 @@ const KIND_FIELDS = {
     takes: "program, html or dir, pick with cards, and inline for a reply",
   },
   preview: {
-    fields: ["port", "dir", "path", "machine", "workspace", "serve"],
+    fields: ["port", "dir", "path", "at", "serve"],
     takes: "port or dir",
   },
   canvas: { fields: ["elements", "mermaid"], takes: "elements or mermaid" },
   component: {
-    fields: ["file", "html", "dir", "pick", "inline"],
+    fields: ["file", "html", "dir", "at", "pick", "inline"],
     takes:
       "file (live stories), or html or dir (an HTML design), pick with directions, and inline for a reply",
   },
@@ -299,8 +300,7 @@ const INPUT_FIELDS = [
   "dir",
   "port",
   "path",
-  "machine",
-  "workspace",
+  "at",
   "serve",
   "elements",
   "mermaid",
@@ -1681,6 +1681,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     docs,
     handOver,
     heldId,
+    holder,
     inPanel,
     get marked() {
       return marked;
@@ -3063,7 +3064,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row.source.serve
     ) {
       return deps.servedPicture(
-        { workspace: served.workspace },
+        served.workspace,
         {
           name: row.name,
           path:
@@ -3923,6 +3924,27 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     createPickUnsaid(input, made.program);
 
   /**
+   * A folder preview's files ({@link folderRead}), read as the place its
+   * create named reads them (preview.ts `previewSource`), else as
+   * `instance` reads its own machine; none for a source that is no folder.
+   */
+  const folderOf = (
+    instance: InstanceRow,
+    previewed: Awaited<ReturnType<typeof previewSource>> | undefined,
+    source: PreviewSource,
+    machineId: string | null
+  ) => {
+    if (!("dir" in source && machineId)) {
+      return Promise.resolve(undefined);
+    }
+    const readsThere =
+      previewed && !(previewed instanceof ElysiaStatus)
+        ? previewed.reader
+        : undefined;
+    return folderRead(readsThere ?? { instance, machineId }, source);
+  };
+
+  /**
    * What a page's or a preview's create is made from: its page built
    * ({@link createdPage}) or its source named ({@link previewSource}), a
    * folder's files read off its machine and weighed ({@link folderRead}),
@@ -3933,10 +3955,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     making: Making,
     input: ArtifactInput
   ) => {
-    const from =
-      input.kind === "page"
-        ? await createdPage(making, input)
-        : await previewSource(instance, input);
+    const previewed =
+      input.kind === "page" ? undefined : await previewSource(instance, input);
+    const from = previewed ?? (await createdPage(making, input));
     if (from instanceof ElysiaStatus) {
       return from;
     }
@@ -3950,10 +3971,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (offGraph) {
       return offGraph;
     }
-    const folder =
-      "dir" in source && machineId
-        ? await folderRead(instance, machineId, source)
-        : undefined;
+    const folder = await folderOf(instance, previewed, source, machineId);
     if (folder instanceof ElysiaStatus) {
       return folder;
     }
@@ -3983,16 +4001,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
-   * A folder preview's files as session `instance` hands them, read off
-   * machine `machineId` from its `dir` (design-files.ts), with their weight;
-   * refused in words when they can't be read, or hold no page at its `path`.
+   * A folder preview's files as `reader` reads them from its `dir`
+   * (design-files.ts), with their weight; refused in words when they can't
+   * be read, or hold no page at its `path`.
    */
   const folderRead = async (
-    instance: InstanceRow,
-    machineId: string,
+    reader: FolderReader,
     source: { dir: string; path?: string }
   ) => {
-    const files = await deps.folderFiles({ instance, machineId }, source.dir);
+    const files = await deps.folderFiles(reader, source.dir);
     if (files instanceof ElysiaStatus) {
       return files;
     }
@@ -4609,6 +4626,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   return {
     /** Every decision page showing artifact `row` takes its media again when what it draws moved ({@link versionMoved}). */
     versionMoved,
+
+    /** The artifacts a session can name by a name or a handle (access.ts `nameable`): what places.ts reads a handle among. */
+    nameable,
 
     /** Folder preview `id`'s files: kept where the hub serves them, or why they can't be shown again (doc `meta.sourceGone`, {@link sourceSeen}). */
     folderFiles: (id: string): { gone: string | null; kept: boolean } => {
@@ -5545,7 +5565,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             ? { path: row.source.path }
             : {}),
         };
-        const folder = await folderRead(instance, instance.machineId, source);
+        const folder = await folderRead(
+          { instance, machineId: instance.machineId },
+          source
+        );
         if (folder instanceof ElysiaStatus) {
           return folder;
         }
@@ -6028,7 +6051,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const written = await writeSheet(
           target,
           change,
-          "agent",
+          instance,
           target.instanceId === instance.id
         );
         if (written instanceof ElysiaStatus) {
@@ -6072,11 +6095,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         stage?: StageState;
       };
       if (sheet && first !== undefined) {
-        const staged = await deps.stage(
-          { workspace: to.id },
-          first,
-          sheet.files
-        );
+        const staged = await deps.stage(to.id, first, sheet.files);
         if (staged instanceof ElysiaStatus) {
           return staged;
         }
@@ -6308,12 +6327,30 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         : await askVerify(reached.owner, reached.row);
     },
 
-    /** `design_map`: the session's workspace's components, paged, or one component's card (agent stage.ts `stageComponents`). */
-    designMap: async (instanceId: string, ask: DesignQuery) => {
+    /**
+     * `design_map`: the components of the place `at` names (the session's
+     * own when absent, places.ts), paged, or one component's card (agent
+     * stage.ts `stageComponents`), when the session reaches it to see.
+     */
+    designMap: async (
+      instanceId: string,
+      ask: DesignQuery,
+      at?: string | undefined
+    ) => {
       const session = sessionOf(instanceId);
-      return session instanceof ElysiaStatus
-        ? session
-        : await deps.stageComponents({ session }, ask);
+      if (session instanceof ElysiaStatus) {
+        return session;
+      }
+      const place = deps.places.reachedPlace(session, at, "see");
+      if (place instanceof ElysiaStatus) {
+        return place;
+      }
+      return place.kind === "machine"
+        ? problem(400, {
+            code: "design-map-unplaced",
+            detail: `${place.said} has no component library: name a workspace or a session in at, or leave it out for yours.`,
+          })
+        : await deps.stageComponents(place.id, ask);
     },
 
     /**

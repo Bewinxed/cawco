@@ -342,7 +342,13 @@ import { browserRoutes, createBrowsers } from "./browsers";
 import { TEMPLATE_SKILLS } from "./bundled-skills";
 import { createCallKeys } from "./call-keys";
 import { capabilityCalls } from "./capability-calls";
-import { type Caw, cawRoutes, createCaw, type PersonsSend } from "./caw";
+import {
+  type Caw,
+  cawRoutes,
+  createCaw,
+  type PersonsSend,
+  stagePlaceRef,
+} from "./caw";
 import { stallOffer } from "./chatgpt-offer";
 import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
@@ -557,6 +563,7 @@ import {
 } from "./pending";
 import { notPersonsOwn, PERSON_SOCKET_WORDS } from "./person-acts";
 import { createPlaceRepos } from "./place-repo";
+import { createPlaces } from "./places";
 import {
   createPlanChanges,
   type PlanChanges,
@@ -634,6 +641,7 @@ import { createProjectStops } from "./project-stops";
 import { projectTrash } from "./project-trash";
 import { createProviderRetries } from "./provider-retries";
 import { createPush, pushRoutes } from "./push";
+import { createReach } from "./reach";
 import { recordsProjectOf } from "./records-project";
 import type { AnyProblem } from "./refusal";
 import { Registry, type RegistryShape, refusalFrame } from "./registry";
@@ -814,7 +822,7 @@ import {
   type WorkItemRequest,
 } from "./work-items";
 import { createWorkspaceRetire } from "./workspace-retire";
-import { isHostFolder, outputsFolder, type Unlanded } from "./workspaces";
+import { outputsFolder, type Unlanded } from "./workspaces";
 import { createWrites, type MachineWriteCall } from "./writes";
 
 /** What an artifact's name keeps of a Diagram's statement name: lowercase letters, digits and dashes. */
@@ -1528,6 +1536,7 @@ export const createServer = (
     moveJobOf: () => moveJobOf,
     nameFromLiveTurn: () => nameFromLiveTurn,
     planChanges: () => planChangesPort.now(),
+    places: () => places,
     plans: () => plans,
     push: () => push,
     sayCompaction: () => sayCompaction,
@@ -2009,6 +2018,7 @@ export const createServer = (
     onStage,
     personWaitOf,
     placeFor,
+    placeWhere,
     recordFollows,
     signalResponses,
     stranded,
@@ -4836,6 +4846,74 @@ export const createServer = (
       kind === "workspace-archived"
     );
   };
+  /** Cold as handoff's check finds it: what it left, its project takes up. */
+  const coldNow = (instance: InstanceRow): boolean => {
+    const [row] = db.getInstancesByIds([instance.id]);
+    if (!row) {
+      return false;
+    }
+    const state = followupState(row);
+    return provenCold(row, state);
+  };
+  /**
+   * The projects a session leads: Caw answers the pins of his project's
+   * sessions whose writer ended, and reads every page and all the work of
+   * his project (decisions.ts, reach.ts).
+   */
+  const ledProjects = (instance: InstanceRow): string[] => [
+    ...db
+      .listProjects()
+      .filter((project) => project.conversationInstanceId === instance.id)
+      .map((project) => project.id),
+    // A fresh session for a trigger (triggers.ts) reads its project's
+    // pages; an attempt under its task is no such session.
+    ...(instance.projectId &&
+    instance.workItemId &&
+    isThingParent(instance.parentInstanceId) &&
+    !db.workItem(instance.workItemId)?.taskId
+      ? [instance.projectId]
+      : []),
+  ];
+  // Who may reach what another session works on (reach.ts), and where a
+  // handle's work is (places.ts).
+  const reach = createReach({
+    cold: coldNow,
+    grants: db.reachGrants,
+    instance: (id) => db.getInstancesByIds([id])[0],
+    instances: (ids) => db.getInstancesByIds(ids),
+    itemEnded,
+    ledProjects,
+    stranded,
+    tree: (instance) => treeSessions(db, instance),
+  });
+  const places = createPlaces({
+    artifact: (id) => db.artifacts.get(id),
+    grants: db.reachGrants,
+    instance: (id) => db.getInstancesByIds([id])[0],
+    instancesByPrefix: (prefix) =>
+      db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    machines: () => db.namedMachines(),
+    nameable: (caller) => artifacts.nameable(caller),
+    openedIn: (workspace) => workItems.openedIn(workspace),
+    ownWorkspace: (session) => workItems.workspaceOf(session)?.id,
+    placeIdOf: (session) => stagePlaceRef(session).id,
+    placeSession: (id) => {
+      const kept = db.stagePlaces.get(id);
+      const named = kept && db.getInstancesByIds([kept.namedBy])[0];
+      return (
+        named ??
+        db
+          .listInstances()
+          .find(
+            (one) => stagePlaceRef(one).id === id && !workItems.workspaceOf(one)
+          )
+      );
+    },
+    reach,
+    workItemsIn: (workspaceId) => db.workItemsIn(workspaceId),
+    workItemsNamed: (idOrPrefix) => db.workItemsNamed(idOrPrefix),
+    workspacesNamed: (idOrPrefix) => db.workspacesNamed(idOrPrefix),
+  });
   const artifacts: Artifacts = createArtifacts({
     decides: {
       routed: (asker, row, cards, all, state) =>
@@ -4959,33 +5037,15 @@ export const createServer = (
     stranded,
     itemEnded,
     itemLive,
-    // Cold as handoff's check finds it: what it left, its project takes up.
-    cold: (instance) => {
-      const [row] = db.getInstancesByIds([instance.id]);
-      if (!row) {
-        return false;
-      }
-      const state = followupState(row);
-      return provenCold(row, state);
-    },
-    // Caw answers the pins of his project's sessions whose writer ended, and
-    // reads every page of his project (decisions.ts).
-    ledProjects: (instance) => [
-      ...db
-        .listProjects()
-        .filter((project) => project.conversationInstanceId === instance.id)
-        .map((project) => project.id),
-      // A fresh session for a trigger (triggers.ts) reads its project's
-      // pages; an attempt under its task is no such session.
-      ...(instance.projectId &&
-      instance.workItemId &&
-      isThingParent(instance.parentInstanceId) &&
-      !db.workItem(instance.workItemId)?.taskId
-        ? [instance.projectId]
-        : []),
-    ],
+    cold: coldNow,
+    ledProjects,
     // A delegation tree reads its sessions' artifacts (delegation-tree.ts).
     tree: (instance) => treeSessions(db, instance),
+    reach,
+    places,
+    placeWhere,
+    writtenFor: (tree, file, by, holder) =>
+      workItems.writtenFor(tree, file, by, holder),
     machines: () => db.namedMachines(),
     machineHome: (machineId) => db.machineHome(machineId),
     hubMachine: () => ownMachineIdRead,
@@ -5084,15 +5144,6 @@ export const createServer = (
       );
     },
     previewAddress: (instanceId) => previewListeners.address(instanceId),
-    // Its parent's, or its project's conversation's, as stop_delegate decides.
-    delegatesIn: (instance, workspaceId) =>
-      db
-        .workItemsIn(workspaceId)
-        .some(
-          (item) =>
-            item.parentInstanceId === instance.id ||
-            workItems.ledBy(item.instanceId, instance.id)
-        ),
     ownWorkspace: (instance) => workItems.workspaceOf(instance)?.id,
     placeFor,
     workspaces: (needle) => db.workspacesNamed(needle),
@@ -5112,7 +5163,7 @@ export const createServer = (
     verify: (requester, artifact) => designVerify.ask(requester, artifact),
     // A design folder runs on the hub's machine, over its folder under the artifacts root.
     design: async (tree, files, moved) => {
-      const staged = await onStage({ workspace: tree }, STAGE_DESIGN, (ref) => [
+      const staged = await onStage(tree, STAGE_DESIGN, (ref) => [
         ref,
         moved ? { files, moved } : { files },
       ]);
@@ -5743,7 +5794,7 @@ export const createServer = (
     revive: (id) => workItems.revive(id),
     // A design folder's tree recorded on the hub's machine again, its stage started there.
     design: async (tree, files) => {
-      const staged = await onStage({ workspace: tree }, STAGE_DESIGN, (ref) => [
+      const staged = await onStage(tree, STAGE_DESIGN, (ref) => [
         ref,
         { files },
       ]);
@@ -11317,6 +11368,32 @@ export const createServer = (
       before = page.cursor;
     }
   }
+  /**
+   * A text file of tree `at` (a clone workspace, a place, a design folder)
+   * by `path` from its root, read as its own sessions read it: inside a
+   * clone's boundary, on the host for a place, a retired workspace brought
+   * back first (artifact-events.ts `placeWhere`, tsk-615: a graph's states
+   * files read after its workspace retired). A path that leaves the root,
+   * through `..` or a link, is refused there. The place's refusal when it
+   * is gone; throws in the machine's words when the read fails.
+   */
+  const placeText = async (at: string, path: string) => {
+    const where = await placeWhere(at);
+    if (where instanceof ElysiaStatus) {
+      return where;
+    }
+    const read = await runOnMachine(
+      where.machineId,
+      where.root.path,
+      `root=$(realpath -e .) && file=$(realpath -e -- ${shellQuote(path)}) && case "$file" in "$root"/*) cat -- "$file" ;; *) echo ${shellQuote(`${path} is outside the place's root`)} >&2; exit 3 ;; esac`,
+      WORKSPACE_READ_MS,
+      where.bound ? where.root : undefined
+    );
+    if (read.exitCode !== 0) {
+      throw new Error(read.stderr.trim() || `cat exited ${read.exitCode}`);
+    }
+    return read.stdout;
+  };
   // What a session hands another by name, as files (handed-inputs.ts).
   const handedInputs = createHandedInputs({
     artifacts,
@@ -11343,17 +11420,33 @@ export const createServer = (
         ? { why: turns.response.detail }
         : { turns };
     },
-    instance: (id) => db.getInstancesByIds([id])[0],
+    filesAt: (caller, at) => {
+      const place = places.reachedPlace(caller, at, "see");
+      if (place instanceof ElysiaStatus) {
+        return place;
+      }
+      return place.kind === "machine"
+        ? problem(400, {
+            code: "handed-files-machine",
+            detail: `${place.said}'s files go as absolute paths in inputs, read on your own machine; files with at reads a workspace's or a session's.`,
+          })
+        : { said: place.said, tree: place.id };
+    },
+    // By its own id, or by its session's: the item that session works now.
+    itemsNamed: (asked) => {
+      const id = handleId(asked);
+      return [
+        ...db.workItemsNamed(id),
+        ...db.getInstancesByIds(db.find.idsByPrefix(id)).flatMap((row) => {
+          const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
+          return item ? [item] : [];
+        }),
+      ].toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    },
     outputsFolder,
-    reachable: (caller) =>
-      [
-        ...new Map(
-          [
-            ...db.workItemsOfParents([...treeSessions(db, caller)]),
-            ...(caller.projectId ? db.projectWorkItems(caller.projectId) : []),
-          ].map((item) => [item.id, item])
-        ).values(),
-      ].toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
+    sees: (caller, of) => places.sees(caller, of),
+    sessionsNamed: (asked) =>
+      db.getInstancesByIds(db.find.idsByPrefix(handleId(asked))),
     texts: (itemId) => db.workItemTexts(itemId),
     // Every picture a send that reached the session carried, as its record
     // keeps it: a media store address (`sentFrame`, `externalizeImages`).
@@ -11370,32 +11463,7 @@ export const createServer = (
                 : []
             );
       }),
-    tree: (caller) => treeSessions(db, caller),
-    // Read inside the workspace's boundary, as its own sessions read it; a
-    // host-scope item's folder on the host, as its session reads it.
-    workspaceText: async (workspaceId, path) => {
-      const [workspace] = db.workspacesNamed(workspaceId);
-      // A host-scope one's folder is the machine's own, there once archived.
-      if (
-        !workspace ||
-        (workspace.state === "archived" && !isHostFolder(workspace))
-      ) {
-        throw new Error(
-          `workspace ${workspaceId} is ${workspace?.state ?? "gone"}`
-        );
-      }
-      const read = await runOnMachine(
-        workspace.machineId,
-        workspace.path,
-        `cat -- ${shellQuote(path)}`,
-        WORKSPACE_READ_MS,
-        workItems.workspaceRef(workspace.id)
-      );
-      if (read.exitCode !== 0) {
-        throw new Error(read.stderr.trim() || `cat exited ${read.exitCode}`);
-      }
-      return read.stdout;
-    },
+    workspaceText: placeText,
   });
   /** What `update_machines` and its approved run do: look for the build, and update a machine. */
   const buildCalls = {
@@ -11648,6 +11716,9 @@ export const createServer = (
     instanceById: (id) => db.getInstancesByIds([id])[0],
     instancesByShortId: (prefix) =>
       db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    // A handoff to a workspace, work item or artifact reaches the session
+    // that works there (places.ts).
+    placeSession: (actor, target) => places.sessionNamed(actor, target),
     // What `GET /api/instances` and `GET /api/agents` answer, without the
     // hub calling itself over HTTP for them.
     fleet: {

@@ -25,6 +25,10 @@
  * - `assets`: the files an item's `outputs` put in its project's folder, at
  *   any depth and landing with their folders, by its item id or its
  *   session's;
+ * - `files` with `at`: text files at the place `at` names (hub places.ts: a
+ *   workspace, a session, a work item, an artifact drawn from one), by
+ *   their paths from its root, read where they are, when the caller
+ *   reaches it to see (hub reach.ts);
  * - `text`: words the caller writes, under `name`;
  * - `blob`: bytes the caller holds, base64, under `name`.
  */
@@ -62,6 +66,7 @@ const HANDED_INPUT = z.union([
   z.strictObject({ find: ref }),
   z.strictObject({ attachment: ref, session: ref.optional() }),
   z.strictObject({ assets: ref }),
+  z.strictObject({ files: z.union([ref, z.array(ref).min(1)]), at: ref }),
   z.strictObject({ text: z.string(), name: fileName }),
   z.strictObject({ blob: z.string(), name: fileName }),
 ]);
@@ -76,7 +81,10 @@ const HANDED_INPUT = z.union([
  * against {@link HANDED_INPUT} ({@link handedInputs}).
  */
 export const handedInputsListed = z.array(
-  z.union([z.string().min(1), z.object({}).catchall(z.string())])
+  z.union([
+    z.string().min(1),
+    z.object({}).catchall(z.union([z.string(), z.array(z.string())])),
+  ])
 );
 
 export type HandedInput = z.infer<typeof HANDED_INPUT>;
@@ -86,7 +94,7 @@ export type HeldInput = Exclude<HandedInput, string>;
 
 /** Every entry's shape, in the words a refusal shows. */
 const HANDED_SHAPES =
-  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name or picture-<hash>.<ext>, session?: id }, { assets: item id }, { text, name }, { blob: base64, name }";
+  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name or picture-<hash>.<ext>, session?: id }, { assets: item id }, { files: path or paths from its root, at: workspace, session, item or artifact }, { text, name }, { blob: base64, name }";
 
 /**
  * `value` as {@link HandedInput}s, or why it is none: each entry's place

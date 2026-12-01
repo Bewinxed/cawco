@@ -32,11 +32,14 @@ export interface DesignFilesDeps {
  * Who reads a folder, and on which machine: a session, with its
  * workspace's and project's reach, on its own machine (or `machineId`,
  * where its workspace's clone is not, so only its project's reach goes
- * with it); or the hub itself on machine `machineId`, with the reach of a
- * session in no workspace and no project.
+ * with it); a place's own sessions, with the reach `reach` names (its
+ * clone, or none on a host, and its project's: place-reads.ts `folderAt`);
+ * or the hub itself on machine `machineId`, with the reach of a session in
+ * no workspace and no project.
  */
 export type FolderReader =
-  { instance: InstanceRow; machineId?: string } | { machineId: string };
+  | { instance: InstanceRow; machineId?: string }
+  | { machineId: string; reach?: [WorkspaceRef | null, string | null] };
 
 /** A folder that wasn't read, in the machine's words. */
 const unread = (dir: string, why: string) =>
@@ -82,7 +85,10 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
     reach: [WorkspaceRef | null, string | null];
   } => {
     if (!("instance" in reader)) {
-      return { machineId: reader.machineId, reach: [null, null] };
+      return {
+        machineId: reader.machineId,
+        reach: reader.reach ?? [null, null],
+      };
     }
     const { instance } = reader;
     const machineId = reader.machineId ?? instance.machineId;
