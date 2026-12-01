@@ -1,14 +1,14 @@
 <script lang="ts">
   /**
-   * Two option tiles that each show their answer (OptionGroup `tiles`,
-   * OptionGroupItem `tile="shown"`, the picture under glass), in a frame of
-   * their own (their states file's): the status marks in Sessions' rows at
-   * 12px and at 24px, the larger one recommended.
+   * The kit's option card (OptionCard): its question over two options that
+   * each show their answer (OptionShown, the picture in its well over the
+   * bare name), in a frame of their own (their states file's): the status
+   * marks in Sessions' rows at 12px and at 24px, the larger one recommended.
    */
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import LiveDotFrame from "#lib/components/ui/live-dot/live-dot-frame.svelte";
-  import { OptionGroup, OptionGroupItem, tileTracks } from "./index.js";
+  import { OptionCard, OptionShown, tileTracks } from "./index.js";
 
   const ROWS = [
     { status: "working", words: "Release notes on build-box" },
@@ -34,17 +34,17 @@
 </script>
 
 <div class="w-phone max-w-full">
-  <OptionGroup
-    aria-label="Which size for the status marks in Sessions' rows?"
-    layout="tiles"
-    rows="own"
-    style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+  <OptionCard
+    question="Which size for the status marks in Sessions' rows?"
+    {tracks}
   >
     {#each OPTIONS as option (option.name)}
-      <OptionGroupItem tile="shown" value={option.name}>
-        <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
-          <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
-        </span>
+      <OptionShown value={option.name}>
+        {#snippet picture()}
+          <div class="grid min-w-0 rounded-sm recess p-space-3">
+            <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
+          </div>
+        {/snippet}
         <span
           class="flex w-full min-w-0 items-start justify-between gap-space-2 justify-self-stretch"
         >
@@ -60,7 +60,7 @@
         <span class="text-pretty wrap-anywhere text-tx-2 type-meta"
           >{option.line}</span
         >
-      </OptionGroupItem>
+      </OptionShown>
     {/each}
-  </OptionGroup>
+  </OptionCard>
 </div>

@@ -3,13 +3,11 @@
    * A design's directions side by side outside its graph, each with the
    * graph's own pick: where the composer parks the pick
    * (transcript/ParkedPrompt.svelte) and where a reply's block shows the
-   * design (views/openui/BlockPreview.svelte, tsk-599). Each direction is a
-   * column: its live drawing on top (`drawing`, the graph's own stage page,
-   * DirectionStage, in the product), then its tile, the kit's option tile
-   * (OptionGroup `tiles`), its name over the agent's line on where it
-   * shows, each on the row every column shares (a subgrid), so the
-   * drawings, the names and the lines each start on one line whatever
-   * their words. As many across as hold the narrowest drawing worth
+   * design (views/openui/BlockPreview.svelte, tsk-599), as the kit's
+   * option card (OptionCard): its question heading the card, each direction
+   * its live drawing in its well (`drawing`, the graph's own stage page,
+   * DirectionStage, in the product) over its bare name and the agent's line
+   * on where it shows. As many across as hold the narrowest drawing worth
    * comparing, one under another below (tiles.ts).
    *
    * A press, Space or the digit picks, handing the direction's file to
@@ -21,8 +19,8 @@
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import type { Snippet } from "svelte";
   import {
-    OptionGroup,
-    OptionGroupItem,
+    OptionCard,
+    OptionShown,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
 
@@ -31,8 +29,9 @@
     directions,
     picked,
     still = false,
-    labelledby,
+    question,
     drawing,
+    foot,
     onpick,
   }: {
     artifact: ParkedArtifact;
@@ -41,10 +40,12 @@
     picked: string | null;
     /** A replaced block's: the tiles a record at rest, unmarked, taking no press. */
     still?: boolean;
-    /** The id of what the pick asks, which names the group. */
-    labelledby?: string;
+    /** What the pick asks, heading its card. */
+    question: string;
     /** One direction, drawn: live where it is answered, a still where it is not. */
     drawing: Snippet<[ParkedDirection]>;
+    /** What stands under the directions inside the card: why a pick wasn't kept. */
+    foot?: Snippet;
     /** A direction picked, by its file. */
     onpick?: (file: string) => void;
   } = $props();
@@ -57,14 +58,12 @@
   );
 </script>
 
-<OptionGroup
-  aria-labelledby={labelledby}
-  class="w-full"
-  rows="own"
+<OptionCard
   data-slot="direction-pick"
-  layout="tiles"
+  {foot}
+  {question}
   readonly={still || !onpick}
-  style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+  {tracks}
   bind:value={
     () => (picked && !still ? [picked] : []),
     (next) => {
@@ -76,28 +75,18 @@
   }
 >
   {#each directions as direction, at (direction.file)}
-    <div
-      class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-tile-picture-gap"
-      data-slot="direction"
+    <OptionShown
+      digit={at < 9 && !still && onpick ? at + 1 : undefined}
+      id="{id}-{at}"
+      value={direction.file}
     >
-      {@render drawing(direction)}
-      <!-- Its name and line stand bare under its drawing, no card of
-           their own (the owner on the preview pick, 2026-12-01: "try
-           removing this wrapper"): the pick's pill still marks the
-           picked one, and the pointer's ring the one under it. -->
-      <OptionGroupItem
-        digit={at < 9 && !still && onpick ? at + 1 : undefined}
-        id="{id}-{at}"
-        tile="bare"
-        value={direction.file}
+      {#snippet picture()}{@render drawing(direction)}{/snippet}
+      <span class="min-w-0 text-pretty wrap-anywhere type-label"
+        >{direction.name}</span
       >
-        <span class="min-w-0 text-pretty wrap-anywhere type-label"
-          >{direction.name}</span
-        >
-        <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
-          >{direction.line}</span
-        >
-      </OptionGroupItem>
-    </div>
+      <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+        >{direction.line}</span
+      >
+    </OptionShown>
   {/each}
-</OptionGroup>
+</OptionCard>

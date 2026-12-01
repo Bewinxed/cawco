@@ -2945,6 +2945,21 @@
   --mark-py: --value(--spacing-*, [*]);
   --mark-py: calc(var(--spacing) * --value(number));
 }
+/* The room a block's piece takes at most (block-size.ts): the reply's
+   container width, less the room an inline block keeps at its trailing side
+   for its acts' glass where it keeps one (`block-acts-room`), so a piece that
+   asks the whole width never stands under its acts (the owner on a pick at
+   a phone's width, 2026-12-01: "the buttons should adapt somehow"). */
+@utility block-acts-room {
+  padding-inline-end: var(--spacing-block-acts);
+  --block-room: calc(100cqi - var(--spacing-block-acts));
+}
+@utility w-block-room {
+  inline-size: var(--block-room, 100cqi);
+}
+@utility max-w-block-room {
+  max-inline-size: var(--block-room, 100cqi);
+}
 /* A reply's Preview frame: its padding, and how far a bare option under a
    drawing reaches past its own box toward the frame, so its pick's highlight
    stands 4px inside the frame's edge (`tile-bleed`; the owner on the preview
@@ -2956,6 +2971,12 @@
     0px,
     calc(var(--spacing-preview-frame) - var(--spacing-space-1))
   );
+}
+/* Words standing on a bare option's text edge in its card (OptionCard's
+   question and foot): its side room and a control's 1px edge (theme.css
+   `control`, `--box-edge`). */
+@utility tile-words-inset {
+  padding-inline: calc(var(--spacing-tile-bare-px) + 1px);
 }
 /* A bare option reaching `--tile-bleed` past its box at its sides and foot,
    its words held where they stood by as much padding. */

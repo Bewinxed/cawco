@@ -3,16 +3,18 @@
  * `DIAGRAM_SIZES`: its agent's pick), on the reply's size container
  * (reply-frame.ts): `small` and `medium` their token (`c-diagram-small`,
  * `c-diagram-medium`) under the container's width, `full` that whole width
- * (`100cqi`: the turn's, once the reply holds a `full` one,
- * `data-block-wide`), and on a phone every size that whole width. A
+ * (`--block-room`, design.css: `100cqi`, the turn's once the reply holds a
+ * `full` one, `data-block-wide`, less the room an inline block keeps at its
+ * side for its acts, `block-acts-room`), and on a phone every size that
+ * whole width. A
  * Diagram, a picture, a clip and a page all take it.
  */
 import { DIAGRAM_SIZES, type DiagramSize } from "@cawco/core/views-library";
 
 export const BLOCK_ROOM: Record<DiagramSize, string> = {
-  small: "w-100 max-w-[100cqi] max-phone:w-[100cqi]",
-  medium: "w-measure max-w-[100cqi]",
-  full: "w-[100cqi]",
+  small: "w-100 max-w-block-room max-phone:w-block-room",
+  medium: "w-measure max-w-block-room",
+  full: "w-block-room",
 };
 
 /** The reply's measure, never past its room: a slideshow's and a sound's width. */

@@ -29,6 +29,7 @@
   (decisions/host/Preview.svelte), which the page's media resolve.
 -->
 <script lang="ts">
+  import { designDrawings } from "@cawco/core/block-stills";
   import { isRecord } from "@cawco/core/is-record";
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
   import type { ArtifactSummary } from "@cawco/core/protocol";
@@ -38,7 +39,6 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
-  import { bareWells } from "../../graph/DirectionWell.svelte";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
@@ -60,12 +60,8 @@
   }> = $props();
 
   const media = blockMediaHere();
-  /** It shows an option inside its tile (BlockOption): the drawing alone. */
+  /** It shows a Pick's option (BlockOption): the drawing alone, in its well, over the option's bare name. */
   const inTile = pickHere() !== undefined;
-  if (inTile) {
-    // The tile's picture is the drawing's well (OptionGroupItem, under glass).
-    bareWells();
-  }
   const asked = $derived(String(props.artifact ?? ""));
   const caption = $derived(props.caption ? String(props.caption) : "");
   const size = $derived(blockSize(props.size) ?? "medium");
@@ -87,6 +83,11 @@
   const page = $derived(found?.kind === "page" ? found : null);
   const design = $derived(found?.kind === "component" ? found : null);
   const frameAsked = $derived(props.frame ? String(props.frame) : null);
+  /** A design's directions to pick between: they stand in the kit's option card (DirectionPick), which is their frame. */
+  const carded = $derived(
+    design !== null &&
+      !designDrawings(design.stage ?? "", design.title, frameAsked).alone
+  );
   const title = $derived(found?.title || asked);
 
   // A name its list doesn't hold: read again once, an artifact made for this reply among it.
@@ -114,7 +115,10 @@
   const acts = blockActsHere();
   const opens = $derived(canOpen && !acts);
   $effect(() => {
-    if (!(acts && canOpen)) {
+    // A Pick's option hands up no act: its press is the answer, and two
+    // options' Open in panel would stand as two like glyphs beside the
+    // block (the owner, 2026-12-01: "there's multiple duplicate icons").
+    if (inTile || !(acts && canOpen)) {
       return;
     }
     return acts.add({
@@ -231,6 +235,23 @@
   });
 </script>
 
+{#snippet openAct()}
+  {#if opens}
+    <!-- Open in panel: the kit's glass symbol floating over the drawing's
+         top trailing corner (a layer's Close's material, LayerClose), its
+         name in its tooltip; it takes no row of its own. -->
+    <div class="absolute end-space-3 top-space-3 z-1">
+      <BarGlass form="group">
+        <BarItem
+          icon={IconExternal}
+          label={transcriptWords.blockOpenInPanel}
+          onclick={openInPanel}
+        />
+      </BarGlass>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet drawing()}
   {#if design}
     <BlockDesign {design} frame={frameAsked} />
@@ -296,10 +317,33 @@
     {transcriptWords.blockArtifactMissing(asked)}
   </p>
 {:else if inTile}
-  <!-- Inside an option's tile: the drawing alone, at the tile's width,
-       with no frame, caption or act of its own: the tile is its frame and
-       its press the answer. -->
+  <!-- A Pick's option: the drawing alone in its well, at the option's
+       width, with no frame, caption or act of its own: the Pick's frame
+       holds it, and its press is the answer. -->
   <div class="grid min-w-0" data-slot="block-preview">{@render drawing()}</div>
+{:else if carded}
+  <!-- A design's directions: the option card is their frame, the caption
+       under it on the card's text edge. -->
+  <div
+    class={["relative flex min-w-0 flex-col gap-space-1", BLOCK_ROOM[size]]}
+    data-slot="block-preview"
+  >
+    {@render drawing()}
+    {#if caption}
+      <p class="m-0 ps-space-3 type-meta text-pretty text-tx-2 wrap-anywhere">
+        {caption}
+      </p>
+    {/if}
+    {@render openAct()}
+    {#if openRefused}
+      <p
+        class="m-0 ps-space-3 type-meta text-danger wrap-anywhere"
+        role="alert"
+      >
+        {transcriptWords.blockOpenFailed(title, openRefused)}
+      </p>
+    {/if}
+  </div>
 {:else}
   <!-- mark-line: the drawing stands over its caption, in a column -->
   <figure
@@ -317,20 +361,7 @@
         {caption}
       </figcaption>
     {/if}
-    {#if opens}
-      <!-- Open in panel: the kit's glass symbol floating over the drawing's
-           top trailing corner (a layer's Close's material, LayerClose), its
-           name in its tooltip; it takes no row of its own. -->
-      <div class="absolute end-space-3 top-space-3 z-1">
-        <BarGlass form="group">
-          <BarItem
-            icon={IconExternal}
-            label={transcriptWords.blockOpenInPanel}
-            onclick={openInPanel}
-          />
-        </BarGlass>
-      </div>
-    {/if}
+    {@render openAct()}
     {#if openRefused}
       <p
         class="m-0 ps-space-2 type-meta text-danger wrap-anywhere"

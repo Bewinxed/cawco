@@ -14,8 +14,10 @@
    * `rows` (tiles): `even`, every row as tall as the tallest; `own`, each
    * row as tall as what it holds, for tiles that stand under a picture of
    * their own (a reply's Pick, a design's directions), where an even row
-   * would stretch a tile's name to its picture's height. The tiles of one
-   * row share their rows either way (each a subgrid).
+   * would stretch a tile's name to its picture's height; `shown`, the same
+   * for options that show their answer (OptionShown), the rows further
+   * apart than a picture stands from its name. The tiles of one row share
+   * their rows either way (each a subgrid).
    */
   const optionGroupVariants = tv({
     base: chipsVariants(),
@@ -26,11 +28,18 @@
         tiles:
           "grid grid-cols-(--tiles-cols) max-phone:grid-cols-(--tiles-cols-phone)",
       },
-      rows: { even: "", own: "" },
+      rows: { even: "", own: "", shown: "" },
     },
     compoundVariants: [
       { layout: "tiles", rows: "even", class: "auto-rows-fr" },
       { layout: "tiles", rows: "own", class: "auto-rows-auto" },
+      // Options that show their answer (OptionShown): each row as tall as
+      // it holds, and a space-6 between one option's name and the next
+      // one's picture, twice the room from a picture to its own name, so
+      // each name reads as its picture's (the owner's pin 26 on the
+      // preview pick: "there's no visual separation to know which option
+      // is which").
+      { layout: "tiles", rows: "shown", class: "auto-rows-auto gap-y-space-6" },
     ],
     defaultVariants: { layout: "chips", rows: "even" },
   });
@@ -97,7 +106,7 @@
     /** A record of a pick already made: read as it stands, changed by no press. */
     readonly?: boolean;
     layout?: OptionGroupLayout;
-    /** Tiles: every row as tall as the tallest, or each as tall as it holds. */
+    /** Tiles: every row as tall as the tallest, each as tall as it holds, or options that show their answer (OptionShown). */
     rows?: OptionGroupRows;
     /** Enter on an option: the host's own act (continue, send, answer). */
     onenter?: (event: KeyboardEvent) => void;

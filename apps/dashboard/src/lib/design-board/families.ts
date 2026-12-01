@@ -200,7 +200,7 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     title: "Picks in a reply",
     families: [
       {
-        file: "components/ui/option-group/picture-tiles.stories.ts",
+        file: "components/ui/option-group/option-card.stories.ts",
         wide: true,
       },
       {
