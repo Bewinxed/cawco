@@ -98,13 +98,16 @@
         value={direction.file}
       >
         <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
-          {@render drawing(direction)}
+          <!-- One box round the drawing, whose margin is the tile's drawing
+               to name room (--spacing-tile-picture-gap): the bare well's own
+               give-back margins stand inside it. -->
+          <span class="grid min-w-0">{@render drawing(direction)}</span>
         </span>
         {@render words()}
       </OptionGroupItem>
     {:else}
       <div
-        class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2"
+        class="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-tile-picture-gap"
         data-slot="direction"
       >
         {@render drawing(direction)}
