@@ -2949,7 +2949,7 @@
    room's (`--mark-px`): an option tile, padded alike on every side (the
    owner's pick on the picture tiles, 2026-11-30: padding 8). */
 @utility mark-px-* {
-  --mark-px: --value(--spacing-*);
+  --mark-px: --value(--spacing-*, [*]);
 }
 @utility mark-h-* {
   --mark-py: calc((--value(--spacing-*, [*]) - 1lh) / 2 - var(--box-edge, 0px));
