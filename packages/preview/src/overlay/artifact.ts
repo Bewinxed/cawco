@@ -64,6 +64,12 @@ import { PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
 import { refusalWords } from "@cawco/core/hub-refusal";
 import { pageByOf } from "@cawco/core/stage";
+import {
+  TUNE_TRACE_ACTION,
+  type TuneAsk,
+  type TuneTraced,
+  tuneTracedOf,
+} from "@cawco/core/stage-tune";
 import { commentWords } from "@cawco/core/words/comments";
 import { here } from "./boot";
 import type { DeviceCopy, FromWorker, ToWorker } from "./doc-wire";
@@ -948,6 +954,33 @@ export const artifact = {
    * beside the doc's socket, which holds them for the delivery that carries
    * those marks; nothing when this page joined no doc.
    */
+  /**
+   * Tune's trace of a clicked element (core stage-tune.ts `TuneAsk`), asked
+   * of the hub beside the doc's socket, which asks the stage of the
+   * workspace this page is served from. Throws the hub's words when it
+   * can't answer; null where this page joined no doc.
+   */
+  tune: async (ask: TuneAsk): Promise<TuneTraced | null> => {
+    if (!syncPath) {
+      return null;
+    }
+    const response = await fetch(`${syncPath}${TUNE_TRACE_ACTION}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(ask),
+    });
+    if (!response.ok) {
+      throw new Error(refusalWords(await response.text(), response.status));
+    }
+    const traced = tuneTracedOf(await response.json());
+    if (!traced) {
+      throw new Error(
+        "The stage answered a trace in a shape the page doesn't read."
+      );
+    }
+    return traced;
+  },
+
   pictures: async (body: MarkPictures): Promise<void> => {
     if (!syncPath) {
       return;

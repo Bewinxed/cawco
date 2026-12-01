@@ -18,6 +18,8 @@
  *   tokens.ts              generated with it: `TokenColor`, `TokenSize`, `TokenFont`, the
  *                          system's names, which a component's props take to be offered them
  *   manifest.json         `sources`: where each token's value came from (the builder's);
+ *                          `tune`: each scale's steps Tune moves a value through, when
+ *                          listed (core stage-tune.ts `TuneScales`);
  *                          `files`: the fingerprint of every file CawCo wrote (the hub's)
  *   SKILL.md               routes any harness to the system
  *   specimens/index.html   the Foundations page, on ../tokens.css
@@ -73,6 +75,7 @@ import { GIT_LOCALE, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
+import { type TuneScales, tuneScalesOf } from "@cawco/core/stage-tune";
 import { askWords } from "@cawco/core/words/asks";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -183,6 +186,8 @@ interface DesignManifest {
   sources: Record<string, string>;
   /** The stylesheet the project's Tailwind theme is declared in, from the root: the system's one token source, when it is one. */
   tailwind?: string;
+  /** Each scale's steps Tune moves a value through (core stage-tune.ts `TuneScales`), when the system lists them. */
+  tune?: TuneScales;
 }
 
 /** A Tailwind theme's path as a manifest names it: from the root, inside it, a stylesheet. */
@@ -221,7 +226,7 @@ const designPath = (raw: string): { path: string } | { problem: string } => {
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
-/** The manifest's JSON read: the builder's `sources` checked, the rest dropped. */
+/** The manifest's JSON read: the builder's `sources` and Tune's scales (`tune`) checked, the rest dropped. */
 const manifestOf = (
   bytes: Uint8Array,
   problems: string[]
@@ -236,9 +241,16 @@ const manifestOf = (
     return;
   }
   const manifest = Predicate.isObject(parsed) ? parsed : {};
-  const { sources, files, tailwind } = manifest;
+  const { sources, files, tailwind, tune } = manifest;
+  const scales = tune === undefined ? undefined : tuneScalesOf(tune);
+  if (scales && "problem" in scales) {
+    problems.push(scales.problem);
+    return;
+  }
+  const tuned = scales ? { tune: scales.scales } : {};
   if (tailwind !== undefined) {
-    return themeManifestOf(tailwind, sources, files, problems);
+    const theme = themeManifestOf(tailwind, sources, files, problems);
+    return theme && { ...theme, ...tuned };
   }
   if (!Predicate.isObject(sources)) {
     problems.push(
@@ -264,6 +276,7 @@ const manifestOf = (
   return {
     sources: sourced,
     files: Predicate.isObject(files) ? stringsOf(files) : {},
+    ...tuned,
   };
 };
 
@@ -775,9 +788,10 @@ const withLedger = (
   const files = Object.fromEntries(
     Object.entries(fingerprints).sort(([a], [b]) => a.localeCompare(b))
   );
+  const tuned = manifest.tune ? { tune: manifest.tune } : {};
   const ledger = manifest.tailwind
-    ? { tailwind: manifest.tailwind, files }
-    : { sources: manifest.sources, files };
+    ? { tailwind: manifest.tailwind, ...tuned, files }
+    : { sources: manifest.sources, ...tuned, files };
   return [
     ...[...writes].map(([path, bytes]) => ({ path, bytes })),
     {

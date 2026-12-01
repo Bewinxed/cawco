@@ -150,13 +150,14 @@ import type {
   ServedPicture,
   ServeSpec,
   SheetWrite,
-  SheetWritten,
   StageEnsure,
   StageOpened,
   StageRendered,
   StageState,
   StageWarm,
+  StageWritten,
 } from "./stage";
+import type { TuneAsk, TuneTraced } from "./stage-tune";
 import type {
   RelayCertified,
   RelayCertifyArgs,
@@ -527,9 +528,10 @@ interface ControlTable {
   stageRender: Entry<[ref: WorkspaceRef, ask: RenderAsk], StageRendered>;
   stageServe: Entry<[ref: WorkspaceRef, serve: ServeSpec], StageState>;
   stageServeStop: Entry<[workspace: string, port: number], boolean>;
+  stageTune: Entry<[ref: WorkspaceRef, dir: string, ask: TuneAsk], TuneTraced>;
   stageUnpin: Unread<[tree: string]>;
   stageWarm: Unread<[ref: WorkspaceRef, warm: StageWarm]>;
-  stageWrite: Entry<[ref: WorkspaceRef, write: SheetWrite], SheetWritten>;
+  stageWrite: Entry<[ref: WorkspaceRef, write: SheetWrite], StageWritten>;
   storedRun: Entry<[sessionKey: string, dir?: CatalogDir], StoredRun>;
   supportedCommands: Entry<[], SupportedCommands>;
   supportedModels: Unread<[]>;

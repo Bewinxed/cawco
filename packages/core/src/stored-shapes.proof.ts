@@ -490,6 +490,7 @@ import type {
   MeasureTrend as MeasureTrendType,
   NonComposited as NonCompositedType,
 } from "./stage-measure";
+import type { TuneKeep as TuneKeepType } from "./stage-tune";
 import type { StarterOutcome as StarterOutcomeType } from "./starters";
 import type {
   AccountCheckOutput,
@@ -920,6 +921,7 @@ import type {
   TranscriptTurnOutput,
   TranscriptTurnsOutput,
   TranscriptWindowOutput,
+  TuneKeepOutput,
   TurnImageOutput,
   UnmanagedReasonOutput,
   UpdateReportOutput,
@@ -1429,6 +1431,7 @@ prove<
     Same<SheetImportOutput, SheetImportType>,
     Same<SheetWeightOutput, SheetWeightType>,
     Same<StoryOpOutput, StoryOpType>,
+    Same<TuneKeepOutput, TuneKeepType>,
     Same<SheetWriteOutput, SheetWriteType>,
     Same<SheetWrittenOutput, SheetWrittenType>,
     Same<StageOpenedOutput, StageOpenedType>,

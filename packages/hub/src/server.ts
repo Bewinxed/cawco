@@ -202,6 +202,7 @@ import {
   type StageStatus,
   storiesKey,
 } from "@cawco/core/stage";
+import { STAGE_TUNE, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   FleetSyncReportSchema,
   HookDraftSchema,
@@ -5252,6 +5253,11 @@ export const createServer = (
       const staged = await onStage(at, STAGE_WRITE, (ref) => [ref, write]);
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
+    // A clicked element traced for Tune by its workspace's stage.
+    stageTune: async (at, dir, ask) => {
+      const staged = await onStage(at, STAGE_TUNE, (ref) => [ref, dir, ask]);
+      return staged instanceof ElysiaStatus ? staged : staged.result;
+    },
     // A served preview's page as its author has it, drawn on its workspace's own server.
     servedPicture: async (at, ask, signal) => {
       const staged = await onStage(at, STAGE_PICTURE, (ref) => [ref, ask], {
@@ -5628,6 +5634,31 @@ export const createServer = (
     stores: storeSocket(pageStores),
     canvasFrom: (request, instanceId, artifactId) =>
       openDiagramAsCanvas(request, instanceId, artifactId),
+    // A page's Tune: its clicked element traced by the stage its artifact is served from.
+    tune: async (artifactId, request) => {
+      if (request.method !== "POST") {
+        return problemResponse(
+          { status: 405, code: "tune-post", detail: "A trace is a POST." },
+          { allow: "POST" }
+        );
+      }
+      const ask = tuneAskOf(await request.json().catch(() => null));
+      if (!ask) {
+        return problemResponse({
+          status: 400,
+          code: "tune-ask",
+          detail: "A trace is a TuneAsk (core stage-tune.ts).",
+        });
+      }
+      const traced = await artifacts.tuneTrace(artifactId, ask);
+      return traced instanceof ElysiaStatus
+        ? problemResponse({
+            status: traced.status,
+            code: traced.response.code,
+            detail: traced.response.detail,
+          })
+        : Response.json(traced);
+    },
     // A decision page's Preview heard a canvas of its media say its shape, or a whole screen tell its least words: kept for the next Preview of it.
     keepShape: async (request, pageId) => {
       if (request.method !== "POST") {

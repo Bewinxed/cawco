@@ -85,6 +85,18 @@ import {
   stageRoomOf,
   stageSeekOf,
 } from "@cawco/core/stage-graph";
+import {
+  TUNE_CLEAR,
+  TUNE_KEPT,
+  TUNE_PICK,
+  TUNE_PREVIEW,
+  TUNE_SELECT,
+  tuneClearOf,
+  tuneKeptOf,
+  tunePickOf,
+  tunePreviewOf,
+  tuneSelectOf,
+} from "@cawco/core/stage-tune";
 import { cutShort } from "@cawco/core/words/helpers";
 import { quote } from "@cawco/providers/quote";
 import {
@@ -152,6 +164,7 @@ import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
 import { setResizing, steadyFrame } from "./steady-frame";
+import { startTune } from "./tune";
 
 const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
 /** A page hash: sha256, hex. */
@@ -4288,8 +4301,57 @@ function stageAsks(): Record<string, (message: HostMessage) => void> {
   );
 }
 
+/** Tune (core stage-tune.ts): the element the person clicks, read, traced, drawn and checked once kept. */
+const tune = startTune({
+  own: (node) =>
+    !!(
+      node.nodeType === Node.ELEMENT_NODE
+        ? (node as Element)
+        : node.parentElement
+    )?.closest(OVERLAY_OWN),
+  post,
+});
+
+/** Tune's asks of the page, each read by its own reader. */
+function tuneAsks(): Record<string, (message: HostMessage) => void> {
+  return {
+    [TUNE_PICK]: (message) => {
+      const said = tunePickOf(message);
+      if (said) {
+        tune.pick(said.on);
+      }
+    },
+    [TUNE_SELECT]: (message) => {
+      const said = tuneSelectOf(message);
+      if (said) {
+        tune.select(said.x, said.y, said.ask);
+      }
+    },
+    [TUNE_PREVIEW]: (message) => {
+      const said = tunePreviewOf(message);
+      if (said) {
+        tune.preview(said.id, said.changes, said.ask);
+      }
+    },
+    [TUNE_CLEAR]: (message) => {
+      const said = tuneClearOf(message);
+      if (said) {
+        tune.clear(said.id);
+      }
+    },
+    [TUNE_KEPT]: (message) => {
+      const said = tuneKeptOf(message);
+      if (said) {
+        tune.kept(said.id, said.changes, said.ask);
+      }
+    },
+  };
+}
+
 const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
   {
+    // Tune: an element chosen by a click or a point, its changes drawn, cleared, kept.
+    ...tuneAsks(),
     "cawco:hello": (message) => {
       greeted = true;
       ready();

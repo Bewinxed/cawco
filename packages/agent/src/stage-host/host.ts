@@ -104,12 +104,12 @@ import {
   type SheetRead,
   type SheetWeight,
   type SheetWrite,
-  type SheetWritten,
   STORIES_PATH,
   STORY_FILE,
   type StageError,
   type StageFramework,
   type StageToolchain,
+  type StageWritten,
   type StoryOp,
   type StoryThrew,
   sectionName,
@@ -121,6 +121,7 @@ import {
   WRITE_PATH,
 } from "@cawco/core/stage";
 import type { OwnAnswer, OwnCode } from "@cawco/core/stage-own";
+import { TUNE_PATH, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   PostedReportSchema,
   SheetWriteSchema,
@@ -151,6 +152,8 @@ import {
   writeArgs,
   writeStoryOp,
 } from "./story-file";
+import { tuneMoved, tuneTraced } from "./tune/host-trace";
+import { tuneWritten } from "./tune/write";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -2549,8 +2552,11 @@ type FileWrite =
   | { args: Extract<SheetWrite, { args: unknown }>["args"]; file: string }
   | { file: string; story: StoryOp };
 
+/** A write to a states file: every `SheetWrite` but a Tune keep. */
+type StoryWrite = Exclude<SheetWrite, { tune: unknown }>;
+
 /** The story a write names (core `SheetWrite`): the one whose args it sets, or the one its op adds, duplicates, removes or moves. */
-const namedStory = (write: SheetWrite): string => {
+const namedStory = (write: StoryWrite): string => {
   if ("args" in write) {
     return write.args.story;
   }
@@ -2566,7 +2572,7 @@ const namedStory = (write: SheetWrite): string => {
 
 /** `write` with the story it names set to `story`. */
 const withStory = (
-  write: SheetWrite,
+  write: StoryWrite,
   story: string,
   file: string
 ): FileWrite => {
@@ -2594,7 +2600,7 @@ const withStory = (
  * file. Refused in words that name the `file:Story` to send where the bare
  * name can't settle it.
  */
-function writeTarget(asked: SheetWrite): { file: string; write: FileWrite } {
+function writeTarget(asked: StoryWrite): { file: string; write: FileWrite } {
   const files = asked.files.map((given) => {
     const file = storyFile(given);
     if (!file) {
@@ -2661,7 +2667,10 @@ const WRITE_TRIES = 3;
  * file meanwhile, the write is made again on their text instead of putting
  * back the text it read. A file that keeps changing is refused, unwritten.
  */
-async function written(asked: SheetWrite): Promise<SheetWritten> {
+async function written(asked: SheetWrite): Promise<StageWritten> {
+  if ("tune" in asked) {
+    return await tuneWritten(root, asked.tune);
+  }
   const { file, write } = writeTarget(asked);
   const abs = resolve(root, file);
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
@@ -3553,6 +3562,26 @@ async function serveStage(
     );
     return;
   }
+  if (path === TUNE_PATH && req.method === "POST") {
+    await bodyOf(req)
+      .then((body) => {
+        const ask = tuneAskOf(body);
+        if (!ask) {
+          throw new StoryRefusal({
+            message: "A trace is a TuneAsk (core stage-tune.ts).",
+          });
+        }
+        return tuneTraced(root, ask, {
+          resolve: resolved,
+          package: projectPackage,
+        });
+      })
+      .then(
+        (done) => json(res, 200, done),
+        (error) => refusedWith(res, error)
+      );
+    return;
+  }
   if (path === WRITE_PATH && req.method === "POST") {
     await bodyOf(req)
       .then((body) => written(SheetWriteSchema.parse(body)))
@@ -4230,6 +4259,10 @@ function cawcoStage() {
       server = dev;
       relinkOnManifestChange(dev);
       nameFailedModules(dev);
+      // A stylesheet or the design manifest changed: Tune's design system is read again.
+      for (const event of ["change", "add", "unlink"] as const) {
+        dev.watcher.on(event, tuneMoved);
+      }
       const { hot } = dev.environments.client;
       const send = hot.send.bind(hot);
       function sendKept(payload: HotPayload): void;

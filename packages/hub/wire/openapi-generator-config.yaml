@@ -251,6 +251,10 @@ typeOverrides:
     TriggerSourced.From_1: OpenEnums.TriggerSourced.From_1
     TriggerSourced.T: OpenEnums.TriggerSourced.T
     TriggerSourced.T_1: OpenEnums.TriggerSourced.T_1
+    TuneProperty: OpenEnums.TuneProperty
+    TuneRefusalOffers: OpenEnums.TuneRefusalOffers
+    TuneScope: OpenEnums.TuneScope
+    TuneWroteSides: OpenEnums.TuneWroteSides
     Verb: OpenEnums.Verb
     WaitKind: OpenEnums.WaitKind
     WaitReason: OpenEnums.WaitReason

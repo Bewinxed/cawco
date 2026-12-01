@@ -325,8 +325,26 @@ export const resolveBody = t.Object({
   text: t.Optional(t.String({ minLength: 1 })),
 });
 
-/** A sheet's write by the person: one story's args or one story op. */
-export const sheetBody = t.Object(sheetChange);
+/**
+ * A sheet's write by the person: one story's args or one story op; or a
+ * keep of the values he tuned on the stage or a served preview (core
+ * stage-tune.ts `TuneKeep`: each change's plan as its trace made it, and
+ * the step it moves to), the person's alone.
+ */
+export const sheetBody = t.Object({
+  ...sheetChange,
+  tune: t.Optional(
+    t.Object({
+      changes: t.Array(
+        t.Object({
+          plan: t.String({ minLength: 1 }),
+          step: t.String({ minLength: 3, pattern: "^--" }),
+        }),
+        { minItems: 1 }
+      ),
+    })
+  ),
+});
 
 /** The fields of an artifact read's query that a bound or a pattern holds (its numbers and flags are held by their types). */
 export const readFields = t.Object({

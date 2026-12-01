@@ -112,7 +112,6 @@ import {
   type ServeSpec,
   type SheetWeight,
   type SheetWrite,
-  type SheetWritten,
   STAGE_HEALTH_MS,
   STAGE_IDLE_MS,
   STAGE_READY_MS,
@@ -126,9 +125,18 @@ import {
   type StageStatus,
   type StageToolchain,
   type StageWarm,
+  type StageWritten,
   WEIGHT_PATH,
   WRITE_PATH,
 } from "@cawco/core/stage";
+import {
+  TUNE_PATH,
+  type TuneAsk,
+  type TuneTraced,
+  type TuneWritten,
+  tuneTracedOf,
+  tuneWrittenOf,
+} from "@cawco/core/stage-tune";
 import {
   DesignMapSchema,
   PagesLookedSchema,
@@ -2206,7 +2214,10 @@ export async function writeSheet(
   ports: StagePorts,
   workspace: WorkspaceRef,
   write: SheetWrite
-): Promise<SheetWritten> {
+): Promise<StageWritten> {
+  if ("tune" in write) {
+    return await keepTune(ports, workspace, write);
+  }
   const tree = await treeOf(workspace, ports);
   const stories = write.files.map((file) => storyPath(tree, file));
   const [first] = stories;
@@ -2232,6 +2243,94 @@ export async function writeSheet(
         })
       : await written();
   return { ...done, file: join(stage.dir, done.file) };
+}
+
+/** A stage's answer to a keep, read by core stage-tune's own reader. */
+const TuneWrittenSchema = z.custom<TuneWritten>(
+  (value) => tuneWrittenOf(value) !== null,
+  "a keep's written changes"
+);
+/** A stage's answer to a trace, read by core stage-tune's own reader. */
+const TuneTracedSchema = z.custom<TuneTraced>(
+  (value) => tuneTracedOf(value) !== null,
+  "a trace of a tuned element"
+);
+
+/**
+ * The stage whose toolchain root holds `dir` (from the clone's root: a
+ * design graph's stage, a served preview's folder), started or woken, its
+ * project installed first: the one that traces and writes Tune's changes
+ * there (core stage-tune.ts).
+ */
+async function tuneStage(tree: Tree, dir: string, by: string): Promise<Stage> {
+  const abs = inTree(tree, dir, "Tune writes inside it.");
+  await installedFor(tree, abs);
+  return await stageAtRoot(stageFor(tree, join(abs, "package.json"), true), by);
+}
+
+/**
+ * A Tune keep (core stage-tune `TuneKeep`) written by the stage of `dir`
+ * inside the workspace's boundary, on Save's path: each change written into
+ * the source line that sets it, or refused saying why. A place's files are
+ * copied to its checkout in the same turn as its mirror, as a story write's
+ * is; each file is named from the clone's root.
+ */
+async function keepTune(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  write: Extract<SheetWrite, { tune: unknown }>
+): Promise<TuneWritten> {
+  const tree = await treeOf(workspace, ports);
+  const stage = await tuneStage(tree, write.dir, "a keep");
+  const written = () =>
+    answered(
+      stage,
+      WRITE_PATH,
+      `keep ${write.tune.changes.length} tuned values`,
+      TuneWrittenSchema,
+      write
+    );
+  const done =
+    workspaceIdKind(workspace.id) === "place"
+      ? await inCloneTurn(tree.boundary.id, async () => {
+          const made = await written();
+          for (const file of new Set(made.tuned.map((one) => one.file))) {
+            await copyBack(workspace, tree, join(stage.root, file));
+          }
+          return made;
+        })
+      : await written();
+  return {
+    ...done,
+    tuned: done.tuned.map((one) => ({
+      ...one,
+      file: join(stage.dir, one.file),
+    })),
+  };
+}
+
+/**
+ * One clicked element traced by the stage of `dir` (core stage-tune
+ * `TuneAsk`): where each of its values is set in source, the steps, and
+ * what each scope writes and moves. The page asks it through the hub on
+ * its own origin; the stage is started or woken for it.
+ */
+export async function traceTune(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  dir: string,
+  ask: TuneAsk
+): Promise<TuneTraced> {
+  const tree = await treeOf(workspace, ports);
+  const stage = await tuneStage(tree, dir, "a trace");
+  used(stage, "a trace");
+  return await answered(
+    stage,
+    TUNE_PATH,
+    "trace a tuned element",
+    TuneTracedSchema,
+    ask
+  );
 }
 
 /**

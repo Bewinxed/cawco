@@ -144,6 +144,7 @@ import {
   type StageState,
 } from "@cawco/core/stage";
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
+import type { TuneAsk } from "@cawco/core/stage-tune";
 import { DAY_MS } from "@cawco/core/time";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
@@ -258,6 +259,7 @@ import {
   type ShownAck,
   type ShownTaking,
   type ShowStep,
+  type StoryChange,
   type WorkFolder,
 } from "./shapes";
 import { routeOf } from "./sync";
@@ -1677,6 +1679,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     createSheet,
     readSheet,
     shapesOf,
+    traceTune,
     updateDesign,
     writeSheet,
     writeStage,
@@ -6009,6 +6012,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * ({@link mediaSeen}): its origin then serves that artifact inside it, a
      * delegate's as its own.
      */
+    /**
+     * A page's Tune on its own origin (core stage-tune.ts `TuneAsk`): its
+     * clicked element traced by the stage of the workspace the artifact is
+     * served from. The origin serves the artifact; its page asks.
+     */
+    tuneTrace: async (id: string, ask: TuneAsk) => {
+      const row = db.get(id);
+      if (!row) {
+        return problem(404, {
+          code: "artifact-not-found",
+          detail: `No artifact ${id}.`,
+        });
+      }
+      return await traceTune(row, ask);
+    },
+
     pageShows: (pageId: string, id: string): boolean => {
       const page = db.get(pageId);
       const piece = db.get(id)?.heldFor ?? id;
@@ -6078,7 +6097,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     sheetUpdate: async (
       instanceId: string,
       id: string,
-      change: SheetChange
+      change: StoryChange
     ) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {

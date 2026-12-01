@@ -73,6 +73,7 @@ import {
 } from "./session-messages";
 import { INTERACTIONS } from "./stage";
 import { MEASURE_PRESSES, MEASURE_SPEEDS } from "./stage-measure";
+import { TUNE_SCHEMAS } from "./stage-tune";
 import { storedAs } from "./stored-as";
 import {
   BinaryUpdatePolicySchema,
@@ -204,6 +205,7 @@ const SheetWrite = union([
     files: texts,
   }),
   object({ files: texts, story: StoryOp }),
+  object({ dir: text, tune: TUNE_SCHEMAS.keep }),
 ]);
 const MeasureAsk = object({
   key: optional(text),
@@ -714,6 +716,7 @@ const ARGS: {
     ]),
   ]),
   stageRender: tuple([WorkspaceRef, RenderAsk]),
+  stageTune: tuple([WorkspaceRef, text, TUNE_SCHEMAS.ask]),
   stageWrite: tuple([WorkspaceRef, SheetWrite]),
   stageWarm: tuple([
     WorkspaceRef,
