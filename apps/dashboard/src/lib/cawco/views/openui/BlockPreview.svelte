@@ -353,7 +353,7 @@
   <!-- mark-line: the drawing stands over its caption, in a column -->
   <figure
     class={[
-      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-space-1 surface-flow [&>[data-slot=direction-well]]:grow",
+      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg p-preview-frame surface-flow [&>[data-slot=direction-well]]:grow",
       BLOCK_ROOM[size],
     ]}
     data-slot="block-preview"

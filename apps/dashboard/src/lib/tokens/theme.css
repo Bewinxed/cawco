@@ -212,6 +212,8 @@
   --spacing-tile-px: calc(var(--spacing) * 2);
   --spacing-tile-gap: calc(var(--spacing) * 1);
   --spacing-tile-picture-gap: calc(var(--spacing) * 3);
+  /* A reply's Preview frame: its padding round what it holds (BlockPreview). */
+  --spacing-preview-frame: calc(var(--spacing) * 1);
 
   --spacing-row-compact: calc(var(--spacing) * 7);
   /* The lead column of a composite row or block (design.css `lead-grid`):
