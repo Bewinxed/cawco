@@ -4130,6 +4130,55 @@ const keepSent = (err: ErrorPayload["err"]): string[] => {
   return sheets;
 };
 
+/** The stage's `hotUpdate` ({@link stageHot}): the sections a save reaches, loaded again or told they are swapped in place. */
+async function stageHotUpdate(
+  this: { environment: { name: string } },
+  {
+    type,
+    file,
+    modules,
+    timestamp,
+  }: {
+    type: "create" | "update" | "delete";
+    file: string;
+    modules: ModuleNode[];
+    timestamp: number;
+  }
+) {
+  const graph = server?.environments.client.moduleGraph;
+  if (!graph || this.environment.name !== "client") {
+    return;
+  }
+  if (type !== "update" || isManifest(file)) {
+    runSync(Cache.invalidateAll(drawnKept));
+  }
+  // An edit may add or drop an import a story's private modules run through.
+  runSync(Cache.invalidateAll(ownKept));
+  if (isManifest(file)) {
+    if (type !== "create") {
+      return;
+    }
+    const importers = failedImporters(graph, timestamp);
+    return importers.length > 0 ? [...modules, ...importers] : undefined;
+  }
+  forgetUnheldSheet(graph, file, timestamp);
+  // A file no module of the page's graph holds takes no framework's update:
+  // only its section loading again brings it. Asked of the graph, not of the
+  // update: a framework ahead of this hook drops a module whose compile
+  // didn't change.
+  const { reloaded, swapped } = await heldReached(
+    graph,
+    file,
+    (graph.getModulesByFile(file)?.size ?? 0) > 0
+  );
+  if (swapped.length > 0) {
+    server?.environments.client.hot.send(SECTION_SWAPPED, {
+      files: swapped,
+    });
+  }
+  return reloaded.length > 0 ? [...modules, ...reloaded] : undefined;
+}
+
 /**
  * The plugin: the sheet's page, its virtual module and its stories; every
  * compile error the client is sent, kept until its module compiles again
@@ -4154,87 +4203,6 @@ function cawcoStage() {
       }
       const file = sectionOfId(id);
       return file === null ? null : sectionLoad(file);
-    },
-    /**
-     * A save of a file a held section is drawn from ({@link drawnFrom}).
-     *
-     * Its states file, or a private module of its stories: the section's
-     * module is added to the update, so Vite invalidates it hard and sends
-     * it once (`updateModules` skips a module its propagation already
-     * reached), and it loads again with its sheet read anew. Vite's own
-     * propagation from the states file reaches the section's module, but
-     * invalidates an importer through a static import softly (its
-     * `invalidateModule`): the old transform, and the old sheet in it, would
-     * be served again. A private module runs in a runner that takes no hot
-     * update (canvas own.ts): only the section loading again makes it anew.
-     *
-     * A component it mounts, or a file those import: Vite's own propagation
-     * stands. A component that accepts itself (Svelte's, React's, Vue's) is
-     * swapped in place by its framework, and the drawing stays mounted with
-     * its state; a file nothing accepts propagates up to the section's
-     * module, which loads again. Each page is told the sections such a save
-     * reaches ({@link SECTION_SWAPPED}), sent ahead of Vite's update in the
-     * one queue its client handles messages in, and reads them again off
-     * screen once the update has applied.
-     *
-     * A manifest taken as created ({@link relinkOnManifestChange}) may make
-     * an import resolve that failed. Vite's own HMR, on a file created,
-     * updates each module an import of which failed to resolve
-     * (`_hasResolveFailedErrorModules`), but only one whose resolve answered
-     * nothing; the native resolver throws ("is not exported under the
-     * conditions"), and the throw names no module. And Vite propagates no
-     * update from a module whose transform threw ("stop propagation because
-     * not analyzed": its `isSelfAccepting` unset). So each module a page was
-     * handed an import of and that has no code served ({@link failedServe})
-     * is invalidated as Vite's HMR invalidates a changed module (its
-     * `lastHMRTimestamp`: its importers ask for it at `?t=`, past the
-     * browser's record of the failed fetch), and its served importers are
-     * the update: Vite's propagation reaches each failed section's module,
-     * which the page loads again.
-     */
-    async hotUpdate(
-      this: { environment: { name: string } },
-      {
-        type,
-        file,
-        modules,
-        timestamp,
-      }: {
-        type: "create" | "update" | "delete";
-        file: string;
-        modules: ModuleNode[];
-        timestamp: number;
-      }
-    ) {
-      const graph = server?.environments.client.moduleGraph;
-      if (!graph || this.environment.name !== "client") {
-        return;
-      }
-      if (type !== "update" || isManifest(file)) {
-        runSync(Cache.invalidateAll(drawnKept));
-      }
-      // An edit may add or drop an import a story's private modules run through.
-      runSync(Cache.invalidateAll(ownKept));
-      if (isManifest(file)) {
-        if (type !== "create") {
-          return;
-        }
-        const importers = failedImporters(graph, timestamp);
-        return importers.length > 0 ? [...modules, ...importers] : undefined;
-      }
-      forgetUnheldSheet(graph, file, timestamp);
-      // A file no module of the page's graph holds takes no framework's update: only its section loading again brings it.
-      const { reloaded, swapped } = await heldReached(
-        graph,
-        file,
-        modules.length > 0
-      );
-      if (swapped.length > 0) {
-        server?.environments.client.hot.send(SECTION_SWAPPED, {
-          files: swapped,
-        });
-      }
-      return reloaded.length > 0 ? [...modules, ...reloaded] : undefined;
     },
     // A good compile of a module clears the error it had; the sections it broke, and nothing else breaks now, are drawn again ({@link SECTION_MENDED}).
     transform: {
@@ -4333,6 +4301,69 @@ function cawcoStage() {
       dev.middlewares.use((req, res, next) => {
         serveStage(dev, req, res, next).catch(next);
       });
+    },
+  };
+}
+
+/** The stage's hot update, run after every framework's own: see its hook. */
+function stageHot() {
+  return {
+    name: "cawco:stage-hot",
+    enforce: "post" as const,
+    /**
+     * A save of a file a held section is drawn from ({@link drawnFrom}).
+     *
+     * Its states file, or a private module of its stories: the section's
+     * module is added to the update, so Vite invalidates it hard and sends
+     * it once (`updateModules` skips a module its propagation already
+     * reached), and it loads again with its sheet read anew. Vite's own
+     * propagation from the states file reaches the section's module, but
+     * invalidates an importer through a static import softly (its
+     * `invalidateModule`): the old transform, and the old sheet in it, would
+     * be served again. A private module runs in a runner that takes no hot
+     * update (canvas own.ts): only the section loading again makes it anew.
+     *
+     * A component it mounts, or a file those import: Vite's own propagation
+     * stands. A component that accepts itself (Svelte's, React's, Vue's) is
+     * swapped in place by its framework, and the drawing stays mounted with
+     * its state; a file nothing accepts propagates up to the section's
+     * module, which loads again. Each page is told the sections such a save
+     * reaches ({@link SECTION_SWAPPED}), sent ahead of Vite's update in the
+     * one queue its client handles messages in, and reads them again off
+     * screen once the update has applied.
+     *
+     * A manifest taken as created ({@link relinkOnManifestChange}) may make
+     * an import resolve that failed. Vite's own HMR, on a file created,
+     * updates each module an import of which failed to resolve
+     * (`_hasResolveFailedErrorModules`), but only one whose resolve answered
+     * nothing; the native resolver throws ("is not exported under the
+     * conditions"), and the throw names no module. And Vite propagates no
+     * update from a module whose transform threw ("stop propagation because
+     * not analyzed": its `isSelfAccepting` unset). So each module a page was
+     * handed an import of and that has no code served ({@link failedServe})
+     * is invalidated as Vite's HMR invalidates a changed module (its
+     * `lastHMRTimestamp`: its importers ask for it at `?t=`, past the
+     * browser's record of the failed fetch), and its served importers are
+     * the update: Vite's propagation reaches each failed section's module,
+     * which the page loads again.
+     *
+     * A plugin of its own, enforced last and its hook ordered last, so it
+     * runs after every plugin's own (vite-plugin-svelte's is a `post` hook
+     * of a `post` plugin, which a hook of a normal plugin runs ahead of, its
+     * order `post` or not). Finding the sections a save reaches walks a
+     * section's files again where its set was let go ({@link drawnSet}),
+     * and that walk transforms each file,
+     * the saved one among them. A framework's own hook decides whether a
+     * save changed its component by comparing the transform it kept before
+     * the save with one it makes now (vite-plugin-svelte's `hotUpdate`,
+     * "skipping hot update … because result is unchanged"): run first, the
+     * walk's transform stood as the one kept before, the framework saw no
+     * change and dropped the component from the update, and Vite sent the
+     * page only the stylesheet's. Run last, the framework compares first.
+     */
+    hotUpdate: {
+      order: "post" as const,
+      handler: stageHotUpdate,
     },
   };
 }
@@ -4720,6 +4751,7 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
 const plugins = () => [
   readStamps(),
   cawcoStage(),
+  stageHot(),
   linkedRebundle(),
   ...(framework === "svelte" ? [] : [stamp()]),
   cawcoStandIns(),
