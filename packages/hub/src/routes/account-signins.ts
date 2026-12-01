@@ -1,8 +1,8 @@
 import {
   type Account,
   accountNameAmong,
+  CHATGPT_PROVIDER,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
 } from "@cawco/core/accounts";
 import {
   CONTROL_BEGIN_ACCOUNT_LOGIN,
@@ -339,7 +339,7 @@ export const accountSigninRoutes = ({
           if (account instanceof ElysiaStatus) {
             return account;
           }
-          if (!isChatgptPlan(account)) {
+          if (account.provider !== CHATGPT_PROVIDER) {
             return problem(400, {
               code: "not-chatgpt",
               detail: `${accountNameAmong(account, db.accounts.list())} isn't a ChatGPT account: Codex runs on an OpenAI key once the key is sent to the machine.`,

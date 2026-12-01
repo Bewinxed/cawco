@@ -4,10 +4,10 @@ import {
   type AccountProvider,
   AT_LIMIT_PROVIDERS,
   accountNameAmong,
-  isChatgptPlan,
   keepsGoingOnExtraUsage,
   namedAccount,
   type RebalanceNotice,
+  routesOnePlan,
 } from "@cawco/core/accounts";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { windowWords } from "@cawco/core/usage/windows";
@@ -244,11 +244,11 @@ export interface RebalancerDeps {
 /**
  * Whether `provider`'s accounts are balanced: CawCo carries its sessions at
  * a limit (core `AT_LIMIT_PROVIDERS`, which no Antigravity move is), and a
- * move between two of them is not one ChatGPT plan swapped for another
- * (core `isChatgptPlan`), which is all a ChatGPT move could make.
+ * move between two of them is not one plan swapped for another (core
+ * `routesOnePlan`), which is all a ChatGPT move could make.
  */
 const balances = (provider: AccountProvider): boolean =>
-  AT_LIMIT_PROVIDERS.includes(provider) && !isChatgptPlan({ provider });
+  AT_LIMIT_PROVIDERS.includes(provider) && !routesOnePlan(provider);
 
 export const createRebalancer = (deps: RebalancerDeps) => {
   const { db, lifetime, ports, acting } = deps;

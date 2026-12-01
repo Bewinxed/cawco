@@ -31,7 +31,7 @@
    * the name what it signs in for, and carries its own state, Sign in (a
    * device code) and Sign out.
    */
-  import { type Account, isChatgptPlan } from "@cawco/core/accounts";
+  import { type Account, CHATGPT_PROVIDER } from "@cawco/core/accounts";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { signsInApart } from "@cawco/core/harness/traits";
   import { accountsWords as words } from "@cawco/core/words/accounts";
@@ -101,7 +101,7 @@
    * sign-in for pi and OpenCode, and Codex's own into the account's Codex
    * home (the owner's pick "Codex's own sign-in", 2026-11-17).
    */
-  const chatgpt = $derived(isChatgptPlan(account));
+  const chatgpt = $derived(account.provider === CHATGPT_PROVIDER);
 
   /**
    * One row of the list: one sign-in on a machine. `codex` is Codex's own,

@@ -47961,7 +47961,7 @@
         ]
       },
       "HeldReason": {
-        "description": "Why another account didn't take a session held at its limit, or, for one\nthat could, that it could (`fits`). In order of the hub's rules: another\nChatGPT plan than the one the session is on (`plan`: {@link isChatgptPlan},\nnever a target), not signed\nin on its machine, not one its project or task allows, benched, past its\nreserve, its limits never read, at its own limit, kept out of the pinned\nstrategy's backups, a move already landing there while its window isn't\nmeasured in dollars (`alone`), too little left for this move (`room`:\nwhat it has left, what the move takes and the floor it keeps free,\npercent of its window; lines from before the floor was kept name none), or\nrunning out within the wait the policy allows with it (`runsOut`). A\nprovider's refusal of it the hub keeps ({@link AccountMark}: `credit`,\n`access`) is read right after its lists.",
+        "description": "Why another account didn't take a session held at its limit, or, for one\nthat could, that it could (`fits`). In order of the hub's rules: another\none-plan account than the one the session is on (`plan`: {@link isOnePlan},\nnever a target), not signed\nin on its machine, not one its project or task allows, benched, past its\nreserve, its limits never read, at its own limit, kept out of the pinned\nstrategy's backups, a move already landing there while its window isn't\nmeasured in dollars (`alone`), too little left for this move (`room`:\nwhat it has left, what the move takes and the floor it keeps free,\npercent of its window; lines from before the floor was kept name none), or\nrunning out within the wait the policy allows with it (`runsOut`). A\nprovider's refusal of it the hub keeps ({@link AccountMark}: `credit`,\n`access`) is read right after its lists.",
         "anyOf": [
           {
             "type": "object",
@@ -49965,7 +49965,7 @@
             "properties": {
               "offer": {
                 "$ref": "#/components/schemas/StallOffer",
-                "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isChatgptPlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
+                "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isOnePlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
               },
               "until": {
                 "type": "number"
@@ -63609,7 +63609,7 @@
         ]
       },
       "StallOffer": {
-        "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isChatgptPlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there.",
+        "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isOnePlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there.",
         "type": "object",
         "properties": {
           "key": {
@@ -93400,7 +93400,7 @@
               "properties": {
                 "offer": {
                   "$ref": "#/components/schemas/StallOffer",
-                  "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isChatgptPlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
+                  "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isOnePlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
                 },
                 "until": {
                   "type": "number"
@@ -226280,7 +226280,7 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "chatgpt-pinned-only"
+                  "no-account-pin"
                 ]
               },
               "detail": {
@@ -226316,7 +226316,7 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "no-account-pin"
+                  "one-plan-pinned-only"
                 ]
               },
               "detail": {

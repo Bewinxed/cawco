@@ -5,8 +5,9 @@ import {
   accountProvidersOf,
   CLAUDE_PROVIDER,
   DEFAULT_COMPACTION,
-  isChatgptPlan,
+  isOnePlan,
   namedAccount,
+  routesOnePlan,
 } from "@cawco/core/accounts";
 import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -24,8 +25,8 @@ import {
   markWords,
 } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
 import { configurePage } from "@cawco/core/words/configure";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { owedMoveWords } from "@cawco/core/words/owed-moves";
 import { relaunchWords } from "@cawco/core/words/relaunch";
 import { Effect, Schema } from "effect";
@@ -2214,11 +2215,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     if (!(left && row) || ctx.processMayRun(row)) {
       return undefined;
     }
-    // One a ChatGPT plan left waits for that plan alone (core
-    // `isChatgptPlan`); its stall carries the offer (chatgpt-offer.ts).
+    // One a plan left waits for that plan alone (core `isOnePlan`,
+    // `routesOnePlan`); a ChatGPT plan's stall carries the offer
+    // (chatgpt-offer.ts).
     const words =
-      left.provider && isChatgptPlan({ provider: left.provider })
-        ? chatgptPlanWords
+      left.provider && routesOnePlan(left.provider)
+        ? onePlanWords(left.provider)
         : accountsWords.stalled;
     return {
       words:
@@ -2415,11 +2417,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     for (const row of rows) {
       if (goesOff(row, account.id, why)) {
         moving += 1;
-      } else if (traitsOf(row.harness).accountDir || isChatgptPlan(account)) {
+      } else if (traitsOf(row.harness).accountDir || isOnePlan(account)) {
         // Its next send is refused for want of an account (placement's
         // `noAccountRefusal`): its line says it stopped, and why. One on a
-        // ChatGPT plan goes back on that plan alone, and offers to continue
-        // elsewhere meanwhile (launch-accounts.ts `accountLaunch`).
+        // plan (core `isOnePlan`) goes back on that plan alone, and a
+        // ChatGPT plan's offers to continue elsewhere meanwhile
+        // (launch-accounts.ts `accountLaunch`).
         strandedIds.push(row.id);
       }
     }

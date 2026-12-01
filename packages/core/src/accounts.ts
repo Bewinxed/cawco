@@ -116,6 +116,9 @@ export type HomeStore = Extract<import("./harness/kinds").HarnessKind, string>;
  */
 type SigninKind = "paste-code" | "device-code" | "api-key";
 
+/** ChatGPT's provider: pi-ai's `openai-codex`, a ChatGPT plan signed in with OAuth, the only way it signs in. */
+export const CHATGPT_PROVIDER: AccountProvider = "openai-codex";
+
 /**
  * The providers whose limits CawCo reads: Claude's from Anthropic's
  * `api/oauth/usage` (usage/anthropic.ts) and, between those reads, its
@@ -128,7 +131,7 @@ type SigninKind = "paste-code" | "device-code" | "api-key";
  */
 export const LIMITED_PROVIDERS: readonly AccountProvider[] = [
   CLAUDE_PROVIDER,
-  "openai-codex",
+  CHATGPT_PROVIDER,
   "opencode-go",
   AGY_PROVIDER,
 ];
@@ -146,27 +149,57 @@ export const AT_LIMIT_PROVIDERS: readonly AccountProvider[] =
   LIMITED_PROVIDERS.filter((provider) => provider !== AGY_PROVIDER);
 
 /**
- * Whether an account is a ChatGPT plan: pi-ai's `openai-codex` signed in
- * with OAuth, the only way it signs in. A provider alone (a routing, a
- * rebalance pass) reads as its OAuth accounts. CawCo never puts a ChatGPT
- * session on another ChatGPT plan by itself: OpenAI's Sign in with ChatGPT
- * terms (2026-11-04) bar an app from "splitting usage, rotating accounts,
- * or otherwise bypassing usage limits". A session that reaches its plan's
- * limit, or loses its account, waits on its own plan and offers to continue
- * on the person's OpenAI API key ({@link isOpenaiKey}) or on another agent
- * or model; only the person moves it. Every rule that keeps a ChatGPT
- * session on its plan reads this, and the native app reads the same rule
- * from `ACCOUNT_RULES.onePlanProviders`.
+ * Whether an account is one plan: a consumer sign-in whose terms bar an
+ * app from rotating sessions across a person's plans, so CawCo never puts
+ * a session of one on another by itself. Two are:
+ *
+ * - ChatGPT ({@link CHATGPT_PROVIDER}): OpenAI's Sign in with ChatGPT terms
+ *   (2026-11-04) bar an app from "splitting usage, rotating accounts, or
+ *   otherwise bypassing usage limits".
+ * - Antigravity signed in with a Google account (`oauth-personal`, core
+ *   harness/agy-account.ts; one with no record yet signs in so too): Google's
+ *   Antigravity FAQ forbids "sharing, pooling, or reselling individual
+ *   entitlements", and Google names automated multi-account rotation as a
+ *   cause of suspension. Gemini Enterprise, a Gemini API key and Agent
+ *   Platform bill a Google Cloud project or a key, and are not one plan.
+ *
+ * A new session goes on such a plan only as the one its routing pins (hub
+ * placement.ts), a session at its plan's limit waits on that plan's reset,
+ * and one its plan's removal or sign-out left on no account goes back on
+ * that plan alone; only the person moves it. ChatGPT's also offers to
+ * continue on the person's OpenAI API key ({@link isOpenaiKey}, hub
+ * chatgpt-offer.ts).
  */
-export const isChatgptPlan = (account: {
-  kind?: AccountKind;
+export const isOnePlan = (account: {
+  agy?: { method: AgyMethod };
+  kind: AccountKind;
   provider: AccountProvider;
-}): boolean =>
-  ONE_PLAN_PROVIDERS.includes(account.provider) &&
-  (account.kind ?? "oauth") === "oauth";
+}): boolean => {
+  if (account.kind !== "oauth") {
+    return false;
+  }
+  if (account.provider === AGY_PROVIDER) {
+    return account.agy?.method !== "oauth-business";
+  }
+  return account.provider === CHATGPT_PROVIDER;
+};
 
-/** The providers whose sessions run on one plan alone ({@link isChatgptPlan}). */
-const ONE_PLAN_PROVIDERS: readonly AccountProvider[] = ["openai-codex"];
+/**
+ * Whether `provider` has one-plan accounts ({@link isOnePlan}), so its
+ * routing places on one plan: Pinned alone, never rebalanced, and a session
+ * a sign-in of it left on no account (which only a one-plan account of
+ * these leaves, as their harnesses keep no account folder) goes back on that
+ * plan alone. The native app reads the same list from
+ * `ACCOUNT_RULES.onePlanProviders`.
+ */
+export const routesOnePlan = (provider: AccountProvider): boolean =>
+  ONE_PLAN_PROVIDERS.includes(provider);
+
+/** The providers with one-plan accounts ({@link routesOnePlan}). */
+const ONE_PLAN_PROVIDERS: readonly AccountProvider[] = [
+  CHATGPT_PROVIDER,
+  AGY_PROVIDER,
+];
 
 /** Whether an account is an OpenAI API key: provider `openai`, a key, billed per token. */
 export const isOpenaiKey = (account: {
@@ -586,14 +619,15 @@ export const RESTRICTIVE_AT_LIMIT: AtLimit = {
  * long each account lasts and Soonest reset when its windows reset, both
  * read from the account's limits; a provider whose limits CawCo doesn't read
  * ({@link LIMITED_PROVIDERS}) has neither, so for it they would only ever
- * place as Fill first does. It offers Pinned and Fill first. ChatGPT
- * ({@link isChatgptPlan}) offers Pinned alone: every other strategy spreads
- * new sessions across plans, which OpenAI's terms bar.
+ * place as Fill first does. It offers Pinned and Fill first. A provider
+ * with one-plan accounts ({@link routesOnePlan}: ChatGPT, Antigravity)
+ * offers Pinned alone: every other strategy spreads new sessions across
+ * plans, which their terms bar.
  */
 export const strategiesFor = (
   provider: AccountProvider
 ): readonly PlacementStrategy[] => {
-  if (isChatgptPlan({ provider })) {
+  if (routesOnePlan(provider)) {
     return ACCOUNT_RULES.onePlanStrategies;
   }
   return LIMITED_PROVIDERS.includes(provider)
@@ -604,7 +638,7 @@ export const strategiesFor = (
 /**
  * A provider's routing until it is saved: a person's sessions pinned and a
  * session's delegates on the soonest reset where CawCo reads its limits;
- * both Fill first where it doesn't; both pinned for ChatGPT
+ * both Fill first where it doesn't; both pinned for a one-plan provider
  * ({@link strategiesFor}).
  */
 export const defaultRouting = (provider: AccountProvider): ProviderRouting => {
@@ -619,7 +653,7 @@ export const defaultRouting = (provider: AccountProvider): ProviderRouting => {
 
 /** The strategies a provider's routing starts from ({@link defaultRouting}). */
 const defaultsOf = (provider: AccountProvider): StrategyDefaults => {
-  if (isChatgptPlan({ provider })) {
+  if (routesOnePlan(provider)) {
     return ACCOUNT_RULES.onePlanDefaults;
   }
   return LIMITED_PROVIDERS.includes(provider)
@@ -633,7 +667,7 @@ const defaultsOf = (provider: AccountProvider): StrategyDefaults => {
  * when a provider's routing is offered, which providers' limits CawCo reads
  * (their accounts have a Limits section, an At the limit step and every
  * strategy), what the others offer, which run each session on one plan
- * (ChatGPT: Pinned alone, and no move at the limit), the routing each starts
+ * (ChatGPT and Antigravity: Pinned alone, and no move at the limit), the routing each starts
  * from, and the at-limit policy a routing starts with.
  */
 /** The strategy a routing starts from, for your own sessions and for delegates. */
@@ -654,7 +688,7 @@ const UNLIMITED_DEFAULTS: StrategyDefaults = {
   yours: "fill-first",
   delegates: "fill-first",
 };
-/** ChatGPT's one strategy, and its routing's start ({@link isChatgptPlan}). */
+/** A one-plan provider's one strategy, and its routing's start ({@link routesOnePlan}). */
 const ONE_PLAN_STRATEGIES: readonly PlacementStrategy[] = ["pinned"];
 const ONE_PLAN_DEFAULTS: StrategyDefaults = {
   yours: "pinned",
@@ -1435,7 +1469,7 @@ export const joinProviders = (
   const joined: ProviderInfo[] = pi
     .filter((one) => one.id !== CLAUDE_PROVIDER)
     .map((one) => {
-      const chatgpt = isChatgptPlan({ provider: one.id });
+      const chatgpt = one.id === CHATGPT_PROVIDER;
       const [alias] = providersOpenedBy("opencode", one.id);
       return {
         ...one,
@@ -1580,7 +1614,7 @@ export type WaitReason =
 /**
  * Why another account didn't take a session held at its limit, or, for one
  * that could, that it could (`fits`). In order of the hub's rules: another
- * ChatGPT plan than the one the session is on (`plan`: {@link isChatgptPlan},
+ * one-plan account than the one the session is on (`plan`: {@link isOnePlan},
  * never a target), not signed
  * in on its machine, not one its project or task allows, benched, past its
  * reserve, its limits never read, at its own limit, kept out of the pinned

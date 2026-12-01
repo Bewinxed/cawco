@@ -5,7 +5,7 @@ import type {
 } from "@cawco/core/accounts";
 import {
   CLAUDE_PROVIDER,
-  isChatgptPlan,
+  routesOnePlan,
   strategiesFor,
 } from "@cawco/core/accounts";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@cawco/core/accounts/kinds";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { DAY_MS } from "@cawco/core/time";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { accountForecasts, carrySequence, readPeriods } from "../forecast";
@@ -227,18 +227,19 @@ export const accountPlacementRoutes = ({
   /**
    * Why a routing save can't route `provider` by `choice`, or undefined when
    * it can. Spread and Soonest reset weigh the limits CawCo reads, so a
-   * provider it reads none for is routed Pinned or Fill first; ChatGPT is
-   * routed Pinned alone (core `isChatgptPlan`); a pin names an account.
+   * provider it reads none for is routed Pinned or Fill first; one with
+   * plans (core `routesOnePlan`: ChatGPT, Antigravity) is routed Pinned
+   * alone; a pin names an account.
    */
   const choiceRefusal = (
     provider: string,
     choice: { pinnedAccountId?: string; strategy: PlacementStrategy }
   ) => {
     if (!strategiesFor(provider).includes(choice.strategy)) {
-      if (isChatgptPlan({ provider })) {
+      if (routesOnePlan(provider)) {
         return problem(400, {
-          code: "chatgpt-pinned-only",
-          detail: chatgptPlanWords.pinnedOnly,
+          code: "one-plan-pinned-only",
+          detail: onePlanWords(provider).pinnedOnly,
         });
       }
       const name =
