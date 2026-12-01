@@ -693,6 +693,29 @@
 
    The ground is the ladder's (`surface`, `surface-flow`, `lift`,
    `recess`); these carry the edge alone, for what draws its own ground. */
+/* An option tile's room, registered as lengths so it computes to px: a
+   dial on a design graph reads it as a figure and turns it (stage.ts
+   `writtenOf`), where an unregistered one computes to its calc() words. */
+@property --spacing-tile-py {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+@property --spacing-tile-px {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+@property --spacing-tile-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 4px;
+}
+@property --spacing-tile-picture-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 12px;
+}
 @property --ring {
   syntax: "*";
   inherits: false;
