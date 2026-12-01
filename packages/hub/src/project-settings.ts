@@ -233,12 +233,18 @@ const definition = z.object({
     .describe(
       "Left out: read only. A starting set can be proposed again at any time."
     ),
-  reason: z.string().optional(),
+  reason: z
+    .string()
+    .optional()
+    .describe("With changes: why, in one sentence the person reads."),
   ask: z
     .boolean()
     .optional()
     .describe("true asks the person first; create_repo always does."),
-  project: z.string().optional(),
+  project: z
+    .string()
+    .optional()
+    .describe("Your own project, by its name or id; default yours."),
 });
 
 const DESCRIPTION =

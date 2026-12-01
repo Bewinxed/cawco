@@ -18,33 +18,71 @@ const rightSaid: Record<ReachRight, string> = {
 const askCall = (right: ReachRight, at: string) =>
   `reach_ask(at="${at}", right="${right}", reason)`;
 
+/** A session's line, as every tool and refusal names it (hub reach.ts). */
+const LINE = "your line (you, the sessions above you and those under you)";
+
+/** Who sees another's work without a grant (reach.ts `see`), said once for every tool and refusal. */
+const SEES = `You see the work of ${LINE}, your project's when you lead it, what its cold sessions left, and what a grant or a link handed to you names.`;
+
+/** Who copies and runs in another's work without a grant (reach.ts `copy`). */
+const COPIES =
+  "You copy and run in your own work, the work of sessions under you, your project's when you lead it, and what a copy grant names.";
+
+/** Who messages another session without a grant (reach.ts `message`). */
+const MESSAGES = `You message ${LINE} and your project's lead; any other session takes a message grant.`;
+
+/** The grant model, one line on every tool that writes, asks for or lists a grant. */
+const GRANTS =
+  "A grant is one delegate's alone: its parent writes it with reach_grant, or by allowing the delegate's reach_ask with answer_delegate (the person may allow it on the delegate's card), and revokes it with reach_grant.";
+
+/** How a tool's parameter names another agent's work: never a machine, which is no one's. */
+const WORK =
+  "a session, workspace, work item or artifact, by its handle, id or cawco: link";
+
+/** What each right lets its holder do, as a `right` parameter says it. */
+const RIGHTS =
+  "see: read its files, artifacts and report. copy: copy its tree or run a command there. message: handoff to its session.";
+
 export const reachWords = {
   rightSaid,
+  /** A tool's `at` that names where it reads or runs: any place, a machine included (hub places.ts). */
+  place:
+    "A session, workspace, work item, artifact or machine, by its handle, id or cawco: link",
+  /** A tool's parameter that names another agent's work, mid-sentence: never a machine. */
+  work: WORK,
+  sees: SEES,
+  copies: COPIES,
+  messages: MESSAGES,
+  grants: GRANTS,
+  /**
+   * The server's instructions, after how a thing is named (core
+   * references.ts `REFERENCE_GUIDANCE`): how a tool takes it back, and the
+   * reach rule in one sentence.
+   */
+  guidance: `A tool takes any of them by that link, its handle or its id, and the place it reads or runs in as \`at\`. You reach ${LINE} and, as its lead, your project; anything else takes a grant, which a delegate asks its parent for with reach_ask.`,
   /** A tool refused the caller sight of `said`, named by the handle `at`. */
   seeRefused: (said: string, at: string) =>
-    `You don't reach ${said}: only your own line (you, the sessions above you and those under you), your project's lead, or a session granted it does. Ask your parent for it with ${askCall("see", at)}.`,
+    `You don't see ${said}. ${SEES} Ask your parent for it with ${askCall("see", at)}.`,
   /** A tool refused the caller a copy of `said`, or a command run there. */
   copyRefused: (said: string, at: string) =>
-    `You can't copy or run in ${said}: only a session above its work, your project's lead, or a session granted it can. Ask your parent for it with ${askCall("copy", at)}.`,
+    `You can't copy or run in ${said}. ${COPIES} Ask your parent for it with ${askCall("copy", at)}.`,
   /** `handoff` refused the caller a message to session `said`. */
   messageRefused: (said: string, at: string) =>
-    `You can't message ${said}: a delegate messages the sessions above and under it and its project's lead, and others only once its parent grants it. Ask your parent for it with ${askCall("message", at)}.`,
+    `You can't message ${said}. ${MESSAGES} Ask your parent for it with ${askCall("message", at)}.`,
 
   grantTool: {
-    description:
-      "Grants one of your delegates the right to see, copy and run in, or message another agent or its work, or revokes it. Use it when a delegate must build on or talk to another agent's work.",
-    delegate: "Your delegate, at any depth under you: its handle or id.",
-    at: "The other agent, or its workspace, work item or artifact: any handle.",
-    right:
-      "see: read its files and artifacts. copy: copy its tree or run a command there. message: handoff to its session.",
-    revoke: "true takes the grant back; without right, every right on it.",
+    description: `Grants one of your delegates the right to see, copy and run in, or message work outside its line, or revokes it. Use it when a delegate must build on or talk to another agent's work. ${GRANTS}`,
+    delegate:
+      "Your delegate, at any depth under you and in your project: its handle, id or cawco: link.",
+    at: `The other agent's work: ${WORK}. A message grant names the session working there.`,
+    right: RIGHTS,
+    revoke:
+      "true takes back the grants you or a session under you made on `at`: `right` alone, or every right without it.",
   },
   askTool: {
-    description:
-      "Asks your parent for the right to see, copy and run in, or message another agent or its work. Use it when a tool refused you another agent's work or session.",
-    at: "The other agent, or its workspace, work item or artifact: any handle.",
-    right:
-      "see: read its files and artifacts. copy: copy its tree or run a command there. message: handoff to its session.",
+    description: `Asks your parent for the right to see, copy and run in, or message work outside your line. Use it when a tool refused you another agent's work or session; the answer arrives as a message. ${GRANTS}`,
+    at: `The other agent's work: ${WORK}. A message right names the session working there.`,
+    right: RIGHTS,
     reason: "Why your work needs it, in one line.",
   },
 

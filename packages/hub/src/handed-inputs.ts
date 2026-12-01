@@ -25,6 +25,7 @@ import { readRange } from "@cawco/core/file-range";
 import type { InstanceRow, SessionAttachment } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
+import { reachWords } from "@cawco/core/words/reach";
 import { workWords } from "@cawco/core/words/work";
 import { firstNames } from "@cawco/providers/names";
 import { ElysiaStatus, problem } from "elysia";
@@ -265,7 +266,10 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
           403,
           "handed-item-unreached",
           entry,
-          `you don't see ${item.title} (${shortId(item.id)}): a session of your delegation tree in its project worked there, your project's lead, or one who handed it to you by its link sees it`
+          reachWords.seeRefused(
+            `${item.title} (${shortId(item.id)})`,
+            shortId(item.id)
+          )
         );
   };
 
@@ -463,7 +467,10 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
           403,
           "handed-session-unreached",
           entry,
-          `you don't see session ${shortId(found.id)}: a session of your delegation tree in its project, your project's lead, or one who handed it to you by its link sees it`
+          reachWords.seeRefused(
+            `session ${shortId(found.id)}`,
+            shortId(found.id)
+          )
         );
   };
 

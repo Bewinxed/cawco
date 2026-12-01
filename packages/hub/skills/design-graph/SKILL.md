@@ -84,5 +84,5 @@ One design, a piece or a whole screen, reaches the person on its design graph. T
 | Tuning landed | `dials` or `tuned` holds a value the code does not carry |
 | Directions on one graph | Two or more designs reached them as separate artifacts, or on a decision page |
 | One design, one graph | A design reached them as a preview to judge, as a yes or no, or as a second artifact per width or scheme |
-| One screen, one name | A screen your tree already put in the panel reached it again under a new name |
+| One screen, one name | A screen your line already put in the panel reached it again under a new name |
 | Readings stay yours | A graph made for your own checking was opened without `reading: true` |

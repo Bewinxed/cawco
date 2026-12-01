@@ -265,6 +265,17 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
   }
 };
 
+/** Who messages without the message right's rule (reach.ts `message`, way `person`): a session that answers to the person, not to a parent. */
+const SESSION_MESSAGES_ALL =
+  "A session with no work item, as the person's own, messages every one.";
+
+/** How a tool's parameter names a session: every form handles.ts reads. */
+const SESSION_NAMED = "its handle, id, directory or cawco: link";
+
+/** How `handoff`'s target names a session by the work it does (places.ts `sessionNamed`). */
+const WORK_REACHES =
+  "a workspace, work item or artifact by its handle, id or cawco: link, reaching the session working there";
+
 /**
  * `handoff`'s description: a session that may start delegates is told how
  * one is guided and reopened; a leaf that starts none, which has no
@@ -275,8 +286,8 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
  */
 const handoffDescription = (startsNone: boolean): string =>
   startsNone
-    ? "Messages to another session: your parent, or a session your parent let you message. Use it to ask your parent while you work, or to tell a session what you found in its work."
-    : "Messages to another session: your delegate, while it works or after it reported, or a session that already owns the work. Use it to guide or reopen a delegate, or to brief a running session on its own work; new standalone work goes to delegate.";
+    ? `Messages to another session: your parent, or a session that owns work you found something in. Use it to ask your parent while you work, or to tell a session what you found in its work. ${reachWords.messages}`
+    : `Messages to another session: your delegate, while it works or after it reported, or a session that already owns the work. Use it to guide or reopen a delegate, or to brief a running session on its own work; new standalone work goes to delegate. ${reachWords.messages} ${SESSION_MESSAGES_ALL}`;
 
 /** `handoff`'s target and message, every session's; a delegate's reopening is said to a session that has delegates. */
 const handoffShape = (startsNone: boolean) => ({
@@ -284,8 +295,8 @@ const handoffShape = (startsNone: boolean) => ({
     .string()
     .describe(
       startsNone
-        ? "A handle (cockpit#5a167bde), a mention or link, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there."
-        : "A handle (cockpit#5a167bde), a mention or link, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there. A delegate that reported reopens its item in the same session."
+        ? `The session: ${SESSION_NAMED} (cockpit#5a167bde), or its title; or ${WORK_REACHES}.`
+        : `The session: ${SESSION_NAMED} (cockpit#5a167bde), or its title; or ${WORK_REACHES}. A delegate that reported reopens its item in the same session.`
     ),
   message: z
     .string()
@@ -307,7 +318,7 @@ const inputsParameter = () =>
   handedInputsListed
     .optional()
     .describe(
-      "Files for its inputs folder: absolute paths to files or folders on your machine; what the hub holds, as {report|assets|artifact|pins|find|attachment: id or handle}; text files of a workspace or session you see, as {files: paths from its root, at: its handle}; or {text, name} or {blob: base64, name}."
+      "Files for its inputs folder: absolute paths to files or folders on your machine; what the hub holds, as {report|assets|artifact|pins|find|attachment: its handle, id or cawco: link}; text files of work you see, as {files: paths from its root, at: a session, workspace, work item or artifact, by its handle, id or cawco: link}; or {text, name} or {blob: base64, name}."
     );
 
 /** `handoff`'s call: the message, with files for the receiver's inputs folder. */
@@ -520,8 +531,13 @@ export function handoffTools(view: ToolView) {
           .min(1)
           .optional()
           .describe("Git URL or host/path; omitted, this project's."),
-        title: z.string().trim().min(1).optional(),
-        body: z.string().optional(),
+        title: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("An issue's or pull request's title."),
+        body: z.string().optional().describe("Its text, in markdown."),
         head: z
           .string()
           .trim()
@@ -750,13 +766,13 @@ export function handoffTools(view: ToolView) {
           .string()
           .optional()
           .describe(
-            "An earlier delegate's workspace, or its session, work item or artifact, by handle: the brief goes to its last session as a follow-up, landing as this call's `lands` says, never the earlier item's. Not with type, model, harness, skills, fork or machine."
+            "An earlier delegate's work to follow up: its session, workspace, work item or artifact, by its handle, id or cawco: link. The brief goes to its last session, landing as this call's `lands` says, never the earlier item's. Not with type, model, harness, skills, fork or machine."
           ),
         from: z
           .string()
           .optional()
           .describe(
-            "An ended delegate's workspace, or its session, work item or artifact, by handle: the new one is cut at its branch head, its commits included. Only a session above that work, or its project's lead, copies it. New or clean-slate work leaves it out."
+            `An ended delegate's work to start from: its session, workspace, work item or artifact, by its handle, id or cawco: link. The new workspace is cut at its branch head, its commits included. ${reachWords.copies} New or clean-slate work leaves it out.`
           ),
         fork: z
           .boolean()
@@ -804,7 +820,7 @@ export function handoffTools(view: ToolView) {
           .min(1)
           .optional()
           .describe(
-            "The task it does, like tsk-12: an attempt at it, your prompt above its task file, run where the task runs; landing moves it on. Not with workspace, host, cwd or machine."
+            "The task it does: its id, like tsk-12, or its link, cawco:task/<project>/tsk-12. An attempt at it, your prompt above its task file, run where the task runs; landing moves it on. Not with workspace, host, cwd or machine."
           ),
       },
       (
@@ -862,7 +878,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "delegate_list",
-      "Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with `target` while one works and you need its progress or context before its report.",
+      `Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with \`target\` while one works and you need its progress or context before its report. ${reachWords.grants}`,
       {
         target: z
           .string()
@@ -870,7 +886,7 @@ export function handoffTools(view: ToolView) {
           .min(1)
           .optional()
           .describe(
-            "A delegate's handle, directory or id, as handoff takes it: that one delegate in full, its step now, its last steps, its context against its model's window, what it has made so far and its last words."
+            `A delegate, by ${SESSION_NAMED}: that one delegate in full, its step now, its last steps, its context against its model's window, what it has made so far and its last words.`
           ),
         page: z
           .number()
@@ -964,9 +980,7 @@ export function handoffTools(view: ToolView) {
         session: z
           .string()
           .min(1)
-          .describe(
-            "Its id, short id, or directory name; another session than this one."
-          ),
+          .describe(`Another session than this one, by ${SESSION_NAMED}.`),
         from: z
           .enum(["summary", "asks"])
           .optional()
@@ -1012,7 +1026,9 @@ export function handoffTools(view: ToolView) {
       {
         target: z
           .string()
-          .describe("Its handle, directory or id; or a queued delegate's id."),
+          .describe(
+            `Your delegate, by ${SESSION_NAMED}; or a queued delegate's id.`
+          ),
       },
       ({ target }, _format, bound) => bound.actions.stopDelegate(target),
       sentence
@@ -1041,7 +1057,7 @@ export function handoffTools(view: ToolView) {
       "interrupt_delegate",
       "Interrupts one of your delegates mid-turn without ending it, its state kept. Use it to stop a turn going the wrong way before you redirect it with handoff.",
       {
-        target: z.string().describe("Its handle, directory or id."),
+        target: z.string().describe(`Your delegate, by ${SESSION_NAMED}.`),
       },
       ({ target }, _format, bound) =>
         Promise.resolve(bound.actions.interruptDelegate(target)),
@@ -1073,9 +1089,11 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "answer_delegate",
-      'Answers or forwards an ask your delegate routed to you. Use it when a "[delegate-ask ...]" message reaches you.',
+      `Answers or forwards an ask your delegate routed to you. Use it when a "[delegate-ask ...]" message reaches you. ${reachWords.grants}`,
       {
-        target: z.string().describe("Its handle, directory or id."),
+        target: z
+          .string()
+          .describe(`The delegate that asked, by ${SESSION_NAMED}.`),
         requestId: z.string().describe("The message's request=."),
         answers: z
           .record(z.string(), z.string())
@@ -1087,12 +1105,14 @@ export function handoffTools(view: ToolView) {
           .boolean()
           .optional()
           .describe(
-            "true refuses the ask; with neither deny nor answers, it is allowed as asked."
+            "true refuses the ask; with neither deny nor answers, it is allowed as asked, a reach_ask's grant written."
           ),
         forward: z
           .boolean()
           .optional()
-          .describe("true: only the person can answer; it goes to them."),
+          .describe(
+            "true: only the person can answer; it goes to them. A reach_ask is yours to answer, never forwarded."
+          ),
       },
       ({ target, requestId, answers, deny, forward }, _format, bound) =>
         Promise.resolve(
@@ -1149,7 +1169,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "open_items",
-      "Your open items: your plan, task to-dos, filed tasks, your asks, every question your tree put to the person, and your project's open questions to them. Use it first after a compaction, and to see which questions were answered.",
+      "Your open items: your plan, task to-dos, filed tasks, your asks, every question you and your delegates put to the person, and your project's open questions to them. Use it first after a compaction, and to see which questions were answered.",
       {
         cursor: z
           .string()
@@ -1547,10 +1567,6 @@ export interface Listable {
 const loadingLine = (listable: Listable): string =>
   `On Claude, ${listable.names.filter((name) => listable.upfront.has(name)).join(", ")} load upfront; every other one loads through ToolSearch by name or prefix.`;
 
-/** How `response_format` answers (mcp-tool.ts), said once for every tool. */
-const ANSWERS =
-  'response_format: "detailed" returns the hub\'s whole record as JSON, for when the words leave out what you need.';
-
 /**
  * How a leaf carries its brief to the end, from Prompting Claude Fable 5.2,
  * "Finish the whole task": a leaf runs unattended, most at the `medium` and
@@ -1583,7 +1599,7 @@ export function handoffInstructions(
   // dashboard draws the link as that session's chip.
   // Who decides' kinds are the fleet's rows: the live list, read as the
   // session starts, so a kind added reaches the next session.
-  const naming = `${DECIDES_RULE} ${kindsLine(kinds)}\n\n${REFERENCE_GUIDANCE}\n\n${BLOCKS}\n\n${ANSWERS}`;
+  const naming = `${DECIDES_RULE} ${kindsLine(kinds)}\n\n${REFERENCE_GUIDANCE} ${reachWords.guidance}\n\n${BLOCKS}`;
   // Sessions said image generation was unavailable on models without it:
   // the tool is the hub's, on every model, and stays the session's own.
   const images = names.includes("generate_image")

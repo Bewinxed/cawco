@@ -563,7 +563,9 @@ const MEMORY_RULE_DEFINITION = defineTool(
   "memory_rule",
   projectRulesWords.ruleTool,
   {
-    action: z.enum(["remove", "reword", "add"]),
+    action: z
+      .enum(["remove", "reword", "add"])
+      .describe("add a rule, reword one, or remove one."),
     rule: z
       .string()
       .optional()

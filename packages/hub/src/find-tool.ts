@@ -196,7 +196,10 @@ const newerFirst = (a: ListedAt, b: ListedAt): number =>
 
 const INPUT = {
   query: z.string().optional().describe("Plain words."),
-  kinds: z.array(z.enum(FIND_KINDS)).optional(),
+  kinds: z
+    .array(z.enum(FIND_KINDS))
+    .optional()
+    .describe("Only hits of these kinds; default every kind."),
   project: z
     .string()
     .optional()
