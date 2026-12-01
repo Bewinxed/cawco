@@ -1,8 +1,9 @@
 /**
  * The one way the dashboard puts up a toast. It has svelte-sonner's own
  * `toast` shape (`toast()`, `.success`, `.error`, `.info`, `.warning`,
- * `.custom`, `.dismiss`, `.getActiveToasts`), and it keeps every new toast
- * in a macrotask of its own.
+ * `.custom`, `.dismiss`, `.getActiveToasts`), its `icon` an icon of what
+ * the toast is about ({@link ToastData}), and it keeps every new toast in a
+ * macrotask of its own.
  *
  * svelte-sonner (1.2.3, the latest) measures a toast once, as it mounts. Of
  * two toasts made in one tick, the first is already second in line when it
@@ -20,11 +21,39 @@
  * `remeasure` after the update notice opened) changes in place and mounts
  * nothing, so it goes through at once.
  */
-import { toast as sonner } from "svelte-sonner";
+import { type Component, untrack } from "svelte";
+import type { SVGAttributes } from "svelte/elements";
+import { type ExternalToast, toast as sonner } from "svelte-sonner";
 
 type Id = string | number;
-type Show = typeof sonner.success;
 type Custom = typeof sonner.custom;
+type Glyph = Component<SVGAttributes<SVGSVGElement>>;
+
+/** The statuses a toast says (sonner's kinds, loading aside). */
+export type ToastKind = "success" | "error" | "warning" | "info";
+
+/**
+ * A toast's options: sonner's own, with `icon` an icon of what the toast is
+ * about (the machine that joined, the file a draft was of). Its lead is the
+ * kit's icon tile holding it, in the tile tone of the status the toast says
+ * (ui/sonner toast-lead.svelte); with none, a status's tile holds the
+ * status's glyph.
+ */
+type ToastData = Omit<ExternalToast, "icon"> & { icon?: Glyph };
+type Show = (message: string, data?: ToastData) => Id;
+
+/** The kit's toast lead, as the toaster hands it down. */
+type Lead = Component<{ kind?: ToastKind; icon?: Glyph }>;
+let lead: Lead | undefined;
+
+/**
+ * The kit's toaster names the lead it draws (ui/sonner sonner.svelte, as
+ * its module loads): this module stands under the kit and imports none of
+ * it.
+ */
+export function leadToastsWith(drawn: Lead): void {
+  lead = drawn;
+}
 
 /** New toasts waiting for a macrotask of their own, oldest first. */
 const waiting: { id: Id; show: () => void }[] = [];
@@ -69,11 +98,13 @@ const onScreen = (id: Id): boolean =>
 /**
  * Puts `show` through: at once when it changes a toast already on screen
  * or when nothing was made this macrotask and nothing waits, else after
- * those that wait.
+ * those that wait. Whether it is on screen is read untracked: a toast made
+ * from an effect (a story's frame) never makes that effect hang on the
+ * toaster's list, which the toast it makes changes.
  */
 function put(id: Id, show: () => void): Id {
   const queued = waiting.some((entry) => entry.id === id);
-  if (!queued && onScreen(id)) {
+  if (!queued && untrack(() => onScreen(id))) {
     show();
   } else if (waiting.length === 0 && !madeThisTurn) {
     makeNow(show);
@@ -93,11 +124,29 @@ const idOf = (given: Id | undefined): Id => {
   return `cawco-toast-${made}`;
 };
 
+/**
+ * The lead sonner draws for a toast given an icon: the kit's lead holding
+ * it, in `kind`'s tone. sonner draws a toast's own `icon` with no props, so
+ * the kind and the icon are bound here; the lead is read as it draws, when
+ * the toaster drawing it has named it.
+ */
+const leadOf =
+  (kind: ToastKind | undefined, icon: Glyph): Component =>
+  (internals, props) =>
+    lead?.(internals, { ...props, kind, icon }) ?? {};
+
 const through =
-  (show: Show): Show =>
+  (show: typeof sonner.success, kind?: ToastKind): Show =>
   (message, data) => {
-    const id = idOf(data?.id);
-    return put(id, () => show(message, { ...data, id }));
+    const { icon, ...rest } = data ?? {};
+    const id = idOf(rest.id);
+    return put(id, () =>
+      show(message, {
+        ...rest,
+        id,
+        ...(icon ? { icon: leadOf(kind, icon) } : {}),
+      })
+    );
   };
 
 const custom: Custom = (component, data) => {
@@ -116,10 +165,10 @@ function dismiss(id?: Id): Id | undefined {
 }
 
 export const toast = Object.assign(through(sonner), {
-  success: through(sonner.success),
-  error: through(sonner.error),
-  info: through(sonner.info),
-  warning: through(sonner.warning),
+  success: through(sonner.success, "success"),
+  error: through(sonner.error, "error"),
+  info: through(sonner.info, "info"),
+  warning: through(sonner.warning, "warning"),
   custom,
   dismiss,
   getActiveToasts: sonner.getActiveToasts,

@@ -47,6 +47,7 @@ import { updatesWords } from "@cawco/core/words/updates";
 import { untrack } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
 import { buttonVariants } from "#lib/components/ui/button/index.js";
+import { IconDownload } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
 import { person } from "../person.svelte";
 import { leaveForBuild, reloadedFor, unsavedWords } from "../reload.svelte";
@@ -87,6 +88,7 @@ async function go(build: string, chosen: boolean): Promise<void> {
 function offer(minutes: number): void {
   toast(updatesWords.pageReady, {
     id: UPDATE_TOAST,
+    icon: IconDownload,
     description: updatesWords.pageUpdatesItself(minutes),
     duration: Number.POSITIVE_INFINITY,
     // The words take the toast's first line whole, the two acts the second

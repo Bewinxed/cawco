@@ -23,6 +23,7 @@ import { detach } from "@cawco/core/detach";
 import type { HeldRows } from "@cawco/core/forgotten-project";
 import { projectEndWords } from "@cawco/core/words/project-ends";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
+import { IconFolder } from "#lib/icons.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { toast } from "#lib/platform/toasts.js";
 import { goto } from "$app/navigation";
@@ -130,6 +131,7 @@ export function offerBringBack(project: { id: string; name: string }): void {
   const id = `forgot:${project.id}`;
   toast(projectEndWords.forgot(project.name), {
     id,
+    icon: IconFolder,
     action: {
       label: projectEndWords.bringBack,
       onClick: () => {
@@ -155,7 +157,9 @@ export async function tryHeldAgain(one: HeldRows): Promise<void> {
     const retried = await retryHeldRows(one.id, one.forgottenAt);
     if (retried.held.length === 0) {
       refusals.delete(key);
-      toast(projectTrashWords.heldAllBack(retried.name, retried.back));
+      toast(projectTrashWords.heldAllBack(retried.name, retried.back), {
+        icon: IconFolder,
+      });
       return;
     }
     refusals.set(key, {

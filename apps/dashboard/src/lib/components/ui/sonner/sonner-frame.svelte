@@ -3,22 +3,26 @@
    * The kit's Toaster in a frame of its own (its states file's): its layer
    * held in a box (`contain: layout`, so the fixed layer stands in the
    * frame), holding the toasts the mock sends it, each kept on screen. The
-   * toaster takes its own id, so its toasts reach it alone.
+   * toaster takes its own id, so its toasts reach it alone. They go up
+   * through the dashboard's one toast call, as the app's do.
    */
-  import { toast } from "svelte-sonner";
+  import type { Component } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
+  import { toast } from "#lib/platform/toasts.js";
   import Toaster from "./sonner.svelte";
 
   let {
     toasts,
     height,
   }: {
-    /** Each toast's words, its line, its action and the status its glyph
-        says, sent as the frame opens. */
+    /** Each toast's words, its line, its action, the status its tile
+        says and an icon of what it is about, sent as the frame opens. */
     toasts: {
       words: string;
       line?: string;
       action?: string;
       status?: "success" | "error" | "warning" | "info";
+      icon?: Component<SVGAttributes<SVGSVGElement>>;
     }[];
     /** The frame's height, px: room for the toasts. */
     height: number;
@@ -32,6 +36,7 @@
         toasterId: id,
         duration: Number.POSITIVE_INFINITY,
         description: one.line,
+        icon: one.icon,
         action: one.action
           ? { label: one.action, onClick: () => undefined }
           : undefined,
@@ -49,5 +54,5 @@
   class="relative h-(--frame-h) w-sm max-w-full overflow-clip contain-layout"
   style:--frame-h={`${height}px`}
 >
-  <Toaster expand {id} position="bottom-right" />
+  <Toaster expand {id} position="bottom-right" visibleToasts={toasts.length} />
 </div>

@@ -17,6 +17,7 @@ import { isImageMediaType } from "@cawco/core/attachments";
 import { cutShort } from "@cawco/core/words/helpers";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { DraftRecordSchema } from "#lib/cawco/stored-shapes.js";
+import { IconPen } from "#lib/icons.js";
 import { newId } from "#lib/platform/id.js";
 import { toast } from "#lib/platform/toasts.js";
 import { database, done, result, DRAFTS as STORE } from "./idb";
@@ -202,7 +203,8 @@ export async function saveDraft(
     toast.info(
       transcriptWords.draftDropped(
         first ? `"${first}"` : "a draft with attachments and no words"
-      )
+      ),
+      { icon: IconPen }
     );
   }
 }
