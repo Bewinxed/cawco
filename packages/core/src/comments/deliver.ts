@@ -2,6 +2,7 @@
 
 import { humanSize } from "../attachments";
 import { fileSpotDetail, readFileSpot } from "../file-spot";
+import type { PreviewElement } from "../preview/protocol";
 import type { CanvasDirection } from "../stage";
 import { chainWords, statesFileLine, wroteLine } from "../words/comment-lines";
 import { fileViewerWords } from "../words/file-viewer";
@@ -60,6 +61,16 @@ const inFileLine = (anchor: PageAnchor): string[] => {
 };
 
 /**
+ * A pin's source line: its file:line:column; where its framework captured
+ * no place (a React 19 element past React's stack captures), its place
+ * said to be unknown, inside the component that holds it where one is named.
+ */
+const sourceLine = (source: NonNullable<PreviewElement["source"]>): string =>
+  source.file
+    ? `- Source: ${source.file}${source.line ? `:${source.line}` : ""}${source.column ? `:${source.column}` : ""} (${source.framework}, ${source.of})`
+    : `- Source: place unknown${source.component ? `, inside ${source.component}` : ""} (${source.framework}, ${source.of})`;
+
+/**
  * What a pin stands on, one line per fact, under its heading: the element by
  * its selector (or a canvas's element), the frames and artifact it stands
  * in, its source's file:line, the components it is inside, its state, its
@@ -98,11 +109,7 @@ export const pinStandsOn = (
     ...(anchor.frames?.length
       ? [`- Inside the frame: ${anchor.frames.join(" › ")}`]
       : []),
-    ...(source?.file
-      ? [
-          `- Source: ${source.file}${source.line ? `:${source.line}` : ""}${source.column ? `:${source.column}` : ""} (${source.framework}, ${source.of})`,
-        ]
-      : []),
+    ...(source ? [sourceLine(source)] : []),
     ...(chain ? [`- Inside: ${chain}`] : []),
     ...(direction ? [`- Direction: ${direction.name}`] : []),
     ...(elsewhere && anchor.sheet
