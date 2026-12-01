@@ -2981,13 +2981,14 @@
 @utility tile-words-inset {
   padding-inline: calc(var(--spacing-tile-bare-px) + 1px);
 }
-/* A bare option reaching `--tile-bleed` past its box at its sides and foot,
-   its words held where they stood by as much padding. */
+/* A bare option reaching `--tile-bleed` past its box on every side, its
+   words held where they stood by as much padding: its pick's highlight
+   keeps that room round them, over its name as under its line, and a badge
+   on its name's line stands inside it (its top, into the picture's gap). */
 @utility tile-bleed {
-  margin-inline: calc(var(--tile-bleed, 0px) * -1);
-  margin-block-end: calc(var(--tile-bleed, 0px) * -1);
+  margin: calc(var(--tile-bleed, 0px) * -1);
   --mark-px: calc(var(--spacing-tile-bare-px) + var(--tile-bleed, 0px));
-  padding-block-end: calc(var(--mark-py) + var(--tile-bleed, 0px));
+  padding-block: calc(var(--mark-py) + var(--tile-bleed, 0px));
 }
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the

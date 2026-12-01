@@ -51,14 +51,18 @@
   {:else if look === "ledger"}
     <Elevated as="ul" class="m-0 list-none" flush look="panel">
       {#each RUNS as run (run.name)}
+        <!-- Its name reads whole: where its row runs out of room, the
+             name's where and when go under it together. -->
         <li
-          class="flex min-w-0 items-baseline gap-space-2 px-space-4 py-space-2 not-first:border-t not-first:border-t-ui"
+          class="flex min-w-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 px-space-4 py-space-2 not-first:border-t not-first:border-t-ui"
         >
-          <span class="min-w-0 flex-1 truncate type-label text-tx"
+          <span class="min-w-0 flex-auto type-label wrap-break-word text-tx"
             >{run.name}</span
           >
-          <span class="type-meta text-tx-2">{run.where}</span>
-          <span class="type-meta text-tx-2 tabular-nums">{run.when}</span>
+          <span class="flex gap-space-2 type-meta text-tx-2">
+            <span>{run.where}</span>
+            <span class="tabular-nums">{run.when}</span>
+          </span>
         </li>
       {/each}
     </Elevated>

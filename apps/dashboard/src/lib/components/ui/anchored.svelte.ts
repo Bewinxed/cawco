@@ -99,6 +99,13 @@ export interface Placement {
   side?: LayerSide;
   /** How far off its anchor it stands. */
   sideOffset?: number;
+  /**
+   * It spans the room it stands in across, less `collisionPadding` each
+   * side, above or below its anchor: a popover under the phone line
+   * (DESIGN.md, Breakpoints). The room is its containing block: the
+   * viewport, or the box that holds a layer drawn in place.
+   */
+  spans?: boolean;
 }
 
 /** What a kit content takes from its site of where its layer stands. */
@@ -111,6 +118,7 @@ export type LayerPlacement = Pick<
   | "fixedSide"
   | "side"
   | "sideOffset"
+  | "spans"
 >;
 
 /** Every layer's anchor names are its own kind's (core anchor-names `anchorName`). */
@@ -332,7 +340,15 @@ function inlineFallbacks(place: Placement, side: LayerSide): string[] {
  * its margins and the fallbacks it tries, in order. The `@position-try`
  * rules are design.css's; they read `--kit-offset` and `--kit-gutter`.
  */
-function placeStyle(place: Placement): Record<string, string> {
+function placeStyle(given: Placement): Record<string, string> {
+  // Spanning its room, it stands centred above or below its anchor.
+  const place: Placement = given.spans
+    ? {
+        ...given,
+        align: "center",
+        side: BLOCK.has(given.side ?? "bottom") ? given.side : "bottom",
+      }
+    : given;
   const side = place.side ?? "bottom";
   const align = place.align ?? "center";
   const block = BLOCK.has(side);
@@ -354,6 +370,10 @@ function placeStyle(place: Placement): Record<string, string> {
     "position-try-fallbacks": fallbacks.join(", "),
     "position-try-order":
       block && !place.fixedSide ? "most-block-size" : "normal",
+    // Its room's width (its area's, which spans it), less its margins.
+    "inline-size": place.spans
+      ? `calc(100% - ${margin.left + margin.right}px)`
+      : "",
     "--kit-offset": `${place.sideOffset ?? 0}px`,
     "--kit-gutter": `${place.collisionPadding ?? 0}px`,
   };

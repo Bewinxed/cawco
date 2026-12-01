@@ -47,14 +47,20 @@
 <div class="flex flex-col gap-space-6">
   <figure class="flex min-w-0 flex-col gap-space-2">
     <figcaption class="text-tx-2 type-meta">Layers, back to front</figcaption>
-    <div class="relative isolate grid h-72">
+    <!-- A plane is no wider than the box less how far the front plane is
+         moved in (`--plane-reach`), so the front one ends inside the box
+         on a phone too. -->
+    <div
+      class="relative isolate grid h-72"
+      style:--plane-reach={`calc(${LAYERS.length - 1} * var(--spacing-space-8))`}
+    >
       {#each LAYERS as layer, index (layer.token)}
         <div
           class={[
             elevatedVariants({
               look: "float",
               class:
-                "col-start-1 row-start-1 h-28 w-64 translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
+                "col-start-1 row-start-1 h-28 w-64 max-w-[calc(100%-var(--plane-reach))] translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
             }),
             layer.z,
           ]}

@@ -106,8 +106,12 @@
     value?.split(",")[0]?.replaceAll('"', "").replace(PAIR_PREFIX, "").trim() ??
     "";
 
-  /** Each type role: a line of what it sets in the product, and what it is for. */
-  const ROLE: Record<string, { sample: string; use: string }> = {
+  /**
+   * Each type role: a line of what it sets in the product, and what it is
+   * for. A `whole` line never wraps, as the product sets it: a command
+   * broken at its hyphens (`-` over `-all`) reads as another command.
+   */
+  const ROLE: Record<string, { sample: string; use: string; whole?: true }> = {
     "type-kpi": { sample: "14,280", use: "A figure read at a glance" },
     "type-title": {
       sample: "Deploy the hub to build-box",
@@ -128,6 +132,7 @@
     "type-code": {
       sample: "bun run check --all",
       use: "Commands, paths and output",
+      whole: true,
     },
   };
 </script>
@@ -177,12 +182,16 @@
             {#each shelf.names as name (name)}
               <li class="flex items-baseline justify-between gap-space-6">
                 <span
-                  class={["min-w-0 text-tx", TYPE_CLASS[name]]}
+                  class={[
+                    "min-w-0 text-tx",
+                    TYPE_CLASS[name],
+                    ROLE[name]?.whole && "whitespace-nowrap",
+                  ]}
                   {@attach probe(shelf.kind, name)}
                 >
                   {ROLE[name]?.sample}
                 </span>
-                <span class="flex flex-col items-end text-right">
+                <span class="flex flex-col items-end text-end">
                   <span class="type-label">{name.replace("type-", "")}</span>
                   <span class="text-tx-2 type-meta">{ROLE[name]?.use}</span>
                   <span class="text-tx-2 tabular-nums type-meta"

@@ -2,7 +2,8 @@
   /**
    * The kit's Tooltip in a frame of its own (its states file's): open over
    * the kit Button it names, drawn in place (the portal off) in a box with
-   * room for it, its words and the keys that do the same, on the side it
+   * room for it (`contain: layout`: its fixed layer stands in the frame and takes its side by the frame's room, not the page's),
+   * its words and the keys that do the same, on the side it
    * opens to, centred on its trigger or aligned to its start (its arrow
    * then slid off its centre, onto the trigger's).
    */
@@ -55,7 +56,7 @@
 
 <div
   class={[
-    "relative flex w-sm max-w-full",
+    "relative flex w-sm max-w-full contain-layout",
     side === "top" && "justify-center pt-(--frame-room)",
     side === "bottom" && "justify-center pb-(--frame-room)",
     side === "left" && "justify-end py-space-2",
