@@ -1,7 +1,7 @@
 /**
  * The kit's Input (Component Story Format 3, live components), mounted as
  * itself: empty with its placeholder, filled, a path typed exactly, a
- * number, refused and disabled. The meta's args are every story's; a
+ * number, refused, disabled, and a field with suggestions. The meta's args are every story's; a
  * story's own args are what it changes.
  */
 import Input from "./input.svelte";
@@ -48,4 +48,13 @@ export const Refused = {
 /** A field that can't be changed here. */
 export const Disabled = {
   args: { value: "build-box", disabled: true },
+};
+
+/** A field with suggestions: the unfold glyph at its end. */
+export const Suggests = {
+  args: {
+    "aria-label": "Machine",
+    list: "machines",
+    value: "nimbus-build-02",
+  },
 };

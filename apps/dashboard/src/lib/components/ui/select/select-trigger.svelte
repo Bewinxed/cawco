@@ -72,7 +72,7 @@
     // `control`): it opens a list, so it steps under a press and never moves.
     "control hitbox pointer-coarse:hitbox:touch-area rounded-sm",
     "mark-line flex w-fit",
-    "items-center justify-between gap-1.5 whitespace-nowrap",
+    "items-center justify-between gap-field-glyph whitespace-nowrap",
     "[--hit-edge:1px]",
     "px-space-3 text-tx",
     "type-body disabled:cursor-not-allowed",

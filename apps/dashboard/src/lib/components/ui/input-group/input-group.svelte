@@ -73,9 +73,9 @@
     // invalidation set restyles a whole subtree under every anchor on the
     // page (apps/dashboard/scripts/has-subject-check.ts).
     "[&>input:is([data-align=block-end]~*,:has(~[data-align=block-end]))]:pt-space-3",
-    "[&>input:is([data-align=inline-end]~*,:has(~[data-align=inline-end]))]:pe-1.5",
+    "[&>input:is([data-align=inline-end]~*,:has(~[data-align=inline-end]))]:pe-field-glyph",
     "[&>input:is([data-align=block-start]~*,:has(~[data-align=block-start]))]:pb-space-3",
-    "[&>input:is([data-align=inline-start]~*,:has(~[data-align=inline-start]))]:ps-1.5",
+    "[&>input:is([data-align=inline-start]~*,:has(~[data-align=inline-start]))]:ps-field-glyph",
     // A value's frame is dragged across: every part of it says so to the
     // pointer until its field holds the caret, a horizontal drag is the
     // frame's under a finger (a vertical one still scrolls), and its edge

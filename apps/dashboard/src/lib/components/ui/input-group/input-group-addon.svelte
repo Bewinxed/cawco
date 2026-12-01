@@ -19,11 +19,11 @@
           "order-last w-full justify-start px-space-3 pb-space-3 [.border-t]:pt-space-3",
       },
       /**
-       * `unit`: a figure's unit after it, in the figure's own role, muted (a dial's "px");
+       * `unit`: a figure's unit after it, the field glyph's room on, in the figure's own role, muted (a dial's "px");
        * `swatch`: a colour's swatch leading its value, its picker over it.
        */
       look: {
-        unit: "ps-space-1 type-body",
+        unit: "type-body",
         swatch: "relative ps-space-2 pe-0",
       },
     },
