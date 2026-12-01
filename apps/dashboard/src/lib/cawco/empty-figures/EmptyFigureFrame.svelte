@@ -6,6 +6,7 @@
    * where the scene has him, held still.
    */
   import Caw from "#lib/cawco/home/Caw.svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import {
     EmptyScene,
     type FigureScene,
@@ -22,15 +23,12 @@
   } = $props();
 </script>
 
-<div
-  class={[
-    "max-w-full rounded-lg surface-flow",
-    width === "desk" ? "w-271" : "w-97.5",
-  ]}
->
-  <EmptyScene pad="pane" {scene}>
-    {#snippet caw(status)}
-      <Caw size={88} still {status} />
-    {/snippet}
-  </EmptyScene>
+<div class={["max-w-full", width === "desk" ? "w-271" : "w-97.5"]}>
+  <Elevated flush look="panel">
+    <EmptyScene pad="pane" {scene}>
+      {#snippet caw(status)}
+        <Caw size={88} still {status} />
+      {/snippet}
+    </EmptyScene>
+  </Elevated>
 </div>

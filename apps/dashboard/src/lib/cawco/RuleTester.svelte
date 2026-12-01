@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { RuleDraft } from "@cawco/core/rules";
   import { ruleHits } from "@cawco/core/rules";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
 
@@ -59,6 +63,9 @@
 
   /** Where the hits are: a new set of marks cross-fades over the old. */
   const marked = $derived(hits.map((hit) => `${hit.start}-${hit.end}`).join());
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <!-- On the section's own surface: the editor's card holds no well of its
@@ -92,8 +99,13 @@
          over --duration-fast while the words stay put. The hits take the
          selection tint, as a search's matched words do. -->
     <div
+      data-level={panelLevel}
+      class={elevatedVariants({
+        look: "inset",
+        flush: true,
+        class: "relative grid max-h-40 overflow-y-auto type-body",
+      })}
       data-slot="grid"
-      class="relative grid max-h-40 overflow-y-auto rounded-sm type-body edge-flat"
     >
       <p
         data-slot="layer"

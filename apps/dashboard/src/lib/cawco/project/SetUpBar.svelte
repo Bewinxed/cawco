@@ -9,6 +9,7 @@
    */
   import { projectWords } from "@cawco/core/words/project";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconSuccess } from "#lib/icons.js";
 
   let {
@@ -26,7 +27,10 @@
 </script>
 
 <div
-  class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
+  class={wellVariants({
+    look: "bar",
+    class: "flex flex-wrap items-center gap-x-space-4 gap-y-space-2",
+  })}
   data-slot="draft-bar"
   data-state="set"
 >

@@ -7,6 +7,7 @@
    * closes the surface in front of the reader.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import Split from "./Split.svelte";
 
   let {
@@ -60,15 +61,15 @@
 {/snippet}
 
 {#snippet card()}
-  <div
-    class="flex h-full flex-col gap-space-3 rounded-lg bg-bg p-space-4 edge-float"
-  >
-    <h2 class="type-title text-tx">Plan</h2>
-    <p class="text-tx-2 type-body">
-      Fill the empty owner column from each session's project, then run the
-      migration check against last night's copy again.
-    </p>
-  </div>
+  <Elevated look="float">
+    <div class="flex h-full flex-col gap-space-3 p-space-4">
+      <h2 class="type-title text-tx">Plan</h2>
+      <p class="text-tx-2 type-body">
+        Fill the empty owner column from each session's project, then run the
+        migration check against last night's copy again.
+      </p>
+    </div>
+  </Elevated>
 {/snippet}
 
 <div

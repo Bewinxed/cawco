@@ -6,7 +6,7 @@
    *
    * The type and rhythm rules (the `msg-prose` component in the theme) reach
    * into the Markdown's own DOM on purpose. The markdown puts
-   * the `prose prose-sm …` class (see `#lib/prose.js`) on its own root div, and
+   * the `prose prose-sm …` class (see `#lib/components/ui/markdown/prose.js`) on its own root div, and
    * `prose-sm` declares its own font-size, line-height and per-element em
    * margins there — so anything set on `.msg` alone is inherited into that root
    * and then immediately overridden. The scale lives on the token sheet, not in

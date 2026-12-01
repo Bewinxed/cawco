@@ -10,6 +10,7 @@
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconExternal,
     IconLock,
@@ -67,7 +68,10 @@
   </div>
 {:else if flow.step === "answers"}
   <p
-    class="m-0 min-w-0 rounded-sm code-well px-space-3 py-space-4 text-start type-title font-mono wrap-anywhere text-tx select-all"
+    class={wellVariants({
+      look: "code",
+      class: "min-w-0 text-start type-title font-mono wrap-anywhere select-all",
+    })}
     data-slot="answers-address"
   >
     {flow.address}
@@ -112,7 +116,12 @@
   >
     <IconLock aria-label="Secure" class="size-icon-md flex-none text-green" />
     <p
-      class="m-0 min-w-0 flex-1 rounded-sm code-well px-space-3 py-space-4 text-start type-label font-mono wrap-anywhere text-tx select-all"
+      class={wellVariants({
+        look: "code",
+        class:
+          "min-w-0 flex-1 text-start type-label font-mono wrap-anywhere select-all",
+      })}
+      data-box
     >
       {flow.secureAddress}
     </p>
@@ -122,7 +131,10 @@
     <!-- The address, named once, large and mono: Open beside it, and Copy
          only where this page has a clipboard; elsewhere it selects whole. -->
     <div
-      class="flex min-w-0 flex-wrap items-center gap-space-2 rounded-sm py-space-2 ps-space-3 pe-space-2 recess"
+      class={wellVariants({
+        pad: "line",
+        class: "flex min-w-0 flex-wrap items-center gap-space-2",
+      })}
       data-slot="live-address"
     >
       <code

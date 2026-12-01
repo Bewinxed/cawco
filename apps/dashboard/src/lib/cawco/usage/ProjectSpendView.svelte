@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import StatTile from "#lib/cawco/StatTile.svelte";
   import { usd } from "#lib/cawco/usage.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
 
   /**
@@ -130,7 +131,7 @@
     <!-- This month's ledger: the attempts, the project's
          conversations, every other session, and their total, which is
          the This month tile. -->
-    <div data-slot="ledger" class="overflow-hidden rounded-lg bg-bg edge-flow">
+    <Elevated look="panel" flush data-slot="ledger">
       <!-- Under 640px each row is a card: its name across it, then its
            count, spend and last word; each band stays as its section's
            title. -->
@@ -203,7 +204,7 @@
           {@render summaryRow("This month", spend.monthUsd)}
         </Table.Body>
       </Table.Root>
-    </div>
+    </Elevated>
   {:else}
     <p data-slot="note" class="type-meta text-tx-2">
       No spend on {projectName} yet. The first wake or attempt shows up here.

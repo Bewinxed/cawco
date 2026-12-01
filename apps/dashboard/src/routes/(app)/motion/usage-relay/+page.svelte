@@ -16,6 +16,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import UsageMeter from "#lib/cawco/UsageMeter.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import { theme } from "#lib/theme.svelte.js";
   import { page } from "$app/state";
   import { stageUsage, unstageUsage } from "./stage";
@@ -152,7 +153,7 @@
   <div class="grid place-items-center p-space-4">
     <!-- biome-ignore lint/security/useIframeSandbox: a /motion bench framing the dashboard's own route; it needs scripts and its origin, and with both a sandbox holds nothing back. -->
     <iframe
-      class="rounded-lg recess"
+      class={screenFrameVariants()}
       height="844"
       src={frameSrc}
       title="Phone sheet"

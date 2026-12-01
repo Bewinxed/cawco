@@ -25,6 +25,7 @@
    */
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     IconError,
@@ -81,11 +82,20 @@
     event.preventDefault();
     onopen(task.id);
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <a
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "inset",
+    press: true,
+    class:
+      "focus-inset flex flex-col gap-space-1 px-space-3 pt-space-2 pb-space-3 text-tx no-underline transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-group-data-picked/task:hover:bg-ui not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui",
+  })}
   data-task-card
-  class="press-tint focus-inset flex flex-col gap-space-1 rounded-sm bg-bg px-space-3 pt-space-2 pb-space-3 text-tx no-underline edge-flow transition-[background-color,opacity] duration-(--duration-fast) ease-out data-dragging:opacity-40 not-group-data-picked/task:hover:bg-ui not-data-dragging:group-data-moving/task:opacity-60 group-data-picked/task:bg-ui"
   data-flip-enter={flying ? "own" : undefined}
   data-share={key}
   data-task={task.id}

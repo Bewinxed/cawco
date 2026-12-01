@@ -42,6 +42,7 @@
   import type { SVGAttributes } from "svelte/elements";
   import { Button } from "#lib/components/ui/button/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -195,8 +196,12 @@
       </div>
       {#if command}
         <div
+          class={wellVariants({
+            pad: "line",
+            class:
+              "ms-(--fault-indent) me-(--fault-end) mb-space-1 flex min-w-0 items-start gap-space-2",
+          })}
           data-slot="command"
-          class="ms-(--fault-indent) me-(--fault-end) mb-space-1 flex min-w-0 items-start gap-space-2 rounded-sm py-space-1 ps-space-3 pe-space-1 recess"
         >
           <code
             class="min-w-0 flex-1 py-space-1 font-mono type-code text-tx whitespace-pre-wrap wrap-anywhere"

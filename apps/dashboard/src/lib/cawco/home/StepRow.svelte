@@ -8,6 +8,7 @@
    * their steps with it, in an `<ol role="list">` of their own.
    */
   import type { Snippet } from "svelte";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconSuccess } from "#lib/icons.js";
 
@@ -56,7 +57,10 @@
         <span
           data-slot="step-number"
           aria-hidden="true"
-          class="grid size-full place-items-center rounded-pill type-meta leading-none num before:content-data-n edge-flat"
+          class={[
+            "grid size-full place-items-center rounded-pill type-meta leading-none num before:content-data-n",
+            edgeVariants({ rise: "flat" }),
+          ]}
           data-n={n}
         ></span>
       {/if}

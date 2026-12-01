@@ -19,6 +19,12 @@
     type Opening,
   } from "#lib/cawco/find/finder-state.svelte.js";
   import MentionField from "#lib/cawco/find/MentionField.svelte";
+  import { buttonVariants } from "#lib/components/ui/button/index.js";
+  import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
 
   const narrow = new MediaQuery("(max-width: 640px)");
   const phone = $derived(narrow.current);
@@ -103,6 +109,9 @@
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+
+  /** The card's step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <div
@@ -139,7 +148,10 @@
          centred, and full width with 11px margins under 900px. -->
     <div
       data-slot="composer"
-      class="relative mx-auto mb-(--dock-foot) flex w-(--composer-w) flex-none items-end gap-space-2 rounded-lg bg-bg py-space-2 pr-space-2 pl-space-3 edge-flow max-desk:mx-space-3 max-desk:w-auto"
+      class={dockShellVariants({
+        class:
+          "relative mx-auto mb-(--dock-foot) flex w-(--composer-w) flex-none items-end gap-space-2 py-space-2 pr-space-2 pl-space-3 max-desk:mx-space-3 max-desk:w-auto",
+      })}
       data-composer
       data-safe-bottom
       style:--dock-foot="calc(var(--spacing-space-4) + var(--safe-bottom))"
@@ -154,7 +166,7 @@
       />
       <div data-slot="controls" class="flex gap-space-1">
         <button
-          class="select-none h-control-md rounded-xs bg-bg px-space-3 type-label text-tx edge-flat"
+          class={buttonVariants({ variant: "outline", class: "type-label" })}
           type="button">Attach</button
         >
         <button
@@ -203,7 +215,13 @@
       <!-- The glass's card, as it hangs: right-aligned under the bar, the page live under it. -->
       <div
         data-slot="finder-page-card"
-        class="absolute end-0 top-control-lg z-(--layer-float) flex max-h-(--card-max-h) w-130 flex-col overflow-hidden rounded-b-lg bg-bg edge-float"
+        data-level={floatLevel}
+        class={elevatedVariants({
+          look: "float",
+          flush: true,
+          class:
+            "absolute end-0 top-control-lg z-(--layer-float) flex max-h-(--card-max-h) w-130 flex-col rounded-b-lg",
+        })}
         data-finder-card
         role="dialog"
         aria-label="Jump"

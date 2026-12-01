@@ -35,10 +35,16 @@
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconExternal } from "#lib/icons.js";
   import { theme } from "#lib/theme.svelte.js";
+  import { cn } from "#lib/utils.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
@@ -233,6 +239,9 @@
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#snippet openAct()}
@@ -267,7 +276,12 @@
       <KeptStill artifact={page} file={page.name} name={title} />
     {/if}
   {:else}
-    <div class="relative aspect-16/10 w-full overflow-clip rounded-sm recess">
+    <div
+      class={wellVariants({
+        flush: true,
+        class: "relative aspect-16/10 w-full",
+      })}
+    >
       <SkeletonOf
         bones={pageBones}
         class="absolute inset-0"
@@ -347,10 +361,16 @@
 {:else}
   <!-- mark-line: the drawing stands over its caption, in a column -->
   <figure
-    class={[
-      "relative m-0 flex max-w-full min-w-0 flex-col gap-space-1 rounded-lg preview-frame surface-flow [&>[data-slot=direction-well]]:grow",
-      BLOCK_ROOM[size],
-    ]}
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "preview",
+      class: cn(
+        cn(
+          "m-0 flex max-w-full min-w-0 flex-col gap-space-1 [&>[data-slot=direction-well]]:grow",
+          BLOCK_ROOM[size]
+        )
+      ),
+    })}
     data-slot="block-preview"
   >
     {@render drawing()}

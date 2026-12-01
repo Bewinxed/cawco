@@ -12,6 +12,7 @@
    */
   import type { UsageHarness, UsageSummary } from "@cawco/core/usage/types";
   import { USAGE_HARNESSES } from "@cawco/core/usage/types";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
     Tabs,
@@ -215,12 +216,19 @@
     harness: Harness;
     view: "chart" | "table";
   }>();
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <section
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: "flex flex-col gap-space-4",
+  })}
   data-slot="history-card"
   aria-labelledby="history-title"
-  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flow max-phone:p-space-4"
 >
   <header
     data-slot="head"

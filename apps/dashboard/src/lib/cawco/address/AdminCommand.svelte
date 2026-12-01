@@ -5,6 +5,7 @@
    * whole.
    */
   import CopyBox from "#lib/cawco/CopyBox.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
 
   let { command, copy }: { command: string; copy: boolean } = $props();
 </script>
@@ -15,7 +16,9 @@
   </div>
 {:else}
   <code
-    class="block min-w-0 rounded-sm bg-ui px-space-3 py-space-2 type-code whitespace-pre-wrap text-tx select-all edge-flat"
-    >{command}</code
+    class={wellVariants({
+      look: "code",
+      class: "block min-w-0 whitespace-pre-wrap select-all",
+    })}>{command}</code
   >
 {/if}

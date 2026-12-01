@@ -16,6 +16,7 @@
   import { routinesWords as words } from "@cawco/core/words/routines";
   import { exactOf } from "#lib/cawco/routines/schedule.js";
   import { since } from "#lib/cawco/rules.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
 
   let { table }: { table: SetChangeTable } = $props();
@@ -34,7 +35,7 @@
       ? words.listedCaption(table.days)
       : words.unlistedCaption(table.days)}
   </p>
-  <div class="overflow-hidden rounded-sm bg-bg edge-flat">
+  <Elevated look="panel" flush>
     <Table.Root aria-labelledby={captionId} layout="ledger">
       <Table.Header>
         <Table.Row variant="band">
@@ -97,5 +98,5 @@
         {/each}
       </Table.Body>
     </Table.Root>
-  </div>
+  </Elevated>
 </section>

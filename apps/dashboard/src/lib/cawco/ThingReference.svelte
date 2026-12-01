@@ -16,6 +16,7 @@
    * at the step, the machines (reference-open.svelte.ts `openThing`).
    */
   import { Portal } from "bits-ui";
+  import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { chipPeek } from "./chip-peek.svelte";
   import type { ElementProps } from "./markdown-fleet";
@@ -84,7 +85,10 @@
     >
       <div
         aria-hidden="true"
-        class="absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-space-1 max-w-70 mt-space-1 px-space-2 py-space-1 rounded-sm bg-bg edge-flow motion-safe:animate-fade-in motion-safe:anim-dur-fast"
+        class={tipBubbleVariants({
+          class:
+            "absolute start-(--peek-x) top-(--peek-y) flex flex-col gap-space-1 max-w-70 mt-space-1 px-space-2 py-space-1 motion-safe:animate-fade-in motion-safe:anim-dur-fast",
+        })}
         style:--peek-x="{peek.at.x}px"
         style:--peek-y="{peek.at.y}px"
       >

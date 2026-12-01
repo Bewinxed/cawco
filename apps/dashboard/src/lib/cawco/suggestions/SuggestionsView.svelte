@@ -9,6 +9,11 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import { cn } from "#lib/utils.js";
   import type {
     Suggestion,
     SuggestionLook,
@@ -39,6 +44,9 @@
       Glyph: glyphed && suggestion.glyph ? GLYPHS[suggestion.glyph] : null,
     }))
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#if look === "list"}
@@ -88,16 +96,21 @@
     {#each items as { key, suggestion, Glyph } (key)}
       <li data-bones-row>
         <button
+          data-level={panelLevel}
+          class={elevatedVariants({
+            look: "panel",
+            press: true,
+            class: cn([
+              "mark-line w-full min-h-14 content-center items-start text-start text-tx",
+              glyphed ? "rows-grid gap-x-space-3" : "grid grid-cols-1",
+            ]),
+          })}
           data-slot="suggestion"
-          class={[
-            "mark-line press-tint w-full min-h-14 content-center items-start rounded-sm bg-bg px-space-4 py-space-3 text-start text-tx edge-flow select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
-            glyphed ? "rows-grid gap-x-space-3" : "grid grid-cols-1",
-          ]}
           onclick={() => onpick(suggestion)}
-          style:--row-cols={glyphed
-            ? "var(--spacing-icon-md) minmax(0, 1fr)"
-            : undefined}
           type="button"
+          style="--row-cols: {glyphed
+            ? 'var(--spacing-icon-md) minmax(0, 1fr)'
+            : undefined}"
         >
           {#if glyphed}
             <span class="mark-cell type-label"

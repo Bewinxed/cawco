@@ -3,6 +3,7 @@
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import type { PermissionMode } from "@cawco/core/harness/modes";
   import { spawnWords } from "@cawco/core/words/spawn";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   /**
@@ -16,6 +17,7 @@
    */
   import { IconSuccess as Check } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { cn } from "#lib/utils.js";
   import AskHere from "../AskHere.svelte";
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
   import { fullSendCopy } from "../permission-modes";
@@ -79,6 +81,9 @@
       rows.findIndex((row) => row.value === value)
     )
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <!-- Its rows' corners are concentric with what holds them (The Concentric
@@ -86,12 +91,18 @@
      `radius-xs`; embedded it is no surface at all, and its rows stand at the
      glide popover's inset, `glide-row-r`. -->
 <div
+  data-level={embedded ? undefined : ownLevel}
+  class={embedded
+    ? cn("relative", ["group grid gap-space-1", !embedded && "p-space-1"])
+    : elevatedVariants({
+        look: "inset",
+        class: cn(["group grid gap-space-1", !embedded && "p-space-1"]),
+      })}
   data-slot="perms"
   aria-label={spawnWords.permissionModes}
-  class="group relative grid gap-space-1 rounded-sm bg-bg p-space-1 edge-flow data-embedded:rounded-none data-embedded:border-none data-embedded:border-current data-embedded:bg-transparent data-embedded:p-0 data-embedded:shadow-none"
   data-embedded={embedded || undefined}
   role="radiogroup"
-  tabindex="-1"
+  tabindex={-1}
   {@attach highlight({ rows: "[data-fh]" })}
 >
   <span

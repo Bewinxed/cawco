@@ -8,6 +8,7 @@
   import { rise } from "#lib/components/ui/elevated/index.js";
   import type { WithoutChildrenOrChild } from "#lib/utils.js";
   import { cn } from "#lib/utils.js";
+  import { tipBubbleVariants } from "./bubble.js";
   import { isOpen } from "./tooltip-open";
   import TooltipPortal from "./tooltip-portal.svelte";
 
@@ -73,7 +74,8 @@
          keyboard or by a tap stands at once, as does every leaving, so moving
          on is never held up. With reduced motion only the first one's fade
          runs. */
-        "group/tip relative rounded-sm tip type-meta [--kit-tip-from:0_2px] data-[side=bottom]:[--kit-tip-from:0_calc(-1*2px)] data-[side=left]:[--kit-tip-from:2px_0] data-[side=right]:[--kit-tip-from:calc(-1*2px)_0] data-[state=delayed-open]:animate-fade-in motion-safe:data-[state=delayed-open]:animate-tip-in",
+        tipBubbleVariants(),
+        "group/tip relative [--kit-tip-from:0_2px] data-[side=bottom]:[--kit-tip-from:0_calc(-1*2px)] data-[side=left]:[--kit-tip-from:2px_0] data-[side=right]:[--kit-tip-from:calc(-1*2px)_0] data-[state=delayed-open]:animate-fade-in motion-safe:data-[state=delayed-open]:animate-tip-in",
         "inline-flex w-fit max-w-80 origin-(--kit-origin) items-center gap-1.5 px-2.5 py-1.5",
         className
       )}

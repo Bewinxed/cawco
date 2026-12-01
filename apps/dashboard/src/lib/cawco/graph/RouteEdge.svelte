@@ -23,6 +23,7 @@
    * its act opens its move.
    */
   import { type Edge, EdgeLabel, type EdgeProps } from "@xyflow/svelte";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
 
   let { id, data: route, markerEnd }: EdgeProps<Edge<RouteData>> = $props();
 
@@ -74,7 +75,12 @@
   {#if route.label && route.labelAt}
     <EdgeLabel transparent x={route.labelAt.x} y={route.labelAt.y}>
       <button
-        class="pointer-hit block max-w-40 rounded-sm bg-bg px-space-1 text-start type-meta text-tx transition-control can-hover:hover:bg-ui edge-flat"
+        class={elevatedVariants({
+          look: "inset",
+          press: true,
+          class:
+            "pointer-hit block max-w-40 px-space-1 py-0 text-start type-meta text-tx",
+        })}
         onclick={route.open}
         tabindex="-1"
         type="button">{route.label}</button

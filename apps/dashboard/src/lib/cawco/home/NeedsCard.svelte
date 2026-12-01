@@ -88,6 +88,7 @@
   } from "#lib/cawco/relay/relay.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArtifactCanvas,
     IconArtifactPage,
@@ -1057,8 +1058,12 @@
            arguments as the hub will send them, pretty-printed: a well the
            pointer and the keyboard can scroll, over the row's cover. -->
         <pre
-          data-slot="args"
-          class="focus-inset relative col-start-2 col-end-4 row-4 mx-0 my-space-2 max-h-48 overflow-auto overscroll-contain rounded-xs code-well px-space-3 py-space-2 type-code whitespace-pre text-tx">{call.args}</pre>
+          class={wellVariants({
+            look: "code",
+            class:
+              "focus-inset relative col-start-2 col-end-4 row-4 my-space-2 max-h-48 overflow-auto overscroll-contain whitespace-pre",
+          })}
+          data-slot="args">{call.args}</pre>
         <span
           data-where
           data-slot="meta"

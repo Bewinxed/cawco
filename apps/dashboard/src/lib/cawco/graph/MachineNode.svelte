@@ -9,12 +9,16 @@
    * no card or move stands.
    */
   import type { Node, NodeProps } from "@xyflow/svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
 
   let { data }: NodeProps<Node<{ name: string }>> = $props();
   const name = $derived(data.name);
 </script>
 
-<div data-slot="machine" class="size-full rounded-lg recess">
+<div
+  class={wellVariants({ look: "lane", flush: true, class: "size-full" })}
+  data-slot="machine"
+>
   <h3
     class="m-0 truncate px-space-3 pt-space-2 type-label text-tx-2"
     title={name}

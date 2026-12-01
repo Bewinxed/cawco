@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   /**
    * The phone step's object on a desk: a QR of the address the phone opens
    * once (the given name, slash and all), and beside it the three things in
@@ -41,7 +42,10 @@
   style:--qr-cols="var(--address-qr, calc(var(--spacing) * 28)) minmax(0, 1fr)"
 >
   <svg
-    class="block size-28 flex-none rounded-sm bg-bg text-tx edge-flow"
+    class={[
+      "block size-28 flex-none rounded-sm bg-bg text-tx",
+      edgeVariants({ rise: "flow" }),
+    ]}
     aria-label="QR code for {address}"
     role="img"
     viewBox="0 0 {code.size} {code.size}"
@@ -55,7 +59,10 @@
       <li class="mark-line flex min-w-0 items-start gap-space-2 type-body">
         <span class="mark-cell">
           <span
-            class="grid size-icon-md place-items-center rounded-pill type-meta leading-none num text-tx-2 edge-flat"
+            class={[
+              "grid size-icon-md place-items-center rounded-pill type-meta leading-none num text-tx-2",
+              edgeVariants({ rise: "flat" }),
+            ]}
             aria-hidden="true">{index + 1}</span
           >
         </span>

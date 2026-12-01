@@ -28,6 +28,7 @@
   import FlowCanvasTools from "#lib/components/features/flow/FlowCanvasTools.svelte";
   import FlowZoomTracker from "#lib/components/features/flow/FlowZoomTracker.svelte";
   import { FIT, ZOOM } from "#lib/components/features/flow/fit.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -208,8 +209,12 @@
 </script>
 
 <section
+  class={wellVariants({
+    look: "lane",
+    flush: true,
+    class: "relative h-full min-h-70 min-w-0",
+  })}
   aria-label="Task graph"
-  class="relative h-full min-h-70 min-w-0 overflow-hidden rounded-lg recess"
   data-settled={eased || undefined}
   data-slot="view-canvas"
   {@attach measureCanvas}

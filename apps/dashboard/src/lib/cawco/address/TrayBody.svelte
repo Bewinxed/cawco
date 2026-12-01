@@ -2,10 +2,10 @@
   import type { Snippet } from "svelte";
   import type { ClassValue } from "svelte/elements";
   /**
-   * A tray's raised body: on a desk the inner box of the dialog's recess
-   * tray, on a phone the drawer's bottom sheet, which scrolls inside the
-   * sheet's room and carries its grabber. `class` lays out what it holds;
-   * `deskPad` is its padding on a desk.
+   * A tray's body, on its surface's ground (TraySurface): on a desk the
+   * dialog's, on a phone the drawer's bottom sheet's, where it scrolls
+   * inside the sheet's room and carries its grabber. `class` lays out what
+   * it holds; `deskPad` is its padding on a desk.
    */
   import { grabberVariants } from "#lib/components/ui/drawer/drawer-content.svelte";
   import { cn } from "#lib/utils.js";
@@ -27,10 +27,9 @@
 <div
   class={cn(
     "relative grid min-w-0",
-    "bg-bg",
     form === "desk"
-      ? ["rounded-lg", deskPad]
-      : "max-h-(--sheet-room) overflow-y-auto overscroll-contain rounded-t-lg px-space-4 pb-safe-space-4",
+      ? deskPad
+      : "max-h-(--sheet-room) overflow-y-auto overscroll-contain px-space-4 pb-safe-space-4",
     layout
   )}
   data-safe-bottom

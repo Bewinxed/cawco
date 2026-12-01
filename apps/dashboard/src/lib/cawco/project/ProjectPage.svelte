@@ -152,6 +152,10 @@
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import projectsBoardColumnBones from "#lib/components/ui/skeleton/bones/projects-board-column.bones.json";
@@ -159,6 +163,7 @@
   import projectsEmptyBoardBones from "#lib/components/ui/skeleton/bones/projects-empty-board.bones.json";
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { NARROW_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArtifactSheet,
@@ -1578,6 +1583,9 @@
     depart(node);
     return { duration: 0 };
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <!-- The view strip: the views, then what acts on them, the page's own row
@@ -1713,7 +1721,10 @@
 {#snippet tableBody(_block: string)}
   <div class="flex flex-col gap-space-3">
     {#if adding}
-      <div class="max-w-144 rounded-lg bg-bg p-space-3 edge-flow">
+      <div
+        data-level={panelLevel}
+        class={elevatedVariants({ look: "panel", class: "max-w-144" })}
+      >
         <NewTaskForm
           oncreate={(title, stage) => board.create(title, stage)}
           stage={newIn ?? ""}
@@ -1774,7 +1785,11 @@
               <!-- The tab already says `draft`; the bar says what it is and
                offers the two answers, kept together on one row. -->
               <div
-                class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
+                class={wellVariants({
+                  look: "bar",
+                  class:
+                    "flex flex-wrap items-center gap-x-space-3 gap-y-space-2",
+                })}
                 out:crossOut
               >
                 <span class="type-label min-w-0 shrink grow basis-56 text-tx"

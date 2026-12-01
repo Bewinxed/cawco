@@ -7,6 +7,7 @@
    */
   import { graphWords as words } from "@cawco/core/words/graph";
   import type { ComponentProps } from "svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import {
     IconListRows,
@@ -39,30 +40,32 @@
 </script>
 
 <div class="bg-bg p-space-4">
-  <div
-    class="relative flex h-(--frame-h) w-(--frame-w) flex-col overflow-clip rounded-lg bg-bg edge-flow timeline-scope-transcript-head"
-    style:--face-top={"calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))"}
-    style:--frame-h={`${height}px`}
-    style:--frame-w={`${width}px`}
+  <Elevated
+    look="panel"
+    flush
+    class="relative w-(--frame-w)"
+    style="--face-top: {'calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))'}; --frame-h: {`${height}px`}; --frame-w: {`${width}px`}"
   >
-    <!-- The room's head floats over the face as the graph's does: the rows
+    <div class="flex h-(--frame-h) flex-col timeline-scope-transcript-head">
+      <!-- The room's head floats over the face as the graph's does: the rows
          run up beneath it, clear it at rest and fade under it. -->
-    <HeadFade band="var(--face-top)" tint="bg-bg" />
-    <div
-      class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
-    >
-      <!-- At a phone drawer's width the faces' switch draws the shown face's
+      <HeadFade band="var(--face-top)" tint="bg-bg" />
+      <div
+        class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
+      >
+        <!-- At a phone drawer's width the faces' switch draws the shown face's
            name and the others' glyphs, as the graph's drawer does. -->
-      <RoomFaces
-        {faces}
-        glyphs={width < PHONE_WIDE}
-        label={words.room(faces.map((one) => one.label))}
-        onchoose={() => undefined}
-        value="dials"
-      />
+        <RoomFaces
+          {faces}
+          glyphs={width < PHONE_WIDE}
+          label={words.room(faces.map((one) => one.label))}
+          onchoose={() => undefined}
+          value="dials"
+        />
+      </div>
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col px-space-4 pb-space-4">
+        <Dials {...face} />
+      </div>
     </div>
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col px-space-4 pb-space-4">
-      <Dials {...face} />
-    </div>
-  </div>
+  </Elevated>
 </div>

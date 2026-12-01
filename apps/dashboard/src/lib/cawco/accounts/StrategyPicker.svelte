@@ -17,6 +17,10 @@
   import { accountsWords } from "@cawco/core/words/accounts";
   import { tick } from "svelte";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     NativeSelect,
     NativeSelectOption,
   } from "#lib/components/ui/native-select/index.js";
@@ -120,6 +124,9 @@
       ?.querySelectorAll<HTMLElement>('[data-slot="strategy-picker-card"]')
       [next]?.focus();
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div data-slot="picker" class="@container flex flex-col gap-space-3">
@@ -134,10 +141,16 @@
       {@const checked = choice.strategy === strategy.id}
       <!-- biome-ignore lint/a11y/useSemanticElements: the card is a radio holding its own controls (Pinned's account, Fill first's order), which a native radio or button cannot hold -->
       <div
+        data-level={panelLevel}
+        class={elevatedVariants({
+          look: "inset",
+          press: true,
+          class:
+            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui/45 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+        })}
         data-slot="strategy-picker-card"
         aria-checked={checked}
         aria-label={words.card(strategy.label, strategy.line)}
-        class="group flex min-w-0 flex-col gap-space-3 rounded-sm select-none bg-transparent p-space-3 text-start transition-[box-shadow,background-color] duration-(--duration-base) ease-out aria-checked:edge-ink-accent aria-checked:bg-ui/45 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 press-tint edge-flat"
         onclick={(event) => {
           if (!(
             event.target instanceof Element &&

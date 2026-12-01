@@ -19,6 +19,10 @@
   } from "@cawco/core/deliverables";
   import { madeWords as words } from "@cawco/core/words/made";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     TabItem,
     Tabs,
     TabsList,
@@ -49,6 +53,9 @@
   const parts = $derived(compact ? [first] : [first, ...(post.thread ?? [])]);
   const handle = $derived(post.account.replace(/^@/u, ""));
   const media = $derived(post.media?.files ?? []);
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div
@@ -81,11 +88,15 @@
     {#each parts as text, index (index)}
       {@const length = postLength(text)}
       <li
+        data-level={panelLevel}
+        class={elevatedVariants({
+          look: "inset",
+          class:
+            "relative flex flex-col gap-space-2 group-data-compact:px-space-3 group-data-compact:py-space-2 not-first:before:absolute not-first:before:start-(--joint-x) not-first:before:bottom-full not-first:before:h-(--joint-reach) not-first:before:w-space-1 not-first:before:bg-ui-2",
+        })}
         data-slot="post-card-card"
-        class="relative flex flex-col gap-space-2 rounded-sm bg-bg px-space-4 py-space-3 edge-flow group-data-compact:px-space-3 group-data-compact:py-space-2 not-first:before:absolute not-first:before:start-(--joint-x) not-first:before:bottom-full not-first:before:h-(--joint-reach) not-first:before:w-space-1 not-first:before:bg-ui-2"
         data-part={index}
-        style:--joint-reach="calc(var(--spacing-space-2) + 1px)"
-        style:--joint-x={"calc(var(--spacing-space-4) + var(--spacing-row-compact) / 2 - var(--spacing-space-1) / 2)"}
+        style="--joint-reach: calc(var(--spacing-space-2) + 1px); --joint-x: {'calc(var(--spacing-space-4) + var(--spacing-row-compact) / 2 - var(--spacing-space-1) / 2)'}"
       >
         <div
           data-slot="who"

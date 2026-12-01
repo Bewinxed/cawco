@@ -21,6 +21,7 @@
   } from "#lib/cawco/rules.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { IconPlus, IconRules, IconTrash } from "#lib/icons.js";
 
@@ -91,7 +92,7 @@
       <button
         aria-label="Show only rules waiting on an answer"
         aria-pressed={waitingOnly}
-        class="select-none mark-line touch-hit pointer-hit inline-flex h-space-6 items-center gap-space-1 rounded-pill bg-bg px-space-3 type-label text-tx-2 transition-property-[background-color,color,box-shadow] aria-pressed:edge-ink-none aria-pressed:bg-ui aria-pressed:text-accent aria-pressed-false:hover:bg-ui motion-safe:transition-property-[background-color,color,box-shadow,scale] motion-safe:active:scale-(--press-scale) edge-flat"
+        class={chipVariants({ class: "select-none mark-line gap-space-1" })}
         onclick={() => {
           waitingOnly = !waitingOnly;
         }}

@@ -18,6 +18,7 @@
    */
   import { graphWords } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import ColourPicker from "./ColourPicker.svelte";
@@ -70,7 +71,10 @@
        leading and his trailing. -->
   <span
     aria-hidden="true"
-    class="checker grid size-space-6 grid-flow-col overflow-clip rounded-xs edge-flow"
+    class={[
+      "checker grid size-space-6 grid-flow-col overflow-clip rounded-xs",
+      edgeVariants({ rise: "flow" }),
+    ]}
   >
     {#if was !== null}
       <span class="block size-full bg-(--was)" style:--was={was}></span>

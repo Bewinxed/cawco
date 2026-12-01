@@ -47,6 +47,10 @@
   } from "#lib/components/ui/button/pending-content.svelte";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import {
     IconAgent,
@@ -414,6 +418,9 @@
       watch.observe(node);
       return () => watch.disconnect();
     };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div data-slot="tools" data-tx-rail class="rail-row">
@@ -588,8 +595,14 @@
                  line sets the card's width, so the card fits any row it
                  stands in. -->
             <div
+              data-level={panelLevel}
+              class={elevatedVariants({
+                look: "panel",
+                pad: "tile",
+                class:
+                  "relative flex items-center gap-space-2 max-w-110 min-h-20 my-space-2 not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui has-focus-visible:outline-2 has-focus-visible:outline-accent has-focus-visible:-outline-offset-2",
+              })}
               data-slot="preview-tool"
-              class="relative flex items-center gap-space-2 max-w-110 min-h-20 p-space-2 my-space-2 rounded-sm bg-bg edge-flow not-has-[[data-slot=page-thumb]]:w-fit has-hover:bg-ui has-focus-visible:outline-2 has-focus-visible:outline-accent has-focus-visible:-outline-offset-2"
               data-artifact={called?.id}
               data-share="preview:{m.instanceId}"
               data-share-ttl="10000"

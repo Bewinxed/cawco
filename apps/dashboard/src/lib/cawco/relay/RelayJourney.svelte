@@ -36,6 +36,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconError, IconMonitor, IconSuccess } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -415,7 +416,10 @@
          inside it, so a third line is cut at the words' edge, never shown
          in the box's padding. -->
     <code
-      class="block min-w-0 rounded-sm bg-ui px-space-3 py-space-2 font-mono type-meta text-tx edge-flat"
+      class={wellVariants({
+        look: "code",
+        class: "block min-w-0 font-mono type-meta",
+      })}
       title={text}
       ><span class={clamp ? "line-clamp-2" : "block"} data-slot="copy-words"
         ><span class="sr-only">{label}:{" "}</span

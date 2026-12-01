@@ -9,6 +9,7 @@
    */
   import { type Component, mount, unmount } from "svelte";
   import type { AnchorSpot } from "#lib/components/ui/anchored.svelte.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { LeadChip, MenuItem } from "./ns-types";
   import TriggerMenu from "./TriggerMenu.svelte";
@@ -187,8 +188,7 @@
     chip.dataset.serial = item.serial;
     // A reference on the prompt's line: one line box tall less its 1px
     // margin each side, so a line holding chips keeps the prompt's leading.
-    chip.className =
-      "m-px inline-flex h-[calc(var(--prompt-lh)-2px)] items-center gap-space-1 rounded-sm bg-ui ps-space-1 pe-space-2 align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all edge-flat";
+    chip.className = `m-px inline-flex h-[calc(var(--prompt-lh)-2px)] items-center gap-space-1 rounded-sm bg-ui ps-space-1 pe-space-2 align-top font-sans type-label leading-none font-medium whitespace-nowrap text-tx select-all ${edgeVariants({ rise: "flat" })}`;
     const mark = document.createElement("span");
     mark.className = "inline-flex [&>svg]:size-icon-sm";
     mark.style.color = item.hue ?? "";

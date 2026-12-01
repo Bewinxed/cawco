@@ -100,6 +100,7 @@
     CAPTURE_PAGE,
     MOCK_PICTURE,
   } from "#lib/components/ui/skeleton/skeleton-pieces.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import Piece from "../Piece.svelte";
 
   const noop = () => undefined;
@@ -177,7 +178,7 @@
 <!-- A task's stage's artifact: the page in the inset well PreviewPane draws
      it in (`inset`). -->
 <Piece name="files-artifact-inset">
-  <div class="flex flex-col overflow-hidden rounded-sm recess">
+  <div class={wellVariants({ flush: true, class: "flex flex-col" })}>
     {@render page()}
   </div>
 </Piece>

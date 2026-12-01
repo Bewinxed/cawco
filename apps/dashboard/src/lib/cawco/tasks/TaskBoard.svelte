@@ -29,6 +29,7 @@
     stageLabel,
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArchive } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { boardDrag, stageDropTarget } from "./board-dnd.svelte.js";
@@ -263,7 +264,11 @@
         aria-label="Archived, {archived.length} {archived.length === 1
           ? 'task'
           : 'tasks'}. Open it."
-        class="select-none press-tint mb-space-3 flex w-control-lg flex-none flex-col items-center gap-space-2 rounded-lg border-none border-current px-0 py-space-3 text-tx-2 recess"
+        class={wellVariants({
+          look: "lane",
+          class:
+            "select-none press-tint mb-space-3 flex w-control-lg flex-none flex-col items-center gap-space-2 border-none border-current px-0 py-space-3 text-tx-2",
+        })}
         onclick={() => setRail(true)}
         type="button"
       >

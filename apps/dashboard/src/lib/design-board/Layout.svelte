@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   /**
    * Layout in use. Layers: the four planes stacked as the product stacks them,
    * each piece on its real z-index token, so their order on the board is the
@@ -50,7 +51,11 @@
       {#each LAYERS as layer, index (layer.token)}
         <div
           class={[
-            "surface col-start-1 row-start-1 h-28 w-64 translate-x-(--plane-x) translate-y-(--plane-y) rounded-lg p-space-3",
+            elevatedVariants({
+              look: "float",
+              class:
+                "col-start-1 row-start-1 h-28 w-64 translate-x-(--plane-x) translate-y-(--plane-y) p-space-3",
+            }),
             layer.z,
           ]}
           data-level={LAYERS.length - index}

@@ -8,6 +8,10 @@
    * whole.
    */
   import { madeWords } from "@cawco/core/words/made";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { IconNeedsYou } from "#lib/icons.js";
   import { outputFile, stageLabel, type TaskSummary } from "../project-tasks";
   import TaskOutput from "../tasks/TaskOutput.svelte";
@@ -32,6 +36,9 @@
       .filter((task) => task.outputs.length > 0)
       .sort((a, b) => b.updatedAt - a.updatedAt)
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <ul
@@ -41,8 +48,13 @@
 >
   {#each made as task (task.id)}
     <li
+      data-level={panelLevel}
+      class={elevatedVariants({
+        look: "panel",
+        pad: "tile",
+        class: "flex min-w-0 flex-col gap-space-2 data-open:edge-ink-tx-3",
+      })}
       data-slot="tile"
-      class="flex min-w-0 flex-col gap-space-2 rounded-lg bg-bg p-space-2 edge-flow data-open:edge-ink-tx-3"
       data-open={task.id === open || undefined}
     >
       <a

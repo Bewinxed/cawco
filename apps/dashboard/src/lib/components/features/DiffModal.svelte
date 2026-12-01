@@ -11,6 +11,7 @@
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlignLeft, IconColumns } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { fileName, languageOf } from "./diff-language";
@@ -119,7 +120,13 @@
       </ToggleGroup.Root>
     </header>
 
-    <div class="code-well relative flex-auto min-h-0 overflow-auto">
+    <div
+      class={wellVariants({
+        look: "code",
+        flush: true,
+        class: "relative flex-auto min-h-0 overflow-auto",
+      })}
+    >
       {#key diffStyle}
         <div
           data-slot="layer"

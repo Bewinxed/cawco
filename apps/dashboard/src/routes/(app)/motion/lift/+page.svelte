@@ -18,6 +18,10 @@
   import { tick } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     crossIn,
     crossOut,
     crossOutWith,
@@ -224,6 +228,9 @@
       },
     },
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <svelte:head><title>Lift bench · CawCo</title></svelte:head>
@@ -231,7 +238,12 @@
 <main class="grid gap-space-2 p-space-4">
   {#each CASES as one, i (one.name)}
     <section
-      class="relative flex min-h-space-8 flex-col data-grid:grid edge-flat"
+      data-level={panelLevel}
+      class={elevatedVariants({
+        look: "panel",
+        flush: true,
+        class: "relative flex min-h-space-8 flex-col data-grid:grid",
+      })}
       data-grid={one.grid || undefined}
       data-case={i}
     >

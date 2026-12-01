@@ -47,6 +47,10 @@
   import { track } from "#lib/platform/track.js";
   import MediaButton from "./MediaButton.svelte";
   import "./media-elements";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import type { PlayerElement } from "./media-elements";
   import { mediaProblem } from "./media-problem";
 
@@ -162,6 +166,9 @@
       ? { label: madeWords.exitFullScreen, icon: IconExitFullScreenLinear }
       : { label: madeWords.fullScreen, icon: IconFullScreenLinear }
   );
+
+  /** The row's capsule, a panel on the ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#snippet scrubber()}
@@ -268,7 +275,12 @@
          glass's do (design.css `concentric-row`), each marked by where it
          stands (placeItems). -->
     <media-container
-      class="flex h-control-md w-full min-w-0 items-center gap-space-1 rounded-pill bg-bg p-space-1 edge-flow concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4"
+      class={elevatedVariants({
+        look: "panel",
+        class:
+          "flex h-control-md w-full min-w-0 items-center gap-space-1 rounded-pill p-space-1 concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4",
+      })}
+      data-level={panelLevel}
       data-glass
       style:--r-outer="calc(var(--spacing-control-md) / 2)"
       {@attach placeItems}

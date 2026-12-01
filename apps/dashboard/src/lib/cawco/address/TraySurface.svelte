@@ -1,24 +1,21 @@
 <script lang="ts">
   /**
-   * A tray's surface: on a desk the dialog's recess tray holding its raised
-   * body, concentric (--tray-pad); on a phone the drawer's bottom sheet,
-   * full-bleed. The body's props are TrayBody's.
+   * A tray's surface: on a desk a dialog, on a phone the drawer's bottom
+   * sheet, full-bleed (ui/elevated's `dialog` and `sheet`). The body's props
+   * are TrayBody's.
    */
   import type { ComponentProps } from "svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import TrayBody from "./TrayBody.svelte";
 
   let { form, ...body }: ComponentProps<typeof TrayBody> = $props();
 </script>
 
-<div
-  style:--tray-pad="calc(var(--radius-xl) - var(--radius-lg))"
-  class={[
-    "relative min-w-0",
-    form === "desk"
-      ? "rounded-xl bg-bg-2 p-(--tray-pad) edge-float"
-      : "rounded-t-lg bg-bg edge-float",
-  ]}
+<Elevated
+  class="min-w-0"
   data-slot="surface"
+  flush
+  look={form === "desk" ? "dialog" : "sheet"}
 >
   <TrayBody {form} {...body} />
-</div>
+</Elevated>

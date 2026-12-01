@@ -41,6 +41,7 @@
   import { type Component, mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { IconPause as Idle, IconServerAlt as Machine } from "#lib/icons.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
@@ -1009,7 +1010,10 @@
        its ligatures as the role's shorthand left them. -->
   <div
     data-slot="tip"
-    class="fixed z-(--layer-float) grid gap-space-1 max-w-80 py-space-2 px-space-3 rounded-sm tip type-meta -translate-x-1/2 translate-y-(--tip-shift-y) pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in"
+    class={tipBubbleVariants({
+      class:
+        "fixed z-(--layer-float) grid gap-space-1 max-w-80 py-space-2 px-space-3 -translate-x-1/2 translate-y-(--tip-shift-y) pointer-events-none animate-fade-in anim-dur-fast motion-safe:animate-mention-tip-in",
+    })}
     role="tooltip"
     style:left={`${tip.x}px`}
     style:top={`${tip.y}px`}

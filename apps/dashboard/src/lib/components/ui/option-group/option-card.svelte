@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
    * A pick between things drawn, as one card: the Preview's frame (a panel
-   * one step above what holds it, `surface-flow`, padded by
-   * `preview-frame`) holding the question and, under it, the options, each
+   * one step above what holds it, ui/elevated's `preview`) holding the question and, under it, the options, each
    * what it shows in its own well over its bare name and line
    * (OptionShown). The one look of every such pick: a reply's Pick between
    * designs, a design's directions in a reply's Preview and in the
@@ -14,6 +13,7 @@
    * frame's padding and a bare option's side room and edge (`tile-words-inset`).
    */
   import type { Snippet } from "svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
   import OptionGroup from "./option-group.svelte";
 
@@ -50,12 +50,10 @@
   const uid = $props.id();
 </script>
 
-<div
-  class={cn(
-    "flex min-w-0 flex-col gap-space-3 rounded-lg preview-frame surface-flow",
-    className
-  )}
+<Elevated
+  class={cn("flex min-w-0 flex-col gap-space-3", className)}
   data-slot="option-card"
+  look="preview"
 >
   {#if question}
     <p
@@ -83,4 +81,4 @@
       {@render foot()}
     </div>
   {/if}
-</div>
+</Elevated>

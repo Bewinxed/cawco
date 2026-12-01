@@ -17,6 +17,7 @@
    */
   import { onboardingWords } from "@cawco/core/words/onboarding";
   import EmptyOnAxis from "#lib/cawco/empty-on-axis-frame.svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import MachinesEmpty from "./MachinesEmpty.svelte";
   import ConversationHero from "./project/ConversationHero.svelte";
   import NewProject from "./project/NewProject.svelte";
@@ -50,41 +51,45 @@
 </script>
 
 {#if place === "hero"}
-  <div
+  <Elevated
+    look="panel"
+    flush
+    class="max-w-full max-desk:w-full"
     data-slot="panel"
-    class="flex h-160 w-95 max-w-full flex-col overflow-hidden rounded-xl bg-bg edge-flow max-desk:w-full max-desk:rounded-none"
   >
-    <div
-      data-slot="pane"
-      class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-(--reserved)"
-      data-safe-bottom
-      style:--composer-clearance="var(--spacing-space-4)"
-      style:--reserved={RESERVED}
-    >
-      <ConversationHero
-        off={false}
-        onpick={(text) => draft.press(text, "board")}
-        projectName="Pricing page launch"
-        starters={[...STARTERS]}
-      />
+    <div class="flex h-160 w-95 flex-col max-desk:rounded-none">
       <div
-        data-slot="composer-dock"
-        class="pointer-events-none absolute inset-0 z-1"
+        data-slot="pane"
+        class="@container relative flex min-h-0 min-w-0 flex-auto flex-col bg-bg-2 pb-(--reserved)"
+        data-safe-bottom
+        style:--composer-clearance="var(--spacing-space-4)"
+        style:--reserved={RESERVED}
       >
-        <Composer
-          agentName="Caw"
-          {draft}
-          fleet={composerFleet}
-          onstop={() => undefined}
-          onsubmit={() => undefined}
-          paneVisible
-          placeholder="Message Caw…"
-          sendError=""
-          sending={false}
+        <ConversationHero
+          off={false}
+          onpick={(text) => draft.press(text, "board")}
+          projectName="Pricing page launch"
+          starters={[...STARTERS]}
         />
+        <div
+          data-slot="composer-dock"
+          class="pointer-events-none absolute inset-0 z-1"
+        >
+          <Composer
+            agentName="Caw"
+            {draft}
+            fleet={composerFleet}
+            onstop={() => undefined}
+            onsubmit={() => undefined}
+            paneVisible
+            placeholder="Message Caw…"
+            sendError=""
+            sending={false}
+          />
+        </div>
       </div>
     </div>
-  </div>
+  </Elevated>
 {:else if place === "machines"}
   <div
     class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-(--pad-top) pb-space-8"

@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   /**
    * A choice set inside a sentence ("Sign in [with the hub's key ▾]"):
    * the kit's setting chip (30px, 8px corner, a
@@ -38,7 +39,10 @@
         {id}
         type="button"
         aria-label="{label}: {chosen?.words}"
-        class="select-none pressable touch-hit mark-line inline-flex h-control-sm max-w-full items-center gap-space-1 rounded-sm bg-bg px-space-2 type-label text-tx edge-flow transition-control hover:bg-ui"
+        class={chipVariants({
+          variant: "setting",
+          class: "touch-hit gap-space-1",
+        })}
       >
         <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
           ><MorphText text={chosen?.words ?? ""} /></span

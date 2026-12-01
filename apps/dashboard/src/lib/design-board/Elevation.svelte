@@ -9,6 +9,7 @@
    */
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
+  import { Well } from "#lib/components/ui/well/index.js";
   import { IconCpu, IconFolder, IconKey } from "#lib/icons.js";
   import LevelTag from "./LevelTag.svelte";
 </script>
@@ -82,24 +83,24 @@
     <div
       class="relative grid gap-space-4 rounded-lg p-space-4 @phone:grid-cols-2"
     >
-      <div class="recess relative rounded-sm p-space-3">
+      <Well class="relative">
         <span
           class="absolute end-space-2 top-space-2 text-tx-2 tabular-nums type-meta"
           >level -1</span
         >
         <p class="type-label">Logs</p>
         <p class="text-tx-2 type-meta">A well in the page</p>
-      </div>
+      </Well>
       <Elevated look="panel">
         <LevelTag />
         <p class="type-label">build-box</p>
-        <div class="recess relative mt-space-3 rounded-sm p-space-3">
+        <Well class="relative mt-space-3">
           <span
             class="absolute end-space-2 top-space-2 text-tx-2 tabular-nums type-meta"
             >level 0</span
           >
           <p class="type-meta">bun run check</p>
-        </div>
+        </Well>
       </Elevated>
     </div>
   </figure>

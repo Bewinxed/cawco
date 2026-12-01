@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /** A memory document's text in its recessed well. */
   import ToolProse from "./ToolProse.svelte";
 
@@ -6,8 +7,8 @@
 </script>
 
 <div
+  class={wellVariants({ class: "max-h-105 overflow-auto" })}
   data-slot="well"
-  class="max-h-105 overflow-auto p-space-3 rounded-sm recess"
 >
   <ToolProse {source} />
 </div>

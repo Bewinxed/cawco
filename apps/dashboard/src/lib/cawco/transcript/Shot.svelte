@@ -114,6 +114,7 @@
   import { untrack } from "svelte";
   import transcriptShotBones from "#lib/components/ui/skeleton/bones/transcript-shot.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import {
     type LightboxShot,
@@ -263,8 +264,12 @@
 >
   {#if video && failed !== src}
     <div
+      class={wellVariants({
+        flush: true,
+        class:
+          "relative flex items-center justify-start w-full h-60 text-tx-2 group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
+      })}
       data-slot="shot-box"
-      class="relative flex items-center justify-start w-full h-60 p-0 rounded-sm overflow-hidden bg-transparent text-tx-2 group-data-thumb/shot:w-12 group-data-thumb/shot:h-12 edge-flat"
     >
       {#if captionsReady}
         <!-- Captions come from the sidecar .vtt when the video has one; a video without one has none to show. Svelte and Biome read only an unconditional <track>. -->
@@ -295,8 +300,11 @@
     </div>
   {:else if failed === src}
     <div
+      class={wellVariants({
+        class:
+          "relative flex flex-col items-start justify-center w-full h-60 text-tx-2 text-sm font-normal group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
+      })}
       data-slot="shot-box"
-      class="relative flex flex-col items-start justify-center w-full h-60 p-space-3 rounded-sm overflow-hidden text-tx-2 text-sm font-normal group-data-thumb/shot:w-12 group-data-thumb/shot:h-12 recess"
     >
       <span>{missing ?? (video ? "Video" : "Image")} not available</span>
       {#if path}
@@ -308,9 +316,13 @@
     </div>
   {:else}
     <button
+      class={wellVariants({
+        flush: true,
+        class:
+          "select-none relative flex items-center justify-start w-full h-60 text-tx-2 group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
+      })}
       data-slot="shot-box"
       aria-label={`Open ${alt}`}
-      class="select-none relative flex items-center justify-start w-full h-60 p-0 rounded-sm overflow-hidden bg-transparent text-tx-2 group-data-thumb/shot:w-12 group-data-thumb/shot:h-12 edge-flat"
       onclick={open}
       type="button"
     >

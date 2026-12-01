@@ -55,6 +55,10 @@
     BarItem,
   } from "#lib/components/ui/bar-glass/index.js";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     IconClose,
     IconListRows,
     IconMoveTab,
@@ -246,6 +250,9 @@
       crumb?.removeAttribute("hidden");
     };
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <svelte:head>
@@ -257,7 +264,13 @@
        its bar floating over the conversation as ProjectConversation's does. -->
   <div class="absolute inset-0 flex justify-end bg-bg-2 text-tx">
     <div
-      class="relative flex min-h-0 w-95 m-space-6 flex-col overflow-hidden rounded-lg bg-bg edge-flow max-phone:m-0 max-phone:w-full max-phone:rounded-none"
+      data-level={panelLevel}
+      class={elevatedVariants({
+        look: "panel",
+        flush: true,
+        class:
+          "relative flex min-h-0 w-95 m-space-6 flex-col max-phone:m-0 max-phone:w-full max-phone:rounded-none",
+      })}
     >
       <div
         class="relative flex h-full min-h-0 flex-auto flex-col"

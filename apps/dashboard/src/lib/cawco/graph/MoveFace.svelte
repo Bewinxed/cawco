@@ -84,6 +84,7 @@
    */
   import { on } from "svelte/events";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -952,7 +953,10 @@
   >
     <span
       aria-hidden="true"
-      class="absolute inset-y-0 start-(--from) w-(--wide) rounded-pill bg-bg edge-flat"
+      class={[
+        "absolute inset-y-0 start-(--from) w-(--wide) rounded-pill bg-bg",
+        edgeVariants({ rise: "flat" }),
+      ]}
       style:--from="{(viewFrom / scale) * 100}%"
       style:--wide="{(viewSpan / scale) * 100}%"
     ></span>
@@ -1148,7 +1152,8 @@
                     figure(Math.round(length))
                   )}
                   class={[
-                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx edge-flow focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 coarse:w-space-3",
+                    edgeVariants({ rise: "flow" }),
+                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 coarse:w-space-3",
                     (handle < viewFrom || handle > viewTo) && "invisible",
                   ]}
                   data-slot="playhead-head"

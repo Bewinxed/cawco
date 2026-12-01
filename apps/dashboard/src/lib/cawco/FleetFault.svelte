@@ -4,6 +4,7 @@
   import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconRefresh } from "#lib/icons.js";
   /**
    * One fault, rendered the same way everywhere it appears.
@@ -344,8 +345,11 @@
           <!-- The attribution that was missing: which binary said it, and whether a
          newer one is sitting on the same machine behind it. -->
           <div
+            class={wellVariants({
+              pad: "tile",
+              class: "flex flex-col gap-space-1",
+            })}
             data-slot="tool"
-            class="flex flex-col gap-space-1 rounded-sm p-space-2 recess"
           >
             <span class="text-sm font-normal text-tx-2"
               >claude on this machine</span
@@ -388,8 +392,11 @@
         {#if group.faults[0]?.detail}
           {#if group.cause === "unknown"}
             <pre
-              class="max-h-48 overflow-auto rounded-sm code-well p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx">{group
-                .faults[0].detail}</pre>
+              class={wellVariants({
+                look: "code",
+                class:
+                  "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
+              })}>{group.faults[0].detail}</pre>
           {:else}
             <button
               aria-expanded={disclosureOpen}
@@ -412,8 +419,11 @@
               {#each shown as fault (fault.scope + fault.key)}
                 {#if fault.detail}
                   <pre
-                    class="max-h-48 overflow-auto rounded-sm code-well p-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx"><span
-                      class="block text-tx-2">{faultLabel(fault)}</span
+                    class={wellVariants({
+                      look: "code",
+                      class:
+                        "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
+                    })}><span class="block text-tx-2">{faultLabel(fault)}</span
                     >{fault.detail}</pre>
                 {/if}
               {/each}

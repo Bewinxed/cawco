@@ -20,6 +20,7 @@
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
   import "./guides.css";
   import "./type-pairs/faces.css";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import {
     PAIRS,
     type Pair,
@@ -223,7 +224,11 @@
       data-board-pane
       {@attach restOffscreen}
       class={[
-        "grid grid-cols-fit-80 overflow-clip rounded-lg edge-flat intrinsic-auto-88",
+        elevatedVariants({
+          look: "panel",
+          flush: true,
+          class: "grid grid-cols-fit-80 intrinsic-auto-88",
+        }),
         skipping && "content-visibility-auto",
       ]}
     >

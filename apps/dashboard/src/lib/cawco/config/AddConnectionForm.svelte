@@ -14,6 +14,10 @@
   import Field from "#lib/cawco/config/Field.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -67,145 +71,157 @@
   const focusOnOpen = (node: HTMLElement) => {
     node.focus({ preventScroll: true });
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
-<form
-  data-slot="add"
-  aria-label={words.signInService(service.label)}
-  class={cn(
-    "mb-space-4 flex max-w-measure flex-col gap-space-3 rounded-sm bg-bg p-space-3 edge-flow",
-    className
-  )}
-  {onsubmit}
-  transition:unfold
->
-  <p class="flex items-center gap-space-2 mark-line text-tx type-label">
-    <ProviderLogo class="flex-none" provider={service.service} />
-    <span>{words.signInService(service.label)}</span>
-  </p>
-  {#if service.ways.length > 1}
-    <div data-slot="way" class="flex min-w-0 flex-col gap-space-1">
-      <p class="text-tx-2 type-meta">{words.signsInWith}</p>
-      <Choice
-        label={words.signsInWith}
-        onchange={onway}
-        options={service.ways.map((each) => ({
-          value: each.label,
-          label: each.label,
-        }))}
-        value={way?.label ?? ""}
-      />
-      {#if way}
-        <p class="max-w-measure text-pretty text-tx-2 type-meta" data-way-says>
-          {way.says}
-        </p>
+<div class="mb-space-4" transition:unfold>
+  <form
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "inset",
+      class: cn(cn("flex max-w-measure flex-col gap-space-3", className)),
+    })}
+    data-slot="add"
+    aria-label={words.signInService(service.label)}
+    {onsubmit}
+  >
+    <p class="flex items-center gap-space-2 mark-line text-tx type-label">
+      <ProviderLogo class="flex-none" provider={service.service} />
+      <span>{words.signInService(service.label)}</span>
+    </p>
+    {#if service.ways.length > 1}
+      <div data-slot="way" class="flex min-w-0 flex-col gap-space-1">
+        <p class="text-tx-2 type-meta">{words.signsInWith}</p>
+        <Choice
+          label={words.signsInWith}
+          onchange={onway}
+          options={service.ways.map((each) => ({
+            value: each.label,
+            label: each.label,
+          }))}
+          value={way?.label ?? ""}
+        />
+        {#if way}
+          <p
+            class="max-w-measure text-pretty text-tx-2 type-meta"
+            data-way-says
+          >
+            {way.says}
+          </p>
+        {/if}
+      </div>
+    {/if}
+    {#if way?.auth === "gh"}
+      {@render gh?.()}
+    {:else}
+      {#if service.serverExample}
+        <Field
+          id="connection-server"
+          label={words.serverAddress}
+          problem={addressProblem ?? undefined}
+        >
+          <Input
+            autocomplete="off"
+            id="connection-server"
+            inputmode="url"
+            oninput={() => {
+              addressProblem = null;
+            }}
+            oninvalid={(event: Event) => {
+              // Said under the field, never as the browser's bubble.
+              event.preventDefault();
+              addressProblem = words.serverAddressProblem;
+            }}
+            placeholder={service.serverExample}
+            spellcheck="false"
+            type="url"
+            bind:value={address}
+          />
+        </Field>
       {/if}
-    </div>
-  {/if}
-  {#if way?.auth === "gh"}
-    {@render gh?.()}
-  {:else}
-    {#if service.serverExample}
       <Field
-        id="connection-server"
-        label={words.serverAddress}
-        problem={addressProblem ?? undefined}
+        hint={words.accountHint}
+        id="connection-account"
+        label={words.account(service.label)}
       >
         <Input
           autocomplete="off"
-          id="connection-server"
-          inputmode="url"
-          oninput={() => {
-            addressProblem = null;
-          }}
-          oninvalid={(event: Event) => {
-            // Said under the field, never as the browser's bubble.
-            event.preventDefault();
-            addressProblem = words.serverAddressProblem;
-          }}
-          placeholder={service.serverExample}
-          spellcheck="false"
-          type="url"
-          bind:value={address}
+          id="connection-account"
+          placeholder={words.accountPlaceholder}
+          required
+          {@attach focusOnOpen}
+          bind:value={account}
         />
       </Field>
     {/if}
-    <Field
-      hint={words.accountHint}
-      id="connection-account"
-      label={words.account(service.label)}
-    >
-      <Input
-        autocomplete="off"
-        id="connection-account"
-        placeholder={words.accountPlaceholder}
-        required
-        {@attach focusOnOpen}
-        bind:value={account}
-      />
-    </Field>
-  {/if}
-  {#if way?.auth === "bearer"}
-    <Field hint={way.key} id="connection-key" label={words.key(service.label)}>
-      <Input
-        autocomplete="off"
+    {#if way?.auth === "bearer"}
+      <Field
+        hint={way.key}
         id="connection-key"
-        required
-        type="password"
-        bind:value={key}
-      />
-    </Field>
-  {:else if way?.auth === "app" && service.service === "github"}
-    <Field
-      hint={words.appOrganizationHint}
-      id="connection-organization"
-      label={words.appOrganization}
-    >
-      <Input
-        autocomplete="off"
+        label={words.key(service.label)}
+      >
+        <Input
+          autocomplete="off"
+          id="connection-key"
+          required
+          type="password"
+          bind:value={key}
+        />
+      </Field>
+    {:else if way?.auth === "app" && service.service === "github"}
+      <Field
+        hint={words.appOrganizationHint}
         id="connection-organization"
-        spellcheck="false"
-        bind:value={organization}
-      />
-    </Field>
-  {:else if way?.auth === "app"}
-    <AppFields at="connection" {callbackUrl} bind:draft={app} />
-  {/if}
-  {#if secretAskedAgain && way && (way.auth === "bearer" || (way.auth === "app" && service.service !== "github"))}
-    <p
-      data-slot="secret-again"
-      class="max-w-measure text-pretty text-tx-2 type-meta"
-      transition:unfold
-    >
-      {words.secretNotKept}
-    </p>
-  {/if}
-  {#if problem}
-    <p
-      data-slot="add-problem"
-      class="wrap-anywhere text-red type-meta"
-      role="alert"
-      transition:unfold
-    >
-      {problem}
-    </p>
-  {/if}
-  <div class="flex justify-end gap-space-2">
-    <Button
-      disabled={pending}
-      label={words.cancel}
-      onclick={oncancel}
-      size="sm"
-      variant="ghost"
-    />
-    {#if way?.auth !== "gh"}
-      <Button
-        label={words.signIn}
-        {pending}
-        pendingLabel={words.signingIn}
-        size="sm"
-        type="submit"
-      />
+        label={words.appOrganization}
+      >
+        <Input
+          autocomplete="off"
+          id="connection-organization"
+          spellcheck="false"
+          bind:value={organization}
+        />
+      </Field>
+    {:else if way?.auth === "app"}
+      <AppFields at="connection" {callbackUrl} bind:draft={app} />
     {/if}
-  </div>
-</form>
+    {#if secretAskedAgain && way && (way.auth === "bearer" || (way.auth === "app" && service.service !== "github"))}
+      <p
+        data-slot="secret-again"
+        class="max-w-measure text-pretty text-tx-2 type-meta"
+        transition:unfold
+      >
+        {words.secretNotKept}
+      </p>
+    {/if}
+    {#if problem}
+      <p
+        data-slot="add-problem"
+        class="wrap-anywhere text-red type-meta"
+        role="alert"
+        transition:unfold
+      >
+        {problem}
+      </p>
+    {/if}
+    <div class="flex justify-end gap-space-2">
+      <Button
+        disabled={pending}
+        label={words.cancel}
+        onclick={oncancel}
+        size="sm"
+        variant="ghost"
+      />
+      {#if way?.auth !== "gh"}
+        <Button
+          label={words.signIn}
+          {pending}
+          pendingLabel={words.signingIn}
+          size="sm"
+          type="submit"
+        />
+      {/if}
+    </div>
+  </form>
+</div>

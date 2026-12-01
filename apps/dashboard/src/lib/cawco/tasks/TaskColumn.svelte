@@ -9,6 +9,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * One stage's column: its name and count, a quiet word for its kind under
    * them, and its cards in order. The board draws one per stage and takes
@@ -127,9 +128,13 @@
 </script>
 
 <section
+  class={wellVariants({
+    look: "lane",
+    class:
+      "group/col flex min-h-0 flex-col max-phone:snap-start gap-space-1 transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui",
+  })}
   data-slot="column"
   aria-label="{label}, {count} {count === 1 ? 'task' : 'tasks'}"
-  class="group/col flex min-h-0 flex-col max-phone:snap-start gap-space-1 rounded-lg p-space-1 transition-[background-color,opacity] duration-(--duration-fast) ease-out data-closed:opacity-50 data-over:bg-ui recess"
   data-closed={closed ? "" : undefined}
   data-kind={kind ?? "none"}
   data-over={over ? "" : undefined}

@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
    * The failure states' frames (FailedParts.stories.ts): each a part of the
    * dashboard stopped on a render error, drawn by the real boundary and face
@@ -57,11 +58,13 @@
       the same key.
     </p>
     {#if pill}
-      <div
-        class="flex h-control-md max-w-(--composer-w) items-center rounded-lg bg-bg px-space-3 text-tx-2 edge-flow type-body"
-      >
-        Write to Claude Code
-      </div>
+      <Elevated class="max-w-(--composer-w)" flush look="panel">
+        <div
+          class="flex h-control-md items-center px-space-3 text-tx-2 type-body"
+        >
+          Write to Claude Code
+        </div>
+      </Elevated>
     {/if}
   </div>
 {/snippet}
@@ -110,27 +113,26 @@
   {:else if place === "sheet"}
     {@render transcript()}
     <div class="absolute inset-x-0 top-2/5 bottom-0 flex flex-col">
-      <div
-        data-preview-sheet
-        class="relative flex min-h-0 flex-1 flex-col rounded-t-lg bg-bg pt-space-3 edge-float"
-      >
-        <span
-          aria-hidden="true"
-          class="mx-auto mb-space-1 block h-1.5 w-25 flex-none rounded-full bg-ui-2"
-        ></span>
-        <RegionBoundary part="preview">
-          <Throws {builds} {stuck}>{@render stand()}</Throws>
-          {#snippet chrome(face)}
-            <FailedSurface
-              onclose={() => undefined}
-              title="goo-card"
-              what="preview"
-            >
-              {@render face()}
-            </FailedSurface>
-          {/snippet}
-        </RegionBoundary>
-      </div>
+      <Elevated look="sheet" class="relative flex-1" data-preview-sheet>
+        <div class="flex min-h-0 flex-col pt-space-3">
+          <span
+            aria-hidden="true"
+            class="mx-auto mb-space-1 block h-1.5 w-25 flex-none rounded-full bg-ui-2"
+          ></span>
+          <RegionBoundary part="preview">
+            <Throws {builds} {stuck}>{@render stand()}</Throws>
+            {#snippet chrome(face)}
+              <FailedSurface
+                onclose={() => undefined}
+                title="goo-card"
+                what="preview"
+              >
+                {@render face()}
+              </FailedSurface>
+            {/snippet}
+          </RegionBoundary>
+        </div>
+      </Elevated>
     </div>
   {:else if place === "page"}
     <!-- The bar's room, as the app's bar stands over a page: it names no

@@ -2,15 +2,14 @@
  * How the view's opened setups and forms stand (the tie's setup, adding a
  * folder, the custom large-file server, a consequential act's say-first):
  * the house's opened form in its step's body, as Configure's Devices and
- * Connections draw theirs in their section's (a raised surface on a
- * hairline edge), its head in strong ink, its fields far enough apart that
+ * Connections draw theirs in their section's (its surface ui/elevated's
+ * `inset` panel), its head in strong ink, its fields far enough apart that
  * each label reads with its own control: a field's label sits a space-2
  * over its control, the next field a space-5 below.
  */
 
-/** The opened form's surface and its fields' rhythm. */
-export const OPENED_FORM =
-  "flex min-w-0 flex-col gap-space-4 rounded-sm bg-bg p-space-4 edge-flow";
+/** The opened form's rhythm, inside its surface (ui/elevated `inset`). */
+export const OPENED_FORM = "flex min-w-0 flex-col gap-space-4";
 
 /** One field: its label over its control. */
 export const FORM_FIELD = "flex min-w-0 flex-col gap-space-2";

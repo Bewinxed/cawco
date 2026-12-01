@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   /**
    * What CawCo adds, drawn: the network's line with the computer the hub
    * runs on, the one device CawCo adds to it (new, in the brand's ink), and
@@ -27,7 +28,10 @@
   >
     <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
     <li
-      class="mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx edge-flat"
+      class={[
+        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx",
+        edgeVariants({ rise: "flat" }),
+      ]}
     >
       <IconLaptop aria-hidden="true" class="size-icon-md text-tx-2" />
       <span class="min-w-0 wrap-anywhere">obelisk</span>
@@ -39,7 +43,10 @@
       <span class="whitespace-nowrap">cawco</span>
     </li>
     <li
-      class="mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx edge-flat"
+      class={[
+        "mark-line relative flex min-w-0 items-center gap-space-1 rounded-pill bg-bg px-space-2 py-space-1 type-meta text-tx",
+        edgeVariants({ rise: "flat" }),
+      ]}
     >
       <IconPhone aria-hidden="true" class="size-icon-md text-tx-2" />
       <span class="min-w-0 wrap-anywhere">your phone</span>

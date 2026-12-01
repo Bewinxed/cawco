@@ -49,6 +49,10 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { TransitionConfig } from "svelte/transition";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     dur,
     easeOut,
     lifting,
@@ -268,6 +272,9 @@
       }
     );
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 {#if key}
@@ -281,7 +288,13 @@
        The 4px bridge between the panel and its trigger is its `after:`. -->
   <div
     {...rest}
-    class="pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) rounded-lg bg-bg edge-float side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1"
+    data-level={floatLevel}
+    class={elevatedVariants({
+      look: "float",
+      flush: true,
+      class:
+        "pointer-events-auto absolute start-0 bottom-(--panel-bottom) z-2 w-max origin-(--panel-origin-above) translate-x-(--panel-x) side-right:fixed side-right:start-(--x) side-right:top-0 side-right:bottom-auto side-right:z-(--layer-float) side-right:origin-(--panel-origin-right) side-right:translate-x-0 side-right:translate-y-(--top) motion-safe:data-gliding:transition-[translate] motion-safe:data-gliding:duration-(--duration-base) motion-safe:data-gliding:ease-drawer side-above:after:absolute side-above:after:inset-x-0 side-above:after:top-full side-above:after:h-space-1 side-right:after:absolute side-right:after:inset-y-0 side-right:after:end-full side-right:after:w-space-1",
+    })}
     data-gliding={gliding || undefined}
     data-side={side}
     style:--panel-bottom="calc(100% + var(--spacing-space-1) + var(--rise, 0px))"

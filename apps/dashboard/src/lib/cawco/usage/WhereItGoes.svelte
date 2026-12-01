@@ -31,6 +31,7 @@
   } from "@cawco/core/usage/types";
   import { USAGE_HARNESSES } from "@cawco/core/usage/types";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
     Tabs,
@@ -41,7 +42,6 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
-
   import { GroupRelay } from "../home/group-relay.svelte";
   import type { RelayLine } from "../home/relay-plan";
   import { conversationHref } from "../links";
@@ -336,12 +336,19 @@
       body: [head.map(cell).join(","), ...lines].join("\n"),
     };
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <section
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: "flex flex-col gap-space-4",
+  })}
   data-slot="where-it-goes-card"
   aria-labelledby="where-title"
-  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flow max-phone:p-space-4"
 >
   <header
     data-slot="head"

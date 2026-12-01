@@ -156,6 +156,7 @@
 :where(.before\:bg-bg-2)::before,
 :where(.before\:bg-linear-to-b)::before,
 :where(.before\:bg-linear-to-b\/srgb)::before,
+:where(.before\:bg-suggest-tint)::before,
 :where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
 :where(.before\:border-t)::before,
@@ -211,6 +212,7 @@
 :where(.before\:will-change-opacity)::before,
 :where(.before\:z-1)::before,
 :where(.before\:z-2)::before,
+:where(.can-hover\:hover\:before\:bg-suggest-tint-hover:hover)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
 :where(.contrast-more\:before\:edge-ink-tx-2)::before,
 :where(

@@ -52,6 +52,7 @@
   import type { OpenUIError, ParseResult } from "@openuidev/lang-core";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconArtifactPage, IconExternal } from "#lib/icons.js";
   import { animatedCaw } from "../home/FaultCaw.svelte";
   import {
@@ -231,10 +232,7 @@
          version floats as glass on the frame, over the fade at its foot,
          taking no row of its own, so the frame says what stood here and
          where it went. -->
-    <div
-      class="relative min-w-0 rounded-lg p-space-3 edge-flat"
-      data-slot="block-body"
-    >
+    <Elevated class="min-w-0" data-slot="block-body" look="panel">
       <div
         class="kit-edge-fade-block max-h-40 min-w-0 overflow-hidden"
         data-slot="fossil-fold"
@@ -274,7 +272,7 @@
           </BarItem>
         </BarGlass>
       </div>
-    </div>
+    </Elevated>
   {:else}
     <div data-block-gallery data-slot="block-body" class="min-w-0">
       <OpenUiRenderer

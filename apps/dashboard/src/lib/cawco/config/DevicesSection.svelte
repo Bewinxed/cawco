@@ -28,6 +28,10 @@
     setPairingRequired,
   } from "#lib/cawco/hub-auth.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconClock, IconLaptop, IconLock, IconSearch } from "#lib/icons.js";
   import { hub } from "#lib/platform/hub.js";
@@ -143,6 +147,9 @@
     detach(read(), "read");
     detach(readFind(), "readFind");
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <SectionFrame problem={loaded ? null : readError} ready={loaded} {section}>
@@ -162,84 +169,97 @@
       }}
     />
     {#if confirming === "on"}
-      <div
-        class="flex max-w-measure flex-col gap-space-3 rounded-sm bg-bg p-space-3 edge-flow"
-        transition:unfold
-      >
-        <p data-slot="lead" class="type-body text-tx">
-          Require paired devices? From the moment you confirm:
-        </p>
-        <ul
-          class="type-body flex list-disc flex-col gap-space-1 ps-space-4 text-tx-2"
+      <div transition:unfold>
+        <div
+          data-level={panelLevel}
+          class={elevatedVariants({
+            look: "inset",
+            class: "flex max-w-measure flex-col gap-space-3",
+          })}
         >
-          <li>This browser is the first paired device.</li>
-          <li>
-            The machines connected now are admitted and keep running their
-            sessions.
-          </li>
-          <li>
-            Every other browser shows a code until you approve it here or in
-            Needs you. Each address it opens the dashboard at pairs once.
-          </li>
-          <li>A new machine waits until you admit it on the Machines list.</li>
-          <li>
-            The CawCo app on your phone can't pair yet: it stops reaching the
-            hub until its update arrives.
-          </li>
-          <li>
-            Each run of <code class="type-code text-tx">cawco connections</code
-            >, <code class="type-code text-tx">relay</code> or
-            <code class="type-code text-tx">jev</code> asks you to approve it once.
-          </li>
-          <li>Sessions keep their tools.</li>
-        </ul>
-        <div class="flex justify-end gap-space-2">
-          <Button
-            disabled={saving}
-            label="Cancel"
-            onclick={() => {
-              confirming = null;
-            }}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            label="Require paired devices"
-            onclick={confirm}
-            pending={saving}
-            pendingLabel="Pairing this browser…"
-            size="sm"
-          />
+          <p data-slot="lead" class="type-body text-tx">
+            Require paired devices? From the moment you confirm:
+          </p>
+          <ul
+            class="type-body flex list-disc flex-col gap-space-1 ps-space-4 text-tx-2"
+          >
+            <li>This browser is the first paired device.</li>
+            <li>
+              The machines connected now are admitted and keep running their
+              sessions.
+            </li>
+            <li>
+              Every other browser shows a code until you approve it here or in
+              Needs you. Each address it opens the dashboard at pairs once.
+            </li>
+            <li>
+              A new machine waits until you admit it on the Machines list.
+            </li>
+            <li>
+              The CawCo app on your phone can't pair yet: it stops reaching the
+              hub until its update arrives.
+            </li>
+            <li>
+              Each run of <code class="type-code text-tx"
+                >cawco connections</code
+              >, <code class="type-code text-tx">relay</code> or
+              <code class="type-code text-tx">jev</code> asks you to approve it once.
+            </li>
+            <li>Sessions keep their tools.</li>
+          </ul>
+          <div class="flex justify-end gap-space-2">
+            <Button
+              disabled={saving}
+              label="Cancel"
+              onclick={() => {
+                confirming = null;
+              }}
+              size="sm"
+              variant="ghost"
+            />
+            <Button
+              label="Require paired devices"
+              onclick={confirm}
+              pending={saving}
+              pendingLabel="Pairing this browser…"
+              size="sm"
+            />
+          </div>
         </div>
       </div>
     {:else if confirming === "off"}
-      <div
-        class="flex max-w-measure flex-col gap-space-3 rounded-sm bg-bg p-space-3 edge-flow"
-        transition:unfold
-      >
-        <p data-slot="lead" class="type-body text-tx">
-          Stop requiring paired devices? Every device on your network reaches
-          the fleet again. The paired devices and machine keys are forgotten:
-          turning it on again starts from the device that does.
-        </p>
-        <div class="flex justify-end gap-space-2">
-          <Button
-            disabled={saving}
-            label="Cancel"
-            onclick={() => {
-              confirming = null;
-            }}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            label="Stop requiring paired devices"
-            onclick={confirm}
-            pending={saving}
-            pendingLabel="Stopping…"
-            size="sm"
-            variant="grant"
-          />
+      <div transition:unfold>
+        <div
+          data-level={panelLevel}
+          class={elevatedVariants({
+            look: "inset",
+            class: "flex max-w-measure flex-col gap-space-3",
+          })}
+        >
+          <p data-slot="lead" class="type-body text-tx">
+            Stop requiring paired devices? Every device on your network reaches
+            the fleet again. The paired devices and machine keys are forgotten:
+            turning it on again starts from the device that does.
+          </p>
+          <div class="flex justify-end gap-space-2">
+            <Button
+              disabled={saving}
+              label="Cancel"
+              onclick={() => {
+                confirming = null;
+              }}
+              size="sm"
+              variant="ghost"
+            />
+            <Button
+              label="Stop requiring paired devices"
+              onclick={confirm}
+              pending={saving}
+              pendingLabel="Stopping…"
+              size="sm"
+              variant="grant"
+            />
+          </div>
         </div>
       </div>
     {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import usageLimitsBones from "#lib/components/ui/skeleton/bones/usage-limits.bones.json";
   /**
    * The page's lead, as Rings: can you keep going, on which account, what
@@ -105,13 +106,20 @@
         }
       : null
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <section
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: "flex flex-col gap-space-4",
+  })}
   data-slot="limits-block-card"
   aria-labelledby="limits-title"
-  class="flex flex-col gap-space-4 rounded-lg bg-bg p-space-6 edge-flow max-phone:p-space-4"
-  style:--ring-ground="var(--color-bg)"
+  style="--ring-ground: var(--surface-ground)"
 >
   <h2 data-slot="title" class="type-label text-tx-2" id="limits-title">
     Limits

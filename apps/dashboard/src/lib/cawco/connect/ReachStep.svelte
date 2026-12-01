@@ -25,7 +25,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { connectWords } from "@cawco/core/words/connect";
   import { flushSync } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import {
     TabItem,
     Tabs,
@@ -418,7 +418,11 @@
                     type="button"
                     data-slot="port"
                     aria-label="Port 22. Change the port"
-                    class="select-none pressable touch-hit mark-line col-start-1 row-start-1 inline-flex h-control-md w-full items-center justify-center gap-space-1 rounded-sm bg-bg type-body text-tx edge-flow transition-control hover:bg-ui"
+                    class={buttonVariants({
+                      variant: "outline",
+                      class:
+                        "mark-line col-start-1 row-start-1 w-full gap-space-1 type-body",
+                    })}
                     onclick={() => {
                       // Its field takes focus in this press's own task. A
                       // frame later (`tick`, in async mode) it would take

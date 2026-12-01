@@ -3,6 +3,10 @@
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   /**
    * Caw's panel (ProjectConversation) on the project's page. One panel for the page,
    * opened from whichever seat stands (CawSeat, its `lead.anchor`), the
@@ -127,6 +131,9 @@
     node.addEventListener("keydown", onEscape);
     return () => node.removeEventListener("keydown", onEscape);
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#if phone.current}
@@ -184,8 +191,14 @@
        no transition and the panel only faded (probe-kit ios-safari-motion,
        2026-10-23). -->
   <aside
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "panel",
+      flush: true,
+      class:
+        "grid-area-dock in-data-caw-open:phone:mx-space-4 in-data-caw-open:phone:mt-0 in-data-caw-open:phone:mb-space-6 in-data-caw-open:@phone:mt-space-6 in-data-caw-open:@phone:mr-space-6 in-data-caw-open:@phone:mb-space-6 in-data-caw-open:@phone:ml-0 flex min-h-0 min-w-0 flex-col",
+    })}
     aria-label="Caw, {projectName}"
-    class="grid-area-dock in-data-caw-open:phone:mx-space-4 in-data-caw-open:phone:mt-0 in-data-caw-open:phone:mb-space-6 in-data-caw-open:@phone:mt-space-6 in-data-caw-open:@phone:mr-space-6 in-data-caw-open:@phone:mb-space-6 in-data-caw-open:@phone:ml-0 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg bg-bg edge-flow"
     data-caw-dock
     {@attach dock}
     {@attach appearOnMount({

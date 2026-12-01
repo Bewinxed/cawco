@@ -28,6 +28,7 @@
   import { findSecretWords } from "@cawco/core/words/find-secrets";
   import { searchWords } from "@cawco/core/words/search";
   import { tick, untrack } from "svelte";
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
@@ -571,7 +572,7 @@
   >
     {#each WHO as who (who.value)}
       <button
-        class="select-none inline-flex items-center gap-space-1 h-space-6 px-space-3 rounded-pill bg-bg type-label text-tx-2 transition-property-[background-color,color,box-shadow] motion-safe:transition-property-[background-color,color,box-shadow,scale] aria-pressed:edge-ink-none aria-pressed:bg-ui aria-pressed:text-accent aria-pressed-false:hover:bg-ui motion-safe:active:scale-(--press-scale) group-data-phone/finder:h-space-8 edge-flat"
+        class={chipVariants({ class: "select-none gap-space-1" })}
         aria-pressed={(finder.by ?? "anyone") === who.value}
         onclick={() => {
           if (finder.parsed.me && who.value !== "me") {

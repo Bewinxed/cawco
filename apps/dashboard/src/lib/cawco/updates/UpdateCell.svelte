@@ -9,6 +9,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconClock, IconDownload } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -106,7 +107,11 @@
   {/key}
   {#if reading && cell.buttons.includes("error")}
     <pre
-      class="mt-space-2 max-h-40 overflow-auto rounded-xs code-well p-space-2 type-code wrap-anywhere whitespace-pre-wrap text-tx"
+      class={wellVariants({
+        look: "code",
+        class:
+          "mt-space-2 max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
+      })}
       transition:unfold>{machine.binaryUpdate?.error ??
         "The machine did not say why."}</pre>
   {/if}

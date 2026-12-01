@@ -16,6 +16,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { IconChevronDown, IconUser } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -56,11 +57,19 @@
     }
     return kind === "dropped" ? ("fail" as const) : ("default" as const);
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <article
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    flush: true,
+    class: "flex min-w-0 scroll-mt-space-4 flex-col",
+  })}
   data-slot="record"
-  class="flex min-w-0 scroll-mt-space-4 flex-col overflow-hidden rounded-lg bg-bg edge-flow"
   id={card.id}
 >
   {#if card.still}

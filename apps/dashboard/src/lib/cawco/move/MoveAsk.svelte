@@ -8,6 +8,7 @@
   import type { MoveAsk } from "@cawco/core/move";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight } from "#lib/icons.js";
 
   let { ask }: { ask: MoveAsk } = $props();
@@ -43,9 +44,10 @@
     </Collapsible.Trigger>
     <Collapsible.Content>
       <pre
-        class="mx-0 mb-0 mt-space-1 p-space-3 rounded-sm code-well type-code text-tx whitespace-pre-wrap wrap-anywhere">{ask.details.join(
-          "\n"
-        )}</pre>
+        class={wellVariants({
+          look: "code",
+          class: "mb-0 mt-space-1 whitespace-pre-wrap wrap-anywhere",
+        })}>{ask.details.join("\n")}</pre>
     </Collapsible.Content>
   </Collapsible.Root>
 </div>

@@ -21,6 +21,7 @@
   import { sendKept } from "#lib/cawco/kept.svelte.js";
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -66,7 +67,6 @@
   import { store, stored } from "../platform/storage";
   import { floor } from "../platform/visible-viewport.svelte";
   import { barGlass, type GlassCard as GlassFace } from "./bar-glass.svelte";
-
   import { SECTIONS } from "./config/sections";
   import ConnectWindow from "./connect/ConnectWindow.svelte";
   import { connect } from "./connect/installs.svelte";
@@ -1459,7 +1459,11 @@
 
 <a
   data-slot="skip"
-  class="sr-only z-(--z) rounded-sm bg-bg px-space-4 py-space-2 edge-flow focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4"
+  class={buttonVariants({
+    variant: "outline",
+    class:
+      "sr-only z-(--z) focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4",
+  })}
   style:--z="calc(var(--layer-top) - 10)"
   href="#main-content">Skip to content</a
 >

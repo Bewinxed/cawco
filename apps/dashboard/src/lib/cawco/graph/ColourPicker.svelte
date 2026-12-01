@@ -14,6 +14,7 @@
     parseColor,
   } from "@ark-ui/svelte/color-picker";
   import { graphWords } from "@cawco/core/words/graph";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { IconPipette } from "#lib/icons.js";
   import { colourLike, rgbaOf } from "./dials";
 
@@ -53,8 +54,11 @@
       onclose();
     }
   };
-  const thumb =
-    "block size-space-4 rounded-pill border-2 border-bg edge-flow outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-1";
+  const thumb = edgeVariants({
+    rise: "flow",
+    class:
+      "block size-space-4 rounded-pill border-2 border-bg outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-1",
+  });
 </script>
 
 <ColorPicker.Root
@@ -89,7 +93,10 @@
         class="relative flex h-space-3 w-full touch-none items-center"
       >
         <ColorPicker.ChannelSliderTrack
-          class="h-space-3 w-full rounded-pill edge-sunk"
+          class={[
+            "h-space-3 w-full rounded-pill",
+            edgeVariants({ rise: "sunk" }),
+          ]}
         />
         <ColorPicker.ChannelSliderThumb
           aria-label={words.hue}
@@ -106,7 +113,10 @@
           size="var(--spacing-space-2)"
         />
         <ColorPicker.ChannelSliderTrack
-          class="relative h-space-3 w-full rounded-pill edge-sunk"
+          class={[
+            "relative h-space-3 w-full rounded-pill",
+            edgeVariants({ rise: "sunk" }),
+          ]}
         />
         <ColorPicker.ChannelSliderThumb
           aria-label={words.alpha}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import Colour from "./Colour.svelte";
   import Elevation from "./Elevation.svelte";
   /**
@@ -161,7 +162,10 @@
             {#each shelf.names as name (name)}
               <li class="flex min-w-0 items-center gap-space-2">
                 <span
-                  class="size-5 flex-none rounded-xs edge-flat"
+                  class={[
+                    "size-5 flex-none rounded-xs",
+                    edgeVariants({ rise: "flat" }),
+                  ]}
                   {@attach probe(shelf.kind, name)}
                 ></span>
                 <span class="truncate type-meta">{short(name)}</span>
@@ -281,7 +285,7 @@
                 <span
                   class={[
                     "block size-16 bg-bg",
-                    shelf.kind === "radius" && "edge-flat",
+                    shelf.kind === "radius" && edgeVariants({ rise: "flat" }),
                     shelf.kind === "shadow" && "rounded-sm",
                   ]}
                   {@attach probe(shelf.kind, name)}

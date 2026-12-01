@@ -11,9 +11,11 @@
   import type { ViewTone } from "@cawco/core/views";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
 
-  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
+  interface Props extends Omit<HTMLAttributes<HTMLElement>, "children"> {
     action?: Snippet;
     label: string;
     /**
@@ -34,16 +36,27 @@
     tone = "neutral",
     ...rest
   }: Props = $props();
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <div
-  class="group flex h-full min-h-22 flex-col rounded-sm bg-bg p-space-2 edge-flow"
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    pad: "tile",
+    class: "group flex h-full min-h-22 flex-col",
+  })}
   data-tone={tone}
   {...rest}
 >
   <div
+    class={wellVariants({
+      pad: "tile",
+      class: "flex min-w-0 flex-auto flex-col justify-between gap-space-1",
+    })}
     data-slot="well"
-    class="flex min-w-0 flex-auto flex-col justify-between gap-space-1 rounded-sm p-2.5 recess"
   >
     <span class="min-w-0 type-label text-tx-2">{label}</span>
     <span class="flex flex-wrap items-baseline gap-x-space-2">

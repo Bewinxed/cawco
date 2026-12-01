@@ -11,6 +11,7 @@
    */
   import { graphWords as words } from "@cawco/core/words/graph";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import {
     IconListRows,
     IconPlay,
@@ -104,16 +105,20 @@
   </div>
 {:else}
   <div class="bg-bg p-space-4">
-    <div
-      class="relative flex w-(--frame-w) flex-col overflow-clip rounded-lg bg-bg edge-flow"
-      style:--frame-w={`${width}px`}
+    <Elevated
+      look="panel"
+      flush
+      class="relative w-(--frame-w)"
+      style="--frame-w: {`${width}px`}"
     >
-      <div
-        class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
-      >
-        {@render switcher()}
+      <div class="flex flex-col">
+        <div
+          class="absolute inset-x-0 top-0 z-2 flex h-13 min-w-0 items-center ps-space-4 pe-space-2"
+        >
+          {@render switcher()}
+        </div>
+        <div class="h-21"></div>
       </div>
-      <div class="h-21"></div>
-    </div>
+    </Elevated>
   </div>
 {/if}
