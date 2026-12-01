@@ -26,7 +26,7 @@ export const InAList = {
   args: {
     icon: IconTaskList,
     title: "No tasks in review",
-    line: "Tasks land here once their checks pass.",
+    line: undefined,
     act: undefined,
     inline: true,
   },

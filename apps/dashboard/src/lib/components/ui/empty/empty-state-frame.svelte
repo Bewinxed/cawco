@@ -29,7 +29,7 @@
 </script>
 
 <div class="w-sm max-w-full">
-  <EmptyState {icon} {inline} {line} {title}>
+  <EmptyState {icon} {...inline ? { inline: true as const } : { line }} {title}>
     {#snippet action()}
       {#if act}
         <Button label={act} variant="outline" />

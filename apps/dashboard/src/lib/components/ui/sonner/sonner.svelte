@@ -159,10 +159,15 @@
   data-slot="toast-layer"
   data-under-nav={navSheet.open || undefined}
 >
+  <!-- Sonner nudges an icon's svg 1px toward the start (its
+       `--toast-svg-margin-start`, for its own bare glyphs); a toast's lead
+       is the kit's icon tile, which centres its glyph itself, so the nudge
+       is set to none or the glyph stands half a pixel off its tile's
+       centre (the owner's pin 28, 2026-12-01). -->
   <Sonner
     data-sonner-group
     class="group"
-    style="--normal-bg: var(--color-bg); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2);"
+    style="--normal-bg: var(--color-bg); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2); --toast-svg-margin-start: 0px; --toast-svg-margin-end: 0px;"
     theme={theme.current}
     {...restProps}
     dir={restProps.dir && restProps.dir !== "auto"

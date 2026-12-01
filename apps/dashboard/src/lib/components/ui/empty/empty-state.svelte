@@ -10,10 +10,9 @@
    * then the header is in another row, then the button is in another row";
    * `lead`). A drawn mark (Caw on an empty board) stands over the words
    * instead, all on one start edge, 7px apart, with 21px of block padding;
-   * never centred line by line. `inline`: the same claim in a strip's room, the mark, then
-   * what is missing and why as one sentence on one line, the action beside
-   * it while there is room and under it when there is not, so the sentence
-   * keeps its line. `pad`, its callers' looks: standing in a pane, a pane's
+   * never centred line by line. `inline`: what is missing in a strip's room,
+   * the mark, then the title alone on one line, the action beside it while
+   * there is room and under it when there is not. `pad`, its callers' looks: standing in a pane, a pane's
    * own side pads; standing where a transcript's first row would, the
    * transcript's start edge (--spacing-space-6, --spacing-space-4 under the desk line).
    */
@@ -94,8 +93,9 @@
    * lines. `centre` (DESIGN.md, The Alignment Rule): `block` centring a
    * short block alone in open room as one block, `mark` centring the mark
    * alone over what is drawn under it, the rest on one left edge.
-   * `inline`: the same claim in a strip's room (the usage strip), on one line
-   * with its action beside it.
+   * `inline`: what is missing, alone, in a strip's room (the usage strip),
+   * on one line with its action beside it; an empty with a why takes the
+   * block, since a title and its why never share a line.
    */
   import type { Component, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -120,13 +120,23 @@
        mark"), so no empty state stands without one: the glyph, or what is
        drawn in its place. */
     (
-      | { icon: Component; mark?: never; art?: never; inline?: boolean }
-      | { icon?: never; mark: Snippet; art?: never; inline?: boolean }
+      | { icon: Component; mark?: never; art?: never }
+      | { icon?: never; mark: Snippet; art?: never }
       | { icon?: never; mark?: never; art: Snippet; inline?: false }
+    ) &
+    /* A strip's one line says what is missing and nothing more: a title and
+       its why never share a line (the owner's pin 30, 2026-12-01: "this
+       pattern is banned, a title and a description in the same line? it
+       doesn't say anything"); an empty with a why takes the block. */
+    (
+      | { inline: true; line?: never }
+      | {
+          inline?: false;
+          /** Why there is nothing; absent where the title and the action say it all. */
+          line?: string | Snippet;
+        }
     ) & {
       title: string;
-      /** Why there is nothing; absent where the title and the action say it all. */
-      line?: string | Snippet;
       /**
        * Its one action, never absent (DESIGN.md, The Empty Starts Work
        * Rule): the work that would fill it, or where that can't start, why
@@ -217,18 +227,12 @@
       />
     {/if}
     {#if inline}
-      <!-- One sentence: what is missing, then why, in meta. -->
+      <!-- One line: what is missing. -->
       <p
-        class="mark-text min-w-0 flex-[1_1_auto] type-meta text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+        class="mark-text min-w-0 max-w-ch-60 flex-[1_1_auto] type-meta font-medium text-tx text-pretty wrap-anywhere"
+        data-slot="empty-title"
       >
-        <span
-          class="max-w-ch-60 type-meta font-medium tracking-tight text-tx text-balance"
-          data-slot="empty-title">{title}</span
-        >
-        {#if line}
-          <span aria-hidden="true">·</span>
-          <span data-slot="empty-line">{@render why()}</span>
-        {/if}
+        {title}
       </p>
     {:else}
       <!-- The title in the title role, the why in muted body, each at the
