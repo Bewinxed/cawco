@@ -60,6 +60,7 @@
   } from "../views/openui/block-media";
   import { BLOCK_LIBRARY } from "../views/openui/library";
   import OpenUiRenderer from "../views/openui/OpenUiRenderer.svelte";
+  import { provideBlockActs } from "./block-acts.svelte";
 
   let {
     name,
@@ -125,6 +126,8 @@
   let unparsed = $state(false);
   /** Its act stands (Keep as artifact, or Open once kept): a block not replaced, written whole and read. */
   const actShown = $derived(!(still || streaming || unparsed));
+  /** What its pieces hand up to its glass group (a Preview's Open in panel). */
+  const handed = provideBlockActs();
   function parsed(result: ParseResult | null) {
     unparsed = !result?.root;
   }
@@ -299,7 +302,7 @@
          under a hover or focus on a desk, always under a finger. -->
     {#if actShown}
       <div
-        class="absolute end-0 top-0 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
+        class="absolute end-0 top-0 flex flex-col gap-space-2 opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
         <BarGlass form="group">
           {#if mode === "promoted"}
@@ -317,6 +320,14 @@
             />
           {/if}
         </BarGlass>
+        <!-- What its pieces hand up (a Preview's Open in panel): each its own
+             capsule under the first, so the room at its side stays one
+             capsule wide. -->
+        {#each handed.list as act (act)}
+          <BarGlass form="group">
+            <BarItem icon={act.icon} label={act.label} onclick={act.run} />
+          </BarGlass>
+        {/each}
       </div>
     {/if}
   {/if}

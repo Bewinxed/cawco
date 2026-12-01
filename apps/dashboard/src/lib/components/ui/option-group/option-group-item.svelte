@@ -44,8 +44,8 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, a picture filling a square tile, or a picture under its name and note on glass (`shown`, its first child, `data-slot="tile-picture"`). */
-    tile?: "words" | "picture" | "shown";
+    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), a picture filling a square tile, or a picture under its name and note on glass (`shown`, its first child, `data-slot="tile-picture"`). */
+    tile?: "words" | "bare" | "picture" | "shown";
   } = $props();
 
   /**
@@ -89,6 +89,9 @@
                   SHOWN,
                 ]
               : "row-span-2",
+            // Bare: no fill and no edge at rest; the pick's pill and the
+            // pointer's ring still mark it.
+            tile === "bare" && "control-quiet",
           ]),
     className
   )}

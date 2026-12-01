@@ -42,6 +42,7 @@
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
+  import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
   import { pickHere } from "./block-pick";
@@ -109,8 +110,25 @@
     }
     openRefused = await media.pages.open(found);
   }
-  /** Open in panel stands under it: a live block whose session can open it. */
-  const opens = $derived(Boolean(found && media.pages?.open && !media.still));
+  /** Open in panel can stand: a live block whose session can open it. */
+  const canOpen = $derived(Boolean(found && media.pages?.open && !media.still));
+  /**
+   * In an inline block, Open in panel stands in the block's own glass group
+   * beside it (block-acts.svelte.ts); only outside one does it float over
+   * the drawing's corner.
+   */
+  const acts = blockActsHere();
+  const opens = $derived(canOpen && !acts);
+  $effect(() => {
+    if (!(acts && canOpen)) {
+      return;
+    }
+    return acts.add({
+      icon: IconExternal,
+      label: transcriptWords.blockOpenInPanel,
+      run: openInPanel,
+    });
+  });
 
   let frame = $state<HTMLIFrameElement>();
   let served = $state<{ origin: string; src: string } | null>(null);
