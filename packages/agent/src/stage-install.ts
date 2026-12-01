@@ -300,6 +300,12 @@ export const installProject = async (
     }
     return;
   }
+  // Every entry its install links to on the host, whether this install runs
+  // or one a session ran in the view stands already (its links made there,
+  // in its own layer, when the host lacked them): the host's check of it
+  // (stage.ts `installed`) then resolves what the view resolves. A fill of
+  // files filled already does nothing.
+  await fillBeforeInstall(at, look.install.dir);
   if (look.current) {
     return;
   }
@@ -310,8 +316,10 @@ export const installProject = async (
 
 /**
  * The host's stores filled from the lockfiles in `dir` (host-store-fill.ts
- * `fillFromFolder`), on Linux, where the install runs in the workspace's
- * view over them: none for a folder's view, whose folder the host reads as
+ * `fillFromFolder`) before the install ({@link installProject}), so the
+ * install inside the view links to the host's entries and writes none of
+ * its own, and the folder resolves on the host as inside its view. On Linux,
+ * where the install runs in the workspace's view over them: none for a folder's view, whose folder the host reads as
  * the person keeps it, not as the view has it. A fill that fails is said in
  * the log, and the install goes on, making in its own layer what the host
  * lacks.
@@ -337,10 +345,6 @@ const runInstall = async (
   }: NonNullable<Awaited<ReturnType<typeof lookAt>>>
 ): Promise<void> => {
   const where = shown(at, install.dir);
-  // Every entry the install links to on the host first (host-store-fill.ts):
-  // the install inside the view then links to the host's entries and writes
-  // none of its own, so the folder resolves on the host as inside its view.
-  await fillBeforeInstall(at, install.dir);
   const result = await runHubCommand(
     install.dir,
     `command -v ${install.manager} >/dev/null 2>&1 || { echo '${NO_MANAGER}'; exit 127; }\n${command}`,
