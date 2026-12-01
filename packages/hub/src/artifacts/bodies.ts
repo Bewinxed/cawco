@@ -154,12 +154,7 @@ const canvasFields = {
         step: t.Optional(t.Number({ exclusiveMinimum: 0 })),
         unit: t.Optional(t.String()),
         options: t.Optional(t.Array(t.String())),
-        target: t.Union([
-          t.Object({
-            cssVar: t.String({ pattern: "^--[\\w-]+$" }),
-          }),
-          t.Object({ arg: t.String({ minLength: 1 }) }),
-        ]),
+        target: t.Object({ arg: t.String({ minLength: 1 }) }),
       })
     )
   ),
@@ -343,6 +338,43 @@ export const sheetBody = t.Object({
         { minItems: 1 }
       ),
     })
+  ),
+});
+
+/** A kept change as the stage wrote it (core stage-tune.ts `TuneWrote`). */
+const tuneWrote = t.Object({
+  file: t.String({ minLength: 1 }),
+  lines: t.Object({ from: t.Integer(), to: t.Integer() }),
+  property: t.Union([
+    t.Literal("padding"),
+    t.Literal("margin"),
+    t.Literal("gap"),
+    t.Literal("radius"),
+    t.Literal("font-size"),
+    t.Literal("color"),
+  ]),
+  sides: t.Array(t.String({ minLength: 1 })),
+  from: t.String(),
+  to: t.String(),
+  scope: t.Union([t.Literal("line"), t.Literal("every")]),
+});
+
+/** The panel's word on Tune for the session (core stage-tune.ts `TuneTold`). */
+export const tuneToldBody = t.Object({
+  told: t.Array(
+    t.Union([
+      t.Object({
+        kind: t.Literal("missed"),
+        missed: t.Integer({ minimum: 1 }),
+        wrote: tuneWrote,
+      }),
+      t.Object({ kind: t.Literal("unseen"), wrote: tuneWrote }),
+      t.Object({
+        kind: t.Literal("ask"),
+        pin: t.String({ minLength: 1, maxLength: 4000 }),
+      }),
+    ]),
+    { minItems: 1, maxItems: 200 }
   ),
 });
 

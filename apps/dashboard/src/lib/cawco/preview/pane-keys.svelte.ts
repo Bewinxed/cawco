@@ -1,9 +1,10 @@
 /**
- * The pane's keys: V, C and D, ⇧C, J and K, Enter, `/` and Esc.
+ * The pane's keys: V, C and D, T, ⇧C, J and K, Enter, `/` and Esc.
  */
 
 import type { PaneKey } from "@cawco/core/shell-shortcuts";
 import { landKey } from "#lib/platform/motion/keyed.svelte.js";
+import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import type CommentRail from "./CommentRail.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
@@ -28,6 +29,8 @@ export interface PaneKeysDeps {
   readonly pinThread: PinThread;
   readonly previewFrame: PreviewFrame;
   readonly rail: () => ReturnType<typeof CommentRail> | undefined;
+  /** Tune, where the page can be tuned (a design graph's stage, a served preview). */
+  readonly tune: { readonly can: () => boolean; readonly session: TuneSession };
 }
 export class PaneKeys {
   readonly #deps: PaneKeysDeps;
@@ -36,17 +39,22 @@ export class PaneKeys {
   }
 
   /**
-   * The pane's keys: V, C and D its modes, ⇧C every pin hidden or shown, J
+   * The pane's keys: V, C and D its modes, T Tune on or off where the page
+   * can be tuned, ⇧C every pin hidden or shown, J
    * and K a step through the pins, Enter opens one, `/` the rail's search;
-   * Esc unwinds one at a time: the composer, then the thread, then Comment
-   * or Draw back to Interact (`parentEscape`).
+   * Esc unwinds one at a time: the composer, then the thread, then Tune
+   * off, then Comment or Draw back to Interact (`parentEscape`).
    */
   pressKey(name: PaneKey) {
     if (
       (name === "v" || name === "c" || name === "d") &&
       !this.#deps.paneSubject.isCanvas
     ) {
+      this.#deps.tune.session.setOn(false);
       this.#deps.paneMode.setMode(MODE_KEYS[name]);
+    } else if (name === "t" && this.#deps.tune.can()) {
+      this.#deps.paneMode.setMode("interact");
+      this.#deps.tune.session.setOn(!this.#deps.tune.session.on);
     } else if (name === "C" && !this.#deps.paneSubject.isCanvas) {
       this.#deps.paneMode.showPins(!this.#deps.paneMode.pinsShown);
     } else if (name === "j") {
@@ -65,13 +73,20 @@ export class PaneKeys {
     } else if (name === "/" && this.#deps.paneMode.listOpen) {
       this.#deps.rail()?.focusSearch();
     } else if (name === "Escape") {
-      if (this.#deps.pinComposer.composing) {
-        this.#deps.pinComposer.cancelComposer();
-      } else if (this.#deps.pinThread.openPin) {
-        this.#deps.pinThread.closeCard();
-      } else {
-        this.#deps.paneMode.setMode("interact");
-      }
+      this.#unwind();
+    }
+  }
+
+  /** Esc: the composer, then the thread, then Tune off, then back to Interact. */
+  #unwind() {
+    if (this.#deps.pinComposer.composing) {
+      this.#deps.pinComposer.cancelComposer();
+    } else if (this.#deps.pinThread.openPin) {
+      this.#deps.pinThread.closeCard();
+    } else if (this.#deps.tune.session.on) {
+      this.#deps.tune.session.setOn(false);
+    } else {
+      this.#deps.paneMode.setMode("interact");
     }
   }
 

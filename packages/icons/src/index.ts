@@ -377,13 +377,12 @@ export { default as IconHook } from "~icons/solar/routing-2-bold-duotone";
 /** A tab split under it (its menu's Split down). */
 export { default as IconSplitDown } from "~icons/solar/rows-2-bold-duotone";
 /*
- * Tune's Controls face (tsk-618), its sections' heads, in the bold-duotone
- * cut every face's glyphs wear: Spacing (Solar's ruler), Gap (its
- * horizontal spacing), Type (its text), and the side and corner switch's
- * link and unlink. Corners and the box's sides have no Solar glyph; Tune
- * draws its own (graph/tune/TuneGlyph.svelte).
+ * Tune (tsk-618) in a menu's bold-duotone cut: the mode menu's Tune where
+ * the tools have no room for its segments. Its Controls face's Gap and Type
+ * fields wear Solar's horizontal spacing and text; corners and the box's
+ * sides have no Solar glyph, and Tune draws its own (graph/tune/TuneGlyph.svelte).
  */
-export { default as IconSpacing } from "~icons/solar/ruler-bold-duotone";
+export { default as IconTune } from "~icons/solar/ruler-bold-duotone";
 export { default as IconRulerPen } from "~icons/solar/ruler-cross-pen-bold-duotone";
 /*
  * Tune, the design graph's fourth tool beside Interact, Comment and Draw
@@ -479,7 +478,6 @@ export { default as IconReset } from "~icons/solar/undo-left-bold-duotone";
 /** Undo and redo in a bar's glass (a canvas's tools), Solar's linear cut. */
 export { default as IconUndoLinear } from "~icons/solar/undo-left-linear";
 export { default as IconRedoLinear } from "~icons/solar/undo-right-linear";
-export { default as IconUnlink } from "~icons/solar/unlink-bold-duotone";
 export { default as IconUser } from "~icons/solar/user-bold-duotone";
 /** Delegated work: the subagents a session still has out. Accounts: Configure's sign-ins. */
 export {

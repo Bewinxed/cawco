@@ -74,7 +74,7 @@ export const DELEGATE_LONGEST: DialValues = {
   cost: 1834.62,
 };
 
-/** The dials the agent put on the delegate row: its height, its glyph's size, and its compact form (the row's own `compact` prop). */
+/** The dials the agent put on the delegate row, each an arg: its height, its glyph's size, and its compact form (the row's own `compact` prop). */
 export const DELEGATE_DIALS: GraphDial[] = [
   {
     kind: "number",
@@ -84,14 +84,14 @@ export const DELEGATE_DIALS: GraphDial[] = [
     max: 64,
     step: 2,
     unit: "px",
-    target: { cssVar: "--spacing-c-row-h" },
+    target: { arg: "rowHeight" },
   },
   {
     kind: "select",
     name: "glyph",
     label: "Glyph size",
     options: ["16px", "20px", "24px"],
-    target: { cssVar: "--spacing-icon-md" },
+    target: { arg: "glyph" },
   },
   {
     kind: "toggle",

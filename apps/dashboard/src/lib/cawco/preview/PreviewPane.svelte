@@ -23,6 +23,7 @@
   } from "#lib/components/ui/button/pending-content.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import {
     IconAlert,
@@ -46,14 +47,19 @@
     IconRefreshLinear,
     IconSend,
     IconTrash,
+    IconTune,
+    IconTuneLinear,
     IconUndock,
   } from "#lib/icons.js";
   import { appear, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
+  import { keepTune, tellTune } from "../artifact-api";
   import EmptyAsk from "../EmptyAsk.svelte";
   import DesignGraph from "../graph/DesignGraph.svelte";
   import { directionItems } from "../graph/graph-head";
+  import TuneFace from "../graph/tune/TuneFace.svelte";
+  import { TuneSession } from "../graph/tune/tune-session.svelte";
   import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
@@ -281,7 +287,46 @@
     changeTour,
     pinThread,
   });
+  /** Tune (tsk-618): the element he clicks on a design graph's stage or a served preview, tuned, and kept into its source. */
+  const tune = new TuneSession({
+    post: (message) => previewFrame.post(message),
+    keep: async (keep) => {
+      const id = paneSubject.artifact?.id;
+      if (!id) {
+        throw new Error(previewWords.notKeptYet);
+      }
+      return await keepTune(instanceId, id, keep);
+    },
+    tell: async (told) => {
+      const id = paneSubject.artifact?.id;
+      if (!id) {
+        throw new Error(previewWords.notKeptYet);
+      }
+      await tellTune(instanceId, id, told);
+    },
+  });
+  /** The page can be tuned: a design graph's stage, or a preview the workspace serves (the hub traces and writes there alone). */
+  const canTune = $derived(
+    !(paneSubject.isCanvas || paneSubject.isBrowser) &&
+      (paneSheet.inGraph || paneSubject.served !== null)
+  );
+  /** Tune on, beside a served preview: the face stands beside the page rather than in a design graph. */
+  const tuneBeside = $derived(tune.on && canTune && !paneSheet.inGraph);
+  $effect(() => {
+    // A page Tune can't reach turns it off.
+    if (!canTune && tune.on) {
+      untrack(() => tune.setOn(false));
+    }
+  });
+  /** Tune turned on or off from its segment, a menu or the face's own close. */
+  const setTune = (on: boolean) => {
+    if (on) {
+      paneMode.setMode("interact");
+    }
+    tune.setOn(on);
+  };
   const paneKeys = new PaneKeys({
+    tune: { can: () => canTune, session: tune },
     rail: () => rail,
     paneSubject,
     paneLayout,
@@ -318,6 +363,7 @@
     changeTour,
     pinThread,
     paneKeys,
+    tune,
   });
   /** The cover (its skeleton) stood over the frame, so its going is the skeleton's reveal. */
   let coverStood = false;
@@ -822,15 +868,29 @@
 {/snippet}
 
 {#snippet modeBar()}
-  <ModeSwitch onchange={paneMode.setMode} mode={paneMode.mode} />
+  <ModeSwitch
+    mode={tune.on ? "tune" : paneMode.mode}
+    onchange={(next) => {
+      tune.setOn(false);
+      paneMode.setMode(next);
+    }}
+    ontune={() => setTune(true)}
+    tunes={canTune}
+  />
 {/snippet}
 {#snippet modeMenu()}
   <DropdownMenu.Group>
     <DropdownMenu.GroupHeading>{previewWords.mode}</DropdownMenu.GroupHeading>
     <DropdownMenu.RadioGroup
-      onValueChange={(next) =>
-        paneMode.setMode(previewMode(next) ?? "interact")}
-      value={paneMode.mode}
+      onValueChange={(next) => {
+        if (next === "tune") {
+          setTune(true);
+          return;
+        }
+        tune.setOn(false);
+        paneMode.setMode(previewMode(next) ?? "interact");
+      }}
+      value={tune.on ? "tune" : paneMode.mode}
     >
       <DropdownMenu.RadioItem value="interact"
         ><IconInteract /><span>{previewWords.modes.interact}</span
@@ -847,6 +907,13 @@
           >D</DropdownMenu.Shortcut
         ></DropdownMenu.RadioItem
       >
+      {#if canTune}
+        <DropdownMenu.RadioItem value="tune"
+          ><IconTune /><span>{previewWords.modes.tune}</span
+          ><DropdownMenu.Shortcut>T</DropdownMenu.Shortcut
+          ></DropdownMenu.RadioItem
+        >
+      {/if}
     </DropdownMenu.RadioGroup>
   </DropdownMenu.Group>
 {/snippet}
@@ -856,10 +923,10 @@
      three. -->
 {#snippet modeCompact()}
   <ModeButton
-    glyph={MODE_GLYPHS[paneMode.mode]}
-    keys="V, C, D"
+    glyph={tune.on ? IconTuneLinear : MODE_GLYPHS[paneMode.mode]}
+    keys={canTune ? "V, C, D, T" : "V, C, D"}
     menu={modeMenu}
-    word={MODE_WORDS[paneMode.mode]}
+    word={tune.on ? previewWords.modes.tune : MODE_WORDS[paneMode.mode]}
   />
 {/snippet}
 
@@ -1168,6 +1235,11 @@
 <!-- The page's one frame: in the well, or in a component artifact's design
      graph's stage. A new revision loads into it, its paint held until the
      new page stands drawn. -->
+<!-- Tune's Controls face (TuneFace), on a design graph or beside a served preview. -->
+{#snippet tuneFace()}
+  <TuneFace session={tune} />
+{/snippet}
+
 {#snippet frameTags()}
   {#if previewReach.paneOrigin && previewFrame.frame}
     {@const { key, src } = previewFrame.frame}
@@ -1177,11 +1249,14 @@
       data-ready={previewFrame.loaded ||
         previewFrame.standing !== null ||
         undefined}
-      class="absolute inset-x-0 top-(--page-top) block h-(--page-h) w-full scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-control) ease-out data-ready:opacity-100"
+      class="absolute start-0 end-(--tune-room) top-(--page-top) block h-(--page-h) w-auto scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-control) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}
       style:--page-h="calc(100% - var(--page-top))"
+      style:--tune-room={tuneBeside && !paneLayout.railSheet
+        ? "calc(var(--spacing-c-graph-room) + 2 * var(--spacing-space-3))"
+        : "0px"}
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
@@ -1274,10 +1349,36 @@
           }}
           spec={paneSheet.sheetCanvas.spec}
           stale={paneDoc.linkDown !== null}
+          tune={tuneFace}
+          tuning={tune.on}
+          ontune={(on) => {
+            // The face closed from its own glyph turns Tune off.
+            if (!on && tune.on) {
+              tune.setOn(false);
+            }
+          }}
         />
       </div>
     {:else}
       {@render frameTags()}
+      {#if tuneBeside}
+        <!-- Tune beside a served preview: the face stands at the page's
+             end, its whole height, so it never covers the element he
+             tunes; on a phone it rises from the foot at half the room. -->
+        <div
+          class={[
+            floatingSurface({ motion: "pop" }),
+            "absolute z-2 flex min-h-0 flex-col overflow-hidden p-space-3",
+            paneLayout.railSheet
+              ? "inset-x-space-3 bottom-space-3 max-h-1/2"
+              : "end-space-3 top-(--face-top) bottom-space-3 w-c-graph-room",
+          ]}
+          style:--face-top="calc(var(--side-room, 0px) + var(--spacing-space-3))"
+          data-slot="tune-beside"
+        >
+          {@render tuneFace()}
+        </div>
+      {/if}
     {/if}
     <div
       data-ready={well.kind !== "loading" || undefined}

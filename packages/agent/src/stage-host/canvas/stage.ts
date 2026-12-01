@@ -2162,10 +2162,9 @@ export function bootStage(page: Page): Mode {
 
   /**
    * Each of the agent's dials as written, read off the drawing as it
-   * mounts and told the panel, which draws the dials once it has them: a
-   * `cssVar` dial's value as the drawing computes it with no dial set on
-   * it, an `arg` dial's as the story's own args hold it, else as its
-   * prop's default (core `dialsWritten`). Told again once the section's
+   * mounts and told the panel, which draws the dials once it has them:
+   * each as the story's own args hold its arg, else as its prop's default
+   * (core `dialsWritten`). Told again once the section's
    * props come, a default the first telling could not read.
    */
   function tellDials(target: Target): void {
@@ -2175,7 +2174,6 @@ export function bootStage(page: Page): Mode {
     }
     const values = dialsWritten(
       dials,
-      drawing,
       page.ownArgsOf(target.section, target.story.name),
       propsOfTarget(target)
     );

@@ -62,6 +62,7 @@
   import { type StateRef, storyWords } from "@cawco/core/stage-graph";
   import type { TunedRecord } from "@cawco/core/tuned";
   import { graphWords as words } from "@cawco/core/words/graph";
+  import { previewWords } from "@cawco/core/words/preview";
   import { onMount, type Snippet, untrack } from "svelte";
   import {
     BarGlass,
@@ -196,11 +197,11 @@
     modeTools?: Snippet;
     /** The mode as one button, where the tools have no room for its three segments. */
     modeCompact?: Snippet;
-    /** Tune (tsk-618): what the Controls face holds while he tunes the element he clicked on the stage; the face stands with it whatever the agent sent. */
+    /** Tune (tsk-618): what the Controls face holds while the Tune tool is on, in place of the agent's dials and the state's props. */
     tune?: Snippet;
-    /** The Tune tool is on (the mode's fourth tool): the Controls face stands beside the drawing while it is. */
+    /** The Tune tool is on (the mode's fourth tool): the Controls face stands beside the drawing, holding `tune`, while it is. */
     tuning?: boolean;
-    /** The Controls face rose or went: while it stands, a click on the stage chooses an element to tune. */
+    /** The Controls face rose or went: its going while Tune is on turns Tune off. */
     ontune?: (on: boolean) => void;
     /**
      * A design folder (core stage.ts `designOf`): each page one state,
@@ -309,11 +310,7 @@
    * each one's value as written off the drawing: none stands before.
    */
   const dials = $derived<GraphDial[]>(
-    link.dialsWritten
-      ? (spec.dials ?? []).filter(
-          (dial) => dial.name in (link.dialsWritten ?? {})
-        )
-      : []
+    link.dialsWritten ? (spec.dials ?? []) : []
   );
   /** His values of the controls, by name, on the face and the drawing; the values Reset all took, while nothing has changed since. */
   let dialValues = $state<DialValues>({});
@@ -417,9 +414,9 @@
     };
   });
   /** The Dials card has rows: the agent's dials, or the props of the state on the stage. */
-  const tunable = $derived(
-    tune !== undefined || dials.length > 0 || stateProps !== null
-  );
+  const tunable = $derived(dials.length > 0 || stateProps !== null);
+  /** Tune holds the Controls face: its tool is on. */
+  const tuneUp = $derived(tune !== undefined && tuning);
   /** Dials back to as written: Reset all (`all`) leaves Undo reset; a row's restore glyph doesn't. */
   const resetDials = (names: string[], all: boolean) => {
     if (all) {
@@ -485,7 +482,12 @@
     move: words.moveFace,
     dials: words.dialsFace,
   } as const;
-  const risingName = $derived(rising ? RISING_NAMES[rising] : "");
+  const risingName = $derived.by(() => {
+    if (tuneUp && rising === "dials") {
+      return previewWords.modes.tune;
+    }
+    return rising ? RISING_NAMES[rising] : "";
+  });
   /** Where what rises stands: a step clear of the tools' top. */
   const riseFoot = $derived(
     `calc(${toolsHeight}px + 2 * var(--spacing-space-3))`
@@ -1454,7 +1456,7 @@
 {/snippet}
 
 {#snippet dialsBody()}
-  {#if tune}
+  {#if tuneUp && tune}
     {@render tune()}
   {:else}
     {@render agentDials()}
@@ -2048,7 +2050,7 @@
           stageAcross = value;
         }
       )}
-      style:--tune-room={tune && rising === "dials" && !narrow
+      style:--tune-room={tuneUp && rising === "dials" && !narrow
         ? "calc(min(var(--spacing-c-graph-room), 50%) + 2 * var(--spacing-space-3))"
         : "0px"}
     >
@@ -2084,14 +2086,14 @@
         <div
           class={[
             floatingSurface({ motion: "pop" }),
-            tune && rising === "dials"
+            tuneUp && rising === "dials"
               ? // Tune's face stands beside the drawing, its whole height
                 // (the owner's pick, graph-dials-questions `face`: open beside
                 // the drawing while he presses it), so it never covers the
                 // element he tunes.
                 "absolute end-space-3 top-(--top-room) z-2 flex max-h-(--face-max) w-c-graph-room min-h-0 max-w-1/2 flex-col overflow-hidden p-space-3"
               : "absolute inset-x-space-3 bottom-(--rise-foot) z-2 mx-auto flex min-h-0 flex-col overflow-hidden",
-            !(tune && rising === "dials") &&
+            !(tuneUp && rising === "dials") &&
               (rising === "map"
                 ? "h-1/2 max-w-c-graph-stage-min"
                 : "max-h-1/2 max-w-c-measure p-space-3"),
