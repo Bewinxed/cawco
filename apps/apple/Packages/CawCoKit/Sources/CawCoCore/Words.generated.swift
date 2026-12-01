@@ -2248,7 +2248,7 @@ public enum Words {
 
             public static let draw = "Draw: drag to draw on the page"
 
-            public static let tune = "Tune: a click opens an element's spacing, corners and type"
+            public static let tune = "Spacing, corners and type"
 
             /// Each word by the key it stands under, for a lookup by data value.
             public static let byKey: [String: String] = ["interact": interact, "comment": comment, "draw": draw, "tune": tune]
