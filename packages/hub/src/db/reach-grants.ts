@@ -5,7 +5,7 @@
  * `untoldWrites`).
  */
 import type { ReachRight } from "@cawco/core/reach-rights";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { reachGrants, untoldWrites } from "./schema";
 
@@ -14,6 +14,13 @@ export interface StandingGrant {
   grantee: string;
   right: ReachRight;
   thing: string;
+}
+
+/** A standing grant whole: also who granted it (null: the person), when, and its row's id. */
+export interface GrantRow extends StandingGrant {
+  at: Date;
+  grantor: string | null;
+  id: string;
 }
 
 /** A write owed to a workspace's session: its file, and who it was made for. */
@@ -25,21 +32,37 @@ export interface UntoldWrite {
 export interface ReachGrantsDb {
   /**
    * `grantee` holds `right` on `thing` from now, granted by `grantor` (null:
-   * the person); nothing new when an unrevoked grant of that right stands.
+   * the person). When an unrevoked grant of that right stands, that row is
+   * refreshed (granted now, by `grantor`) and no second is made: answers
+   * which it was.
    */
   readonly grant: (grant: {
     grantee: string;
     grantor: string | null;
     right: ReachRight;
     thing: string;
-  }) => void;
+  }) => "granted" | "refreshed";
+  /** Grant rows `ids` revoked now: `reaches` reads none of them from here on. */
+  readonly revoke: (ids: readonly string[]) => void;
   /** The grants standing (not revoked) on any of `things`. */
   readonly standing: (things: readonly string[]) => StandingGrant[];
+  /** The grants standing to any of `grantees`, newest first. */
+  readonly standingTo: (grantees: readonly string[]) => GrantRow[];
   /** Workspace `workspaceId`'s writes owed to its session, oldest first, taken: they are said once. */
   readonly takeWrites: (workspaceId: string) => UntoldWrite[];
   /** A write owed to workspace `workspaceId`'s session. */
   readonly writeUntold: (workspaceId: string, write: UntoldWrite) => void;
 }
+
+/** A grant row's columns as {@link GrantRow} names them. */
+const GRANT_COLUMNS = {
+  at: reachGrants.at,
+  grantee: reachGrants.grantee,
+  grantor: reachGrants.grantor,
+  id: reachGrants.id,
+  right: reachGrants.right,
+  thing: reachGrants.thing,
+};
 
 export const reachGrantsDb = (db: BunSQLiteDatabase): ReachGrantsDb => ({
   standing: (things) =>
@@ -73,12 +96,41 @@ export const reachGrantsDb = (db: BunSQLiteDatabase): ReachGrantsDb => ({
       )
       .get();
     if (stands) {
-      return;
+      db.update(reachGrants)
+        .set({ at: new Date(), grantor })
+        .where(eq(reachGrants.id, stands.id))
+        .run();
+      return "refreshed";
     }
     db.insert(reachGrants)
       .values({ id: crypto.randomUUID(), grantee, grantor, right, thing })
       .run();
+    return "granted";
   },
+  revoke: (ids) => {
+    if (ids.length > 0) {
+      db.update(reachGrants)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(inArray(reachGrants.id, [...ids]), isNull(reachGrants.revokedAt))
+        )
+        .run();
+    }
+  },
+  standingTo: (grantees) =>
+    grantees.length === 0
+      ? []
+      : db
+          .select(GRANT_COLUMNS)
+          .from(reachGrants)
+          .where(
+            and(
+              inArray(reachGrants.grantee, [...grantees]),
+              isNull(reachGrants.revokedAt)
+            )
+          )
+          .orderBy(desc(reachGrants.at))
+          .all(),
   takeWrites: (workspaceId) =>
     db.transaction((tx) => {
       const rows = tx

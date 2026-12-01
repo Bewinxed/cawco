@@ -418,7 +418,11 @@ import { delegateTypesRoutes } from "./delegate-types";
 import { createDelegateWaits, type NoticeMark } from "./delegate-waits";
 import { createDelegationMcp } from "./delegation-mcp";
 import { createDelegationSends } from "./delegation-sends";
-import { createDelegationTree, treeSessions } from "./delegation-tree";
+import {
+  createDelegationTree,
+  lineSessions,
+  sessionsUnder,
+} from "./delegation-tree";
 import {
   BUILD_TITLE,
   createDesignOffers,
@@ -642,6 +646,7 @@ import { projectTrash } from "./project-trash";
 import { createProviderRetries } from "./provider-retries";
 import { createPush, pushRoutes } from "./push";
 import { createReach } from "./reach";
+import { createReachCalls } from "./reach-calls";
 import { recordsProjectOf } from "./records-project";
 import type { AnyProblem } from "./refusal";
 import { Registry, type RegistryShape, refusalFrame } from "./registry";
@@ -2195,6 +2200,7 @@ export const createServer = (
       }),
   });
   const {
+    askParent,
     askRefusal,
     delegateAskParent,
     deliverDelegateAsk,
@@ -4884,7 +4890,7 @@ export const createServer = (
     itemEnded,
     ledProjects,
     stranded,
-    tree: (instance) => treeSessions(db, instance),
+    under: (instance) => sessionsUnder(db, instance.id),
   });
   const places = createPlaces({
     artifact: (id) => db.artifacts.get(id),
@@ -4913,6 +4919,19 @@ export const createServer = (
     workItemsIn: (workspaceId) => db.workItemsIn(workspaceId),
     workItemsNamed: (idOrPrefix) => db.workItemsNamed(idOrPrefix),
     workspacesNamed: (idOrPrefix) => db.workspacesNamed(idOrPrefix),
+  });
+  // A parent's grants of reach to its delegates, their asks for it, and
+  // who may message whom (reach-calls.ts).
+  const reachCalls = createReachCalls({
+    askParent,
+    db,
+    deliverSend: (envelope) => deliverSend(envelope),
+    parentOf: (delegate) => delegateAskParent(delegate, { unknown: true }),
+    places,
+    publishDelegateEvent: (machineId, event) =>
+      publishDelegateEvent(machineId, event),
+    reach,
+    under: (session) => sessionsUnder(db, session.id),
   });
   const artifacts: Artifacts = createArtifacts({
     decides: {
@@ -5039,8 +5058,8 @@ export const createServer = (
     itemLive,
     cold: coldNow,
     ledProjects,
-    // A delegation tree reads its sessions' artifacts (delegation-tree.ts).
-    tree: (instance) => treeSessions(db, instance),
+    // A line of sessions reads its sessions' artifacts (delegation-tree.ts).
+    line: (instance) => lineSessions(db, instance),
     reach,
     places,
     placeWhere,
@@ -10557,6 +10576,7 @@ export const createServer = (
     personWait: restsOnPerson,
     held: () => workItems.heldWorkspaces(),
     queued: (caller) => workItems.queuedOf(caller),
+    grants: (caller) => reachCalls.listed(caller),
     // What the caller weighs before it delegates, from recorded usage.
     freshStarts: (projectId) =>
       projectTypes.typesFor(projectId).map((type) => ({
@@ -11719,6 +11739,7 @@ export const createServer = (
     // A handoff to a workspace, work item or artifact reaches the session
     // that works there (places.ts).
     placeSession: (actor, target) => places.sessionNamed(actor, target),
+    reach: reachCalls,
     // What `GET /api/instances` and `GET /api/agents` answer, without the
     // hub calling itself over HTTP for them.
     fleet: {

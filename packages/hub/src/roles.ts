@@ -73,12 +73,15 @@ export const roleOf = (row: InstanceRow): SessionRole => {
 /**
  * What a session that only reads, reports and finishes always has: its open
  * items too, which every compaction lists after its summary (open-items.ts),
- * and `ask`, its one way to ask the person a question (asks.ts).
+ * `ask`, its one way to ask the person a question (asks.ts), and
+ * `reach_ask`, its one way to ask its parent for another agent's work.
  */
 const CORE = [
   "handoff",
   "send_to_user",
   "ask",
+  // Its parent asked for reach into another agent's work (reach-calls.ts).
+  "reach_ask",
   "set_title",
   "open_items",
 ] as const;

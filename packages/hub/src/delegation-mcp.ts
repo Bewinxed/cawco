@@ -92,6 +92,7 @@ import {
   type ProjectSettings,
   projectSettingsListed,
 } from "./project-settings";
+import { type ReachCalls, reachFor } from "./reach-calls";
 import { RELAY_DEFINITIONS, RELAY_TOOLS, type Relay } from "./relay";
 import { admitToolCall } from "./restart-holds";
 import {
@@ -460,6 +461,8 @@ export function createDelegationMcp(options: {
   instancesByShortId: (prefix: string) => InstanceRow[];
   /** The session that works where `target` names a workspace, work item or artifact, for `actor`'s handoff (places.ts `sessionNamed`). */
   placeSession: (actor: InstanceRow, target: string) => InstanceRow | undefined;
+  /** What a session's grants, reach asks and messages reach (reach-calls.ts). */
+  reach: ReachCalls;
   /** The board and the machines, read in the hub's own process (delegation-actions.ts). */
   fleet: Fleet;
   /** Who decides' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
@@ -1351,6 +1354,7 @@ export function createDelegationMcp(options: {
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
       instancesByShortId: options.instancesByShortId,
       placeSession: (target) => options.placeSession(actor, target),
+      reach: reachFor(options.reach, actor),
       deliver: (envelope) => options.deliver(envelope, actor),
       handOff: (target, inputs, compose) =>
         options.handOff(target, inputs, compose, actor),
@@ -1888,11 +1892,21 @@ export function createDelegationMcp(options: {
    * the `handoff` tool's one path (delegation-actions.ts `handoff`), its
    * delivery words answered, or the problem the tool would answer.
    */
-  const handoffAs = (actor: InstanceRow, target: string, message: string) =>
-    // The hub's own word: the hub holds what it reads.
-    handoffActions(
-      actionDeps(actor, "handoff", [], undefined, options.lifetime.signal)
-    ).handoff(target, message);
+  const handoffAs = (actor: InstanceRow, target: string, message: string) => {
+    // The hub's own word: the hub holds what it reads, and routed it to
+    // its target itself, so no reach of `actor`'s stands in its way.
+    const deps = actionDeps(
+      actor,
+      "handoff",
+      [],
+      undefined,
+      options.lifetime.signal
+    );
+    return handoffActions({
+      ...deps,
+      reach: { ...deps.reach, messages: () => undefined },
+    }).handoff(target, message);
+  };
 
   return {
     handle,

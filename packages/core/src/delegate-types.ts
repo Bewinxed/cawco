@@ -387,6 +387,8 @@ export const SPAWNING_TOOLS: ReadonlySet<string> = new Set([
   "stop_delegate",
   "interrupt_delegate",
   "answer_delegate",
+  // Its delegates' reach into other agents' work (hub reach-calls.ts).
+  "reach_grant",
   "discard_workspace",
   // It stops every turn on a machine: an orchestrator's, never a leaf's.
   "machine_pause",
@@ -396,12 +398,13 @@ export const SPAWNING_TOOLS: ReadonlySet<string> = new Set([
 /**
  * The {@link SPAWNING_TOOLS} a leaf whose list names a type keeps: starting
  * a delegate of a type it may start, answering what that delegate asks
- * it (its asks route to its parent), and seeing and moving the account it
+ * it (its asks route to its parent) and granting it reach, and seeing and moving the account it
  * runs on.
  */
 const LEAF_STARTING_TOOLS: ReadonlySet<string> = new Set([
   "delegate",
   "answer_delegate",
+  "reach_grant",
   ...ACCOUNT_TOOL_NAMES,
 ]);
 

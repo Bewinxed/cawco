@@ -81,7 +81,7 @@ export type PreviewKindContext = Pick<
   | "deps"
   | "holder"
   | "mediaSeen"
-  | "ofTree"
+  | "ofLine"
   | "ownerFor"
   | "pagesShowing"
   | "waitsOnPerson"
@@ -89,7 +89,7 @@ export type PreviewKindContext = Pick<
 
 /** A preview: a dev server a machine serves (the workspace it is made from, its server kept up while a page shows it, and stopped once no artifact is served from it), or a folder's files the hub keeps. */
 export const createPreviewKind = (ctx: PreviewKindContext) => {
-  const { above, db, deps, holder, ofTree, pagesShowing, waitsOnPerson } = ctx;
+  const { above, db, deps, holder, ofLine, pagesShowing, waitsOnPerson } = ctx;
 
   /**
    * Whether the session that made `row` is awake: its process starting or
@@ -199,8 +199,8 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
   /**
    * Who makes a create and whose panel it lands in: the caller's own, or
    * the session it reports to ({@link ownerFor}). A preview its own
-   * panel has no artifact of that name for lands on its delegation tree's
-   * of that name in its project ({@link ofTree}), when several the one
+   * panel has no artifact of that name for lands on its line's
+   * of that name in its project ({@link ofLine}), when several the one
    * nearest up its line ({@link above}), else the newest, so its id stays,
    * its server moves to the caller's ({@link letGoMoved}) and every page
    * embedding it follows. A live holder's is made again where it stands,
@@ -235,7 +235,7 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
       const at = up.indexOf(row.instanceId ?? "");
       return at === -1 ? up.length : at;
     };
-    const nearest = ofTree(maker)
+    const nearest = ofLine(maker)
       .filter((row) => row.kind === "preview" && row.name === input.name)
       .reduce<ArtifactRow | undefined>(
         (best, row) =>

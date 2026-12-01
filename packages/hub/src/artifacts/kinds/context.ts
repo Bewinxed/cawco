@@ -98,7 +98,7 @@ export interface KindContext {
     | undefined;
   mediaSeen: (page: ArtifactRow, id: string) => ArtifactRow | undefined;
   namedFor: ReturnType<typeof createAccess>["namedFor"];
-  ofTree: ReturnType<typeof createAccess>["ofTree"];
+  ofLine: ReturnType<typeof createAccess>["ofLine"];
   openedOf: (shown: Opened) => Opened;
   openNextFirst: ReturnType<typeof createVersions>["openNextFirst"];
   ownerFor: (maker: InstanceRow, input: ArtifactInput) => InstanceRow;
