@@ -129,6 +129,13 @@
         return unhandled("hub read", hub);
     }
   });
+  /** Why nothing matched, under its title, where a fault says it; else in a strip's room, what is missing alone on one line. */
+  const said = $derived.by(() => {
+    if (fault) {
+      return { line: fault.words };
+    }
+    return compact ? {} : { inline: true as const };
+  });
 
   /** Known to hold nothing: nothing loaded holds the words, and the hub said none or cannot be heard. */
   const nothing = $derived(
@@ -215,8 +222,7 @@
     <div class="px-space-4 py-space-6 group-data-compact/places:py-space-4">
       <EmptyState
         icon={IconSearch}
-        inline={!compact}
-        line={fault?.words}
+        {...said}
         title={findInWords.nothingTitle(find.words.trim())}
       >
         {#snippet action()}
