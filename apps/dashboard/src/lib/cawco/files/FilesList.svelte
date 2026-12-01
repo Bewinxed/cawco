@@ -60,7 +60,6 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconChevronDown,
-    IconFiles,
     IconLayers,
     IconListRows,
     IconPaperclip,
@@ -482,10 +481,10 @@
     <div data-files-empty class="flex min-h-0 flex-1 flex-col" in:reveal>
       <EmptyState
         class="flex-1"
-        icon={IconFiles}
         pad="pane"
         line="Pages, canvases, previews and the files you and the agent share collect here."
-        title="Nothing here yet"
+        scene="files"
+        title="No files yet"
       >
         {#snippet action()}
           <Button

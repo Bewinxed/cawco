@@ -1,34 +1,98 @@
 <script lang="ts">
   /**
-   * One empty with its figure, as it fills a pane (the kit's EmptyScene),
-   * its words on the figure's left edge, in a pane as wide as the desk's
-   * (1084) or a phone's (390), with the product's own Caw beside the figure
-   * where the scene has him, held still.
+   * One panel's empty with its figure, as its surface draws it (the kit's
+   * EmptyState with its `scene`), in a pane as wide as the desk's (1084),
+   * or the stage's where that is narrower, with the product's own Caw
+   * beside the figure where the scene has him, held still. Its words are
+   * its surface's; a press here goes nowhere.
    */
   import Caw from "#lib/cawco/home/Caw.svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import {
-    EmptyScene,
+    EmptyState,
     type FigureScene,
   } from "#lib/components/ui/empty/index.js";
+  import { CAW_IN } from "#lib/components/ui/empty/scenes.js";
 
   let {
     scene,
-    width,
+    title,
+    line,
+    act,
+    second,
+    way = "act",
+    cleared = "search",
   }: {
     /** Which empty. */
     scene: FigureScene;
-    /** The pane it fills: the desk's or a phone's. */
-    width: "desk" | "phone";
+    /** What is missing. */
+    title: string;
+    /** Why, and what to do next. */
+    line?: string;
+    /** Its primary action's words; with `way` clear or retry, the secondary's. */
+    act?: string;
+    /** A secondary action's words. */
+    second?: string;
+    /** Its kind's way on: its own action, Clear search, or Try again. */
+    way?: "act" | "clear" | "retry";
+    /** What Clear lifts. */
+    cleared?: "search" | "filter";
   } = $props();
+
+  const nowhere = () => undefined;
+  const status = $derived(CAW_IN[scene]);
 </script>
 
-<div class={["max-w-full", width === "desk" ? "w-271" : "w-97.5"]}>
+{#snippet acts()}
+  {#if act}
+    <Button label={act} variant="outline" />
+  {/if}
+  {#if second}
+    <Button label={second} variant="ghost" />
+  {/if}
+{/snippet}
+
+{#snippet caw()}
+  {#if status}
+    <Caw size={80} still {status} />
+  {/if}
+{/snippet}
+
+<div class="w-271 max-w-full">
   <Elevated flush look="panel">
-    <EmptyScene pad="pane" {scene}>
-      {#snippet caw(status)}
-        <Caw size={88} still {status} />
-      {/snippet}
-    </EmptyScene>
+    {#if way === "clear"}
+      <EmptyState
+        action={acts}
+        caw={status ? caw : undefined}
+        clear={nowhere}
+        {cleared}
+        kind="no-results"
+        {line}
+        pad="pane"
+        {scene}
+        {title}
+      />
+    {:else if way === "retry"}
+      <EmptyState
+        action={acts}
+        caw={status ? caw : undefined}
+        kind="failed"
+        {line}
+        pad="pane"
+        retry={nowhere}
+        {scene}
+        {title}
+      />
+    {:else}
+      <EmptyState
+        action={acts}
+        caw={status ? caw : undefined}
+        {line}
+        pad="pane"
+        {scene}
+        {title}
+      />
+    {/if}
   </Elevated>
 </div>

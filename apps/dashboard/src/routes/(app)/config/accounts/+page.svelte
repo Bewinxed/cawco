@@ -38,7 +38,7 @@
   {/snippet}
 
   {#if groups.length === 0}
-    <EmptyState icon={section.icon} title={words.addFirst}>
+    <EmptyState line={words.noneLine} scene="accounts" title={words.none}>
       {#snippet action()}
         <Button
           href="/config/accounts/new"

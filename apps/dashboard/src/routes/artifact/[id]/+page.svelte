@@ -18,7 +18,6 @@
   import paneBones from "#lib/components/ui/skeleton/bones/files-preview-pane.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
-  import { IconAlert } from "#lib/icons.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { page } from "$app/state";
 
@@ -68,7 +67,11 @@
   >
     {#if session.refused}
       <div class="flex min-h-0 flex-1 flex-col" in:reveal>
-        <EmptyState icon={IconAlert} title="This artifact didn't open">
+        <EmptyState
+          kind="failed"
+          scene="artifact-failed"
+          title="This artifact didn't open"
+        >
           {#snippet line()}
             {session.refused}
           {/snippet}

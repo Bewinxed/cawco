@@ -19,7 +19,6 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconChat } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
@@ -598,8 +597,8 @@
            session's composer, unsent; with no composer standing, the New
            Session form in its folder with the same words. -->
       <EmptyState
-        icon={IconChat}
         line={EMPTY_LINES.transcript}
+        scene="transcript"
         title="No messages yet"
       >
         {#snippet action()}

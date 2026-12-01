@@ -23,7 +23,6 @@
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { IconDecisions } from "#lib/icons.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import DecisionPage from "./DecisionPage.svelte";
   import DecisionsList from "./DecisionsList.svelte";
@@ -128,24 +127,24 @@
         {:else if decisions.problem && !list}
           <div data-slot="state">
             <EmptyState
-              icon={IconDecisions}
+              kind="offline"
               line={words.unavailableLine(projectName, decisions.problem)}
+              retry={() => decisions.read()}
+              scene="decisions-unread"
               title={words.unavailable}
-            >
-              {#snippet action()}
-                <Button onclick={() => decisions.read()} variant="outline"
-                  >{words.retry}</Button
-                >
-              {/snippet}
-            </EmptyState>
+            />
           </div>
         {:else if empty && canTalk}
           <div class="mx-auto w-full max-w-182" data-slot="first-use">
-            <EmptyState centre="mark" line={words.emptyCaw} title={words.empty}>
-              {#snippet mark()}
+            <EmptyState
+              actionWidth="fill"
+              line={words.emptyCaw}
+              scene="decisions"
+              title={words.empty}
+            >
+              {#snippet caw()}
                 <div
                   data-slot="caw-80"
-                  class="mb-space-3 grid justify-items-center"
                   data-share="caw:{projectId}"
                   out:sitDown|global
                 >
@@ -165,8 +164,8 @@
         {:else if empty}
           <div data-slot="state">
             <EmptyState
-              icon={IconDecisions}
               line={words.emptySession}
+              scene="decisions"
               title={words.empty}
             >
               {#snippet action()}

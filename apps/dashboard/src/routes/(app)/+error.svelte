@@ -2,7 +2,6 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { IconMapPoint, IconWarningTriangle } from "#lib/icons.js";
   /**
    * Any route that fails, or any path nothing answers, lands here inside the
    * shell: the rail stays, and one action goes back to the sessions.
@@ -21,7 +20,8 @@
 
 <div class="min-w-0 flex-auto overflow-y-auto p-space-6">
   <EmptyState
-    icon={missing ? IconMapPoint : IconWarningTriangle}
+    kind="failed"
+    scene={missing ? "page-missing" : "page-failed"}
     line={missing
       ? `Nothing is at ${page.url.pathname}.`
       : `${page.error?.message}`}

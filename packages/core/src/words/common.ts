@@ -10,6 +10,10 @@ export const commonWords = {
   tryAgain: "Try again",
   /** Try again while it asks. */
   tryingAgain: "Trying again…",
+  /** Empties a search that found nothing: a no-results empty's way back. */
+  clearSearch: "Clear search",
+  /** Lifts a filter that left nothing: a no-results empty's way back. */
+  clearFilter: "Clear filter",
   /** An editor's save, once what it edits exists. */
   saveChanges: "Save changes",
   /** Starts a session: the strip's +, the dialog's title. */

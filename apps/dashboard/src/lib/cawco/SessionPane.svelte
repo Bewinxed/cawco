@@ -47,7 +47,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
-  import { IconAlert, IconChat, IconLaptop, IconRefresh } from "#lib/icons.js";
   import {
     crossIn,
     crossOut,
@@ -1075,7 +1074,8 @@
     if (fault.reason === "offline") {
       const back = reconnectingNow(fault);
       return {
-        icon: IconLaptop,
+        scene: "session-offline" as const,
+        kind: "offline" as const,
         title: back
           ? "This machine is reconnecting"
           : "This machine is offline",
@@ -1088,7 +1088,8 @@
     }
     if (fault.reason !== "refused") {
       return {
-        icon: IconAlert,
+        scene: "transcript-unread" as const,
+        kind: "failed" as const,
         title: "This transcript couldn't be read",
         line: `Reading it failed: ${fault.message}. Try again; if it fails the same way, the hub's log has the cause.`,
         fix: null,
@@ -1112,7 +1113,8 @@
           : `${fault.message}.`;
     }
     return {
-      icon: waits ? IconRefresh : IconAlert,
+      scene: "transcript-unread" as const,
+      kind: waits ? ("waiting" as const) : ("failed" as const),
       title: waits
         ? toolUpdateWords.readWaits(harnessName, waitedCell)
         : "This conversation can't be shown yet",
@@ -1963,28 +1965,47 @@
      start edge (`pad="transcript"`). The owner: "I didn't say center the
      whole block! No sane ui developer does this". -->
 {#snippet faultState(view: NonNullable<typeof faultView>)}
-  <EmptyState
-    pad="transcript"
-    icon={view.icon}
-    line={view.line}
-    role="alert"
-    title={view.title}
-  >
-    {#snippet action()}
-      <!-- A read its machine's harness CLI refuses: its fix, as a start
-           it blocks shows it, and the read comes once that lands. -->
-      {#if view.fix}
+  {#if view.fix}
+    <!-- A read its machine's harness CLI refuses: its fix, as a start it
+         blocks shows it, and the read comes once that lands. -->
+    {@const fix = view.fix}
+    <EmptyState
+      kind="failed"
+      line={view.line}
+      pad="transcript"
+      role="alert"
+      scene={view.scene}
+      title={view.title}
+    >
+      {#snippet action()}
         <HarnessBlock
-          block={view.fix.block}
-          machineId={view.fix.machineId}
-          online={view.fix.online}
+          block={fix.block}
+          machineId={fix.machineId}
+          online={fix.online}
         />
-      {:else if view.retry}
-        <Button onclick={retry} variant="outline">{commonWords.tryAgain}</Button
-        >
-      {/if}
-    {/snippet}
-  </EmptyState>
+      {/snippet}
+    </EmptyState>
+  {:else if view.retry}
+    <EmptyState
+      kind={view.kind === "offline" ? "offline" : "failed"}
+      line={view.line}
+      pad="transcript"
+      {retry}
+      role="alert"
+      scene={view.scene}
+      title={view.title}
+    />
+  {:else}
+    <!-- A wait on an install: nothing to press until it lands. -->
+    <EmptyState
+      kind="waiting"
+      line={view.line}
+      pad="transcript"
+      role="status"
+      scene={view.scene}
+      title={view.title}
+    />
+  {/if}
 {/snippet}
 
 {#snippet besideSurface(switcher: Snippet | undefined, sheet: boolean)}
@@ -2029,8 +2050,9 @@
 
 {#snippet missingState()}
   <EmptyState
+    kind="failed"
     pad="transcript"
-    icon={IconAlert}
+    scene="session-missing"
     title="This session isn't reachable from here"
   >
     {#snippet line()}
@@ -2112,8 +2134,8 @@
                with none here, the New Session form in its folder. -->
           <EmptyState
             pad="transcript"
-            icon={IconChat}
-            title="Nothing has been said here yet"
+            scene="transcript"
+            title="No messages yet"
           >
             {#snippet action()}
               <EmptyAsk

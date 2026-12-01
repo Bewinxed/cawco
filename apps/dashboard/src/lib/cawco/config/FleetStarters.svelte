@@ -53,7 +53,7 @@
     /** Saves a starter and puts its new row, marked, in the list. */
     add: (starter: S) => Promise<void>;
     acts: Pick<RowActs<never>, "seed" | "seedFailed" | "seeding">;
-    /** The page's section: its glyph heads the empty state, its hue the rows. */
+    /** The page's section: its hue the rows. */
     section: ConfigSection;
     /** A starter's row's glyph. */
     icon: Component;
@@ -63,8 +63,8 @@
 </script>
 
 <EmptyState
-  icon={section.icon}
   line={EMPTY_LINES.starters(kind, sessionCanStart())}
+  scene={kind}
   {title}
 >
   {#snippet action()}

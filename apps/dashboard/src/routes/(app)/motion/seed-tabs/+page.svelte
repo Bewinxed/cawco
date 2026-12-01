@@ -18,7 +18,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { IconWindow } from "#lib/icons.js";
   import { WORKSPACE_PREF } from "#lib/platform/prefs.js";
   import { store } from "#lib/platform/storage.js";
   import { page } from "$app/state";
@@ -55,8 +54,8 @@
        the row leaves it at a phone's width rather than its own 480px. -->
   <EmptyState
     actionWidth="fill"
-    icon={IconWindow}
     pad="pane"
+    scene="sessions"
     title="No sessions to open"
   >
     {#snippet line()}

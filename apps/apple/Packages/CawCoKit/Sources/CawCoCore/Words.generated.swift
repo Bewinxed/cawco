@@ -185,6 +185,11 @@ public enum Words {
 
         public static let addFirst = "Add your first account"
 
+        /// The empty accounts page: what is missing, and why it matters.
+        public static let none = "No accounts yet"
+
+        public static let noneLine = "Sessions run on a provider's account. Add one to start."
+
         public static let routing = "Routing"
 
         /// An account no machine has signed in yet, which has no name to go by.
@@ -1057,6 +1062,12 @@ public enum Words {
 
         /// Try again while it asks.
         public static let tryingAgain = "Trying again…"
+
+        /// Empties a search that found nothing: a no-results empty's way back.
+        public static let clearSearch = "Clear search"
+
+        /// Lifts a filter that left nothing: a no-results empty's way back.
+        public static let clearFilter = "Clear filter"
 
         /// An editor's save, once what it edits exists.
         public static let saveChanges = "Save changes"
@@ -3155,7 +3166,7 @@ public enum Words {
         public static let back = "Back to Decisions"
 
         /// The empty tab, with Caw able to start: his starters under him.
-        public static let empty = "Your decision pages will appear here"
+        public static let empty = "No decision pages yet"
 
         public static let emptyCaw = "Caw writes one when this project needs you to choose: each choice with its options, picked here and sent to the agents."
 

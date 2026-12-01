@@ -1,25 +1,27 @@
 /**
  * The kit's EmptyState (Component Story Format 3, live components) in a
- * frame of its own (empty-state-frame): a block with its action, and the
- * one line a strip has room for. The meta's args are every story's; a
- * story's own args are what it changes.
+ * frame of its own (empty-state-frame): the glyph form an empty takes in
+ * one section of a larger page, and the one line a strip has room for. A
+ * panel's empty, with its figure, is on the board once per empty
+ * (cawco/empty-figures).
  */
-import { IconServerSquare, IconTaskList } from "#lib/icons.js";
+import { skillsWords } from "@cawco/core/words/skills";
+import { IconBolt, IconTaskList } from "#lib/icons.js";
 import EmptyStateFrame from "./empty-state-frame.svelte";
 
 export default {
   title: "Kit/Empty state",
   component: EmptyStateFrame,
   args: {
-    icon: IconServerSquare,
-    title: "No machines have joined yet",
-    line: "Install the daemon on a machine and it joins this hub over your tailnet.",
-    act: "Add a machine",
+    icon: IconBolt,
+    title: "No skills yet",
+    line: skillsWords.noSkills,
+    act: skillsWords.fetchSkill,
   },
 };
 
-/** An empty fleet, with the way to fill it. */
-export const FillsAPanel = {};
+/** An empty group in one section of a page, with the way to fill it. */
+export const InASection = {};
 
 /** An empty strip, said in one line. */
 export const InAList = {

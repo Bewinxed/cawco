@@ -200,8 +200,8 @@
 
   {#if agents.length === 0}
     <EmptyState
-      icon={section.icon}
       line="Write one, or adopt one a machine already has from the list below."
+      scene="subagents"
       title="No subagents yet"
     >
       {#snippet action()}

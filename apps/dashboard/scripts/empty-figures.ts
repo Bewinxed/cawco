@@ -8,11 +8,14 @@
  * and fails when a committed file is not what the drawings make.
  *
  * What a figure draws: CawCo's own objects, literally, in the state the
- * empty's words say, in the kit's isometric finish: the machines a person
- * joins, none joined; the project's board with its review column empty;
- * session panes, all dark. Never a machine or contraption standing in for
- * the idea. Caw is no part of a drawing: where a scene has him, the page
- * stands the product's own flat Caw beside it (ui/empty EmptyScene).
+ * empty's words say, in the kit's isometric finish (lib/empty-figures,
+ * parts.ts the objects they share): the machines a person joins, none
+ * joined; a project's board with every column empty; a session's pane with
+ * nothing said; a Configure page with its list empty; a preview's window
+ * dark with the hop that failed beside it. Never a machine or contraption
+ * standing in for the idea. Caw is no part of a drawing: where a scene has
+ * him, the page stands the product's own flat Caw beside it (ui/empty
+ * EmptyState's `caw`).
  *
  * The kit marks a part's tone and its facing with data attributes; the
  * shipped drawing carries them as classes (`tone-hi`, `shade-0`, `lit`),
@@ -20,12 +23,100 @@
  */
 
 import { formatText } from "../../../scripts/fmt";
+import type { FigureScene } from "../src/lib/components/ui/empty/scenes";
+import {
+  accounts,
+  configMissing,
+  delegateTypes,
+  hooks,
+  mcp,
+  memoryNoMatch,
+  phones,
+  rules,
+  rulesNoneWaiting,
+  subagents,
+  tools,
+} from "./lib/empty-figures/configure";
 import { machines } from "./lib/empty-figures/machines";
+import {
+  previewGone,
+  previewHub,
+  previewMachine,
+  previewServer,
+  previewStalled,
+} from "./lib/empty-figures/preview";
+import {
+  board,
+  boardUnread,
+  decisionPageFailed,
+  decisions,
+  decisionsUnread,
+  routines,
+  routinesUnread,
+  setup,
+  sources,
+  viewFailed,
+} from "./lib/empty-figures/project";
 import { review } from "./lib/empty-figures/review";
+import {
+  conversation,
+  files,
+  sessionMissing,
+  sessionOffline,
+  transcript,
+  transcriptUnread,
+} from "./lib/empty-figures/session";
 import { sessions } from "./lib/empty-figures/sessions";
+import {
+  artifactFailed,
+  pageFailed,
+  pageMissing,
+  signInFailed,
+} from "./lib/empty-figures/shell";
 import { writeOrCheck } from "./lib/generated";
 
-const FIGURES = { machines, review, sessions };
+/** Every figure, by its scene, the name of the file it is written to. */
+const FIGURES: Record<FigureScene, () => string> = {
+  machines,
+  review,
+  sessions,
+  board,
+  setup,
+  "board-unread": boardUnread,
+  decisions,
+  "decisions-unread": decisionsUnread,
+  "decision-page-failed": decisionPageFailed,
+  routines,
+  "routines-unread": routinesUnread,
+  sources,
+  "view-failed": viewFailed,
+  transcript,
+  "transcript-unread": transcriptUnread,
+  "session-offline": sessionOffline,
+  "session-missing": sessionMissing,
+  conversation,
+  files,
+  hooks,
+  rules,
+  "rules-none-waiting": rulesNoneWaiting,
+  mcp,
+  "delegate-types": delegateTypes,
+  subagents,
+  accounts,
+  "memory-no-match": memoryNoMatch,
+  "config-missing": configMissing,
+  phones,
+  tools,
+  "page-missing": pageMissing,
+  "page-failed": pageFailed,
+  "artifact-failed": artifactFailed,
+  "sign-in-failed": signInFailed,
+  "preview-server": previewServer,
+  "preview-machine": previewMachine,
+  "preview-hub": previewHub,
+  "preview-gone": previewGone,
+  "preview-stalled": previewStalled,
+};
 
 const TAG = /<([a-zA-Z]+)((?:\s[^>]*?)?)(\/?)>/gu;
 const MARK = /\sdata-(tone|shade)="([a-z0-9]+)"/gu;
@@ -122,6 +213,24 @@ ${SHADES.map((shade) => `  .empty-figure .iso-solid.seamless > .iso-shade.shade-
     stroke-linejoin: round;
   }
 ${TONES.map((tone) => `  .empty-figure .iso-line.tone-${tone} {\n    stroke: var(--figure-ink-${tone});\n  }`).join("\n")}
+  .empty-figure .iso-line.tone-lit {
+    stroke: var(--figure-lit);
+  }
+  /* A cable: its outline, and its body inside it in the top's tone. */
+  .empty-figure .fig-cable,
+  .empty-figure .fig-cable-core {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .empty-figure .fig-cable {
+    stroke: var(--figure-ink-mid);
+    stroke-width: calc(var(--figure-weight) * 3.6);
+  }
+  .empty-figure .fig-cable-core {
+    stroke: var(--figure-top);
+    stroke-width: calc(var(--figure-weight) * 1.8);
+  }
   .empty-figure .iso-dots circle {
     fill: var(--figure-ink-hi);
     stroke: none;

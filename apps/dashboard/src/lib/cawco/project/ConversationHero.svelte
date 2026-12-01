@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Starter } from "#lib/cawco/project-tasks.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { IconChatAdd } from "#lib/icons.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   /**
    * The hero of Caw's panel before a conversation starts (ProjectConversation):
@@ -41,7 +40,7 @@
 >
   <EmptyState
     actionWidth="fill"
-    icon={IconChatAdd}
+    scene="conversation"
     line={off
       ? "Caw is off, so he acts only when you write to him."
       : undefined}

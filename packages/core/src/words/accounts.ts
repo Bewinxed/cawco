@@ -58,6 +58,9 @@ export const accountsWords = {
   // ── The list (accounts/+page.svelte, AccountListRow) ──────────────────
   add: "Add account",
   addFirst: "Add your first account",
+  /** The empty accounts page: what is missing, and why it matters. */
+  none: "No accounts yet",
+  noneLine: "Sessions run on a provider's account. Add one to start.",
   routing: "Routing",
   /** An account no machine has signed in yet, which has no name to go by. */
   notSignedInYet: "Not signed in yet",

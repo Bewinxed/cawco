@@ -146,7 +146,7 @@ export const decisionsWords = {
   /** ‹ back from an opened page, said for the screen reader and in its tooltip. */
   back: commonWords.backTo("Decisions"),
   /** The empty tab, with Caw able to start: his starters under him. */
-  empty: "Your decision pages will appear here",
+  empty: "No decision pages yet",
   emptyCaw:
     "Caw writes one when this project needs you to choose: each choice with its options, picked here and sent to the agents.",
   /** The empty tab while Caw can't start: a session writes one. */

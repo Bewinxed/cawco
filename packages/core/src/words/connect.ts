@@ -30,6 +30,9 @@ export const connectWords = {
   /** Its every way in: the button, the window's first title, its Needs you row ("Add machine · over SSH"). */
   addMachine: "Add machine",
   addMachineOver: (way: string) => `Add machine · ${way}`,
+  /** The empty fleet's line, under "No machines yet": why, and what to do. */
+  noMachinesLine:
+    "Install the daemon on a machine and it joins this hub over your tailnet.",
   /** The window's two ways in, each a tab. */
   overSsh: "Over SSH",
   byCommand: "By a command",

@@ -31,7 +31,6 @@
   import { memoryWords } from "@cawco/core/words/memory";
   import { routinesWords } from "@cawco/core/words/routines";
   import CantStart from "#lib/cawco/CantStart.svelte";
-  import { sectionOf } from "#lib/cawco/config/sections.js";
   import EmptyAsk from "#lib/cawco/EmptyAsk.svelte";
   import {
     askLabel,
@@ -43,14 +42,6 @@
   import { stageLabel } from "#lib/cawco/project-tasks.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import EmptyState from "#lib/components/ui/empty/empty-state.svelte";
-  import {
-    IconAlert,
-    IconChat,
-    IconClock,
-    IconHook,
-    IconSearch,
-    IconTerminal,
-  } from "#lib/icons.js";
 
   let {
     site,
@@ -91,8 +82,8 @@
 <div class="w-full min-w-0" data-empty-site={site}>
   {#if site === "hooks" || site === "rules"}
     <EmptyState
-      icon={sectionOf(site).icon}
       line={EMPTY_LINES.starters(site, canStart)}
+      scene={site}
       title={site === "hooks" ? "Nothing runs yet" : "Nothing is watching yet"}
     >
       {#snippet action()}
@@ -106,18 +97,17 @@
     </EmptyState>
   {:else if site === "rules-waiting"}
     <EmptyState
-      icon={sectionOf("rules").icon}
+      clear={nowhere}
+      cleared="filter"
+      kind="no-results"
       line={EMPTY_LINES.rulesNoneWaiting}
+      scene="rules-none-waiting"
       title="No rule is waiting on an answer"
-    >
-      {#snippet action()}
-        <Button label="Remove the filter" variant="outline" />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "mcp"}
     <EmptyState
-      icon={sectionOf("mcp").icon}
       line={mcpWords.emptyLine}
+      scene="mcp"
       title={mcpWords.emptyTitle}
     >
       {#snippet action()}
@@ -135,18 +125,16 @@
     </EmptyState>
   {:else if site === "memory-no-match"}
     <EmptyState
-      icon={IconSearch}
+      clear={nowhere}
+      kind="no-results"
       line={EMPTY_LINES.memoryNoMatch}
+      scene="memory-no-match"
       title={memoryWords.noMatch(filter)}
-    >
-      {#snippet action()}
-        <Button label="Remove the filter" variant="outline" />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "delegate-types"}
     <EmptyState
-      icon={sectionOf("delegate-types").icon}
       line={delegateTypesWords.emptyLine}
+      scene="delegate-types"
       title={delegateTypesWords.emptyTitle}
     >
       {#snippet action()}
@@ -164,8 +152,8 @@
     </EmptyState>
   {:else if site === "cli-tools"}
     <EmptyState
-      icon={IconTerminal}
       line={EMPTY_LINES.cliTools}
+      scene="tools"
       title="Nothing to install"
     >
       {#snippet action()}
@@ -173,19 +161,15 @@
       {/snippet}
     </EmptyState>
   {:else if site === "session-blank"}
-    <EmptyState
-      pad="transcript"
-      icon={IconChat}
-      title="Nothing has been said here yet"
-    >
+    <EmptyState pad="transcript" scene="transcript" title="No messages yet">
       {#snippet action()}
         <EmptyAsk label={firstAskLabel(harness)} onask={nowhere} />
       {/snippet}
     </EmptyState>
   {:else if site === "transcript-empty"}
     <EmptyState
-      icon={IconChat}
       line={EMPTY_LINES.transcript}
+      scene="transcript"
       title="No messages yet"
     >
       {#snippet action()}
@@ -194,8 +178,8 @@
     </EmptyState>
   {:else if site === "routines-caw-away"}
     <EmptyState
-      icon={IconClock}
       line={routinesWords.emptyWhat(project)}
+      scene="routines"
       title={routinesWords.empty}
     >
       {#snippet action()}
@@ -204,8 +188,8 @@
     </EmptyState>
   {:else if site === "sources"}
     <EmptyState
-      icon={IconHook}
       line={routinesWords.noSourcesLine}
+      scene="sources"
       title={routinesWords.noSourcesTitle}
     >
       {#snippet action()}
@@ -221,8 +205,9 @@
     </EmptyState>
   {:else if site === "view-missing"}
     <EmptyState
-      icon={IconAlert}
+      kind="failed"
       line="The project has no view called {view}."
+      scene="view-failed"
       title="This view didn't open"
     >
       {#snippet action()}
@@ -237,13 +222,11 @@
     </EmptyState>
   {:else}
     <EmptyState
-      icon={IconAlert}
+      kind="failed"
       line="The hub didn't answer (502). Nothing was changed."
+      retry={nowhere}
+      scene="view-failed"
       title="This view didn't open"
-    >
-      {#snippet action()}
-        <Button label="Retry" variant="outline" />
-      {/snippet}
-    </EmptyState>
+    />
   {/if}
 </div>
