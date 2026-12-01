@@ -22,7 +22,7 @@
    * from the field's own keyboard so focus never leaves the message being
    * written. The field is a MentionField (find/): an `@` pick is a chip in
    * it, on the finder's engine, and the draft stays one plain string with
-   * each chip in its serialised form (`@<title> <handle>`), so a send, a
+   * each chip in its serialised form (`[@<title>](cawco:<kind>/<id>)`), so a send, a
    * queued edit, recall and the drafts store carry it as text.
    */
   import { type Snippet, tick, untrack } from "svelte";

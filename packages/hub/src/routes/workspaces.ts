@@ -3,13 +3,13 @@
  */
 
 import { artifactLink } from "@cawco/core/references";
-import { Elysia, ElysiaStatus, t } from "elysia";
+import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { hidden } from "../hidden";
 import { addressOf } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 
 import { type WorkItemCallsDeps, workItemCalls } from "../work-item-calls";
-import { workspaceOut } from "../work-out";
+import { workItemOut, workspaceOut } from "../work-out";
 import { sessionCallerRefusal } from "./session-caller";
 
 export const workspaceRoutes = (
@@ -45,6 +45,21 @@ export const workspaceRoutes = (
       // What a held workspace's clone holds that is nowhere else, as its
       // machine read it once its boundary was closed: what a discard saves
       // to a carry before deleting.
+      // The work item a workspace's chip opens (dashboard
+      // reference-things.svelte.ts): the newest worked there.
+      .get("/api/workspaces/:id/item", ({ params }) => {
+        const [item] = ctx.db.workItemsIn(params.id);
+        return item
+          ? workItemOut(
+              item,
+              ctx.db.workItemOutputs(item.id),
+              ctx.db.workItemWaits(item.id)
+            )
+          : problem(404, {
+              code: "no-work-item",
+              detail: `no work item in workspace ${params.id}`,
+            });
+      })
       .get("/api/workspaces/:id/held", ({ params }) =>
         workItems.held(params.id)
       )

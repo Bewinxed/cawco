@@ -34300,6 +34300,53 @@
         }
       }
     },
+    "/api/work-items/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkItemsById",
+        "responses": {
+          "200": {
+            "description": "getApiWorkItemsById 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsById200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkItemsById 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsById404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkItemsById 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkItemsById422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/work-items/{id}/dismiss": {
       "post": {
         "parameters": [
@@ -34634,6 +34681,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getApiWorkspacesByIdHeld422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{id}/item": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "getApiWorkspacesByIdItem",
+        "responses": {
+          "200": {
+            "description": "getApiWorkspacesByIdItem 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "getApiWorkspacesByIdItem 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "getApiWorkspacesByIdItem 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem422"
                 }
               }
             }
@@ -47169,6 +47263,13 @@
           "pending"
         ]
       },
+      "GetApiWorkItemsById200LandingPhase": {
+        "type": "string",
+        "enum": [
+          "completing",
+          "turn"
+        ]
+      },
       "GhSignIn": {
         "description": "A machine's gh account the hub can make a connection from: Sign in to GitHub lists each.",
         "type": "object",
@@ -50086,6 +50187,36 @@
         "enum": [
           "github",
           "linear"
+        ]
+      },
+      "ItemBlock": {
+        "description": "What a live work item's session cannot be started again without, found\nmissing as the hub would start it (a wake, a restart's resume): its\ndelegate type, its machine, or the account it runs on ({@link workItems}\n`blocked`). The item is blocked, never failed for it, and goes on once\nthe missing thing is back (work-items.ts `blockIfMissing`).",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ItemBlockKind"
+          },
+          "name": {
+            "description": "The missing thing as a person names it: the type's name, the machine's, the account's.",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the hub found it missing, epoch ms.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "since"
+        ]
+      },
+      "ItemBlockKind": {
+        "type": "string",
+        "enum": [
+          "account",
+          "machine",
+          "type"
         ]
       },
       "JoinAddress": {
@@ -68620,6 +68751,57 @@
           "starting"
         ]
       },
+      "WorkItemSubmission": {
+        "description": "What a delegate hands in with `finish_item`.",
+        "type": "object",
+        "properties": {
+          "blocked": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command",
+              "error"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "detail": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "detail",
+                "title"
+              ]
+            }
+          },
+          "headline": {
+            "description": "The outcome in one or two sentences, shown whole wherever a report is glanced at.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The full report: what was done, and the real output of every command that proves it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headline",
+          "summary"
+        ]
+      },
       "WorkItemSummary": {
         "description": "One delegate's work item as its parent's delegate tray reads it: the hub's\n`work_items` row cut to what a chip and its panel say, pushed as a\n`work_item` frame on every change and read back over\n`GET /api/work-items?parent=`. Times are epoch ms. A `delegate` call that\nwaits for files a live item owns is one too, `starting` with `queued` set,\nunder the ids its item takes when it starts.",
         "type": "object",
@@ -68737,6 +68919,15 @@
           "parentInstanceId",
           "state",
           "title"
+        ]
+      },
+      "WorkOrigin": {
+        "description": "A work item's origin: an {@link Origin}, or `kept`, Caw's own work (an\nevent's) you chose to let finish when you turned him off. Kept work runs\nto its end, past an account's limit, and its report is noted in the\nproject's conversation without a turn while events are off.",
+        "type": "string",
+        "enum": [
+          "event",
+          "kept",
+          "you"
         ]
       },
       "WorkspaceCut": {
@@ -117620,6 +117811,474 @@
           }
         ]
       },
+      "getApiWorkItemsById200": {
+        "type": "object",
+        "properties": {
+          "background": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "$ref": "#/components/schemas/ItemBlock"
+          },
+          "blockedUnread": {
+            "type": "string"
+          },
+          "budgetMinutes": {
+            "type": "number"
+          },
+          "budgetTurns": {
+            "type": "number"
+          },
+          "budgetUnread": {
+            "type": "string"
+          },
+          "budgetUsd": {
+            "type": "number"
+          },
+          "byPerson": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dismissReason": {
+            "type": "string"
+          },
+          "dismissedAt": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "endedBlocked": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "groupReportedAt": {
+            "type": "string"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "heldAsleepAt": {
+            "type": "string"
+          },
+          "heldAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "landed": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "onto": {
+                "type": "string"
+              },
+              "sha": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha"
+            ]
+          },
+          "landedUnread": {
+            "type": "string"
+          },
+          "landingPhase": {
+            "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
+          },
+          "landingSince": {
+            "type": "string"
+          },
+          "lands": {
+            "$ref": "#/components/schemas/LandsMode"
+          },
+          "lastTurnAt": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/WorkOrigin"
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outputsUnread": {
+            "type": "string"
+          },
+          "parentInstanceId": {
+            "type": "string"
+          },
+          "prUrl": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "replacedBy": {
+            "type": "string"
+          },
+          "spendBaseUsd": {
+            "type": "number"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
+          },
+          "stoppedBy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "hub"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "why"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "outside"
+                    ]
+                  },
+                  "resumes": {
+                    "type": "boolean"
+                  },
+                  "signal": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resumes",
+                  "signal"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "session"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ]
+              }
+            ]
+          },
+          "stoppingAt": {
+            "type": "string"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/WorkItemSubmission"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "taskResult": {
+            "type": "object",
+            "properties": {
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "artifact"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "artifactId",
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "link"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "url"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "file",
+                            "post"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "at": {
+                "type": "number"
+              },
+              "check": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "artifacts",
+              "at",
+              "check",
+              "summary"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "turns": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "unmetAt": {
+            "type": "string"
+          },
+          "waitHistory": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "until": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "count",
+              "reason",
+              "until"
+            ]
+          },
+          "waitHistoryUnread": {
+            "type": "string"
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "waitUntil": {
+            "type": "string"
+          },
+          "waitedOn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitWitness"
+            }
+          },
+          "waitsUnread": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "background",
+          "byPerson",
+          "createdAt",
+          "endedBlocked",
+          "harness",
+          "id",
+          "instanceId",
+          "lands",
+          "origin",
+          "parentInstanceId",
+          "spendBaseUsd",
+          "state",
+          "title",
+          "turns",
+          "workspaceId"
+        ]
+      },
+      "getApiWorkItemsById404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-work-item"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkItemsById422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "getApiWorkspacesByIdHeld404": {
         "anyOf": [
           {
@@ -117733,6 +118392,474 @@
         ]
       },
       "getApiWorkspacesByIdHeld422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkspacesByIdItem200": {
+        "type": "object",
+        "properties": {
+          "background": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "$ref": "#/components/schemas/ItemBlock"
+          },
+          "blockedUnread": {
+            "type": "string"
+          },
+          "budgetMinutes": {
+            "type": "number"
+          },
+          "budgetTurns": {
+            "type": "number"
+          },
+          "budgetUnread": {
+            "type": "string"
+          },
+          "budgetUsd": {
+            "type": "number"
+          },
+          "byPerson": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dismissReason": {
+            "type": "string"
+          },
+          "dismissedAt": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "endedBlocked": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "groupReportedAt": {
+            "type": "string"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "heldAsleepAt": {
+            "type": "string"
+          },
+          "heldAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "landed": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "onto": {
+                "type": "string"
+              },
+              "sha": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha"
+            ]
+          },
+          "landedUnread": {
+            "type": "string"
+          },
+          "landingPhase": {
+            "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
+          },
+          "landingSince": {
+            "type": "string"
+          },
+          "lands": {
+            "$ref": "#/components/schemas/LandsMode"
+          },
+          "lastTurnAt": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/WorkOrigin"
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outputsUnread": {
+            "type": "string"
+          },
+          "parentInstanceId": {
+            "type": "string"
+          },
+          "prUrl": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "replacedBy": {
+            "type": "string"
+          },
+          "spendBaseUsd": {
+            "type": "number"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
+          },
+          "stoppedBy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "hub"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "why"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "outside"
+                    ]
+                  },
+                  "resumes": {
+                    "type": "boolean"
+                  },
+                  "signal": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resumes",
+                  "signal"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "session"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ]
+              }
+            ]
+          },
+          "stoppingAt": {
+            "type": "string"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/WorkItemSubmission"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "taskResult": {
+            "type": "object",
+            "properties": {
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "artifact"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "artifactId",
+                        "kind"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "link"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "url"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "file",
+                            "post"
+                          ],
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "primary": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "at": {
+                "type": "number"
+              },
+              "check": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "artifacts",
+              "at",
+              "check",
+              "summary"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "turns": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "unmetAt": {
+            "type": "string"
+          },
+          "waitHistory": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "until": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "count",
+              "reason",
+              "until"
+            ]
+          },
+          "waitHistoryUnread": {
+            "type": "string"
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "waitUntil": {
+            "type": "string"
+          },
+          "waitedOn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitWitness"
+            }
+          },
+          "waitsUnread": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "background",
+          "byPerson",
+          "createdAt",
+          "endedBlocked",
+          "harness",
+          "id",
+          "instanceId",
+          "lands",
+          "origin",
+          "parentInstanceId",
+          "spendBaseUsd",
+          "state",
+          "title",
+          "turns",
+          "workspaceId"
+        ]
+      },
+      "getApiWorkspacesByIdItem404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "no-work-item"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "getApiWorkspacesByIdItem422": {
         "type": "object",
         "properties": {
           "code": {

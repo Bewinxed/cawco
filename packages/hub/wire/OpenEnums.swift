@@ -4131,6 +4131,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/GetApiWorkItemsById200LandingPhase`.
+    public enum GetApiWorkItemsById200LandingPhase: OpenEnum {
+        case completing
+        case turn
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "completing": self = .completing
+            case "turn": self = .turn
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .completing: "completing"
+            case .turn: "turn"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.completing, .turn]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/HarnessBlockType`.
     public enum HarnessBlockType: OpenEnum {
         case advisorToolResult
@@ -5493,6 +5531,47 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.github, .linear]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/ItemBlockKind`.
+    public enum ItemBlockKind: OpenEnum {
+        case account
+        case machine
+        case _type
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "account": self = .account
+            case "machine": self = .machine
+            case "type": self = ._type
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .account: "account"
+            case .machine: "machine"
+            case ._type: "type"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.account, .machine, ._type]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -11096,6 +11175,47 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.cancelled, .done, .failed, .running, .starting]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/WorkOrigin`.
+    public enum WorkOrigin: OpenEnum {
+        case event
+        case kept
+        case you
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "event": self = .event
+            case "kept": self = .kept
+            case "you": self = .you
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .event: "event"
+            case .kept: "kept"
+            case .you: "you"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.event, .kept, .you]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

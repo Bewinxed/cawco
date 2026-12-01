@@ -387,6 +387,32 @@ const ARTIFACT: Record<ArtifactKind, { glyph: Component; noun: string }> = {
   browser: { glyph: Browser, noun: "browser" },
 };
 
+/**
+ * The glyph a row of what reference kind `kind` names wears, before the
+ * hub says which row it is (a chip put back into the composer while it is
+ * asked): a session's, its resting state's; an artifact's, a page's.
+ */
+export function referenceGlyph(kind: string): Component {
+  switch (kind) {
+    case "task":
+      return Task;
+    case "routine":
+      return Routine;
+    case "project":
+      return Project;
+    case "machine":
+      return Machine;
+    case "artifact":
+      return Page;
+    case "commit":
+      return Commit;
+    case "file":
+      return File;
+    default:
+      return Idle;
+  }
+}
+
 const STAGE_KIND_WORD: Record<string, string> = {
   you: "Waits on you",
   active: "Active",

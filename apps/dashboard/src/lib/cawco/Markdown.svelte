@@ -37,8 +37,8 @@
     /**
      * The person's own words: each `/name` of a skill the session has is
      * drawn as its chip (skill-chips.ts `markSkills`), and every mention the
-     * composer wrote is a session's reference (mention.svelte.ts
-     * `markMentions`).
+     * composer wrote is its kind's reference, an old one's too
+     * (mention.svelte.ts `markMentions`).
      */
     said?: boolean;
     /**
@@ -72,7 +72,7 @@
   const chips = markdownFleetAbove() !== undefined;
 
   /**
-   * Words as drawn, outside their code: each mention a session's reference
+   * Words as drawn, outside their code: each mention its kind's reference
    * (mention.svelte.ts `markMentions`), and in the person's own each skill
    * marked.
    */

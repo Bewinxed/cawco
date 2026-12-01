@@ -1,11 +1,13 @@
 /**
  * The things a written word names beyond sessions and artifacts (core
  * references.ts): a project, a task and its to-do, a session's plan and its
- * step, a routine, and a machine, as their chips read them: what each is
+ * step, a routine, a machine, and a workspace and a commit or a file in
+ * one, as their chips read them: what each is
  * called, its state, the lines its peek says, and where a press opens it.
  *
  * What this browser holds is read at once (the store's projects, machines
- * and plans). What it doesn't (a task, a routine, another session's plan)
+ * and plans). What it doesn't (a task, a routine, another session's plan,
+ * the work item a workspace, a commit or a file was made in)
  * is asked of the hub once and kept for this tab, read again when the hub
  * says its project's tasks moved. A thing the hub holds no longer is null,
  * and its chip is its label alone (the registry's rule).
@@ -14,11 +16,17 @@
 import { machineLabel } from "@cawco/core/machine-names";
 import { isOneOf } from "@cawco/core/one-of";
 import type { SessionPlan } from "@cawco/core/plan";
-import { type ReferenceKind, referenceParts } from "@cawco/core/references";
+import {
+  commitReference,
+  fileReference,
+  type ReferenceKind,
+  referenceParts,
+} from "@cawco/core/references";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
+import { conversationHref } from "./links";
 import { planProgress } from "./plan";
 import { readTask, stageLabel, type TaskView } from "./project-tasks";
 import { boardStore } from "./stores/board.svelte";
@@ -36,6 +44,9 @@ const THING_KINDS = [
   "routine",
   "project",
   "machine",
+  "workspace",
+  "commit",
+  "file",
 ] as const satisfies readonly ReferenceKind[];
 export type ThingKind = (typeof THING_KINDS)[number];
 
@@ -74,6 +85,7 @@ type Routine = Awaited<ReturnType<typeof readRoutine>>;
 const answeredTasks = new SvelteMap<string, TaskView | null>();
 const answeredPlans = new SvelteMap<string, SessionPlan | null>();
 const answeredRoutines = new SvelteMap<string, Routine | null>();
+const answeredItems = new SvelteMap<string, WorkItem | null>();
 const asking = new Set<string>();
 
 /** Asks once and keeps the answer in `answered` under `key`; a refusal keeps null, an unreached hub is asked again next time. */
@@ -110,6 +122,40 @@ const taskOf = (project: string, task: string): TaskView | null | undefined => {
     readTask(project, task)
   );
 };
+
+/** A work item as the hub answers it. */
+const readItem = (id: string) =>
+  hubData(hub.api["work-items"]({ id }).get(), statusOf);
+type WorkItem = Awaited<ReturnType<typeof readItem>>;
+
+/** The work item a workspace's newest is, as the hub answers it. */
+const readWorkspaceItem = (id: string) =>
+  hubData(hub.api.workspaces({ id }).item.get(), statusOf);
+
+/** The work item place `place` names: a work item's own id, else a workspace's newest. */
+const itemOf = (place: string): WorkItem | null | undefined => {
+  const item = askOnce(answeredItems, `item:${place}`, () => readItem(place));
+  return item === null
+    ? askOnce(answeredItems, `workspace:${place}`, () =>
+        readWorkspaceItem(place)
+      )
+    : item;
+};
+
+/**
+ * What is named in work item `item`'s place, the writer's label its name
+ * (a commit's subject, a file's path, a workspace as the writer says it):
+ * the item's title its peek, and a press opens the session that did it.
+ */
+const inItem = (item: WorkItem | null | undefined): Thing | null | undefined =>
+  item && {
+    label: "",
+    state: null,
+    peek: [item.title],
+    place: {
+      href: conversationHref(item.instanceId, boardStore.instanceIndex),
+    },
+  };
 
 /** A session's plan: the store's, else the hub's answer. */
 const planOf = (session: string): SessionPlan | null | undefined =>
@@ -248,6 +294,20 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
           place: { plan: session, step: stepId },
         }
       : null;
+  },
+  workspace: (id) => {
+    const item = askOnce(answeredItems, `workspace:${id}`, () =>
+      readWorkspaceItem(id)
+    );
+    return inItem(item);
+  },
+  commit: (id) => {
+    const at = commitReference(id);
+    return at ? inItem(itemOf(at.place)) : null;
+  },
+  file: (id) => {
+    const at = fileReference(id);
+    return at ? inItem(itemOf(at.place)) : null;
   },
   routine: (id) => {
     const routine = askOnce(answeredRoutines, `routine:${id}`, () =>

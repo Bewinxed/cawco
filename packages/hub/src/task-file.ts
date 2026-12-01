@@ -94,6 +94,7 @@ import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { fencedLines } from "@cawco/core/markdown-code";
 import { isOneOf } from "@cawco/core/one-of";
 import type { TaskTodo } from "@cawco/core/plan";
+import { referenceIn, taskReference } from "@cawco/core/references";
 import { ROUTINE_TARGETS, type RoutineTarget } from "@cawco/core/routine-kinds";
 import { TASK_EDGES } from "@cawco/core/task-edges";
 import { TASK_MOVERS, type TaskMover } from "@cawco/core/views";
@@ -343,9 +344,27 @@ const SLUG_LIMIT = 255 - "tsk-".length - 9 - "-".length - ".md".length;
 
 export const taskId = (number: number): string => `tsk-${number}`;
 
-/** The number a task reference names, or undefined when it names none. */
+/** The task a task's reference names (`[label](cawco:task/<project>/tsk-12)`, or its destination bare), by its project and id; undefined for any other text. */
+const linkedTask = (
+  ref: string
+): { project: string; task: string } | undefined => {
+  const linked = referenceIn(ref);
+  return (linked?.kind === "task" && taskReference(linked.id)) || undefined;
+};
+
+/** Whether `ref` is a link to a task of a project other than `projectId`: a task id alone names one in the project it is read in. */
+export const ofAnotherProject = (projectId: string, ref: string): boolean => {
+  const linked = linkedTask(ref);
+  return linked !== undefined && linked.project !== projectId;
+};
+
+/** The words refusing `ref`, a link to another project's task, where `projectId`'s are read. */
+export const anotherProjectWords = (ref: string): string =>
+  `“${ref}” is a task of another project; this one's tasks are named like tsk-12.`;
+
+/** The number a task reference names (its id, or its link), or undefined when it names none. */
 export const taskNumber = (ref: string): number | undefined => {
-  const found = TASK_REF.exec(ref.trim());
+  const found = TASK_REF.exec(linkedTask(ref)?.task ?? ref.trim());
   return found ? Number(found[1]) : undefined;
 };
 

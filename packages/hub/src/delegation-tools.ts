@@ -282,8 +282,8 @@ const handoffShape = (startsNone: boolean) => ({
     .string()
     .describe(
       startsNone
-        ? "A handle (cockpit#5a167bde), a mention, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there."
-        : "A handle (cockpit#5a167bde), a mention, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there. A delegate that reported reopens its item in the same session."
+        ? "A handle (cockpit#5a167bde), a mention or link, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there."
+        : "A handle (cockpit#5a167bde), a mention or link, an id, a directory or a title; or a workspace, work item or artifact, reaching the session working there. A delegate that reported reopens its item in the same session."
     ),
   message: z
     .string()

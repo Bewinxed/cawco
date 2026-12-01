@@ -68,7 +68,11 @@ import {
 } from "./presenters/tasks";
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
-import { normaliseTaskRef } from "./task-file";
+import {
+  anotherProjectWords,
+  normaliseTaskRef,
+  ofAnotherProject,
+} from "./task-file";
 import { TASK_TOOL_NAMES } from "./task-tool-names";
 import { sessionActor, type Tasks, type TaskView } from "./tasks";
 
@@ -225,7 +229,7 @@ const taskRef = () =>
     .trim()
     .min(1)
     .describe(
-      "A task id, like tsk-12: what ends its link, cawco:task/<project>/tsk-12."
+      "A task id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
     );
 
 /** Whether a task's answer names other tasks: its links, or a to-do promoted to one. */
@@ -792,6 +796,12 @@ export function taskTools(context: TaskToolContext | undefined) {
     projectId: string,
     input: z.infer<typeof TASK_UPDATE_INPUT> & Record<string, unknown>
   ) => {
+    if (ofAnotherProject(projectId, input.id)) {
+      return problem(400, {
+        code: "task-id-unfit",
+        detail: anotherProjectWords(input.id),
+      });
+    }
     const id = normaliseTaskRef(input.id) ?? input.id;
     const routine = context?.routines?.byTask(projectId, id);
     if (!(context?.routines && routine?.target)) {
@@ -1188,6 +1198,12 @@ export function taskTools(context: TaskToolContext | undefined) {
           return scoped;
         }
         const { projectId } = scoped;
+        if (ofAnotherProject(projectId, id)) {
+          return problem(400, {
+            code: "task-id-unfit",
+            detail: anotherProjectWords(id),
+          });
+        }
         // A routine's start by hand is its run now (§5.5).
         const routine = context?.routines?.byTask(
           projectId,

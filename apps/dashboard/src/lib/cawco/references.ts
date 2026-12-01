@@ -82,8 +82,8 @@ const labelled = (mark: ReferenceFace["mark"]): ReferenceFace => ({
 });
 
 /**
- * A task, a to-do, a plan, a step, a routine, a project or a machine
- * (reference-things.svelte.ts): drawn as its chip
+ * A task, a to-do, a plan, a step, a routine, a project, a machine, a
+ * workspace, a commit or a file (reference-things.svelte.ts): drawn as its chip
  * (ThingReference) once the dashboard holds it or the hub named it.
  */
 const thing = (kind: ThingKind): ReferenceElement => ({
@@ -232,6 +232,9 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
   routine: thing("routine"),
   project: thing("project"),
   machine: thing("machine"),
+  workspace: thing("workspace"),
+  commit: thing("commit"),
+  file: thing("file"),
 };
 
 const isKind = (kind: string): kind is ReferenceKind =>
