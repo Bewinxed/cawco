@@ -434,8 +434,14 @@
      Mono shares): `mono-figure` brings the mono face's capitals to it. */
   --cap-height-sans: 0.71;
 
+  /* The words' weights, which a surface may cut for its sans and display
+     faces (the design board's Timeless pairs set 300 and 400,
+     design-board/type-pairs/faces.css). */
   --font-weight-normal: 400;
   --font-weight-medium: 500;
+  /* The mono face's own weight, which no cut reaches: `type-code` reads it,
+     and a cut surface gives it back to mono that only inherits a weight. */
+  --weight-mono: 400;
 
   --text-sm: 0.75rem;
   --text-base: 0.875rem;
@@ -600,8 +606,7 @@
 
 @utility type-code {
   --tw-sort: vertical-align;
-  font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
-    var(--font-mono);
+  font: var(--weight-mono) var(--text-sm) / var(--leading-base) var(--font-mono);
 }
 
 @utility type-body {

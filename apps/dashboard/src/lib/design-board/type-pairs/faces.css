@@ -803,6 +803,7 @@
     --cap-height-sans: 0.7195;
     --font-weight-normal: 300;
     --font-weight-medium: 400;
+    --pair-weight-mono: var(--weight-mono);
   }
   [data-board][data-pair="timeless-serif"],
   [data-board]:has([data-pair-hold="timeless-serif"]:active) {
@@ -817,5 +818,9 @@
     --cap-height-sans: 0.7195;
     --font-weight-normal: 300;
     --font-weight-medium: 400;
+    --pair-weight-mono: var(--weight-mono);
+  }
+  [data-board] :is(code, kbd, samp, pre, .font-mono, .mono-figure) {
+    font-weight: var(--pair-weight-mono);
   }
 }
