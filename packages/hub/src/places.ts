@@ -19,7 +19,9 @@
  * Each tree place carries what reach.ts judges of it ({@link Reachable}),
  * so a caller asks `reaches` once with the right its use needs
  * ({@link Places.reachedPlace}). A link a carried message names hands its
- * receiver's tree the sight of what it names ({@link Places.handed}).
+ * receiver, and the sessions under it, the sight of what it names
+ * ({@link Places.handed}); a parent's grant names the thing a grant is
+ * written under ({@link Places.thingNamed}).
  */
 
 import { machineLabel } from "@cawco/core/machine-names";
@@ -38,6 +40,7 @@ import {
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { designOf } from "@cawco/core/stage";
+import { reachWords } from "@cawco/core/words/reach";
 import { designArtifactOf, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { problem } from "elysia";
 import { servedOf, sheetOf } from "./artifacts/served";
@@ -377,9 +380,9 @@ export const createPlaces = (deps: PlacesDeps) => {
       : problem(403, {
           code: "place-unreached",
           detail:
-            right === "see"
-              ? `You don't reach ${place.said}: a session of your delegation tree in its project works there, your project's lead, or one who handed it to you by its link reaches it. Ask the session that does.`
-              : `You can't copy or run in ${place.said}: only a session above its work in its delegation tree, or its project's lead, can. Ask your parent.`,
+            right === "copy"
+              ? reachWords.copyRefused(place.said, asked ?? place.id)
+              : reachWords.seeRefused(place.said, asked ?? place.id),
         });
   };
   /** The session that works in `place` now, for a message to it: its workspace's newest item's, or the session whose folder it is. */
@@ -543,6 +546,96 @@ export const createPlaces = (deps: PlacesDeps) => {
   };
 
   /**
+   * Session `session` alone as a message reaches it (reach.ts `message`):
+   * its own key, with no workspace it works in, so a message grant names a
+   * session and nothing else.
+   */
+  const sessionThing = (session: InstanceRow): Reachable => ({
+    keys: [thingKey.session(session.id)],
+    leavable: false,
+    projectId: session.projectId ?? null,
+    sessions: [session.id],
+  });
+  /** A machine, which no grant names: it is no one's work. */
+  const machineUnreached = (said: string) =>
+    problem(400, {
+      code: "reach-machine",
+      detail: reachWords.machine(said),
+    });
+  /** The session a message grant on `named` names: itself, or the one working where it names ({@link sessionNamed}). */
+  const sessionGranted = (caller: InstanceRow, asked: string, named: Named) => {
+    const session =
+      named.kind === "session" ? named.row : sessionNamed(caller, asked);
+    return session
+      ? {
+          key: thingKey.session(session.id),
+          said: NAMED_KEYS.said({ kind: "session", row: session }),
+          session,
+          thing: sessionThing(session),
+        }
+      : problem(409, {
+          code: "reach-no-session",
+          detail: reachWords.noSession(NAMED_KEYS.said(named)),
+        });
+  };
+  /** The work a see or copy grant on `named` names: a session's place, an artifact, or a tree's. */
+  const workGranted = (named: Named) => {
+    const said = NAMED_KEYS.said(named);
+    if (named.kind === "session") {
+      return {
+        key: thingKey.session(named.row.id),
+        said,
+        thing: sessionPlace(named.row).thing,
+      };
+    }
+    if (named.kind === "artifact") {
+      return {
+        key: thingKey.artifact(named.row.heldFor ?? named.row.id),
+        said,
+        thing: artifactReachable(named.row),
+      };
+    }
+    const place = placeOfNamed(named);
+    if (!("kind" in place)) {
+      return place;
+    }
+    if (place.kind === "machine") {
+      return machineUnreached(place.said);
+    }
+    const [key = thingKey.workspace(place.id)] = place.thing.keys;
+    return { key, said: place.said, thing: place.thing };
+  };
+  /**
+   * The thing `asked` names for a grant of `right` (reach-calls.ts), any
+   * handle {@link placeOf} takes, with the key its grant is written under
+   * and how a sentence names it: for see and copy, a session's place (its
+   * workspace, or its folder), a workspace, a work item's workspace, an
+   * artifact, a place's or a design folder's tree; for message, the
+   * session it names or the one working where it names. A machine is no
+   * one's work.
+   */
+  const thingNamed = (
+    caller: InstanceRow,
+    asked: string,
+    right: ReachRight
+  ) => {
+    let named: Named;
+    try {
+      named = byHandle(asked, candidates(caller, asked), NAMED_KEYS, "place");
+    } catch (error) {
+      return problem(404, {
+        code: "place-unnamed",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+    if (named.kind === "machine") {
+      return machineUnreached(NAMED_KEYS.said(named));
+    }
+    return right === "message"
+      ? sessionGranted(caller, asked, named)
+      : workGranted(named);
+  };
+  /**
    * Whether `caller` sees the work of item `item` (its workspace's, and its
    * session's) or of session `session` (its place's), by reach.ts's rule.
    */
@@ -571,7 +664,16 @@ export const createPlaces = (deps: PlacesDeps) => {
     return !!deps.reach.reaches(caller, thing, "see");
   };
 
-  return { handed, placeOf, reachedPlace, sees, sessionNamed, sessionPlace };
+  return {
+    handed,
+    placeOf,
+    reachedPlace,
+    sees,
+    sessionNamed,
+    sessionPlace,
+    sessionThing,
+    thingNamed,
+  };
 };
 
 export type Places = ReturnType<typeof createPlaces>;

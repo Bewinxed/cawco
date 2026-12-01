@@ -313,6 +313,13 @@ export interface ArtifactServiceDeps {
   /** The hub's lifetime: the marks' delivery and the shown acks' keep run on it. */
   lifetime: HubLifetimeShape;
   /**
+   * `instance`'s line (delegation-tree.ts `lineSessions`): itself, the
+   * sessions above it and those under it. Each reads and writes the
+   * others' artifacts of its project, their own readings aside (access.ts
+   * `sharesWith`).
+   */
+  line: (instance: InstanceRow) => Set<string>;
+  /**
    * The session's panel is listed: the browser it uses gets its artifact
    * there, made the first time (browsers.ts `listed`).
    */
@@ -622,14 +629,6 @@ export interface ArtifactServiceDeps {
    * once its work item ended ({@link ArtifactServiceDeps.itemEnded}).
    */
   stranded: (instance: InstanceRow) => boolean;
-  /**
-   * Every session of `instance`'s delegation tree (delegation-tree.ts
-   * `treeSessions`): each reads and writes the others' artifacts of its
-   * project, their own readings aside (access.ts `sharesWith`); one up a
-   * writer whose work item ended deletes that writer's
-   * ({@link ArtifactServiceDeps.stranded}).
-   */
-  tree: (instance: InstanceRow) => Set<string>;
   /** Why the hub knows artifact `row` can't be shown now (preview-unavailable.ts); null while nothing stands in the way. */
   unavailable: (row: ArtifactRow | undefined) => PreviewUnavailable | null;
   /** `then` once the last dashboard (or app) following the session's stream lets it go; the returned call stops listening. */

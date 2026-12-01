@@ -22,8 +22,10 @@ import {
 } from "@cawco/core/image-generation";
 import { LANDS_MODES } from "@cawco/core/injected";
 import { NO_REPLY_OWED, NO_REPLY_TOOL } from "@cawco/core/no-reply";
+import { REACH_RIGHTS } from "@cawco/core/reach-rights";
 import { REFERENCE_GUIDANCE } from "@cawco/core/references";
 import { kindsLine } from "@cawco/core/words/decides-lines";
+import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import {
@@ -273,7 +275,7 @@ const summaryDescription = (lands: ItemEnd = "main"): string => {
  */
 const handoffDescription = (startsNone: boolean): string =>
   startsNone
-    ? "Messages to another session: your parent, or a session that already owns the work. Use it to ask your parent while you work, or to tell the owner of some work what you found in it."
+    ? "Messages to another session: your parent, or a session your parent let you message. Use it to ask your parent while you work, or to tell a session what you found in its work."
     : "Messages to another session: your delegate, while it works or after it reported, or a session that already owns the work. Use it to guide or reopen a delegate, or to brief a running session on its own work; new standalone work goes to delegate.";
 
 /** `handoff`'s target and message, every session's; a delegate's reopening is said to a session that has delegates. */
@@ -860,7 +862,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "delegate_list",
-      "Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones and the workspaces held with unlanded work, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with `target` while one works and you need its progress or context before its report.",
+      "Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with `target` while one works and you need its progress or context before its report.",
       {
         target: z
           .string()
@@ -1098,6 +1100,33 @@ export function handoffTools(view: ToolView) {
             ? bound.actions.forwardAsked(requestId)
             : bound.actions.answerDelegate(target, requestId, answers, deny)
         ),
+      sentence
+    ),
+    handoffTool(
+      "reach_grant",
+      reachWords.grantTool.description,
+      {
+        delegate: z.string().describe(reachWords.grantTool.delegate),
+        at: z.string().describe(reachWords.grantTool.at),
+        right: z
+          .enum(REACH_RIGHTS)
+          .optional()
+          .describe(reachWords.grantTool.right),
+        revoke: z.boolean().optional().describe(reachWords.grantTool.revoke),
+      },
+      (input, _format, bound) =>
+        Promise.resolve(bound.actions.reachGrant(input)),
+      sentence
+    ),
+    handoffTool(
+      "reach_ask",
+      reachWords.askTool.description,
+      {
+        at: z.string().describe(reachWords.askTool.at),
+        right: z.enum(REACH_RIGHTS).describe(reachWords.askTool.right),
+        reason: z.string().trim().min(1).describe(reachWords.askTool.reason),
+      },
+      (input, _format, bound) => Promise.resolve(bound.actions.reachAsk(input)),
       sentence
     ),
     handoffTool(

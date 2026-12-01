@@ -1,24 +1,30 @@
 /**
  * THE ONE RULE OF WHO MAY REACH WHAT another session works on (decision
  * page passing-work, 2026-12-01): a workspace's files, a view drawn from
- * them, an artifact, a work item's report, a session's attachments. Every
- * tool that reads or copies such a thing asks {@link Reach.reaches} with the
- * right it needs, and keeps no rule of its own.
+ * them, an artifact, a work item's report, a session's attachments, the
+ * session itself. Every tool that reads, copies or messages such a thing
+ * asks {@link Reach.reaches} with the right it needs, and keeps no rule of
+ * its own. A session's line is itself, the sessions above it and the
+ * sessions under it: never a sibling or a cousin (the owner on cards
+ * passing-work#copy and #side: "parents can, but not agents, unless the
+ * parent allows them to side-communicate").
  *
  * - `see`: read its files, open a view of them, read its artifacts, pins
- *   and report. Its own; a session of the caller's delegation tree in the
- *   same project worked there or holds it; the caller leads its project;
- *   its writers left it to the project; or it was granted to a session of
- *   the caller's tree (a link a carried message handed, places.ts
- *   `handed`).
+ *   and report. Its own; a session of the caller's line in the same
+ *   project worked there or holds it; the caller leads its project; its
+ *   writers left it to the project; or it was granted to the caller or a
+ *   session above it (a parent's `reach_grant`, or a link a carried
+ *   message handed, places.ts `handed`).
  * - `copy`: copy its whole tree (`delegate from`) or run a command there (a
  *   preview's `serve`). Its own; a session above the work in its delegation
  *   tree, in the same project; the caller leads its project; or a copy grant
- *   to the caller or a session above it. Never a sibling's or a handed
- *   link's (the owner on card passing-work#copy: "parents can, but not
- *   agents, unless the parent allows them").
+ *   to the caller or a session above it.
+ * - `message`: `handoff` to its session. The caller is the person's own
+ *   session (no work item: it answers to the person, not to a parent); the
+ *   session is in the caller's line; one of them leads the other's project;
+ *   or a message grant to the caller or a session above it.
  *
- * Giving a session a turn or stopping it is no right here: who may stays
+ * Giving finished work another turn is no right here: who may stays
  * work-items.ts `reopens`.
  */
 
@@ -28,7 +34,8 @@ import type { ArtifactRow } from "./db/artifacts";
 import type { ReachGrantsDb } from "./db/reach-grants";
 
 /** How a caller reached a thing: what {@link Reach.reaches} answers, for a check that takes only some ways. */
-export type Way = "own" | "tree" | "above" | "lead" | "left" | "granted";
+export type Way =
+  "own" | "line" | "above" | "lead" | "left" | "granted" | "person";
 
 /** What the rule judges of a thing: who worked on it and where it belongs. */
 export interface Reachable {
@@ -82,8 +89,8 @@ export interface ReachDeps {
   ledProjects: (instance: InstanceRow) => string[];
   /** Whether no one can give the session a turn again. */
   stranded: (instance: InstanceRow) => boolean;
-  /** Every session of the caller's delegation tree, itself included (delegation-tree.ts `treeSessions`). */
-  tree: (instance: InstanceRow) => Set<string>;
+  /** The session and every session under it (delegation-tree.ts `sessionsUnder`). */
+  under: (instance: InstanceRow) => Set<string>;
 }
 
 export const createReach = (deps: ReachDeps) => {
@@ -180,7 +187,10 @@ export const createReach = (deps: ReachDeps) => {
     thing.sessions.every((id) =>
       writerLeft(caller, id, id === thing.holder, find, judged)
     );
-  /** Whether a grant of `right` (or more) on `thing` stands for a session `holds` accepts. */
+  /**
+   * Whether a grant of `right` on `thing` stands for a session `holds`
+   * accepts: a copy grant holds see too.
+   */
   const granted = (
     thing: Reachable,
     right: ReachRight,
@@ -190,8 +200,35 @@ export const createReach = (deps: ReachDeps) => {
       .standing(thing.keys)
       .some(
         (grant) =>
-          (right === "see" || grant.right === "copy") && holds(grant.grantee)
+          (grant.right === right ||
+            (right === "see" && grant.right === "copy")) &&
+          holds(grant.grantee)
       );
+  /** How `caller` may message the sessions of `thing` (this module's rule), `up` the sessions above it. */
+  const messages = (
+    caller: InstanceRow,
+    thing: Reachable,
+    up: Set<string>
+  ): Way | null => {
+    if (!caller.workItemId) {
+      return "person";
+    }
+    const targets = deps.instances([...thing.sessions]);
+    if (targets.some((one) => up.has(one.id) || above(one).has(caller.id))) {
+      return "line";
+    }
+    const leads = deps.ledProjects(caller);
+    if (
+      targets.some(
+        (one) =>
+          (one.projectId && leads.includes(one.projectId)) ||
+          (caller.projectId && deps.ledProjects(one).includes(caller.projectId))
+      )
+    ) {
+      return "lead";
+    }
+    return null;
+  };
   /**
    * How `caller` reaches `thing` with `right`, or null when it may not
    * (this module's rule). Each way is tried in the order named there, the
@@ -205,29 +242,36 @@ export const createReach = (deps: ReachDeps) => {
     if (thing.sessions.includes(caller.id)) {
       return "own";
     }
+    const up = above(caller);
+    const byGrant = () =>
+      granted(
+        thing,
+        right,
+        (grantee) => grantee === caller.id || up.has(grantee)
+      )
+        ? "granted"
+        : null;
+    if (right === "message") {
+      return messages(caller, thing, up) ?? byGrant();
+    }
     const workers = deps
       .instances([...thing.sessions])
       .filter((one) => one.projectId === caller.projectId);
-    // See is the caller's whole tree's; copy, the sessions above the work.
-    const tree = right === "see" ? deps.tree(caller) : undefined;
-    const up = right === "copy" ? above(caller) : undefined;
-    if (tree && workers.some((one) => tree.has(one.id))) {
-      return "tree";
-    }
-    if (!tree && workers.some((one) => above(one).has(caller.id))) {
+    if (right === "see") {
+      const under = deps.under(caller);
+      if (workers.some((one) => up.has(one.id) || under.has(one.id))) {
+        return "line";
+      }
+    } else if (workers.some((one) => above(one).has(caller.id))) {
       return "above";
     }
     if (thing.projectId && deps.ledProjects(caller).includes(thing.projectId)) {
       return "lead";
     }
-    if (tree && left(caller, thing)) {
+    if (right === "see" && left(caller, thing)) {
       return "left";
     }
-    return granted(thing, right, (grantee) =>
-      tree ? tree.has(grantee) : grantee === caller.id || !!up?.has(grantee)
-    )
-      ? "granted"
-      : null;
+    return byGrant();
   };
 
   return { above, left, reaches };

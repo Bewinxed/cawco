@@ -787,13 +787,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     deletable,
     embeds,
     holder,
-    holdersInTree,
+    holdersInLine,
     inItsSession,
     leftInProject,
     nameable,
     namedFor,
     namedIn,
-    ofTree,
+    ofLine,
     own,
     panelHeld,
     projectPage,
@@ -1076,7 +1076,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     get mediaSeen() {
       return mediaSeen;
     },
-    ofTree,
+    ofLine,
     get ownerFor() {
       return ownerFor;
     },
@@ -1253,10 +1253,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * A create into another session's panel ({@link ownerFor}) that would
    * land on an artifact of that kind and name: refused when it is its
    * holder's own reading (`meta.reading`), or its maker is still at work
-   * outside the creating session's delegation tree, so two trees sharing
-   * one panel (a project's Caw's) never write over each other's. It lands
-   * on one this maker made, one any session of its delegation tree made,
-   * at work or ended ({@link sharesWith}: the later write wins, and the
+   * outside the holder's line, so two trees sharing one panel (a project's
+   * Caw's) never write over each other's. It lands on one this maker made,
+   * one made by any session that stands in the holder's line as the
+   * creating session does (siblings writing to their parent's panel), at
+   * work or ended ({@link sharesWith}: the later write wins, and the
    * earlier writer hears it on its next read, {@link movedSince}), one
    * whose maker acts no more ({@link actsNoMore}), or a project's page
    * (the project's by its name); a name is the artifact's identity in a
@@ -1282,7 +1283,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ),
       });
     }
-    if (!by || actsNoMore(by) || deps.tree(maker).has(by.id)) {
+    const holders = deps.line(owner);
+    if (
+      !by ||
+      actsNoMore(by) ||
+      (holders.has(by.id) && holders.has(maker.id))
+    ) {
       return;
     }
     return problem(409, {
@@ -1426,7 +1432,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * Artifact `row`'s version moved (a next version held, opened or let go,
-   * or it was made again): every decision page of its delegation tree or
+   * or it was made again): every decision page of its holder's line or
    * its project that shows it as a Canvas or Preview piece hears it (doc
    * `meta.mediaAt`), and one open takes its media again in place,
    * its picks and notes kept (preview overlay/page.ts).
@@ -1440,7 +1446,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     const pages = new Map(
       [
-        ...(writer ? db.ofInstances([...deps.tree(writer)]) : []),
+        ...(writer ? db.ofInstances([...deps.line(writer)]) : []),
         ...(artifact.projectId ? db.ofProject(artifact.projectId) : []),
       ]
         .filter((page) => page.kind === "page" && mediaOf(page).includes(id))
@@ -3411,7 +3417,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * under it: the newest write by another session after the newest one
    * the reader knows of (doc `meta.writers`), said once. Nothing for a
    * session that never wrote it, or when nothing moved since. Sessions of
-   * one tree write one artifact in turn (access.ts `sharesWith`): the later
+   * one line write one artifact in turn (access.ts `sharesWith`): the later
    * write wins, and the earlier writer hears of it here before it writes
    * again.
    */
@@ -3750,13 +3756,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * part newest first.
    */
   const askedBy = (instance: InstanceRow): AskedOf[] => {
-    const holders = holdersInTree(instance);
+    const holders = holdersInLine(instance);
     const mine = [...db.ofInstance(instance.id), ...db.ofMaker(instance.id)];
     const seen = new Set<string>();
     const rows = [
       ...mine.sort(newestFirst),
       ...[
-        ...ofTree(instance, holders),
+        ...ofLine(instance, holders),
         ...answerable(instance, holders).filter(
           (row) => row.instanceId !== instance.id
         ),

@@ -188,6 +188,8 @@ export interface DelegateList {
    */
   costs: { fresh: FreshStart[]; own: TurnCost | undefined };
   delegates: DelegateNode[];
+  /** The grants of reach standing under the caller, a line each with its heading (reach-calls.ts `listed`); none when none stands. */
+  grants: string[];
   /** The held workspaces of the tree's delegates (work-items `heldWorkspaces`). */
   held: HeldWork[];
   /** The delegates the caller may withdraw, still queued for owned files (work-items `queuedOf`). */
@@ -219,6 +221,8 @@ export interface DelegationTreeDeps {
    * fleet's without one).
    */
   freshStarts: (projectId: string | null) => FreshStart[];
+  /** The grants of reach standing under `caller`, as `delegate_list` lists them (reach-calls.ts `listed`). */
+  grants: (caller: InstanceRow) => string[];
   /** Every held workspace on the fleet (work-items `heldWorkspaces`). */
   held: () => HeldWork[];
   /** While the item's landing waits (work-items `landingWaitOf`). */
@@ -331,37 +335,30 @@ const isLive = (item: WorkItemRow, now: number): boolean =>
     now - item.endedAt.getTime() < ENDED_LIVE_MS);
 
 /**
- * Every session of `caller`'s delegation tree, `caller` included: its
- * session row's `parentInstanceId` walked up to the top (a session with no
- * parent, or one a routine or a design check started, which reports to no
- * session), then every child under that top, one level at a time: by the
- * same work items `delegate_list` reads (their sessions alone), and by the
- * children's own `parentInstanceId`, so a child started with no work item (a
- * harness's subagent, OpenCode's `delegate`) is in the tree as it is from
- * its own side.
+ * `caller`'s line, `caller` included: the sessions above it (its row's
+ * `parentInstanceId` walked up to the top: a session with no parent, or one
+ * a routine or a design check started, which reports to no session) and
+ * every session under it ({@link sessionsUnder}). Never a sibling's or a
+ * cousin's: those reach each other only by a grant (reach.ts).
  */
-export const treeSessions = (
+export const lineSessions = (
   db: Pick<
     DbShape,
     "childIdsOfParents" | "getInstancesByIds" | "itemSessionsOfParents"
   >,
   caller: InstanceRow
 ): Set<string> => {
-  let top = caller;
-  const above = new Set<string>([caller.id]);
-  while (top.parentInstanceId && !isHubParent(top.parentInstanceId)) {
-    const [parent] = db.getInstancesByIds([top.parentInstanceId]);
-    if (!parent || above.has(parent.id)) {
+  const line = sessionsUnder(db, caller.id);
+  let at = caller;
+  while (at.parentInstanceId && !isHubParent(at.parentInstanceId)) {
+    const [parent] = db.getInstancesByIds([at.parentInstanceId]);
+    if (!parent || line.has(parent.id)) {
       break;
     }
-    above.add(parent.id);
-    top = parent;
+    line.add(parent.id);
+    at = parent;
   }
-  // The walk down keeps its own set: seeded with the sessions above, it
-  // skipped each of them as it reached it, and everything under them, so
-  // a session with a parent never had its own delegates in its tree
-  // (2026-10-31: an orchestrator's page refused its delegate's preview).
-  return new Set([...sessionsUnder(db, top.id), ...above]);
+  return line;
 };
 
 /**
@@ -612,6 +609,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
           .filter((start) => mayStartType(caller.mayStart, start.type)),
       },
       delegates,
+      grants: deps.grants(caller),
       held: deps
         .held()
         .filter(

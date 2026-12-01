@@ -389,7 +389,7 @@ export interface WorkRowsDb {
   /**
    * The ids of every session any of these started with itself as its
    * `parentInstanceId`, a work item or none (a harness's subagent, OpenCode's
-   * `delegate`): delegation-tree.ts `treeSessions`.
+   * `delegate`): delegation-tree.ts `sessionsUnder`.
    */
   readonly childIdsOfParents: (parentInstanceIds: string[]) => string[];
   /** Files a work item as the hub accepted it, the globs it owns, the outputs it declares and the cards and pins it was dispatched on with it in one transaction. */

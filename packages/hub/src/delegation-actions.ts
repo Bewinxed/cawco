@@ -63,6 +63,7 @@ import { byId, handleId, isHandle, mentioned } from "./handles";
 import { type KeepAliveRow, provenCold, type TurnReading } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
+import type { ReachFor } from "./reach-calls";
 import type { ProblemsOf } from "./refusal";
 import type {
   SendDelivery,
@@ -785,6 +786,8 @@ export interface HandoffDeps {
   readonly projectAt: (machineId: string, cwd: string) => string | undefined;
   /** The session's project: its delegate types shadow the fleet's. */
   readonly projectId?: string;
+  /** What this session's grants, asks and messages reach (reach-calls.ts), bound to it. */
+  readonly reach: ReachFor;
   /**
    * `send_to_user`'s push to the person's paired devices (push.ts
    * `userMessage`). The words and attachments themselves are the call's own
@@ -835,7 +838,7 @@ export interface HandoffActions {
     requestId: string,
     answers?: Record<string, string>,
     deny?: boolean
-  ) => string;
+  ) => string | Exclude<ReturnType<ReachFor["answer"]>, string | undefined>;
   /** The session's artifact tools' calls (artifacts/calls.ts). */
   readonly artifacts: ReturnType<SessionCalls["artifacts"]>;
   /** `question_close` naming a question to the person (ask-closes.ts `close`). */
@@ -1020,6 +1023,14 @@ export interface HandoffActions {
     cursor?: string,
     format?: "concise" | "detailed"
   ) => Promise<string | ProblemsOf<ReturnType<SessionCalls["openItems"]>>>;
+  /** `reach_ask`: asks this session's parent for a right on another agent or its work (reach-calls.ts `ask`). */
+  readonly reachAsk: (
+    input: Parameters<ReachFor["ask"]>[0]
+  ) => ReturnType<ReachFor["ask"]>;
+  /** `reach_grant`: grants or revokes a delegate's right on another agent or its work (reach-calls.ts `grant`). */
+  readonly reachGrant: (
+    input: Parameters<ReachFor["grant"]>[0]
+  ) => ReturnType<ReachFor["grant"]>;
   /** `record_pick` naming a question to the person (ask-closes.ts `record`). */
   readonly recordAsked: (
     ask: string,
@@ -1536,6 +1547,7 @@ export const handoffActions = ({
   fleet,
   instancesByShortId,
   placeSession,
+  reach,
   work,
   calls,
   lifetime,
@@ -1666,7 +1678,14 @@ export const handoffActions = ({
     forgePost: (ask) => calls.forgePost(instanceId, ask),
     artifacts: calls.artifacts(instanceId, signal),
     closeAsked: (ask, closing) => calls.closeAsked(instanceId, ask, closing),
-    forwardAsked: (requestId) => calls.forwardAsked(instanceId, requestId),
+    forwardAsked: (requestId) => {
+      // Only its parent grants a delegate's reach: the person isn't asked.
+      const kept = reach.kept(requestId);
+      if (kept) {
+        throw new Error(kept);
+      }
+      return calls.forwardAsked(instanceId, requestId);
+    },
     recordAsked: (ask, asked) => calls.recordAsked(instanceId, ask, asked),
     listDelegateTypes: () => Promise.resolve(calls.delegateTypes(projectId)),
     async listSessions(query: SessionListQuery): Promise<SessionList> {
@@ -1792,6 +1811,12 @@ export const handoffActions = ({
       const owner = forkOwner(forkOrigins(), peer.row, own);
       if (owner) {
         throw new Error(forkOwnedWords(peer, owner));
+      }
+      // A delegate messages its own line, its project's lead, and others
+      // only by its parent's grant (reach.ts `message`).
+      const unreached = reach.messages(peer.row, target);
+      if (unreached) {
+        throw new Error(unreached);
       }
       if (peer.row.id !== own?.parentInstanceId) {
         const cold = await checkCold(
@@ -2102,7 +2127,12 @@ export const handoffActions = ({
       requestId: string,
       answers?: Record<string, string>,
       deny = false
-    ): string {
+    ) {
+      // A delegate's reach ask is the hub's to answer: no process waits on it.
+      const reached = reach.answer(requestId, !deny);
+      if (reached !== undefined) {
+        return reached;
+      }
       const { peer, followed } = runningDelegate(target);
       // The answers alone are all this side has: the delegate's tool call never
       // came here, only the question text and its options did. A question's
@@ -2136,6 +2166,9 @@ export const handoffActions = ({
         ? `Denied your delegate ${peer.label}${continuesWords(followed)}'s ask (${requestId}).`
         : `Answered your delegate ${peer.label}${continuesWords(followed)}'s ask (${requestId}).`;
     },
+
+    reachAsk: (input) => reach.ask(input),
+    reachGrant: (input) => reach.grant(input),
 
     // biome-ignore lint/suspicious/useAwait: the declared Promise return type is what the tool awaits; a refusal throws, which the async body turns into a rejection
     async sendToUser(message: string, attachments?: string[]): Promise<string> {

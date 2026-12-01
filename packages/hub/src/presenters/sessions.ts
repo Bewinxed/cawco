@@ -252,7 +252,7 @@ const peekWords = (look: DelegatePeek): string => {
   );
 };
 
-/** `delegate_list`: the tree newest first, then the queued and the held; with a `target`, that one delegate in full. */
+/** `delegate_list`: the tree newest first, then the queued, the held and the reach granted under the caller; with a `target`, that one delegate in full. */
 export const delegateListWords = (
   answer: DelegateList | DelegatePeek,
   asked: { include?: "live" | "all"; since?: string; before?: string }
@@ -298,7 +298,8 @@ export const delegateListWords = (
     tree.queued.map((one) => queuedLine(one, now)),
     tree.held.length > 0 &&
       `Held workspaces, with work on no remote (delegate's from or workspace, or discard_workspace, take the handle):`,
-    tree.held.map((work) => heldLine(work, now))
+    tree.held.map((work) => heldLine(work, now)),
+    tree.grants
   );
 };
 
