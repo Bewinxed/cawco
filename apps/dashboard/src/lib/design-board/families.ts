@@ -34,7 +34,6 @@ const MODULES = import.meta.glob<StatesFile>(
   [
     "../components/ui/**/*.stories.ts",
     "../cawco/transcript/InlineBlock.stories.ts",
-    "../cawco/empty-figures/*.stories.ts",
   ],
   { eager: true }
 );
@@ -43,7 +42,6 @@ const SOURCES = import.meta.glob<string>(
   [
     "../components/ui/**/*.stories.ts",
     "../cawco/transcript/InlineBlock.stories.ts",
-    "../cawco/empty-figures/*.stories.ts",
   ],
   { eager: true, import: "default", query: "?raw" }
 );
@@ -161,17 +159,17 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       },
       { file: "components/ui/empty/empty-state.stories.ts" },
       {
-        file: "cawco/empty-figures/MachinesFigure.stories.ts",
+        file: "components/ui/empty/machines-figure.stories.ts",
         wide: true,
         fill: true,
       },
       {
-        file: "cawco/empty-figures/ReviewFigure.stories.ts",
+        file: "components/ui/empty/review-figure.stories.ts",
         wide: true,
         fill: true,
       },
       {
-        file: "cawco/empty-figures/SessionsFigure.stories.ts",
+        file: "components/ui/empty/sessions-figure.stories.ts",
         wide: true,
         fill: true,
       },

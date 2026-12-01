@@ -5,7 +5,7 @@
  * Format 3, live components): the kit's EmptyState in a pane of its own
  * (EmptyFigureFrame), at the desk's width and a phone's.
  */
-import EmptyFigureFrame from "./EmptyFigureFrame.svelte";
+import EmptyFigureFrame from "./empty-figure-frame.svelte";
 
 export default {
   title: "Kit/Empty state figures/No machines have joined yet",
