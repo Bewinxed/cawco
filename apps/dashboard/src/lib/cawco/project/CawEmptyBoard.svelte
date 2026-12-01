@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * The empty board with Caw: he stands over it at 80 (`seat`, the page's
-   * CawSeat), and the project's starters are its one action (DESIGN.md,
+   * The empty board with Caw: its figure, the board with every column
+   * empty, and he stands beside it at 80 (`seat`, the page's CawSeat); the
+   * project's starters are its one action (DESIGN.md,
    * The Empty Starts Work Rule). While his panel is open they are in it
    * (CawFloat); put away, they stand here and open it with their words.
    * ProjectPage stands this in its captured skeleton (SkeletonOf) while
@@ -32,10 +33,13 @@
 </script>
 
 <div data-slot="caw-empty" class="mx-auto w-full max-w-182">
-  <EmptyState centre="mark" {line} title="Nothing on the board yet">
-    {#snippet mark()}
-      <div class="mb-space-3">{@render seat()}</div>
-    {/snippet}
+  <EmptyState
+    actionWidth="fill"
+    caw={seat}
+    {line}
+    scene="board"
+    title="Nothing on the board yet"
+  >
     {#snippet action()}
       {#if starters.length > 0 && !open}
         <StarterCards onpick={onstarter} {starters} />

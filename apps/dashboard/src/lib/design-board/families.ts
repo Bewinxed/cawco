@@ -161,17 +161,22 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       },
       { file: "components/ui/empty/empty-state.stories.ts" },
       {
-        file: "cawco/empty-figures/MachinesFigure.stories.ts",
+        file: "cawco/empty-figures/ProjectFigures.stories.ts",
         wide: true,
         fill: true,
       },
       {
-        file: "cawco/empty-figures/ReviewFigure.stories.ts",
+        file: "cawco/empty-figures/SessionFigures.stories.ts",
         wide: true,
         fill: true,
       },
       {
-        file: "cawco/empty-figures/SessionsFigure.stories.ts",
+        file: "cawco/empty-figures/ConfigureFigures.stories.ts",
+        wide: true,
+        fill: true,
+      },
+      {
+        file: "cawco/empty-figures/FailureFigures.stories.ts",
         wide: true,
         fill: true,
       },

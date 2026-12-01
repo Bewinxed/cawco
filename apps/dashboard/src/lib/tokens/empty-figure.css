@@ -90,6 +90,24 @@
   .empty-figure .iso-line.tone-faint {
     stroke: var(--figure-ink-faint);
   }
+  .empty-figure .iso-line.tone-lit {
+    stroke: var(--figure-lit);
+  }
+  /* A cable: its outline, and its body inside it in the top's tone. */
+  .empty-figure .fig-cable,
+  .empty-figure .fig-cable-core {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .empty-figure .fig-cable {
+    stroke: var(--figure-ink-mid);
+    stroke-width: calc(var(--figure-weight) * 3.6);
+  }
+  .empty-figure .fig-cable-core {
+    stroke: var(--figure-top);
+    stroke-width: calc(var(--figure-weight) * 1.8);
+  }
   .empty-figure .iso-dots circle {
     fill: var(--figure-ink-hi);
     stroke: none;

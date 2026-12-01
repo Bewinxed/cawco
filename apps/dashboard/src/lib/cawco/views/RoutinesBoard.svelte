@@ -1183,20 +1183,20 @@
         <!-- Create routine: the form in the empty state's place. -->
         <div class="max-w-182">{@render routineForm()}</div>
       {:else if canTalk}
-        <!-- Caw stands as the mark, centred over what is drawn under him
-             (EmptyState's `centre="mark"`, DESIGN.md's The Alignment Rule);
-             the title, the line, the chips and his composer start on the
+        <!-- The routines ledger's figure with Caw beside it, centred over
+             what is drawn under them (DESIGN.md's The Alignment Rule); the
+             title, the line, the chips and his composer start on the
              column's one left edge, as on the empty board and Decisions. -->
         <div data-slot="caw-empty" class="mx-auto w-full max-w-182">
           <EmptyState
-            centre="mark"
+            actionWidth="fill"
             line={words.emptyCaw(project.name)}
+            scene="routines"
             title={words.empty}
           >
-            {#snippet mark()}
+            {#snippet caw()}
               <div
                 data-slot="caw-80"
-                class="mb-space-3 grid justify-items-center"
                 data-share="caw:{project.id}"
                 out:sitDown|global
               >
@@ -1243,8 +1243,8 @@
              form in this place, as every can't-start empty state has it. -->
         <div class="max-w-182">
           <EmptyState
-            icon={IconClock}
             line={words.emptyWhat(project.name)}
+            scene="routines"
             title={words.empty}
           >
             {#snippet action()}
@@ -1368,8 +1368,8 @@
     <div class="px-space-3">
       <EmptyState
         action={connectSource}
-        icon={IconHook}
         line={words.noSourcesLine}
+        scene="sources"
         title={words.noSourcesTitle}
       />
     </div>

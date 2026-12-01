@@ -20,7 +20,6 @@
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
-  import { decisionsWords } from "@cawco/core/words/decisions";
   import { untrack } from "svelte";
   import { z } from "zod";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
@@ -37,11 +36,9 @@
   import { heardInput } from "#lib/cawco/reload.svelte.js";
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { IconDocument } from "#lib/icons.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
@@ -318,21 +315,19 @@
   });
 </script>
 
-{#snippet again()}
-  <Button
-    onclick={() => {
-      tries += 1;
-    }}
-    size="sm"
-    variant="outline">{decisionsWords.retry}</Button
-  >
-{/snippet}
-
 {#if problem}
   <!-- The page didn't open: the Empty recipe, named for the page, the hub's
        words for why, and Retry (DESIGN.md, Empty). -->
   <div role="alert" in:reveal>
-    <EmptyState action={again} icon={IconDocument} line={problem} {title} />
+    <EmptyState
+      kind="failed"
+      line={problem}
+      retry={() => {
+        tries += 1;
+      }}
+      scene="decision-page-failed"
+      {title}
+    />
   </div>
 {:else if down}
   <!-- Nothing serves the page: every frame's down state, in its place. -->

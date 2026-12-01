@@ -153,7 +153,7 @@
            Starts Work Rule): the app pairs as a device, approved in
            Devices, then registers here once notifications are allowed. -->
       <EmptyState
-        icon={IconPhone}
+        scene="phones"
         line="Open the CawCo app on your phone, approve its code in Devices, and allow notifications to register it."
         title="No phones yet"
       >

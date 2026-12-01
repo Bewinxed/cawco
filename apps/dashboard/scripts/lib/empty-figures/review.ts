@@ -9,19 +9,18 @@
  * stage mark is the one lit part, breathing: the column that waits on the
  * person, with nothing in it.
  */
-import type { Flat, Plan } from "../../../../../vendor/anatomy/iso-kit.mjs";
+import type { Plan } from "../../../../../vendor/anatomy/iso-kit.mjs";
 import {
   boxCorners,
-  cameraOf,
   insetPlan,
   lineOnTop,
-  onTop,
   planOutline,
   ring,
   sideSeam,
   slabOf,
 } from "../../../../../vendor/anatomy/iso-kit.mjs";
 import { camera, figure, pen } from "./draw";
+import { lyingFace, parts } from "./parts";
 
 /** The board: its plate and its top. */
 const BOARD = { x: -35, y: -52, w: 64, d: 104, r: 3 };
@@ -59,56 +58,21 @@ const TRAYS: Plan[] = COLUMNS.map((_, index) => ({
 const VIEW = camera([...boxCorners(BOARD, 0, TOP + CARD_H)], 32);
 const { P } = VIEW;
 const { S, L, D, halo } = pen(P);
+const trays = parts(P);
+const top = lyingFace(BOARD, TOP);
 
 /** A rule line standing for words: along y from `y` leftward by `length`, on a top at `z`. */
 const words = (x: number, y: number, length: number, z: number) =>
   L(lineOnTop([x, y], [x, y - length], z, P), "lo", true);
 
-/**
- * Where a tray's floor and its two far walls show through its opening:
- * sunk `SINK`, the floor stands where the opening would stand moved toward
- * the viewer by SINK·cot(elevation), so each part is a plan shape inside
- * the opening, on the plate's top, and nothing is clipped. The wall at the
- * back (facing +x) and the one on the right (facing +y) take the shade
- * their facing takes; the near walls face away.
- */
+/** A column's tray, sunk into the plate's top (parts.ts `tray`). */
 function tray(plan: Plan) {
-  const { sinA, cosA, sinE, cosE } = cameraOf(P);
-  const reach = (SINK * cosE) / sinE;
-  const [dx, dy] = [reach * cosA, reach * sinA];
-  const shadeOf = (normal: [number, number]) =>
-    Math.min(
-      3,
-      Math.max(
-        0,
-        Math.floor(((-sinA * normal[0] + cosA * normal[1] + 1) / 2) * 4)
-      )
-    );
-  const { x, y, w, d } = plan;
-  const quad = (points: Flat[], shade: number) =>
-    `<path class="iso-shade shade-${shade}" d="${onTop(points, TOP, P, true)}"/>`;
-  return [
-    `<path class="iso-shade shade-${shadeOf([1, 0])}" d="${planOutline(plan, TOP, P, 4)}"/>`,
-    quad(
-      [
-        [x, y],
-        [x + w, y],
-        [x + w, y + dy],
-        [x + dx, y + dy],
-      ],
-      shadeOf([0, 1])
-    ),
-    quad(
-      [
-        [x + dx, y + dy],
-        [x + w, y + dy],
-        [x + w, y + d],
-        [x + dx, y + d],
-      ],
-      2
-    ),
-    L(planOutline(plan, TOP, P, 4), "lo"),
-  ].join("");
+  return trays.tray(top, {
+    u: BOARD.y + BOARD.d - (plan.y + plan.d),
+    v: plan.x - BOARD.x,
+    w: plan.d,
+    h: plan.w,
+  });
 }
 
 /** A column's head on its tray's floor: its stage mark, its name, and its count. */

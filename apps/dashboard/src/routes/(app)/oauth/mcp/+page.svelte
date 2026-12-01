@@ -12,7 +12,6 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
@@ -53,16 +52,14 @@
 
 <div class="min-w-0 flex-auto overflow-y-auto p-space-6">
   {#if failure}
-    <!-- A failure says itself by glyph, word and hue (DESIGN.md, The Glyph,
-         Word, Hue Rule): the warning glyph in the fail ink at the empty
-         block's 20px, then the title's words. -->
-    <EmptyState line={failure} title="Sign-in didn't finish">
-      {#snippet mark()}
-        <IconWarningTriangle
-          aria-hidden="true"
-          class="mb-space-1 size-icon-lg text-red"
-        />
-      {/snippet}
+    <!-- A failure said as one: its figure, the sign-in card with its warning
+         lit, the title's words, and the way back. -->
+    <EmptyState
+      kind="failed"
+      line={failure}
+      scene="sign-in-failed"
+      title="Sign-in didn't finish"
+    >
       {#snippet action()}
         <Button href="/config/mcp" label="Back to MCP servers" />
       {/snippet}

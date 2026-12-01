@@ -30,7 +30,6 @@
     IconCheck,
     IconExternal,
     IconNotYet,
-    IconTerminal,
     IconWarningTriangle,
   } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
@@ -691,8 +690,8 @@
        session can fill it (The Empty Starts Work Rule's second sentence):
        the line says so, and the way by hand is updating the hub. -->
   <EmptyState
-    icon={IconTerminal}
     line={EMPTY_LINES.cliTools}
+    scene="tools"
     title="Nothing to install"
   >
     {#snippet action()}
@@ -701,6 +700,7 @@
   </EmptyState>
 {:else if machines.length === 0}
   <NoMachines
+    fills
     line="Tools install on your own machines, and none has joined this hub. Add one and it reports what it already has."
   />
 {:else}

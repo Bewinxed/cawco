@@ -192,6 +192,7 @@ function standing(
     placeAt: (n: number) => (unread(n) ? null : (places[n] ?? null)),
     retry: () => undefined,
     total: places.length,
+    type: () => undefined,
     viewId: "relay",
     whose,
     words,

@@ -1006,6 +1006,7 @@ export type PlacesView = Pick<
   | "placeAt"
   | "retry"
   | "total"
+  | "type"
   | "viewId"
   | "whose"
   | "words"

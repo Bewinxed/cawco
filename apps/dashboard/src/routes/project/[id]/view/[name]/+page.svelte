@@ -16,7 +16,6 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { IconAlert } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { browser } from "$app/env";
@@ -117,23 +116,30 @@
 >
   {#if problem}
     <div in:reveal>
-      <EmptyState icon={IconAlert} line={problem} title="This view didn't open">
-        {#snippet action()}
-          {#if missing}
+      {#if missing}
+        <EmptyState
+          kind="failed"
+          line={problem}
+          scene="view-failed"
+          title="This view didn't open"
+        >
+          {#snippet action()}
             <Button
               href={askHref}
               label="Ask Caw for this view"
               variant="outline"
             />
-          {:else}
-            <Button
-              label="Retry"
-              onclick={() => read(projectId, name)}
-              variant="outline"
-            />
-          {/if}
-        {/snippet}
-      </EmptyState>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState
+          kind="failed"
+          line={problem}
+          retry={() => read(projectId, name)}
+          scene="view-failed"
+          title="This view didn't open"
+        />
+      {/if}
     </div>
   {:else}
     <!-- Until the views are read, the view's frame stands as its skeleton. -->

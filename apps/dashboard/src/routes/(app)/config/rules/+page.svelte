@@ -41,7 +41,7 @@
   let waitingOnly = $state(false);
   // The filter's chip stands only while a rule waits: the last answer turns
   // the filter off with it, so the list never stands behind a chip that has
-  // gone (the empty state's Remove the filter covers the frame between).
+  // gone (the empty state's Clear filter covers the frame between).
   $effect(() => {
     if (pendingTotal === 0) {
       waitingOnly = false;
@@ -126,20 +126,15 @@
          waiting, and nothing should be made to wait. Its action lifts the
          filter on them. -->
     <EmptyState
-      icon={section.icon}
+      clear={() => {
+        waitingOnly = false;
+      }}
+      cleared="filter"
+      kind="no-results"
       line={EMPTY_LINES.rulesNoneWaiting}
+      scene="rules-none-waiting"
       title={rulesWords.noneWaiting}
-    >
-      {#snippet action()}
-        <Button
-          onclick={() => {
-            waitingOnly = false;
-          }}
-          label="Remove the filter"
-          variant="outline"
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {:else}
     <RowList label="Rules">
       {#each shown as row (row.id)}

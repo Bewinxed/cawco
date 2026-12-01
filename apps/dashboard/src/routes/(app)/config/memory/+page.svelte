@@ -26,10 +26,9 @@
   import { refusals } from "#lib/cawco/refusals.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { projectsStore } from "#lib/cawco/stores/projects.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { IconBook, IconSearch, IconTrash } from "#lib/icons.js";
+  import { IconBook, IconTrash } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
 
   /**
@@ -200,19 +199,13 @@
          documents are there, and a memory is what a session learned, never
          one made up to match a search. Its one action lifts the filter. -->
     <EmptyState
-      icon={IconSearch}
+      clear={() => {
+        filter = "";
+      }}
+      kind="no-results"
       line={EMPTY_LINES.memoryNoMatch}
+      scene="memory-no-match"
       title={words.noMatch(filter.trim())}
-    >
-      {#snippet action()}
-        <Button
-          onclick={() => {
-            filter = "";
-          }}
-          label="Remove the filter"
-          variant="outline"
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {/if}
 </SectionFrame>

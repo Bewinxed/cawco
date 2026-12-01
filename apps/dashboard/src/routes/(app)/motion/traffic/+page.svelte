@@ -36,7 +36,6 @@
   import type { Message } from "#lib/cawco/types.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { IconChat } from "#lib/icons.js";
 
   const INSTANCE = "traffic-bench";
 
@@ -493,9 +492,9 @@
          what arrives next still arrives live. -->
     {#if session.messages.length === 0}
       <EmptyState
-        icon={IconChat}
         line="Load a history, or send traffic from the controls above or from window.__traffic."
         pad="transcript"
+        scene="transcript"
         title="Nothing has arrived yet"
       >
         {#snippet action()}

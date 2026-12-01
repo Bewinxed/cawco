@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * An empty state's figure: a small, real instrument drawn with the
-   * Anatomy kit, whose working is what the empty means (the owner's pin on
-   * the pictures: "use the /anatomy skill"). The drawing is made once, at
+   * An empty state's figure: CawCo's own objects, drawn with the Anatomy
+   * kit in its isometric finish, in the state the empty's words say (the
+   * board with its columns empty, a session's pane with nothing said),
+   * never a machine standing in for the idea. The drawing is made once, at
    * build time (scripts/empty-figures.ts), and comes here whole as its SVG,
    * so the page only shows it. It stands at the size its drawing names
    * (every figure of the set at one scale), never wider than its place.

@@ -87,7 +87,7 @@
       <FleetEmpty
         add={{ href: "/config/delegate-types/new", label: words.add }}
         ask="delegateTypes"
-        icon={section.icon}
+        scene="delegate-types"
         line={words.emptyLine}
         title={words.emptyTitle}
       />

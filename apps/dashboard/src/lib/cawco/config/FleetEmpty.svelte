@@ -1,12 +1,14 @@
 <script lang="ts">
   /**
-   * A fleet list with nothing in it yet: its one action asks a new session
+   * A fleet list with nothing in it yet, filling its page with its figure: its one action asks a new session
    * for one (The Empty Starts Work Rule); with no machine online it says
    * why, and the page's own Add by hand.
    */
-  import type { Component } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import {
+    EmptyState,
+    type FigureScene,
+  } from "#lib/components/ui/empty/index.js";
   import EmptyAsk from "../EmptyAsk.svelte";
   import {
     askLabel,
@@ -18,13 +20,14 @@
 
   let {
     ask,
-    icon,
+    scene,
     title,
     line,
     add,
   }: {
     ask: keyof typeof FLEET_ASKS;
-    icon: Component;
+    /** Its page's figure: the list it fills, empty. */
+    scene: FigureScene;
     title: string;
     line: string;
     /** The way by hand: where it goes, and what it says. */
@@ -32,7 +35,7 @@
   } = $props();
 </script>
 
-<EmptyState {icon} {line} {title}>
+<EmptyState {line} {scene} {title}>
   {#snippet action()}
     <EmptyAsk
       canStart={sessionCanStart()}

@@ -8,12 +8,10 @@
     readRoutinesPage,
   } from "#lib/cawco/routines/routines-api.js";
   import { needsStore } from "#lib/cawco/stores/needs.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import viewsRoutinesBones from "#lib/components/ui/skeleton/bones/views-routines.bones.json";
   import viewsRoutinesEmptyBones from "#lib/components/ui/skeleton/bones/views-routines.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { IconClock } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
@@ -130,14 +128,12 @@
   {#if page === null && problem !== null}
     <div class="max-w-measure" in:reveal>
       <EmptyState
-        icon={IconClock}
+        kind="offline"
         line={words.unavailableLine(project.name, problem)}
+        retry={read}
+        scene="routines-unread"
         title={words.unavailable}
-      >
-        {#snippet action()}
-          <Button onclick={read} variant="outline">{words.retry}</Button>
-        {/snippet}
-      </EmptyState>
+      />
     </div>
   {:else}
     <SkeletonOf

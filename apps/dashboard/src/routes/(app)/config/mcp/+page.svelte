@@ -144,7 +144,7 @@
     <FleetEmpty
       add={{ href: "/config/mcp/new", label: words.add }}
       ask="mcp"
-      icon={section.icon}
+      scene="mcp"
       line={words.emptyLine}
       title={words.emptyTitle}
     />

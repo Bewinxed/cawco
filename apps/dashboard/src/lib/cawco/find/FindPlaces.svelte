@@ -130,14 +130,6 @@
         return unhandled("hub read", hub);
     }
   });
-  /** Why nothing matched, under its title, where a fault says it; else in a strip's room, what is missing alone on one line. */
-  const said = $derived.by(() => {
-    if (fault) {
-      return { line: fault.words };
-    }
-    return compact ? {} : { inline: true as const };
-  });
-
   /** Known to hold nothing: nothing loaded holds the words, and the hub said none or cannot be heard. */
   const nothing = $derived(
     find.words.trim() !== "" && find.counts.all === 0 && !find.asking
@@ -221,31 +213,47 @@
 >
   {#if nothing}
     <div class="px-space-4 py-space-6 group-data-compact/places:py-space-4">
-      <EmptyState
-        icon={IconSearch}
-        {...said}
-        title={findInWords.nothingTitle(find.words.trim())}
-      >
-        {#snippet action()}
-          {#if fault?.retries}
-            <Button onclick={() => find.retry()} size="sm" variant="outline"
-              >{findInWords.retry}</Button
-            >
-          {:else}
-            <Button
-              onclick={() => {
-                // Handed to Jump: this conversation's find closes, so one
-                // find stands at a time.
-                const words = find.words.trim();
-                find.close();
-                barGlass.jumpWith(words);
-              }}
-              size="sm"
-              variant="outline">{findInWords.everywhere}</Button
-            >
-          {/if}
-        {/snippet}
-      </EmptyState>
+      {#snippet everywhere()}
+        <Button
+          onclick={() => {
+            // Handed to Jump: this conversation's find closes, so one
+            // find stands at a time.
+            const words = find.words.trim();
+            find.close();
+            barGlass.jumpWith(words);
+          }}
+          size="sm"
+          variant="outline">{findInWords.everywhere}</Button
+        >
+      {/snippet}
+      {#if fault?.retries}
+        <EmptyState
+          icon={IconSearch}
+          kind="offline"
+          line={fault.words}
+          retry={() => find.retry()}
+          title={findInWords.nothingTitle(find.words.trim())}
+        />
+      {:else if fault}
+        <EmptyState
+          action={everywhere}
+          icon={IconSearch}
+          kind="failed"
+          line={fault.words}
+          title={findInWords.nothingTitle(find.words.trim())}
+        />
+      {:else}
+        <!-- Nothing matched: what is missing, alone on one line in a wide
+             strip's room; Clear search first, then every session. -->
+        <EmptyState
+          action={everywhere}
+          clear={() => find.type("")}
+          icon={IconSearch}
+          inline={!compact}
+          kind="no-results"
+          title={findInWords.nothingTitle(find.words.trim())}
+        />
+      {/if}
     </div>
   {:else}
     <!-- A press on a filter or a place leaves the caret in the find field,

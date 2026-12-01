@@ -11,8 +11,9 @@
 
 <SectionFrame section={{ label: section.label }}>
   <EmptyState
-    icon={section.icon}
+    kind="failed"
     line={words.goneLine}
+    scene="config-missing"
     title={words.gone(what)}
   >
     {#snippet action()}

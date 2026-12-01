@@ -27,8 +27,6 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
-    IconAlert,
-    IconArchive,
     IconChat,
     IconComment,
     IconExternal,
@@ -1221,22 +1219,17 @@
       role="alert"
       transition:appear
     >
-      <EmptyState icon={IconAlert} title={previewWords.notOpenedTitle}>
+      <EmptyState
+        kind="offline"
+        retry={() => {
+          previewReach.addressTries += 1;
+        }}
+        retrying={previewReach.addressAsking}
+        scene="preview-hub"
+        title={previewWords.notOpenedTitle}
+      >
         {#snippet line()}
           {previewReach.unopened}
-        {/snippet}
-        {#snippet action()}
-          <Button
-            icon={IconRefresh}
-            label={commonWords.tryAgain}
-            onclick={() => {
-              previewReach.addressTries += 1;
-            }}
-            pending={previewReach.addressAsking}
-            pendingLabel={commonWords.tryingAgain}
-            size="sm"
-            variant="outline"
-          />
         {/snippet}
       </EmptyState>
     </div>
@@ -1249,32 +1242,27 @@
       role="alert"
       transition:appear
     >
-      <EmptyState icon={IconAlert} title={previewWords.cantBeReached}>
+      <EmptyState
+        kind="offline"
+        retry={() => {
+          previewReach.probe += 1;
+        }}
+        retrying={previewReach.probing}
+        scene="preview-machine"
+        title={previewWords.cantBeReached}
+      >
         {#snippet line()}
           {previewReach.unreachedBy?.said}
           {previewWords.tryingAgain}
         {/snippet}
         {#snippet action()}
-          <div class="flex flex-wrap items-center gap-space-2">
-            <Button
-              icon={IconRefresh}
-              label={commonWords.tryAgain}
-              onclick={() => {
-                previewReach.probe += 1;
-              }}
-              pending={previewReach.probing}
-              pendingLabel={commonWords.tryingAgain}
-              size="sm"
-              variant="outline"
-            />
-            <Button
-              href="/config/previews"
-              pad="none"
-              label={previewWords.previewSettings}
-              size="sm"
-              variant="link"
-            />
-          </div>
+          <Button
+            href="/config/previews"
+            pad="none"
+            label={previewWords.previewSettings}
+            size="sm"
+            variant="link"
+          />
         {/snippet}
       </EmptyState>
     </div>
@@ -1389,7 +1377,8 @@
       transition:appear
     >
       <EmptyState
-        icon={IconAlert}
+        kind="failed"
+        scene="preview-server"
         title={paneSubject.served
           ? sheetWords.serverDownTitle(paneSubject.served.port)
           : sheetWords.downTitle(staged.dir)}
@@ -1421,7 +1410,11 @@
       role="alert"
       transition:appear
     >
-      <EmptyState icon={IconAlert} title={sheetWords.neverDrawnTitle}>
+      <EmptyState
+        kind="failed"
+        scene="preview-stalled"
+        title={sheetWords.neverDrawnTitle}
+      >
         {#snippet line()}
           {sheetWords.neverDrawnLine(
             Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
@@ -1458,9 +1451,10 @@
       transition:appear
     >
       <EmptyState
-        icon={IconArchive}
-        title={previewWords.unrecordedTitle}
         action={unrecordedAsk}
+        kind="failed"
+        scene="preview-gone"
+        title={previewWords.unrecordedTitle}
       >
         {#snippet line()}
           {previewWords.unrecordedLine}
@@ -1491,7 +1485,11 @@
       role="alert"
       transition:appear
     >
-      <EmptyState icon={IconAlert} title={previewWords.notLoadedTitle}>
+      <EmptyState
+        kind="failed"
+        scene="preview-machine"
+        title={previewWords.notLoadedTitle}
+      >
         {#snippet line()}
           {previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
         {/snippet}

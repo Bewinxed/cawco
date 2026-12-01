@@ -24,6 +24,10 @@
 
 ## Empty states
 - An empty state's one action starts the work that would fill it, with the agent already asking and the words editable. Where that cannot start, it says why and offers the way by hand.
+- An empty that fills a panel takes the HIG form: its own figure centred over the words, a title saying what is missing, one line saying why and what to do next, one primary action and a secondary only where it helps. The words and actions keep one start edge.
+- Its figure shows CawCo's own objects, literally, in the state its words say, in the isometric figure style. Caw is never drawn into it; where he has a part, the product's own Caw stands beside it.
+- An empty in one section of a larger page keeps its glyph; one in a strip, a list, a menu or a popover says what is missing on one line. Neither takes a figure.
+- No results offers Clear search, or Clear filter. Offline offers Try again and where to fix it. A real failure says it failed, with Try again or its way back, and never reads as an empty.
 
 ## Colour, focus and type
 - Colour appears only where it means something: the act, status, identity, focus, and data past a threshold.
