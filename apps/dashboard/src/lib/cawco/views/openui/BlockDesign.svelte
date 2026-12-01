@@ -9,8 +9,9 @@
 
   - `frame` names one direction, by its name, or one story, by its export:
     that one alone.
-  - Two or more directions and no `frame`: each side by side, its name and
-    line under it, with the graph's own pick (graph/DirectionPick), written
+  - Two or more directions and no `frame`: the kit's option card, its ask
+    heading it, each direction side by side, its name and line under it,
+    with the graph's own pick (graph/DirectionPick), written
     to the artifact's doc as the graph's head writes it, so the head, the
     composer and the block show one pick.
   - Else its one direction, or its first file's first named story.
@@ -41,7 +42,6 @@
   } = $props();
 
   const media = blockMediaHere();
-  const uid = $props.id();
   const stage = $derived(design.stage ?? "");
   const artifact: ParkedArtifact = $derived({
     id: design.id,
@@ -115,15 +115,17 @@
     {artifact}
     {directions}
     {drawing}
-    labelledby="{uid}-ask"
     onpick={media.pages && !media.still ? pick : undefined}
     {picked}
+    question={design.ask || design.title}
     still={media.still}
-  />
-  <p class="sr-only" id="{uid}-ask">{design.ask || design.title}</p>
-  {#if refused}
-    <p class="m-0 ps-space-2 type-meta text-danger" role="alert">
-      {parkedWords.notKept(refused)}
-    </p>
-  {/if}
+  >
+    {#snippet foot()}
+      {#if refused}
+        <p class="m-0 type-meta text-danger" role="alert">
+          {parkedWords.notKept(refused)}
+        </p>
+      {/if}
+    {/snippet}
+  </DirectionPick>
 {/if}

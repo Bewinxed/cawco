@@ -17,8 +17,8 @@
    * `digit` is the keycap it wears, which picks it while focus is in its
    * group. In a `tiles` group it is a tile (`tile`): its words, on the
    * chip's own radius (one radius for every form of the option: chip, row
-   * and tile), a picture on a square, or a picture under glass with its words over
-   * its foot (`shown`: its first child, `data-slot="tile-picture"`, every tile's picture at one height). A click runs the option's own `onclick` first; one that prevents
+   * and tile), its words bare under a picture of its own (`bare`, OptionShown),
+   * or a picture on a square. A click runs the option's own `onclick` first; one that prevents
    * the default (an "Other" that opens its field instead) is not a pick.
    *
    * In a `chips` or `list` group it leads with the mark of its kind, so the
@@ -44,18 +44,9 @@
   > & {
     value: string;
     digit?: number;
-    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), a picture filling a square tile, or a picture under its name and note on glass (`shown`, its first child, `data-slot="tile-picture"`). */
-    tile?: "words" | "bare" | "picture" | "shown";
+    /** In a `tiles` group: its name over its note, the same with no card of its own until picked or pointed at (`bare`, under a drawing that is its picture), or a picture filling a square tile. */
+    tile?: "words" | "bare" | "picture";
   } = $props();
-
-  /**
-   * A `shown` tile's picture, under glass (the owner's pick on the picture
-   * tiles, 2026-11-30): the picture fills the tile to its edges, spanning
-   * its rows (subgrid) with its drawing in the first, a space-3 clear of the
-   * name; the name and its note stand on a glass strip over its foot.
-   */
-  const SHOWN =
-    "overflow-clip [&>[data-slot=tile-picture]]:row-span-3 [&>[data-slot=tile-picture]]:-mx-(--mark-gap) [&>[data-slot=tile-picture]]:-my-(--mark-py) [&>[data-slot=tile-picture]]:recess [&>[data-slot=tile-picture]]:px-(--mark-gap) [&>[data-slot=tile-picture]]:grid-rows-subgrid [&>[data-slot=tile-picture]]:pt-space-3 [&>[data-slot=tile-picture]>*]:row-start-1 [&>[data-slot=tile-picture]>*]:mb-tile-picture-gap [&>:not([data-slot=tile-picture])]:relative [&>:not([data-slot=tile-picture])]:z-2 [&>:not([data-slot=tile-picture])]:col-start-1 [&>:nth-child(2)]:row-start-2 [&>:nth-child(3)]:row-start-3 [&>[data-slot=tile-picture]]:row-start-1 [&>[data-slot=tile-picture]]:col-start-1 after:relative after:z-1 after:col-start-1 after:row-start-2 after:row-span-2 after:self-stretch after:-mx-(--mark-gap) after:-mb-(--mark-py) after:-mt-space-2 after:content-[''] after:glass-ground";
 
   const group = useOptionGroup();
   $effect(() => group.register(value));
@@ -80,19 +71,17 @@
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
-            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:bg-transparent disabled:text-tx-2",
-            // A picture under its words: every tile's rows one height (the
+            // Its name over its note, every tile's rows one height (the
             // group's rows, shared by subgrid).
-            tile === "shown"
-              ? [
-                  "row-span-3 [&>[data-slot=tile-picture]]:self-stretch [&>[data-slot=tile-picture]]:justify-self-stretch",
-                  SHOWN,
-                ]
-              : "row-span-2",
+            "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:bg-transparent disabled:text-tx-2",
             // Bare: no fill and no edge at rest; the pick's pill and the
-            // pointer's ring still mark it.
+            // pointer's ring still mark it. It reaches past its box by the
+            // bleed on both sides (`tile-bleed`), so the chip's cap at its
+            // box's width gives way, or it would stand the bleed short of
+            // its trailing side (the owner's pin 26: "the selection box in
+            // this layout is not horizontally aligned").
             tile === "bare"
-              ? "control-quiet mark-py-0 tile-bleed"
+              ? "control-quiet mark-py-0 tile-bleed max-w-none"
               : "mark-py-tile-py mark-px-tile-px",
           ]),
     className

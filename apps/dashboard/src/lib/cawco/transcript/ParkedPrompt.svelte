@@ -434,20 +434,14 @@
     style:--part-delay="calc(var(--part) * calc(var(--duration-fast) / 2))"
   >
     {#if item.kind === "directions"}
-      <p
-        class="mb-space-3 max-w-measure text-pretty wrap-anywhere text-tx type-body"
-        data-slot="lede"
-        id="parked-{item.artifact.id}-ask"
-      >
-        {item.ask}
-      </p>
-      <!-- Each direction side by side with the graph's own pick (DirectionPick). -->
+      <!-- The kit's option card: its ask heading it, each direction side by
+           side with the graph's own pick (DirectionPick). -->
       <DirectionPick
         artifact={item.artifact}
         directions={item.directions}
-        labelledby="parked-{item.artifact.id}-ask"
         onpick={pick}
         picked={pickedFile}
+        question={item.ask}
       >
         {#snippet drawing(direction)}
           {@render drawingOf(item, direction)}

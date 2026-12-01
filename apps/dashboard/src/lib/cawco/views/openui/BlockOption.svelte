@@ -2,9 +2,10 @@
   One answer of a block's Pick (BlockPick, tsk-599): the kit's option tile
   (OptionGroup `tiles`), its name with Recommended trailing it on the
   name's line (the brand tint: the agent's pointer at one option), over
-  its line, every tile's words on one text edge; inside it, over its name,
-  what shows it (a design's Preview, a picture, a diagram), every tile's
-  at one height (`tile="shown"`). While its question waits on him the tile is
+  its line, every tile's words on one text edge. One that shows its answer
+  (a design's Preview, a picture, a diagram) stands it in its own well over
+  its name and line, which stand bare (OptionShown, the look the owner
+  picked for a design's directions, 2026-12-01). While its question waits on him the tile is
   a press that answers it, its digit picking it; else it is a record of
   the pick, marked when he chose it (the group's `readonly`).
 -->
@@ -12,7 +13,10 @@
   import { pickAskLabel } from "@cawco/core/inline-blocks";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { OptionGroupItem } from "#lib/components/ui/option-group/index.js";
+  import {
+    OptionGroupItem,
+    OptionShown,
+  } from "#lib/components/ui/option-group/index.js";
   import { pickHere } from "./block-pick";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
@@ -58,15 +62,16 @@
   <!-- An Option drawn outside a Pick answers nothing: its name as words. -->
   <p class="m-0 type-body text-pretty wrap-anywhere">{label}</p>
 {:else if pick.shows}
-  <!-- The option drawn inside its tile, over its name and line: the
-       picture takes no press of its own, so a press anywhere on the tile
-       is the answer. -->
-  <OptionGroupItem {digit} tile="shown" {value}>
-    <span class="pointer-events-none grid min-w-0" data-slot="tile-picture">
-      {#if shown}{@render renderNode(props.shows)}{/if}
-    </span>
+  <!-- What the option shows, in its own well, over its bare name and line:
+       the option under it is the press that answers. -->
+  <OptionShown {digit} {value}>
+    {#snippet picture()}
+      <div class="grid min-w-0" data-slot="option-picture">
+        {#if shown}{@render renderNode(props.shows)}{/if}
+      </div>
+    {/snippet}
     {@render words()}
-  </OptionGroupItem>
+  </OptionShown>
 {:else}
   <OptionGroupItem {digit} {value}>
     {@render words()}

@@ -25,6 +25,7 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
+    OptionCard,
     OptionGroup,
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
@@ -178,7 +179,8 @@
 <!-- The question over its options, one unit on the reply's text edge:
      the options are the kit's equal tiles (OptionGroup `tiles`), each its
      name, Recommended trailing it, over its line; what an option shows
-     stands over its tile, every column's rows shared (a subgrid), so the
+     stands in its own well over its bare name, the question and its
+     options one card (OptionCard); every column's rows shared (a subgrid), so the
      pictures, the names and the lines each start on one line. As many
      across as hold their least width, else one a row (tiles.ts). Answered,
      dismissed, withdrawn or replaced, the same tiles are a record: read as
@@ -188,24 +190,38 @@
   data-slot="block-pick"
   data-state={record?.outcome ?? record?.state ?? "unasked"}
 >
-  <p
-    class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
-    id="{uid}-question"
-  >
-    {question}
-  </p>
-  <OptionGroup
-    aria-labelledby="{uid}-question"
-    class="w-full"
-    rows="own"
-    layout="tiles"
-    {multiple}
-    readonly={!live}
-    style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
-    bind:value={() => chosen, choose}
-  >
-    {@render renderNode(options)}
-  </OptionGroup>
+  {#if shows}
+    <!-- Options that show their answer: the kit's option card, its question
+         heading it, as a design's directions stand (DirectionPick). -->
+    <OptionCard
+      {multiple}
+      {question}
+      readonly={!live}
+      {tracks}
+      bind:value={() => chosen, choose}
+    >
+      {@render renderNode(options)}
+    </OptionCard>
+  {:else}
+    <p
+      class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
+      id="{uid}-question"
+    >
+      {question}
+    </p>
+    <OptionGroup
+      aria-labelledby="{uid}-question"
+      class="w-full"
+      rows="own"
+      layout="tiles"
+      {multiple}
+      readonly={!live}
+      style="--tiles-cols: {tracks}; --tiles-cols-phone: {tracks}"
+      bind:value={() => chosen, choose}
+    >
+      {@render renderNode(options)}
+    </OptionGroup>
+  {/if}
   {#if failed}
     <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
       {failed}
