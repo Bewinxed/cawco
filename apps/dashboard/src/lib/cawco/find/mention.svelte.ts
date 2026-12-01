@@ -22,6 +22,7 @@ import {
   sessionLink,
   taskLink,
 } from "@cawco/core/references";
+import { SvelteMap } from "svelte/reactivity";
 import {
   type FindAnswer,
   type FindKind,
@@ -216,13 +217,36 @@ const SESSION_HANDLE = /#[0-9a-f]{6,}$/iu;
 const MARKDOWN = /[\\`*_[\]<>]/gu;
 
 /**
+ * The chip each old-form mention of anything but a session stands for, by
+ * its text whole, as the hub's names answered it ({@link lookUp}): null
+ * when they name nothing by it. Read as a message is drawn, so the words
+ * draw again as each answer lands.
+ */
+const oldChips = new SvelteMap<string, Chip | null>();
+
+/** The chip old-form mention `one` stands for: asked of the hub's names once, undefined until they answer. */
+function oldChipOf(one: Written): Chip | null | undefined {
+  if (!oldChips.has(one.whole)) {
+    lookUp(one).then(
+      (chip) => oldChips.set(one.whole, chip),
+      () => {
+        // An unreached hub leaves it unasked: the next draw asks again.
+      }
+    );
+  }
+  return oldChips.get(one.whole);
+}
+
+/**
  * Words of a message (outside code, core outside-code.ts) with each mention
  * in them as the reference the markdown draws as its kind's chip. A
  * reference stands as written. The old form (`@<label> <handle>`) is read
  * for the messages written before mentions were references: a session's
  * handle is that session's reference (the hub's names say which session it
- * is, wherever it lives); any other handle says no kind, so it reads as
- * `@<label>`, never as its handle. The person's own (`said`) are every old
+ * is, wherever it lives); any other handle is looked up through the hub's
+ * names as a draft's is ({@link lookUp}) and drawn as the reference for
+ * the kind they answer, `@<label>` while they are asked or when they name
+ * nothing, never its handle. The person's own (`said`) are every old
  * mention the composer wrote; in anyone else's words only a session's
  * handle is one, so `@param <T>` stays as written. `between` runs over the
  * words between them.
@@ -245,7 +269,8 @@ export function markMentions(
     } else if (session) {
       out += sessionLink(one.handle, `@${one.label}`);
     } else {
-      out += `@${one.label.replace(MARKDOWN, "\\$&")}`;
+      out +=
+        oldChipOf(one)?.serialised ?? `@${one.label.replace(MARKDOWN, "\\$&")}`;
     }
     from = one.at + one.whole.length;
   }

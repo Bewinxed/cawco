@@ -219,6 +219,19 @@ function sendDelegateReads(): void {
 }
 
 /**
+ * The person's answer to a delegate's reach ask, from its card: they stand
+ * above every session, so they grant or refuse it as its parent would
+ * (hub reach-calls.ts `answer`). Its settling reaches the card as the
+ * parent's answer would, a delegate event. Throws the hub's refusal.
+ */
+export async function answerReachAsk(
+  requestId: string,
+  allow: boolean
+): Promise<void> {
+  await hubData(hub.api["delegate-asks"]({ requestId }).answer.post({ allow }));
+}
+
+/**
  * What these delegates asked their parent, what it answered and what they
  * reported, before their cards came on screen (`POST /api/delegate-summaries`).
  * Broadcast as it happens *and* readable here, for the same reason the

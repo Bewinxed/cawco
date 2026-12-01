@@ -11,6 +11,9 @@ import { cutShort } from "./helpers";
  * them from here.
  */
 export const artifactToolWords = {
+  /** A page create named `at` with no `dir`: `at` says only where a page's work folder is read. */
+  pageAtAlone:
+    "at names where a page's dir is read: give dir with it, or leave at out.",
   /**
    * Each hop of a design folder's create or update (hub component.ts
    * `designMissed`), as the clause its refusal names it by: its `dir` read

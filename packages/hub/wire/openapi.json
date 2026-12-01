@@ -7479,6 +7479,111 @@
         }
       }
     },
+    "/api/delegate-asks/{requestId}/answer": {
+      "post": {
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allow": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "allow"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiDelegateAsksByRequestIdAnswer",
+        "responses": {
+          "200": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer200"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer400"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer409"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer410"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiDelegateAsksByRequestIdAnswer 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiDelegateAsksByRequestIdAnswer422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/delegate-events": {
       "get": {
         "parameters": [
@@ -34688,7 +34793,7 @@
         }
       }
     },
-    "/api/workspaces/{id}/item": {
+    "/api/workspaces/{id}/opens": {
       "get": {
         "parameters": [
           {
@@ -34700,34 +34805,34 @@
             }
           }
         ],
-        "operationId": "getApiWorkspacesByIdItem",
+        "operationId": "getApiWorkspacesByIdOpens",
         "responses": {
           "200": {
-            "description": "getApiWorkspacesByIdItem 200",
+            "description": "getApiWorkspacesByIdOpens 200",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem200"
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdOpens200"
                 }
               }
             }
           },
           "404": {
-            "description": "getApiWorkspacesByIdItem 404",
+            "description": "getApiWorkspacesByIdOpens 404",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem404"
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdOpens404"
                 }
               }
             }
           },
           "422": {
-            "description": "getApiWorkspacesByIdItem 422",
+            "description": "getApiWorkspacesByIdOpens 422",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getApiWorkspacesByIdItem422"
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdOpens422"
                 }
               }
             }
@@ -79265,6 +79370,42 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -82414,6 +82555,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -98511,6 +98688,42 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -111381,6 +111594,42 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -112293,6 +112542,42 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -113105,6 +113390,42 @@
                 "type": "string",
                 "enum": [
                   "task-id-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -118427,409 +118748,482 @@
           "type"
         ]
       },
-      "getApiWorkspacesByIdItem200": {
-        "type": "object",
-        "properties": {
-          "background": {
-            "type": "boolean"
-          },
-          "blocked": {
-            "$ref": "#/components/schemas/ItemBlock"
-          },
-          "blockedUnread": {
-            "type": "string"
-          },
-          "budgetMinutes": {
-            "type": "number"
-          },
-          "budgetTurns": {
-            "type": "number"
-          },
-          "budgetUnread": {
-            "type": "string"
-          },
-          "budgetUsd": {
-            "type": "number"
-          },
-          "byPerson": {
-            "type": "boolean"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "dismissReason": {
-            "type": "string"
-          },
-          "dismissedAt": {
-            "type": "string"
-          },
-          "effort": {
-            "type": "string"
-          },
-          "endedAt": {
-            "type": "string"
-          },
-          "endedBlocked": {
-            "type": "boolean"
-          },
-          "error": {
-            "type": "string"
-          },
-          "group": {
-            "type": "string"
-          },
-          "groupReportedAt": {
-            "type": "string"
-          },
-          "harness": {
-            "$ref": "#/components/schemas/HarnessKind"
-          },
-          "headline": {
-            "type": "string"
-          },
-          "heldAsleepAt": {
-            "type": "string"
-          },
-          "heldAt": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "instanceId": {
-            "type": "string"
-          },
-          "landed": {
+      "getApiWorkspacesByIdOpens200": {
+        "anyOf": [
+          {
             "type": "object",
             "properties": {
-              "at": {
-                "type": "number"
-              },
-              "onto": {
+              "artifactId": {
                 "type": "string"
               },
-              "sha": {
-                "type": "string"
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artifact"
+                ]
               }
             },
             "required": [
-              "sha"
+              "artifactId",
+              "kind"
             ]
           },
-          "landedUnread": {
-            "type": "string"
-          },
-          "landingPhase": {
-            "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
-          },
-          "landingSince": {
-            "type": "string"
-          },
-          "lands": {
-            "$ref": "#/components/schemas/LandsMode"
-          },
-          "lastTurnAt": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "origin": {
-            "$ref": "#/components/schemas/WorkOrigin"
-          },
-          "outputs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "outputsUnread": {
-            "type": "string"
-          },
-          "parentInstanceId": {
-            "type": "string"
-          },
-          "prUrl": {
-            "type": "string"
-          },
-          "projectId": {
-            "type": "string"
-          },
-          "replacedBy": {
-            "type": "string"
-          },
-          "spendBaseUsd": {
-            "type": "number"
-          },
-          "state": {
-            "$ref": "#/components/schemas/WorkItemState"
-          },
-          "stoppedBy": {
-            "anyOf": [
-              {
+          {
+            "type": "object",
+            "properties": {
+              "item": {
                 "type": "object",
                 "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "hub"
-                    ]
-                  },
-                  "why": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "why"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "outside"
-                    ]
-                  },
-                  "resumes": {
+                  "background": {
                     "type": "boolean"
                   },
-                  "signal": {
+                  "blocked": {
+                    "$ref": "#/components/schemas/ItemBlock"
+                  },
+                  "blockedUnread": {
                     "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "resumes",
-                  "signal"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "person"
-                    ]
-                  }
-                },
-                "required": [
-                  "kind"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "session"
+                  },
+                  "budgetMinutes": {
+                    "type": "number"
+                  },
+                  "budgetTurns": {
+                    "type": "number"
+                  },
+                  "budgetUnread": {
+                    "type": "string"
+                  },
+                  "budgetUsd": {
+                    "type": "number"
+                  },
+                  "byPerson": {
+                    "type": "boolean"
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "dismissReason": {
+                    "type": "string"
+                  },
+                  "dismissedAt": {
+                    "type": "string"
+                  },
+                  "effort": {
+                    "type": "string"
+                  },
+                  "endedAt": {
+                    "type": "string"
+                  },
+                  "endedBlocked": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "groupReportedAt": {
+                    "type": "string"
+                  },
+                  "harness": {
+                    "$ref": "#/components/schemas/HarnessKind"
+                  },
+                  "headline": {
+                    "type": "string"
+                  },
+                  "heldAsleepAt": {
+                    "type": "string"
+                  },
+                  "heldAt": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "instanceId": {
+                    "type": "string"
+                  },
+                  "landed": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "number"
+                      },
+                      "onto": {
+                        "type": "string"
+                      },
+                      "sha": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sha"
                     ]
                   },
-                  "name": {
+                  "landedUnread": {
+                    "type": "string"
+                  },
+                  "landingPhase": {
+                    "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
+                  },
+                  "landingSince": {
+                    "type": "string"
+                  },
+                  "lands": {
+                    "$ref": "#/components/schemas/LandsMode"
+                  },
+                  "lastTurnAt": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/WorkOrigin"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "outputsUnread": {
+                    "type": "string"
+                  },
+                  "parentInstanceId": {
+                    "type": "string"
+                  },
+                  "prUrl": {
+                    "type": "string"
+                  },
+                  "projectId": {
+                    "type": "string"
+                  },
+                  "replacedBy": {
+                    "type": "string"
+                  },
+                  "spendBaseUsd": {
+                    "type": "number"
+                  },
+                  "state": {
+                    "$ref": "#/components/schemas/WorkItemState"
+                  },
+                  "stoppedBy": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "hub"
+                            ]
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "why"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "outside"
+                            ]
+                          },
+                          "resumes": {
+                            "type": "boolean"
+                          },
+                          "signal": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "resumes",
+                          "signal"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "person"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "session"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name"
+                        ]
+                      }
+                    ]
+                  },
+                  "stoppingAt": {
+                    "type": "string"
+                  },
+                  "submission": {
+                    "$ref": "#/components/schemas/WorkItemSubmission"
+                  },
+                  "taskId": {
+                    "type": "string"
+                  },
+                  "taskResult": {
+                    "type": "object",
+                    "properties": {
+                      "artifacts": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "artifactId": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "artifact"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "artifactId",
+                                "kind"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "link"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "boolean"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "url"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "enum": [
+                                    "file",
+                                    "post"
+                                  ],
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "primary": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "path"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "at": {
+                        "type": "number"
+                      },
+                      "check": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "summary": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "artifacts",
+                      "at",
+                      "check",
+                      "summary"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "turns": {
+                    "type": "number"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "unmetAt": {
+                    "type": "string"
+                  },
+                  "waitHistory": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "number"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "until": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "count",
+                      "reason",
+                      "until"
+                    ]
+                  },
+                  "waitHistoryUnread": {
+                    "type": "string"
+                  },
+                  "waitReason": {
+                    "type": "string"
+                  },
+                  "waitUntil": {
+                    "type": "string"
+                  },
+                  "waitedOn": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/WaitWitness"
+                    }
+                  },
+                  "waitsUnread": {
+                    "type": "string"
+                  },
+                  "workspaceId": {
                     "type": "string"
                   }
                 },
                 "required": [
-                  "kind",
-                  "name"
+                  "background",
+                  "byPerson",
+                  "createdAt",
+                  "endedBlocked",
+                  "harness",
+                  "id",
+                  "instanceId",
+                  "lands",
+                  "origin",
+                  "parentInstanceId",
+                  "spendBaseUsd",
+                  "state",
+                  "title",
+                  "turns",
+                  "workspaceId"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "item"
                 ]
               }
+            },
+            "required": [
+              "item",
+              "kind"
             ]
           },
-          "stoppingAt": {
-            "type": "string"
-          },
-          "submission": {
-            "$ref": "#/components/schemas/WorkItemSubmission"
-          },
-          "taskId": {
-            "type": "string"
-          },
-          "taskResult": {
+          {
             "type": "object",
             "properties": {
-              "artifacts": {
-                "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "artifactId": {
-                          "type": "string"
-                        },
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "artifact"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "artifactId",
-                        "kind"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "enum": [
-                            "link"
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "url"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "file",
-                            "post"
-                          ],
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "path": {
-                          "type": "string"
-                        },
-                        "primary": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "path"
-                      ]
-                    }
-                  ]
-                }
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "machine"
+                ]
               },
-              "at": {
-                "type": "number"
-              },
-              "check": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "summary": {
+              "machineId": {
                 "type": "string"
               }
             },
             "required": [
-              "artifacts",
-              "at",
-              "check",
-              "summary"
+              "kind",
+              "machineId"
             ]
           },
-          "title": {
-            "type": "string"
-          },
-          "turns": {
-            "type": "number"
-          },
-          "type": {
-            "type": "string"
-          },
-          "unmetAt": {
-            "type": "string"
-          },
-          "waitHistory": {
+          {
             "type": "object",
             "properties": {
-              "count": {
-                "type": "number"
-              },
-              "reason": {
+              "instanceId": {
                 "type": "string"
               },
-              "until": {
-                "type": "number"
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
               }
             },
             "required": [
-              "count",
-              "reason",
-              "until"
+              "instanceId",
+              "kind"
             ]
-          },
-          "waitHistoryUnread": {
-            "type": "string"
-          },
-          "waitReason": {
-            "type": "string"
-          },
-          "waitUntil": {
-            "type": "string"
-          },
-          "waitedOn": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WaitWitness"
-            }
-          },
-          "waitsUnread": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
           }
-        },
-        "required": [
-          "background",
-          "byPerson",
-          "createdAt",
-          "endedBlocked",
-          "harness",
-          "id",
-          "instanceId",
-          "lands",
-          "origin",
-          "parentInstanceId",
-          "spendBaseUsd",
-          "state",
-          "title",
-          "turns",
-          "workspaceId"
         ]
       },
-      "getApiWorkspacesByIdItem404": {
+      "getApiWorkspacesByIdOpens404": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
             "enum": [
-              "no-work-item"
+              "no-workspace"
             ]
           },
           "detail": {
@@ -118859,7 +119253,7 @@
           "type"
         ]
       },
-      "getApiWorkspacesByIdItem422": {
+      "getApiWorkspacesByIdOpens422": {
         "type": "object",
         "properties": {
           "code": {
@@ -128147,6 +128541,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-owns-unfit"
                 ]
               },
@@ -129740,6 +130170,42 @@
                 "type": "string",
                 "enum": [
                   "task-id-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -131796,6 +132262,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -140225,6 +140727,453 @@
           }
         ]
       },
+      "postApiDelegateAsksByRequestIdAnswer200": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answered"
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "reach-machine"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer403": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "reach-ask-not-yours"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  403
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "reach-grantor-unreached"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  403
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-unnamed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "reach-ask-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer409": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "place-none"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "reach-ask-settled"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "reach-no-session"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  409
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "reach-ask-gone"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              410
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiDelegateAsksByRequestIdAnswer422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
       "postApiDelegateSummaries200": {
         "type": "array",
         "items": {
@@ -146019,6 +146968,42 @@
                 "type": "string",
                 "enum": [
                   "artifact-name-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-page-at-alone"
                 ]
               },
               "detail": {
@@ -163172,6 +164157,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -181375,6 +182396,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-stage-name-unfit"
                 ]
               },
@@ -190823,6 +191880,42 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -192351,6 +193444,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -196571,6 +197700,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-text-heading"
                 ]
               },
@@ -198427,6 +199592,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -200393,6 +201594,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -204577,6 +205814,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-stage-name-unfit"
                 ]
               },
@@ -206282,6 +207555,42 @@
                 "type": "string",
                 "enum": [
                   "task-id-unfit"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {
@@ -217520,6 +218829,42 @@
               "code": {
                 "type": "string",
                 "enum": [
+                  "task-of-another-project"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
                   "task-stage-name-unfit"
                 ]
               },
@@ -219597,6 +220942,42 @@
                 "type": "string",
                 "enum": [
                   "task-link-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  400
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "task-of-another-project"
                 ]
               },
               "detail": {

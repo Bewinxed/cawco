@@ -7,6 +7,9 @@
 import type { ForgeId } from "@cawco/providers/provider";
 
 export const taskLinkWords = {
+  /** A task tool given a link to another project's task: it acts in its caller's project alone. Agent-facing. */
+  anotherProject: (ref: string): string =>
+    `“${ref}” is a task of another project, and task tools act in your project's tasks alone; name one of them, like tsk-12.`,
   /** A duplicates check that left open tasks out: only the nearest were compared. */
   notCompared: (count: number): string =>
     `${count} open ${count === 1 ? "task was" : "tasks were"} not compared: only the nearest by title words were.`,

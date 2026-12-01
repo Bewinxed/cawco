@@ -26,8 +26,8 @@ import type { ThingKind } from "./reference-things.svelte";
 
 /** A kind's look on the shared inline chip. */
 export interface ReferenceLook {
-  /** Its mark before its label, a 16px glyph; null: no mark. */
-  mark: Component<{ class?: string }> | null;
+  /** Its mark before its label ({@link markLook}); null: no mark. */
+  mark: ReferenceMark | null;
   /** The classes its state words take after its label. */
   state: string;
 }
@@ -36,13 +36,13 @@ export interface ReferenceLook {
 const SHARED: ReferenceLook = { mark: null, state: "text-ink-muted" };
 
 /** The shared look with the mark its kind's finder row wears (find/find-rows.ts). */
-const marked = (mark: ReferenceLook["mark"]): ReferenceLook => ({
+const marked = (mark: ReferenceMark): ReferenceLook => ({
   ...SHARED,
   mark,
 });
 
 export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
-  task: marked(IconTaskList),
+  task: marked({ of: "task" }),
   todo: SHARED,
   plan: SHARED,
   step: SHARED,
@@ -50,8 +50,8 @@ export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
   project: SHARED,
   machine: SHARED,
   workspace: SHARED,
-  commit: marked(IconTerminal),
-  file: marked(IconFileCode),
+  commit: marked({ of: "commit" }),
+  file: marked({ of: "file" }),
 };
 
 /** A mark as ReferenceFace draws it: its glyph, tinted by `tone`, or on a session's `hue`. */
@@ -65,7 +65,9 @@ export interface MarkLook {
  * Each mark a reference's chip wears before its words (core
  * reference-faces.ts `ReferenceMark`): a session's sprite on its hue, an
  * artifact's kind's glyph (an artifact's chip, a pin's), a decision page's
- * glyph (a card's), and the change glyph in the change ring's ink.
+ * glyph (a card's), the change glyph in the change ring's ink, and a
+ * task's, a commit's and a file's finder row mark. The dashboard's chips
+ * and a page of another origin draw each by this one map.
  */
 export function markLook(mark: ReferenceMark): MarkLook {
   switch (mark.of) {
@@ -77,6 +79,12 @@ export function markLook(mark: ReferenceMark): MarkLook {
       return { glyph: IconDecisions };
     case "change":
       return { glyph: IconRefresh, tone: "text-c-change-ring" };
+    case "task":
+      return { glyph: IconTaskList };
+    case "commit":
+      return { glyph: IconTerminal };
+    case "file":
+      return { glyph: IconFileCode };
     default:
       return mark satisfies never;
   }

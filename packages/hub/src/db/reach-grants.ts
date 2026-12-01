@@ -1,8 +1,8 @@
 /**
  * What sessions may reach outside their delegation trees (schema.ts
- * `reachGrants`), and the writes the hub made into a workspace for someone
- * other than its session, owed to that session's next message (schema.ts
- * `untoldWrites`).
+ * `reachGrants`), and the writes the hub made into a tree for someone other
+ * than the sessions working there, owed to each one's next message
+ * (schema.ts `untoldWrites`).
  */
 import type { ReachRight } from "@cawco/core/reach-rights";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
@@ -23,7 +23,7 @@ export interface GrantRow extends StandingGrant {
   id: string;
 }
 
-/** A write owed to a workspace's session: its file, and who it was made for. */
+/** A write owed to a session working where it was made: its file, and who it was made for. */
 export interface UntoldWrite {
   by: string;
   file: string;
@@ -48,10 +48,13 @@ export interface ReachGrantsDb {
   readonly standing: (things: readonly string[]) => StandingGrant[];
   /** The grants standing to any of `grantees`, newest first. */
   readonly standingTo: (grantees: readonly string[]) => GrantRow[];
-  /** Workspace `workspaceId`'s writes owed to its session, oldest first, taken: they are said once. */
-  readonly takeWrites: (workspaceId: string) => UntoldWrite[];
-  /** A write owed to workspace `workspaceId`'s session. */
-  readonly writeUntold: (workspaceId: string, write: UntoldWrite) => void;
+  /** The writes owed to session `instanceId`, oldest first, taken: they are said once. */
+  readonly takeWrites: (instanceId: string) => UntoldWrite[];
+  /** A write owed to each of sessions `instanceIds`. */
+  readonly writeUntold: (
+    instanceIds: readonly string[],
+    write: UntoldWrite
+  ) => void;
 }
 
 /** A grant row's columns as {@link GrantRow} names them. */
@@ -131,24 +134,34 @@ export const reachGrantsDb = (db: BunSQLiteDatabase): ReachGrantsDb => ({
           )
           .orderBy(desc(reachGrants.at))
           .all(),
-  takeWrites: (workspaceId) =>
+  takeWrites: (instanceId) =>
     db.transaction((tx) => {
       const rows = tx
         .select({ by: untoldWrites.by, file: untoldWrites.file })
         .from(untoldWrites)
-        .where(eq(untoldWrites.workspaceId, workspaceId))
+        .where(eq(untoldWrites.instanceId, instanceId))
         .orderBy(asc(untoldWrites.at))
         .all();
       if (rows.length > 0) {
         tx.delete(untoldWrites)
-          .where(eq(untoldWrites.workspaceId, workspaceId))
+          .where(eq(untoldWrites.instanceId, instanceId))
           .run();
       }
       return rows;
     }),
-  writeUntold: (workspaceId, { by, file }) => {
+  writeUntold: (instanceIds, { by, file }) => {
+    if (instanceIds.length === 0) {
+      return;
+    }
     db.insert(untoldWrites)
-      .values({ id: crypto.randomUUID(), workspaceId, file, by })
+      .values(
+        instanceIds.map((instanceId) => ({
+          id: crypto.randomUUID(),
+          instanceId,
+          file,
+          by,
+        }))
+      )
       .run();
   },
 });

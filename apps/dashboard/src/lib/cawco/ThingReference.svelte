@@ -20,7 +20,7 @@
   import { chipPeek } from "./chip-peek.svelte";
   import type { ElementProps } from "./markdown-fleet";
   import ReferenceFace, { referenceChipClass } from "./ReferenceFace.svelte";
-  import { REFERENCE_LOOKS } from "./reference-looks";
+  import { markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
   import { besideHere } from "./tasks/beside-here";
@@ -30,6 +30,7 @@
   // The registry draws this element for a thing's kind alone (references.ts `thing`).
   const thing = $derived(isThingKind(kind) ? thingNamed(kind, id) : null);
   const look = $derived(isThingKind(kind) ? REFERENCE_LOOKS[kind] : null);
+  const mark = $derived(look?.mark ? markLook(look.mark) : null);
   const words = $derived(thing?.label || label);
   const name = $derived(thing?.state ? `${words}, ${thing.state}` : words);
 
@@ -70,9 +71,11 @@
     bind:this={chip}
   >
     <ReferenceFace
-      glyph={look.mark ?? undefined}
+      glyph={mark?.glyph}
+      hue={mark?.hue}
       state={thing?.state}
       stateClass={look.state}
+      tone={mark?.tone}
       {words}
     />
   </button>{/if}<Portal>

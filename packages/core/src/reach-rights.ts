@@ -10,3 +10,14 @@
 export const REACH_RIGHTS = ["see", "copy", "message"] as const;
 
 export type ReachRight = (typeof REACH_RIGHTS)[number];
+
+/** Whether `value` is one of the {@link REACH_RIGHTS}. */
+export const isReachRight = (value: unknown): value is ReachRight =>
+  REACH_RIGHTS.some((right) => right === value);
+
+/**
+ * The tool a delegate's ask for reach is recorded under (delegate_events
+ * `toolName`): its parent answers it with `answer_delegate`, and the person
+ * on the delegate's card (hub reach-calls.ts `answer`).
+ */
+export const REACH_ASK_TOOL = "reach_ask";

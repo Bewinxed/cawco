@@ -7,7 +7,7 @@
  *
  * What this browser holds is read at once (the store's projects, machines
  * and plans). What it doesn't (a task, a routine, another session's plan,
- * the work item a workspace, a commit or a file was made in)
+ * the work item a commit or a file was made in, where a workspace opens)
  * is asked of the hub once and kept for this tab, read again when the hub
  * says its project's tasks moved. A thing the hub holds no longer is null,
  * and its chip is its label alone (the registry's rule).
@@ -63,7 +63,8 @@ export const isThingKind = (kind: ReferenceKind): kind is ThingKind =>
 type ThingPlace =
   | { href: string; task?: Beside }
   | { plan: string; step?: string }
-  | { machines: string };
+  | { machines: string }
+  | { artifact: string };
 
 /** A thing as its chip reads it. */
 export interface Thing {
@@ -128,34 +129,79 @@ const readItem = (id: string) =>
   hubData(hub.api["work-items"]({ id }).get(), statusOf);
 type WorkItem = Awaited<ReturnType<typeof readItem>>;
 
-/** The work item a workspace's newest is, as the hub answers it. */
-const readWorkspaceItem = (id: string) =>
-  hubData(hub.api.workspaces({ id }).item.get(), statusOf);
-
-/** The work item place `place` names: a work item's own id, else a workspace's newest. */
-const itemOf = (place: string): WorkItem | null | undefined => {
-  const item = askOnce(answeredItems, `item:${place}`, () => readItem(place));
-  return item === null
-    ? askOnce(answeredItems, `workspace:${place}`, () =>
-        readWorkspaceItem(place)
-      )
-    : item;
-};
+/** Where a workspace's chip opens, as the hub answers it for any tree a workspace id names (places.ts `opensOf`). */
+const readOpens = (id: string) =>
+  hubData(hub.api.workspaces({ id }).opens.get(), statusOf);
+type Opens = Awaited<ReturnType<typeof readOpens>>;
+const answeredOpens = new SvelteMap<string, Opens | null>();
 
 /**
  * What is named in work item `item`'s place, the writer's label its name
  * (a commit's subject, a file's path, a workspace as the writer says it):
  * the item's title its peek, and a press opens the session that did it.
  */
-const inItem = (item: WorkItem | null | undefined): Thing | null | undefined =>
-  item && {
-    label: "",
-    state: null,
-    peek: [item.title],
-    place: {
-      href: conversationHref(item.instanceId, boardStore.instanceIndex),
-    },
-  };
+const inItem = (item: WorkItem): Thing => ({
+  label: "",
+  state: null,
+  peek: [item.title],
+  place: {
+    href: conversationHref(item.instanceId, boardStore.instanceIndex),
+  },
+});
+
+/**
+ * What a workspace's chip opens, the writer's label its name: the session
+ * of the work item newest in it, the session working where it is (a place,
+ * a place's stage clone), its artifact (a design folder), or the machine
+ * it is on (one no session works in).
+ */
+const opened = (opens: Opens): Thing => {
+  switch (opens.kind) {
+    case "item":
+      return inItem(opens.item);
+    case "session":
+      return {
+        label: "",
+        state: null,
+        peek: [],
+        place: {
+          href: conversationHref(opens.instanceId, boardStore.instanceIndex),
+        },
+      };
+    case "artifact":
+      return {
+        label: "",
+        state: null,
+        peek: [],
+        place: { artifact: opens.artifactId },
+      };
+    case "machine": {
+      const machine = boardStore.machines.find(
+        (one) => one.machineId === opens.machineId
+      );
+      return {
+        label: "",
+        state: null,
+        peek: machine ? [machineLabel(machine.hostname)] : [],
+        place: { machines: opens.machineId },
+      };
+    }
+    default:
+      return opens satisfies never;
+  }
+};
+
+/** What workspace `id`'s chip opens ({@link opened}): undefined while asked, null when the hub holds no such workspace. */
+const workspaceThing = (id: string): Thing | null | undefined => {
+  const opens = askOnce(answeredOpens, `workspace:${id}`, () => readOpens(id));
+  return opens && opened(opens);
+};
+
+/** What is named in place `place` (a commit's, a file's): a work item's own id, else a workspace's ({@link workspaceThing}). */
+const inPlace = (place: string): Thing | null | undefined => {
+  const item = askOnce(answeredItems, `item:${place}`, () => readItem(place));
+  return item === null ? workspaceThing(place) : item && inItem(item);
+};
 
 /** A session's plan: the store's, else the hub's answer. */
 const planOf = (session: string): SessionPlan | null | undefined =>
@@ -295,19 +341,14 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
         }
       : null;
   },
-  workspace: (id) => {
-    const item = askOnce(answeredItems, `workspace:${id}`, () =>
-      readWorkspaceItem(id)
-    );
-    return inItem(item);
-  },
+  workspace: workspaceThing,
   commit: (id) => {
     const at = commitReference(id);
-    return at ? inItem(itemOf(at.place)) : null;
+    return at ? inPlace(at.place) : null;
   },
   file: (id) => {
     const at = fileReference(id);
-    return at ? inItem(itemOf(at.place)) : null;
+    return at ? inPlace(at.place) : null;
   },
   routine: (id) => {
     const routine = askOnce(answeredRoutines, `routine:${id}`, () =>

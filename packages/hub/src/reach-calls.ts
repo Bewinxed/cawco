@@ -27,7 +27,11 @@
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { handoffMarker } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { REACH_RIGHTS, type ReachRight } from "@cawco/core/reach-rights";
+import {
+  isReachRight,
+  REACH_ASK_TOOL,
+  type ReachRight,
+} from "@cawco/core/reach-rights";
 import { shortId } from "@cawco/core/short-id";
 import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
@@ -40,8 +44,11 @@ import { ago } from "./presenters/words";
 import type { Reach } from "./reach";
 import { sessionWord } from "./session-word";
 
-/** The tool a delegate's reach ask is recorded under (delegate_events `toolName`). */
-const REACH_ASK_TOOL = "reach_ask";
+/** The system origin of the person's grant or refusal, told to its delegate as CawCo's notice. */
+const REACH_ORIGIN = "reach";
+
+/** Who grants or answers a reach ask: a session, or the person, who stands above every session. */
+type Grantor = InstanceRow | "person";
 
 export interface ReachCallsDeps {
   /** The route a delegate's ask takes to its parent (ask-routing.ts `askParent`). */
@@ -97,9 +104,6 @@ interface AskedReach {
   right: ReachRight;
 }
 
-const isRight = (value: unknown): value is ReachRight =>
-  REACH_RIGHTS.some((right) => right === value);
-
 export const createReachCalls = (deps: ReachCallsDeps) => {
   const one = (id: string | null) =>
     id ? deps.db.getInstancesByIds([id])[0] : undefined;
@@ -127,40 +131,65 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
           detail: reachWords.otherProject(sessionSaid(row)),
         });
   };
-  /** Tells `grantee` `text` as a message from `grantor`: why not, when the send may not go. */
+  /**
+   * Tells `grantee` `text` as a message from `grantor`, or from the person
+   * as CawCo's notice (a system send under {@link REACH_ORIGIN}): why not,
+   * when the send may not go.
+   */
   const tell = (
-    grantor: InstanceRow,
+    grantor: Grantor,
     grantee: InstanceRow,
     text: string
   ): string => {
-    const { name } = sessionLabel(grantor);
-    const sent = deps.deliverSend(
-      sessionWord(
+    let envelope: HubEnvelope<"send">;
+    if (grantor === "person") {
+      envelope = sessionWord(
+        grantee,
+        text,
+        { kind: "system", name: REACH_ORIGIN, line: text },
+        { shouldQuery: false }
+      );
+    } else {
+      const { name } = sessionLabel(grantor);
+      envelope = sessionWord(
         grantee,
         `${handoffMarker(name, grantor.id)}${text}`,
         { kind: "peer", from: grantor.id, name, fromSession: grantor.id },
         { shouldQuery: false }
-      )
-    );
+      );
+    }
+    const sent = deps.deliverSend(envelope);
     return sent instanceof ElysiaStatus
       ? reachWords.untold(String(sent.response.detail))
       : reachWords.told;
   };
+  /** How a grantor's sentences name it: a session by its title and handle, the person as such. */
+  const grantorSaid = (grantor: Grantor): string =>
+    grantor === "person" ? reachWords.thePerson : sessionSaid(grantor);
   /**
-   * `grantor` grants `grantee` `right` on the thing `at` names, which
-   * `grantor` reaches with that right itself; `grantee` is told.
+   * `grantor` grants `grantee` `right` on the thing `at` names, which a
+   * session grantor reaches with that right itself (the person reaches
+   * everything); `grantee` is told. The person's grant names `at` as the
+   * grantee asked it, so the grantee's own handle reads it.
    */
   const write = (
-    grantor: InstanceRow,
+    grantor: Grantor,
     grantee: InstanceRow,
     at: string,
     right: ReachRight
   ) => {
-    const named = deps.places.thingNamed(grantor, at, right);
+    const named = deps.places.thingNamed(
+      grantor === "person" ? grantee : grantor,
+      at,
+      right
+    );
     if (named instanceof ElysiaStatus) {
       return named;
     }
-    if (!deps.reach.reaches(grantor, named.thing, right)) {
+    if (
+      grantor !== "person" &&
+      !deps.reach.reaches(grantor, named.thing, right)
+    ) {
       return problem(403, {
         code: "reach-grantor-unreached",
         detail: reachWords.grantorUnreached(right, named.said),
@@ -168,7 +197,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     }
     const made = deps.db.reachGrants.grant({
       grantee: grantee.id,
-      grantor: grantor.id,
+      grantor: grantor === "person" ? null : grantor.id,
       right,
       thing: named.key,
     });
@@ -176,7 +205,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     const told = tell(
       grantor,
       grantee,
-      reachWords.toldGranted(sessionSaid(grantor), right, named.said, at)
+      reachWords.toldGranted(grantorSaid(grantor), right, named.said, at)
     );
     return `${
       made === "granted"
@@ -263,17 +292,18 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
   };
 
   /**
-   * The reach ask `requestId` routed to `caller`, still waiting, with its
-   * delegate and what it asks; a problem when it is another's, answered,
-   * or names what the hub no longer holds; undefined when it is no reach
-   * ask.
+   * The reach ask `requestId` routed to `caller` (the person stands above
+   * every session, so every one is theirs), still waiting, with its
+   * delegate, the parent it was asked of and what it asks; a problem when
+   * it is another's, answered, or names what the hub no longer holds;
+   * undefined when it is no reach ask.
    */
-  const askOf = (caller: InstanceRow, requestId: string) => {
+  const askOf = (caller: Grantor, requestId: string) => {
     const recorded = deps.db.delegateAsk(requestId);
     if (recorded?.kind !== "ask" || recorded.toolName !== REACH_ASK_TOOL) {
       return;
     }
-    if (recorded.parentInstanceId !== caller.id) {
+    if (caller !== "person" && recorded.parentInstanceId !== caller.id) {
       return problem(403, {
         code: "reach-ask-not-yours",
         detail: reachWords.askNotYours(requestId),
@@ -288,9 +318,9 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     const delegate = one(recorded.instanceId);
     const { input } = recorded.payload;
     const at = typeof input?.at === "string" ? input.at : undefined;
-    const right = isRight(input?.right) ? input.right : undefined;
+    const right = isReachRight(input?.right) ? input.right : undefined;
     return delegate && at && right
-      ? { at, delegate, right }
+      ? { at, delegate, parent: recorded.parentInstanceId, right }
       : problem(410, {
           code: "reach-ask-gone",
           detail: reachWords.askGone(requestId),
@@ -369,17 +399,19 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       return reachWords.asked(sessionSaid(parent), right, named.said);
     },
     /**
-     * `answer_delegate` on request `requestId` when it is a delegate's
-     * reach ask routed to `caller`: allowed, the grant is written as
-     * `reach_grant` writes it; denied, the delegate is told so. Undefined
-     * for any other request, which answers as a parked ask does.
+     * A delegate's reach ask `requestId` answered by `caller`: the parent it
+     * was routed to (`answer_delegate`), or the person, who stands above
+     * every session (the delegate's card in the dashboard). Allowed, the
+     * grant is written as `reach_grant` writes it, the person's by the
+     * person; denied, the delegate is told so. Undefined for any other
+     * request, which answers as a parked ask does.
      */
-    answer: (caller: InstanceRow, requestId: string, allow: boolean) => {
+    answer: (caller: Grantor, requestId: string, allow: boolean) => {
       const asked = askOf(caller, requestId);
       if (asked === undefined || asked instanceof ElysiaStatus) {
         return asked;
       }
-      const { at, delegate, right } = asked;
+      const { at, delegate, parent, right } = asked;
       let answered: string;
       if (allow) {
         const written = write(caller, delegate, at, right);
@@ -388,19 +420,23 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
         }
         answered = written;
       } else {
-        const named = deps.places.thingNamed(caller, at, right);
+        const named = deps.places.thingNamed(
+          caller === "person" ? delegate : caller,
+          at,
+          right
+        );
         const said = named instanceof ElysiaStatus ? at : named.said;
         answered = `${reachWords.denied(sessionSaid(delegate), right, said)} ${tell(
           caller,
           delegate,
-          reachWords.toldDenied(sessionSaid(caller), right, said)
+          reachWords.toldDenied(grantorSaid(caller), right, said)
         )}`;
       }
       deps.publishDelegateEvent(
         delegate.machineId,
         deps.db.recordDelegateEvent({
           instanceId: delegate.id,
-          parentInstanceId: caller.id,
+          parentInstanceId: parent,
           kind: "answer",
           requestId,
           payload: { behavior: allow ? "allow" : "deny" },

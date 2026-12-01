@@ -81,6 +81,13 @@ export interface PlacesDeps {
   /** Artifact `id`, by its whole id. */
   artifact: (id: string) => ArtifactRow | undefined;
   grants: Pick<ReachGrantsDb, "grant">;
+  /**
+   * The place over a host-scope delegate's folder (workspaces.ts
+   * `isHostFolder`, caw.ts `placeRefOf`): the place its session's own
+   * folder is, as {@link PlacesDeps.placeIdOf} names it; none for any other
+   * workspace, which is a clone.
+   */
+  hostPlaceOf: (workspace: WorkspaceRow) => string | undefined;
   instance: (id: string) => InstanceRow | undefined;
   /** The sessions whose id begins with `prefix`. */
   instancesByPrefix: (prefix: string) => InstanceRow[];
@@ -191,16 +198,24 @@ export const createPlaces = (deps: PlacesDeps) => {
     projectId: session.projectId ?? null,
     sessions: [session.id],
   });
-  /** Workspace `named`, followed to the one its work went on in. */
+  /**
+   * Workspace `named`, followed to the one its work went on in: its clone,
+   * or a host-scope delegate's folder as its session's place is that
+   * folder's ({@link PlacesDeps.hostPlaceOf}), read on the host.
+   */
   const workspacePlace = (named: WorkspaceRow, also?: Reachable): TreePlace => {
     const at = deps.openedIn(named);
     const own = workspaceReachable(at);
     const thing =
       at.id === named.id ? own : together(own, workspaceReachable(named));
+    const host = deps.hostPlaceOf(at);
+    const [item] = host ? deps.workItemsIn(at.id) : [];
+    const session = item ? deps.instance(item.instanceId) : undefined;
     return {
       kind: "tree",
-      id: at.id,
+      id: host ?? at.id,
       said: workspaceLink(at.id, `workspace ${shortId(at.id)}`),
+      ...(session ? { session } : {}),
       thing: also ? together(also, thing) : thing,
     };
   };
@@ -460,7 +475,8 @@ export const createPlaces = (deps: PlacesDeps) => {
         return;
       }
       const place = workspacePlace(workspace);
-      return { key: thingKey.workspace(place.id), thing: place.thing };
+      const [key = thingKey.workspace(place.id)] = place.thing.keys;
+      return { key, thing: place.thing };
     };
     switch (kind) {
       case "workspace":
@@ -669,8 +685,50 @@ export const createPlaces = (deps: PlacesDeps) => {
     return !!deps.reach.reaches(caller, thing, "see");
   };
 
+  /**
+   * Where a chip of workspace `id` opens (dashboard reference-things.svelte.ts),
+   * whatever tree the id names: a clone's newest work item; one no item
+   * worked in, the session a place's stage clone serves, else the machine
+   * it is on; a place, the session working in its folder; a design folder,
+   * its artifact. Undefined when the hub holds nothing by it.
+   */
+  const opensOf = (
+    id: string
+  ):
+    | { item: WorkItemRow }
+    | { session: InstanceRow }
+    | { artifact: ArtifactRow }
+    | { machine: string }
+    | undefined => {
+    const session = (place: string | null | undefined) => {
+      const row = place ? deps.placeSession(place) : undefined;
+      return row ? { session: row } : undefined;
+    };
+    switch (workspaceIdKindOf(id)) {
+      case "clone": {
+        const row = deps.workspacesNamed(id).find((one) => one.id === id);
+        if (!row) {
+          return;
+        }
+        const [item] = deps.workItemsIn(row.id);
+        return item
+          ? { item }
+          : (session(row.stageFor) ?? { machine: row.machineId });
+      }
+      case "place":
+        return session(id);
+      case "design": {
+        const artifact = deps.artifact(designArtifactOf(id));
+        return artifact ? { artifact } : undefined;
+      }
+      case undefined:
+        return;
+    }
+  };
+
   return {
     handed,
+    opensOf,
     placeOf,
     reachedPlace,
     sees,

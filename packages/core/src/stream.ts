@@ -587,12 +587,21 @@ import type { TailnetServing } from "./tailnet-https";
  *    or a design map may refuse with a place's codes (`place-unreached`,
  *    `place-unnamed`, `place-none`). A page built for 117 reads those
  *    refusals closed, so it reloads first.
+ * 119: a task call given another project's task link refuses with its own
+ *    code (`task-of-another-project`) where it reused `task-id-unfit`; a
+ *    workspace chip reads where it opens from `/api/workspaces/:id/opens`,
+ *    which answers for every workspace, where `/item` answered a work item
+ *    alone; a page's create reads its `dir` at `at`, and refuses `at`
+ *    without `dir` (`artifact-page-at-alone`); a delegate's reach ask is
+ *    answered by the person at `/api/delegate-asks/:requestId/answer`. A
+ *    page built for 118 reads the new codes closed and asks the gone
+ *    route, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 118;
+export const WIRE_PROTOCOL = 119;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

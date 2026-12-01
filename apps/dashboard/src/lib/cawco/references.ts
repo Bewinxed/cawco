@@ -45,6 +45,7 @@ import {
   type ElementProps,
   plainReferenceOf,
 } from "./markdown-fleet";
+import { REFERENCE_LOOKS } from "./reference-looks";
 import { openReference, openThing } from "./reference-open.svelte";
 import { type ThingKind, thingNamed } from "./reference-things.svelte";
 import SessionReference from "./SessionReference.svelte";
@@ -93,7 +94,7 @@ const thing = (kind: ThingKind): ReferenceElement => ({
     return {
       words: named?.label || null,
       state: named?.state ?? null,
-      mark: null,
+      mark: REFERENCE_LOOKS[kind].mark,
       title:
         named?.label && named.state ? `${named.label}, ${named.state}` : null,
     };

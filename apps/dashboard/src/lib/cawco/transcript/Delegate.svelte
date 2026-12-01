@@ -3,6 +3,9 @@
   import { startsAny } from "@cawco/core/delegate-types";
   import { detach } from "@cawco/core/detach";
   import type { DelegateAskStatus } from "@cawco/core/protocol";
+  import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
+  import { delegateReachWords } from "@cawco/core/words/delegates";
+  import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   /**
    * A fleet delegate — a session this one spawned with `delegate` or
@@ -15,12 +18,19 @@
    */
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { IconChevronRight, IconExternal } from "#lib/icons.js";
+  import {
+    IconChevronRight,
+    IconClose,
+    IconExternal,
+    IconTick,
+  } from "#lib/icons.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDuration } from "#lib/utils/time.js";
 
+  import ErrorText from "../ErrorText.svelte";
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { markHue, sessionSprite } from "../mark";
@@ -32,7 +42,11 @@
   } from "../session-names.svelte";
   import { asksStore } from "../stores/asks.svelte";
   import { boardStore } from "../stores/board.svelte";
-  import { delegatesStore, readDelegate } from "../stores/delegates.svelte";
+  import {
+    answerReachAsk,
+    delegatesStore,
+    readDelegate,
+  } from "../stores/delegates.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import {
     unwatchDelegate,
@@ -207,6 +221,8 @@
       status: DelegateAskStatus;
       short: string;
       detail: string;
+      /** A reach ask's request, which the person answers here as its parent would; null for any other ask. */
+      reach: string | null;
     }> => {
       if (!id || elsewhere) {
         return [];
@@ -217,6 +233,7 @@
           status: ask.status ?? "pending",
           short: askShortOf(ask.toolName, ask.payload.input ?? {}),
           detail: askDetailOf(ask.toolName, ask.payload.input ?? {}),
+          reach: ask.toolName === REACH_ASK_TOOL ? ask.requestId : null,
         }));
       }
       const parentMessages = parent?.messages ?? [];
@@ -253,10 +270,33 @@
             status,
             short: askShort(ask.content),
             detail: askDetail(ask.content),
+            reach: null,
           };
         });
     }
   );
+  /** The reach ask the person is answering now, and how; and the hub's refusal of an answer, by its ask. */
+  let answering = $state<{ key: string; allow: boolean } | null>(null);
+  let refusals = $state<Record<string, string>>({});
+
+  /**
+   * The person's answer to reach ask `request` (its register entry `key`):
+   * they stand above every session, so it grants or refuses as its parent's
+   * answer would; its settling takes the entry out of the register.
+   */
+  async function answerReach(key: string, request: string, allow: boolean) {
+    answering = { key, allow };
+    const { [key]: _was, ...others } = refusals;
+    refusals = others;
+    try {
+      await answerReachAsk(request, allow);
+    } catch (error) {
+      refusals = { ...refusals, [key]: failureWords(error) };
+    } finally {
+      answering = null;
+    }
+  }
+
   /**
    * The asks still waiting on an answer. One lands in the register as it is
    * asked and leaves it once answered or refused, both through `reflow`.
@@ -630,6 +670,49 @@
             >{ask.status}</span
           >
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
+          {#if ask.reach}
+            {@const request = ask.reach}
+            {@const busy = answering?.key === ask.key}
+            <span
+              data-slot="peers"
+              class="ms-auto flex flex-none items-center gap-space-2 coarse:gap-space-4"
+            >
+              {#if refusals[ask.key]}
+                <ErrorText
+                  message={refusals[ask.key] ?? ""}
+                  title={delegateReachWords.refused}
+                />
+              {/if}
+              <Button
+                data-deny
+                aria-label={delegateReachWords.denyAsk(ask.short)}
+                answer="deny"
+                hit="always"
+                disabled={busy && answering?.allow === true}
+                icon={IconClose}
+                label={delegateReachWords.deny}
+                onclick={() => answerReach(ask.key, request, false)}
+                pending={busy && answering?.allow === false}
+                pendingLabel={delegateReachWords.denying}
+                size="sm"
+                variant="secondary"
+              />
+              <Button
+                data-approve
+                aria-label={delegateReachWords.allowAsk(ask.short)}
+                answer="approve"
+                hit="always"
+                disabled={busy && answering?.allow === false}
+                icon={IconTick}
+                label={delegateReachWords.allow}
+                onclick={() => answerReach(ask.key, request, true)}
+                pending={busy && answering?.allow === true}
+                pendingLabel={delegateReachWords.allowing}
+                size="sm"
+                variant="secondary"
+              />
+            </span>
+          {/if}
         </li>
       {/each}
     </ul>

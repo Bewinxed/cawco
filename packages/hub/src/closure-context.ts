@@ -108,6 +108,7 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
 import type { Admission } from "./admission";
 import type { createArtifactSessions } from "./artifact-session";
+import type { MachineFiles } from "./artifacts/design-files";
 import type { createArtifactLane } from "./artifacts/lane";
 import type { Artifacts } from "./artifacts/service";
 import type { createAsks } from "./asks";
@@ -210,6 +211,7 @@ import type { createProjectStops } from "./project-stops";
 import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
 import type { createPush } from "./push";
+import type { ReachCalls } from "./reach-calls";
 import type { RegistryShape } from "./registry";
 import type { createRelayJourney } from "./relay-journey";
 import type { createRoutines, Routines } from "./routines";
@@ -802,6 +804,8 @@ export interface ClosureContext {
     fault: MachineFault,
     words?: { next?: boolean }
   ) => string;
+  /** What reads files off a machine as a reader there reads them (artifacts/design-files.ts). */
+  machineFiles: MachineFiles;
   machineFleetItems: (machineId: string) => FleetItems;
   machineName: (machineId: string) => string;
   machinePause: MachinePause;
@@ -1002,6 +1006,7 @@ export interface ClosureContext {
   ) => PlacementInput | undefined;
   /** Where a handle's work is, who reaches it, and what a carried link hands (places.ts). */
   places: Places;
+  placeWhere: WorkItemCallsDeps["placeWhere"];
   planChanges: PlanChangeCalls | undefined;
   plans: ReturnType<typeof createPlans>;
   pluginRow: (row: FleetPlugin) => FleetPlugin;
@@ -1046,6 +1051,8 @@ export interface ClosureContext {
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;
   pushAgents: (machineId: string) => Promise<void>;
+  /** A parent's grants of reach to its delegates, and the asks for it (reach-calls.ts). */
+  reachCalls: ReachCalls;
   readMachineMedia: (
     machineId: string,
     path: string

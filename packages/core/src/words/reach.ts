@@ -122,6 +122,9 @@ export const reachWords = {
   /** `answer_delegate` on a reach ask whose delegate or thing is gone. */
   askGone: (requestId: string) =>
     `${requestId} names a delegate or a thing the hub no longer holds.`,
+  /** The person answered a request that is no delegate's reach ask. */
+  askUnknown: (requestId: string) =>
+    `${requestId} is no delegate's reach ask the hub holds.`,
   /** `answer_delegate` on a reach ask already answered. */
   askSettled: (requestId: string) =>
     `${requestId} waits on no one now: it was answered.`,
@@ -140,4 +143,6 @@ export const reachWords = {
     `- ${delegate} may ${rightSaid[right]} ${said}, granted by ${by} ${when}`,
   /** The person granted it (a link in their message). */
   byPerson: "the person",
+  /** The person as a sentence's grantor, answering a delegate's reach ask on its card. */
+  thePerson: "The person",
 };

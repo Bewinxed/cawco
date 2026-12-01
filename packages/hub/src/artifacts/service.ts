@@ -258,6 +258,7 @@ import {
   type ShownAck,
   type ShownTaking,
   type ShowStep,
+  type WorkFolder,
 } from "./shapes";
 import { routeOf } from "./sync";
 import { LIST_PAGE } from "./tools";
@@ -278,8 +279,9 @@ const merging = (existing: string, statements: string) => {
 /** The fields each kind takes, and what its refusal says it takes. */
 const KIND_FIELDS = {
   page: {
-    fields: ["program", "html", "dir", "pick", "inline"],
-    takes: "program, html or dir, pick with cards, and inline for a reply",
+    fields: ["program", "html", "dir", "at", "pick", "inline"],
+    takes:
+      "program, html or dir (read at at), pick with cards, and inline for a reply",
   },
   preview: {
     fields: ["port", "dir", "path", "at", "serve"],
@@ -4014,6 +4016,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       program: BuiltProgram | undefined;
       source: PreviewSource;
       weight: FolderWeight | undefined;
+      work: WorkFolder | undefined;
     } = {
       broken: page?.broken,
       folder: folder?.files,
@@ -4022,6 +4025,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       program,
       source,
       weight,
+      work: page?.work,
     };
     return made;
   };
@@ -4064,7 +4068,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (from instanceof ElysiaStatus) {
       return from;
     }
-    const { broken, folder, html, machineId, program, source, weight } = from;
+    const { broken, folder, html, machineId, program, source, weight, work } =
+      from;
     const served = await servedAndPlaced(making, input, {
       folder,
       source,
@@ -4082,7 +4087,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return unanswered;
     }
     letGo(movedFrom, row);
-    const made = writtenPlaced(row, making, input.dir, {
+    const made = writtenPlaced(row, making, work, {
       html,
       program,
       stage,
@@ -4128,7 +4133,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const writtenPlaced = (
     row: ArtifactRow,
     making: Making,
-    dir: string | undefined,
+    work: WorkFolder | undefined,
     {
       html,
       program,
@@ -4141,7 +4146,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   ) => {
     const made = html === null ? [] : writeMade(row, html, program);
     stampMeta(row, pageHashOf(html, program));
-    keepPublishedSources(row, program, dir, making.maker);
+    keepPublishedSources(row, program, work, making.maker);
     if (stage) {
       writeStage(row, stage);
     }
