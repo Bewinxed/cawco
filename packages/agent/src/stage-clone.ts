@@ -108,7 +108,7 @@ import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
 import { stopWorkspaceBoundary } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
-import { closeBoundary } from "./boundary/stop";
+import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { poolSourceOf } from "./clone";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { expandHome } from "./fs";
@@ -1445,10 +1445,11 @@ const isPin = (id: string): boolean =>
 
 /**
  * Everything of pin `pin` removed: for a tree an earlier build pinned, its
- * boundary closed with its scratch and door dirs (boundary/stop.ts
- * `closeBoundary`), as a design folder's is (stage-design.ts `dropDesign`),
- * and its tree at `path` deleted; its state dir, which holds a folder's
- * copy, deleted.
+ * boundary closed (boundary/stop.ts `closeBoundary`), as a design folder's
+ * is (stage-design.ts `dropDesign`), and its tree at `path` deleted; then
+ * what it has here by its id, its state dir (which holds a folder's copy),
+ * scratch and door dirs and module folder (boundary/stop.ts
+ * `removeWorkspaceDirs`).
  */
 const dropped = async (pin: string, path: string | undefined) => {
   if (path) {
@@ -1457,7 +1458,7 @@ const dropped = async (pin: string, path: string | undefined) => {
   }
   copied.delete(pin);
   await forgetInstalls(pin);
-  await removeTree(workspaceStateDir(pin));
+  await removeWorkspaceDirs(pin);
 };
 
 /**

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import {
   forgetWorkspaceTmp,
   workspaceDoorDir,
+  workspaceModulesOf,
 } from "@cawco/core/paths/workspace";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
@@ -289,9 +290,9 @@ export const stopNow = async (ref: WorkspaceRef): Promise<number[]> => {
 /**
  * control.ts `stopWorkspaceBoundary`, then the rest of the workspace on this
  * machine but its clone: on Linux, once its sandboxes are gone, the deny
- * stand-ins in its clone go (`stand-ins.ts`). Then its state and its scratch
- * dir go, and on Linux srt's temp dirs with the sockets srt leaves there
- * (REPORT.md §5o); then the dir its sockets were in. All of it in one hold
+ * stand-ins in its clone go (`stand-ins.ts`). Then what it has here by its id
+ * goes ({@link removeWorkspaceDirs}), and on Linux srt's temp dirs with the
+ * sockets srt leaves there (REPORT.md §5o). All of it in one hold
  * against starts ({@link closedWhile}): no start runs on in a state dir it
  * takes away.
  */
@@ -324,13 +325,27 @@ const closeAll = async (ref: WorkspaceRef): Promise<void> => {
       );
     }
   }
-  await removeTree(stateDir(ref.id));
-  // Its scratch dir, with whatever its commands left there, and its short
-  // name on macOS when it names that dir (the link alone).
-  await removeTree(scratchOf(ref.id));
-  forgetWorkspaceTmp(ref.id);
-  // Its sockets' dir, once nothing listens there (`workspaceDoorDir`).
-  await removeTree(workspaceDoorDir(ref.id));
+  await removeWorkspaceDirs(ref.id);
+};
+
+/**
+ * THE ONE REMOVAL OF WHAT WORKSPACE `id` HAS ON THIS MACHINE BY ITS ID ALONE,
+ * as it ends for good, whatever its copy is or whether it still stands: its
+ * state dir; its scratch dir, with whatever its commands left there, and its
+ * short name on macOS when it names that dir (the link alone); its sockets'
+ * dir, once nothing listens there (`workspaceDoorDir`); and the folder in the
+ * workspaces' cache its `node_modules` links into (`workspaceModulesOf`,
+ * workspace-modules.ts), which no other workspace reads. Every close for good
+ * runs it: {@link closeBoundary}, and a close that finds no copy to close
+ * (workspace.ts `closeCloneNow`). A close that took the state dir and left the
+ * module folder kept ~10 GB of them past their workspaces (2026-12-01).
+ */
+export const removeWorkspaceDirs = async (id: string): Promise<void> => {
+  await removeTree(stateDir(id));
+  await removeTree(scratchOf(id));
+  forgetWorkspaceTmp(id);
+  await removeTree(workspaceDoorDir(id));
+  await removeTree(workspaceModulesOf(id));
 };
 
 /** Waits for each sandbox init in `inners` to be gone, up to {@link STOP_TIMEOUT_MS}; answers whether all are. */

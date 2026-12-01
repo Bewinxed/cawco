@@ -43,10 +43,11 @@ import {
 import { ownCommitsShell } from "@cawco/core/own-commits";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import {
-  forgetWorkspaceTmp,
   workspaceCacheDir,
   workspaceCarriesDir,
   workspaceCreateFile,
+  workspaceModulesDir,
+  workspaceModulesOf,
   workspaceScratchDir,
   workspacesDir,
   workspaceTmpDir,
@@ -106,7 +107,7 @@ import { addAccount, addSpill } from "./boundary/decisions";
 import { ensureBoundary } from "./boundary/ensure";
 import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
-import { closeBoundary } from "./boundary/stop";
+import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { heldBy, runsIn } from "./boundary/watch";
 import {
   type CarrySource,
@@ -187,7 +188,6 @@ import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
-import { workspaceModulesRoot } from "./workspace-modules";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
@@ -1982,13 +1982,13 @@ const swiftPackages = async (dir: string, depth = 6): Promise<string[]> => {
 /**
  * The folders in the workspaces' cache (paths/workspace.ts `workspaceCacheDir`) that
  * belong to workspace `id` alone, its copy at `clone`, each built from it and
- * read by nothing else:
- * - on Linux, the folder its `node_modules` links to, `modules/<id>`
- *   (workspace-modules.ts): a view's only one, since a view's path is the
- *   person's folder, which names nothing of the workspace's; and for a copy,
- *   the folder of `modules/` its `node_modules` link leads into, whatever it
- *   is named (a clone linked before the folders were named by workspace has
- *   `modules/<clone's folder name>`);
+ * read by nothing else, beside the one named by its id, `modules/<id>`, which
+ * goes with its state dir (boundary/stop.ts `removeWorkspaceDirs`); none for a
+ * view, whose path is the person's folder, which names nothing of the
+ * workspace's. For a copy:
+ * - on Linux, the folder of `modules/` its `node_modules` link leads into
+ *   when that is named otherwise (a clone linked before the folders were
+ *   named by workspace has `modules/<clone's folder name>`);
  * - its Apple build root, `xdg/cawco-apple.noindex/<clone's folder name>`,
  *   where build-both.sh syncs, builds (DerivedData) and logs (~5 GB), and
  *   its lock;
@@ -2004,23 +2004,23 @@ const cacheOfWorkspace = async (
   clone: string,
   form: LayerForm
 ): Promise<string[]> => {
-  const modules = workspaceModulesRoot(id);
   if (form === "overlay") {
-    return [modules];
+    return [];
   }
   const cache = workspaceCacheDir();
   const apple = join(cache, "xdg", "cawco-apple.noindex");
   const name = basename(clone);
   const linked = await readlink(join(clone, "node_modules")).catch(() => "");
   const linkedModules =
-    dirname(dirname(linked)) === join(cache, "modules") &&
-    basename(linked) === "node_modules"
+    dirname(dirname(linked)) === workspaceModulesDir() &&
+    basename(linked) === "node_modules" &&
+    dirname(linked) !== workspaceModulesOf(id)
       ? [dirname(linked)]
       : [];
   const owned = [
     join(apple, name),
     join(apple, ".locks", name),
-    ...new Set([modules, ...linkedModules]),
+    ...linkedModules,
   ];
   if (process.platform !== "darwin") {
     return owned;
@@ -2175,7 +2175,8 @@ const carryChanged = (
  * deleted. Holding nothing, the clone is deleted with what it owns in the
  * workspaces' cache ({@link cacheOfWorkspace}), the files a tracked
  * `.gitignore` covers with it;
- * `closeBoundary` takes its state and scratch dirs.
+ * `closeBoundary` takes its state and scratch dirs and its module folder
+ * (boundary/stop.ts `removeWorkspaceDirs`).
  */
 export const archiveWorkspace = (
   asked: WorkspaceArchive
@@ -2514,16 +2515,8 @@ const closeCloneNow = async (
   carryHeld: boolean
 ): Promise<WorkspaceArchived> => {
   const path = request.path ?? (await createdPath(request.id));
-  const forget = async () => {
-    await Promise.all(
-      [join(workspacesDir(), request.id), workspaceScratchDir(request.id)].map(
-        removeTree
-      )
-    );
-    forgetWorkspaceTmp(request.id);
-  };
   if (!path) {
-    await forget();
+    await removeWorkspaceDirs(request.id);
     return { carry: null };
   }
   const workspace: WorkspaceRef = { id: request.id, path };
@@ -2534,12 +2527,13 @@ const closeCloneNow = async (
   await endLeftInside(workspace);
   const layer = await layerOf(workspace.id, workspace.path);
   if (!layer) {
-    // No layer there (a create cut short before it made one): nothing of the
-    // folder is the workspace's.
+    // No layer there (a create cut short before it made one, or a clone
+    // already gone from its path): nothing of the folder is the workspace's,
+    // and what it has here by its id goes as for any close
+    // (boundary/stop.ts `removeWorkspaceDirs`).
     await closeBoundary(workspace);
-    await forget();
     console.info(
-      `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state and scratch dir are gone`
+      `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state, scratch dir and module folder are gone`
     );
     return { carry: null };
   }
@@ -2643,7 +2637,7 @@ const readAndClose = async (
   // fleet's moves for an archive.
   await Promise.all([...cached.map(removeTree), dropPlaceSet(workspace.path)]);
   console.info(
-    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir and ${cached.length} cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${carry ? ", its carry's commits on top" : ""}` : ""}`
+    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached.length} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${carry ? ", its carry's commits on top" : ""}` : ""}`
   );
   return head ? { carry, head } : { carry };
 };

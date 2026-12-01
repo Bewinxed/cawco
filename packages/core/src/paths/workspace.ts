@@ -19,6 +19,18 @@ export const workspaceCacheDir = (): string =>
   join(homedir(), ".cawco", "workspace-cache");
 
 /**
+ * The folders in {@link workspaceCacheDir} each workspace's `node_modules`
+ * links into, one per workspace (agent workspace-modules.ts), and nothing
+ * else: what is here is a workspace's own, and goes with it.
+ */
+export const workspaceModulesDir = (): string =>
+  join(workspaceCacheDir(), "modules");
+
+/** The folder of {@link workspaceModulesDir} workspace `id`'s `node_modules` links into. */
+export const workspaceModulesOf = (id: string): string =>
+  join(workspaceModulesDir(), id);
+
+/**
  * Where a workspace's unlanded work is saved when a person archives it
  * anyway (core `WorkspaceUnlanded` `carry`), one folder per archive: outside
  * every workspace's reach, so no workspace writes or deletes one.
