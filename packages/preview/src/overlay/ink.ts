@@ -212,8 +212,6 @@ export interface InkDeps {
   pageSized: (el: Element) => boolean;
   /** The pins, drawn after the ink when what they stand on changed (never for a scroll: each pill stands on its element by CSS, pins.ts). */
   pins: () => Pins;
-  /** The count of the page's changes of more than words: an element put in, taken out or renamed, or the window's width (page.ts `shapesNow`). */
-  shapes: () => number;
   /** Whether this view shows the sheet's story the mark on `anchor` was made on (made-view.ts `showsStory`): a group on another story stands nowhere here. */
   showsStory: (anchor: PageAnchor) => boolean;
   /** `el`'s words as an anchor reads them (page.ts `textOf`). */
@@ -671,8 +669,65 @@ export function startInk(deps: InkDeps): Ink {
   };
   /** Watches what {@link boxesToWatch} names: the boxes for their size, the marks' own elements for the viewport too. */
   const watchBoxes = ({ boxes, marks }: ReturnType<typeof boxesToWatch>) => {
-    watchSet(watched, boxes, (doc) => sizesIn(doc, later));
-    watchSet(seen, marks, (doc) => seenIn(doc, later));
+    watchSet(watched, boxes, (doc) => sizesIn(doc, boxesChanged));
+    watchSet(seen, marks, (doc) => seenIn(doc, boxesChanged));
+  };
+
+  /**
+   * Whether each element a mark's anchor found is drawn here, as last read
+   * ({@link drawnHere}): kept until what can draw or undraw it changes, so
+   * a frame of the page's changes elsewhere reads no layout for it. Let go
+   * of whole when a watched box resizes or comes into or out of view
+   * ({@link boxesChanged}), a stylesheet changes, or the window resizes;
+   * one by one when a change lands on the element or on one over it (a
+   * class, a style, `hidden`, the element moved), read by {@link moves}.
+   * Kept only while {@link moves} hears the page: with no mark held, each
+   * read is afresh.
+   */
+  const drawnKnown = new Map<Element, boolean>();
+  const drawnNow = (el: Element): boolean => {
+    const known =
+      watchingMoves && el.isConnected ? drawnKnown.get(el) : undefined;
+    if (known !== undefined) {
+      return known;
+    }
+    const isDrawn = drawnHere(el);
+    if (watchingMoves) {
+      drawnKnown.set(el, isDrawn);
+    }
+    return isDrawn;
+  };
+  /** A watched box resized, or came into or out of view: what is drawn is read again, on the next frame. */
+  function boxesChanged() {
+    drawnKnown.clear();
+    later();
+  }
+  addEventListener("resize", () => drawnKnown.clear());
+  /** Whether `record` changed a stylesheet: a `<style>` or `<link>` put in, taken out or rewritten, which may draw or undraw anything. */
+  const restyles = (record: MutationRecord): boolean =>
+    [record.target, ...record.addedNodes, ...record.removedNodes].some(
+      (node) => {
+        const name =
+          node.nodeType === Node.ELEMENT_NODE
+            ? (node as Element).localName
+            : node.parentElement?.localName;
+        return name === "style" || name === "link";
+      }
+    );
+  /** What {@link drawnKnown} holds let go of where `records` may have drawn or undrawn it. */
+  const forgetDrawnBy = (records: MutationRecord[]) => {
+    if (drawnKnown.size === 0) {
+      return;
+    }
+    if (records.some(restyles)) {
+      drawnKnown.clear();
+      return;
+    }
+    for (const el of drawnKnown.keys()) {
+      if (records.some((record) => record.target.contains(el))) {
+        drawnKnown.delete(el);
+      }
+    }
   };
 
   /**
@@ -683,7 +738,9 @@ export function startInk(deps: InkDeps): Ink {
    * again on the next frame; with none, nothing is watched.
    */
   const moves = new MutationObserver((records) => {
-    if (records.some((record) => !ownNode(record.target))) {
+    const page = records.filter((record) => !ownNode(record.target));
+    if (page.length > 0) {
+      forgetDrawnBy(page);
       later();
     }
   });
@@ -693,6 +750,7 @@ export function startInk(deps: InkDeps): Ink {
       if (watchingMoves) {
         moves.disconnect();
         watchingMoves = false;
+        drawnKnown.clear();
       }
       return;
     }
@@ -1283,11 +1341,11 @@ export function startInk(deps: InkDeps): Ink {
     const { by, el } = found;
     const doc = el.ownerDocument;
     const whole = el === doc.body || el === doc.documentElement;
-    const drawnNow = drawnHere(el);
-    if (!drawnNow) {
+    const isDrawn = drawnNow(el);
+    if (!isDrawn) {
       unshown.add(el);
     }
-    return [el === on, by, whole ? "" : deps.textOf(el), drawnNow];
+    return [el === on, by, whole ? "" : deps.textOf(el), isDrawn];
   };
 
   /** The elements marks' anchors find but drawn in no box here, as the last {@link whereNow} read them. */
@@ -1348,17 +1406,17 @@ export function startInk(deps: InkDeps): Ink {
 
   /**
    * Where the marks stand, read and nothing written, the ink's apart from
-   * the pins'. The ink's: the count of the page's changes of more than
-   * words, the page's extent, the box in the page of each element a group
-   * stands on as the last draw placed it, and what each group's anchor
-   * finds now ({@link foundNow}). The pins': what each pin's anchor finds
-   * now, and nothing of where it is: a pill stands on its element by CSS
-   * anchor positioning (pins.ts), so the browser moves it with every scroll
-   * and layout, and a pin is drawn again only when what it stands on is
-   * another element, reads otherwise, or is drawn or undrawn. Two reads
-   * alike mean a draw would place those marks where they stand: words the
-   * page writes elsewhere (a counter, a clock, a progress label on every
-   * scroll frame) draw nothing again.
+   * the pins'. The ink's: the page's extent, the box in the page of each
+   * element a group stands on as the last draw placed it, and what each
+   * group's anchor finds now ({@link foundNow}). The pins': what each pin's
+   * anchor finds now, and nothing of where it is: a pill stands on its
+   * element by CSS anchor positioning (pins.ts), so the browser moves it
+   * with every scroll and layout, and a pin is drawn again only when what it
+   * stands on is another element, reads otherwise, or is drawn or undrawn.
+   * Two reads alike mean a draw would place those marks where they stand:
+   * what the page puts in, takes out or writes elsewhere (a counter, a
+   * toast, an animation's elements) draws nothing again, and with no ink
+   * on the page reads none of its layout ({@link drawnNow}).
    */
   const whereNow = (): Where => {
     unshown = new Set();
@@ -1383,7 +1441,6 @@ export function startInk(deps: InkDeps): Ink {
         placed.size + inkFound.length === 0
           ? ""
           : JSON.stringify([
-              deps.shapes(),
               document.body?.scrollWidth ?? 0,
               document.body?.scrollHeight ?? 0,
               [...placed.values()].map(({ anchor }) =>
