@@ -103,13 +103,13 @@ export const reachWords = {
 
   /** What the delegate is told of a grant made to it. */
   toldGranted: (grantor: string, right: ReachRight, said: string, at: string) =>
-    `${grantor} granted you the right to ${rightSaid[right]} ${said} (at="${at}").`,
+    `${grantor} allowed you to ${rightSaid[right]} ${said} (at="${at}").`,
   /** What the delegate is told of grants revoked. */
   toldRevoked: (grantor: string, rights: readonly ReachRight[], said: string) =>
     `${grantor} revoked your right to ${rights.map((right) => rightSaid[right]).join(", ")} ${said}.`,
   /** What the delegate is told when its parent denies its ask. */
   toldDenied: (parent: string, right: ReachRight, said: string) =>
-    `${parent} refused your ask to ${rightSaid[right]} ${said}. Go on without it, or ask it why with handoff.`,
+    `${parent} denied your ask to ${rightSaid[right]} ${said}. Continue without it, or ask why with handoff.`,
   /** `answer_delegate` refused a reach ask. */
   denied: (delegate: string, right: ReachRight, said: string) =>
     `Refused ${delegate} the right to ${rightSaid[right]} ${said}.`,
@@ -124,7 +124,7 @@ export const reachWords = {
     `${requestId} names a delegate or a thing the hub no longer holds.`,
   /** The person answered a request that is no delegate's reach ask. */
   askUnknown: (requestId: string) =>
-    `${requestId} is no delegate's reach ask the hub holds.`,
+    `No open delegate reach ask matches ${requestId}.`,
   /** `answer_delegate` on a reach ask already answered. */
   askSettled: (requestId: string) =>
     `${requestId} waits on no one now: it was answered.`,
