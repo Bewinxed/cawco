@@ -782,14 +782,17 @@ async function todayOf(
 }
 
 /**
- * Where a pair sets the board: picked (`data-pair`) or held (its hold
- * button down). A cut pair's hold button is set in its pair besides, its
- * cut pieces small; an uncut pair's is not, so its whole files are
- * fetched only once it is picked or held.
+ * Where a pair sets the board: picked or held (`data-pair`, which the board
+ * points at a held hold button's pair, DesignBoard.svelte). A cut pair's
+ * hold button is set in its pair besides, its cut pieces small; an uncut
+ * pair's is not, so its whole files are fetched only once it is picked or
+ * held. Today's pair is the base sheet's, so it has no board place. No
+ * place reads the hold through `:has()` on the board: Chromium restyles a
+ * `:has()` subject on every node put anywhere under it, matching the
+ * argument over the whole board each time.
  */
 const placesOf = (slug: string, today: boolean, uncut: boolean) => [
   ...(today ? [] : [`[data-board][data-pair="${slug}"]`]),
-  `[data-board]:has([data-pair-hold="${slug}"]:active)`,
   ...(uncut ? [] : [`[data-pair-hold="${slug}"]`]),
 ];
 
@@ -887,10 +890,10 @@ const css = `/* Written by scripts/type-pairs.ts (it says where each face comes 
    The pairs the board's Type pair dial sets it in, for the board only:
    nothing in the product reads these families. The board names its pair
    by \`data-pair\` and each hold button by \`data-pair-hold\`; holding a
-   pair's button down (\`:active\`, by pointer or by keyboard) sets the
-   board in that pair for as long as it is held. CSS alone: the hold's
-   rule outweighs the pair's. A face is fetched only when text is set in
-   it, so the board loads a pair's pieces once it is picked or held. */
+   pair's button down (by pointer or by keyboard) points \`data-pair\` at
+   it for as long as it is held (DesignBoard.svelte). A face is fetched
+   only when text is set in it, so the board loads a pair's pieces once it
+   is picked or held. */
 ${faceRules.join("\n")}
 
 @layer components {
