@@ -415,6 +415,14 @@
   --color-selected-ink: light-dark(var(--color-coral-11), oklch(83% 0.085 34));
   --color-selected-icon: light-dark(var(--color-coral-10), oklch(74% 0.13 34));
   --color-chip-chosen-ink: oklch(100% 0 0);
+  /* Tune's marks over a drawing (the chosen element's edge, its grips, what
+     a change moves): a magenta no product state wears, so the element he
+     tunes never reads as the product's own selected or focused state. */
+  --color-tune-ink: light-dark(oklch(52% 0.21 335), oklch(75% 0.16 335));
+  --color-tune-wash: light-dark(
+    oklch(52% 0.21 335 / 0.14),
+    oklch(75% 0.16 335 / 0.2)
+  );
   --color-on-ink: var(--color-neutral-1);
   /* Focus: one 2px coral ring, keyboard focus only. */
   --color-focus-ring: light-dark(oklch(55% 0.165 33), oklch(76% 0.12 34));

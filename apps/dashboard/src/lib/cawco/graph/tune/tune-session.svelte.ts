@@ -87,6 +87,18 @@ interface Held {
 const partKey = (part: TunePart, scope: TuneScope): string =>
   `${part.field}:${part.sides.join(",")}:${scope}`;
 
+/** What a scope moves, every waiting change's source taken together. */
+export interface TuneReachSum {
+  /** Files that use them which draw nothing on this page. */
+  beyond: string[];
+  /** Every file that uses them. */
+  files: string[];
+  /** The most elements one moves across the drawing. */
+  graph: number;
+  /** The most elements one moves in the chosen element's frame. */
+  here: number;
+}
+
 /** What the face says under its foot after a keep or an ask. */
 export type TuneStatus =
   | { kind: "kept" | "asked"; words: string }
@@ -659,33 +671,42 @@ export class TuneSession {
     this.#mark();
   }
 
-  /** What each scope moves on the face's element: the widest source of its first moved field, else of its first value a scope can write. */
-  reachOf(scope: TuneScope): TuneReached | null {
+  /**
+   * What a scope moves on the face's element: every waiting change's source
+   * at that scope taken together (the files they use, the most elements one
+   * moves here and across the drawing), else every value's that scope can
+   * write; null where it can write none.
+   */
+  reachOf(scope: TuneScope): TuneReachSum | null {
     const one = this.element;
     if (!one) {
       return null;
     }
     const keys = this.#fieldKeys(one);
-    const order = [
-      ...keys.filter((key) => one.fields[key] !== undefined),
-      ...keys,
-    ];
-    for (const key of order) {
-      for (const part of this.#partsOf(one, key)) {
+    const moved = keys.filter((key) => one.fields[key] !== undefined);
+    const sources = (moved.length > 0 ? moved : keys).flatMap((key) =>
+      this.#partsOf(one, key).flatMap((part) => {
         const reach = part.scopes[scope];
-        if (reach.writable) {
-          const index = Math.min(
-            one.sources[partKey(part, scope)] ?? 0,
-            reach.sources.length - 1
-          );
-          const source = reach.sources[index];
-          if (source) {
-            return source;
-          }
+        if (!reach.writable) {
+          return [];
         }
-      }
+        const index = Math.min(
+          one.sources[partKey(part, scope)] ?? 0,
+          reach.sources.length - 1
+        );
+        const source = reach.sources[index];
+        return source ? [source] : [];
+      })
+    );
+    if (sources.length === 0) {
+      return null;
     }
-    return null;
+    return {
+      here: Math.max(...sources.map((each) => each.here)),
+      graph: Math.max(...sources.map((each) => each.graph)),
+      files: [...new Set(sources.flatMap((each) => each.files))],
+      beyond: [...new Set(sources.flatMap((each) => each.beyond))],
+    };
   }
 
   #fieldKeys(one: Held): FieldKey[] {
