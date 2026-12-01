@@ -1,6 +1,6 @@
 /**
  * `bun run empty-figures`: draws the empty states' figures with the Anatomy
- * kit (vendor/anatomy) into src/lib/cawco/empty-figures/, one SVG each, and
+ * kit (vendor/anatomy) into src/lib/components/ui/empty/figures/, one SVG each, and
  * writes src/lib/tokens/empty-figure.css, the sheet that paints the kit's
  * parts in the figure's inks (`figure-inks`, theme.css) and runs each
  * figure's one moving part. The page only shows them: no figure costs it
@@ -197,7 +197,7 @@ ${Object.entries(DOTS)
 for (const [name, draw] of Object.entries(FIGURES)) {
   await writeOrCheck({
     name: "empty-figures",
-    out: `src/lib/cawco/empty-figures/${name}.svg`,
+    out: `src/lib/components/ui/empty/figures/${name}.svg`,
     made: `${shipped(draw())}\n`,
     standing: `${name}.svg stands as drawn`,
     stale: "is not what its drawing makes",

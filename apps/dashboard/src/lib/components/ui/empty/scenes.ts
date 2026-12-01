@@ -1,11 +1,12 @@
 /**
- * The empties that fill a panel with a figure (ui/empty/EmptyFigure), each
- * an instrument whose working is what the empty means, drawn once by
- * scripts/empty-figures.ts: its drawing and its words.
+ * The empties that fill a panel with a figure (EmptyFigure), each an
+ * instrument whose working is what the empty means, drawn once by
+ * scripts/empty-figures.ts: its drawing and its words, the one source of
+ * both wherever the kit draws that empty (EmptyScene).
  */
-import machines from "./machines.svg?raw";
-import review from "./review.svg?raw";
-import sessions from "./sessions.svg?raw";
+import machines from "./figures/machines.svg?raw";
+import review from "./figures/review.svg?raw";
+import sessions from "./figures/sessions.svg?raw";
 
 export type FigureScene = "machines" | "review" | "sessions";
 

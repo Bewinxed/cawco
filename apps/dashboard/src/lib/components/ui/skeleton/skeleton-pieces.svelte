@@ -86,14 +86,14 @@
 <script lang="ts">
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { EmptyScene } from "#lib/components/ui/empty/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Row, RowList } from "#lib/components/ui/row/index.js";
   /**
    * The pieces the kit's skeletons stand for, drawn from the kit's own
-   * parts with the data they are given: a list of machine rows (or its
-   * empty state), a session's card, a file's picture card, and a framed
+   * parts with the data they are given: a list of machine rows (or the
+   * kit's empty fleet, EmptyScene's machines), a session's card, a file's picture card, and a framed
    * page, whose well takes whatever height its place gives it (its
    * `data-bones-stretch`: the skeleton's `fill`). /dev/bones
    * draws them with the capture's data for `bun run bones`; the skeleton's
@@ -164,15 +164,7 @@
         {/each}
       </RowList>
     {:else}
-      <EmptyState
-        icon={IconServer}
-        line="Pair a machine and its sessions show here."
-        title="No machines yet"
-      >
-        {#snippet action()}
-          <Button size="sm" variant="outline">Add a machine</Button>
-        {/snippet}
-      </EmptyState>
+      <EmptyScene scene="machines" />
     {/if}
   </div>
 {:else if piece === "card"}
