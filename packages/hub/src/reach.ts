@@ -12,17 +12,19 @@
  * - `see`: read its files, open a view of them, read its artifacts, pins
  *   and report. Its own; a session of the caller's line in the same
  *   project worked there or holds it; the caller leads its project; its
- *   writers left it to the project; or it was granted to the caller or a
- *   session above it (a parent's `reach_grant`, or a link a carried
- *   message handed, places.ts `handed`).
+ *   writers left it to the project; or it was granted to the caller itself
+ *   (a parent's `reach_grant`, or a link a carried message handed,
+ *   places.ts `handed`). A grant is its grantee's alone: one to a parent
+ *   reaches none of its delegates, each of which needs its own (the owner
+ *   on card passing-work#side: "it needs to be explicit").
  * - `copy`: copy its whole tree (`delegate from`) or run a command there (a
  *   preview's `serve`). Its own; a session above the work in its delegation
  *   tree, in the same project; the caller leads its project; or a copy grant
- *   to the caller or a session above it.
+ *   to the caller.
  * - `message`: `handoff` to its session. The caller is the person's own
  *   session (no work item: it answers to the person, not to a parent); the
  *   session is in the caller's line; one of them leads the other's project;
- *   or a message grant to the caller or a session above it.
+ *   or a message grant to the caller.
  *
  * Giving finished work another turn is no right here: who may stays
  * work-items.ts `reopens`.
@@ -244,11 +246,7 @@ export const createReach = (deps: ReachDeps) => {
     }
     const up = above(caller);
     const byGrant = () =>
-      granted(
-        thing,
-        right,
-        (grantee) => grantee === caller.id || up.has(grantee)
-      )
+      granted(thing, right, (grantee) => grantee === caller.id)
         ? "granted"
         : null;
     if (right === "message") {

@@ -19,7 +19,7 @@
  * Each tree place carries what reach.ts judges of it ({@link Reachable}),
  * so a caller asks `reaches` once with the right its use needs
  * ({@link Places.reachedPlace}). A link a carried message names hands its
- * receiver, and the sessions under it, the sight of what it names
+ * receiver alone the sight of what it names, when it had none
  * ({@link Places.handed}); a parent's grant names the thing a grant is
  * written under ({@link Places.thingNamed}).
  */
@@ -504,7 +504,10 @@ export const createPlaces = (deps: PlacesDeps) => {
    * session `receiver` (card passing-work#handed): each thing one names
    * that its sender sees (reach.ts; the person sees everything) is granted
    * to the receiver to see from now on, the sender its grantor (null: the
-   * person). A link to something the sender does not reach grants nothing.
+   * person). A link to something the sender does not reach grants nothing,
+   * and one the receiver already sees writes no grant: a delegate's report
+   * linking its own work to its parent would otherwise stand as a grant
+   * that outlives the line it came from.
    */
   const handed = (origin: NeutralOrigin, receiver: string, text: string) => {
     const person = origin.kind === "human";
@@ -512,7 +515,8 @@ export const createPlaces = (deps: PlacesDeps) => {
       origin.kind === "peer" && origin.fromSession
         ? deps.instance(origin.fromSession)
         : undefined;
-    if (!(person || sender) || sender?.id === receiver) {
+    const to = deps.instance(receiver);
+    if (!(person || sender) || sender?.id === receiver || !to) {
       return;
     }
     const named = [
@@ -531,7 +535,8 @@ export const createPlaces = (deps: PlacesDeps) => {
       if (
         !one ||
         granted.has(one.key) ||
-        (sender && !deps.reach.reaches(sender, one.thing, "see"))
+        (sender && !deps.reach.reaches(sender, one.thing, "see")) ||
+        deps.reach.reaches(to, one.thing, "see")
       ) {
         continue;
       }
