@@ -53,7 +53,7 @@
   data-slot="native-select-wrapper"
 >
   <select
-    class="h-(--select-h) w-full focus-visible:outline-off min-w-0 overflow-hidden text-ellipsis whitespace-nowrap select-none appearance-none rounded-sm bg-transparent pe-space-8 ps-space-3 type-body text-tx [--select-h:var(--spacing-control-md)] [--select-reach:max(calc((var(--select-h)-var(--spacing-control-lg))/2),calc(var(--hit-gap-y,var(--spacing-control-lg))/-2))] selection:bg-accent selection:text-on-accent placeholder:text-tx-2 disabled:pointer-events-none disabled:cursor-not-allowed coarse:mt-(--select-reach) coarse:mb-(--select-reach) coarse:h-[calc(var(--select-h)-2*var(--select-reach))]"
+    class="h-(--select-h) w-full focus-visible:outline-off min-w-0 overflow-hidden text-ellipsis whitespace-nowrap select-none appearance-none rounded-sm bg-transparent pe-field-glyph-end ps-space-3 type-body text-tx [--select-h:var(--spacing-control-md)] [--select-reach:max(calc((var(--select-h)-var(--spacing-control-lg))/2),calc(var(--hit-gap-y,var(--spacing-control-lg))/-2))] selection:bg-accent selection:text-on-accent placeholder:text-tx-2 disabled:pointer-events-none disabled:cursor-not-allowed coarse:mt-(--select-reach) coarse:mb-(--select-reach) coarse:h-[calc(var(--select-h)-2*var(--select-reach))]"
     data-slot="native-select"
     bind:this={ref}
     bind:value

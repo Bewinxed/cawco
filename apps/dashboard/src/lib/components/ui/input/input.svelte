@@ -179,8 +179,8 @@
    * (WebCore html.css) are left unpainted where they stand (Blink takes an
    * author `opacity` there but not `display`), so a press on them still
    * opens the list; Gecko draws none. The field keeps the glyph's room
-   * itself (`pe-space-8`), so typed text stops a `space-1` before it in
-   * every engine. The glyph ends its words' inset (`space-3`) inside the
+   * itself (`pe-field-glyph-end`), so typed text stops the field glyph's
+   * room (theme.css `field-glyph`) before it in every engine. The glyph ends its words' inset (`space-3`) inside the
    * field's edge, as a select's and a native select's do: the area has no
    * edge of its own, so the glyph stands in a box laid on the field's
    * inside.
@@ -194,7 +194,7 @@
           own,
           looks.field(),
           suggests &&
-            "pe-space-8 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-list-button]:opacity-0"
+            "pe-field-glyph-end [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-list-button]:opacity-0"
         )
       : cn(own, looks.box(), looks.field(), className)
   );
