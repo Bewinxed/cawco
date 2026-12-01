@@ -1660,6 +1660,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     });
   };
   const {
+    argDialsRefused,
     askVerify,
     comparedStill,
     componentHash,
@@ -6163,6 +6164,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const asked = canvasAsked(row, input);
       if (asked instanceof ElysiaStatus) {
         return asked;
+      }
+      // An arg dial a story's component doesn't take would never draw: refused naming it.
+      const unset = await argDialsRefused(row, input.dials);
+      if (unset) {
+        return unset;
       }
       const { files, spec } = asked;
       // Its new address on the same live stage (served.ts `sheetOf`).
