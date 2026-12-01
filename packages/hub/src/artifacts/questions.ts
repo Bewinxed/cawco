@@ -48,6 +48,9 @@ import type {
 } from "@cawco/core/session-questions";
 import { cssEscape } from "./page-changes";
 
+/** What a card's question key starts with: `card:<id>`. */
+export const CARD_KEY = "card:";
+
 /** What he answered with, in his words. */
 export interface QuestionAnswer {
   at: string;
@@ -233,7 +236,7 @@ const askedOn = (input: QuestionsInput): Asked[] => {
   const cards = input.cards.map((asked): Asked => {
     const words = asked.card?.question ?? asked.id;
     return {
-      key: `card:${asked.id}`,
+      key: `${CARD_KEY}${asked.id}`,
       kind: "card",
       link: decisionLink(artifact.id, asked.id, words),
       stop: { card: asked.id },
@@ -278,7 +281,7 @@ export const answersOf = (
   return {
     asked: asked.length,
     answered: asked.length - open.length,
-    firstOpen: card?.key.slice("card:".length) ?? null,
+    firstOpen: card?.key.slice(CARD_KEY.length) ?? null,
   };
 };
 

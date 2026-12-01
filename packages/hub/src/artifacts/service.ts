@@ -221,7 +221,7 @@ import {
 import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
-import { type Question, stillAsked } from "./questions";
+import { CARD_KEY, type Question, stillAsked } from "./questions";
 import { servedOf, serverOf, sheetOf } from "./served";
 import {
   type ArtifactInput,
@@ -1818,6 +1818,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     };
   };
 
+  /**
+   * The agent's closes of a page's cards (`question_close`), by card id:
+   * a card taken or withdrawn asks no one, a member of Who decides
+   * included.
+   */
+  const cardCloses = (doc: Doc): Record<string, QuestionClose> =>
+    Object.fromEntries(
+      Object.entries(closesOf(doc)).flatMap(([key, close]) =>
+        key.startsWith(CARD_KEY) ? [[key.slice(CARD_KEY.length), close]] : []
+      )
+    );
+
   /** Each of `cards` (of all `all` on artifact `id`), routed by Who decides and said as a line ({@link ArtifactServiceDeps.decides}). */
   const routedOn = async (
     asker: InstanceRow,
@@ -1827,9 +1839,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   ) => {
     const row = db.get(id);
     const none: Record<string, string> = {};
-    return row
-      ? await deps.decides.routed(asker, row, cards, all, stateOf(docs.doc(id)))
-      : none;
+    if (!row) {
+      return none;
+    }
+    const doc = docs.doc(id);
+    return await deps.decides.routed(asker, row, {
+      all,
+      cards,
+      closes: cardCloses(doc),
+      state: stateOf(doc),
+    });
   };
 
   /** What a create answers of a decision page's cards' routes ({@link routedOn}); nothing when none is said. */
@@ -5608,9 +5627,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
-     * Page `artifactId`'s cards among `cards` that are still open, with all
-     * its cards and its picks, as a Who decides brief reads them
-     * (settling.ts); undefined when the page or its program is gone.
+     * Page `artifactId`'s cards among `cards` that are still open (no pick,
+     * not taken or withdrawn by the agent), with all its cards, its picks
+     * and its closes, as a Who decides brief reads them (settling.ts);
+     * undefined when the page or its program is gone.
      */
     pageCards: (artifactId: string, cards: readonly string[]) => {
       const row = db.get(artifactId);
@@ -5619,18 +5639,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return;
       }
       const all = readKept(program).cards;
-      const state = stateOf(docs.doc(row.id));
+      const doc = docs.doc(row.id);
+      const state = stateOf(doc);
+      const closes = cardCloses(doc);
       return {
         row,
         all,
+        closes,
         state,
         cards: all.filter(
-          (card) => cards.includes(card.id) && !pickMade(card, state[card.id])
+          (card) =>
+            cards.includes(card.id) &&
+            !closes[card.id] &&
+            !pickMade(card, state[card.id])
         ),
       };
     },
 
-    /** The open decision pages' cards filed under kind `kind` with no pick yet, by page (Who decides' kinds). */
+    /** The open decision pages' cards filed under kind `kind` with no pick yet and not closed by the agent, by page (Who decides' kinds). */
     waitingUnder: (
       kind: string
     ): { cards: string[]; program: string; row: ArtifactRow }[] =>
@@ -5639,10 +5665,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (program === undefined) {
           return [];
         }
-        const state = stateOf(docs.doc(row.id));
+        const doc = docs.doc(row.id);
+        const state = stateOf(doc);
+        const closes = cardCloses(doc);
         const cards = readKept(program)
           .cards.filter(
-            (card) => card.kind === kind && !pickMade(card, state[card.id])
+            (card) =>
+              card.kind === kind &&
+              !closes[card.id] &&
+              !pickMade(card, state[card.id])
           )
           .map((card) => card.id);
         return cards.length > 0 ? [{ row, program, cards }] : [];
@@ -7188,6 +7219,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       console.log(
         `[artifacts] ${row.name} ${question.key} ${close.as} by ${instance.id}`
       );
+      if (close.as === "withdrawn" && question.kind === "card") {
+        // Its member of Who decides has it no more (db decides.ts `holds`).
+        deps.decides.withdrawn(
+          row.id,
+          question.key.slice(CARD_KEY.length),
+          new Date(close.at)
+        );
+      }
       deps.needsMoved();
       deps.questionsMoved(row.id);
       const closed: QuestionClosed = {

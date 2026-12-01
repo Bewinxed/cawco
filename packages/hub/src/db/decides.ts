@@ -44,11 +44,14 @@ type MemberRow = typeof decidesMembers.$inferSelect;
 type SettingsRow = typeof decidesSettings.$inferSelect;
 
 /**
- * Whether a ledger row's card is still its member's: not settled by it, and
- * not taken back by the person's own pick ({@link DecidesDb.markTakenBack}).
+ * Whether a ledger row's card is still its member's: not settled by it, not
+ * taken back by the person's own pick ({@link DecidesDb.markTakenBack}), and
+ * not withdrawn by its writer ({@link DecidesDb.markWithdrawn}).
  */
 export const holds = (row: CardSettlingRow): boolean =>
-  row.settledAt === null && row.takenBackAt === null;
+  row.settledAt === null &&
+  row.takenBackAt === null &&
+  row.withdrawnAt === null;
 
 /** What the person changed of the built-in members. */
 export interface BuiltInChange {
@@ -94,6 +97,13 @@ export interface DecidesDb {
    * its `open`.
    */
   readonly markTakenBack: (artifactId: string, card: string, at: Date) => void;
+  /**
+   * Stamps card `card` of `artifactId` withdrawn by its writer
+   * (`question_close` as withdrawn), for good: it leaves its member's
+   * `open`, and no run is briefed with it again. A row already withdrawn
+   * keeps its first stamp; a card with no row has nothing to release.
+   */
+  readonly markWithdrawn: (artifactId: string, card: string, at: Date) => void;
   /** The members he added, as rows. */
   readonly members: () => MemberRow[];
   /**
@@ -441,6 +451,7 @@ export const decidesDb = (
           and(
             isNull(cardSettlings.settledAt),
             isNull(cardSettlings.takenBackAt),
+            isNull(cardSettlings.withdrawnAt),
             ne(cardSettlings.route, BUILT_IN.you.id)
           )
         )
@@ -495,6 +506,18 @@ export const decidesDb = (
             eq(cardSettlings.artifactId, artifactId),
             eq(cardSettlings.card, card),
             isNull(cardSettlings.takenBackAt)
+          )
+        )
+        .run();
+    },
+    markWithdrawn: (artifactId, card, at) => {
+      db.update(cardSettlings)
+        .set({ withdrawnAt: at })
+        .where(
+          and(
+            eq(cardSettlings.artifactId, artifactId),
+            eq(cardSettlings.card, card),
+            isNull(cardSettlings.withdrawnAt)
           )
         )
         .run();
