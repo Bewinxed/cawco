@@ -35,6 +35,8 @@ import {
   CONTROL_WORKSPACE_CLONES,
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
+  CONTROL_WORKSPACE_MODULES,
+  CONTROL_WORKSPACE_MODULES_DROP,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
   OUTPUTS_DIR,
@@ -48,6 +50,7 @@ import {
   type WorkspaceUnlanded,
   type WorkspaceWorkEnd,
 } from "@cawco/core/workspace/controls";
+import { isWorkspaceId } from "@cawco/core/workspace-id";
 import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
@@ -246,6 +249,9 @@ export const refOf = (workspace: WorkspaceRow): WorkspaceRef => {
   }
   return { id: workspace.id, path: workspace.path };
 };
+
+/** A clone's folder name, `<repo>-<id8>` (agent workspace.ts), with its workspace's 8 hex digits. */
+const CLONE_FOLDER_ID8 = /-([0-9a-f]{8})$/u;
 
 /** Runs of whitespace between the counts a git read prints. */
 export const SPACES = /\s+/u;
@@ -1294,6 +1300,72 @@ export const createWorkspaces = ({
           : `[workspaces] ${clone.id}: the landing gate's clone on ${machineName(db, machineId)} was not closed: ${failed}`
       );
     }
+  };
+  /**
+   * The workspace rows a module folder on a machine is named by
+   * (`CONTROL_WORKSPACE_MODULES`): a workspace's id names its own; a clone's
+   * folder name, `<repo>-<id8>`, the folder of a clone linked before the
+   * folders were named by workspace, names each workspace its 8 hex digits
+   * prefix whose clone has that folder name.
+   */
+  const rowsOfModules = (name: string): WorkspaceRow[] => {
+    if (isWorkspaceId(name)) {
+      return db.workspacesNamed(name).filter((row) => row.id === name);
+    }
+    const id8 = CLONE_FOLDER_ID8.exec(name)?.[1];
+    return id8
+      ? db.workspacesNamed(id8).filter((row) => row.path.endsWith(`/${name}`))
+      : [];
+  };
+  /**
+   * Whether this hub's records say a live workspace on `machineId` owns the
+   * module folder `name` ({@link rowsOfModules}): one being created there
+   * (`creating`, its create not filed yet), or a row there not archived, or
+   * an archived one something runs in its turn now or that is being cut
+   * again ({@link recut}).
+   */
+  const ownsModules = (
+    machineId: string,
+    name: string,
+    creating: ReadonlySet<string>
+  ): boolean =>
+    creating.has(name) ||
+    rowsOfModules(name).some(
+      (row) =>
+        row.machineId === machineId &&
+        (row.state !== "archived" ||
+          workspaceTurns.isBusy(row.id) ||
+          recutting.has(row.id))
+    );
+  /**
+   * The module folders on `machineId` that no live workspace owns, by this
+   * hub's records ({@link ownsModules}), let go there: the folder each
+   * workspace's `node_modules` links into in its machine's workspaces' cache
+   * (agent workspace-modules.ts), which its close for good takes with its
+   * state dir (agent boundary/stop.ts `removeWorkspaceDirs`), and which a
+   * close that found its clone already gone left behind until 2026-12-01
+   * (~10 GB on the hub's machine). The machine keeps any whose workspace it
+   * still has a state dir or a clone for (agent `dropModuleFolders`). Run as
+   * the machine registers, so a hub's restart and a machine coming back each
+   * look once. Throws when the machine cannot list or delete them.
+   */
+  const dropLeftModules = async (machineId: string): Promise<void> => {
+    const names = await call(machineId, CONTROL_WORKSPACE_MODULES, []);
+    const creating = new Set(
+      db.workspaceCreatesOn(machineId).map((row) => row.id)
+    );
+    const left = names.filter(
+      (name) => !ownsModules(machineId, name, creating)
+    );
+    if (left.length === 0) {
+      return;
+    }
+    const dropped = await call(machineId, CONTROL_WORKSPACE_MODULES_DROP, [
+      left,
+    ]);
+    console.log(
+      `[workspaces] ${machineName(db, machineId)}: ${dropped.length} of its ${names.length} module folders belonged to no live workspace and are gone${dropped.length < left.length ? `; ${left.length - dropped.length} more it still holds a workspace for are kept` : ""}`
+    );
   };
   /**
    * A settled workspace closed on its machine ({@link closeWorkspace}): a
@@ -2963,6 +3035,7 @@ export const createWorkspaces = ({
     openWorkspace,
     detachNew,
     closeGateClones,
+    dropLeftModules,
     goOnIn,
     namedWorkspace,
     boundaryUp,

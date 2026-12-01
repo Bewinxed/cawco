@@ -44,7 +44,10 @@
  * package's lookup up from `node_modules/.bun` still reaches the root's
  * packages. It is named by the workspace, never by its path: every Linux
  * view of one folder has the folder's own path (layer.ts). The folder goes
- * with the workspace (workspace.ts `cacheOfWorkspace`).
+ * with the workspace: every close of a workspace for good takes it with its
+ * state dir (boundary/stop.ts `removeWorkspaceDirs`), and the hub has each
+ * machine let go of a folder its records say no live workspace owns as the
+ * machine registers ({@link dropModuleFolders}).
  *
  * In a Linux view the link is made through the view (layer.ts
  * `copyPathSync`), so it is the view's own, in its upper: the person's
@@ -60,22 +63,24 @@
  * macOS, where bun clones files inside its boundary already (Seatbelt makes
  * no mounts).
  */
-import { lstat, symlink } from "node:fs/promises";
+import { lstat, readdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
-import { workspaceCacheDir } from "@cawco/core/paths/workspace";
+import {
+  workspaceModulesDir,
+  workspaceModulesOf,
+  workspaceStateDir,
+} from "@cawco/core/paths/workspace";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { expandHome } from "./fs";
 import { copyPathSync, folderSync, inCopySync, viewRunning } from "./layer";
+import { removeTree } from "./remove-tree";
 
 /** The lockfiles that say bun installs a workspace. */
 const BUN_LOCKS = ["bun.lock", "bun.lockb"];
-
-/** The folder of the cache workspace `id`'s `node_modules` links into. */
-export const workspaceModulesRoot = (id: string): string =>
-  join(workspaceCacheDir(), "modules", id);
 
 const exists = async (path: string): Promise<boolean> =>
   (await lstat(path).catch(() => undefined)) !== undefined;
@@ -127,7 +132,7 @@ export const linkWorkspaceModules = async (
   if (!(folderSync(ref.id) || (await ignoredInCopy(ref)))) {
     return;
   }
-  const target = join(workspaceModulesRoot(ref.id), "node_modules");
+  const target = join(workspaceModulesOf(ref.id), "node_modules");
   await makeFolder(target);
   await symlink(target, link).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "EEXIST") {
@@ -137,4 +142,77 @@ export const linkWorkspaceModules = async (
   console.info(
     `[workspace] ${ref.id}: its node_modules links to ${target}, in the workspaces' cache, so bun hard-links its packages there`
   );
+};
+
+/**
+ * The hub's `CONTROL_WORKSPACE_MODULES` (core workspace/controls.ts): the
+ * folders directly in the cache's `modules/` (paths/workspace.ts
+ * `workspaceModulesDir`), by name: a workspace's id, or a clone's folder name
+ * for one linked before the folders were named by workspace. None when it is
+ * not there.
+ */
+export const moduleFolders = async (): Promise<string[]> => {
+  const entries = await readdir(workspaceModulesDir(), {
+    withFileTypes: true,
+  }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+};
+
+/**
+ * What on this machine still says the workspace a module folder named `name`
+ * belongs to is here, in words; nothing when nothing does. A workspace id's
+ * folder is held while the workspace has its state dir, which its cut writes
+ * first (its `create.json`) and its close for good takes last (boundary/stop.ts
+ * `removeWorkspaceDirs`): a stage clone whose row the hub files only once it
+ * is cut is held by it meanwhile. A clone's folder name's is held while a
+ * folder of that name stands in `~/.worktrees`.
+ */
+const heldHere = async (name: string): Promise<string | undefined> => {
+  if (workspaceIdKindOf(name)) {
+    const state = workspaceStateDir(name);
+    return (await lstat(state).catch(() => undefined))
+      ? `its workspace's state dir ${state} is here`
+      : undefined;
+  }
+  const clone = expandHome(`~/.worktrees/${name}`);
+  return (await lstat(clone).catch(() => undefined))
+    ? `a clone stands at ${clone}`
+    : undefined;
+};
+
+/**
+ * The hub's `CONTROL_WORKSPACE_MODULES_DROP`: each of `names`, folders of
+ * {@link moduleFolders} the hub's records say no live workspace on this
+ * machine owns (hub workspaces.ts `dropLeftModules`), deleted, unless this
+ * machine still holds its workspace ({@link heldHere}). A name that is no
+ * folder there is passed over, so nothing outside `modules/` is ever
+ * named. Answers the names deleted.
+ */
+export const dropModuleFolders = async (
+  names: readonly string[]
+): Promise<string[]> => {
+  const there = new Set(await moduleFolders());
+  const dropped: string[] = [];
+  for (const name of names) {
+    if (!there.has(name)) {
+      continue;
+    }
+    const held = await heldHere(name);
+    if (held) {
+      console.info(
+        `[workspace] the hub has no live workspace for module folder ${name}, and it is kept: ${held}`
+      );
+      continue;
+    }
+    await removeTree(workspaceModulesOf(name));
+    dropped.push(name);
+  }
+  if (dropped.length > 0) {
+    console.info(
+      `[workspace] ${dropped.length} module folder(s) no live workspace owns are gone from ${workspaceModulesDir()}: ${dropped.join(", ")}`
+    );
+  }
+  return dropped;
 };

@@ -24,8 +24,7 @@ import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { z } from "zod";
-import { closeBoundary } from "./boundary/stop";
-import { removeTree } from "./remove-tree";
+import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { forgetInstalls } from "./stage-install";
 
 const CREATE = "create.json";
@@ -66,9 +65,9 @@ export const keepDesign = async (ref: WorkspaceRef): Promise<void> => {
 };
 
 /**
- * Design tree `id`'s records dropped: its boundary closed with its scratch
- * and door dirs (boundary/stop.ts `closeBoundary`), its installs forgotten,
- * its state dir deleted. Its folder is the hub's, and goes with the
+ * Design tree `id`'s records dropped: its boundary closed (boundary/stop.ts
+ * `closeBoundary`), its installs forgotten, and what it has here by its id
+ * deleted (boundary/stop.ts `removeWorkspaceDirs`). Its folder is the hub's, and goes with the
  * artifact there. Its stages are stopped first by the caller (stage.ts
  * `unpin`). Nothing for an id no design tree has.
  */
@@ -81,7 +80,7 @@ export const dropDesign = async (id: string): Promise<void> => {
     await closeBoundary({ id, path });
   }
   await forgetInstalls(id);
-  await removeTree(workspaceStateDir(id));
+  await removeWorkspaceDirs(id);
   console.info(`[stage] design ${shortId(id)}: let go`);
 };
 
