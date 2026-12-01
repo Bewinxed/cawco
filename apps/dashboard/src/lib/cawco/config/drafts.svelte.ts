@@ -20,6 +20,7 @@ import { untrack } from "svelte";
 import { on } from "svelte/events";
 import { SvelteSet } from "svelte/reactivity";
 import type { ZodType } from "zod";
+import { IconFileCode } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
 import { result } from "../idb";
 import { keepsDrafts } from "../reload.svelte";
@@ -190,7 +191,9 @@ class EditorDrafts {
       }
       await committed;
       for (const path of dropped) {
-        toast.info(transcriptWords.editorDraftDropped(path));
+        toast.info(transcriptWords.editorDraftDropped(path), {
+          icon: IconFileCode,
+        });
       }
     });
   }

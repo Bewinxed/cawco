@@ -2,6 +2,7 @@ import { detach } from "@cawco/core/detach";
 import type { Deleted } from "@cawco/core/fleet";
 import { configureWords } from "@cawco/core/words/configure";
 import { toast } from "#lib/platform/toasts.js";
+import { SECTIONS } from "./sections";
 import { type RowOf, restore, type TrashKind } from "./unrestored.svelte";
 
 export type { Deleted } from "@cawco/core/fleet";
@@ -33,6 +34,8 @@ export function offerUndo<K extends TrashKind>(
   // went through, and a refused Undo is said on the section.
   toast(words, {
     id,
+    // Led by the glyph of the section the item stood in: what was deleted.
+    icon: SECTIONS.find((one) => `/config/${one.slug}` === where.section)?.icon,
     action: {
       label: configureWords.undo,
       onClick: () => {

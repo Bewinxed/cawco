@@ -14,7 +14,7 @@ import {
  * over for info, drawn to Solar's grid at one 2.5 stroke (components/icons
  * Status*), so each reads white on its status's fill at 16px where Solar's
  * 1.5 bold marks came to one device pixel. IconTile draws its tone's glyph when it is
- * given none, Alert its variant's, and the toaster each kind's.
+ * given none (a toast's lead among them), and Alert its variant's.
  */
 export type Status = "info" | "success" | "warning" | "danger";
 

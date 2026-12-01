@@ -7,7 +7,6 @@
    * rest have one), so the room round the words and the glyph on the first
    * line can be judged across the kit at once.
    */
-  import { toast } from "svelte-sonner";
   import {
     Alert,
     AlertDescription,
@@ -18,6 +17,7 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import { machineIcon } from "#lib/components/ui/machine-row/index.js";
   import {
     OptionGroup,
     OptionGroupItem,
@@ -27,6 +27,7 @@
   import { Toggle } from "#lib/components/ui/toggle/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { IconCpu, IconFolder, IconInfo, IconPlus } from "#lib/icons.js";
+  import { toast } from "#lib/platform/toasts.js";
 
   let {
     lines,
@@ -56,6 +57,7 @@
     const sent = toast.info(words.alert, {
       toasterId: id,
       duration: Number.POSITIVE_INFINITY,
+      icon: machineIcon("linux"),
     });
     return () => toast.dismiss(sent);
   });

@@ -1,10 +1,18 @@
+<script lang="ts" module>
+  import { leadToastsWith } from "#lib/platform/toasts.js";
+  import ToastLead from "./toast-lead.svelte";
+
+  /* A toast given an icon of what it is about leads with this toaster's
+     lead holding it (platform/toasts.ts). */
+  leadToastsWith(ToastLead);
+</script>
+
 <script lang="ts">
   import {
     Toaster as Sonner,
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
-  import { STATUS_GLYPH } from "#lib/components/ui/icon-tile/status.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
@@ -184,20 +192,23 @@
       },
     }}
   >
+    <!-- A status's toast given no icon of what it is about: its tile holds
+         the status's glyph (toast-lead.svelte). One given an icon leads with
+         the same tile holding it (platform/toasts.ts). -->
     {#snippet loadingIcon()}
       <Spinner class="size-icon-md" />
     {/snippet}
     {#snippet successIcon()}
-      <STATUS_GLYPH.success class="size-icon-md" />
+      <ToastLead kind="success" />
     {/snippet}
     {#snippet errorIcon()}
-      <STATUS_GLYPH.danger class="size-icon-md" />
+      <ToastLead kind="error" />
     {/snippet}
     {#snippet infoIcon()}
-      <STATUS_GLYPH.info class="size-icon-md" />
+      <ToastLead kind="info" />
     {/snippet}
     {#snippet warningIcon()}
-      <STATUS_GLYPH.warning class="size-icon-md" />
+      <ToastLead kind="warning" />
     {/snippet}
   </Sonner>
 </div>

@@ -58,6 +58,7 @@
   import {
     IconArchive,
     IconDeleteForGood,
+    IconFolder,
     IconInfo,
     IconMore,
     IconSettings,
@@ -236,6 +237,7 @@
           list = [entry, ...list];
           toast(projectEndWords.forgot(name), {
             id: `forgot:${name}`,
+            icon: IconFolder,
             action: {
               label: projectEndWords.bringBack,
               onClick: () => {

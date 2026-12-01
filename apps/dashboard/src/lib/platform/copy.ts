@@ -7,6 +7,7 @@
  * with Try again and the text itself under Show details to copy by hand.
  */
 import { shellWords } from "@cawco/core/words/shell";
+import { IconCopy } from "#lib/icons.js";
 import { toast } from "./toasts";
 
 export async function copyToClipboard(
@@ -15,7 +16,7 @@ export async function copyToClipboard(
 ): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(`${what} copied`);
+    toast.success(`${what} copied`, { icon: IconCopy });
     return true;
   } catch {
     // Denied permission, or no clipboard at all over plain http on a LAN address.
