@@ -80,7 +80,7 @@
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
-            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 control-dashed-off mark-py-space-2 text-start disabled:bg-transparent disabled:text-tx-2",
+            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-space-1 control-dashed-off mark-py-space-2 mark-px-space-2 text-start disabled:bg-transparent disabled:text-tx-2",
             // A picture under its words: every tile's rows one height (the
             // group's rows, shared by subgrid).
             tile === "shown"

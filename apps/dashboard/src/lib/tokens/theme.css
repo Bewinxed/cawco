@@ -1313,13 +1313,18 @@
    owner's pin on the option group, "so many overlapping shadows/tints").
    Chosen, no hover or press layer washes the pill either: under the
    pointer that picked it, the hover's grey over the pill's left it darker
-   than the pick. Its edge and lift go and come back over the pill's
-   glide. */
+   than the pick. */
 @utility control-glide {
   --control-fill: transparent;
   --control-on-edge: transparent;
   --control-on-layer: transparent;
-  --control-duration: var(--duration-slow);
+  /* The pill is the one mark that moves (DESIGN.md, Motion: what exists on
+     both sides of a change travels between them): an option's own edge and
+     lift change with no fade of their own, so nothing dims in place while
+     the pill glides in (the owner on the preview pick, 2026-12-01: "why
+     does the highlight/borders fade first as the morphing highlight comes
+     in? janky"). */
+  --control-duration: 0s;
   &:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
     --control-lift: 0 0 #0000;
     --control-hover: transparent;
