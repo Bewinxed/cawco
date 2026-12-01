@@ -324,6 +324,50 @@ process.chdir(process.env[HOST_ENV.sandboxCwd] || clone);
  */
 const SRT_REFUSED_STATUS = 1;
 
+/** A mountinfo path's escaped byte (`\\040` for a space). */
+const MOUNT_ESCAPE = /\\([0-7]{3})/gu;
+
+/**
+ * The host stores srt's settings let a command write (boundary/plan.ts
+ * `overlaid`), each of which the workspace's view lays an overlay over: one
+ * that is not an overlay mount where this host runs (a view mounted again
+ * since the plan read it, a host that never entered its view) would bind the
+ * host's own store writable into the sandbox, so none starts.
+ */
+const notLaidOver = (): string[] => {
+  const named: unknown = JSON.parse(process.env[HOST_ENV.overlaid] ?? "[]");
+  const paths = Array.isArray(named)
+    ? named.filter((path): path is string => typeof path === "string")
+    : [];
+  if (paths.length === 0) {
+    return [];
+  }
+  const overlays = new Set(
+    readFileSync("/proc/self/mountinfo", "utf8")
+      .split("\n")
+      .flatMap((line) => {
+        const [head, tail] = line.split(" - ");
+        return head && tail?.startsWith("overlay ")
+          ? [
+              (head.split(" ")[4] ?? "").replace(
+                MOUNT_ESCAPE,
+                (_, code: string) =>
+                  String.fromCharCode(Number.parseInt(code, 8))
+              ),
+            ]
+          : [];
+      })
+  );
+  return paths.filter((path) => !overlays.has(path));
+};
+const bare = notLaidOver();
+if (bare.length > 0) {
+  console.log(
+    `cawco: ${bare.join(", ")} ${bare.length === 1 ? "is" : "are"} no overlay of this workspace's view where its boundary runs, so no sandbox starts: its commands would write the host's own store`
+  );
+  process.exit(SRT_REFUSED_STATUS);
+}
+
 try {
   await SandboxManager.initialize(settings, ask);
 } catch (error) {

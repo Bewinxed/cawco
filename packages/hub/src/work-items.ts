@@ -6178,8 +6178,6 @@ export const createWorkItems = ({
      */
     /** The landing gate's clones on `machineId` closed (workspaces.ts `closeGateClones`). */
     closeGateClones: workspaces.closeGateClones,
-    /** The module folders on `machineId` no live workspace owns let go there (workspaces.ts `dropLeftModules`). */
-    dropLeftModules: workspaces.dropLeftModules,
 
     resumeLandings(machineId: string): void {
       for (const item of liveItemsOn(machineId)) {

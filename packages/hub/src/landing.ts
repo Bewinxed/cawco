@@ -148,13 +148,17 @@ export interface LandingDeps {
    * the worktree to (a landing's move to its rebased commit, {@link landedRebase}): its machine runs it
    * on its host, the sandbox down, when it writes a path the boundary keeps
    * from every command (machine-pause.ts `CommandOptions.moves`).
+   * `landsOn`, the base branch a push lands the item on: its machine fills
+   * its host's package store from that branch once it has run
+   * (machine-pause.ts `CommandOptions.landsOn`).
    */
   run: (
     cmd: string,
     timeoutMs: number,
     noWait?: boolean,
     lands?: boolean,
-    moves?: string
+    moves?: string,
+    landsOn?: string
   ) => Promise<CommandResult>;
   /**
    * Paths the uncommitted-work check passes over: the item's outputs, which
@@ -946,7 +950,9 @@ async function attempt(
         `git push origin ${shellQuote(`HEAD:refs/heads/${base}`)}`,
         NETWORK_MS,
         true,
-        true
+        true,
+        undefined,
+        base
       ),
     async (tried) => {
       landed =

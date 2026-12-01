@@ -193,6 +193,7 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       id: crypto.randomUUID(),
       queueMaxMs: QUEUE_WAIT_MAX_MS,
       ...(how.moves ? { moves: how.moves } : {}),
+      ...(how.landsOn ? { landsOn: how.landsOn } : {}),
     };
     const { onWait } = how;
     /**

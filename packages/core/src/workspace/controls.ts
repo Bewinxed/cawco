@@ -406,26 +406,6 @@ export const CONTROL_WORKSPACE_OUTPUTS = "workspaceOutputs";
 export const CONTROL_WORKSPACE_CLONES = "workspaceClones";
 
 /**
- * The folders in the machine's workspaces' cache that workspaces'
- * `node_modules` link into (paths/workspace.ts `workspaceModulesDir`), by
- * name: a workspace's id, or a clone's folder name for one linked before
- * they were named by workspace. The hub reads them as the machine registers
- * and sends back those its records say no live workspace there owns
- * ({@link CONTROL_WORKSPACE_MODULES_DROP}, hub workspaces.ts
- * `dropLeftModules`). Args `[]`; answers `string[]`. Only the hub sends it.
- */
-export const CONTROL_WORKSPACE_MODULES = "workspaceModules";
-
-/**
- * Deletes each named folder of {@link CONTROL_WORKSPACE_MODULES}'s that the
- * hub's records say no live workspace on the machine owns, unless the
- * machine still has that workspace's state dir, or a clone of that name
- * (agent workspace-modules.ts `dropModuleFolders`). Args `[names]`; answers
- * the names deleted. Only the hub sends it.
- */
-export const CONTROL_WORKSPACE_MODULES_DROP = "workspaceModulesDrop";
-
-/**
  * The files of a host-scope delegate's `$TMPDIR/outputs/` ({@link
  * OUTPUTS_DIR}): its host workspace's scratch dir, which its session's
  * commands get as `TMPDIR` though they run on the host

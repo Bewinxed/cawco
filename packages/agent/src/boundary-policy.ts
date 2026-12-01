@@ -60,6 +60,14 @@ export interface SrtPlace {
     readonly dirs: readonly string[];
     readonly sockets: readonly string[];
   };
+  /**
+   * The host stores the workspace's view lays an overlay over, each at its
+   * own path (core workspace-stores.ts `StoreMount`): srt binds each
+   * writable, and a write lands in the workspace's own upper, never in the
+   * host's store. The srt host starts no sandbox unless each is an overlay
+   * where it runs (boundary-host.ts).
+   */
+  readonly overlaid: readonly string[];
   /** The ripgrep srt scans the clone for its protected names with. */
   readonly rg: string;
   /**
@@ -113,10 +121,11 @@ const runtimeSocketDenies = (
  * ({@link SrtPlace.bwrap}, {@link readOnlyDeniesBwrap}) remounts read-only once
  * what is bound back into it is in place: a write there fails at once with
  * EROFS naming its path, never lands in the sandbox's memory to vanish with
- * it. What a command writes is the policy's `allowWrite` alone:
- * the clone, its scratch dir (`TMPDIR`, its XDG config, data and state homes)
- * and the workspaces' cache (every tool's cache, `XDG_CACHE_HOME`,
- * `XDG_RUNTIME_DIR`).
+ * it. What a command writes is the policy's `allowWrite` (the clone, its
+ * scratch dir with its `TMPDIR`, XDG config, data and state homes and
+ * `XDG_RUNTIME_DIR`, and what every workspace shares) and the host stores
+ * its view lays an overlay over ({@link SrtPlace.overlaid}), every tool's
+ * store and the cache home among them, whose writes land in its own upper.
  *
  * Besides the policy:
  * - `/tmp` is read-denied: the host's `/tmp` holds other sessions' files and
@@ -178,15 +187,18 @@ export const srtSettings = (
     ]),
     allowRead: literal([
       ...policy.allowRead,
+      ...place.overlaid,
       place.srtTmp,
       ...(place.bunNode ? [place.bunNode] : []),
       "/run/systemd/resolve/stub-resolv.conf",
       "/run/systemd/resolve/resolv.conf",
     ]),
-    allowWrite: literal(policy.allowWrite),
+    allowWrite: literal([...policy.allowWrite, ...place.overlaid]),
     denyWrite: literal([
       ...policy.denyWrite.filter((path) =>
-        policy.allowWrite.some((root) => within(path, root))
+        [...policy.allowWrite, ...place.overlaid].some((root) =>
+          within(path, root)
+        )
       ),
       "/tmp/claude",
     ]),
@@ -478,7 +490,7 @@ export const seatbeltProfile = (
   );
   const socketDenies = [...new Set([...place.hostSockets, ...policy.denyRead])];
   // The workspace's own writable roots a socket deny covers: its clone, its
-  // scratch dir and the workspaces' cache, all under home. Never a root that
+  // scratch dir and what every workspace shares, all under home. Never a root that
   // is or holds a host socket dir: Apple's per-user temp and cache dirs are
   // writable here and the host's too.
   const ownSockets = policy.allowWrite.filter(

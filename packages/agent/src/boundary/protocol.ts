@@ -148,10 +148,13 @@ export const HOST_FILES = {
  * starts outlives it (the runner reads it too); `folder`, it holds a
  * delegate's copy of a folder that is no repository, or a design folder;
  * `sandboxCwd`, where a place's or a design folder's srt starts, never in
- * the folder it holds.
+ * the folder it holds; `overlaid`, the host stores its settings let it
+ * write (a JSON list of paths), each of which must be an overlay of the
+ * workspace's view where the host runs, or it starts no sandbox.
  */
 export const HOST_ENV = {
   folder: "CAWCO_FOLDER",
+  overlaid: "CAWCO_OVERLAID",
   place: "CAWCO_PLACE",
   sandboxCwd: "CAWCO_SANDBOX_CWD",
 } as const;

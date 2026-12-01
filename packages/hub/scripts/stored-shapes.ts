@@ -948,7 +948,7 @@ const DECLARED = join(CORE_SRC, "stored-types.ts");
  * repository's root. A package's file is never named from the root: Bun's
  * isolated linker keeps it in the install cache, whose place beside the
  * checkout differs on each machine and workspace
- * (`../../.cawco/workspace-cache/bun/links/@types+node@…/node_modules/@types/node/process.d.ts`).
+ * (`../../.bun/install/cache/links/@types+node@…/node_modules/@types/node/process.d.ts`).
  */
 const declaredInOf = (declaration: ts.Node): string => {
   const file = declaration.getSourceFile().fileName;

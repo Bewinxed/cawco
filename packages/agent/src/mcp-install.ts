@@ -12,9 +12,9 @@
  * that threshold, accepts it ("lock takeover is already a very exceptional
  * case (i.e. it would typically only happen if another process was SIGKILLed
  * while holding the same lock)"), and npm 12.2.0's with-lock.js keeps it. A
- * boundary ends its sandbox with SIGKILL, and every workspace shares one npm
- * cache (agent boundary-env.ts `workspaceCacheEnv`), so one killed session held
- * every other session's browser tool for a minute.
+ * boundary ends its sandbox with SIGKILL, and every session of a workspace
+ * shares its npm cache (boundary-env.ts `workspaceStoreEnv`), so one killed
+ * session held every other session's browser tool for a minute.
  *
  * So the fleet sync installs each such package once, at its exact version,
  * with npm into a dir of its own ({@link installed}), and every harness

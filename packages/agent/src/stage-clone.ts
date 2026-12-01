@@ -24,7 +24,7 @@
  *   of its own store took 84 MB (2026-11-22);
  * - installed by the project's own package manager inside its boundary
  *   ({@link installStage}, stage-install.ts, every stage's one install
- *   path), where its bun links from the workspaces' cache (boundary/package-managers.ts
+ *   path), where its bun links from the host's bun store (boundary/package-managers.ts
  *   `writeBunConfig`);
  * - kept in step with the checkout ({@link step}): a new HEAD fetched and
  *   checked out, then every path the checkout's `git status` names, and

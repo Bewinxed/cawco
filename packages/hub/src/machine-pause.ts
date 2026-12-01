@@ -44,6 +44,12 @@ export const PAUSE_ORIGIN = "machine-pause";
 /** How a caller has the hub run a command on a machine (machine-commands.ts `runOnMachine`). */
 export interface CommandOptions {
   /**
+   * The branch of the workspace's origin the command lands work on, a
+   * landing's push to its base (core `CommandRun.landsOn`): the machine
+   * fills its host's bun store from what the branch holds once it has run.
+   */
+  readonly landsOn?: string;
+  /**
    * The command moves the workspace's worktree to this commit, a landing's
    * reset to its rebased commit or a checkout of it (core `CommandRun.moves`): the machine runs it on
    * its host, the workspace's sandbox down, when it writes a path the

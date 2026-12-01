@@ -16,10 +16,10 @@
  * check` (`golar tsc --builders 8`, Biome, each check's runner starting up
  * to half the machine's cores of checks at once) all started together.
  *
- * HOW. Each slot is a file `slot-<i>` in {@link HEAVY_SLOTS_DIR}, under the
- * workspaces' shared cache (paths/workspace.ts `workspaceCacheDir`), the one tree
- * every workspace's boundary and the host's shells all write (the boundary's
- * caches are writable, workspace-policy.ts `workspaceCaches`). A run holds a
+ * HOW. Each slot is a file `slot-<i>` in {@link HEAVY_SLOTS_DIR}
+ * (paths/workspace.ts `heavySlotsDir`), the one folder every workspace's
+ * boundary and the host's shells all write (paths/host-policy.ts
+ * `sharedWorkspaceWrites`). A run holds a
  * slot by `flock(2)` on its file from a close-on-exec descriptor (flock.ts):
  * "the lock is released either by an explicit LOCK_UN operation … or when
  * all such file descriptors have been closed"
@@ -56,19 +56,19 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { cpus, getPriority, setPriority, totalmem } from "node:os";
+import { cpus, getPriority, homedir, setPriority, totalmem } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { openLockFile, tryLock, unlock } from "./flock";
 import { makeFolderSync } from "./folders";
-import { workspaceCacheDir } from "./paths/workspace";
+import { heavySlotsDir } from "./paths/workspace";
 import { parentPid } from "./process-identity";
 import { shortId } from "./short-id";
 import { parseRecord } from "./state-file";
 import { HOUR_MS } from "./time";
 
 /** Where the machine's heavy-work slots and their queue are kept. */
-const HEAVY_SLOTS_DIR = join(workspaceCacheDir(), "heavy-slots");
+const HEAVY_SLOTS_DIR = heavySlotsDir();
 
 /**
  * Set for every process a lease's holder starts: they run under that lease
@@ -195,10 +195,39 @@ export interface SlotPlace {
   dir: string;
 }
 
-export const machinePlace = (): SlotPlace => ({
-  dir: HEAVY_SLOTS_DIR,
-  count: machineSlots(),
-});
+/**
+ * The folder of the slots an older build's boundary lets its runs write:
+ * the package cache every workspace shared then, `heavy-slots` in it. A
+ * boundary its agent started before the slots had a folder of their own
+ * ({@link HEAVY_SLOTS_DIR}) refuses that folder (EROFS on Linux, EPERM under
+ * Seatbelt), and its runs take their slots here until its agent's update
+ * replaces it: two pools for that while, never a run refused for it.
+ */
+const OLDER_BOUNDARY_DIR = join(
+  homedir(),
+  ".cawco",
+  "workspace-cache",
+  "heavy-slots"
+);
+
+/** Whether `error` is a write the run's boundary refuses. */
+const refusedHere = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "EROFS" || error.code === "EPERM" || error.code === "EACCES");
+
+export const machinePlace = (): SlotPlace => {
+  let dir = HEAVY_SLOTS_DIR;
+  try {
+    makeFolderSync(dir);
+  } catch (error) {
+    if (!(process.env.CAWCO_WORKSPACE && refusedHere(error))) {
+      throw error;
+    }
+    dir = OLDER_BOUNDARY_DIR;
+  }
+  return { dir, count: machineSlots() };
+};
 
 /** A held slot: its index, its words for {@link HEAVY_SLOT_ENV}, and its release (the process's end releases it too). */
 export interface SlotLease {

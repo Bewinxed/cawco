@@ -26,7 +26,7 @@ import { workspaceSpills } from "@cawco/core/workspace-policy";
 import { Effect, RcMap, Scope } from "effect";
 import { z } from "zod";
 import { runPromise, runSync } from "../daemon-runtime";
-import { ensureView, layerOf, viewArgv } from "../layer";
+import { ensureView, type Layer, layerOf, viewArgv } from "../layer";
 import { fromPromise } from "../rejected";
 import { gateOf } from "./exec";
 import { type Held, reported, stateDir, writeWhole } from "./state";
@@ -191,27 +191,39 @@ export const checkBoundaryHost = (): void => {
 
 /**
  * The view a Linux boundary's srt host runs in (layer.ts): its spec entered
- * into the workspace's view namespace, so srt's binds of the folder are the
- * view's overlay. Nothing for a place, a design folder, a copy, or on
- * macOS: only a clone (core workspace-id.ts) has a layer.
+ * into the workspace's view namespace, so srt's binds of each host store are
+ * the view's overlay over it, and, in a folder's view, its binds of the
+ * folder the view's overlay over that. Every Linux workspace has one, a
+ * place's and a design folder's included; nothing on macOS.
  */
 export const viewOfBoundary = async (
   ref: WorkspaceRef,
   spec: ProcSpec
 ): Promise<ProcSpec> => {
-  if (process.platform !== "linux" || workspaceIdKind(ref.id) !== "clone") {
+  if (process.platform !== "linux") {
     return spec;
   }
-  const layer = await layerOf(ref.id, ref.path);
-  if (layer?.form !== "overlay") {
-    return spec;
-  }
-  const pid = await ensureView(ref.id, layer);
+  const pid = await ensureView(ref.id, await folderViewOf(ref));
   const [command, ...args] = viewArgv(pid, spec.cwd ?? "/", [
     spec.command,
     ...spec.args,
   ]);
   return { ...spec, command, args };
+};
+
+/**
+ * The folder layer workspace `ref`'s view lays over its folder: a clone's
+ * layer of the `overlay` form (layer.ts); none for any other workspace,
+ * whose view lays its overlays over the host's stores alone.
+ */
+export const folderViewOf = async (
+  ref: WorkspaceRef
+): Promise<Layer | undefined> => {
+  if (workspaceIdKind(ref.id) !== "clone") {
+    return;
+  }
+  const layer = await layerOf(ref.id, ref.path);
+  return layer?.form === "overlay" ? layer : undefined;
 };
 
 /** The file in a workspace's state dir that holds its {@link BoundaryDecision}s. */

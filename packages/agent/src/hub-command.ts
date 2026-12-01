@@ -44,6 +44,7 @@ import { whileSandboxDown } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
 import { agentCommandStarted } from "./boundary/work";
 import { runPromise } from "./daemon-runtime";
+import { fillLanded } from "./host-store-fill";
 import { copyPathSync, inCopySync, viewRunning } from "./layer";
 import { fromPromise } from "./rejected";
 import { type DenyPaths, denyPathspecs, shimPaths } from "./worktree-guard";
@@ -493,11 +494,25 @@ async function runCommand(
   }
   const start = (env: Record<string, string>) =>
     spawned({ file, args, cwd, cmd, env, timeoutMs, workspace, named });
-  return heavy === undefined
-    ? await start({})
-    : await underSlot(heavy, named, (words) =>
-        start({ [HEAVY_SLOT_ENV]: words })
+  try {
+    return heavy === undefined
+      ? await start({})
+      : await underSlot(heavy, named, (words) =>
+          start({ [HEAVY_SLOT_ENV]: words })
+        );
+  } finally {
+    // A landing's push: whatever it answered, the host's bun store is filled
+    // from what the branch holds on origin now, in the background
+    // (host-store-fill.ts).
+    const landsOn = named?.landsOn;
+    if (workspace && landsOn) {
+      fillLanded(workspace, landsOn).catch((error: unknown) =>
+        console.warn(
+          `[stores] the host's bun store was not filled from ${landsOn} after ${workspace.id}'s landing: ${error instanceof Error ? error.message : String(error)}`
+        )
       );
+    }
+  }
 }
 
 const CANCELLED: CommandResult = {

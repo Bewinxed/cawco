@@ -3,11 +3,11 @@
  * the executors' commands running in each, and ending them.
  */
 
-import { readdir, realpath, rm } from "node:fs/promises";
+import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { BEAT_MS } from "@cawco/core/bounded";
-import { workspaceCacheDir, workspacesDir } from "@cawco/core/paths/workspace";
+import { workspacesDir } from "@cawco/core/paths/workspace";
 import {
   commandLine as commandLineOf,
   processLineage,
@@ -132,13 +132,22 @@ const REFUSED_SERVICE = "com.apple.SecurityServer";
  * boundaries started with BEFORE PROFILES CARRIED MEMBERSHIP NAMES
  * ({@link MEMBERSHIP_PREFIX}), which no name of this build's reaches: a
  * boundary's own profile (it refuses {@link REFUSED_SERVICE}, lets its
- * processes write the workspaces' cache `cache`, which every boundary of
- * this install's HOME writes and nothing else is let, and refuses `home`
+ * processes write `cache`, the package cache every boundary of this
+ * install's HOME wrote then ({@link PRE_TAG_CACHE}) and nothing else is let, and refuses `home`
  * itself) that lets the bare prefix be looked up, which every profile since
  * refuses. Measured on the Mac (2026-10-20): of 552 sandboxed processes, 11
  * read so, each a boundary runner (`/bin/bash --norc --noprofile -c
  * fifo=$1 …`), and no other app's process or another HOME's boundary did.
  */
+/**
+ * The package cache every boundary profile of that time let its processes
+ * write, `~/.cawco/workspace-cache`, by which such a profile is told: no
+ * profile of this build names it (each workspace reaches the host's own
+ * stores, host-stores.ts), and the agent takes the folder itself away
+ * (retired-cache.ts). A profile names it whether it is there or not.
+ */
+const PRE_TAG_CACHE = [".cawco", "workspace-cache"];
+
 const preTag = (pid: number, cache: string, home: string): boolean =>
   seatbeltLetsLookUp(pid, REFUSED_SERVICE) === false &&
   seatbeltLetsWrite(pid, cache) === true &&
@@ -160,12 +169,12 @@ const preTag = (pid: number, cache: string, home: string): boolean =>
  * still here; undefined when the records did not read whole.
  */
 const endPreTagLeftovers = async (): Promise<number | undefined> => {
-  const cache = await realpath(workspaceCacheDir()).catch(() => undefined);
-  if (!cache) {
+  if (!(await lstat(workspacesDir()).catch(() => undefined))) {
     // No boundary of this install has started on this machine.
     return 0;
   }
   const home = await realpath(homedir());
+  const cache = join(home, ...PRE_TAG_CACHE);
   const records = await workspaceRecords();
   if (records.unread.length > 0) {
     return;

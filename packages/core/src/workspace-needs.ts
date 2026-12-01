@@ -104,12 +104,18 @@ const PROGRAMS = {
   },
   bwrap: {
     trusted: true,
-    for: "a Linux workspace's walls and a folder's view",
+    for: "a Linux workspace's walls and its view",
     before: "walls",
     os: "linux",
     package: "bubblewrap",
   },
   brew: { for: "finding Homebrew's JDK, which Maestro runs on" },
+  /**
+   * The Bun the person runs, the one a workspace's commands find on the
+   * same PATH: asked where its store is, and run on the host to fill that
+   * store from each landed lockfile (agent host-stores.ts).
+   */
+  bun: { for: "the host's bun store, which workspaces link from" },
   caffeinate: { for: "keeping a Mac awake while work runs", os: "darwin" },
   cat: {
     trusted: true,
@@ -134,6 +140,7 @@ const PROGRAMS = {
     for: "a workspace's check for files linked elsewhere",
   },
   git: { for: "a workspace's checkout", before: "checkout", package: "git" },
+  go: { for: "asking where the host's Go module cache is" },
   grep: { for: "the probe kit's SSH box" },
   ioreg: { for: "reading whether a Mac's screen is locked", os: "darwin" },
   /**
@@ -160,9 +167,10 @@ const PROGRAMS = {
   md5: { for: "a macOS workspace's swift build folders", os: "darwin" },
   mkfifo: { trusted: true, for: "a workspace's runner" },
   mv: { trusted: true, for: "a place's guard" },
+  npm: { for: "asking where the host's npm cache is" },
   nsenter: {
     trusted: true,
-    for: "a folder workspace's view and a preview's bridge",
+    for: "a Linux workspace's view and a preview's bridge",
     os: "linux",
   },
   osascript: { for: "hearing a Mac go to sleep", os: "darwin" },
@@ -172,7 +180,7 @@ const PROGRAMS = {
     before: "walls",
     package: "perl",
   },
-  plutil: { for: "reading which of Xcode's builds is a clone's", os: "darwin" },
+  pnpm: { for: "asking where the host's pnpm store is" },
   python3: { for: "the probe kit's Simulator driver", os: "darwin" },
   rm: {
     trusted: true,
@@ -219,6 +227,7 @@ const PROGRAMS = {
   },
   true: { for: "the check for a macOS sandbox around CawCo" },
   uname: { for: "the probe kit's SSH target" },
+  uv: { for: "asking where the host's uv cache is" },
   "xcode-select": {
     for: "finding the Xcode a macOS workspace builds with",
     os: "darwin",
