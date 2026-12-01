@@ -1,7 +1,19 @@
-import type { SettledBy } from "@cawco/core/choices";
+import type { ChoiceEntry, SettledBy } from "@cawco/core/choices";
 import type { Member } from "@cawco/core/decides";
+import type { DecisionCard } from "@cawco/core/decisions";
+import type { QuestionClose } from "@cawco/core/doc-meta";
 import type { problem } from "elysia";
+import type { ArtifactRow } from "./db/artifacts";
 import type { FolderProblem } from "./decision-page";
+
+/** A page's cards as a brief reads them: the page, the cards to settle, all its cards, its picks, and the agent's closes (`question_close`) by card id. */
+export interface PageCards {
+  all: DecisionCard[];
+  cards: DecisionCard[];
+  closes: Readonly<Record<string, QuestionClose>>;
+  row: ArtifactRow;
+  state: Record<string, ChoiceEntry>;
+}
 
 /** What settling.ts `routed` answers: each card's line by its id, or the folder's refusal when the table does not read off it. */
 export type CardsRouted = Record<string, string> | FolderProblem;

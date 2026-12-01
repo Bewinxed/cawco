@@ -4625,6 +4625,8 @@ export const cardSettlings = sqliteTable(
     signed: text("signed"),
     settledAt: timestamp("settled_at"),
     takenBackAt: timestamp("taken_back_at"),
+    /** When its writer withdrew the card (`question_close` as withdrawn): the member has it no more, for good. */
+    withdrawnAt: timestamp("withdrawn_at"),
     /** The kind it was filed under. */
     kind: text("kind"),
   },

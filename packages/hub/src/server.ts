@@ -4935,8 +4935,9 @@ export const createServer = (
   });
   const artifacts: Artifacts = createArtifacts({
     decides: {
-      routed: (asker, row, cards, all, state) =>
-        settling.routed(asker, row, cards, all, state),
+      routed: (asker, row, page) => settling.routed(asker, row, page),
+      withdrawn: (artifactId, card, at) =>
+        db.decides.markWithdrawn(artifactId, card, at),
       settler: (settler, row, card) => settling.settler(settler, row, card),
       settled: (row, card, member, answer) =>
         settling.settled(row, card, member, answer),
@@ -5408,6 +5409,12 @@ export const createServer = (
       `[hub] ${pickedTaken} card(s) he picked taken back from their member`
     );
   }
+  // Cards their writer withdrew before a withdrawal released its member
+  // are released once (settling.ts `releaseWithdrawnOnce`).
+  settling.releaseWithdrawnOnce({
+    dataMigrated: (name) => db.dataMigrated(name),
+    markDataMigrated: (name) => db.markDataMigrated(name),
+  });
   // Artifacts made before titles take their agent's words once (artifact-titles.ts).
   const titled = titleUntitledOnce({
     dataMigrated: (name) => db.dataMigrated(name),

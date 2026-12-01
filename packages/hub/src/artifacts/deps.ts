@@ -1,6 +1,5 @@
 import type { PictureCut, PictureTaken } from "@cawco/core/artifact-picture";
 import type { AskedQuestion } from "@cawco/core/asks";
-import type { ChoiceEntry } from "@cawco/core/choices";
 import type { Member } from "@cawco/core/decides";
 import type { DecisionCard } from "@cawco/core/decisions";
 import type { KeptStep } from "@cawco/core/plan";
@@ -42,7 +41,7 @@ import type {
 } from "../preview-stops";
 import type { Reach } from "../reach";
 import type { ProblemsOf } from "../refusal";
-import type { CardsRouted, Settler } from "../settling-answers";
+import type { CardsRouted, PageCards, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
 import type { StateAsk } from "./component";
 import type { createDesignFiles } from "./design-files";
@@ -151,12 +150,11 @@ export interface ArtifactServiceDeps {
    * words when it may not; and a settled card's ledger stamp and push.
    */
   decides: {
+    /** `page`: the cards just written among all the page's, with its picks and the agent's closes by card id. */
     routed: (
       asker: InstanceRow,
       row: ArtifactRow,
-      cards: DecisionCard[],
-      all: DecisionCard[],
-      state: Record<string, ChoiceEntry>
+      page: Omit<PageCards, "row">
     ) => Promise<CardsRouted>;
     settled: (
       row: ArtifactRow,
@@ -171,6 +169,8 @@ export interface ArtifactServiceDeps {
     ) => Promise<Settler>;
     /** A pick recorded on `card` from the person's own words: his, so the member it went to has it no more (settling.ts `personWrote`). */
     cited: (row: ArtifactRow, card: DecisionCard) => void;
+    /** Card `card` of `artifactId` withdrawn by its writer at `at`: the member it went to has it no more (db decides.ts `markWithdrawn`). */
+    withdrawn: (artifactId: string, card: string, at: Date) => void;
     /** The cards of page `artifactId` the hub sent to a member other than the person (the ledger's, settling.ts): theirs to settle, never parked in the person's composer. */
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
