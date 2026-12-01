@@ -80,7 +80,7 @@
       (tile === "picture"
         ? "size-16 min-h-0 place-items-center justify-center rounded-lg p-space-1"
         : [
-            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off mark-py-tile-py mark-px-tile-px text-start disabled:bg-transparent disabled:text-tx-2",
+            "grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off mark-py-tile-py text-start disabled:bg-transparent disabled:text-tx-2",
             // A picture under its words: every tile's rows one height (the
             // group's rows, shared by subgrid).
             tile === "shown"
@@ -91,7 +91,7 @@
               : "row-span-2",
             // Bare: no fill and no edge at rest; the pick's pill and the
             // pointer's ring still mark it.
-            tile === "bare" && "control-quiet",
+            tile === "bare" ? "control-quiet tile-bleed" : "mark-px-tile-px",
           ]),
     className
   )}

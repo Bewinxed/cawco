@@ -2945,6 +2945,26 @@
   --mark-py: --value(--spacing-*, [*]);
   --mark-py: calc(var(--spacing) * --value(number));
 }
+/* A reply's Preview frame: its padding, and how far a bare option under a
+   drawing reaches past its own box toward the frame, so its pick's highlight
+   stands 4px inside the frame's edge (`tile-bleed`; the owner on the preview
+   pick, 2026-12-01: "the highlighted frame should be 4px away from the
+   frame"). */
+@utility preview-frame {
+  padding: var(--spacing-preview-frame);
+  --tile-bleed: max(
+    0px,
+    calc(var(--spacing-preview-frame) - var(--spacing-space-1))
+  );
+}
+/* A bare option reaching `--tile-bleed` past its box at its sides and foot,
+   its words held where they stood by as much padding. */
+@utility tile-bleed {
+  margin-inline: calc(var(--tile-bleed, 0px) * -1);
+  margin-block-end: calc(var(--tile-bleed, 0px) * -1);
+  --mark-px: calc(var(--spacing-tile-px) + var(--tile-bleed, 0px));
+  padding-block-end: calc(var(--mark-py) + var(--tile-bleed, 0px));
+}
 /* A box whose sides take a spacing step of their own in place of the even
    room's (`--mark-px`): an option tile, padded alike on every side (the
    owner's pick on the picture tiles, 2026-11-30: padding 8). */
