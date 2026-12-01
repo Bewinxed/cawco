@@ -109,6 +109,7 @@
     open: (shots, index) => sources?.open(shots, index),
     ...(sources?.pages ? { pages: sources.pages } : {}),
     ...(sources?.picks ? { picks: sources.picks } : {}),
+    ...(sources?.look ? { look: sources.look } : {}),
     get block() {
       return name;
     },

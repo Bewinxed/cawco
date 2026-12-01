@@ -571,18 +571,24 @@ export const PickFossil = {
 
 const MARK_BLOCK = "Row mark";
 
-/** A design with two directions in the reply, side by side, the second picked as the graph holds it. */
-export const DesignDirectionsPicked = {
-  args: {
-    name: MARK_BLOCK,
-    asked: "could a working row lead with the agent's mark instead of the dot?",
-    before:
-      "Two marks for a working session's row, each live as Sessions draws it. Pick one here or on the graph:",
-    after: "",
-    designs: [{ ...ROW_MARK, picked: AGENT_MARK }],
-    source: `root = Column([mark])
+/** The reply showing a design's two directions, the second picked as the graph holds it. */
+const DIRECTIONS_ARGS = {
+  name: MARK_BLOCK,
+  asked: "could a working row lead with the agent's mark instead of the dot?",
+  before:
+    "Two marks for a working session's row, each live as Sessions draws it. Pick one here or on the graph:",
+  after: "",
+  designs: [{ ...ROW_MARK, picked: AGENT_MARK }],
+  source: `root = Column([mark])
 mark = Preview("${ROW_MARK.name}")`,
-  },
+};
+
+/** Today */
+export const DesignDirectionsPicked = { args: DIRECTIONS_ARGS };
+
+/** One look with the Pick */
+export const DesignDirectionsAsPick = {
+  args: { ...DIRECTIONS_ARGS, look: "pick" },
 };
 
 /** A Pick between two designs, each live over its option: answered by a press. */
