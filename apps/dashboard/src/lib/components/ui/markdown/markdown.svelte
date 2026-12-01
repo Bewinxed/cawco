@@ -30,11 +30,11 @@
     type MarkdownWhen,
   } from "svelte-words";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { PROSE } from "#lib/prose.js";
   import { cn } from "#lib/utils.js";
   import { draw, stepping } from "../collapsible/draw";
   import { BREAK, literalHtml } from "./literal-html";
   import { mermaidFor } from "./mermaid.svelte";
+  import { PROSE } from "./prose.js";
 
   let {
     source,

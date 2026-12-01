@@ -20,7 +20,7 @@
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconToggle } from "#lib/components/ui/icon-toggle/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
@@ -846,7 +846,12 @@
           <button
             data-slot="search"
             aria-haspopup="dialog"
-            class="select-none mark-line press-tint focus-inset flex items-center gap-space-2 w-full min-h-control-lg px-space-3 rounded-sm bg-bg type-body text-tx-2 text-start cursor-text edge-flat"
+            class={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              class:
+                "mark-line press-tint focus-inset w-full justify-start gap-space-2 px-space-3 type-body text-tx-2 cursor-text",
+            })}
             data-share="jump"
             onclick={() => onsearch()}
             type="button"

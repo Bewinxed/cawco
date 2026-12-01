@@ -49,12 +49,14 @@
   import { decisionsWords as words } from "@cawco/core/words/decisions";
   import { getContext, setContext, tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { OptionGroup } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
   import { fold, landFold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
+  import { cn } from "#lib/utils.js";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
   import DecidedBy from "./DecidedBy.svelte";
   import {
@@ -439,12 +441,24 @@
       noteAsked = false;
     }
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <!-- `data-bare`: it stands in a surface of its own (the composer's), which draws its edge, fill and padding, and writes its picks through its host: it carries no `data-cawco-choice`, so a page's overlay round that surface (the design graph's stage) never stores a press on it as the page's own pick. -->
 <article
+  data-level={host.bare ? undefined : ownLevel}
+  class={host.bare
+    ? cn(
+        "relative",
+        "group/card flex min-w-0 scroll-mt-space-4 flex-col gap-space-4"
+      )
+    : elevatedVariants({
+        look: "panel",
+        class: "group/card flex min-w-0 scroll-mt-space-4 flex-col gap-space-4",
+      })}
   {@attach morph()}
-  class="group/card relative flex min-w-0 scroll-mt-space-4 flex-col gap-space-4 rounded-xl bg-bg p-(--card-in) edge-flow data-bare:gap-space-4 data-bare:rounded-none data-bare:bg-transparent data-bare:p-0 data-bare:shadow-none"
   data-bare={host.bare || undefined}
   data-cawco-choice={host.bare ? undefined : id}
   data-cawco-multiple={multiple && !host.bare ? "" : undefined}

@@ -29,6 +29,7 @@
   import type { SetupDelegate, Stage } from "#lib/cawco/project/setup-stage.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconNeedsYou, IconSend } from "#lib/icons.js";
 
   let {
@@ -96,7 +97,10 @@
 
 <div class="flex h-full min-h-0 flex-col gap-space-4" data-slot="setup-draft">
   <div
-    class="flex flex-wrap items-center gap-x-space-4 gap-y-space-2 rounded-lg px-space-3 py-space-2 recess"
+    class={wellVariants({
+      look: "bar",
+      class: "flex flex-wrap items-center gap-x-space-4 gap-y-space-2",
+    })}
     data-slot="draft-bar"
     data-state={barState}
   >

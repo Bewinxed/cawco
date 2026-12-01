@@ -26,6 +26,10 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -38,6 +42,7 @@
     IconPlus,
   } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { cn } from "#lib/utils.js";
   import type { KeyAsk, SetupConnection, StageSends } from "./changes";
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import PickTiles from "./PickTiles.svelte";
@@ -173,6 +178,9 @@
     { id: "own" as const, ...words.places.largeFilesOwn },
     { id: "declared" as const, ...words.places.largeFilesDeclared },
   ];
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#snippet largeFilesGlyph(kind: "own" | "declared")}
@@ -204,151 +212,157 @@
   {#if largeFilesShown === "declared"}
     <!-- Its fields submit the empty form at its head (`form`), so Add key's
          own form opens among them without nesting a form in a form. -->
-    <section
-      aria-label={words.places.largeFilesDeclared.name}
-      class={OPENED_FORM}
-      transition:unfold
-    >
-      <form class="hidden" id="{uid}-lfs-form" onsubmit={saveLargeFiles}></form>
-      <p class="m-0 text-tx type-label">
-        {words.places.largeFilesDeclared.name}
-      </p>
-      <Field id="{uid}-lfs-url" label={words.places.largeFilesAddress}>
-        <Input
-          id="{uid}-lfs-url"
-          autocomplete="off"
-          {disabled}
-          face="mono"
-          form="{uid}-lfs-form"
-          placeholder={words.places.largeFilesAddressPlaceholder}
-          spellcheck="false"
-          type="url"
-          bind:value={lfsAddressDraft}
-        />
-      </Field>
-      <div class={FORM_FIELD}>
-        <p class={FORM_LABEL} id="{uid}-lfs-key">
-          {words.places.largeFilesKey}
+    <div transition:unfold>
+      <section
+        data-level={panelLevel}
+        class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
+        aria-label={words.places.largeFilesDeclared.name}
+      >
+        <form
+          class="hidden"
+          id="{uid}-lfs-form"
+          onsubmit={saveLargeFiles}
+        ></form>
+        <p class="m-0 text-tx type-label">
+          {words.places.largeFilesDeclared.name}
         </p>
-        <!-- The saved keys, then Add key as the last tile (the only one
-             with none saved), opening Connections' add form in place. -->
-        <div class="flex min-w-0 flex-wrap items-start gap-space-2">
-          {#if keys.length > 0}
-            <OptionGroup
-              aria-labelledby="{uid}-lfs-key"
-              bind:value={
-                () => (lfsConnectionDraft ? [lfsConnectionDraft] : []),
-                (next) => {
-                  lfsConnectionDraft = next[0] ?? "";
-                }
-              }
-              {disabled}
-            >
-              {#each keys as conn (conn.name)}
-                <OptionGroupItem value={conn.name}>
-                  <span
-                    class="flex min-w-0 items-center gap-x-space-2 mark-line"
-                  >
-                    <IconKey
-                      aria-hidden="true"
-                      class="size-icon-sm flex-none text-tx-2"
-                    />
-                    <span>{conn.name}</span>
-                  </span>
-                </OptionGroupItem>
-              {/each}
-            </OptionGroup>
-          {/if}
-          <button
-            aria-expanded={keyService !== null}
-            class={chipVariants({ variant: "option", class: "focus-inset" })}
-            data-slot="add-key"
+        <Field id="{uid}-lfs-url" label={words.places.largeFilesAddress}>
+          <Input
+            id="{uid}-lfs-url"
+            autocomplete="off"
             {disabled}
-            onclick={openAddKey}
-            type="button"
-          >
-            <span
-              class="flex min-w-0 items-center gap-x-space-2 mark-line"
-              data-box
+            face="mono"
+            form="{uid}-lfs-form"
+            placeholder={words.places.largeFilesAddressPlaceholder}
+            spellcheck="false"
+            type="url"
+            bind:value={lfsAddressDraft}
+          />
+        </Field>
+        <div class={FORM_FIELD}>
+          <p class={FORM_LABEL} id="{uid}-lfs-key">
+            {words.places.largeFilesKey}
+          </p>
+          <!-- The saved keys, then Add key as the last tile (the only one
+             with none saved), opening Connections' add form in place. -->
+          <div class="flex min-w-0 flex-wrap items-start gap-space-2">
+            {#if keys.length > 0}
+              <OptionGroup
+                aria-labelledby="{uid}-lfs-key"
+                bind:value={
+                  () => (lfsConnectionDraft ? [lfsConnectionDraft] : []),
+                  (next) => {
+                    lfsConnectionDraft = next[0] ?? "";
+                  }
+                }
+                {disabled}
+              >
+                {#each keys as conn (conn.name)}
+                  <OptionGroupItem value={conn.name}>
+                    <span
+                      class="flex min-w-0 items-center gap-x-space-2 mark-line"
+                    >
+                      <IconKey
+                        aria-hidden="true"
+                        class="size-icon-sm flex-none text-tx-2"
+                      />
+                      <span>{conn.name}</span>
+                    </span>
+                  </OptionGroupItem>
+                {/each}
+              </OptionGroup>
+            {/if}
+            <button
+              aria-expanded={keyService !== null}
+              class={chipVariants({ variant: "option", class: "focus-inset" })}
+              data-slot="add-key"
+              {disabled}
+              onclick={openAddKey}
+              type="button"
             >
-              <IconPlus
-                aria-hidden="true"
-                class="size-icon-sm flex-none text-tx-2"
+              <span
+                class="flex min-w-0 items-center gap-x-space-2 mark-line"
                 data-box
+              >
+                <IconPlus
+                  aria-hidden="true"
+                  class="size-icon-sm flex-none text-tx-2"
+                  data-box
+                />
+                <span>{words.places.addKey}</span>
+              </span>
+            </button>
+          </div>
+          {#if keyService}
+            <div class="flex min-w-0 flex-col gap-space-2" transition:unfold>
+              <Choice
+                label={connectionsWords.signInTo}
+                onchange={(next) => {
+                  keyService =
+                    KEY_SERVICES.find((one) => one.service === next) ?? null;
+                  keyAddress = keyService?.url ?? "";
+                }}
+                options={KEY_SERVICES.map((one) => ({
+                  value: one.service,
+                  label: one.label,
+                }))}
+                value={keyService.service}
               />
-              <span>{words.places.addKey}</span>
-            </span>
-          </button>
+              <AddConnectionForm
+                callbackUrl=""
+                class="mb-0"
+                oncancel={() => {
+                  keyService = null;
+                }}
+                onsubmit={saveKey}
+                onway={() => undefined}
+                pending={keyPending}
+                problem={keyProblem}
+                secretAskedAgain={false}
+                service={keyService}
+                way={keyService.ways[0] ?? null}
+                bind:account={keyAccount}
+                bind:address={keyAddress}
+                bind:addressProblem={keyAddressProblem}
+                bind:app={keyApp}
+                bind:key={keySecret}
+                bind:organization={keyOrganization}
+              />
+            </div>
+          {/if}
         </div>
-        {#if keyService}
-          <div class="flex min-w-0 flex-col gap-space-2" transition:unfold>
-            <Choice
-              label={connectionsWords.signInTo}
-              onchange={(next) => {
-                keyService =
-                  KEY_SERVICES.find((one) => one.service === next) ?? null;
-                keyAddress = keyService?.url ?? "";
+        {#if lfsDirty || declaring}
+          <div class="flex justify-end gap-space-2">
+            <Button
+              label={words.cancel}
+              onclick={() => {
+                declaring = false;
+                lfsAddressDraft =
+                  record.largeFiles.kind === "declared"
+                    ? record.largeFiles.address
+                    : "";
+                lfsConnectionDraft =
+                  record.largeFiles.kind === "declared"
+                    ? record.largeFiles.connection
+                    : (keys[0]?.name ?? "");
               }}
-              options={KEY_SERVICES.map((one) => ({
-                value: one.service,
-                label: one.label,
-              }))}
-              value={keyService.service}
+              size="sm"
+              type="button"
+              variant="ghost"
             />
-            <AddConnectionForm
-              callbackUrl=""
-              class="mb-0"
-              oncancel={() => {
-                keyService = null;
-              }}
-              onsubmit={saveKey}
-              onway={() => undefined}
-              pending={keyPending}
-              problem={keyProblem}
-              secretAskedAgain={false}
-              service={keyService}
-              way={keyService.ways[0] ?? null}
-              bind:account={keyAccount}
-              bind:address={keyAddress}
-              bind:addressProblem={keyAddressProblem}
-              bind:app={keyApp}
-              bind:key={keySecret}
-              bind:organization={keyOrganization}
+            <Button
+              disabled={disabled ||
+                lfsAddressDraft.trim().length === 0 ||
+                lfsConnectionDraft.length === 0}
+              form="{uid}-lfs-form"
+              label={words.save}
+              size="sm"
+              type="submit"
             />
           </div>
         {/if}
-      </div>
-      {#if lfsDirty || declaring}
-        <div class="flex justify-end gap-space-2">
-          <Button
-            label={words.cancel}
-            onclick={() => {
-              declaring = false;
-              lfsAddressDraft =
-                record.largeFiles.kind === "declared"
-                  ? record.largeFiles.address
-                  : "";
-              lfsConnectionDraft =
-                record.largeFiles.kind === "declared"
-                  ? record.largeFiles.connection
-                  : (keys[0]?.name ?? "");
-            }}
-            size="sm"
-            type="button"
-            variant="ghost"
-          />
-          <Button
-            disabled={disabled ||
-              lfsAddressDraft.trim().length === 0 ||
-              lfsConnectionDraft.length === 0}
-            form="{uid}-lfs-form"
-            label={words.save}
-            size="sm"
-            type="submit"
-          />
-        </div>
-      {/if}
-    </section>
+      </section>
+    </div>
   {/if}
 </div>
 

@@ -7,6 +7,7 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { IconAsk, IconCheck, IconClose } from "#lib/icons.js";
   import {
@@ -227,6 +228,9 @@
     const other = picks.find((p) => !labels.has(p));
     return other ?? null;
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <!-- `data-frame`: the card's surface is its frame, opened before what is
@@ -234,12 +238,16 @@
      it, the content starts on the glyph column, so the head and everything
      under it sit on the same columns as every rail row around the card. -->
 <section
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: "mt-space-4 ms-(--x-rail) py-space-3 pe-space-3 ps-(--hitl-start)",
+  })}
   data-slot="hitl"
   aria-label="Question from {asker}"
-  class="mt-space-4 ms-(--x-rail) py-space-3 pe-space-3 ps-(--hitl-start) rounded-lg bg-bg edge-flow"
   data-frame
   bind:this={section}
-  style:--hitl-start="calc(var(--x-glyph) - var(--x-rail) - 1px)"
+  style="--hitl-start: calc(var(--x-glyph) - var(--x-rail) - 1px)"
 >
   <!-- The card's head is a rail line: its state's mark in the glyph cell,
        the title at the text column, the state in words after it. Each

@@ -13,6 +13,7 @@
   } from "#lib/cawco/project-tasks.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { IconChevronDown, IconChevronUp, IconNeedsYou } from "#lib/icons.js";
   import { plainClick } from "#lib/platform/plain-click.js";
@@ -210,11 +211,15 @@
      (c-ledger-title-min): Labels, Created, To-dos, then Id fold as it
      narrows (FOLD). Under 640px each row is a card: the tick down its start,
      the title across the card, then id, stage, to-dos and age. -->
-<div
+<Elevated
+  look="panel"
+  flush
+  class="group/ledger"
   data-slot="ledger"
-  class="group/ledger overflow-hidden rounded-lg bg-bg edge-flow"
   data-pickable={onpick ? "" : undefined}
-  style:--card-cols={onpick ? "auto auto auto 1fr auto" : "auto auto 1fr auto"}
+  style="--card-cols: {onpick
+    ? 'auto auto auto 1fr auto'
+    : 'auto auto 1fr auto'}"
 >
   <Table.Root data-tasks ghostRows="tbody tr" layout="ledger" stacks="phone">
     <Table.Header>
@@ -386,4 +391,4 @@
       {/each}
     </Table.Body>
   </Table.Root>
-</div>
+</Elevated>

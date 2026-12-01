@@ -28,6 +28,7 @@
   import { type Snippet, untrack } from "svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconPlus } from "#lib/icons.js";
@@ -74,10 +75,12 @@
    * concentric inside it.
    */
   const glass = (layout: string) =>
-    cn(
-      "rounded-pill bg-bg/72 p-space-2 edge-flow backdrop-blur-glass backdrop-saturate-160 concentric-in r-inset-space-2 r-outer-pill reduced-transparency:bg-bg reduced-transparency:backdrop-filter-none",
-      layout
-    );
+    dockShellVariants({
+      class: cn(
+        "rounded-pill p-space-2 concentric-in r-inset-space-2 r-outer-pill",
+        layout
+      ),
+    });
 
   let shell = $state<HTMLElement | null>(null);
   let pill = $state<HTMLElement | null>(null);

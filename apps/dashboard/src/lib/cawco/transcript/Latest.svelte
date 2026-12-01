@@ -1,5 +1,9 @@
 <script lang="ts">
   import { findInWords } from "@cawco/core/words/find-in";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { IconArrowDownDuotone as IconArrowDown } from "#lib/icons.js";
   /**
    * The way back to the newest row, while the reader is scrolled away from it.
@@ -20,11 +24,19 @@
      */
     back?: boolean;
   } = $props();
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <!-- The small button's height: where it rests is measured from it. -->
 <button
-  class="select-none mark-line pressable inline-flex items-center gap-space-2 h-control-sm py-0 px-space-3 rounded-sm bg-bg edge-float text-base font-medium text-tx hover:bg-ui"
+  data-level={floatLevel}
+  class={elevatedVariants({
+    look: "note",
+    class:
+      "py-0 select-none mark-line pressable inline-flex items-center gap-space-2 h-control-sm text-base font-medium text-tx hover:bg-ui",
+  })}
   onclick={onjump}
   type="button"
   in:rise={"--duration-slow"}

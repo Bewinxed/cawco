@@ -23,6 +23,7 @@
   import type { BlockedRequest } from "#lib/cawco/stores/sessions.svelte.js";
   import Prompt from "#lib/cawco/transcript/Prompt.svelte";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { IconColumns } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import SetupDraft from "./SetupDraft.svelte";
@@ -194,14 +195,14 @@
     {@attach reflow()}
   >
     {#each asks as ask (ask.request.requestId)}
-      <div class="rounded-lg bg-bg edge-float" data-flip data-slot="setup-ask">
+      <Elevated look="float" flush data-flip data-slot="setup-ask">
         <Prompt
           asker="Caw"
           onanswer={(result) => answer(ask, result)}
           request={ask.request}
           shown
         />
-      </div>
+      </Elevated>
     {/each}
   </section>
 {/snippet}

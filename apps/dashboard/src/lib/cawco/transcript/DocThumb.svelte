@@ -13,6 +13,7 @@
    * the hub has it (`href`), a press downloads it.
    */
   import { humanSize } from "@cawco/core/attachments";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { glyphOf, nameParts, sizeLine } from "./doc-face";
   import UploadRing from "./UploadRing.svelte";
@@ -46,8 +47,11 @@
   const uploading = $derived(
     !!file && file.progress !== undefined && !file.failed && !file.href
   );
-  const BOX =
-    "inline-flex items-center gap-space-2 h-12 w-full max-w-64 py-0 ps-space-2 pe-space-3 rounded-sm text-tx text-start motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out recess";
+  const BOX = wellVariants({
+    flush: true,
+    class:
+      "inline-flex items-center gap-space-2 h-12 w-full max-w-64 ps-space-2 pe-space-3 text-tx text-start motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+  });
 </script>
 
 {#snippet face()}

@@ -6,6 +6,10 @@
   import { Drawer as Vaul } from "vaul-svelte";
   import { holdStyle } from "#lib/components/ui/drawer/hold-style.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   /**
    * What stands beside a conversation on a phone, and in a desk's pane
    * under 900px (SideSplit): its preview, a task stood beside it (a task or
@@ -23,7 +27,6 @@
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
   import { visible as visibleArea } from "#lib/platform/visible-viewport.svelte.js";
-
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { previewsStore } from "../stores/previews.svelte";
@@ -766,6 +769,9 @@
       window.removeEventListener("blur", remeasure);
     };
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <!-- Held by its top, as tall as the room down to the screen's foot (its
@@ -849,10 +855,14 @@
            corners rounded under the grabber (The Frame Recesses Rule: no
            card in a card). -->
       <div
+        data-level={floatLevel}
+        class={elevatedVariants({
+          look: "sheet",
+          class: "relative flex flex-1 flex-col min-h-0 pt-space-3",
+        })}
         data-slot="sheet"
-        class="relative flex flex-1 flex-col min-h-0 pt-space-3 rounded-t-lg bg-bg-2 edge-float"
-        style:--sheet-hidden="{hidden}px"
         {@attach land(() => share, { mode: "clip" })}
+        style="--sheet-hidden: {hidden}px"
       >
         <Vaul.Handle
           data-preview-grab

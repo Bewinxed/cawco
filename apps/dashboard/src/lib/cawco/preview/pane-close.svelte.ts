@@ -1,6 +1,7 @@
 /**
  * Closing the pane: its Close, and the flight back into the tool row it opened from.
  */
+import { edgeVariants } from "#lib/components/ui/elevated/index.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { closeInto } from "#lib/platform/motion/share.svelte.js";
 import { goto } from "$app/navigation";
@@ -66,8 +67,8 @@ export class PaneClose {
     const rect = pane.getBoundingClientRect();
     const stand = document.createElement("div");
     stand.setAttribute("aria-hidden", "true");
-    // A float in flight (theme.css `edge-float`).
-    stand.className = "preview-close-flight edge-float";
+    // A float in flight (ui/elevated `edgeVariants`).
+    stand.className = `preview-close-flight ${edgeVariants()}`;
     Object.assign(stand.style, {
       position: "fixed",
       left: `${rect.left}px`,

@@ -28,6 +28,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronRight,
     IconExternal,
@@ -97,7 +98,9 @@
   </div>
 {:else if tray.step === "secure" && tray.certs && tray.issuesCerts}
   <p
-    class="mark-line m-0 flex min-w-0 items-center gap-space-2 rounded-sm px-space-3 py-space-2 recess"
+    class={wellVariants({
+      class: "mark-line flex min-w-0 items-center gap-space-2",
+    })}
     data-slot="secure-address"
   >
     <IconLock aria-label="Secure" class="size-icon-md flex-none text-green" />

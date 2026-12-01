@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * One section of the project's settings: its heading on the page's
-   * ground, then its settings on one card (section-card `SECTION_CARD`).
+   * ground, then its settings on one card (ui/elevated's `panel`).
    * The heading is the first step of the view's four-step type scale (the
    * row size at 600, in strong ink), with no number and no rule. A section
    * that is offline or needs fixing leads its heading with the status
@@ -11,10 +11,10 @@
    * (`fact`, words, not a control) stands there too, on the title's line.
    */
   import type { Snippet } from "svelte";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconError, IconWarningTriangle } from "#lib/icons.js";
   import type { SectionId, StageState } from "./changes";
-  import { SECTION_CARD } from "./section-card";
 
   let {
     id,
@@ -41,11 +41,18 @@
   } = $props();
 
   const headingId = $derived(`work-path-section-${id}`);
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
 <section
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: "@container flex min-w-0 flex-col gap-space-4",
+  })}
   aria-labelledby={headingId}
-  class={["@container", SECTION_CARD]}
   data-section={id}
   data-slot="settings-section"
   data-state={state}

@@ -18,6 +18,7 @@
    */
   import { untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import {
     dur,
     ease,
@@ -444,7 +445,10 @@
     <div
       data-slot="drop-preview"
       aria-hidden="true"
-      class="pointer-events-none absolute z-3 bg-ui opacity-90 motion-safe:transition-[inset] motion-safe:duration-(--duration-base) motion-safe:ease-in-out edge-flat"
+      class={[
+        "pointer-events-none absolute z-3 bg-ui opacity-90 motion-safe:transition-[inset] motion-safe:duration-(--duration-base) motion-safe:ease-in-out",
+        edgeVariants({ rise: "flat" }),
+      ]}
       style:inset={previewInset}
       transition:previewFade
     ></div>

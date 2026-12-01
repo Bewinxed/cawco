@@ -20,6 +20,10 @@
     chipsVariants,
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { IconCheck, IconClose } from "#lib/icons.js";
   import { crossIn } from "#lib/platform/motion/curves.svelte.js";
@@ -104,6 +108,9 @@
     const text = item.kind === "card" ? (item.answer?.note ?? "") : "";
     return text ? { label: words.yourNote, text } : null;
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <ToolGroup messages={[message]} />
@@ -116,12 +123,16 @@
       ? words.pickFrom(asker)
       : words.decisionFrom(asker)}
   <section
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "panel",
+      class: "ms-(--x-rail) mt-space-4 py-space-3 ps-(--hitl-start) pe-space-3",
+    })}
     aria-label={title}
-    class="ms-(--x-rail) mt-space-4 rounded-lg bg-bg py-space-3 ps-(--hitl-start) pe-space-3 edge-flow"
     data-frame
     data-slot="hitl"
     data-parked-record={item.kind}
-    style:--hitl-start={HITL_START}
+    style="--hitl-start: {HITL_START}"
   >
     <h2 class="mb-space-2 rail-line text-base font-medium text-tx">
       <span class="rail-cell inline-grid" data-slot="rail-cell">

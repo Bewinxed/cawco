@@ -17,6 +17,7 @@
   import { onMount } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import ErrorText from "./ErrorText.svelte";
   import Caw from "./home/Caw.svelte";
@@ -69,9 +70,12 @@
             device, in Needs you or Configure › Devices.
           </p>
           <p
+            class={wellVariants({
+              look: "code",
+              class: "num type-kpi font-(family-name:--font-mono) select-all",
+            })}
             data-num
             data-slot="code"
-            class="num m-0 rounded-sm code-well px-space-4 py-space-3 type-kpi font-(family-name:--font-mono) text-tx select-all"
           >
             <span class="sr-only">Pairing code </span>{stage.userCode}
           </p>

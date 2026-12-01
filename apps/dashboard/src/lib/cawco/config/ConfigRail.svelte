@@ -7,6 +7,7 @@
    */
   import { configureWords as words } from "@cawco/core/words/configure";
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
@@ -109,7 +110,10 @@
             >
               <span
                 data-slot="tile"
-                class="inline-flex items-center justify-center flex-none size-space-6 rounded-xs bg-bg edge-flow [&>*]:size-space-4"
+                class={[
+                  "inline-flex items-center justify-center flex-none size-space-6 rounded-xs bg-bg [&>*]:size-space-4",
+                  edgeVariants({ rise: "flow" }),
+                ]}
                 style:color={section.hue}><section.icon /></span
               >
               <span

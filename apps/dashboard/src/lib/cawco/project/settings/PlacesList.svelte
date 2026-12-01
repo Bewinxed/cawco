@@ -18,6 +18,10 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { machineIcon } from "#lib/components/ui/machine-row/index.js";
   import {
@@ -31,6 +35,7 @@
     IconWorking,
   } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { cn } from "#lib/utils.js";
   import type { FlowAct, PlacesProps } from "./changes";
   import MachinePick from "./MachinePick.svelte";
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
@@ -152,6 +157,9 @@
         : []),
     ];
   };
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div class="flex min-w-0 flex-col gap-space-3">
@@ -286,73 +294,75 @@
   </RowList>
 
   {#if adding}
-    <form
-      aria-label={words.places.addPlace}
-      class={OPENED_FORM}
-      data-slot="add"
-      onsubmit={submitAddPlace}
-      transition:unfold
-    >
-      <p class="m-0 text-tx type-label">
-        {words.places.addPlace}
-      </p>
-      <div class={FORM_FIELD}>
-        <p class={FORM_LABEL} id="{uid}-machine">
-          {words.places.machineLabel}
-        </p>
-        <MachinePick
-          {disabled}
-          labelledby="{uid}-machine"
-          machines={record.machines}
-          onpick={(next) => {
-            machinePick = next;
-          }}
-          value={activeMachineId}
-        />
-      </div>
-      <Field
-        hint={activeMachine && !activeMachine.online
-          ? words.places.offlineNote
-          : undefined}
-        id="{uid}-path"
-        label={words.places.folderPath}
+    <div transition:unfold>
+      <form
+        data-level={panelLevel}
+        class={elevatedVariants({ look: "inset", class: cn(OPENED_FORM) })}
+        aria-label={words.places.addPlace}
+        data-slot="add"
+        onsubmit={submitAddPlace}
       >
-        <Input
+        <p class="m-0 text-tx type-label">
+          {words.places.addPlace}
+        </p>
+        <div class={FORM_FIELD}>
+          <p class={FORM_LABEL} id="{uid}-machine">
+            {words.places.machineLabel}
+          </p>
+          <MachinePick
+            {disabled}
+            labelledby="{uid}-machine"
+            machines={record.machines}
+            onpick={(next) => {
+              machinePick = next;
+            }}
+            value={activeMachineId}
+          />
+        </div>
+        <Field
+          hint={activeMachine && !activeMachine.online
+            ? words.places.offlineNote
+            : undefined}
           id="{uid}-path"
-          aria-invalid={Boolean(scratchRefusal || refused.addPlace) ||
-            undefined}
-          autocomplete="off"
-          {disabled}
-          face="mono"
-          oninput={() => {
-            scratchRefusal = null;
-          }}
-          placeholder={activeMachine ? `${activeMachine.home}/` : "/"}
-          spellcheck="false"
-          bind:value={pathDraft}
-        />
-      </Field>
-      <RowFault reason={scratchRefusal} />
-      <RowFault again={() => onretry("addPlace")} reason={refused.addPlace} />
-      <div class="flex justify-end gap-space-2">
-        <Button
-          label={words.cancel}
-          onclick={stopAdding}
-          size="sm"
-          type="button"
-          variant="ghost"
-        />
-        <Button
-          disabled={disabled ||
-            !activeMachineId ||
-            pathDraft.trim().length === 0}
-          label={words.places.add}
-          pending={pending.includes("addPlace")}
-          pendingLabel={words.places.adding}
-          size="sm"
-          type="submit"
-        />
-      </div>
-    </form>
+          label={words.places.folderPath}
+        >
+          <Input
+            id="{uid}-path"
+            aria-invalid={Boolean(scratchRefusal || refused.addPlace) ||
+              undefined}
+            autocomplete="off"
+            {disabled}
+            face="mono"
+            oninput={() => {
+              scratchRefusal = null;
+            }}
+            placeholder={activeMachine ? `${activeMachine.home}/` : "/"}
+            spellcheck="false"
+            bind:value={pathDraft}
+          />
+        </Field>
+        <RowFault reason={scratchRefusal} />
+        <RowFault again={() => onretry("addPlace")} reason={refused.addPlace} />
+        <div class="flex justify-end gap-space-2">
+          <Button
+            label={words.cancel}
+            onclick={stopAdding}
+            size="sm"
+            type="button"
+            variant="ghost"
+          />
+          <Button
+            disabled={disabled ||
+              !activeMachineId ||
+              pathDraft.trim().length === 0}
+            label={words.places.add}
+            pending={pending.includes("addPlace")}
+            pendingLabel={words.places.adding}
+            size="sm"
+            type="submit"
+          />
+        </div>
+      </form>
+    </div>
   {/if}
 </div>

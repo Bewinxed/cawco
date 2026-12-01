@@ -39,6 +39,7 @@
     type UpdateMachine,
   } from "#lib/cawco/updates/model.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { DRAWER_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { page } from "$app/state";
@@ -466,7 +467,7 @@
       {#key `${search}:${generation}`}
         <!-- biome-ignore lint/security/useIframeSandbox: a /motion bench framing the dashboard's own route; it needs scripts and its origin, and with both a sandbox holds nothing back. -->
         <iframe
-          class="h-211 w-97.5 rounded-lg bg-bg edge-flat"
+          class={screenFrameVariants({ class: "h-211 w-97.5" })}
           src="/motion/caw-notices?frame&{search}"
           title="Caw's panel on a 390px phone"
         ></iframe>

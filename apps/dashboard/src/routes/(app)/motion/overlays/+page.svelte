@@ -23,6 +23,7 @@
   import * as Select from "#lib/components/ui/select/index.js";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
+  import { Well } from "#lib/components/ui/well/index.js";
   import { page } from "$app/state";
 
   const KINDS = [
@@ -238,12 +239,7 @@
     {#if shows("context-menu")}
       <ContextMenu.Root bind:open={open["context-menu"]}>
         <ContextMenu.Trigger>
-          <div
-            class="rounded-sm px-space-3 py-space-2 edge-flat"
-            data-open="context-menu"
-          >
-            Context menu
-          </div>
+          <Well data-open="context-menu">Context menu</Well>
         </ContextMenu.Trigger>
         <ContextMenu.Content>
           <ContextMenu.Item

@@ -43,6 +43,7 @@
    * growing, with the same outcomes.
    */
   import { onMount, tick, untrack } from "svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { DRAWER_QUERY, PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { IconSearch } from "#lib/icons.js";
   import { felt } from "#lib/platform/feel.svelte.js";
@@ -978,7 +979,11 @@
     style:width="{measured.line.width}px"
   >
     <span
-      class="mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill recess text-sm font-medium text-tx whitespace-nowrap"
+      class={wellVariants({
+        flush: true,
+        class:
+          "mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill text-sm font-medium text-tx whitespace-nowrap",
+      })}
       {@attach measureChip}
     >
       <IconSearch aria-hidden="true" class="flex-none size-icon-sm text-tx-2" />

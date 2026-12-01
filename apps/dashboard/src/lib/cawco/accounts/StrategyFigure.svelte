@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   /**
    * One strategy figure in its stage (figure.ts). It is built for the
@@ -129,10 +130,13 @@
      only on a board that writes one; the build sets it again once its
      captions are measured, taller only where one wraps. -->
 <div
+  class={wellVariants({
+    flush: true,
+    class: "relative box-content contain-layout contain-paint h-(--stage-h)",
+  })}
   data-slot="stage"
-  class="relative box-content overflow-hidden contain-layout contain-paint rounded-sm h-(--stage-h) recess"
   bind:this={stage}
-  style:--stage-h="{figureHeight(
+  style="--stage-h: {figureHeight(
     board,
     lanes.length,
     captioned(board, limits) ? 1 : 0

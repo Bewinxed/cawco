@@ -45,6 +45,7 @@
   import Markdown from "#lib/cawco/Markdown.svelte";
   import { since } from "#lib/cawco/rules.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -480,10 +481,7 @@
       <h4 class="m-0 type-label text-tx" id="runs-{routine.id}">
         {words.recentRuns}
       </h4>
-      <div
-        data-slot="runs-ledger"
-        class="overflow-hidden rounded-sm bg-bg edge-flat"
-      >
+      <Elevated look="panel" flush data-slot="runs-ledger">
         <!-- Result is the column this ledger exists for and keeps its floor
              (c-ledger-title-min): Took folds under 576px, When and Outcome
              take their narrow widths under 496px, and under 424px each run
@@ -586,7 +584,7 @@
             {/each}
           </Table.Body>
         </Table.Root>
-      </div>
+      </Elevated>
       {#if unshown > 0}
         <Button
           data-more-runs
@@ -614,9 +612,9 @@
       <h4 class="m-0 type-label text-tx" id="actions-{routine.id}">
         {words.columnActions}
       </h4>
-      <div class="overflow-hidden rounded-sm bg-bg edge-flat">
+      <Elevated look="panel" flush>
         <ActionsTable {actions} label={words.columnActions} />
-      </div>
+      </Elevated>
     </section>
   {/if}
 </div>

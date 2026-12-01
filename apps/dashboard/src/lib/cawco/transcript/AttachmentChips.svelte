@@ -17,6 +17,7 @@
   import { humanSize } from "@cawco/core/attachments";
   import type { Component } from "svelte";
   import { pressVariants } from "#lib/components/ui/button/index.js";
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { IconArtifactCanvas, IconClose } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
@@ -136,8 +137,11 @@
     class:
       "select-none grid place-items-center size-icon-lg border-none border-current rounded-xs bg-transparent text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
   });
-  const CHIP =
-    "inline-flex items-center gap-space-2 max-w-full h-row-compact ps-space-1 pe-space-1 rounded-sm bg-bg edge-flow text-base font-medium text-tx mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3";
+  const CHIP = chipVariants({
+    variant: "tray",
+    class:
+      "gap-space-2 max-w-full ps-space-1 pe-space-1 text-base font-medium text-tx mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
+  });
   const BODY =
     "select-none inline-flex items-center gap-space-2 min-w-0 h-full p-0 border-none bg-transparent text-start text-tx rounded-xs touch-hit pointer-hit mark-line";
 </script>

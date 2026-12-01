@@ -12,6 +12,10 @@
    */
   import { offerWords } from "@cawco/core/words/offers";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { IconClose, IconFolder } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { goto } from "$app/navigation";
@@ -57,14 +61,22 @@
       pending = null;
     }
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#if joined && !offer}
   <!-- The answer, where the question stood: what it joined, the way there,
        and a way to put the card away. -->
   <section
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "panel",
+      class:
+        "flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 motion-safe:animate-rise-in",
+    })}
     aria-label={offerWords.joinedLabel}
-    class="flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 rounded-lg bg-bg p-space-3 edge-flow motion-safe:animate-rise-in"
     data-offer={instanceId}
     role="status"
   >
@@ -96,8 +108,13 @@
   </section>
 {:else if offer}
   <section
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "panel",
+      class:
+        "flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 motion-safe:animate-rise-in",
+    })}
     aria-label={offerWords.offerLabel}
-    class="flex flex-wrap items-center justify-between gap-y-space-2 gap-x-space-3 rounded-lg bg-bg p-space-3 edge-flow motion-safe:animate-rise-in"
     data-offer={instanceId}
   >
     <p

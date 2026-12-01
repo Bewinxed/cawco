@@ -8,6 +8,7 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconCheck, IconCopy } from "#lib/icons.js";
   import { copyRefused, copyToClipboard } from "#lib/platform/copy.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -54,7 +55,11 @@
       </Dialog.Header>
 
       <pre
-        class="m-0 max-h-vh-60 min-w-0 overflow-auto wrap-anywhere whitespace-pre-wrap rounded-sm code-well p-space-3 font-mono text-sm leading-base text-tx select-text"
+        class={wellVariants({
+          look: "code",
+          class:
+            "max-h-vh-60 min-w-0 overflow-auto wrap-anywhere whitespace-pre-wrap select-text",
+        })}
         data-error-text>{message}</pre>
 
       <RowFault again={copy} data-copy-refused reason={refusals.reason(key)} />

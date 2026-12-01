@@ -55,6 +55,7 @@
     BarGlass,
     BarItem,
   } from "#lib/components/ui/bar-glass/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
     Tabs,
@@ -331,40 +332,47 @@
         31 tasks · 4 in review · 2 sessions working
       </p>
     </div>
-    <div
-      class="relative m-space-2 flex w-95 flex-none flex-col overflow-clip rounded-lg bg-bg edge-flow max-desk:m-0 max-desk:w-full max-desk:rounded-none"
+    <Elevated
+      look="panel"
+      flush
+      class="relative m-space-2 flex-none max-desk:w-full"
       data-caw-panel
-      style:--bar-room="var(--spacing-control-lg)"
+      style="--bar-room: var(--spacing-control-lg)"
     >
-      <div class="absolute inset-x-0 top-0 z-2">
-        <BarFloat tint="bg-bg">
-          {#snippet trailing()}
-            <BarGlass form="group">
-              <BarItem
-                icon={IconListRows}
-                label={transcriptWords.sessionDetails}
-              />
-              <BarItem
-                icon={IconPlus}
-                label={conversationWords.newConversation}
-              />
-              <BarItem icon={IconMoveTab} label={conversationWords.openAsTab} />
-            </BarGlass>
-            <BarGlass form="group">
-              <BarItem icon={IconClose} label={conversationWords.hidePanel} />
-            </BarGlass>
-          {/snippet}
-        </BarFloat>
-      </div>
-      {@render conversation()}
-      {#if paged}
-        <!-- Caw's panel holds one view at a time: the page takes it whole,
-             its Close leading back to the conversation. -->
-        <div class="absolute inset-0 z-3 flex flex-col">
-          {@render panel(paged, "sheet")}
+      <div class="flex w-95 flex-col max-desk:m-0 max-desk:rounded-none">
+        <div class="absolute inset-x-0 top-0 z-2">
+          <BarFloat tint="bg-bg">
+            {#snippet trailing()}
+              <BarGlass form="group">
+                <BarItem
+                  icon={IconListRows}
+                  label={transcriptWords.sessionDetails}
+                />
+                <BarItem
+                  icon={IconPlus}
+                  label={conversationWords.newConversation}
+                />
+                <BarItem
+                  icon={IconMoveTab}
+                  label={conversationWords.openAsTab}
+                />
+              </BarGlass>
+              <BarGlass form="group">
+                <BarItem icon={IconClose} label={conversationWords.hidePanel} />
+              </BarGlass>
+            {/snippet}
+          </BarFloat>
         </div>
-      {/if}
-    </div>
+        {@render conversation()}
+        {#if paged}
+          <!-- Caw's panel holds one view at a time: the page takes it whole,
+             its Close leading back to the conversation. -->
+          <div class="absolute inset-0 z-3 flex flex-col">
+            {@render panel(paged, "sheet")}
+          </div>
+        {/if}
+      </div>
+    </Elevated>
   </div>
 {:else}
   <div

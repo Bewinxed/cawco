@@ -28,6 +28,7 @@ import {
 } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { HOUR_MS } from "@cawco/core/time";
 import { tick } from "svelte";
+import { edgeVariants } from "#lib/components/ui/elevated/index.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { integrate, Release, spring } from "#lib/platform/motion/spring.js";
 import {
@@ -177,9 +178,9 @@ class Ghost {
       fill: "forwards",
     });
     requestAnimationFrame(() => {
-      // Lifted as a float (theme.css `edge-float`), its shadow coming up.
+      // Lifted as a float (ui/elevated `edgeVariants`), its shadow coming up.
       node.style.removeProperty("box-shadow");
-      node.classList.add("edge-float");
+      node.classList.add(edgeVariants());
     });
   }
 
@@ -201,7 +202,7 @@ class Ghost {
    * `now`. Answers once it is at rest.
    */
   async settle(aim: () => Element | null, now: number): Promise<void> {
-    this.#node.classList.remove("edge-float");
+    this.#node.classList.remove(edgeVariants());
     this.#node.style.boxShadow = "none";
     const vx = this.#handX.velocity(now);
     const vy = this.#handY.velocity(now);

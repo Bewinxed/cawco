@@ -9,6 +9,7 @@
    * is its × (dragToDismiss), as a press on the scrim is.
    */
   import { untrack } from "svelte";
+  import { ScreenFrame } from "#lib/components/ui/screen-frame/index.js";
   import { sheetIn, sheetOut } from "../motion";
   import AddressRow from "../preview/AddressRow.svelte";
   import BudgetRow from "../preview/BudgetRow.svelte";
@@ -54,37 +55,36 @@
   }
 </script>
 
-<div
-  class="relative h-211 w-97.5 max-w-full flex-none overflow-clip rounded-xl bg-bg edge-flat"
-  data-frame="phone"
->
-  <div class="grid content-start gap-space-3 px-space-1 pt-space-4">
-    <h2 class="m-0 px-space-3 type-title text-tx">Needs you</h2>
-    <div class="grid gap-space-1">
-      {#if shown}
-        <AddressRow
-          domain={flow.facts.domain}
-          done={flow.step === "done"}
-          line={rowLine(flow)}
-          name={flow.name}
-          onopen={openTray}
+<div class="h-211 w-97.5 max-w-full flex-none">
+  <ScreenFrame data-frame="phone">
+    <div class="grid content-start gap-space-3 px-space-1 pt-space-4">
+      <h2 class="m-0 px-space-3 type-title text-tx">Needs you</h2>
+      <div class="grid gap-space-1">
+        {#if shown}
+          <AddressRow
+            domain={flow.facts.domain}
+            done={flow.step === "done"}
+            line={rowLine(flow)}
+            name={flow.name}
+            onopen={openTray}
+          />
+        {/if}
+        <BudgetRow
+          key="address-flow-preview-phone"
+          project="address-flow-preview"
         />
-      {/if}
-      <BudgetRow
-        key="address-flow-preview-phone"
-        project="address-flow-preview"
-      />
+      </div>
     </div>
-  </div>
-  {#if flow.open.phone && shown}
-    <SheetOver
-      bind:scrim={scrimEl}
-      bind:sheet={sheetEl}
-      dismiss={() => flow.park("phone")}
-      onpark={park}
-      room={SHEET_ROOM}
-    >
-      <FlowTray form="phone" onpark={park} {flow} />
-    </SheetOver>
-  {/if}
+    {#if flow.open.phone && shown}
+      <SheetOver
+        bind:scrim={scrimEl}
+        bind:sheet={sheetEl}
+        dismiss={() => flow.park("phone")}
+        onpark={park}
+        room={SHEET_ROOM}
+      >
+        <FlowTray form="phone" onpark={park} {flow} />
+      </SheetOver>
+    {/if}
+  </ScreenFrame>
 </div>

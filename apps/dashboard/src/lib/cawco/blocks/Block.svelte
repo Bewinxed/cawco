@@ -27,6 +27,10 @@
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
+  import {
     IconArrowDown,
     IconArrowUp,
     IconEyeClosed,
@@ -102,6 +106,9 @@
 
   const over = $derived(drag.over?.block === id ? drag.over.edge : null);
   const headId = $derived(`block-${page}-${id.replace(":", "-")}`);
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <section
@@ -126,7 +133,7 @@
        twice (its head and body hidden). -->
   <header
     data-slot="block-head"
-    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-space-2 rounded-sm px-space-1 select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:bg-bg data-block-preview:px-space-3 data-block-preview:edge-float"
+    class="mark-line press-tint flex min-h-control-sm min-w-0 cursor-grab items-center gap-space-2 rounded-sm px-space-1 select-none touch-callout-none group-data-dragging/block:invisible coarse:min-h-control-lg data-block-preview:bg-bg data-block-preview:px-space-3"
     {@attach dragHead(drag, () => ({ block: id, page }))}
   >
     <span
@@ -213,9 +220,17 @@
        the page; with no measure, it stands at its own height); a list stands
        no taller than its cap on a desk and scrolls inside. -->
   <div
+    data-level={card ? panelLevel : undefined}
+    class={card
+      ? elevatedVariants({
+          flush: true,
+          look: "panel",
+          class:
+            "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden",
+        })
+      : "flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden"}
     data-card={card || undefined}
     data-slot="block-body"
-    class="flex min-w-0 flex-col group-data-dragging/block:invisible group-body-capped/block:phone:max-h-120 group-body-capped/block:phone:overflow-y-auto group-body-capped/block:phone:overscroll-contain group-body-fill/block:h-(--fill-h-fine) group-body-fill/block:coarse:h-(--fill-h-coarse) data-card:overflow-x-hidden not-group-body-capped/block:data-card:overflow-y-hidden max-phone:data-card:overflow-y-hidden data-card:rounded-lg data-card:bg-bg data-card:edge-flow"
   >
     {@render children()}
   </div>

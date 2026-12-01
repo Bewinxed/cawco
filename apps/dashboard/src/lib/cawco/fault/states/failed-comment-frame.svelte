@@ -7,6 +7,7 @@
    * siblings standing.
    */
   import type { Pin } from "@cawco/core/comments/model";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import CommentRail from "../../preview/CommentRail.svelte";
 
   let {
@@ -64,25 +65,25 @@
   style:--frame-h="{height}px"
   style:--frame-w="{width}px"
 >
-  <div
-    class="flex min-h-0 w-xs max-w-full flex-col rounded-lg bg-bg edge-float"
-  >
-    <CommentRail
-      down={null}
-      focused={null}
-      hold="ready"
-      layout="beside"
-      live={new Set()}
-      onclose={() => undefined}
-      onhover={() => undefined}
-      onopen={() => undefined}
-      onpage={() => undefined}
-      onresolve={() => undefined}
-      onretry={() => undefined}
-      onretrypin={() => undefined}
-      open={null}
-      pins={PINS}
-      unread={new Set()}
-    />
-  </div>
+  <Elevated look="float" flush class="w-xs max-w-full">
+    <div class="flex min-h-0 flex-col">
+      <CommentRail
+        down={null}
+        focused={null}
+        hold="ready"
+        layout="beside"
+        live={new Set()}
+        onclose={() => undefined}
+        onhover={() => undefined}
+        onopen={() => undefined}
+        onpage={() => undefined}
+        onresolve={() => undefined}
+        onretry={() => undefined}
+        onretrypin={() => undefined}
+        open={null}
+        pins={PINS}
+        unread={new Set()}
+      />
+    </div>
+  </Elevated>
 </div>

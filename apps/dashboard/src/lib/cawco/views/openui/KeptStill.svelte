@@ -11,6 +11,7 @@
    */
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { blockMediaHere } from "./block-media";
 
   let {
@@ -57,7 +58,7 @@
     <img
       alt={name}
       class={[
-        "h-auto w-full rounded-sm recess",
+        wellVariants({ flush: true, class: "h-auto w-full" }),
         one.scheme === "light" ? "block dark:hidden" : "hidden dark:block",
       ]}
       data-slot="kept-still"

@@ -30,6 +30,7 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -623,7 +624,10 @@
       >
         <MemberFace member={face} size={56} />
         <span
-          class="absolute -end-space-1 -bottom-space-1 grid size-6 place-items-center rounded-full bg-bg text-tx edge-flow"
+          class={[
+            "absolute -end-space-1 -bottom-space-1 grid size-6 place-items-center rounded-full bg-bg text-tx",
+            edgeVariants({ rise: "flow" }),
+          ]}
         >
           <IconPen aria-hidden="true" class="size-icon-sm" />
         </span>

@@ -1,25 +1,75 @@
 <script lang="ts" module>
-  import { tv, type VariantProps } from "tailwind-variants";
+  import type { VariantProps } from "tailwind-variants";
+  import { tv } from "#lib/utils.js";
 
   /**
-   * The three surfaces on the ladder. A panel stands in the page's flow and
-   * rises one step, edged as a step (`surface-flow`); a float (a popover's
-   * or a menu's card) and a dialog open over what they come from and rise
-   * two, edged as a float (`surface`).
+   * The surfaces on the ladder. A panel (a card) stands in the page's flow
+   * and rises one step, edged as a step (`surface-flow`), as does an inset
+   * panel, set into another surface's body (an opened form in its section's
+   * card, a confirm under its switch, a tile in a dialog), its corner the
+   * small one, concentric with the surface round it, and a reply's Preview
+   * frame, padded by its own token (`preview-frame`) round what it shows; a
+   * float (a
+   * popover's or a menu's card, a tray, a bar that hangs over the page), a
+   * sheet (a float standing on the screen's foot, its top corners round), a
+   * side sheet (a float standing the screen's height along one of its
+   * edges, square), a
+   * note (a line floating over what it is about: the transcript's catch-up
+   * line) and a dialog open over what they come from and rise two, edged as
+   * a float (`surface`).
+   *
+   * `flush`: what it holds runs to its edge and is clipped there (a table,
+   * a list of rows, a picture), so it takes no padding of its own.
+   * `pad: "tile"`: a tile whose content is a well of its own (the stat
+   * tile, DESIGN.md's one card inside a card), a half step in.
+   * `press`: the whole card is one control (a link, a button): it tints
+   * under the pointer and the press, and holds still (DESIGN.md, Motion).
+   * `bare` (the component's): it stands in a surface of its own that draws
+   * its ground, edge and room (a decision in the composer's shell, a fault
+   * filling its pane), so it draws none and takes no level.
+   *
+   * Written on an element the caller must keep as its own (a bits-ui part, a
+   * node made in script), the recipe is `elevatedVariants`, with `rise()`'s
+   * level on that element as `data-level`.
    */
-  const elevatedVariants = tv({
+  export const elevatedVariants = tv({
     base: "relative",
     variants: {
       look: {
         panel: "surface-flow rounded-lg p-space-4",
+        inset: "surface-flow rounded-sm p-space-4",
+        preview: "surface-flow rounded-lg preview-frame",
         float: "surface rounded-lg p-space-2",
         dialog: "surface rounded-xl p-space-4",
+        sheet: "surface rounded-t-lg",
+        side: "surface rounded-none",
+        note: "surface rounded-sm px-space-3 py-space-2",
+      },
+      pad: { tile: "p-space-2" },
+      flush: { true: "overflow-clip p-0" },
+      press: {
+        true: "press-tint select-none transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui",
       },
     },
     defaultVariants: { look: "float" },
   });
 
-  type ElevatedLooks = VariantProps<typeof elevatedVariants>;
+  export type ElevatedLooks = VariantProps<typeof elevatedVariants>;
+
+  /** The elements a surface is written as. */
+  export type ElevatedElement =
+    | "div"
+    | "section"
+    | "article"
+    | "aside"
+    | "header"
+    | "figure"
+    | "form"
+    | "ul"
+    | "li"
+    | "p"
+    | "a"
+    | "button";
 </script>
 
 <script lang="ts">
@@ -29,27 +79,60 @@
    * from it in turn.
    */
   import { type Snippet, untrack } from "svelte";
-  import type { HTMLAttributes } from "svelte/elements";
-  import { cn } from "#lib/utils.js";
+  import type {
+    HTMLAnchorAttributes,
+    HTMLAttributes,
+    HTMLButtonAttributes,
+  } from "svelte/elements";
+  import { cn, type WithElementRef } from "#lib/utils.js";
   import { rise } from "./surface-level.svelte.js";
 
   let {
+    ref = $bindable(null),
+    as = "div",
     look = "float",
+    pad,
+    flush = false,
+    press = false,
+    bare = false,
     class: className,
     children,
     ...rest
-  }: HTMLAttributes<HTMLDivElement> &
-    ElevatedLooks & { children: Snippet } = $props();
+  }: WithElementRef<
+    HTMLAttributes<HTMLElement> &
+      Pick<HTMLAnchorAttributes, "href"> &
+      Pick<HTMLButtonAttributes, "type" | "disabled">
+  > &
+    ElevatedLooks & {
+      /** The element it is written as; a `div` unless the content asks for another. */
+      as?: ElevatedElement;
+      /** It stands in a surface of its own, which draws it: no surface here. */
+      bare?: boolean;
+      children: Snippet;
+    } = $props();
 
-  // A surface takes its place on the ladder once, as it opens.
-  const level = rise(untrack(() => (look === "panel" ? "panel" : "float")));
+  // A surface takes its place on the ladder once, as it opens; a bare one
+  // stands on the level of the surface that draws it.
+  const level = untrack(() => bare)
+    ? undefined
+    : rise(
+        untrack(() =>
+          look === "panel" || look === "inset" || look === "preview"
+            ? "panel"
+            : "float"
+        )
+      );
 </script>
 
-<div
+<svelte:element
+  this={as}
+  bind:this={ref}
   data-slot="elevated"
-  data-level={level}
-  class={cn(elevatedVariants({ look }), className)}
+  data-level={bare ? undefined : level}
+  class={bare
+    ? cn("relative", className)
+    : cn(elevatedVariants({ look, pad, flush, press }), className)}
   {...rest}
 >
   {@render children()}
-</div>
+</svelte:element>

@@ -5,6 +5,10 @@
   import { configurePage } from "@cawco/core/words/configure";
   import { machineWords } from "@cawco/core/words/machine";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   /**
    * Unlocks a Mac's login keychain from here.
@@ -165,6 +169,9 @@
   const view = $derived(
     phase.kind === "working" || phase.kind === "done" ? "status" : "form"
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#if open}
@@ -176,8 +183,9 @@
     {@attach arrive}
   >
     <div
+      data-level={panelLevel}
+      class={elevatedVariants({ look: "inset", class: "relative grid" })}
       data-slot="tile"
-      class="relative grid rounded-sm bg-bg p-space-3 edge-flow"
     >
       {#key view}
         <div

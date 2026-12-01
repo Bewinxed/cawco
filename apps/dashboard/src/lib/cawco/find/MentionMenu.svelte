@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   /**
    * The @ menu (the composer's surface brief, Composer, "Slash and @ menu"): a floating surface
    * above the field and matched to its width, growing from its bottom edge,
@@ -80,6 +84,9 @@
           : `opacity: ${t}`,
     };
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <!-- Focus never leaves the field: the menu swallows the mousedown that would
@@ -87,7 +94,13 @@
 <!-- biome-ignore lint/a11y/noStaticElementInteractions: the mousedown handler only keeps the focus in the field; the rows are its controls -->
 <div
   data-slot="menu"
-  class="group/menu absolute inset-x-0 bottom-(--menu-bottom) z-2 origin-bottom overflow-hidden rounded-lg bg-bg edge-float"
+  data-level={floatLevel}
+  class={elevatedVariants({
+    look: "float",
+    flush: true,
+    class:
+      "group/menu absolute inset-x-0 bottom-(--menu-bottom) z-2 origin-bottom",
+  })}
   data-phone={phone || undefined}
   style:--menu-bottom="calc(100% + var(--spacing-space-2))"
   onmousedown={(event) => event.preventDefault()}

@@ -17,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import pickersDiffBones from "#lib/components/ui/skeleton/bones/pickers-diff.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlert, IconMaximize } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -108,7 +109,9 @@
   }
 </script>
 
-<div class="code-well rounded-sm overflow-hidden">
+<div
+  class={wellVariants({ look: "code", flush: true, class: "overflow-hidden" })}
+>
   <div
     class="flex items-center justify-between px-3 py-2 bg-bg border-b border-ui-2 font-mono type-meta text-tx-2"
   >

@@ -6,6 +6,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronDown } from "#lib/icons.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import FactList from "./FactList.svelte";
@@ -108,7 +109,11 @@
       {:else}
         <div class="grid min-w-0 gap-space-1">
           <pre
-            class="focus-inset m-0 max-h-48 overflow-auto overscroll-contain rounded-sm code-well px-space-3 py-space-2 type-code wrap-anywhere whitespace-pre-wrap text-tx select-all"
+            class={wellVariants({
+              look: "code",
+              class:
+                "focus-inset max-h-48 overflow-auto overscroll-contain wrap-anywhere whitespace-pre-wrap select-all",
+            })}
             data-slot="raw">{raw}</pre>
           {#if tray.overHttps}
             <span class="flex justify-end">

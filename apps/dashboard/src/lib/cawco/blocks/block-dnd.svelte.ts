@@ -29,6 +29,7 @@ import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/ut
 import { attachClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge/attach-closest-edge";
 import { extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge/extract-closest-edge";
 import type { Edge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/types";
+import { edgeVariants } from "#lib/components/ui/elevated/index.js";
 import { bareDrag, internalData } from "../internal-drag";
 
 interface BlockDrag {
@@ -100,6 +101,7 @@ export function dragHead(
                 tool.remove();
               }
               face.setAttribute("data-block-preview", "");
+              face.classList.add(edgeVariants());
               face.style.inlineSize = "max-content";
               container.append(face);
             },

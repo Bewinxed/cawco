@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
    * Table: any rows a program holds, one column per heading; a cell holds
    * words, a number or a Badge. The kit Table as a view's ledger draws it,
@@ -52,10 +53,11 @@
   });
 </script>
 
-<div
+<Elevated
+  look="panel"
+  flush
   data-block-wide={wide || undefined}
   data-slot="ledger"
-  class="overflow-hidden rounded-lg bg-bg edge-flow"
   {@attach needsRoom}
 >
   <Table.Root fadeEdges stacks="phone" style="--card-cols: minmax(0, 1fr)">
@@ -96,4 +98,4 @@
       {/each}
     </Table.Body>
   </Table.Root>
-</div>
+</Elevated>

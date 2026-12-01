@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * Show details (gradual revelation): a ghost text link that unfolds, in
    * the tray, the state's few facts, drawn by their marks, and on a failure
@@ -54,7 +55,11 @@
         <div class="grid min-w-0 gap-space-1">
           <span class="type-label text-tx-2">What came back</span>
           <pre
-            class="focus-inset m-0 max-h-48 overflow-auto overscroll-contain rounded-sm code-well px-space-3 py-space-2 type-code wrap-anywhere whitespace-pre-wrap text-tx select-all"
+            class={wellVariants({
+              look: "code",
+              class:
+                "focus-inset max-h-48 overflow-auto overscroll-contain wrap-anywhere whitespace-pre-wrap select-all",
+            })}
             data-slot="raw">{rawFor(flow)}</pre>
           {#if clipboard}
             <span class="flex justify-end">

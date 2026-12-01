@@ -8,6 +8,7 @@
    * the bare word needs its admin's search domain first, and says so.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconExternal, IconLock } from "#lib/icons.js";
   import type { AddressTray } from "./tray.svelte";
@@ -50,7 +51,7 @@
 
 <!-- biome-ignore-start lint/a11y/noRedundantRoles : WebKit drops a list's semantics once its markers are styled away (VoiceOver reads no list). -->
 <ul
-  class="m-0 grid list-none overflow-hidden rounded-sm p-0 recess"
+  class={wellVariants({ flush: true, class: "grid list-none" })}
   data-slot="address-list"
   role="list"
 >

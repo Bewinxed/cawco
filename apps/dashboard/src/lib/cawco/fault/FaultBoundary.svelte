@@ -38,6 +38,7 @@
    * (svelte.dev/docs/svelte/svelte-boundary).
    */
   import type { Snippet } from "svelte";
+  import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import RegionHeld from "../RegionHeld.svelte";
   import type { FaultCaw } from "./caw";
   import LineFault from "./LineFault.svelte";
@@ -120,7 +121,10 @@
           style:--dock-foot={"calc(var(--spacing-space-4) + var(--safe-bottom, 0px))"}
         >
           <div
-            class="pointer-events-auto w-(--composer-w) min-w-0 rounded-lg bg-bg px-space-3 edge-flow max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1"
+            class={dockShellVariants({
+              class:
+                "pointer-events-auto w-(--composer-w) min-w-0 px-space-3 max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1",
+            })}
           >
             <LineFault
               again={rebuild.again}

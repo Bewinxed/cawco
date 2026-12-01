@@ -26,6 +26,7 @@
    * opens on it.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconCheck,
     IconClose,
@@ -238,8 +239,12 @@
         </p>
         {#if proposed}
           <pre
-            data-slot="args"
-            class="max-h-48 m-0 py-space-2 px-space-3 overflow-auto code-well rounded-sm type-meta font-mono liga-none whitespace-pre-wrap wrap-anywhere">{action.args}</pre>
+            class={wellVariants({
+              look: "code",
+              class:
+                "max-h-48 overflow-auto liga-none whitespace-pre-wrap wrap-anywhere",
+            })}
+            data-slot="args">{action.args}</pre>
         {/if}
         <RowFault reason={actionProblem[action.id] ?? null} />
         <div
@@ -339,9 +344,9 @@
 
     {#if blockers.length > 0}
       <section
+        class={wellVariants({ class: "flex flex-col gap-space-3" })}
         data-slot="needs"
         aria-label="Waits on"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 rounded-sm recess"
       >
         <h3
           data-slot="head"
@@ -419,9 +424,9 @@
     {/if}
     {#if builtOn.length > 0}
       <section
+        class={wellVariants({ class: "flex flex-col gap-space-3" })}
         data-slot="needs"
         aria-label="Built on a decision that moved"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 rounded-sm recess"
       >
         <ul class="flex flex-col gap-space-1 m-0 p-0 list-none">
           {#each builtOn as moved (moved.target)}

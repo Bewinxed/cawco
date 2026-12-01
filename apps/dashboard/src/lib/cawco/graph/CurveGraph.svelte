@@ -9,6 +9,8 @@
    * keys (0.05, Shift 0.01). Letting go hands the four numbers back.
    */
   import type { PointerEventHandler } from "svelte/elements";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
 
   let {
     at = [0, 0, 1, 1],
@@ -131,7 +133,10 @@
 >
   <svg
     aria-hidden="true"
-    class="size-full overflow-visible rounded-sm text-tx recess"
+    class={wellVariants({
+      flush: true,
+      class: "size-full overflow-visible text-tx",
+    })}
     data-slot="curve-graph"
     fill="none"
     preserveAspectRatio="none"
@@ -171,7 +176,10 @@
     <span
       aria-label={words.curvePoint(index + 1)}
       aria-valuetext="{point.x.toFixed(2)}, {point.y.toFixed(2)}"
-      class="pointer-hit touch-hit absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 bg-bg edge-flow focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 rtl:translate-x-1/2"
+      class={[
+        "pointer-hit touch-hit absolute start-(--x) top-(--y) size-space-3 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-pill edge-ink-tx-2 bg-bg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 rtl:translate-x-1/2",
+        edgeVariants({ rise: "flow" }),
+      ]}
       onkeydown={key(which)}
       onpointerdown={take(which)}
       role="slider"

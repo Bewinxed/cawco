@@ -28,3 +28,15 @@ export function rise(by: keyof typeof RISE = "float"): number {
   setContext(LEVEL, level);
   return level;
 }
+
+/**
+ * The level a surface would stand at here (a panel one level up, a float
+ * two), without making it the level of what opens inside: for a surface
+ * drawn by a recipe on an element that is a surface only some of the time
+ * (a line that floats once the page scrolls under it, a body that is a
+ * sheet on a phone). Call it in a component's setup; set its answer as
+ * `data-level` on that element while it is the surface.
+ */
+export function above(by: keyof typeof RISE = "float"): number {
+  return surfaceLevel() + RISE[by];
+}

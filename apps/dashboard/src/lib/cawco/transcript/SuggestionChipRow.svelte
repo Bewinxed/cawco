@@ -15,6 +15,7 @@
    * asks for them; /dev/bones draws this with mock chips).
    */
   import { flip } from "svelte/animate";
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import { IconToolGeneric, IconToolMcp, IconToolSkill } from "#lib/icons.js";
   import {
@@ -81,7 +82,11 @@
          confidence that moves in place re-tints over --duration-slow. -->
     <button
       data-slot="suggest-chip"
-      class="select-none inline-flex items-center h-control-sm gap-space-2 max-w-full py-space-1 ps-space-2 pe-space-3 border-suggest-tint rounded-sm bg-suggest-tint edge-flow text-tx text-base font-medium whitespace-nowrap flex-none pointer-events-auto motion-safe:transition-suggest-chip motion-safe:active:scale-(--press-scale) hover:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair"
+      class={chipVariants({
+        variant: "tray",
+        class:
+          "h-control-sm gap-space-2 max-w-full ps-space-2 pe-space-3 text-tx text-base font-medium whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint can-hover:hover:before:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair",
+      })}
       onclick={() => onchoose(candidate)}
       title={`Likely needed · ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
       type="button"

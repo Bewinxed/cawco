@@ -4,6 +4,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
+  import { untrack } from "svelte";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
    * one tray that changes shape as a stop goes,
@@ -75,6 +76,7 @@
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import {
     IconNeedsYou as Attention,
     IconCloudCross as Away,
@@ -202,6 +204,9 @@
   /** The press that armed it is still settling: no press carries through. */
   let inert = false;
   let tile = $state<HTMLElement | null>(null);
+  /** Drawn as a section, its tile is an inset panel on the ladder (ui/elevated). */
+  const sectionLevel =
+    untrack(() => look) === "section" ? rise("panel") : undefined;
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const after = (ms: number, run: () => void) => {
@@ -889,8 +894,9 @@
       data-slot="tile"
       class={[
         "flex flex-col gap-space-3",
-        look === "section" && "rounded-sm bg-bg p-space-3 edge-flow",
+        look === "section" && elevatedVariants({ look: "inset" }),
       ]}
+      data-level={sectionLevel}
       {@attach land(() => share)}
       {@attach morph()}
     >

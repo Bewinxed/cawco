@@ -47,6 +47,7 @@
    */
   import { toolUpdateWords as words } from "@cawco/core/words/tool-updates";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { updateAllTakes } from "../blocking";
@@ -174,7 +175,11 @@
               {#if line.state.kind === "failed" && opened[line.machineId]}
                 <pre
                   id={outputId}
-                  class="m-0 max-h-56 overflow-auto rounded-xs code-well px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+                  class={wellVariants({
+                    look: "code",
+                    class:
+                      "max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere",
+                  })}
                   transition:unfold>{line.state.output}</pre>
               {/if}
               {#if refused}

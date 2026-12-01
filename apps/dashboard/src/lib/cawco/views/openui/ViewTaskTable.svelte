@@ -7,6 +7,7 @@
   import { isRecord } from "@cawco/core/is-record";
   import type { ViewTaskRow } from "@cawco/core/task-views";
   import { createTable, tableFeatures } from "@tanstack/svelte-table";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { fieldText, rowsOf, taskRowsOf, viewContext } from "./context";
@@ -53,7 +54,7 @@
   }
 </script>
 
-<div data-slot="ledger" class="overflow-hidden rounded-lg bg-bg edge-flow">
+<Elevated look="panel" flush data-slot="ledger">
   <Table.Root fadeEdges ghostRows="tbody tr">
     <Table.Header>
       {#each table.getHeaderGroups() as group (group.id)}
@@ -94,4 +95,4 @@
       {/each}
     </Table.Body>
   </Table.Root>
-</div>
+</Elevated>

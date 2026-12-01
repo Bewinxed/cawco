@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * The one code surface the console opens into — a tool result's output and a
    * markdown fence share it, on the house code theme (core code-theme.ts): a
@@ -43,8 +44,11 @@
      more of it is there (the owner's /better-typography pin: a line stood
      cut at the well's edge with nothing saying it scrolled). -->
 <div
+  class={wellVariants({
+    look: "code",
+    class: "text-base text-(color:--code-syntax-foreground)",
+  })}
   data-slot="well"
-  class="code-well rounded-sm p-space-3 font-(family-name:--font-mono) text-base leading-base text-(color:--code-syntax-foreground)"
 >
   <div class="kit-edge-fade overflow-x-auto overscroll-x-contain no-scrollbar">
     {#if lines}

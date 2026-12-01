@@ -13,6 +13,7 @@
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Carousel from "#lib/components/ui/carousel/index.js";
+  import { Well } from "#lib/components/ui/well/index.js";
   import { IconChevronLeft, IconChevronRight } from "#lib/icons.js";
   import { blockMediaHere } from "./block-media";
   import { MEASURE_ROOM } from "./block-size";
@@ -98,7 +99,7 @@
 >
   <!-- Its slides stand in the kit's well, so a slide reads as one, and the
        tallest one's room is the well's. -->
-  <div class="min-w-0 overflow-clip rounded-sm recess" data-slot="slides-well">
+  <Well flush class="min-w-0" data-slot="slides-well">
     {#if media.still}
       <div class="min-w-0 p-space-4">{@render renderNode(slides[0])}</div>
     {:else}
@@ -124,6 +125,6 @@
         </Carousel.Content>
       </Carousel.Root>
     {/if}
-  </div>
+  </Well>
   {@render foot(slides.length)}
 </figure>

@@ -4,6 +4,7 @@
   import { detach } from "@cawco/core/detach";
   import type { DelegateAskStatus } from "@cawco/core/protocol";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { Elevated, edgeVariants } from "#lib/components/ui/elevated/index.js";
   /**
    * A fleet delegate — a session this one spawned with `delegate` or
    * `start_session` — folded onto the parent's spine the way a subagent branch
@@ -20,7 +21,6 @@
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { formatDuration } from "#lib/utils/time.js";
-
   import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
   import { markColour, markHue, sessionSprite } from "../mark";
@@ -476,14 +476,20 @@
         {#if started}
           <span
             data-slot="kind"
-            class="mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap edge-flat"
+            class={[
+              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
+              edgeVariants({ rise: "flat" }),
+            ]}
             data-box
             style:--kind-py="calc((1lh - 1ex) / 2)">session</span
           >
         {:else if type}
           <span
             data-slot="kind"
-            class="mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap edge-flat"
+            class={[
+              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
+              edgeVariants({ rise: "flat" }),
+            ]}
             data-box
             style:--kind-py="calc((1lh - 1ex) / 2)">{type}</span
           >
@@ -640,9 +646,11 @@
         <!-- The report closes the card: drawn after the last of its rows. -->
         {#snippet after()}
           {#if report}
-            <section
+            <Elevated
+              as="section"
+              look="inset"
+              class="group/report mt-space-4"
               data-delegate-failed={report.failed || undefined}
-              class="group/report mt-space-4 p-space-3 rounded-xs bg-bg edge-flow"
               data-failed={report.failed || undefined}
             >
               <h4
@@ -654,7 +662,7 @@
                 {/if}
               </h4>
               <MessageBody source={report.body} />
-            </section>
+            </Elevated>
           {/if}
         {/snippet}
       </InlineTranscript>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   /**
    * A page's thumbnail, wherever one is shown (the transcript's artifact
    * row): the picture in the reader's scheme, in a well (DESIGN.md
@@ -24,11 +25,15 @@
        here the box may shrink, the picture shows the page's top, and at
        night a single picture's corners follow the well's inset. -->
   <div
+    class={wellVariants({
+      flush: true,
+      class:
+        "h-16 w-22.5 shrink-0 data-single:data-[scheme=dark]:p-space-1 [&_[data-slot=shot-box]]:min-h-0 [&_img]:object-top data-single:data-[scheme=dark]:[&_img]:rounded-xs",
+    })}
     data-slot="page-thumb"
     data-scheme={scheme}
     data-single={thumbnail.single || undefined}
     aria-hidden="true"
-    class="h-16 w-22.5 shrink-0 overflow-hidden rounded-sm data-single:data-[scheme=dark]:p-space-1 [&_[data-slot=shot-box]]:min-h-0 [&_img]:object-top data-single:data-[scheme=dark]:[&_img]:rounded-xs recess"
     inert
   >
     <Shot alt="Preview" size="thumb" src={`data:image/png;base64,${src}`} />

@@ -5,6 +5,7 @@
   import { showArtifact } from "#lib/cawco/artifact-api.js";
   import { revealPreview } from "#lib/cawco/stores/previews.svelte.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconArtifactCanvas,
     IconArtifactPage,
@@ -293,9 +294,13 @@
       >
     </span>
     <pre
+      class={wellVariants({
+        look: "code",
+        class:
+          "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+      })}
       data-slot="well"
-      style:--well-x="calc(var(--x-hang) - var(--spacing-space-3))"
-      class="code-well rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{message?.content}</pre>
+      style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{message?.content}</pre>
   </div>
 {:else if isInterrupted}
   <!-- One quiet word for a deliberate act. The colour budget is for things
@@ -441,9 +446,13 @@
       <Collapsible.Content>
         {#if foldCommand}
           <pre
+            class={wellVariants({
+              look: "code",
+              class:
+                "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+            })}
             data-slot="well"
-            style:--well-x="calc(var(--x-hang) - var(--spacing-space-3))"
-            class="code-well rounded-sm p-space-3 mt-space-2 ms-(--well-x) overflow-x-auto font-mono text-base leading-base text-tx whitespace-pre-wrap">{foldCommand}</pre>
+            style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{foldCommand}</pre>
         {:else if foldBody}
           <div class="mt-space-3 rail-hang">
             <MessageBody source={foldBody} />

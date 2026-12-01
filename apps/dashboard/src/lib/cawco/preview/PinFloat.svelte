@@ -77,6 +77,10 @@
 <script lang="ts">
   import { type Snippet, untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { popMotion } from "#lib/components/ui/popover/index.js";
   import {
     curveOf,
@@ -153,6 +157,9 @@
     float?: HTMLElement;
     children: Snippet;
   } = $props();
+
+  /** Floating, its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 
   /** The thread's card: drawn by its own silhouette, poured from the pill. */
   const card = $derived(!(sheet || bare));
@@ -699,8 +706,12 @@
         card &&
           "p-space-3 opacity-0 transition-[opacity] duration-(--duration-fast) ease-out group-data-[open=true]/pour:opacity-100 group-data-[open=true]/pour:duration-(--duration-base) group-data-[open=true]/pour:delay-(--duration-fast) motion-reduce:transition-none",
         sheet &&
-          "px-space-3 pt-space-3 pb-(--sheet-pb) rounded-t-lg bg-bg edge-float",
+          elevatedVariants({
+            look: "sheet",
+            class: "px-space-3 pt-space-3 pb-(--sheet-pb)",
+          }),
       ]}
+      data-level={sheet ? floatLevel : undefined}
       data-slot="pin-body"
       bind:this={body}
     >

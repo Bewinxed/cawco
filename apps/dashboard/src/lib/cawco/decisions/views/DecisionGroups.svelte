@@ -51,6 +51,10 @@
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconChevronDown, IconSend, IconSuccess } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -163,6 +167,9 @@
     event.preventDefault();
     onopen(name);
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#snippet hl(text: string)}
@@ -376,11 +383,15 @@
   </div>
 {:else}
   <div
-    class="grid grid-cols-(--list-cols) gap-x-space-3 rounded-lg bg-bg p-space-1 edge-flow @max-phone/decisions:grid-cols-(--list-cols-narrow)"
+    data-level={panelLevel}
+    class={elevatedVariants({
+      look: "panel",
+      class:
+        "grid grid-cols-(--list-cols) gap-x-space-3 p-space-1 @max-phone/decisions:grid-cols-(--list-cols-narrow)",
+    })}
     data-slot="list"
-    style:--list-cols={COLS}
-    style:--list-cols-narrow={COLS_NARROW}
     {@attach reflow()}
+    style="--list-cols: {COLS}; --list-cols-narrow: {COLS_NARROW}"
   >
     {#each shownGroups as group (group.key)}
       {@const unfold = !!q || unfolded[group.key]}

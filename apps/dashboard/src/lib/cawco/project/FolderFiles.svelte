@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   /**
    * The project folder's files a delegate's report copied there: one chip
    * each, its path, a link to the file's address on the project
@@ -31,7 +32,10 @@
     <li>
       <a
         aria-current={shown === path ? "page" : undefined}
-        class="group/file mark-line press-tint type-label inline-flex min-h-control-sm max-w-full items-center gap-space-2 rounded-sm bg-bg px-space-3 text-tx transition-[background-color] duration-(--duration-fast) ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 text-center no-underline aria-current-page:bg-ui aria-current-page:text-accent edge-flat"
+        class={chipVariants({
+          class: "group/file mark-line gap-space-2 text-center no-underline",
+        })}
+        data-chosen={shown === path || undefined}
         data-folder-chip={path}
         href={folderFileHref(projectId, path)}
       >

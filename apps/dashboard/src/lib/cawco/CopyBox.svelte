@@ -15,6 +15,7 @@
    * command.
    */
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconDocuments as Documents } from "#lib/icons.js";
 
@@ -37,7 +38,12 @@
 </script>
 
 <div
-  class="flex h-control-md min-w-0 items-center gap-space-2 rounded-sm bg-ui pe-space-1 ps-space-3 data-wrap:h-auto data-wrap:min-h-control-md data-wrap:flex-wrap data-wrap:gap-y-space-1 data-wrap:py-space-1 edge-flat"
+  class={wellVariants({
+    look: "code",
+    pad: "line",
+    class:
+      "flex h-control-md min-w-0 items-center gap-space-2 data-wrap:h-auto data-wrap:min-h-control-md data-wrap:flex-wrap data-wrap:gap-y-space-1 data-wrap:py-space-1",
+  })}
   data-wrap={wrap || undefined}
 >
   <span class="sr-only">{label}:</span>

@@ -31,6 +31,10 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
@@ -436,6 +440,9 @@
 
   /** A Cancel the hub can still act on: not once the session is starting. */
   const cancellable = $derived(waiting && job.stage !== "start");
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div
@@ -547,46 +554,50 @@
                      fold's 44px area and the answers' under it both stand
                      whole (DESIGN.md, The 44 Touch Rule: "clusters open their
                      gap on touch"). -->
-                <div
-                  data-slot="move-wait-card"
-                  class="grid gap-space-3 coarse:gap-space-4 mbs-space-1 p-space-3 rounded-lg bg-bg edge-flow"
-                  in:unfold
-                  out:unfold
-                >
-                  <p class="m-0 type-label text-tx">{job.ask.title}</p>
-                  <MoveAskBody ask={job.ask} />
+                <div class="mbs-space-1" in:unfold out:unfold>
                   <div
-                    class="flex justify-between gap-space-8 group-data-phone/wait:gap-space-4"
+                    data-level={panelLevel}
+                    class={elevatedVariants({
+                      look: "panel",
+                      class: "grid gap-space-3 coarse:gap-space-4",
+                    })}
+                    data-slot="move-wait-card"
                   >
-                    <Button
-                      disabled={answered}
-                      failed={answerRefused !== null && pressed === DONT_MOVE}
-                      onclick={() => answer(DONT_MOVE)}
-                      size="sm"
-                      variant="secondary"
+                    <p class="m-0 type-label text-tx">{job.ask.title}</p>
+                    <MoveAskBody ask={job.ask} />
+                    <div
+                      class="flex justify-between gap-space-8 group-data-phone/wait:gap-space-4"
                     >
-                      <IconClose data-slot="deny" class="text-tx-2" />
-                      <span>{DONT_MOVE}</span>
-                    </Button>
-                    <!-- The yes is the action, coral as in New session's step 2. -->
-                    <Button
-                      disabled={answered}
-                      failed={answerRefused !== null && pressed === MOVE_IT}
-                      onclick={() => answer(MOVE_IT)}
-                      size="sm"
-                    >
-                      <IconTick />
-                      <span>{MOVE_IT}</span>
-                    </Button>
-                  </div>
-                  {#if answerRefused}
-                    <div data-slot="move-wait-refused">
-                      <ErrorText
-                        message={answerRefused}
-                        title="The hub refused that answer"
-                      />
+                      <Button
+                        disabled={answered}
+                        failed={answerRefused !== null && pressed === DONT_MOVE}
+                        onclick={() => answer(DONT_MOVE)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        <IconClose data-slot="deny" class="text-tx-2" />
+                        <span>{DONT_MOVE}</span>
+                      </Button>
+                      <!-- The yes is the action, coral as in New session's step 2. -->
+                      <Button
+                        disabled={answered}
+                        failed={answerRefused !== null && pressed === MOVE_IT}
+                        onclick={() => answer(MOVE_IT)}
+                        size="sm"
+                      >
+                        <IconTick />
+                        <span>{MOVE_IT}</span>
+                      </Button>
                     </div>
-                  {/if}
+                    {#if answerRefused}
+                      <div data-slot="move-wait-refused">
+                        <ErrorText
+                          message={answerRefused}
+                          title="The hub refused that answer"
+                        />
+                      </div>
+                    {/if}
+                  </div>
                 </div>
               {/if}
               {#if row.phase === "failed" && job.error}

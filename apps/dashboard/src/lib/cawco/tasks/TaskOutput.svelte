@@ -32,6 +32,7 @@
   import tasksOutputPostBones from "#lib/components/ui/skeleton/bones/tasks-output-post.bones.json";
   import tasksOutputPostCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-post-compact.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconDocument } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
@@ -172,7 +173,7 @@
 </script>
 
 <figure
-  class="group flex flex-col min-w-0 m-0 rounded-sm overflow-hidden recess"
+  class={wellVariants({ flush: true, class: "group flex flex-col min-w-0" })}
   data-kind={kind}
   data-compact={compact || undefined}
 >

@@ -80,6 +80,10 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
@@ -705,6 +709,9 @@
       problems[row.name] = failureWords(error);
     }
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#snippet signInMenu(blocked: string | null)}
@@ -881,8 +888,14 @@
         {#each SERVICES as service (service.service)}
           <li>
             <button
+              data-level={panelLevel}
+              class={elevatedVariants({
+                look: "panel",
+                press: true,
+                class:
+                  "border-none border-current mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+              })}
               data-slot="connections-page-card"
-              class="select-none mark-line press-tint type-label flex size-full min-h-14 items-center gap-space-2 rounded-lg border-none border-current bg-bg p-space-3 text-start text-tx edge-flow transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               onclick={() => startAdding(service)}
               type="button"
             >

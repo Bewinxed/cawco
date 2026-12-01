@@ -33,6 +33,10 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { rise } from "#lib/platform/motion/curves.svelte.js";
   import { boardStore } from "../stores/board.svelte";
   import type { ReadFault } from "../stores/sessions.svelte";
@@ -47,6 +51,9 @@
     onretry: () => void;
     floating?: boolean;
   } = $props();
+
+  /** Floating, its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 
   /** The offline machine's name as the fleet lists it. */
   const machine = $derived.by(() => {
@@ -64,7 +71,15 @@
 <div
   data-floating={floating || undefined}
   data-slot="behind"
-  class="flex flex-wrap items-center justify-center gap-x-space-2 p-space-2 text-sm font-normal text-tx-2 text-center data-floating:w-max data-floating:max-w-full data-floating:px-space-3 data-floating:rounded-sm data-floating:bg-bg data-floating:edge-float data-floating:pointer-events-auto"
+  data-level={floating ? floatLevel : undefined}
+  class={[
+    "flex flex-wrap items-center justify-center gap-x-space-2 p-space-2 text-sm font-normal text-tx-2 text-center",
+    floating &&
+      elevatedVariants({
+        look: "note",
+        class: "w-max max-w-full px-space-3 pointer-events-auto",
+      }),
+  ]}
   role="status"
   in:rise={"--duration-slow"}
   out:rise={"--duration-base"}

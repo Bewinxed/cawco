@@ -1,6 +1,11 @@
 <script lang="ts">
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import {
+    above,
+    Elevated,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
@@ -60,6 +65,9 @@
         Date.parse(branch.startedAt)
     )
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <!-- The spine is the rail row every rail block uses (app.css `rail-row`). -->
@@ -216,19 +224,24 @@
 
           {#if failed && branch.error}
             <p
-              class="mt-space-4 p-space-3 rounded-xs text-base font-normal text-red bg-bg edge-flow whitespace-pre-wrap"
+              data-level={panelLevel}
+              class={elevatedVariants({
+                look: "inset",
+                class:
+                  "mt-space-4 text-base font-normal text-red whitespace-pre-wrap",
+              })}
             >
               {branch.error}
             </p>
           {:else if view.report}
-            <section class="mt-space-4 p-space-3 rounded-xs bg-bg edge-flow">
+            <Elevated as="section" look="inset" class="mt-space-4">
               <h4
                 class="text-base font-medium tracking-caps uppercase text-tx-2 mb-space-2"
               >
                 Report
               </h4>
               <MessageBody source={view.report} />
-            </section>
+            </Elevated>
           {/if}
         </div>
       </CollapsibleLazy>

@@ -9,8 +9,10 @@
   import type { Member } from "@cawco/core/decides";
   import { decidesWords } from "@cawco/core/words/decides";
   import type { Snippet } from "svelte";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import { cn } from "#lib/utils.js";
   import type { Facts } from "./decides.svelte";
   import MemberFace from "./MemberFace.svelte";
   import { ROSTER_WORDS, type RosterWords } from "./roster-words";
@@ -56,47 +58,55 @@
       .filter(Boolean)
       .join(" · ")
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("panel");
 </script>
 
+{#snippet head(props: Record<string, unknown> = {})}
+  <div
+    {...props}
+    class={["flex gap-x-space-3", brief ? "items-center" : "items-start"]}
+  >
+    <MemberFace {member} size={48} />
+    <div class="flex min-w-0 flex-auto flex-col">
+      <div class="flex min-w-0 items-start gap-x-space-1">
+        <h2
+          class="min-w-0 flex-auto font-medium wrap-anywhere type-body"
+          id="member-{member.id}"
+        >
+          {member.name}
+        </h2>
+        {@render pencil?.()}
+      </div>
+      <p
+        class={[
+          "text-pretty wrap-anywhere text-tx-2 type-meta",
+          brief && "sr-only",
+        ]}
+      >
+        {member.job}
+      </p>
+    </div>
+  </div>
+{/snippet}
+
 <article
+  data-level={ownLevel}
+  class={elevatedVariants({
+    look: "panel",
+    class: cn([
+      "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 text-tx transition-control data-over:bg-ui data-over:edge-ink-accent",
+      editing && "inset-ring-2 inset-ring-accent",
+    ]),
+  })}
   bind:this={card}
   aria-labelledby="member-{member.id}"
-  class={[
-    "row-span-3 grid min-w-0 grid-rows-subgrid gap-y-space-2 rounded-lg bg-bg p-space-3 text-tx edge-flow transition-control data-over:bg-ui data-over:edge-ink-accent",
-    editing && "inset-ring-2 inset-ring-accent",
-  ]}
   data-editing={editing || undefined}
   data-member={member.id}
   data-over={over || undefined}
-  style:--stand-in="calc(calc(var(--spacing) * 12) + var(--spacing-space-3))"
+  style="--stand-in: calc(calc(var(--spacing) * 12) + var(--spacing-space-3))"
 >
-  {#snippet head(props: Record<string, unknown> = {})}
-    <div
-      {...props}
-      class={["flex gap-x-space-3", brief ? "items-center" : "items-start"]}
-    >
-      <MemberFace {member} size={48} />
-      <div class="flex min-w-0 flex-auto flex-col">
-        <div class="flex min-w-0 items-start gap-x-space-1">
-          <h2
-            class="min-w-0 flex-auto font-medium wrap-anywhere type-body"
-            id="member-{member.id}"
-          >
-            {member.name}
-          </h2>
-          {@render pencil?.()}
-        </div>
-        <p
-          class={[
-            "text-pretty wrap-anywhere text-tx-2 type-meta",
-            brief && "sr-only",
-          ]}
-        >
-          {member.job}
-        </p>
-      </div>
-    </div>
-  {/snippet}
   {#if brief}
     <Tip label={member.job} tap>
       {#snippet children(props)}

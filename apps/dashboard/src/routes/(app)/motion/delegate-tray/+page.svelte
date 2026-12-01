@@ -34,6 +34,10 @@
     composerOf,
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
   import SessionDetails from "#lib/cawco/workspace/SessionDetails.svelte";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { page } from "$app/state";
 
   const ID = "delegate-tray-bench";
@@ -316,6 +320,9 @@
       );
     }
   });
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <svelte:head><title>Delegate tray | CawCo</title></svelte:head>
@@ -368,8 +375,13 @@
            floating surface, over the conversation's top. -->
       <div class="pointer-events-none absolute inset-x-space-3 top-space-3 z-2">
         <div
+          data-level={floatLevel}
+          class={elevatedVariants({
+            look: "float",
+            flush: true,
+            class: "pointer-events-auto w-104 max-w-full",
+          })}
           data-slot="details-card"
-          class="pointer-events-auto w-104 max-w-full overflow-hidden rounded-lg bg-bg edge-float"
         >
           <SessionDetails
             dir={1}

@@ -22,6 +22,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { Button } from "#lib/components/ui/button/index.js";
   import PendingContent from "#lib/components/ui/button/pending-content.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconAgent,
     IconDocument,
@@ -159,13 +160,20 @@
             {#if one.kind === "image"}
               <img
                 alt={one.name}
-                class="size-icon-lg flex-none rounded-xs object-cover edge-flat"
+                class={wellVariants({
+                  flush: true,
+                  class: "size-icon-lg flex-none rounded-xs object-cover",
+                })}
                 data-thumb
                 src={one.ref}
               />
             {:else}
               <span
-                class="grid size-icon-lg flex-none place-items-center rounded-xs text-tx-2 recess"
+                class={wellVariants({
+                  flush: true,
+                  class:
+                    "grid size-icon-lg flex-none place-items-center rounded-xs text-tx-2",
+                })}
                 data-thumb
                 title={one.name}
                 ><IconDocument aria-hidden="true" class="size-icon-sm" /><span

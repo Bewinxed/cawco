@@ -22,6 +22,7 @@
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronLeft,
     IconChevronRight,
@@ -102,8 +103,11 @@
 </script>
 
 <section
+  class={wellVariants({
+    look: "lane",
+    class: "group/col flex flex-col gap-space-1",
+  })}
   aria-label={setupWords.draftStage(stage.name)}
-  class="group/col flex flex-col gap-space-1 rounded-lg p-space-1 recess"
   data-kind={stage.kind}
   data-share="stage:{stage.name}"
   data-slot="draft-column"

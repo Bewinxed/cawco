@@ -40,6 +40,10 @@
   import { tick, untrack } from "svelte";
   import { Drawer as Vaul } from "vaul-svelte";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
 
   let {
@@ -272,6 +276,9 @@
     await tick();
     stop = stop === 0 ? 1 : 0;
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <div
@@ -334,7 +341,11 @@
            surface and brings none of its own. -->
       <div
         bind:this={surface}
-        class="relative flex h-(--sheet-shown) min-h-0 flex-col pt-space-3 rounded-t-lg bg-bg edge-float"
+        data-level={floatLevel}
+        class={elevatedVariants({
+          look: "sheet",
+          class: "relative flex h-(--sheet-shown) min-h-0 flex-col pt-space-3",
+        })}
         data-slot="thread-sheet"
         style:--sheet-shown="calc(100% - {below}px)"
         style:--sheet-pb={FOOT}

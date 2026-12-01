@@ -33,6 +33,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { Virtualizer } from "virtua/svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconSearch } from "#lib/icons.js";
@@ -257,7 +258,9 @@
       {#each FILTERS as one (one.value)}
         {@const count = find.counts[one.value]}
         <button
-          class="group/chip select-none inline-flex items-center gap-space-2 h-space-6 px-space-3 rounded-pill bg-bg type-label text-tx-2 transition-property-[background-color,color,box-shadow] motion-safe:transition-property-[background-color,color,box-shadow,scale] aria-pressed:edge-ink-none aria-pressed:bg-ui aria-pressed:text-accent aria-pressed-false:hover:bg-ui motion-safe:active:scale-(--press-scale) disabled:opacity-50 edge-flat"
+          class={chipVariants({
+            class: "group/chip select-none gap-space-2 disabled:opacity-50",
+          })}
           aria-pressed={find.whose === one.value}
           disabled={count === 0 && one.value !== "all"}
           onclick={() => find.filter(one.value)}

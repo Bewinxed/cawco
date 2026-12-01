@@ -33,6 +33,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconCheck,
     IconNeedsYou,
@@ -227,7 +228,10 @@
             {#if outputShown}
               <pre
                 id="tool-output-{machineId}-{spec.id}"
-                class="flex-none rounded-xs code-well px-space-2 py-space-1 type-code whitespace-pre-wrap wrap-anywhere text-tx-2"
+                class={wellVariants({
+                  look: "code",
+                  class: "flex-none whitespace-pre-wrap wrap-anywhere",
+                })}
                 transition:unfold>{update.output}</pre>
             {/if}
           {/if}

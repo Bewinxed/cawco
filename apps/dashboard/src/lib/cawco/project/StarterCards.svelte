@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Starter } from "#lib/cawco/project-tasks.js";
   import { GLYPHS } from "#lib/cawco/starter-glyphs.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
 
   /**
    * A project's starters as cards (The Empty Starts Work Rule): each a
@@ -34,6 +38,9 @@
     onpick: (text: string) => void;
     rows?: boolean;
   } = $props();
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 <div
@@ -55,8 +62,14 @@
     {#each starters as starter (starter.text)}
       <li class="group-data-rows/starters:max-w-full">
         <button
+          data-level={panelLevel}
+          class={elevatedVariants({
+            look: "panel",
+            press: true,
+            class:
+              "mark-line type-label flex size-full min-h-14 items-box-start gap-space-2 text-start text-pretty text-tx group-data-rows/starters:h-auto group-data-rows/starters:min-h-control-md group-data-rows/starters:w-auto group-data-rows/starters:max-w-full group-data-rows/starters:rounded-sm group-data-rows/starters:edge-ink-tx-2 group-data-rows/starters:px-space-3 group-data-rows/starters:py-space-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+          })}
           data-slot="starter"
-          class="select-none mark-line press-tint type-label flex size-full min-h-14 items-box-start gap-space-2 rounded-lg bg-bg p-space-3 text-start text-pretty text-tx edge-flow transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui group-data-rows/starters:h-auto group-data-rows/starters:min-h-control-md group-data-rows/starters:w-auto group-data-rows/starters:max-w-full group-data-rows/starters:rounded-sm group-data-rows/starters:edge-flat group-data-rows/starters:edge-ink-tx-2 group-data-rows/starters:px-space-3 group-data-rows/starters:py-space-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2"
           onclick={() => onpick(starter.text)}
           type="button"
         >

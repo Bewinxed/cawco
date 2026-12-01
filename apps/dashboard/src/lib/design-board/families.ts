@@ -180,6 +180,9 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   {
     title: "Surfaces and structure",
     families: [
+      { file: "components/ui/elevated/elevated.stories.ts" },
+      { file: "components/ui/well/well.stories.ts" },
+      { file: "components/ui/screen-frame/screen-frame.stories.ts" },
       { file: "components/ui/popover/popover.stories.ts" },
       { file: "components/ui/dropdown-menu/dropdown-menu.stories.ts" },
       { file: "components/ui/tooltip/tooltip.stories.ts", fill: true },

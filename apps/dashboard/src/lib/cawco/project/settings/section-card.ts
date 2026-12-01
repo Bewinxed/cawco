@@ -5,14 +5,6 @@
  * groups apart by spacing alone, with no rule under any heading.
  */
 
-/**
- * A section's card: raised a step in the page's flow (theme.css
- * `edge-flow`), its heading and groups a space-4 apart, its content a
- * space-4 in from its edge.
- */
-export const SECTION_CARD =
-  "flex min-w-0 flex-col gap-space-4 rounded-lg bg-bg p-space-4 edge-flow";
-
 /** One group in a card: its label over its controls. */
 export const CARD_GROUP = "flex min-w-0 flex-col gap-space-2";
 

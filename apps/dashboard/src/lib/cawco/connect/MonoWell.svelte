@@ -6,6 +6,7 @@
    * something to copy, stands inside it at the trailing edge.
    */
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
 
   let {
     lines,
@@ -34,9 +35,13 @@
 </script>
 
 <div
+  class={wellVariants({
+    look: "code",
+    pad: "line",
+    class: "flex min-w-0 items-start gap-space-2",
+  })}
   data-slot="well"
   data-rows={rows}
-  class="flex min-w-0 items-start gap-space-2 code-well rounded-sm py-space-1 ps-space-3 pe-space-1"
 >
   <!-- What the well is, said once before its lines. -->
   <span class="sr-only">{label}:</span>

@@ -25,6 +25,7 @@
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconAlert,
     IconArchive,
@@ -1103,7 +1104,10 @@
     bind:this={paneLayout.section}
   >
     <div
-      class="relative flex flex-col flex-1 min-h-0 overflow-hidden rounded-sm recess"
+      class={wellVariants({
+        flush: true,
+        class: "relative flex flex-col flex-1 min-h-0",
+      })}
       bind:this={paneLayout.well}
     >
       {@render framed()}

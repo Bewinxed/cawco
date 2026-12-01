@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconClose } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   /**
@@ -39,16 +41,13 @@
   const titleId = $props.id();
 </script>
 
-<section
-  bind:this={ref}
+<Elevated
+  as="section"
+  bind:ref
   aria-labelledby={titleId}
-  style:--tray-pad="calc(var(--radius-xl) - var(--radius-lg))"
-  class={[
-    "relative min-w-0",
-    form === "desk"
-      ? "rounded-xl bg-bg-2 p-(--tray-pad) edge-float"
-      : "rounded-t-lg bg-bg edge-float",
-  ]}
+  class="min-w-0"
+  flush
+  look={form === "desk" ? "dialog" : "sheet"}
   data-form={form}
   data-step={tray.step}
   data-tray="card"
@@ -99,7 +98,7 @@
       </div>
       {#if slot}
         <div
-          class="w-full min-w-0 rounded-sm p-space-3 text-start recess"
+          class={wellVariants({ class: "w-full min-w-0 text-start" })}
           data-slot="slot"
           transition:unfold
         >
@@ -156,4 +155,4 @@
       <Confetti />
     {/if}
   </TrayBody>
-</section>
+</Elevated>

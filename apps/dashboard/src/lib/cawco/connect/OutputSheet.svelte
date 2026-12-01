@@ -19,10 +19,12 @@
   import { connectWords } from "@cawco/core/words/connect";
   import { causeLine } from "@cawco/core/words/install";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { IconClose, IconStop } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { cn } from "#lib/utils.js";
   import AskHere from "../AskHere.svelte";
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
   import { connect, parkedAt, phone } from "./installs.svelte";
@@ -103,6 +105,9 @@
       }
     };
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const ownLevel = rise("float");
 </script>
 
 <svelte:window
@@ -114,21 +119,26 @@
 />
 
 <div
+  data-level={ownLevel}
+  class={elevatedVariants({
+    flush: true,
+    look: "side",
+    class: cn([
+      "fixed z-(--layer-float) flex flex-col timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
+      phone.current
+        ? "inset-0 data-[state=closed]:translate-y-full"
+        : "inset-y-0 end-0 w-120 border-s border-s-ui data-[state=closed]:translate-x-full",
+      "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0",
+    ]),
+  })}
   role="dialog"
   aria-modal="false"
   data-connect-output
-  tabindex="-1"
+  tabindex={-1}
   {@attach focusing}
   data-state={open ? "open" : "closed"}
   aria-label="Output of {titleOf(install)}"
-  style:--output-head="{headHeight}px"
-  class={[
-    "fixed z-(--layer-float) flex flex-col bg-bg edge-float timeline-scope-transcript-head transition-[translate,opacity] duration-(--duration-slow) ease-drawer",
-    phone.current
-      ? "inset-0 data-[state=closed]:translate-y-full"
-      : "inset-y-0 end-0 w-120 border-s border-s-ui data-[state=closed]:translate-x-full",
-    "motion-reduce:translate-none motion-reduce:data-[state=closed]:opacity-0",
-  ]}
+  style="--output-head: {headHeight}px"
 >
   <!-- The bar, the step it stands at and a question asked from the bar
      float over the output as one stack: the output runs to the sheet's top

@@ -12,6 +12,10 @@
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -430,6 +434,9 @@
       !shown &&
       rowDraw.renderedRows.length > 0
   );
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const floatLevel = above("float");
 </script>
 
 <!-- One row's content, as the list draws it and as the server's first
@@ -838,7 +845,12 @@
       {#if seek.unfound}
         <!-- The dock's raised line, as the not-caught-up line floats (Behind). -->
         <p
-          class="max-w-full py-space-2 px-space-3 rounded-sm bg-bg edge-float text-sm font-normal text-tx-2 text-center text-balance"
+          data-level={floatLevel}
+          class={elevatedVariants({
+            look: "note",
+            class:
+              "max-w-full text-sm font-normal text-tx-2 text-center text-balance",
+          })}
           data-open-at={seek.unfound}
           in:rise={"--duration-slow"}
           out:rise={"--duration-base"}

@@ -17,7 +17,7 @@
    * `sm` ghost icon button with Solar's duotone paperclip at `--spacing-icon-md`,
    * 44px under a finger (commenting build note 1).
    */
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import {
     IconArtifactCanvas,
@@ -135,7 +135,13 @@
   <button
     data-att-btn
     aria-label="Attach a file or image"
-    class="select-none touch-hit hit-edge-hair size-control-md flex-none grid place-items-center concentric-xs bg-bg text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out motion-safe:transition-[background-color,color,scale] hover:bg-ui hover:text-tx motion-safe:active:scale-(--press-scale) group-inert/ctrls:edge-ink-tx-2 group-inert/ctrls:edge-flow edge-flat"
+    class={buttonVariants({
+      variant: "outline",
+      size: "icon-composer",
+      shape: "inset",
+      tone: "quiet",
+      class: "flex-none",
+    })}
     onclick={() => input?.click()}
     type="button"
   >

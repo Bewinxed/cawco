@@ -24,6 +24,7 @@
     updatedNotice,
   } from "#lib/cawco/updates/model.js";
   import UpdateTable from "#lib/cawco/updates/UpdateTable.svelte";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/index.js";
 
   /**
@@ -344,35 +345,38 @@
   style:--notice-cols={NOTICE_COLS}
 >
   <h1 class="type-title">Channel cards</h1>
-  <section
+  <Elevated
+    as="section"
+    look="panel"
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="cards-stable"
   >
     <p class="type-meta mb-space-2 text-tx-2">
       The fleet follows Stable; Stable chosen.
     </p>
     <ChannelCards channels={CHANNELS} chosen="stable" current="stable" />
-  </section>
-  <section
+  </Elevated>
+  <Elevated
+    as="section"
+    look="panel"
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="cards-nightly"
   >
     <p class="type-meta mb-space-2 text-tx-2">
       The fleet follows Nightly; Stable chosen.
     </p>
     <ChannelCards channels={CHANNELS} chosen="stable" current="nightly" />
-  </section>
+  </Elevated>
 
   <h1 class="type-title">Update cell, rows 1 to 13</h1>
-  <section
+  <Elevated
+    as="section"
+    look="panel"
     data-slot="updates-page-card"
-    class="rounded-lg bg-bg p-space-4 edge-flow"
     data-states="table"
   >
     <UpdateTable machines={ROWS} policy={OFF} />
-  </section>
+  </Elevated>
 
   <h1 class="type-title">Notices, as the update row of Caw's panel</h1>
   <div

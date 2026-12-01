@@ -34,6 +34,7 @@
   import projectsDraftColumnBones from "#lib/components/ui/skeleton/bones/projects-draft-column.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 
@@ -144,7 +145,11 @@
   {/each}
   {#if adds}
     <button
-      class="select-none press-tint mark-line flex min-h-22 max-phone:min-h-control-md items-center justify-center gap-space-2 rounded-lg border-none bg-transparent text-tx-2 edge-flat hover:bg-ui"
+      class={wellVariants({
+        look: "lane",
+        class:
+          "select-none press-tint mark-line flex min-h-22 max-phone:min-h-control-md items-center justify-center gap-space-2 border-none text-tx-2 hover:bg-ui",
+      })}
       data-slot="add-stage"
       onclick={add}
       type="button"

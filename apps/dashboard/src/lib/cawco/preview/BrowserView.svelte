@@ -63,6 +63,8 @@
   import { MediaQuery } from "svelte/reactivity";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { screenFrameVariants } from "#lib/components/ui/screen-frame/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
@@ -1374,7 +1376,15 @@
          the field the person tapped stands over the keyboard. -->
     <div
       bind:this={screenBox}
-      class="relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden in-data-framed:rounded-sm not-in-data-framed:not-in-data-fill:in-data-[form=phone]:rounded-xl not-in-data-framed:not-in-data-fill:in-data-[form=phone]:edge-float in-data-framed:edge-flat"
+      class={[
+        "relative h-(--screen-h) w-(--screen-w) translate-y-(--keyboard-shift) overflow-hidden",
+        addressAtFoot
+          ? screenFrameVariants({ look: "framed" })
+          : !handheld &&
+            mine &&
+            form === "phone" &&
+            screenFrameVariants({ look: "phone", float: true }),
+      ]}
       data-slot="browser-screen"
       style:--keyboard-shift="{-keyboardShift}px"
       style:--screen-h="{screen.h}px"
@@ -1474,7 +1484,10 @@
              pressed, or a step at a time by the arrow keys. -->
         <button
           aria-label={browserWords.overview}
-          class="absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 bg-bg p-0 edge-flow"
+          class={[
+            "absolute end-space-3 top-space-3 z-1 aspect-(--page-ratio) w-22 touch-none overflow-hidden rounded-xs edge-ink-tx-2 bg-bg p-0",
+            edgeVariants({ rise: "flow" }),
+          ]}
           data-slot="browser-overview"
           onkeydown={overviewKey}
           onpointerdown={overviewAt}

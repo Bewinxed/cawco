@@ -14,6 +14,11 @@
   import { PASSKEY_QR_TTL_MS } from "@cawco/core/browser";
   import { isRecord } from "@cawco/core/is-record";
   import { passkeyWords } from "@cawco/core/words/browser";
+  import {
+    above,
+    edgeVariants,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { IconKey } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { sendIfOpen } from "../hub/socket.svelte";
@@ -107,6 +112,9 @@
   function dismiss() {
     dismissPasskeyQr(browserKey);
   }
+
+  /** Its step on the surface ladder (ui/elevated). */
+  const panelLevel = above("panel");
 </script>
 
 {#if !expired}
@@ -118,7 +126,11 @@
   >
     <!-- mark-line: the icon is in the title row, not beside the card's body -->
     <div
-      class="flex w-full max-w-95 flex-col items-center gap-space-4 rounded-xl bg-bg p-space-4 edge-flow"
+      data-level={panelLevel}
+      class={elevatedVariants({
+        look: "panel",
+        class: "flex w-full max-w-95 flex-col items-center gap-space-4",
+      })}
       data-slot="passkey-qr-card"
     >
       <!-- Title with key icon. -->
@@ -136,7 +148,10 @@
       <!-- Inline QR code: the raised surface behind it, the modules in
              ink-strong, as the house's PhoneQr draws its own. -->
       <svg
-        class="block size-48 flex-none rounded-sm bg-bg text-tx edge-flow"
+        class={[
+          "block size-48 flex-none rounded-sm bg-bg text-tx",
+          edgeVariants({ rise: "flow" }),
+        ]}
         aria-label={passkeyWords.qrCode}
         role="img"
         viewBox="0 0 {code.size} {code.size}"

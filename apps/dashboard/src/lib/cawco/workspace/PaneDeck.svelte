@@ -17,6 +17,7 @@
    * few drag frames went with it.
    */
   import type { TransitionConfig } from "svelte/transition";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { createDeck } from "./deck.svelte";
   import PaneLeaf from "./PaneLeaf.svelte";
@@ -104,7 +105,10 @@
            reduced motion, not none: the fades stay, the movement goes. -->
       <div
         data-pane-lift
-        class="relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:group-data-lifted/deck:rounded-lg motion-safe:group-data-lifted/deck:transform-(--lift-up) motion-safe:group-data-lifted/deck:duration-(--duration-base) motion-safe:group-data-lifted/deck:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:edge-float before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity group-data-lifted/deck:before:opacity-100 group-data-lifted/deck:before:duration-(--duration-base) group-data-lifted/deck:before:ease-out motion-reduce:before:transition-off"
+        class={[
+          "relative flex min-h-0 min-w-0 flex-auto rounded-none transform-(--lift-rest) will-change-transform motion-safe:transition-[transform,border-radius] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out motion-safe:group-data-lifted/deck:rounded-lg motion-safe:group-data-lifted/deck:transform-(--lift-up) motion-safe:group-data-lifted/deck:duration-(--duration-base) motion-safe:group-data-lifted/deck:ease-out motion-reduce:transition-off before:pointer-events-none before:absolute before:inset-0 before:rounded-lg before:opacity-0 before:transition-[opacity] before:duration-(--duration-slow) before:ease-in-out before:will-change-opacity group-data-lifted/deck:before:opacity-100 group-data-lifted/deck:before:duration-(--duration-base) group-data-lifted/deck:before:ease-out motion-reduce:before:transition-off",
+          edgeVariants({ layer: "under" }),
+        ]}
         style:--lift-rest="scale(1)"
         style:--lift-up="scale(var(--press-scale))"
       >

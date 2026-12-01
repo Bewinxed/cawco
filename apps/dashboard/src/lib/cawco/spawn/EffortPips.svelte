@@ -7,7 +7,9 @@
   import type { EffortLevel } from "@cawco/core/harness/kinds";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { untrack } from "svelte";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
 
@@ -183,7 +185,7 @@
      (DESIGN.md, The 44 Touch Rule), and a clip round it would take the press
      away with the drawing. The fill and pips clip in their own layer. -->
 <div
-  class="relative grid rounded-sm p-space-3 data-embedded:shadow-none data-embedded:bg-transparent data-embedded:p-0 recess"
+  class={embedded ? "relative grid" : wellVariants({ class: "relative grid" })}
   data-embedded={embedded || undefined}
 >
   <div
@@ -195,7 +197,10 @@
       data-slot="track"
       data-focus={focused || undefined}
       data-ready={ready || undefined}
-      class="group touch-hit hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm bg-bg transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2 edge-flat"
+      class={[
+        "group touch-hit hit-edge-hair relative h-control-sm max-phone:h-9.5 cursor-ew-resize touch-none rounded-sm bg-bg transition-control-ring select-none not-data-ready:transition-none data-focus:outline-solid data-focus:outline-2 data-focus:outline-accent data-focus:-outline-offset-2",
+        edgeVariants({ rise: "flat" }),
+      ]}
       onpointercancel={() => {
         draft = null;
         drag = false;
@@ -220,7 +225,10 @@
         >
           <div
             data-slot="knob"
-            class="grid h-full shrink-0 place-items-center rounded-sm bg-bg px-space-2 font-sans text-base leading-none font-medium text-tx-2 capitalize num edge-flow transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx"
+            class={[
+              "grid h-full shrink-0 place-items-center rounded-sm bg-bg px-space-2 font-sans text-base leading-none font-medium text-tx-2 capitalize num transition-[color,opacity] pointer-events-none duration-(--duration-fast) ease-out whitespace-nowrap group-not-data-ready:transition-none data-active:text-tx",
+              edgeVariants({ rise: "flow" }),
+            ]}
             data-active={active || undefined}
             style:--bars={n}
             style:opacity={n ? 1 : 0.7}

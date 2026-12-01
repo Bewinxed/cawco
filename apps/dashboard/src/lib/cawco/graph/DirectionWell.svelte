@@ -20,6 +20,7 @@
   import { graphWords } from "@cawco/core/words/graph";
   import type { Snippet } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlert, IconRefresh } from "#lib/icons.js";
   import CoverState from "../preview/CoverState.svelte";
 
@@ -40,9 +41,9 @@
 </script>
 
 <figure
+  class={wellVariants({ flush: true, class: "relative grid min-h-40 min-w-0" })}
   aria-busy={drawing.state === "loading" || undefined}
   aria-label={graphWords.directionWell(name)}
-  class="relative m-0 grid min-h-40 min-w-0 overflow-clip rounded-sm recess"
   data-drawing={drawing.state}
   data-slot="direction-well"
 >
