@@ -3,7 +3,8 @@
  * tool that reads files or runs something takes its place as one argument
  * the hub resolves). {@link Places.placeOf} reads any handle a tool takes
  * (handles.ts: a whole id, a handle of six or more of its first characters,
- * `name#handle`, a mention chip, or a name) and answers the place it names:
+ * `name#handle`, a `cawco:` link, an old mention chip, or a name) and
+ * answers the place it names:
  *
  * - a workspace: itself, followed to the one its work went on in
  *   (workspaces.ts `openedIn`);
@@ -26,10 +27,13 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import type { ReachRight } from "@cawco/core/reach-rights";
 import {
   changeReference,
+  commitReference,
   decisionReference,
+  fileReference,
   parseReference,
   pinReference,
   referenceParts,
+  workspaceLink,
 } from "@cawco/core/references";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
@@ -59,7 +63,7 @@ export type Place =
       /** The tree's id: a stage's, a server's or a read's place (artifact-events.ts `stageWhere`). */
       id: string;
       kind: "tree";
-      /** How a sentence names it: "workspace 6258447f". */
+      /** How a sentence names it: a workspace by its link, `[workspace 6258447f](cawco:workspace/…)`. */
       said: string;
       /** The session whose folder a place is, when it is one: its port's server and its folder's files are found from it. */
       session?: InstanceRow;
@@ -159,7 +163,7 @@ const together = (one: Reachable, other: Reachable): Reachable => ({
 
 /** A `cawco:` link in written words, its destination's kind and id. */
 const LINK = /\(cawco:[a-z][a-z-]*\/[^)\s]+\)/gu;
-/** A mention chip as a composer writes it: `<cockpit#5a167bde>`. */
+/** A mention chip as a composer wrote it before mentions were references, `<cockpit#5a167bde>`: read in the messages written then. */
 const CHIP = /<([\w.-]*#[0-9a-f]{6,})>/gu;
 
 export const createPlaces = (deps: PlacesDeps) => {
@@ -193,7 +197,7 @@ export const createPlaces = (deps: PlacesDeps) => {
     return {
       kind: "tree",
       id: at.id,
-      said: `workspace ${shortId(at.id)}`,
+      said: workspaceLink(at.id, `workspace ${shortId(at.id)}`),
       thing: also ? together(also, thing) : thing,
     };
   };
@@ -437,7 +441,31 @@ export const createPlaces = (deps: PlacesDeps) => {
       const place = sessionPlace(row);
       return { key: thingKey.session(row.id), thing: place.thing };
     };
+    /** A workspace or a work item by its id or handle: its workspace's place. */
+    const work = (handle: string | undefined) => {
+      if (!handle) {
+        return;
+      }
+      const wanted = handleId(handle);
+      const [workspace, ...others] = [
+        ...deps.workspacesNamed(wanted),
+        ...deps
+          .workItemsNamed(wanted)
+          .flatMap((item) => deps.workspacesNamed(item.workspaceId)),
+      ];
+      if (!workspace || others.some((one) => one.id !== workspace.id)) {
+        return;
+      }
+      const place = workspacePlace(workspace);
+      return { key: thingKey.workspace(place.id), thing: place.thing };
+    };
     switch (kind) {
+      case "workspace":
+        return work(id);
+      case "commit":
+        return work(commitReference(id)?.place);
+      case "file":
+        return work(fileReference(id)?.place);
       case "artifact":
         return artifact(id);
       case "pin":

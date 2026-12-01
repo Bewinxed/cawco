@@ -1,7 +1,8 @@
 /**
  * The session a written word names, wherever it lives: a reference's id
- * (`[title](cawco:session/<id>)`, core references.ts) or a mention's handle
- * (`@<title> <dir#id8>`, find/mention.svelte.ts), by its full id, a short id
+ * (`[title](cawco:session/<id>)`, core references.ts, as a mention is
+ * written) or an old mention's handle (`@<title> <dir#id8>`,
+ * find/mention.svelte.ts), by its full id, a short id
  * of six or more characters, or its handle (`<dir>#<id8>`, hub labels.ts `sessionLabel`), as the hub's own resolver takes a target
  * (delegation-actions.ts: the full id, or a short id that names only one).
  *

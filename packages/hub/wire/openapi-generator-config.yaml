@@ -104,6 +104,7 @@ typeOverrides:
     FsEntryKind: OpenEnums.FsEntryKind
     GetApiAccountsPlacement200Strategy: OpenEnums.GetApiAccountsPlacement200Strategy
     GetApiRulesByIdActivity200Status: OpenEnums.GetApiRulesByIdActivity200Status
+    GetApiWorkItemsById200LandingPhase: OpenEnums.GetApiWorkItemsById200LandingPhase
     HarnessBlockType: OpenEnums.HarnessBlockType
     HarnessConfigKind: OpenEnums.HarnessConfigKind
     HarnessKind: OpenEnums.HarnessKind
@@ -133,6 +134,7 @@ typeOverrides:
     InstanceStatus: OpenEnums.InstanceStatus
     Interaction: OpenEnums.Interaction
     IssueTracker: OpenEnums.IssueTracker
+    ItemBlockKind: OpenEnums.ItemBlockKind
     KeepAliveTtl: OpenEnums.KeepAliveTtl
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
@@ -254,6 +256,7 @@ typeOverrides:
     WaitReason: OpenEnums.WaitReason
     WaitingKind: OpenEnums.WaitingKind
     WorkItemState: OpenEnums.WorkItemState
+    WorkOrigin: OpenEnums.WorkOrigin
     WorkspaceKind: OpenEnums.WorkspaceKind
     WorkspaceState: OpenEnums.WorkspaceState
     WorkspaceToolNeed: OpenEnums.WorkspaceToolNeed

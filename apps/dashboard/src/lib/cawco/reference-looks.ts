@@ -6,13 +6,20 @@
  * its look is written anywhere but here.
  *
  * Until that design is chosen, every kind below is today's shared inline
- * chip (ui/chip `inline`): no mark of its own, its label, and its state
- * after the label in the muted ink. The owner asked for a design that tells
+ * chip (ui/chip `inline`): its label, and its state after the label in the
+ * muted ink; a task, a commit and a file wear their finder row's mark
+ * before it, as their chip in the composer does. The owner asked for a design that tells
  * the kinds apart; it replaces these entries.
  */
 import type { ReferenceMark } from "@cawco/core/reference-faces";
 import type { Component } from "svelte";
-import { IconDecisions, IconRefresh } from "#lib/icons.js";
+import {
+  IconDecisions,
+  IconFileCode,
+  IconRefresh,
+  IconTaskList,
+  IconTerminal,
+} from "#lib/icons.js";
 import { ARTIFACT_GLYPH } from "./artifact-glyph";
 import { type MarkHue, markHue, sessionSprite } from "./mark";
 import type { ThingKind } from "./reference-things.svelte";
@@ -28,14 +35,23 @@ export interface ReferenceLook {
 /** Today's shared look: the inline chip as it is, no mark, the state in the muted ink. */
 const SHARED: ReferenceLook = { mark: null, state: "text-ink-muted" };
 
+/** The shared look with the mark its kind's finder row wears (find/find-rows.ts). */
+const marked = (mark: ReferenceLook["mark"]): ReferenceLook => ({
+  ...SHARED,
+  mark,
+});
+
 export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
-  task: SHARED,
+  task: marked(IconTaskList),
   todo: SHARED,
   plan: SHARED,
   step: SHARED,
   routine: SHARED,
   project: SHARED,
   machine: SHARED,
+  workspace: SHARED,
+  commit: marked(IconTerminal),
+  file: marked(IconFileCode),
 };
 
 /** A mark as ReferenceFace draws it: its glyph, tinted by `tone`, or on a session's `hue`. */

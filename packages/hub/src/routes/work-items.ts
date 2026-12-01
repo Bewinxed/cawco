@@ -296,7 +296,9 @@ export const workItemRoutes = (
             : { text };
         }
       )
-      .get("/api/work-items/:id", hidden, ({ params }) => {
+      // A work item whole: what a commit's or a file's chip opens (dashboard
+      // reference-things.svelte.ts), and what tools read.
+      .get("/api/work-items/:id", ({ params }) => {
         const item = workItems.item(params.id);
         return item
           ? workItemOut(

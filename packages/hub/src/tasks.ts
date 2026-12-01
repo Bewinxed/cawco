@@ -173,6 +173,7 @@ import {
 } from "./stages";
 import {
   ARCHIVE_DIR,
+  anotherProjectWords,
   archivePath,
   CRITERIA_MAX,
   criteriaOf,
@@ -180,6 +181,7 @@ import {
   type ExtraValue,
   fileTaskNumber,
   normaliseTaskRef,
+  ofAnotherProject,
   type ParsedTask,
   TASK_FIELDS,
   type TaskComment,
@@ -2893,6 +2895,12 @@ export const createTasks = (store: TaskStore) => {
    */
   const locate = async (projectId: string, ref: string, forChange = false) => {
     const number = taskNumber(ref);
+    if (ofAnotherProject(projectId, ref)) {
+      return problem(400, {
+        code: "task-id-unfit",
+        detail: anotherProjectWords(ref),
+      });
+    }
     if (number === undefined) {
       return problem(400, {
         code: "task-id-unfit",

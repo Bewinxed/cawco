@@ -3,15 +3,17 @@
    * A message field that names things: type "@" and words (spaces and all),
    * pick from the @ menu, and the words become a chip that reads as the
    * title (with what tells it apart when another candidate shares it) and is
-   * sent as `@<title> <handle>`. Hover or press a chip for its row's facts
+   * sent as the reference for its kind, `[@<title>](cawco:<kind>/<id>)`
+   * (mention.svelte.ts). Hover or press a chip for its row's facts
    * with the handle under them. Backspace takes a chip whole.
    *
    * The message is one plain string (`value`), chips in their serialised
    * form: what the field's host sends, queues, keeps and recalls. A string
    * put in from outside (a draft restored, a recall, a command picked) is
    * drawn again with each serialised mention in it a chip (mention.svelte.ts
-   * `SERIALISED`): one this tab made as it was made, any other once the
-   * hub's names say what it is.
+   * `mentionsIn`): one this tab made as it was made, any other once the
+   * hub's names say what it is, written then as a reference (a draft kept
+   * from before mentions were references holds the old form).
    *
    * A skill the session has, named whole (`/name`, skill-chips.ts), is its
    * chip (SkillChip) anywhere in the message: put in from outside (a command
@@ -37,18 +39,18 @@
    * Keys while the menu is open: ↑↓ move, ↵ or Tab inserts, Escape leaves
    * the text plain; a whole word that matches nothing closes it.
    */
+  import { parseReference } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
   import { type Component, mount, unmount, untrack } from "svelte";
   import type { ClassValue, HTMLAttributes } from "svelte/elements";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import { IconPause as Idle, IconServerAlt as Machine } from "#lib/icons.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
   import { copyChips } from "../chip-copy";
   import type SkillChip from "../SkillChip.svelte";
   import type { Skill } from "../skill-chips";
-  import { rowOf } from "./find-rows";
+  import { referenceGlyph, rowOf } from "./find-rows";
   import MentionMenu from "./MentionMenu.svelte";
   import {
     type Chip,
@@ -56,8 +58,9 @@
     lookUp,
     MentionState,
     madeChip,
+    mentionsIn,
     remember,
-    SERIALISED,
+    type Written,
   } from "./mention.svelte";
 
   type Handlers = Pick<
@@ -220,9 +223,13 @@
 
   // ---- The string put in from outside, drawn with its chips ----
 
-  /** The kind's glyph while the hub is asked what a mention names. */
-  const provisional = (handle: string): Component =>
-    handle.includes("#") ? Idle : Machine;
+  /** The kind's glyph while the hub is asked what a mention names: an old one's says its kind only by a session's handle. */
+  function provisional({ href, handle }: Written): Component {
+    if (href) {
+      return referenceGlyph(parseReference(href)?.kind ?? "");
+    }
+    return referenceGlyph(handle?.includes("#") ? "session" : "machine");
+  }
 
   function draw(text: string) {
     if (!editor) {
@@ -234,12 +241,10 @@
     chips.clear();
     const parts: Node[] = [];
     let from = 0;
-    for (const match of text.matchAll(SERIALISED)) {
-      const [whole, name, handle] = match;
-      const start = match.index ?? 0;
-      parts.push(...wordsOf(text.slice(from, start)));
-      parts.push(drawnChip(whole, name, handle));
-      from = start + whole.length;
+    for (const one of mentionsIn(text)) {
+      parts.push(...wordsOf(text.slice(from, one.at)));
+      parts.push(drawnChip(one));
+      from = one.at + one.whole.length;
     }
     parts.push(...wordsOf(text.slice(from)));
     editor.replaceChildren(...parts);
@@ -349,25 +354,37 @@
     });
   });
 
-  /** A chip put back: as this tab made it, or drawn now and told its facts once the hub says. */
-  function drawnChip(serialised: string, name: string, handle: string) {
-    const made = madeChip(serialised);
+  /**
+   * A chip put back: as this tab made it, or drawn now and told its facts
+   * once the hub says, its serialised form then as the hub's result is
+   * written (an old mention's becomes its reference).
+   */
+  function drawnChip(mentioned: Written) {
+    const made = madeChip(mentioned.whole);
     if (made) {
       return chipNode(made);
     }
+    const said =
+      mentioned.handle ?? parseReference(mentioned.href ?? "")?.id ?? "";
     const span = chipShape({
-      serialised,
-      label: name,
-      handle,
-      tip: handle,
+      serialised: mentioned.whole,
+      label: mentioned.label,
+      handle: said,
+      tip: said,
       tone: "quiet",
-      glyph: provisional(handle),
+      glyph: provisional(mentioned),
     });
-    lookUp(name, handle).then((chip) => {
+    lookUp(mentioned).then((chip) => {
       if (!(chip && editor?.contains(span))) {
         return;
       }
       chips.get(span)?.();
+      span.dataset.handle = chip.handle;
+      if (span.dataset.mention !== chip.serialised) {
+        span.dataset.mention = chip.serialised;
+        span.dataset.copies = chip.serialised;
+        sync();
+      }
       const row = rowOf(chip.result, Date.now());
       span.dataset.tip = chip.tip;
       span.dataset.tone = row.state.tone;
@@ -796,7 +813,7 @@
   /**
    * Copying or cutting from the field puts the selection's serialised
    * string on the clipboard: each chip as what it stands for (`/name`, a
-   * mention's `@<title> <handle>`), never the label it shows. A cut takes
+   * mention's reference), never the label it shows. A cut takes
    * whole chips with the words.
    */
   function oncopy(event: ClipboardEvent) {
