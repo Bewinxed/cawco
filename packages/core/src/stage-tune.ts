@@ -446,8 +446,8 @@ export interface TuneReached {
   at: string;
   /** Files that use it which draw nothing on this page. */
   beyond: string[];
-  /** Every file that uses it, on this page or not. */
-  files: number;
+  /** Every file that uses it, on this page or not, from the toolchain root. */
+  files: string[];
   /** Elements it moves across the whole drawing (every frame of a design graph). */
   graph: number;
   /** Elements it moves in the clicked element's frame. */
@@ -778,7 +778,7 @@ const STEP = object({ name: string(), token: string(), value: string() });
 const REACHED = object({
   at: string(),
   beyond: array(string()),
-  files: number(),
+  files: array(string()),
   graph: number(),
   here: number(),
   note: nullable(string()),

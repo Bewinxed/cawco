@@ -115,7 +115,12 @@
         onscope={(next) => session.setScope(next)}
       />
     </header>
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <!-- The fields' scroll box holds their touch areas inside its own
+         padding (drawn back out by its margin), so neither scrolls sideways
+         nor shows a bar for a hit area alone. -->
+    <div
+      class="-mx-space-2 -my-space-2 min-h-0 flex-1 overflow-x-clip overflow-y-auto px-space-2 py-space-2"
+    >
       <TuneInspector {session} />
     </div>
   {:else if !session.refusal}

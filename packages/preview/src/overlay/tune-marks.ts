@@ -43,10 +43,10 @@ const STYLE = `
   .tune [hidden] { display:none !important; }
   .box { position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none; }
   .hover { outline:1px dashed var(--color-border-control); outline-offset:2px; }
-  .reach { outline:1px dashed color-mix(in oklab, var(--color-selected-ink) 50%, transparent); outline-offset:2px; }
-  .edge { outline:1px solid color-mix(in oklab, var(--color-selected-ink) 80%, transparent); outline-offset:1px; }
-  .content { border:1px dashed color-mix(in oklab, var(--color-selected-ink) 40%, transparent); border-radius:var(--radius-xs); }
-  .wash { background:color-mix(in oklab, var(--color-selected-bg) 40%, transparent); }
+  .reach { outline:1px dashed color-mix(in oklab, var(--color-tune-ink) 50%, transparent); outline-offset:2px; }
+  .edge { outline:1px solid color-mix(in oklab, var(--color-tune-ink) 80%, transparent); outline-offset:1px; }
+  .content { border:1px dashed color-mix(in oklab, var(--color-tune-ink) 40%, transparent); border-radius:var(--radius-xs); }
+  .wash { background:var(--color-tune-wash); }
   .glass {
     border:1px solid var(--color-border-hairline);
     background:var(--color-material-panel);
@@ -67,6 +67,7 @@ const STYLE = `
     border-radius:var(--radius-pill); font:var(--type-meta); white-space:nowrap;
     translate:0 -100%;
   }
+  .tag[data-below] { translate:none; }
   .tag .name { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--color-ink-strong); }
   .tag .said { flex:none; color:var(--color-ink-muted); font-variant-numeric:tabular-nums; }
   .tag .spin { flex:none; width:var(--spacing-icon-sm); height:var(--spacing-icon-sm); color:var(--color-ink-muted); animation:tune-spin var(--duration-loop) linear infinite; }
@@ -74,7 +75,7 @@ const STYLE = `
   .grip {
     position:fixed; top:0; left:0; box-sizing:border-box; padding:0; margin:0;
     pointer-events:auto; touch-action:none; border-radius:var(--radius-pill);
-    border-color:color-mix(in oklab, var(--color-selected-ink) 50%, transparent);
+    border-color:color-mix(in oklab, var(--color-tune-ink) 50%, transparent);
     translate:-50% -50%;
     transition-property:width, height, background-color, border-color;
     transition-duration:var(--duration-control); transition-timing-function:ease-out;
@@ -84,11 +85,11 @@ const STYLE = `
   .grip[data-grip="across"] { width:var(--spacing-space-1); height:var(--spacing-space-5); cursor:ew-resize; }
   .grip[data-grip="down"] { width:var(--spacing-space-5); height:var(--spacing-space-1); cursor:ns-resize; }
   .grip[data-grip="corner"] { width:var(--spacing-space-2); height:var(--spacing-space-2); cursor:nesw-resize; }
-  .grip:hover, .grip[data-state="held"] { border-color:var(--color-selected-ink); }
+  .grip:hover, .grip[data-state="held"] { border-color:var(--color-tune-ink); }
   .grip[data-grip="across"]:hover { width:var(--spacing-space-2); }
   .grip[data-grip="down"]:hover { height:var(--spacing-space-2); }
   .grip[data-grip="corner"]:hover { width:var(--spacing-space-3); height:var(--spacing-space-3); }
-  .grip[data-state="held"] { background:var(--color-selected-ink); }
+  .grip[data-state="held"] { background:var(--color-tune-ink); }
   @media (prefers-reduced-motion: reduce) { .grip { transition:none; } }
 `;
 
@@ -294,6 +295,17 @@ export function tuneMarks(
     }
   };
 
+  /**
+   * The capsule over the element's top edge, clear of its text; where the
+   * viewport has no room above it, under its bottom edge instead.
+   */
+  const placeTag = (rect: DOMRect) => {
+    const below = rect.top - TAG_GAP - tag.offsetHeight < 0;
+    tag.toggleAttribute("data-below", below);
+    tag.style.left = `${Math.max(0, rect.left)}px`;
+    tag.style.top = `${below ? rect.bottom + TAG_GAP : rect.top - TAG_GAP}px`;
+  };
+
   /** The chosen element's marks, read off it as it stands now. */
   const paintChosen = (one: Marking) => {
     const rect = one.el.getBoundingClientRect();
@@ -313,8 +325,7 @@ export function tuneMarks(
     );
     wash(rect, pad, scale);
     // Over its top edge: the capsule's own -100% lifts it clear of the element.
-    tag.style.left = `${rect.left}px`;
-    tag.style.top = `${rect.top - TAG_GAP}px`;
+    placeTag(rect);
     tagName.textContent = one.name;
     const said = held ? one.grips[held] : one.tag;
     tagSaid.textContent = said ? `· ${said}` : "";
@@ -357,8 +368,7 @@ export function tuneMarks(
         rect,
         radiusOf(getComputedStyle(reading.el), scaleOf(reading.el, rect))
       );
-      tag.style.left = `${rect.left}px`;
-      tag.style.top = `${rect.top - TAG_GAP}px`;
+      placeTag(rect);
       tagName.textContent = reading.name;
       tagSaid.textContent = "";
     }

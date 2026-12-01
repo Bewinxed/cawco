@@ -23,7 +23,7 @@ export const NothingChosen = { args: { chosen: null, moved: {} } };
 
 /** A click chose Retry change, which the page reads: its name beside the spinner, its fields' places held once the wait outlasts its grace; the tile's change still counts in the foot. */
 export const Reading = {
-  args: { chosen: "tile", reading: "Button" },
+  args: { chosen: "tile", reading: "Button “Retry change”" },
 };
 
 /** A click on an element with no source line: the page's reason. */

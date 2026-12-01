@@ -110,6 +110,14 @@
       ? figureOf(view.step?.value ?? view.off?.value ?? view.value)
       : (view.step?.name ?? view.off?.code ?? "")
   );
+  /** Its step's place on its scale, from 1; 0 off the steps. */
+  const place = $derived(
+    view.step
+      ? view.steps.findIndex((one) => one.token === view.step?.token) + 1
+      : 0
+  );
+  /** Written off the steps as nothing at all (`gap-0`, `py-0`): no advice, a zero needs none. */
+  const zero = $derived(Number.parseFloat(view.off?.value ?? "") === 0);
   let typing = $state<string | null>(null);
   let open = $state(false);
 
@@ -233,6 +241,9 @@
     </InputGroup.Addon>
     <InputGroup.Input
       aria-label={label}
+      aria-valuemax={view.steps.length > 0 ? view.steps.length : undefined}
+      aria-valuemin={view.steps.length > 0 ? 1 : undefined}
+      aria-valuenow={place > 0 ? place : undefined}
       aria-valuetext={view.step
         ? stepSaid(view.step)
         : tuneFaceWords.offStep(view.off?.code ?? view.value)}
@@ -269,11 +280,13 @@
                 ? stepSaid(view.step)
                 : tuneFaceWords.offStep(view.off?.code ?? view.value)}"
             >
-              {#if !view.step && view.off?.written}
+              {#if !view.step && view.off?.written && !zero}
                 <IconWarningTriangle class="text-status-attn-ink" />
                 <span class="font-mono text-status-attn-ink"
                   >{view.off?.code}</span
                 >
+              {:else if !view.step && view.off?.written}
+                <span class="font-mono text-ink-muted">{view.off?.code}</span>
               {:else if view.step && draw === "figure"}
                 <span class="font-mono text-ink-muted">{view.step.name}</span>
               {:else if view.step && draw === "type"}
