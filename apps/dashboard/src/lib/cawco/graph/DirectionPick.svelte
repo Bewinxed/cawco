@@ -108,9 +108,14 @@
         data-slot="direction"
       >
         {@render drawing(direction)}
+        <!-- Its name and line stand bare under its drawing, no card of
+             their own (the owner on the preview pick, 2026-12-01: "try
+             removing this wrapper"): the pick's pill still marks the
+             picked one, and the pointer's ring the one under it. -->
         <OptionGroupItem
           digit={at < 9 && !still && onpick ? at + 1 : undefined}
           id="{id}-{at}"
+          tile="bare"
           value={direction.file}
         >
           {@render words()}
