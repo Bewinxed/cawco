@@ -546,6 +546,8 @@ export interface WorkRowsDb {
   readonly workItemOutputs: (itemId: string) => string[];
   /** A workspace's items, newest first. */
   readonly workItemsIn: (workspaceId: string) => WorkItemRow[];
+  /** The work items an id or its prefix names, as {@link workspacesNamed} reads a workspace's. */
+  readonly workItemsNamed: (idOrPrefix: string) => WorkItemRow[];
   /** Every work item any of these sessions delegated, newest first (delegation-tree.ts). */
   readonly workItemsOfParents: (parentInstanceIds: string[]) => WorkItemRow[];
   /** A work item's long words, by its id ({@link WorkItemTexts}); none kept for an id with no row of them. */
@@ -717,6 +719,20 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .select()
             .from(workspaces)
             .where(sql`${workspaces.id} LIKE ${`${idOrPrefix}%`}`)
+            .all();
+    },
+    workItemsNamed: (idOrPrefix) => {
+      const exact = db
+        .select()
+        .from(workItems)
+        .where(eq(workItems.id, idOrPrefix))
+        .all();
+      return exact.length
+        ? exact
+        : db
+            .select()
+            .from(workItems)
+            .where(sql`${workItems.id} LIKE ${`${idOrPrefix}%`}`)
             .all();
     },
     createWorkItem: ({ brief, outputs, owns, waitedOn, ...item }) =>

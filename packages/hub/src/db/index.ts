@@ -74,6 +74,7 @@ import {
   workRowsDb,
 } from "./project-work";
 import { type ProjectsDb, projectsDb } from "./projects";
+import { type ReachGrantsDb, reachGrantsDb } from "./reach-grants";
 import { type RelaysDb, relaysDb } from "./relays";
 import { type ReturnRecapDb, returnRecapDb } from "./return-recap";
 import { type RulesDb, rulesDb } from "./rules";
@@ -183,6 +184,8 @@ interface HubStore {
   readonly previews: PreviewsDb;
   /** A project's sessions and workspaces, read and dropped as it is deleted for good (project-work.ts). */
   readonly projectWork: ProjectWorkDb;
+  /** What sessions may reach outside their delegation trees, and the writes owed to a workspace's session (reach-grants.ts). */
+  readonly reachGrants: ReachGrantsDb;
   /** Relays: a project's public webhook paths through Funnel (relay.ts). */
   readonly relays: RelaysDb;
   readonly restoreProject: ForgetDb["restore"];
@@ -435,6 +438,7 @@ const make = async (path: string): Promise<DbShape> => {
     documents: artifactDocumentsDb(db),
     pageStores: pageStoresDb(db),
     stagePlaces: stagePlacesDb(db),
+    reachGrants: reachGrantsDb(db),
     streamRelay: streamRelayDb(db),
     browsers: browsersDb(db),
     actions: actionsDb(db),

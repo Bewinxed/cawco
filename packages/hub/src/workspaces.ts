@@ -71,7 +71,7 @@ import {
 import { machineName } from "./machine-name";
 import type { CommandOptions } from "./machine-pause";
 import { makeProjectFolder, writeFolderFiles } from "./project-folder";
-import { LIVE, type Parent } from "./work-item-state";
+import { LIVE } from "./work-item-state";
 
 /**
  * What a held workspace holds that is nowhere else, as its machine read it
@@ -2775,11 +2775,12 @@ export const createWorkspaces = ({
     ].some((workspace) => !isHostFolder(workspace) && projectOf(workspace));
   };
   /**
-   * The workspace a `delegate` call's `from` names: one of the caller's
-   * (its own delegates' workspace), with no live item, whose clone is still
-   * on its machine. Refused in a sentence naming what to do otherwise.
+   * The workspace a `delegate` call's `from` names, read and reached first
+   * (work-item-calls.ts `workspaceNamed`, reach.ts `copy`): one with no
+   * live item, whose clone is still on its machine. Refused in a sentence
+   * naming what to do otherwise.
    */
-  const fromSource = (needle: string, parent: Parent) => {
+  const fromSource = (needle: string) => {
     const named = db.workspacesNamed(needle.trim());
     if (named.length > 1) {
       return problem(404, {
@@ -2795,15 +2796,6 @@ export const createWorkspaces = ({
       });
     }
     const items = db.workItemsIn(source.id);
-    if (
-      source.createdByInstanceId !== parent.id &&
-      !items.some((item) => item.parentInstanceId === parent.id)
-    ) {
-      return problem(403, {
-        code: "workspace-from-not-yours",
-        detail: `Workspace ${shortId(source.id)} is not one of yours: from takes a workspace one of your own delegates worked in. Delegate without from, or ask the session that owns it.`,
-      });
-    }
     const member = workspaceOf(source);
     if (source.state === "archived" || member.kind === "hostFolder") {
       const why =
@@ -2990,6 +2982,7 @@ export const createWorkspaces = ({
     heldWork,
     unlandedOf,
     revive,
+    openedIn,
     wontComeBack,
     settleOn,
     discardUnfiled,

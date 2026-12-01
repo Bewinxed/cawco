@@ -40,9 +40,11 @@ import {
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import {
   askedAgainLine,
+  elsewhereSection,
   notedLine,
   wroteLine,
 } from "@cawco/core/words/comment-lines";
+import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
 import { problem } from "elysia";
 import type { Doc } from "yjs";
@@ -53,7 +55,7 @@ import { storedFilePath } from "../media";
 import type { ArtifactServiceDeps } from "./deps";
 import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
-import { sheetOf } from "./served";
+import { servedOf, sheetOf } from "./served";
 import type { MarksOutcome } from "./shapes";
 import { warned } from "./warned";
 
@@ -515,17 +517,37 @@ export const createMarks = (ctx: MarksContext) => {
     groups: Record<string, InkGroup>,
     url: string,
     carried: Map<string, Carried>,
-    directions?: readonly CanvasDirection[]
+    directions?: readonly CanvasDirection[],
+    elsewhere = false
   ) =>
     owed.map((pin) =>
       pinDelivery(pin, {
         url,
+        elsewhere,
         ...(directions ? { directions } : {}),
         link: linkOfPin(artifact, pin),
         carried: (one) => carried.get(one.ref) ?? { as: "file" },
         ...(pin.ink && groups[pin.ink] ? { ink: groups[pin.ink].page } : {}),
       })
     );
+  /**
+   * The workspace or session's folder `row` is drawn from, when it is not
+   * `holder`'s own (places.ts `sessionPlace`): a view the holder made of
+   * its delegate's work, whose marks it routes there in one call
+   * ({@link elsewhereSection}). None for a design folder, which is the
+   * hub's own, or a row drawn from no tree.
+   */
+  const placeElsewhere = (
+    row: ArtifactRow,
+    heldBy: InstanceRow
+  ): string | undefined => {
+    const tree = sheetOf(row)?.workspace ?? servedOf(row)?.workspace;
+    return tree &&
+      workspaceIdKindOf(tree) !== "design" &&
+      tree !== deps.places.sessionPlace(heldBy).id
+      ? tree
+      : undefined;
+  };
   /**
    * Delivers what artifact `id` owes its session as one message: every pin
    * the session hasn't heard ({@link marksOwed}), with the ink it stands
@@ -569,7 +591,9 @@ export const createMarks = (ctx: MarksContext) => {
     );
     // The person's note with what they held goes with the first delivery that carries any of it.
     const note = only ? undefined : heldNoteOf(doc);
+    const elsewhere = placeElsewhere(row, instance);
     const marks = [
+      ...(elsewhere ? [elsewhereSection(elsewhere, row.id)] : []),
       ...(note && owed.length > 0 ? [notedLine(note.text)] : []),
       ...pinSections(
         row.id,
@@ -577,7 +601,8 @@ export const createMarks = (ctx: MarksContext) => {
         groups,
         url,
         carried,
-        sheetOf(row)?.spec.directions
+        sheetOf(row)?.spec.directions,
+        elsewhere !== undefined
       ),
     ];
     // A sheet's saves and compile errors go on the person's marks' own channel.

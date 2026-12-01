@@ -92,6 +92,8 @@ export const workWords = {
    */
   inputsNoRoom: (needed: string, free: string, machine: string) =>
     `they come to ${needed}, and the disk they land on in ${machine} has ${free} free; free space there, or hand fewer files`,
+  /** Who a write CawCo made into a session's workspace was for, when the person saved it (core injected.ts `withWrittenLine`). */
+  writtenForPerson: "the person",
   /**
    * An input that changed size between being named and being read (agent
    * inputs.ts `readInputs`): what was read of it would not be the file.

@@ -1,7 +1,6 @@
-import { machineLabel } from "@cawco/core/machine-names";
 import { localDashboardPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
-import type { AgentRow, InstanceRow } from "@cawco/core/protocol";
+import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import type { StageWarm } from "@cawco/core/stage";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -10,6 +9,9 @@ import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { DASHBOARD_PORT, HUB_PORT } from "../../config";
 import type { ArtifactRow, ArtifactServed } from "../../db/artifacts";
+import type { Place } from "../../places";
+import type { FolderReader } from "../design-files";
+import { folderAt } from "../place-reads";
 import { servedOf, serverOf, sheetOf } from "../served";
 import type { ArtifactInput, Making, StageAt, WarmPreviews } from "../shapes";
 import type { KindContext } from "./context";
@@ -19,14 +21,8 @@ const previewProblem = (input: ArtifactInput): string | null => {
   if ((input.port === undefined) === (input.dir === undefined)) {
     return "A preview takes exactly one of port or dir.";
   }
-  if (input.port === undefined && input.workspace !== undefined) {
-    return "workspace goes with a port, not a dir.";
-  }
   if (input.serve !== undefined && input.port === undefined) {
     return "serve goes with the port it serves on, not a dir.";
-  }
-  if (input.port !== undefined && input.machine !== undefined) {
-    return "machine goes with a dir. A port's server runs where you work: CawCo runs serve's command in your workspace, or in your folder on your machine, so leave machine out.";
   }
   return null;
 };
@@ -39,19 +35,7 @@ const previewProblem = (input: ArtifactInput): string | null => {
  * "record the command for every preview").
  */
 const NOT_SERVED =
-  'A preview of a port names the command that starts its server: serve: { command, cwd }, like { "command": "bun run dev --port 5195", "cwd": "apps/web" }, cwd the app\'s folder, absolute or from your folder (from your workspace\'s root in a workspace). CawCo runs it with PORT set, keeps it up while the preview is used, and starts it again whenever the person opens the preview; a server started in your own shell ends with it.';
-
-/** The machine a hostname, its label or its id names. */
-const machineNamed = (
-  machines: Pick<AgentRow, "machineId" | "hostname">[],
-  nameOrId: string
-): string | undefined =>
-  machines.find(
-    (machine) =>
-      machine.machineId === nameOrId ||
-      machine.hostname === nameOrId ||
-      machineLabel(machine.hostname) === nameOrId
-  )?.machineId;
+  'A preview of a port names the command that starts its server: serve: { command, cwd }, like { "command": "bun run dev --port 5195", "cwd": "apps/web" }, cwd the app\'s folder, absolute or from the root of the place `at` names (yours by default). CawCo runs it with PORT set, keeps it up while the preview is used, and starts it again whenever the person opens the preview; a server started in your own shell ends with it.';
 
 /** Why a port preview with nothing named to serve it is refused ({@link NOT_SERVED}). */
 const unserved = () =>
@@ -78,8 +62,15 @@ const stageOf = (
   sheet: NonNullable<ReturnType<typeof sheetOf>>
 ): { at: StageAt; key: string } => ({
   key: `${sheet.workspace}:${sheet.dir}`,
-  at: { workspace: sheet.workspace },
+  at: sheet.workspace,
 });
+
+/** A preview's source, on the machine it is on; a folder's with the reader that reads its files there. */
+interface Sourced {
+  machineId: string;
+  reader?: FolderReader;
+  source: PreviewSource;
+}
 
 /** What PreviewKind reads of the artifact service ({@link KindContext}). */
 export type PreviewKindContext = Pick<
@@ -300,10 +291,7 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
    */
   const serveFirst = (source: PreviewSource) =>
     "port" in source && source.serve && source.workspace
-      ? deps.serve(
-          { workspace: source.workspace },
-          { ...source.serve, port: source.port }
-        )
+      ? deps.serve(source.workspace, { ...source.serve, port: source.port })
       : Promise.resolve(undefined);
   /**
    * The server a served preview's source names on machine `machineId`
@@ -426,9 +414,10 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
 
   /**
    * The source a preview input names, on the machine it is read on: a
-   * port's server run in a workspace ({@link portSource}); a folder on the
-   * machine `machine` names, else the session's, whose files the hub reads
-   * and keeps (preview-folder.ts).
+   * port's server run in the place `at` names ({@link portSource}); a
+   * folder there, from its root or absolute, whose files the hub reads and
+   * keeps (preview-folder.ts), with the reader that reads them as the
+   * place's own sessions do (place-reads.ts `folderAt`).
    */
   const previewSource = async (instance: InstanceRow, input: ArtifactInput) => {
     const misfit = previewProblem(input);
@@ -438,33 +427,63 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     if (input.port !== undefined) {
       return await portSource(instance, input, input.port);
     }
-    const machineId =
-      input.machine === undefined
-        ? instance.machineId
-        : machineNamed(deps.machines(), input.machine);
-    if (!machineId) {
-      return problem(404, {
-        code: "artifact-preview-machine-unknown",
-        detail: `No machine named ${input.machine} is known to this hub.`,
-      });
+    const place = deps.places.reachedPlace(instance, input.at, "see");
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
+    const folder = await folderAt(deps, instance, place, input.dir ?? "");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
     }
     const source: PreviewSource = {
-      dir: input.dir ?? "",
+      dir: folder.dir,
       ...(input.path === undefined ? {} : { path: input.path }),
     };
-    return { machineId, source };
+    const read: Sourced = {
+      machineId: folder.machineId,
+      reader: folder.reader,
+      source,
+    };
+    return read;
   };
   /**
-   * A port's source, its server's command recorded ({@link servedSource}):
-   * in the workspace named, else the session's own, on that workspace's
-   * machine and in its network, `serve.cwd` from its root; for a session in
-   * no workspace, in the place over the app's folder `serve.cwd` names on
-   * its machine (the session's folder when it names none), whose stage
-   * clone the command runs in (agent stage-clone.ts), never on the bare
-   * host: the place over that folder's repository's top, or over the folder
-   * itself in none (deps `placeFor`). A place's port that is CawCo's own
-   * is refused: its network may be the host's. Refused without what serves
-   * it ({@link NOT_SERVED}).
+   * Where a port's server runs at `place`: a clone workspace's, on its
+   * machine; else the session whose folder a place is. Refused on a
+   * machine or a design folder, which run no server.
+   */
+  const serverAt = (place: Place) => {
+    if (place.kind === "tree") {
+      const kind = workspaceIdKindOf(place.id);
+      const [workspace] = kind === "clone" ? deps.workspaces(place.id) : [];
+      if (workspace) {
+        const inWorkspace: { workspace: { id: string; machineId: string } } = {
+          workspace: { id: place.id, machineId: workspace.machineId },
+        };
+        return inWorkspace;
+      }
+      if (kind === "place" && place.session) {
+        const inFolder: { session: InstanceRow } = { session: place.session };
+        return inFolder;
+      }
+    }
+    return problem(400, {
+      code: "artifact-preview-unplaced",
+      detail: `${place.said} runs no server: a port's server runs in a workspace or a session's folder. Name one in at, or leave it out for yours.`,
+    });
+  };
+  /**
+   * A port's source, its server's command recorded ({@link servedSource}),
+   * in the place `at` names (the caller's own by default), which the caller
+   * reaches to run in (reach.ts `copy`): a workspace's, on its machine and
+   * in its network, `serve.cwd` from its root; a session's folder outside
+   * a workspace, the place over the app's folder `serve.cwd` names on its
+   * machine (the session's folder when it names none), whose stage clone
+   * the command runs in (agent stage-clone.ts), never on the bare host: the
+   * place over that folder's repository's top, or over the folder itself
+   * in none (deps `placeFor`). A place's port that is CawCo's own is
+   * refused: its network may be the host's. Refused without what serves it
+   * ({@link NOT_SERVED}), and on a machine or a design folder, which run no
+   * server.
    */
   const portSource = async (
     instance: InstanceRow,
@@ -475,73 +494,43 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     if (!serve) {
       return unserved();
     }
-    const workspace = workspaceFor(instance, input.workspace);
-    if (workspace instanceof ElysiaStatus) {
-      return workspace;
+    const place = deps.places.reachedPlace(instance, input.at, "copy");
+    if (place instanceof ElysiaStatus) {
+      return place;
     }
-    if (workspace) {
-      return {
-        machineId: workspace.machineId,
+    const runs = serverAt(place);
+    if (runs instanceof ElysiaStatus) {
+      return runs;
+    }
+    if ("workspace" in runs) {
+      const inWorkspace: Sourced = {
+        machineId: runs.workspace.machineId,
         source: servedSource(input, serve, port, {
-          workspace: workspace.id,
+          workspace: runs.workspace.id,
           cwd: serve.cwd?.trim() || ".",
         }),
       };
+      return inWorkspace;
     }
-    if (ownPort(port, instance.machineId)) {
+    const { session } = runs;
+    if (ownPort(port, session.machineId)) {
       return problem(400, {
         code: "artifact-preview-own-port",
         detail: artifactToolWords.previewOfOwnPort,
       });
     }
-    const staged = await deps.placeFor(
-      instance,
-      serve.cwd?.trim() || undefined
-    );
+    const staged = await deps.placeFor(session, serve.cwd?.trim() || undefined);
     if (staged instanceof ElysiaStatus) {
       return staged;
     }
-    return {
-      machineId: instance.machineId,
+    const inPlace: Sourced = {
+      machineId: session.machineId,
       source: servedSource(input, serve, port, {
         workspace: staged.place.id,
         cwd: staged.cwd,
       }),
     };
-  };
-  /**
-   * The workspace a port preview's server runs in, with its machine: the one
-   * named, which must be the session's own or one of its delegates', else the
-   * session's own; none for a session outside a workspace that names none,
-   * whose server runs in its place ({@link portSource}).
-   */
-  const workspaceFor = (instance: InstanceRow, needle: string | undefined) => {
-    const mine = deps.ownWorkspace(instance);
-    const asked = needle ?? mine;
-    if (asked === undefined) {
-      return;
-    }
-    const found = deps.workspaces(asked);
-    const [workspace] = found;
-    if (found.length !== 1 || !workspace) {
-      return found.length === 0
-        ? problem(404, {
-            code: "artifact-workspace-unknown",
-            detail: `No workspace ${asked} on this hub.`,
-          })
-        : problem(404, {
-            code: "artifact-workspace-ambiguous",
-            detail: `${asked} names ${found.length} workspaces; pass the full workspace id.`,
-          });
-    }
-    if (workspace.id !== mine && !deps.delegatesIn(instance, workspace.id)) {
-      return problem(403, {
-        code: "artifact-workspace-not-delegates",
-        detail: artifactToolWords.notYourDelegate(String(needle)),
-      });
-    }
-    const own: { id: string; machineId: string } = workspace;
-    return own;
+    return inPlace;
   };
 
   return {

@@ -34,11 +34,13 @@ import type { ArtifactNamed } from "../decision-program";
 import type { HubLifetimeShape } from "../lifetime";
 import type { AwayProblem, SilentProblem } from "../machine-answers";
 import type { PageBuilt, PageFolderProblem } from "../page-problems";
+import type { Places } from "../places";
 import type {
   ListenerProblem,
   OpenStop,
   PreviewUnloaded,
 } from "../preview-stops";
+import type { Reach } from "../reach";
 import type { ProblemsOf } from "../refusal";
 import type { CardsRouted, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
@@ -172,11 +174,6 @@ export interface ArtifactServiceDeps {
     /** The cards of page `artifactId` the hub sent to a member other than the person (the ledger's, settling.ts): theirs to settle, never parked in the person's composer. */
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
-  /**
-   * Whether `workspaceId` holds a work item of the session's delegates: one it
-   * delegated, or one of a project it is the conversation of (as `stop_delegate` decides).
-   */
-  delegatesIn: (instance: InstanceRow, workspaceId: string) => boolean;
   /**
    * Delivers the person's marks on `artifact` to the session that made it,
    * waking it as their own words do; a trigger on the artifact (triggers.ts)
@@ -430,6 +427,23 @@ export interface ArtifactServiceDeps {
       >
   >;
   /**
+   * The tree a create's `at` names (places.ts): a place's stage, its
+   * server's folder and its files' folder are found from it, when the
+   * caller reaches it; and a session's own, which a view's marks are said
+   * against.
+   */
+  places: Pick<Places, "reachedPlace" | "sessionPlace">;
+  /**
+   * The folder tree `at` stands for now, with its machine, a retired
+   * workspace brought back first (artifact-events.ts `placeWhere`): where a
+   * read of its files goes, inside a clone's boundary when `bound`.
+   */
+  placeWhere: (
+    at: StageAt
+  ) => Promise<
+    { bound: boolean; machineId: string; root: WorkspaceRef } | StageRefused
+  >;
+  /**
    * Session `instanceId`'s preview origin (preview.ts `address`), its listener started
    * when it has none; refused when every port is taken.
    */
@@ -442,6 +456,8 @@ export interface ArtifactServiceDeps {
    * them again (core `QuestionsMovedFrame`).
    */
   questionsMoved: (artifactId: string) => void;
+  /** Who may reach what another session works on (reach.ts). */
+  reach: Pick<Reach, "above" | "left" | "reaches">;
   /**
    * A preview no panel shows, loaded once on its own origin as a pane's
    * load would be (its machine's listener started for what its row names
@@ -650,4 +666,15 @@ export interface ArtifactServiceDeps {
   workspaces: (
     needle: string
   ) => { id: string; machineId: string; state: string }[];
+  /**
+   * The hub wrote `file` into tree `tree` for `by`: told to the workspace's
+   * session with its next message unless it is theirs (work-items.ts
+   * `writtenFor`).
+   */
+  writtenFor: (
+    tree: string,
+    file: string,
+    by: InstanceRow | "person",
+    holder: InstanceRow | undefined
+  ) => void;
 }

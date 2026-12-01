@@ -191,6 +191,7 @@ import type { createOpenItems } from "./open-items";
 import type { createPasskeyRelay } from "./passkey-relay";
 import type { AnswerFrom, PendingShape } from "./pending";
 import type { PlacementInput, TaskAccounts } from "./placement";
+import type { Places } from "./places";
 import type { PlanChangeCalls } from "./plan-change-calls";
 import type { createPlans } from "./plans";
 import type { createPreviewListeners } from "./preview";
@@ -999,6 +1000,8 @@ export interface ClosureContext {
     task: { accounts?: string[] | null; projectId?: string | null },
     fork: { accountId: string | null } | undefined
   ) => PlacementInput | undefined;
+  /** Where a handle's work is, who reaches it, and what a carried link hands (places.ts). */
+  places: Places;
   planChanges: PlanChangeCalls | undefined;
   plans: ReturnType<typeof createPlans>;
   pluginRow: (row: FleetPlugin) => FleetPlugin;

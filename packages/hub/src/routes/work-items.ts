@@ -27,6 +27,7 @@ export const workItemRoutes = (
     | "identities"
     | "retryFromTray"
     | "sessionName"
+    | "places"
     | "treeStops"
     | "workItems"
   >

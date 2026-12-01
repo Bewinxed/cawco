@@ -36,3 +36,16 @@ export const askedAgainLine = (item: ChangedItem): string =>
 /** A delivery's line for the person's words in a pin's thread: what a probe reads them by. */
 export const wroteLine = (text: string): string =>
   `- I wrote: ${JSON.stringify(text)}`;
+
+/**
+ * A delivery's opening section when the marks stand on files in another
+ * session's place than the holder's own (hub artifacts/marks.ts
+ * `deliverMarks`): where they are, and the one call that routes them to
+ * that place's session, warm or cold.
+ */
+export const elsewhereSection = (place: string, artifact: string): string =>
+  `## Where these stand\n- These marks stand on files in ${place}, not in your own workspace. Route them with handoff({ target: "${place}", inputs: [{ pins: "${artifact}" }] }) while its session is warm, or delegate({ from: "${place}", inputs: [{ pins: "${artifact}" }] }) once it is cold or ended.`;
+
+/** A pin's line naming the states file and story it stands on, when those are in another session's place. */
+export const statesFileLine = (file: string, story: string): string =>
+  `- States file: ${file}, story ${story}`;

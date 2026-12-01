@@ -3,7 +3,7 @@
 import { humanSize } from "../attachments";
 import { fileSpotDetail, readFileSpot } from "../file-spot";
 import type { CanvasDirection } from "../stage";
-import { chainWords, wroteLine } from "../words/comment-lines";
+import { chainWords, statesFileLine, wroteLine } from "../words/comment-lines";
 import { fileViewerWords } from "../words/file-viewer";
 import { type PageAnchor, wholePage } from "./anchor";
 import {
@@ -69,7 +69,9 @@ const inFileLine = (anchor: PageAnchor): string[] => {
 export const pinStandsOn = (
   pin: Pin,
   url?: string,
-  directions?: readonly CanvasDirection[]
+  directions?: readonly CanvasDirection[],
+  /** Its states file and story said outright: they are in another session's place than the reader's own. */
+  elsewhere = false
 ): string[] => {
   const { anchor } = pin;
   if (!("selector" in anchor)) {
@@ -103,6 +105,9 @@ export const pinStandsOn = (
       : []),
     ...(chain ? [`- Inside: ${chain}`] : []),
     ...(direction ? [`- Direction: ${direction.name}`] : []),
+    ...(elsewhere && anchor.sheet
+      ? [statesFileLine(anchor.sheet.file, anchor.sheet.story)]
+      : []),
     ...(anchor.sheet?.state
       ? [
           `- State: ${anchor.sheet.story} · ${anchor.sheet.state.interaction} · ${anchor.sheet.state.scheme} · ${anchor.sheet.state.width === null ? "fit" : `${anchor.sheet.state.width}px`}`,
@@ -176,9 +181,16 @@ export function pinSection(
     url: string;
     /** On a design graph with directions, its directions: a pin names the one it stands on. */
     directions?: readonly CanvasDirection[];
+    /** Its states file and story said outright: they are in another session's place than the holder's own. */
+    elsewhere?: boolean;
   }
 ): string {
-  const lines = pinStandsOn(pin, context.url, context.directions);
+  const lines = pinStandsOn(
+    pin,
+    context.url,
+    context.directions,
+    context.elsewhere
+  );
   if (context.ink) {
     const { w, h, x, y } = context.ink;
     lines.push(`- Ink: ${w} × ${h} px at ${x}, ${y} in the page`);

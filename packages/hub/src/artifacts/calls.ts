@@ -425,8 +425,10 @@ export const artifactTools = (
           : artifacts.closeQuestion(instanceId, body)
       );
     },
-    designMap: (ask: Parameters<Artifacts["designMap"]>[1]) =>
-      artifacts.designMap(instanceId, ask),
+    designMap: (
+      ask: Parameters<Artifacts["designMap"]>[1],
+      at: string | undefined
+    ) => artifacts.designMap(instanceId, ask, at),
     show: (id: string) =>
       artifacts.show(instanceId, id, "agent", { top: true }),
     browse: (id: string) => artifacts.browse(instanceId, id),
