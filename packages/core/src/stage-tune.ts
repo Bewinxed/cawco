@@ -496,6 +496,8 @@ export interface TuneSelection {
   at: string;
   /** The page's id for it while it is chosen: a preview and a keep name it. */
   id: string;
+  /** Whether a step out to its parent, or in toward where the click landed, chooses another element. */
+  ladder: { child: boolean; parent: boolean };
   /** What a person calls it: its component, else its tag. */
   name: string;
   properties: TuneRead[];
@@ -527,6 +529,8 @@ export interface TuneHeld {
 export const TUNE_PICK = "cawco:tune-pick";
 /** Panel → page: choose the element at a point of the page's viewport. */
 export const TUNE_SELECT = "cawco:tune-select";
+/** Page → panel: a click chose an element, which the page reads and traces now (`name`); its selection or refusal follows. */
+export const TUNE_READING = "cawco:tune-reading";
 /** Page → panel: the element chosen, read whole (`selection`), or why it can't be (`refusal`). */
 export const TUNE_SELECTED = "cawco:tune-selected";
 /** Panel → page: draw a chosen element's changes, replacing what it drew of them before. */
@@ -569,10 +573,15 @@ export interface TunePick {
 /**
  * Choose the element at a point of the page's viewport, or (`id`) read
  * again the element chosen as `id`, found again by its line and place
- * where the page has drawn it anew since.
+ * where the page has drawn it anew since; with `step`, choose its parent,
+ * or its child toward where the click that chose it landed.
  */
 export type TuneSelect =
-  { ask: number; x: number; y: number } | { ask: number; id: string };
+  | { ask: number; x: number; y: number }
+  | { ask: number; id: string; step?: "parent" | "child" };
+export interface TuneReading {
+  name: string;
+}
 /** Who a mark outlines: the reach of one part's source at a scope. */
 interface TuneOutline {
   property: TuneProperty;
@@ -737,7 +746,9 @@ export const tuneSelectOf = (value: unknown): TuneSelect | null => {
   }
   const ask = askOf(value);
   if (ask !== null && typeof value.id === "string") {
-    return { ask, id: value.id };
+    return value.step === "parent" || value.step === "child"
+      ? { ask, id: value.id, step: value.step }
+      : { ask, id: value.id };
   }
   return ask !== null &&
     typeof value.x === "number" &&
@@ -797,6 +808,7 @@ const PART = object({
 const SELECTION = object({
   at: string(),
   id: string(),
+  ladder: object({ child: boolean(), parent: boolean() }),
   name: string(),
   properties: array(
     object({
@@ -829,6 +841,8 @@ export const tuneCheckedOf = readAs<TuneChecked>(
     held: array(object({ change: CHANGE, held: boolean(), missed: number() })),
   })
 );
+/** A read under way, as the panel reads it. */
+export const tuneReadingOf = readAs<TuneReading>(object({ name: string() }));
 /** A grip moved, as the panel reads it. */
 export const tuneGrippedOf = readAs<TuneGripped>(
   object({ id: string(), grip: picklist(TUNE_GRIPS), by: number() })

@@ -29,6 +29,7 @@ import {
   TUNE_CHECKED,
   TUNE_GRIP,
   TUNE_PREVIEWED,
+  TUNE_READING,
   TUNE_SELECTED,
 } from "@cawco/core/stage-tune";
 import { graphWords } from "@cawco/core/words/graph";
@@ -448,6 +449,7 @@ export class PageWire {
         }
         break;
       }
+      case TUNE_READING:
       case TUNE_SELECTED:
       case TUNE_PREVIEWED:
       case TUNE_CHECKED:

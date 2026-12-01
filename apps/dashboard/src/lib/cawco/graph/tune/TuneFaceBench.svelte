@@ -30,6 +30,7 @@
     scope = "line",
     status = null,
     refusal = null,
+    reading = null,
   }: {
     /** The element chosen as the page opens; none for a face that waits for a click. */
     chosen?: "tile" | "retry" | null;
@@ -45,6 +46,8 @@
     status?: TuneStatus | null;
     /** The page couldn't choose what was clicked: its words. */
     refusal?: string | null;
+    /** A click chose this element, which the page reads now. */
+    reading?: string | null;
   } = $props();
 
   const session = new TuneSession({
@@ -78,6 +81,7 @@
     }
     session.status = status;
     session.refusal = refusal;
+    session.reading = reading;
   });
 </script>
 

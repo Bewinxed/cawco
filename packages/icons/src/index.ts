@@ -64,6 +64,8 @@ export {
   default as IconArrowUpRight,
   default as IconExternalLinear,
 } from "~icons/solar/arrow-right-up-linear";
+/** Tune's Select parent on its Controls face (Select child is IconArrowDownDuotone). */
+export { default as IconArrowUpDuotone } from "~icons/solar/arrow-up-bold-duotone";
 export { default as IconArrowUp } from "~icons/solar/arrow-up-linear";
 /** What happened that nobody asked for: Caw's Notices section (CawPanel). */
 export { default as IconNotices } from "~icons/solar/bell-bold-duotone";
