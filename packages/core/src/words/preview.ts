@@ -236,7 +236,7 @@ export const previewWords = {
     interact: "Interact: the page gets every click",
     comment: "Comment: a click pins a comment",
     draw: "Draw: drag to draw on the page",
-    tune: "Tune: a click opens an element's spacing, corners and type",
+    tune: "Spacing, corners and type",
   },
   /**
    * The comments' link to the hub (dashboard artifact-doc.ts): down past

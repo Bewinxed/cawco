@@ -1,57 +1,66 @@
 <script lang="ts">
   /**
-   * What a change moves, chosen and said for what it is (the review of
-   * round three: "This one" moved all four tiles, since the line that draws
-   * an element is its identity, tsk-618 constraint 3). This line: every
-   * element that line draws, counted here, the line named. Every use: those,
-   * and the files beyond the stage it reaches, by name. Where every change
-   * is set in one place the two are one, and This line stands disabled.
+   * What a change moves, chosen and said for what it is: This line, every
+   * element the line that draws the element draws (counted in its frame);
+   * Every use, every element and file that uses the place the value is set
+   * (counted in files), and under it the files beyond the drawing by name.
+   * A scope no value of the element can be written at stands disabled.
    */
+  import type { TuneReached, TuneScope } from "@cawco/core/stage-tune";
+  import { tuneFaceWords } from "@cawco/core/words/tune";
   import Choice from "#lib/cawco/config/Choice.svelte";
   import { IconLayersLinear } from "#lib/icons.js";
-  import { beyondSaid, type Reach, type Scope } from "./tune";
 
   let {
     moves: scope,
     line,
     every,
-    single = false,
     onscope,
   }: {
     /** What a change moves now. */
-    moves: Scope;
-    /** What This line moves; null where no change can be written there. */
-    line: Reach | null;
-    /** What Every use moves; null where no change can be written there. */
-    every: Reach | null;
-    /** Every change is set in one place: the scopes are one. */
-    single?: boolean;
-    onscope: (next: Scope) => void;
+    moves: TuneScope;
+    /** What This line moves; null where no value can be written there. */
+    line: TuneReached | null;
+    /** What Every use moves; null where no value can be written there. */
+    every: TuneReached | null;
+    onscope: (next: TuneScope) => void;
   } = $props();
 
-  const shown = $derived(single ? "every" : scope);
-  const beyond = $derived(
-    shown === "every" && every ? beyondSaid(every) : null
-  );
+  /** The files Every use names beyond the drawing: the first three. */
+  const NAMED = 3;
+  const FILE_STEM = /^.*\/|\.[a-z]+$/gu;
+  const beyond = $derived.by(() => {
+    if (scope !== "every" || !every || every.beyond.length === 0) {
+      return null;
+    }
+    const names = every.beyond
+      .slice(0, NAMED)
+      .map((file) => file.replace(FILE_STEM, ""));
+    return tuneFaceWords.beyond(names, every.beyond.length - names.length);
+  });
 </script>
 
 <div class="flex min-w-0 flex-col gap-space-2" data-slot="tune-scope">
   <Choice
-    label="What a change moves"
+    label={tuneFaceWords.scope}
     onchange={onscope}
     options={[
       {
-        value: "one",
-        label: line ? `This line · ${line.here}` : "This line",
-        disabled: single || !line,
+        value: "line",
+        label: line
+          ? tuneFaceWords.thisLineCount(line.here)
+          : tuneFaceWords.thisLine,
+        disabled: !line,
       },
       {
         value: "every",
-        label: every ? `Every use · ${every.files} files` : "Every use",
+        label: every
+          ? tuneFaceWords.everyUseCount(every.files)
+          : tuneFaceWords.everyUse,
         disabled: !every,
       },
     ]}
-    value={shown}
+    value={scope}
   />
   {#if beyond}
     <p

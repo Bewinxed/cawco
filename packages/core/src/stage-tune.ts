@@ -446,6 +446,8 @@ export interface TuneReached {
   at: string;
   /** Files that use it which draw nothing on this page. */
   beyond: string[];
+  /** Every file that uses it, on this page or not. */
+  files: number;
   /** Elements it moves across the whole drawing (every frame of a design graph). */
   graph: number;
   /** Elements it moves in the clicked element's frame. */
@@ -537,14 +539,59 @@ export const TUNE_CLEAR = "cawco:tune-clear";
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
+/**
+ * Panel → page: what the page draws over a chosen element (the pitch's
+ * glass layer): its edge, its content box, the capsule over its top edge
+ * with `tag`, the grips on its padding and corner, and a dashed edge on
+ * every other element `outline`'s source moves. `id` null draws nothing.
+ */
+export const TUNE_MARK = "cawco:tune-mark";
+/** Page → panel: a grip on the chosen element moved its value `by` steps (dragged, or a key on a focused grip). */
+export const TUNE_GRIP = "cawco:tune-grip";
+
+/** A grip on the chosen element: its padding across, its padding down, its corner. */
+const TUNE_GRIPS = ["across", "down", "corner"] as const;
+export type TuneGrip = (typeof TUNE_GRIPS)[number];
+
+/** The field each grip moves ({@link TUNE_FIELDS}). */
+export const GRIP_FIELD: Record<
+  TuneGrip,
+  { field: string; property: TuneProperty }
+> = {
+  across: { property: "padding", field: "x" },
+  down: { property: "padding", field: "y" },
+  corner: { property: "radius", field: "all" },
+};
 
 export interface TunePick {
   on: boolean;
 }
-export interface TuneSelect {
-  ask: number;
-  x: number;
-  y: number;
+/**
+ * Choose the element at a point of the page's viewport, or (`id`) read
+ * again the element chosen as `id`, found again by its line and place
+ * where the page has drawn it anew since.
+ */
+export type TuneSelect =
+  { ask: number; x: number; y: number } | { ask: number; id: string };
+/** Who a mark outlines: the reach of one part's source at a scope. */
+interface TuneOutline {
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  source: number;
+}
+export interface TuneMark {
+  /** Each grip's step as a person reads it, said while it is held and to a reader. */
+  grips: Record<TuneGrip, string>;
+  id: string | null;
+  outline: TuneOutline | null;
+  /** The capsule's words beside the element's name: what a change moves, or the held grip's step. */
+  tag: string;
+}
+export interface TuneGripped {
+  by: number;
+  grip: TuneGrip;
+  id: string;
 }
 export type TuneSelected =
   | { ask: number; selection: TuneSelection }
@@ -683,18 +730,121 @@ const askOf = (value: Record<string, unknown>): number | null =>
 export const tunePickOf = (value: unknown): TunePick | null =>
   isRecord(value) && typeof value.on === "boolean" ? { on: value.on } : null;
 
-/** A point to choose at, as the page reads it. */
+/** A point to choose at, or a chosen element to read again, as the page reads it. */
 export const tuneSelectOf = (value: unknown): TuneSelect | null => {
   if (!isRecord(value)) {
     return null;
   }
   const ask = askOf(value);
+  if (ask !== null && typeof value.id === "string") {
+    return { ask, id: value.id };
+  }
   return ask !== null &&
     typeof value.x === "number" &&
     typeof value.y === "number"
     ? { ask, x: value.x, y: value.y }
     : null;
 };
+
+const OUTLINE = object({
+  property: picklist(TUNE_PROPERTIES),
+  scope: picklist(TUNE_SCOPES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  source: number(),
+});
+const MARK = object({
+  id: nullable(string()),
+  tag: string(),
+  outline: nullable(OUTLINE),
+  grips: object({ across: string(), down: string(), corner: string() }),
+});
+/** A mark, as the page reads it. */
+export const tuneMarkOf = readAs<TuneMark>(MARK);
+
+/* --- What the page answers, as the panel reads it (the page is not trusted) */
+
+const STEP = object({ name: string(), token: string(), value: string() });
+const REACHED = object({
+  at: string(),
+  beyond: array(string()),
+  files: number(),
+  graph: number(),
+  here: number(),
+  note: nullable(string()),
+  plan: string(),
+  steps: array(string()),
+});
+const PART = object({
+  covers: COVERS,
+  field: string(),
+  inherited: nullable(string()),
+  off: nullable(string()),
+  scopes: object({
+    line: union([
+      object({ writable: literal(true), sources: array(REACHED) }),
+      object({ writable: literal(false), refusal: REFUSAL }),
+    ]),
+    every: union([
+      object({ writable: literal(true), sources: array(REACHED) }),
+      object({ writable: literal(false), refusal: REFUSAL }),
+    ]),
+  }),
+  set: string(),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  step: nullable(string()),
+  value: string(),
+});
+const SELECTION = object({
+  at: string(),
+  id: string(),
+  name: string(),
+  properties: array(
+    object({
+      parts: array(PART),
+      property: picklist(TUNE_PROPERTIES),
+      steps: array(STEP),
+    })
+  ),
+});
+const SELECTED = union([
+  object({ ask: number(), selection: SELECTION }),
+  object({ ask: number(), refusal: REFUSAL }),
+]);
+/** The page's chosen element, or why it can't be chosen, as the panel reads it. */
+export const tuneSelectedOf = readAs<TuneSelected>(SELECTED);
+/** Which changes the page drew, as the panel reads it. */
+export const tunePreviewedOf = readAs<TunePreviewed>(
+  object({
+    ask: number(),
+    id: string(),
+    failed: array(object({ change: number(), words: string() })),
+  })
+);
+/** What the written changes gave on the page, as the panel reads it. */
+export const tuneCheckedOf = readAs<TuneChecked>(
+  object({
+    ask: number(),
+    id: string(),
+    unseen: boolean(),
+    held: array(object({ change: CHANGE, held: boolean(), missed: number() })),
+  })
+);
+/** A grip moved, as the panel reads it. */
+export const tuneGrippedOf = readAs<TuneGripped>(
+  object({ id: string(), grip: picklist(TUNE_GRIPS), by: number() })
+);
+
+/**
+ * What the panel tells the session about Tune beyond a keep's own record
+ * (the hub owes each one to it as a save): a kept change the page read and
+ * found missing on `missed` of the elements it should move; a kept change
+ * whose files never reached the page; or the person's Ask the agent on a
+ * value Tune can't write, its pin's words whole.
+ */
+export type TuneTold =
+  | { kind: "missed"; missed: number; wrote: TuneWrote }
+  | { kind: "unseen"; wrote: TuneWrote }
+  | { kind: "ask"; pin: string };
 
 /** A preview ask, as the page reads it. */
 export const tunePreviewOf = (value: unknown): TunePreview | null => {

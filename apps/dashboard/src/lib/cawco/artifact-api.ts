@@ -17,6 +17,13 @@ import type {
 import { type PageLinks, pageLinksOf } from "@cawco/core/reference-faces";
 import type { SheetRead, StoryOp } from "@cawco/core/stage";
 import { type ComparedStill, comparedStillOf } from "@cawco/core/stage-graph";
+import {
+  type TuneKeep,
+  type TuneTold,
+  type TuneWritten,
+  tuneWrittenOf,
+} from "@cawco/core/stage-tune";
+import { tuneFaceWords } from "@cawco/core/words/tune";
 import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
@@ -295,6 +302,44 @@ export async function writeSheet(
       .instances({ id: instanceId })
       .artifacts({ artifact: id })
       .sheet.post(change)
+  );
+}
+
+/**
+ * The person's Tune keep (core stage-tune.ts `TuneKeep`) on a design
+ * graph's stage or a served preview, written on Save's path by the stage
+ * of the artifact's workspace: what it wrote and what it refused. A
+ * refusal of the whole keep throws its sentence.
+ */
+export async function keepTune(
+  instanceId: string,
+  id: string,
+  keep: TuneKeep
+): Promise<TuneWritten> {
+  const read = await hubData(
+    hub.api
+      .instances({ id: instanceId })
+      .artifacts({ artifact: id })
+      .sheet.post({ tune: keep })
+  );
+  const kept = "kept" in read ? tuneWrittenOf(read.kept) : null;
+  if (!kept) {
+    throw new Error(tuneFaceWords.answerUnread);
+  }
+  return kept;
+}
+
+/** The panel's word on Tune for the artifact's session (core stage-tune.ts `TuneTold`), owed to it as a save is. */
+export async function tellTune(
+  instanceId: string,
+  id: string,
+  told: TuneTold[]
+): Promise<void> {
+  await hubDone(
+    hub.api
+      .instances({ id: instanceId })
+      .artifacts({ artifact: id })
+      ["tune-told"].post({ told })
   );
 }
 

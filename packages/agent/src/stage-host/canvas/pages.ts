@@ -13,7 +13,7 @@
  * - the page is the stage's own (Vite's), so an edit to its folder reaches
  *   the frame by Vite's HMR, a full reload of it where the edit can't be
  *   swapped in, and a compile error stands in it as Vite's error overlay;
- *   each load of the frame is dressed again in the picked scheme and dials;
+ *   each load of the frame is dressed again in the picked scheme;
  * - a reach shows that page in the one frame this document holds, of this
  *   origin, so Comment mode points into it element by element and a pin
  *   anchors by selector there (overlay frames.ts);
@@ -27,9 +27,10 @@
  *   system's, so each `prefers-color-scheme` query of the page's own
  *   sheets is settled for the scheme too (core scheme-media.ts), and a page
  *   that draws dark has its root's `color-scheme` set to it, which its
- *   `light-dark()` and system colours follow;
- * - a `cssVar` dial is set on the page's root; its value as written is read
- *   off that root with no dial set on it.
+ *   `light-dark()` and system colours follow.
+ *
+ * A page has no props, so it takes no dials: the person tunes its values
+ * with Tune (core stage-tune.ts).
  *
  * The frame is a device's screen: as wide as the width picked and as tall
  * as the stage below the panel's head; the page scrolls inside it.
@@ -45,11 +46,6 @@ import {
 import type { SheetOnPage, Story } from "@cawco/core/stage";
 import { canvasOf, FORMS } from "@cawco/core/stage";
 import {
-  type DialSet,
-  dialSetOf,
-  dialsWritten,
-  STAGE_DIALS,
-  STAGE_DIALS_WRITTEN,
   STAGE_LAID,
   STAGE_LOAD,
   STAGE_REACH,
@@ -60,7 +56,6 @@ import {
   type StageReach,
   type StageReached,
   scrollTurns,
-  stageDialsOf,
   stageLoadOf,
   stageReachOf,
   stageRoomOf,
@@ -81,9 +76,6 @@ const names: Record<string, string | null> = Object.fromEntries(
       spec.title ??
       null,
   ])
-);
-const cssDials = (spec.dials ?? []).flatMap((dial) =>
-  "cssVar" in dial.target ? [{ ...dial, cssVar: dial.target.cssVar }] : []
 );
 
 /** Page `file`'s sheet: its one state, named as the page is, the design's name or its direction's. */
@@ -300,39 +292,6 @@ function dress(): void {
   pageScheme(view.scheme);
 }
 
-/* --- The dials -------------------------------------------------------------- */
-
-/** The values the graph last set, by dial name. */
-let dialValues: Record<string, DialSet> = {};
-/** The values as written, as last told the graph. */
-let writtenSaid = "";
-
-/** The frame's page's root, while it is loaded. */
-const pageRoot = (): HTMLElement | null =>
-  loaded ? (frame.contentDocument?.documentElement ?? null) : null;
-
-/** The dials set on the page's root, and each one's value as written (core `dialsWritten`) told the graph when it changed. */
-function turn(): void {
-  const root = pageRoot();
-  if (!root) {
-    return;
-  }
-  const { vars } = dialSetOf(cssDials, dialValues);
-  for (const dial of cssDials) {
-    if (!vars.has(dial.cssVar)) {
-      root.style.removeProperty(dial.cssVar);
-    }
-  }
-  for (const [name, value] of vars) {
-    root.style.setProperty(name, value);
-  }
-  const now = JSON.stringify(dialsWritten(cssDials, root, {}));
-  if (cssDials.length > 0 && now !== writtenSaid) {
-    writtenSaid = now;
-    tell(STAGE_DIALS_WRITTEN, { values: JSON.parse(now) });
-  }
-}
-
 /* --- A reach: the page shown ------------------------------------------------ */
 
 /** The newest reach: an older one still loading answers superseded. */
@@ -375,7 +334,7 @@ const onLoaded: (() => void)[] = [];
 /**
  * Each load of the frame's page, a reach's or its own (Vite's full reload
  * after an edit it can't swap in, a link the page follows): heard, and
- * drawn in the picked scheme and dials.
+ * drawn in the picked scheme.
  */
 frame.addEventListener("load", () => {
   loaded = true;
@@ -383,7 +342,6 @@ frame.addEventListener("load", () => {
     frame.contentDocument?.documentElement.style.colorScheme || null;
   hearPage();
   pageScheme(view.scheme);
-  turn();
   for (const done of onLoaded.splice(0)) {
     done();
   }
@@ -471,13 +429,6 @@ addEventListener(STAGE_ROOM, (event) => {
   if (asked) {
     room = asked.px;
     laid();
-  }
-});
-addEventListener(STAGE_DIALS, (event) => {
-  const asked = stageDialsOf(detailOf(event));
-  if (asked) {
-    dialValues = asked.values;
-    turn();
   }
 });
 // Under Adapt CSS follows the window, and `adapted` tells what it laid out.
