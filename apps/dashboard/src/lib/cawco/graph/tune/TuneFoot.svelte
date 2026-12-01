@@ -1,40 +1,43 @@
 <script lang="ts">
   /**
    * The Controls face's foot while Tune holds it: the widths a change
-   * covers, every change not yet kept on any element (the review of round
-   * three: a change on the tile vanished from the face when Retry change
-   * was clicked, while the stage still drew it), Reset all and Keep, which
-   * keeps them all. Where the keep stands elsewhere (On the drawing hangs
-   * it by the element) the foot holds the count and Reset all alone.
+   * covers, every change not yet kept on any element (it stays in sight
+   * whichever element is chosen), Reset all, and one Keep that keeps them
+   * all. Under it, what the last keep or ask did.
    */
+  import type { TuneCovers } from "@cawco/core/stage-tune";
+  import { tuneFaceWords } from "@cawco/core/words/tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { IconMonitorLinear, IconReset } from "#lib/icons.js";
-  import { widthsCovered } from "./tune";
+  import {
+    IconMonitorLinear,
+    IconReset,
+    IconWarningTriangle,
+  } from "#lib/icons.js";
+  import type { TuneStatus } from "./tune-session.svelte";
 
   let {
-    width,
+    covers,
     pending,
     writable,
-    kept = null,
-    keeps = true,
+    keeping,
+    status,
     onresetall,
     onkeep,
   }: {
-    width: number;
+    covers: TuneCovers | null;
     /** Changes not yet kept, on every element. */
     pending: number;
     /** How many of them their scopes can write. */
     writable: number;
-    /** What the last Keep wrote, said once it landed. */
-    kept?: string | null;
-    /** The foot holds Keep; false where the keep stands by the element. */
-    keeps?: boolean;
+    keeping: boolean;
+    status: TuneStatus | null;
     onresetall: () => void;
     onkeep: () => void;
   } = $props();
 
-  const changesSaid = (count: number) =>
-    count === 1 ? "1 change" : `${count} changes`;
+  const fault = $derived(
+    status !== null && status.kind !== "kept" && status.kind !== "asked"
+  );
 </script>
 
 <footer
@@ -44,36 +47,51 @@
   <div class="flex min-w-0 flex-col">
     {#if pending > 0}
       <p class="m-0 type-label text-ink-strong num">
-        {changesSaid(pending)}
+        {tuneFaceWords.changes(pending)}
       </p>
     {/if}
-    <p
-      class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-ink-muted"
-    >
-      <IconMonitorLinear class="size-icon-sm flex-none" data-box />
-      <span class="num">{widthsCovered(width)}</span>
-    </p>
+    {#if covers}
+      <p
+        class="mark-line m-0 flex min-w-0 items-center gap-space-1 type-meta text-ink-muted"
+      >
+        <IconMonitorLinear class="size-icon-sm flex-none" data-box />
+        <span class="num">{tuneFaceWords.covers(covers.from, covers.to)}</span>
+      </p>
+    {/if}
   </div>
   <div class="flex flex-none items-center gap-space-2">
     {#if pending > 0}
       <Button
         icon={IconReset}
-        label="Reset all"
+        label={tuneFaceWords.resetAll}
         onclick={onresetall}
         size="sm"
         variant="ghost"
       />
     {/if}
-    {#if keeps}
-      <Button
-        disabled={writable === 0}
-        label={writable > 1 ? `Keep ${writable}` : "Keep"}
-        onclick={onkeep}
-        size="sm"
-      />
-    {/if}
+    <Button
+      disabled={writable === 0}
+      label={writable > 1
+        ? tuneFaceWords.keepCount(writable)
+        : tuneFaceWords.keep}
+      onclick={onkeep}
+      pending={keeping}
+      pendingLabel={tuneFaceWords.keeping}
+      size="sm"
+    />
   </div>
-  {#if kept}
-    <p class="m-0 basis-full type-meta text-ink-muted" role="status">{kept}</p>
+  {#if status}
+    <p
+      class={[
+        "mark-line m-0 flex min-w-0 basis-full items-start gap-space-1 type-meta text-pretty",
+        fault ? "text-status-attn-ink" : "text-ink-muted",
+      ]}
+      role="status"
+    >
+      {#if fault}
+        <IconWarningTriangle class="size-icon-sm flex-none" data-box />
+      {/if}
+      <span class="min-w-0 wrap-anywhere">{status.words}</span>
+    </p>
   {/if}
 </footer>

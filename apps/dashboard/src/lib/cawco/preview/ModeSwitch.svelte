@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * The preview's mode as the head's segmented control: Interact, Comment,
-   * Draw (V, C, D; Esc back to Interact), the kit's BarSegments, its glass
+   * Draw (V, C, D; Esc back to Interact), and Tune (T) where the page can be
+   * tuned (a design graph's stage, a served preview), the kit's BarSegments, its glass
    * the switch's one container and each segment a bar item (DESIGN.md, The
    * Glass Contour Rule; HIG, Segmented controls: symbols alone, equal
    * segments). Where the head has no room for its three segments it is
@@ -23,9 +24,9 @@
     onchange,
     ontune,
   }: {
-    /** The mode it stands on: a preview's, or Tune on a design graph. */
+    /** The mode it stands on: a preview's, or Tune. */
     mode: PreviewMode | "tune";
-    /** The design graph's fourth tool, Tune (tsk-618): a click opens the element's values. */
+    /** The fourth tool, Tune (tsk-618): a click chooses an element and opens its values. */
     tunes?: boolean;
     /** A preview's mode chosen. */
     onchange: (next: PreviewMode) => void;

@@ -54,7 +54,7 @@ export const COMPONENT_EXAMPLE =
   'artifact_create({ kind: "component", name: "pairing", title: "Pairing a phone", does: "judge", ask: "Judge pairing a phone: scan the code, approve it, and pin what reads wrong", file: "src/lib/Pairing.stories.ts:Live", dials: [{ name: "answer", label: "What the phone answers", kind: "select", options: ["Approved", "Denied", "No answer"], target: { arg: "answer" } }] })';
 
 /** What `artifact_create` takes, said whole when a body is malformed or names no `title`, `does` or `ask`. */
-export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ file, name, line }], one per states file of one design, two or more, with pick ("quick" | "enlarged") (file may then be left out; a direction that differs only by a value is a dial); a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), dials?, directions? }, each direction { html or dir, name, line }, its dials cssVar alone, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { cssVar: "--radius" } | { arg: "size" } }]. Example: ${COMPONENT_EXAMPLE}.`;
+export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ file, name, line }], one per states file of one design, two or more, with pick ("quick" | "enlarged") (file may then be left out; a direction that differs only by a value is a dial); a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each for a situation no press reaches; a value the person tunes (a padding, a corner, a type size, a colour) is theirs to click with Tune. Example: ${COMPONENT_EXAMPLE}.`;
 
 /** An example of the person's graph's named stories, quoted by their refusals. */
 const NAMED_EXAMPLE =
@@ -211,16 +211,8 @@ export function canvasProblem(
   }
   for (const dial of input.dials ?? []) {
     const { target } = dial;
-    const css =
-      "cssVar" in target &&
-      typeof target.cssVar === "string" &&
-      target.cssVar.startsWith("--");
-    const arg =
-      "arg" in target &&
-      typeof target.arg === "string" &&
-      target.arg.length > 0;
-    if (css === arg) {
-      return `Dial ${dial.name}'s target is one of { cssVar: "--radius" } (a CSS variable set on every frame) or { arg: "size" } (a story arg, re-rendered in place). Example: { name: "radius", kind: "number", min: 0, max: 24, unit: "px", target: { cssVar: "--radius" } }.`;
+    if (!(typeof target.arg === "string" && target.arg.length > 0)) {
+      return `Dial ${dial.name}'s target is a story arg, re-rendered in place: { arg: "answer" }. A value the person tunes (a padding, a corner, a type size, a colour) is theirs to click with Tune, never a dial. Example: { name: "answer", kind: "select", options: ["ok", "refused"], target: { arg: "answer" } }.`;
     }
     if (dial.kind === "select" && !dial.options?.length) {
       return `Dial ${dial.name} is a select: it takes options, like ["sm", "md", "lg"].`;
@@ -374,7 +366,7 @@ export const pagesAsked = (input: {
 
 /** An example of a design folder, quoted by its refusals. */
 const DESIGN_EXAMPLE =
-  'artifact_create({ kind: "component", name: "inbox-empty", title: "An empty inbox", does: "judge", ask: "Judge the empty inbox at each width and pin what reads wrong", dir: "/tmp/inbox", dials: [{ name: "radius", kind: "number", min: 0, max: 24, unit: "px", target: { cssVar: "--radius" } }] })';
+  'artifact_create({ kind: "component", name: "inbox-empty", title: "An empty inbox", does: "judge", ask: "Judge the empty inbox at each width and pin what reads wrong", dir: "/tmp/inbox" })';
 
 /** A design folder's directions example, quoted by their refusals. */
 const DESIGN_DIRECTIONS_EXAMPLE =
@@ -387,13 +379,12 @@ export interface DesignPartAsked {
   name?: string;
 }
 
-/** Why a design folder can't take `dials`: one sets an arg, which a page has none of; null when none does. */
+/** Why a design folder can't take `dials`: a dial sets an arg, and a page has none; null when it names none. */
 export function designDialsProblem(
   dials: readonly CanvasDial[]
 ): string | null {
-  const args = dials.filter((one) => "arg" in one.target);
-  return args.length > 0
-    ? `A design folder's pages have no props, so dial ${args.map((one) => one.name).join(", ")} has no arg to set. Dial a CSS variable the page reads ({ cssVar: "--radius" }), or show a live story of the component to dial its props.`
+  return dials.length > 0
+    ? `A design folder's pages have no props, so dial ${dials.map((one) => one.name).join(", ")} has no arg to set. Show a live story of the component to dial its props; the person tunes a page's values by clicking them with Tune.`
     : null;
 }
 
@@ -496,7 +487,7 @@ export function storyDirectionsOf(
 
 /** What a design folder's create answers beside its link: what the person can do there, and its next reads. */
 export const designHint = (content: DesignContent | undefined): string =>
-  `The design graph shows ${content ? `this ${content} at the panel's own width, in the person's scheme,` : `each page at ${GRAPH_WIDTHS_SAID} wide, light and dark,`} with its cssVar dials and the person's pins, served by Vite. artifact_update({ id, html | dir | directions }) changes it in place, and the open panel takes the change by hot reload, picks and pins kept; \`errors\` names each compile error, which the page shows too. artifact_read({ id }) answers their pins, dials and pick, and png: true adds its picture. artifact_browse({ id }) opens it in your browser tool.`;
+  `The design graph shows ${content ? `this ${content} at the panel's own width, in the person's scheme,` : `each page at ${GRAPH_WIDTHS_SAID} wide, light and dark,`} with the person's pins, served by Vite. artifact_update({ id, html | dir | directions }) changes it in place, and the open panel takes the change by hot reload, picks and pins kept; \`errors\` names each compile error, which the page shows too. artifact_read({ id }) answers their pins and pick, and png: true adds its picture. artifact_browse({ id }) opens it in your browser tool.`;
 
 /** The canvas's spec its page is given: its name, edges, groups, dials and directions (each its states file as the stage names it). */
 export const specOf = (name: string, input: CanvasInput): CanvasSpec => ({

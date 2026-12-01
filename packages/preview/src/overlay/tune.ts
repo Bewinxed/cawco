@@ -16,6 +16,7 @@ import {
   stampKey,
   TUNE_CHECKED,
   TUNE_FIELDS,
+  TUNE_GRIP,
   TUNE_PREVIEWED,
   TUNE_PROPERTIES,
   TUNE_SELECTED,
@@ -23,9 +24,11 @@ import {
   type TuneCall,
   type TuneChange,
   type TuneChecked,
+  type TuneGripped,
   type TuneHeld,
   type TuneHolder,
   type TuneLink,
+  type TuneMark,
   type TunePart,
   type TunePreviewed,
   type TuneProperty,
@@ -34,6 +37,7 @@ import {
   type TuneRead,
   type TuneRefusal,
   type TuneScope,
+  type TuneSelect,
   type TuneSelected,
   type TuneSelection,
   type TuneSide,
@@ -58,11 +62,13 @@ import {
   widthCondition,
   winnerOf,
 } from "./tune-cascade";
+import { tuneMarks } from "./tune-marks";
 
-/** What the tuner reaches of the overlay: its word to the panel, and whether a node is the overlay's own. */
+/** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
 export interface TuneDeps {
   own: (node: Node) => boolean;
   post: (type: string, payload: object) => void;
+  shadow: ShadowRoot;
 }
 
 /** The attribute the reach of a drawn change carries, a token per change. */
@@ -644,6 +650,8 @@ interface Chosen {
   el: Element;
   id: string;
   parts: ChosenPart[];
+  /** Its place among the elements its line draws: where it is found again once the page draws it anew. */
+  place: number;
   /** Each property's steps as the element resolves them. */
   steps: Map<TuneProperty, TuneStep[]>;
   traced: TuneTraced;
@@ -783,6 +791,7 @@ export function startTune(deps: TuneDeps) {
       return;
     }
     const id = crypto.randomUUID().slice(0, 8);
+    const index = indexOf(traced.root);
     const steps = new Map<TuneProperty, TuneStep[]>();
     for (const property of TUNE_PROPERTIES) {
       steps.set(
@@ -794,6 +803,10 @@ export function startTune(deps: TuneDeps) {
       ask: tuneAsk,
       el,
       id,
+      place: Math.max(
+        0,
+        (index.byStamp.get(keyOf(stamp, traced.root)) ?? []).indexOf(el)
+      ),
       parts: parts.map((read, at) => ({
         read,
         traced: traced.winners[at] as TuneTracedWinner,
@@ -802,7 +815,6 @@ export function startTune(deps: TuneDeps) {
       traced,
     };
     chosen.set(id, picked);
-    const index = indexOf(traced.root);
     const selection: TuneSelection = {
       id,
       name: nameOf(el),
@@ -859,6 +871,7 @@ export function startTune(deps: TuneDeps) {
         at: source.at,
         here: reach.filter((el) => frame.contains(el)).length,
         graph: reach.length,
+        files: source.files.length,
         beyond: source.files.filter(
           (file) => !index.files.has(fileFrom(file, one.traced.root))
         ),
@@ -1553,13 +1566,109 @@ export function startTune(deps: TuneDeps) {
     addEventListener(type, onPress as EventListener, { capture: true });
   }
 
+  /* Marks ---------------------------------------------------------------- */
+
+  /** The element marked now: grips name it to the panel. */
+  let markedId: string | null = null;
+  const marks = tuneMarks(deps.shadow, (grip, by) => {
+    if (markedId) {
+      deps.post(TUNE_GRIP, { id: markedId, grip, by } satisfies TuneGripped);
+    }
+  });
+  // While a click chooses, the element it would choose is edged.
+  addEventListener(
+    "pointermove",
+    (event) => {
+      if (!picking) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      marks.hover(target && !deps.own(target) ? stamped(target) : null);
+    },
+    { capture: true, passive: true }
+  );
+  document.documentElement.addEventListener("pointerleave", () => {
+    marks.hover(null);
+  });
+
+  /** The chosen element `mark.id` marked, its reach the outline's; none for a null id or one the page no longer holds. */
+  const markChosen = (said: TuneMark) => {
+    const one = said.id ? chosen.get(said.id) : undefined;
+    markedId = one ? one.id : null;
+    if (!one) {
+      marks.mark(null);
+      return;
+    }
+    const { outline } = said;
+    let reach: Element[] = [];
+    if (outline) {
+      const found = sourceFor(one, {
+        property: outline.property,
+        sides: outline.sides,
+        scope: outline.scope,
+        source: outline.source,
+        step: "",
+      });
+      reach =
+        typeof found === "string"
+          ? []
+          : reachOf(one, found.part, found.source, indexOf(one.traced.root));
+    }
+    marks.mark({
+      el: one.el,
+      name: nameOf(one.el),
+      tag: said.tag,
+      grips: said.grips,
+      reach,
+    });
+  };
+
+  /** Element `id` read again: where the page drew it anew (a kept change's update), the element its line draws at its place. */
+  const reselect = (id: string, ask: number) => {
+    const one = chosen.get(id);
+    if (!one) {
+      deps.post(TUNE_SELECTED, {
+        ask,
+        refusal: refusalOf("no-element", words.noElement(id)),
+      });
+      return;
+    }
+    let { el } = one;
+    if (!el.isConnected) {
+      const drawnNow =
+        indexOf(one.traced.root).byStamp.get(
+          keyOf(one.ask.stamp, one.traced.root)
+        ) ?? [];
+      el = drawnNow[one.place] ?? drawnNow[0] ?? el;
+    }
+    if (!el.isConnected) {
+      deps.post(TUNE_SELECTED, {
+        ask,
+        refusal: refusalOf(
+          "no-element",
+          words.noElement(stampKey(one.ask.stamp))
+        ),
+      });
+      return;
+    }
+    choose(el, ask);
+  };
+
   return {
     /** A click on the page chooses an element, or presses it again. */
     pick: (on: boolean) => {
       picking = on;
+      if (!on) {
+        marks.hover(null);
+      }
     },
-    /** The element at a point of the viewport, chosen. */
-    select: (x: number, y: number, ask: number) => {
+    /** The element at a point of the viewport, chosen; or a chosen one read again. */
+    select: (said: TuneSelect) => {
+      if ("id" in said) {
+        reselect(said.id, said.ask);
+        return;
+      }
+      const { x, y, ask } = said;
       const el = elementAt(x, y);
       if (el) {
         choose(el, ask);
@@ -1570,6 +1679,7 @@ export function startTune(deps: TuneDeps) {
         });
       }
     },
+    mark: markChosen,
     preview,
     /** A chosen element's drawing taken away, or every element's. */
     clear: (id: string | null) => {

@@ -1,26 +1,26 @@
-<script lang="ts" module>
-  /** The sides of the box the stage marks: the spacing field last focused. */
-  export type BoxSide = "margin" | "padX" | "padY";
-</script>
-
 <script lang="ts">
   /**
-   * The clicked element's values on the Controls face, laid out as a
-   * visual design tool's inspector (the owner, 2026-12-01, naming Framer:
-   * "proper icons / properly organized values"; and on the second round:
-   * not every step laid out on the screen). Three sections under their
-   * titles, Spacing, Shape and Text, one row per value on one grid: its
-   * name in the leading column, then one compact field per value or side
-   * (TuneField: its glyph, its figure, its token's menu), padding's two
-   * axes side by side as Framer sets width beside height, and the undo
-   * glyph's column last, in the edit's ink on a row he changed. What a
-   * shape hangs under a value (a stop) is `below`'s, across the row.
+   * The chosen element's values on the Controls face, laid out as a visual
+   * design tool's inspector (the owner, 2026-12-01, naming Framer: "proper
+   * icons / properly organized values"; and on the second round: not every
+   * step laid out on the screen). Three sections under their titles,
+   * Spacing, Shape and Text, one row per value on one grid: its name in the
+   * leading column (a drag across it steps a figure's first field, as
+   * Framer's labels scrub), then one compact field per value or side
+   * (TuneField), padding's two axes side by side, and the undo glyph's
+   * column last, in the edit's ink on a row he changed. Under a field: the
+   * place it is set where two places hold it, and a value the scope can't
+   * write, sunk with its reason (TuneStop).
    */
+  import type { TuneProperty } from "@cawco/core/stage-tune";
   import { graphWords } from "@cawco/core/words/graph";
-  import type { Component, Snippet } from "svelte";
+  import { tuneFaceWords } from "@cawco/core/words/tune";
+  import type { Component } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
+    IconChevronDown,
     IconGapAcross,
     IconPalette,
     IconReset,
@@ -28,47 +28,22 @@
   } from "#lib/icons.js";
   import TuneField, { scrubber } from "./TuneField.svelte";
   import type { GlyphKind } from "./TuneGlyph.svelte";
+  import TuneStop from "./TuneStop.svelte";
   import {
-    stepWords,
-    type Tuned,
-    type TunedElement,
-    type TuneValue,
-  } from "./tune";
+    type FieldKey,
+    fieldKey,
+    type TuneFieldView,
+    type TuneSession,
+  } from "./tune-session.svelte";
 
-  let {
-    element,
-    tuned,
-    side = $bindable("padX"),
-    blocked = () => false,
-    grid = null,
-    onchange,
-    onreset,
-    onpreview,
-    below,
-    hasBelow = () => false,
-  }: {
-    element: TunedElement;
-    tuned: Tuned;
-    /** The sides the stage marks: the spacing field last focused. */
-    side?: BoxSide;
-    blocked?: (value: TuneValue) => boolean;
-    /** Where the spacing steps resolve other than the theme's own, said in each menu. */
-    grid?: string | null;
-    onchange: (value: TuneValue, to: number) => void;
-    onreset: (value: TuneValue) => void;
-    /** A step pointed at in a field's menu, shown on the stage; null when the pointing ends. */
-    onpreview?: (value: TuneValue, step: number | null) => void;
-    below?: Snippet<[TuneValue]>;
-    /** A value with something hung under it. */
-    hasBelow?: (value: TuneValue) => boolean;
-  } = $props();
+  let { session }: { session: TuneSession } = $props();
 
   interface Field {
     draw?: "figure" | "ink" | "type";
+    field: string;
     glyph: { icon?: Component; kind?: GlyphKind };
     label: string;
-    prop: TuneValue["prop"];
-    side?: BoxSide;
+    property: TuneProperty;
     /** It takes both fields' room. */
     wide?: boolean;
   }
@@ -79,77 +54,65 @@
   /** A row's fields: two of equal width, then the undo glyph; on a phone one under the other. */
   const FIELDS = "minmax(0, 1fr) minmax(0, 1fr) auto";
   const FIELDS_PHONE = "minmax(0, 1fr) auto";
-  const valueFor = (prop: TuneValue["prop"]) =>
-    element.values.find((one) => one.prop === prop);
-  const changed = (value: TuneValue) =>
-    tuned[value.prop] !== undefined && tuned[value.prop] !== value.at;
-  const rawOf = (value: TuneValue) =>
-    value.at === null && value.raw && tuned[value.prop] === undefined
-      ? { px: Number.parseFloat(value.raw.said), code: value.raw.code }
-      : undefined;
-  /** A value moved `move` steps from where it stands, held to its scale. */
-  const stepBy = (value: TuneValue, move: number) => {
-    const from = tuned[value.prop] ?? value.at;
-    const to =
-      from === null
-        ? 0
-        : Math.min(value.scale.length - 1, Math.max(0, from + move));
-    if (to !== from) {
-      onchange(value, to);
-    }
-  };
+  const words = tuneFaceWords;
   const SECTIONS: {
     title: string;
     rows: { name: string; fields: Field[] }[];
   }[] = [
     {
-      title: "Spacing",
+      title: words.sections.spacing,
       rows: [
         {
-          name: "Padding",
+          name: words.rows.padding,
           fields: [
             {
-              prop: "padX",
-              label: "Padding left and right",
+              property: "padding",
+              field: "x",
+              label: words.fields.paddingX,
               glyph: { kind: "across" },
-              side: "padX",
             },
             {
-              prop: "padY",
-              label: "Padding top and bottom",
+              property: "padding",
+              field: "y",
+              label: words.fields.paddingY,
               glyph: { kind: "down" },
-              side: "padY",
             },
           ],
         },
         {
-          name: "Margin",
+          name: words.rows.margin,
           fields: [
             {
-              prop: "margin",
-              label: "Margin",
+              property: "margin",
+              field: "all",
+              label: words.fields.margin,
               glyph: { kind: "margin" },
-              side: "margin",
             },
           ],
         },
         {
-          name: "Gap",
+          name: words.rows.gap,
           fields: [
-            { prop: "gap", label: "Gap", glyph: { icon: IconGapAcross } },
+            {
+              property: "gap",
+              field: "all",
+              label: words.fields.gap,
+              glyph: { icon: IconGapAcross },
+            },
           ],
         },
       ],
     },
     {
-      title: "Shape",
+      title: words.sections.shape,
       rows: [
         {
-          name: "Radius",
+          name: words.rows.radius,
           fields: [
             {
-              prop: "radius",
-              label: "Corner radius",
+              property: "radius",
+              field: "all",
+              label: words.fields.radius,
               glyph: { kind: "corner" },
             },
           ],
@@ -157,14 +120,15 @@
       ],
     },
     {
-      title: "Text",
+      title: words.sections.text,
       rows: [
         {
-          name: "Size",
+          name: words.rows.size,
           fields: [
             {
-              prop: "size",
-              label: "Font size",
+              property: "font-size",
+              field: "all",
+              label: words.fields.size,
               glyph: { icon: IconTypeSize },
               draw: "type",
               wide: true,
@@ -172,11 +136,12 @@
           ],
         },
         {
-          name: "Colour",
+          name: words.rows.colour,
           fields: [
             {
-              prop: "colour",
-              label: "Text colour",
+              property: "color",
+              field: "all",
+              label: words.fields.colour,
               glyph: { icon: IconPalette },
               draw: "ink",
               wide: true,
@@ -186,12 +151,48 @@
       ],
     },
   ];
-  const rowsOf = (fields: Field[]) =>
+  const viewsOf = (fields: Field[]) =>
     fields.flatMap((field) => {
-      const value = valueFor(field.prop);
-      return value ? [{ field, value }] : [];
+      const view = session.field(fieldKey(field.property, field.field));
+      return view ? [{ field, view }] : [];
     });
+  const scope = $derived(session.element?.scope ?? "line");
+  const FILE_DIR = /^.*\//u;
 </script>
+
+{#snippet sourcePick(view: TuneFieldView, label: string)}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          aria-label="{label}: {words.setIn} {view.choices[view.chosen]?.at}"
+          size="xs"
+          variant="ghost"
+          ><span class="text-ink-muted">{words.setIn}</span><span
+            class="min-w-0 truncate font-mono"
+            >{view.choices[view.chosen]?.at.replace(FILE_DIR, "")}</span
+          ><IconChevronDown class="text-ink-muted" /></Button
+        >
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="start" side="bottom" width="wide">
+      <DropdownMenu.RadioGroup
+        onValueChange={(next: string) =>
+          session.setSource(view.key, Number(next))}
+        value={String(view.chosen)}
+      >
+        {#each view.choices as choice (choice.index)}
+          <DropdownMenu.RadioItem value={String(choice.index)}>
+            <span class="min-w-0 flex-1 font-mono wrap-anywhere"
+              >{choice.at}</span
+            >
+          </DropdownMenu.RadioItem>
+        {/each}
+      </DropdownMenu.RadioGroup>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+{/snippet}
 
 <div
   class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-3 gap-y-space-2"
@@ -208,22 +209,26 @@
       {section.title}
     </h4>
     {#each section.rows as row (row.name)}
-      {@const values = rowsOf(row.fields)}
-      {@const moved = values.filter((one) => changed(one.value))}
-      {@const first = values[0]}
-      <!-- The row's name scrubs its first value, as Framer's labels do. -->
+      {@const views = viewsOf(row.fields)}
+      {@const moved = views.filter((one) => one.view.changed)}
+      {@const first = views[0]}
+      <!-- The row's name scrubs its first figure, as Framer's labels do. -->
       <span
         class={[
           "flex h-c-input-h min-w-0 items-center self-start truncate type-label text-ink-muted select-none",
-          !first?.field.draw && "cursor-ew-resize touch-none",
+          first &&
+            !first.field.draw &&
+            first.view.stop === null &&
+            "cursor-ew-resize touch-none",
         ]}
         {@attach scrubber(
-          (move) => {
+          (by) => {
             if (first) {
-              stepBy(first.value, move);
+              session.stepBy(first.view.key, by);
             }
           },
-          () => !first || blocked(first.value) || first.field.draw !== undefined
+          () =>
+            !first || first.view.stop !== null || first.field.draw !== undefined
         )}>{row.name}</span
       >
       <div
@@ -231,51 +236,37 @@
         style:--fields={FIELDS}
         style:--fields-phone={FIELDS_PHONE}
       >
-        {#each values as { field, value }, at (field.prop)}
+        {#each views as { field, view }, at (view.key)}
           <div
             class={[
               "min-w-0",
               field.wide && "col-span-2 max-phone:col-span-1",
               at > 0 && "max-phone:col-start-1",
             ]}
-            data-tune-row={value.prop}
+            data-tune-row={view.key}
           >
             <TuneField
-              at={tuned[value.prop] ?? value.at}
-              disabled={blocked(value)}
               draw={field.draw}
               glyph={field.glyph}
-              grid={["padX", "padY", "margin", "gap"].includes(value.prop)
-                ? grid
-                : null}
               label={field.label}
-              onchange={(next) => onchange(value, next)}
-              onfocus={() => {
-                const { side: marks } = field;
-                if (marks) {
-                  side = marks;
-                }
-              }}
-              onpreview={(next) => onpreview?.(value, next)}
-              raw={rawOf(value)}
-              scale={value.scale}
+              onpoint={(token) => session.point(view.key, token)}
+              onset={(token) => session.set(view.key, token)}
+              onstep={(by) => session.stepBy(view.key, by)}
+              {view}
             />
           </div>
         {/each}
         <!-- The undo glyph stands beside the field it puts back. -->
         <span
           class={[
-            "flex size-c-btn-h-xs items-center justify-center",
-            values.length === 1 && !first?.field.wide
+            "row-start-1 flex size-c-btn-h-xs items-center justify-center",
+            views.length === 1 && !first?.field.wide
               ? "col-start-2 max-phone:col-start-2"
               : "col-start-3 max-phone:col-start-2",
-            "row-start-1",
           ]}
         >
           {#if moved.length > 0}
-            {@const was = moved
-              .map((one) => stepWords(one.value, one.value.at))
-              .join(" and ")}
+            {@const was = moved.map((one) => one.view.was).join(" and ")}
             <Tip label={graphWords.dials.resetTo(was)}>
               {#snippet children(tip)}
                 <Button
@@ -284,7 +275,7 @@
                   icon={IconReset}
                   onclick={() => {
                     for (const one of moved) {
-                      onreset(one.value);
+                      session.reset(one.view.key as FieldKey);
                     }
                   }}
                   press="pressable"
@@ -297,13 +288,23 @@
           {/if}
         </span>
       </div>
-      {#if below}
-        {#each values.filter( (one) => hasBelow(one.value) ) as { value } (value.prop)}
+      {#each views as { field, view } (view.key)}
+        {#if view.choices.length > 1 && view.stop === null}
           <div class="col-start-2 min-w-0">
-            {@render below(value)}
+            {@render sourcePick(view, field.label)}
           </div>
-        {/each}
-      {/if}
+        {/if}
+        {#if view.stop}
+          <div class="col-start-2 min-w-0">
+            <TuneStop
+              onask={() => session.ask(view.key)}
+              onscope={(next) => session.setScope(next)}
+              moves={scope}
+              stop={view.stop}
+            />
+          </div>
+        {/if}
+      {/each}
     {/each}
   {/each}
 </div>
