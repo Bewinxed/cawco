@@ -740,7 +740,7 @@ public enum Words {
 
             public static let move = "Move running sessions between accounts"
 
-            /// ChatGPT's block, in place of the move settings (core `isChatgptPlan`, `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit.
+            /// ChatGPT's block, in place of the move settings (core `routesOnePlan`, `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit. Antigravity, the other, has no At the limit step.
             public static let onePlan = "A ChatGPT session at its limit waits for its own plan to reset: OpenAI’s terms keep a ChatGPT session on its own plan. Its line offers to continue it on your OpenAI API key, charged per token, or on another agent or model."
 
             public static let wait = "Wait if the window resets within"
@@ -1048,7 +1048,7 @@ public enum Words {
                 public static let byKey: [String: String] = ["yours": yours, "delegates": delegates]
             }
 
-            public static let onePlanProviders: [String] = ["openai-codex"]
+            public static let onePlanProviders: [String] = ["openai-codex", "antigravity"]
 
             public static let onePlanStrategies: [String] = ["pinned"]
 

@@ -6,7 +6,7 @@ import {
   accountNameAmong,
   accountProvidersOf,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
+  isOnePlan,
   modelScope,
 } from "@cawco/core/accounts";
 import type { ClientSpawn, HubEnvelope } from "@cawco/core/envelopes";
@@ -33,7 +33,7 @@ import type { SentMessage } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { markWords } from "@cawco/core/words/account-lines";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { ElysiaStatus, problem } from "elysia";
 import {
@@ -1096,16 +1096,27 @@ export const createSpawns = (ctx: SpawnsContext) => {
         ),
       };
     }
-    // A session a refusal moves on from one ChatGPT plan goes on no other
-    // (core `isChatgptPlan`): another model of another provider, or nothing.
+    // A session a refusal moves on from one plan goes on no other plan of
+    // its provider (core `isOnePlan`): another model of another provider,
+    // or nothing.
     const plan = accountId ? ctx.db.accounts.get(accountId) : undefined;
-    const ranOn = tried.find((one) => {
-      const before = ctx.db.accounts.get(one.accountId);
-      return before !== undefined && isChatgptPlan(before);
-    });
-    if (plan && isChatgptPlan(plan) && ranOn && ranOn.accountId !== plan.id) {
+    const ranOn =
+      plan && isOnePlan(plan)
+        ? tried.find((one) => {
+            const before = ctx.db.accounts.get(one.accountId);
+            return (
+              before !== undefined &&
+              before.id !== plan.id &&
+              before.provider === plan.provider &&
+              isOnePlan(before)
+            );
+          })
+        : undefined;
+    if (plan && ranOn) {
       return {
-        refusal: chatgptPlanWords.otherPlan(ctx.accountWords(plan.id)),
+        refusal: onePlanWords(plan.provider).otherPlan(
+          ctx.accountWords(plan.id)
+        ),
       };
     }
     return runs ? runs(machineId, asked, placed) : placed;

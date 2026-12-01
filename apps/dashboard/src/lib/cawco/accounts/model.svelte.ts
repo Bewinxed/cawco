@@ -15,8 +15,8 @@ import {
   type AccountSignin,
   AT_LIMIT_PROVIDERS,
   accountNameAmong,
+  CHATGPT_PROVIDER,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
   LIMITED_PROVIDERS,
   type NameableAccount,
   type ProviderChoice,
@@ -300,7 +300,8 @@ export function signinState(
  */
 function signinsOn(account: Account, machine: AccountMachine): boolean[] {
   const harnesses = harnessesOn(machine, account.provider);
-  const codex = isChatgptPlan(account) && harnesses.some(signsInApart);
+  const codex =
+    account.provider === CHATGPT_PROVIDER && harnesses.some(signsInApart);
   const own = harnesses.some((one) => !(codex && signsInApart(one)));
   return [
     ...(own

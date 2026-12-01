@@ -15,7 +15,7 @@
    * `AtLimit.staleAfterHours`). While the provider's saved policy can't be
    * read (`unread`), a warning heads the block: the settings shown are the
    * restrictive policy the hub acts on, and a save here clears it. For
-   * ChatGPT (`onePlan`, core `isChatgptPlan`) no session moves at its limit:
+   * ChatGPT (`onePlan`, core `routesOnePlan`) no session moves at its limit:
    * a note says it waits on its own plan and what its line offers, in the
    * move settings' place.
    */

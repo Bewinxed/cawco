@@ -434,8 +434,9 @@ export const accountsWords = {
       `Saved at-limit policy unreadable (${fields}). No automatic moves, compaction or filing until saved.`,
     move: "Move running sessions between accounts",
     /**
-     * ChatGPT's block, in place of the move settings (core `isChatgptPlan`,
-     * `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit.
+     * ChatGPT's block, in place of the move settings (core `routesOnePlan`,
+     * `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the
+     * limit. Antigravity, the other, has no At the limit step.
      */
     onePlan:
       "A ChatGPT session at its limit waits for its own plan to reset: OpenAI’s terms keep a ChatGPT session on its own plan. Its line offers to continue it on your OpenAI API key, charged per token, or on another agent or model.",

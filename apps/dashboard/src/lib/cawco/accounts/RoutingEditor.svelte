@@ -10,8 +10,8 @@
    */
   import {
     type Account,
-    isChatgptPlan,
     type ProviderRouting,
+    routesOnePlan,
   } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { untrack } from "svelte";
@@ -219,7 +219,7 @@
     >
       <AtLimitBlock
         accounts={limitLanes}
-        onePlan={isChatgptPlan({ provider })}
+        onePlan={routesOnePlan(provider)}
         terms={provider === "anthropic"}
         bind:atLimit={draft.atLimit}
         unread={routing.atLimitUnread}

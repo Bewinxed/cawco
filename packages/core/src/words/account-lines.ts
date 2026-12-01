@@ -15,8 +15,8 @@ import { harnessName } from "../harness/kinds";
 import { compactorOf } from "../harness/traits";
 import { MINUTE_MS } from "../time";
 import { accountsWords } from "./accounts";
-import { chatgptPlanWords } from "./chatgpt-plan";
 import { configurePage } from "./configure";
+import { onePlanWords } from "./one-plan";
 import { spawnWords } from "./spawn";
 
 /** "12 min", "2h 10m", "3d 4h": a span ahead, rounded up to the minute. */
@@ -99,8 +99,10 @@ export const heldAccountWords = (one: HeldAccount, now: number): string => {
     one.backAt === undefined ? "" : ` until ${clockWords(one.backAt)}`;
   const { reason } = one;
   switch (reason.kind) {
+    // A move is held only for a provider CawCo carries at a limit (core
+    // `AT_LIMIT_PROVIDERS`), and of those ChatGPT alone has plans.
     case "plan":
-      return chatgptPlanWords.otherPlan(name);
+      return onePlanWords("openai-codex").otherPlan(name);
     case "signin":
       return `${name} not signed in here`;
     case "allowed":

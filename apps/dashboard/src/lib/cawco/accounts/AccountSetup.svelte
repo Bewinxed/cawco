@@ -31,12 +31,13 @@
   import {
     type Account,
     type AccountJoined,
+    CHATGPT_PROVIDER,
     CLAUDE_PROVIDER,
     choiceKey,
     DEFAULT_AT_LIMIT,
     defaultRouting,
-    isChatgptPlan,
     type ProviderChoice,
+    routesOnePlan,
     type StrategyChoice,
   } from "@cawco/core/accounts";
   import type { AccountHue } from "@cawco/core/accounts/kinds";
@@ -192,8 +193,8 @@
   /** The provider's one account, when this is its second: the setup goes on to routing. */
   let existing = $state<Account | null>(null);
   const provider = $derived(choice?.provider ?? null);
-  /** ChatGPT: its sessions run on one plan (core `isChatgptPlan`), and none moves at its limit. */
-  const onePlan = $derived(provider !== null && isChatgptPlan({ provider }));
+  /** ChatGPT, Antigravity: its sessions run on one plan (core `routesOnePlan`), and none moves at its limit. */
+  const onePlan = $derived(provider !== null && routesOnePlan(provider));
   /** Whether its routing has an At the limit step: CawCo carries its sessions at a limit (core `AT_LIMIT_PROVIDERS`). */
   const atLimitStep = $derived(provider !== null && providerAtLimit(provider));
   /** A second account of its provider: not one whose sign-in joined the first. */
@@ -327,7 +328,7 @@
   const chatgpt = $derived(
     choice !== null &&
       choice !== undefined &&
-      isChatgptPlan({ provider: choice.provider, kind: choice.kind })
+      choice.provider === CHATGPT_PROVIDER
   );
   /** What each of a machine's rows signs in for: its own sign-in's harnesses, and Codex's. */
   const rowsOn = (machine: AccountMachine) => {

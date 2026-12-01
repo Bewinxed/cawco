@@ -1232,7 +1232,7 @@ export type SessionOrigin = "person" | "delegate" | "project" | "check";
 
 /**
  * What a ChatGPT session stopped at its plan's limit, or left on no account
- * by its plan, offers (core `isChatgptPlan`): CawCo moves it to no other
+ * by its plan, offers (core `isOnePlan`): CawCo moves it to no other
  * ChatGPT plan, so the person may continue it on their OpenAI API key or
  * on another agent or model, each a Continue they press. `key`: the OpenAI
  * API-key account signed in on its machine and the session's model as that

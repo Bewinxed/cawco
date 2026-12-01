@@ -3237,8 +3237,8 @@ export const strandedSessions = sqliteTable("stranded_sessions", {
   since: stampedNow("since"),
   /**
    * The account that left it, by id, and that account's provider; null on a
-   * row stranded before 0444. A session left by a ChatGPT plan (core
-   * `isChatgptPlan`) goes back on that plan alone, once it is signed in on
+   * row stranded before 0444. A session left by a one plan (core
+   * `isOnePlan`) goes back on that plan alone, once it is signed in on
    * its machine again, and on no other (launch-accounts.ts `accountLaunch`).
    * No reference: a removed account's id stays named here.
    */

@@ -5,7 +5,7 @@ import {
   type AccountSignin,
   accountNameAmong,
   type HeldReason,
-  isChatgptPlan,
+  isOnePlan,
   keepsGoingOnExtraUsage,
   namedAccount,
   type WaitReason,
@@ -174,9 +174,10 @@ type Cause = "limit" | "refused-credential" | "extra-usage";
 
 /**
  * Why `row` (placement's row of an account) can't take a session whatever
- * the price: another ChatGPT plan, not signed in on its machine, not allowed
- * by its project or task, refused its model by its provider, benched, its
- * limits never read, at its limit, or out of the pinned strategy's backups.
+ * the price: another plan of its provider (core `isOnePlan`), not signed
+ * in on its machine, not allowed by its project or task, refused its model
+ * by its provider, benched, its limits never read, at its limit, or out of
+ * the pinned strategy's backups.
  * Null when it can: what it has left is the floor test's (decide.ts).
  */
 const outOf = (
@@ -245,8 +246,8 @@ export const accountsRead = (
 ): AccountsRead => {
   const from = db.accounts.get(leaving);
   const provider = from?.provider;
-  // A ChatGPT plan is left for no other plan (core `isChatgptPlan`).
-  const onePlan = from !== undefined && isChatgptPlan(from);
+  // A one plan is left for no other plan (core `isOnePlan`).
+  const onePlan = from !== undefined && isOnePlan(from);
   const now = Date.now();
   const accounts = db.accounts
     .list()
@@ -328,7 +329,7 @@ export const accountsRead = (
       out: outOf(
         one,
         {
-          otherPlan: onePlan && account !== undefined && isChatgptPlan(account),
+          otherPlan: onePlan && account !== undefined && isOnePlan(account),
           pinned: strategy.pinned,
           strategy: strategy.kind,
         },

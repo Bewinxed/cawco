@@ -3,14 +3,14 @@ import {
   accountNameAmong,
   accountProvidersOf,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
+  routesOnePlan,
 } from "@cawco/core/accounts";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import type { SendRefusal } from "@cawco/core/session-messages";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
 import { configurePage } from "@cawco/core/words/configure";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { keptOffIn } from "./account-marks";
 import type { LoginMove } from "./db/accounts";
@@ -234,12 +234,12 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
   };
 
   /**
-   * A row a ChatGPT plan's removal or sign-out left on no account: back on
-   * that plan once it is signed in for the row's harness on its machine
-   * again ({@link signedInFor}), and on no other (core `isChatgptPlan`).
-   * Till then it is refused, its refusal offering to continue it on the
-   * person's API key or on another agent or model. Undefined for any other
-   * row: it is placed as any is.
+   * A row a one plan's removal or sign-out left on no account (core
+   * `isOnePlan`, `routesOnePlan`): back on that plan once it is signed in
+   * for the row's harness on its machine again ({@link signedInFor}), and
+   * on no other. Till then it is refused, its refusal offering the way on
+   * (ChatGPT's: the person's API key, or another agent or model). Undefined
+   * for any other row: it is placed as any is.
    */
   const backOnPlan = (
     machineId: string,
@@ -247,20 +247,21 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
   ):
     { accountId: string; placed: string } | { refusal: string } | undefined => {
     const left = ctx.db.accounts.strandedOf(row.id);
-    if (!(left?.provider && isChatgptPlan({ provider: left.provider }))) {
+    if (!(left?.provider && routesOnePlan(left.provider))) {
       return;
     }
+    const words = onePlanWords(left.provider);
     const plan = left.accountId
       ? ctx.db.accounts.get(left.accountId)
       : undefined;
     if (plan && signedInFor(row.harness, plan.id, machineId)) {
       return {
         accountId: plan.id,
-        placed: chatgptPlanWords.backOnPlan(left.accountName),
+        placed: words.backOnPlan(left.accountName),
       };
     }
     return {
-      refusal: chatgptPlanWords.leftRefusal(
+      refusal: words.leftRefusal(
         left.accountName,
         left.why === "removed" ? null : ctx.machineName(machineId),
         signedInForWords(row.harness)

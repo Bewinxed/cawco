@@ -417,7 +417,7 @@ import type { TailnetServing } from "./tailnet-https";
  *    built for 82 asks for a gate the hub no longer serves, so it reloads
  *    first.
  * 84: a ChatGPT session moves to no other ChatGPT plan (core
- *    `isChatgptPlan`): a held move names another plan as one it can't take
+ *    `isOnePlan`): a held move names another plan as one it can't take
  *    (`HeldReason` `plan`), a routing save that asks ChatGPT for any
  *    strategy but Pinned is refused (400 `chatgpt-pinned-only`), a stall
  *    carries the offer it makes (`StallOffer`), and a continuation's target
@@ -596,12 +596,18 @@ import type { TailnetServing } from "./tailnet-https";
  *    answered by the person at `/api/delegate-asks/:requestId/answer`. A
  *    page built for 118 reads the new codes closed and asks the gone
  *    route, so it reloads first.
+ * 120: an Antigravity session on a Google sign-in runs on its one plan
+ *    as a ChatGPT session does (core `isOnePlan`, `routesOnePlan`): a
+ *    routing save that asks either for any strategy but Pinned is refused
+ *    with `one-plan-pinned-only`, where ChatGPT's was
+ *    `chatgpt-pinned-only`. A page built for 119 reads the new code closed,
+ *    so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 119;
+export const WIRE_PROTOCOL = 120;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds
