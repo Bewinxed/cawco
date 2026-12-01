@@ -163,6 +163,7 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "@cawco/core/stage";
+import { STAGE_TUNE } from "@cawco/core/stage-tune";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
 import {
@@ -422,6 +423,7 @@ import {
   stageComponents,
   stopServed,
   tellStages,
+  traceTune,
   unpin,
   warmStage,
   writeSheet,
@@ -3791,6 +3793,12 @@ const startDaemon = (rediscover = false) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
         : writeSheet(ports, ref, write)
+    );
+    // A clicked element traced by its workspace's stage for Tune: where each value is set, its steps, and what each scope writes.
+    supervisor.declareControl(STAGE_TUNE, (ref, dir, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : traceTune(ports, ref, dir, ask)
     );
     // The pins whose files the hub has yet to move in, as this machine registers and on each sweep: every other one let go.
     supervisor.declareControl(STAGE_PINS, keepPins);

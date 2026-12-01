@@ -10923,6 +10923,200 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/TuneProperty`.
+    public enum TuneProperty: OpenEnum {
+        case color
+        case fontSize
+        case gap
+        case margin
+        case padding
+        case radius
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "color": self = .color
+            case "font-size": self = .fontSize
+            case "gap": self = .gap
+            case "margin": self = .margin
+            case "padding": self = .padding
+            case "radius": self = .radius
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .color: "color"
+            case .fontSize: "font-size"
+            case .gap: "gap"
+            case .margin: "margin"
+            case .padding: "padding"
+            case .radius: "radius"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.color, .fontSize, .gap, .margin, .padding, .radius]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneRefusalOffers`.
+    public enum TuneRefusalOffers: OpenEnum {
+        case every
+        case line
+        case pin
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "every": self = .every
+            case "line": self = .line
+            case "pin": self = .pin
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .every: "every"
+            case .line: "line"
+            case .pin: "pin"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.every, .line, .pin]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneScope`.
+    public enum TuneScope: OpenEnum {
+        case every
+        case line
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "every": self = .every
+            case "line": self = .line
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .every: "every"
+            case .line: "line"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.every, .line]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneWroteSides`.
+    public enum TuneWroteSides: OpenEnum {
+        case all
+        case bottom
+        case bottomLeft
+        case bottomRight
+        case column
+        case left
+        case right
+        case row
+        case top
+        case topLeft
+        case topRight
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "all": self = .all
+            case "bottom": self = .bottom
+            case "bottom-left": self = .bottomLeft
+            case "bottom-right": self = .bottomRight
+            case "column": self = .column
+            case "left": self = .left
+            case "right": self = .right
+            case "row": self = .row
+            case "top": self = .top
+            case "top-left": self = .topLeft
+            case "top-right": self = .topRight
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .all: "all"
+            case .bottom: "bottom"
+            case .bottomLeft: "bottom-left"
+            case .bottomRight: "bottom-right"
+            case .column: "column"
+            case .left: "left"
+            case .right: "right"
+            case .row: "row"
+            case .top: "top"
+            case .topLeft: "top-left"
+            case .topRight: "top-right"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.all, .bottom, .bottomLeft, .bottomRight, .column, .left, .right, .row, .top, .topLeft, .topRight]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/Verb`.
     public enum Verb: OpenEnum {
         case admission

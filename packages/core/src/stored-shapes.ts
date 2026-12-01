@@ -5449,6 +5449,15 @@ const StoryOpShape = declared(
 );
 export type StoryOpOutput = z.output<typeof StoryOpShape>;
 
+const TuneKeepShape = declared(
+  z.object({
+    changes: z.array(z.object({ plan: z.string(), step: z.string() })),
+  }),
+  "TuneKeep",
+  "packages/core/src/stage-tune.ts"
+);
+export type TuneKeepOutput = z.output<typeof TuneKeepShape>;
+
 const SheetWriteShape = declared(
   z.union([
     z.object({
@@ -5460,6 +5469,7 @@ const SheetWriteShape = declared(
       files: z.array(z.string()),
     }),
     z.object({ files: z.array(z.string()), story: StoryOpShape }),
+    z.object({ dir: z.string(), tune: TuneKeepShape }),
   ]),
   "SheetWrite",
   "packages/core/src/stage.ts"

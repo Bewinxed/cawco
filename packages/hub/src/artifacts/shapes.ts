@@ -27,6 +27,7 @@ import type {
   StoryOp,
 } from "@cawco/core/stage";
 import type { MeasureAsk, MeasureRead } from "@cawco/core/stage-measure";
+import type { TuneKeep, TuneWritten } from "@cawco/core/stage-tune";
 import type { Operation } from "rfc6902";
 import type { ArtifactRow } from "../db/artifacts";
 import type { StatementChange } from "../decision-program";
@@ -207,7 +208,7 @@ export type CanvasChange =
 export type PageChange =
   { html: string } | { patch: Operation[] } | { statements: string };
 
-/** What `artifact_update` and the inspector's Save change on a sheet: one story's args, or one story op. */
+/** What `artifact_update` and the inspector's Save change on a sheet: one story's args, or one story op; and what the person's Tune keeps on a sheet's stage or a served preview (core stage-tune.ts `TuneKeep`). */
 export type SheetChange =
   | {
       args: {
@@ -216,7 +217,11 @@ export type SheetChange =
         values: Record<string, unknown>;
       };
     }
-  | { story: StoryOp };
+  | { story: StoryOp }
+  | { tune: TuneKeep };
+
+/** A change to a states file: every {@link SheetChange} but a Tune keep. */
+export type StoryChange = Exclude<SheetChange, { tune: unknown }>;
 
 /** The session a handed file is written for, and the machine of the workspace it is written into. */
 export interface HandedReceiver {
@@ -292,6 +297,8 @@ export interface ArtifactRead {
   /** Your change waits as this next version: your parent had opened the artifact, and their panel keeps the version they opened until they call artifact_show. */
   held?: string;
   id: string;
+  /** A Tune keep's writes (core stage-tune.ts `TuneWritten`): each value written into its file, from the clone's root, and each refused with why. */
+  kept?: TuneWritten;
   kind: ArtifactKind;
   /** What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`): what the agent names each to the person by. */
   marked?: string[];

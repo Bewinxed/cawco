@@ -680,9 +680,11 @@ export const createMarks = (ctx: MarksContext) => {
       ]);
     });
   };
-  /** What the person saved from a sheet's inspector that the session has not heard: one section each. */
+  /** What the person saved from a sheet's inspector, or kept with Tune on a sheet's stage or a served preview, that the session has not heard: one section each. */
   const savesOwed = (row: ArtifactRow, doc: Doc): string[] =>
-    row.kind === "component" ? (getMeta(doc, "saves") ?? []) : [];
+    row.kind === "component" || row.kind === "preview"
+      ? (getMeta(doc, "saves") ?? [])
+      : [];
   /** A delivery carried these saves: the session has heard them. */
   const savesHeard = (id: string, saves: string[]) => {
     if (saves.length === 0) {

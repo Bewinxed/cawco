@@ -14,6 +14,7 @@ import {
   PREVIEW_ERRORS_PATH,
 } from "@cawco/core/preview/routes";
 import type { Upstream } from "@cawco/core/preview/upstream";
+import { TUNE_TRACE_ACTION } from "@cawco/core/stage-tune";
 import { unhandled } from "@cawco/core/unhandled";
 import { causeOf, previewFailed } from "@cawco/preview/proxy";
 import { Context, Deferred, Effect, Layer } from "effect";
@@ -103,6 +104,8 @@ export interface PreviewOriginDeps {
    */
   storeOf: (key: string, scope: string) => StoreKey | string;
   stores: ReturnType<typeof storeSocket>;
+  /** A page's Tune: its clicked element traced by the stage of the workspace its artifact is served from (`POST /__cawco/artifact/<id>/tune`, core stage-tune.ts). */
+  tune: (artifactId: string, request: Request) => Promise<Response>;
 }
 
 export interface PreviewControlDeps {
@@ -370,6 +373,8 @@ export const previewControlRoutes = (
         return origin.pictures(sent, instanceId, artifactId);
       case "/canvas":
         return origin.canvasFrom(sent, instanceId, artifactId);
+      case TUNE_TRACE_ACTION:
+        return origin.tune(artifactId, sent);
       default:
         return new Response("Not found", { status: 404 });
     }

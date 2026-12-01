@@ -250,10 +250,10 @@ import type {
 import type {
   DesignMap,
   DesignOpened,
-  SheetWritten,
   StageOpened,
   StageRendered,
   StageState,
+  StageWritten,
 } from "./stage";
 import {
   STAGE_COMPONENTS,
@@ -268,6 +268,13 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "./stage";
+import {
+  STAGE_TUNE,
+  type TuneTraced,
+  type TuneWritten,
+  tuneTracedOf,
+  tuneWrittenOf,
+} from "./stage-tune";
 import {
   AccountCheckSchema,
   AccountJoinedOnSchema,
@@ -666,7 +673,21 @@ const CONTROLS = {
   [STAGE_DESIGN]: reply<DesignOpened>(DesignOpenedSchema),
   [STAGE_ENSURE]: reply<StageOpened>(StageOpenedSchema),
   [STAGE_RENDER]: reply<StageRendered>(StageRenderedSchema),
-  [STAGE_WRITE]: reply<SheetWritten>(SheetWrittenSchema),
+  [STAGE_WRITE]: reply<StageWritten>(
+    z.union([
+      SheetWrittenSchema,
+      z.custom<TuneWritten>(
+        (value) => tuneWrittenOf(value) !== null,
+        "a keep's written changes"
+      ),
+    ])
+  ),
+  [STAGE_TUNE]: reply<TuneTraced>(
+    z.custom<TuneTraced>(
+      (value) => tuneTracedOf(value) !== null,
+      "a trace of a tuned element"
+    )
+  ),
   [STAGE_WARM]: UNREAD,
   [STAGE_COMPONENTS]: reply<DesignMap>(DesignMapSchema),
   [STAGE_SERVE]: reply<StageState>(StageStateSchema),

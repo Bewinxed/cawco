@@ -16168,6 +16168,36 @@
                         ]
                       }
                     ]
+                  },
+                  "tune": {
+                    "type": "object",
+                    "properties": {
+                      "changes": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "plan": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "step": {
+                              "minLength": 3,
+                              "pattern": "^--",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "plan",
+                            "step"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "changes"
+                    ]
                   }
                 }
               }
@@ -16222,6 +16252,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactSheet422"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "postApiInstancesByIdArtifactsByArtifactSheet 500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactSheet500"
                 }
               }
             }
@@ -36309,6 +36349,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "kept": {
+            "$ref": "#/components/schemas/TuneWritten",
+            "description": "A Tune keep's writes (core stage-tune.ts `TuneWritten`): each value written into its file, from the clone's root, and each refused with why."
           },
           "kind": {
             "$ref": "#/components/schemas/ArtifactKind"
@@ -67501,6 +67545,157 @@
           "default",
           "fullSend",
           "plan"
+        ]
+      },
+      "TuneProperty": {
+        "type": "string",
+        "enum": [
+          "color",
+          "font-size",
+          "gap",
+          "margin",
+          "padding",
+          "radius"
+        ]
+      },
+      "TuneRefusal": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TuneRefusalOffers"
+            }
+          },
+          "pin": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "offers",
+          "pin",
+          "words"
+        ]
+      },
+      "TuneRefusalOffers": {
+        "type": "string",
+        "enum": [
+          "every",
+          "line",
+          "pin"
+        ]
+      },
+      "TuneScope": {
+        "type": "string",
+        "enum": [
+          "every",
+          "line"
+        ]
+      },
+      "TuneWritten": {
+        "type": "object",
+        "properties": {
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "number"
+                },
+                "refusal": {
+                  "$ref": "#/components/schemas/TuneRefusal"
+                }
+              },
+              "required": [
+                "change",
+                "refusal"
+              ]
+            }
+          },
+          "tuned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TuneWrote"
+            }
+          }
+        },
+        "required": [
+          "refused",
+          "tuned"
+        ]
+      },
+      "TuneWrote": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "number"
+              },
+              "to": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "property": {
+            "$ref": "#/components/schemas/TuneProperty"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TuneScope"
+          },
+          "sides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TuneWroteSides"
+            }
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "from",
+          "lines",
+          "property",
+          "scope",
+          "sides",
+          "to"
+        ]
+      },
+      "TuneWroteSides": {
+        "type": "string",
+        "enum": [
+          "all",
+          "bottom",
+          "bottom-left",
+          "bottom-right",
+          "column",
+          "left",
+          "right",
+          "row",
+          "top",
+          "top-left",
+          "top-right"
         ]
       },
       "TurnImage": {
@@ -155424,6 +155619,82 @@
                 "type": "number",
                 "enum": [
                   422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactSheet500": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-sheet-answer"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  500
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-tune-answer"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  500
                 ]
               },
               "title": {

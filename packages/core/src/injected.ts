@@ -722,15 +722,16 @@ export const artifactErrorsNotice = (
   `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error. Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles.\n\n${sections.join("\n\n")}`;
 
 /**
- * What the person saved from a sheet's inspector (live components spec §5):
- * CawCo wrote it into the story file in the session's workspace, so the
- * session hears it on the marks' channel before it next edits that file.
+ * What the person saved from a sheet's inspector (live components spec §5),
+ * or kept with Tune on its stage or a served preview (core stage-tune.ts):
+ * CawCo wrote it into the files in the session's workspace, so the session
+ * hears it on the marks' channel before it next edits them.
  */
 export const artifactSavesNotice = (
   { id, kind, name, title }: ArtifactComments,
   sections: string[]
 ): string =>
-  `${markerTag("artifact-saves", { id, kind, name, title })}[CawCo] The person changed the ${kind} "${name}" (artifact ${id}) from its inspector, and CawCo wrote it into the story file. Read the file again before you edit it.\n\n${sections.join("\n\n")}`;
+  `${markerTag("artifact-saves", { id, kind, name, title })}[CawCo] The person changed the ${kind} "${name}" (artifact ${id}) from its inspector or with Tune, and CawCo wrote it into the files below. Read each file again before you edit it.\n\n${sections.join("\n\n")}`;
 
 /**
  * A session's artifact went to the session it reports to (hub

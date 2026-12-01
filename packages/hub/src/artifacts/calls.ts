@@ -6,6 +6,7 @@
 
 import { INTERACTIONS, type StoryOp } from "@cawco/core/stage";
 import type { MeasureAsk } from "@cawco/core/stage-measure";
+import type { TuneKeep } from "@cawco/core/stage-tune";
 import { ElysiaStatus, problem, t } from "elysia";
 import type { Operation } from "rfc6902";
 import type { Static, TSchema } from "typebox";
@@ -75,18 +76,26 @@ const stateOf = (text: string) => {
 export const sheetChangeOf = (body: {
   args?: Extract<SheetChange, { args: unknown }>["args"];
   story?: StoryOp;
+  tune?: TuneKeep;
 }) => {
-  if (body.args !== undefined && body.story === undefined) {
+  const named = [body.args, body.story, body.tune].filter(
+    (one) => one !== undefined
+  ).length;
+  if (named === 1 && body.args !== undefined) {
     const args: SheetChange = { args: body.args };
     return args;
   }
-  if (body.story !== undefined && body.args === undefined) {
+  if (named === 1 && body.story !== undefined) {
     const story: SheetChange = { story: body.story };
     return story;
   }
+  if (named === 1 && body.tune !== undefined) {
+    const tune: SheetChange = { tune: body.tune };
+    return tune;
+  }
   return problem(400, {
     code: "artifact-sheet-change-one",
-    detail: "A sheet takes exactly one of args or story.",
+    detail: "A sheet takes exactly one of args, story or tune.",
   });
 };
 
@@ -308,8 +317,15 @@ export const updateComponent = async (
     });
   }
   const change = sheetChangeOf({ args, story });
-  return change instanceof ElysiaStatus
-    ? change
+  if (change instanceof ElysiaStatus) {
+    return change;
+  }
+  // A Tune keep is the person's alone: this call names none.
+  return "tune" in change
+    ? problem(400, {
+        code: "artifact-sheet-change-one",
+        detail: "A sheet takes exactly one of args or story.",
+      })
     : await artifacts.sheetUpdate(instanceId, artifact, change);
 };
 

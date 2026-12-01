@@ -29,6 +29,7 @@ import {
 } from "@cawco/core/stage";
 import type { ComparedStill } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
+import type { TuneAsk, TuneKeep, TuneWrote } from "@cawco/core/stage-tune";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { measureWords } from "@cawco/core/words/stage-measure";
@@ -75,7 +76,7 @@ import {
 } from "../design-folder";
 import { stillThere } from "../facts";
 import { folderAt } from "../place-reads";
-import { sheetOf } from "../served";
+import { servedOf, sheetOf } from "../served";
 import type {
   ArtifactInput,
   ArtifactRead,
@@ -86,6 +87,7 @@ import type {
   Making,
   SheetChange,
   StageAt,
+  StoryChange,
 } from "../shapes";
 import { routeOf } from "../sync";
 import type { KindContext } from "./context";
@@ -407,7 +409,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     };
   };
   /** One write as the session reads of it: where, and what. */
-  const saveSection = (change: SheetChange, edit: SheetWritten): string => {
+  const saveSection = (change: StoryChange, edit: SheetWritten): string => {
     const at = `${edit.file}:${edit.lines.from}${edit.lines.to === edit.lines.from ? "" : `-${edit.lines.to}`}`;
     if ("args" in change) {
       const set = Object.entries(change.args.values).map(
@@ -430,6 +432,103 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     return `## Saved at ${at}\n- ${did}`;
   };
   /**
+   * Where Tune traces and writes for artifact `row`: the workspace and the
+   * folder, from its clone's root, of a sheet's stage (its toolchain root)
+   * or a served preview's server (its folder); null for any other artifact.
+   */
+  const tuneTarget = (
+    row: ArtifactRow
+  ): { dir: string; workspace: string } | null => {
+    const sheet = sheetOf(row);
+    if (sheet) {
+      return { dir: sheet.dir, workspace: sheet.workspace };
+    }
+    const served = servedOf(row);
+    const { source } = row;
+    return served && "port" in source && source.serve
+      ? { dir: source.serve.cwd || ".", workspace: served.workspace }
+      : null;
+  };
+
+  /** One kept change as the session reads of it: where, the property and its sides, from → to, and at which scope. */
+  const tuneSection = (wrote: TuneWrote): string => {
+    const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
+    const sides = wrote.sides.includes("all")
+      ? ""
+      : ` (${wrote.sides.join(", ")})`;
+    const scope = wrote.scope === "line" ? "this line" : "every use";
+    return `## Saved at ${at}\n- Tuned ${wrote.property}${sides}: ${wrote.from} → ${wrote.to}, ${scope}`;
+  };
+
+  /**
+   * The person's Tune keep (core stage-tune.ts `TuneKeep`) on a sheet's
+   * stage or a served preview, written on Save's path: by the stage of the
+   * workspace the artifact is served from, into the source lines that set
+   * each value. Each change written is owed to the artifact's session as a
+   * save, as a Save's is; one refused is answered with why, unwritten.
+   */
+  const keepTune = async (
+    row: ArtifactRow,
+    keep: TuneKeep,
+    by: InstanceRow | "person",
+    ownersRead: boolean
+  ) => {
+    const target = tuneTarget(row);
+    if (!target) {
+      return problem(409, {
+        code: "artifact-sheet-not-sheet",
+        detail: `${row.name} is a ${row.kind}: Tune keeps values on a design graph's stage or a served preview.`,
+      });
+    }
+    const written = await deps.stageWrite(target.workspace, {
+      dir: target.dir,
+      tune: keep,
+    });
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    if (!("tuned" in written)) {
+      return problem(500, {
+        code: "artifact-tune-answer",
+        detail: "The stage answered a keep with a story file's write.",
+      });
+    }
+    for (const file of new Set(written.tuned.map((one) => one.file))) {
+      deps.writtenFor(target.workspace, file, by, ctx.holder(row));
+    }
+    if (by === "person" && written.tuned.length > 0) {
+      docs.transact(row.id, "hub", (doc) => {
+        const meta = docMeta(doc);
+        const owed = meta.get("saves") ?? [];
+        meta.set("saves", [...owed, ...written.tuned.map(tuneSection)]);
+      });
+      ctx.marked(row.id);
+    }
+    const read: ArtifactRead = {
+      ...ctx.read(stillThere(db.get(row.id), row.id), undefined, ownersRead),
+      kept: written,
+    };
+    return read;
+  };
+
+  /**
+   * One clicked element traced for Tune (core stage-tune.ts `TuneAsk`) by
+   * the stage of the workspace artifact `row` is served from: where each of
+   * its values is set, its steps, and what each scope writes and moves. The
+   * page asks it on its own origin.
+   */
+  const traceTune = async (row: ArtifactRow, ask: TuneAsk) => {
+    const target = tuneTarget(row);
+    if (!target) {
+      return problem(409, {
+        code: "artifact-tune-not-served",
+        detail: `${row.name} is a ${row.kind}: Tune reads values on a design graph's stage or a served preview.`,
+      });
+    }
+    return await deps.stageTune(target.workspace, target.dir, ask);
+  };
+
+  /**
    * A write to sheet `row`'s story file by the stage of the workspace it was
    * made in: one story's args, or a story added, duplicated, removed or
    * moved, the person's and the agent's alike. The person's panel shows
@@ -446,6 +545,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     by: InstanceRow | "person",
     ownersRead = true
   ) => {
+    if ("tune" in change) {
+      return await keepTune(row, change.tune, by, ownersRead);
+    }
     const sheet = sheetOf(row);
     if (!sheet || designOf(row)) {
       return problem(409, {
@@ -465,6 +567,12 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     );
     if (edit instanceof ElysiaStatus) {
       return edit;
+    }
+    if (!("file" in edit)) {
+      return problem(500, {
+        code: "artifact-sheet-answer",
+        detail: "The stage answered a story file's write with a keep's.",
+      });
     }
     // A write for anyone but the session working there is told to it with its next message.
     deps.writtenFor(sheet.workspace, edit.file, by, ctx.holder(row));
@@ -498,7 +606,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    */
   const componentWritten = async (
     row: ArtifactRow,
-    change: SheetChange,
+    change: StoryChange,
     written: ArtifactRead
   ) => {
     const name =
@@ -1533,6 +1641,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   };
 
   return {
+    traceTune,
     argDialsRefused,
     askVerify,
     comparedStill,

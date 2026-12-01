@@ -21,6 +21,7 @@ import type {
 } from "./preview/protocol";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
+import type { TuneKeep, TuneWritten } from "./stage-tune";
 import { withoutUndefined } from "./without-undefined";
 import { workspaceIdKindOf } from "./workspace-id";
 
@@ -1709,6 +1710,11 @@ export interface SheetRead {
  * `move`): `file:Story` ({@link storyRefOf}) names that file outright, a
  * bare `Story` is the one file exporting it. A story added names its file
  * so, unless the canvas has one states file.
+ *
+ * `tune` is a kept Tune change (core stage-tune.ts `TuneKeep`): the
+ * person's values written into the source lines that set them, on Save's
+ * path. `dir` is the stage's toolchain root, or a folder under it, from the
+ * clone's root (a design graph's stage, a served preview's folder).
  */
 export type SheetWrite =
   | {
@@ -1719,7 +1725,11 @@ export type SheetWrite =
       };
       files: string[];
     }
-  | { files: string[]; story: StoryOp };
+  | { files: string[]; story: StoryOp }
+  | { dir: string; tune: TuneKeep };
+
+/** What a write through the stage did: a story file's write, or a keep's ({@link SheetWrite}'s `tune`). */
+export type StageWritten = SheetWritten | TuneWritten;
 
 /** A story export added, duplicated, removed, or moved before another (`before: null` to the end). */
 export type StoryOp =

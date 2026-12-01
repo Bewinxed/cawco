@@ -14,12 +14,13 @@ import type {
   ServedPicture,
   ServeSpec,
   SheetWrite,
-  SheetWritten,
   StageOpened,
   StageRendered,
   StageState,
   StageWarm,
+  StageWritten,
 } from "@cawco/core/stage";
+import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
 import type {
@@ -599,6 +600,17 @@ export interface ArtifactServiceDeps {
     signal: AbortSignal
   ) => Promise<StageRendered | StageRefused>;
   /**
+   * One clicked element traced for Tune by the stage whose toolchain root
+   * holds `dir` (from the clone's root) in its workspace (agent stage.ts
+   * `traceTune`): where each of its values is set, its steps, and what each
+   * scope writes and moves. Refused saying why it can't.
+   */
+  stageTune: (
+    at: StageAt,
+    dir: string,
+    ask: TuneAsk
+  ) => Promise<TuneTraced | StageRefused>;
+  /**
    * A write to a sheet's story file in its workspace, made by its stage
    * (agent stage.ts `writeSheet`): the lines it changed and the sheet after.
    * Refused saying why it can't.
@@ -606,7 +618,7 @@ export interface ArtifactServiceDeps {
   stageWrite: (
     at: StageAt,
     write: SheetWrite
-  ) => Promise<SheetWritten | StageRefused>;
+  ) => Promise<StageWritten | StageRefused>;
   /** The session's plan's steps: an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */
   steps: (instanceId: string) => readonly KeptStep[];
   /**

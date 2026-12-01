@@ -1,0 +1,402 @@
+/**
+ * The project's Tailwind, as Tune asks it (click-to-tune-mechanics.md §2):
+ * its design system loaded from the stylesheet the page's utility rule came
+ * from, with the project's own `@tailwindcss/node` (the way Tailwind's own
+ * tools load a project: prettier-plugin-tailwindcss, the language server).
+ * It answers what Tailwind knows: which property a class sets and from
+ * which token, the class that sets a property from another token with the
+ * same variants, the breakpoints, and the order Tailwind writes classes in.
+ * Which declaration wins on an element is never asked of it: the page's
+ * cascade answers that.
+ */
+
+import { readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/** What Tune uses of a parsed candidate (Tailwind v4 `Candidate`). */
+interface Candidate {
+  important: boolean;
+  kind: "static" | "functional" | "arbitrary";
+  modifier?: { kind: string; value: string } | null;
+  property?: string;
+  raw: string;
+  root?: string;
+  value?:
+    | { fraction?: string | null; kind: "named"; value: string }
+    | { dataType?: string | null; kind: "arbitrary"; value: string }
+    | string
+    | null;
+  variants: { kind: string; root?: string }[];
+}
+
+/** What Tune uses of Tailwind v4's design system (`tailwindcss` `DesignSystem`). */
+interface DesignSystem {
+  candidatesToCss: (classes: string[]) => (string | null)[];
+  getClassList: () => [string, unknown][];
+  getClassOrder: (classes: string[]) => [string, bigint | null][];
+  parseCandidate: (candidate: string) => readonly Candidate[];
+  theme: {
+    namespace: (namespace: string) => Map<string | null, string>;
+  };
+}
+
+/** One declaration a class writes, with the group rules round it (outermost first). */
+export interface Written {
+  conditions: string[];
+  property: string;
+  value: string;
+}
+
+/** A design system loaded from one stylesheet, with what Tune reads of it once. */
+export interface Tailwind {
+  /** The project's breakpoints, px, narrowest first, each with its variant's name. */
+  breakpoints: { name: string; px: number }[];
+  /** The stylesheet it was loaded from, absolute. */
+  entry: string;
+  system: DesignSystem;
+}
+
+const DECLARATION = /([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))/gu;
+const AT_RULE = /^\s*(@[^{]+?)\s*\{/u;
+const VAR_OF = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
+const PX = /^(-?\d*\.?\d+)px$/u;
+const REM = /^(-?\d*\.?\d+)rem$/u;
+/** The root font size a `rem` breakpoint is read at: a media query's `rem` is the initial font size (Media Queries 4, "Relative lengths"). */
+const ROOT_PX = 16;
+const DASHES = /^--/u;
+const BANG = /!$/u;
+
+/**
+ * Every declaration `css` (one class's rules, as `candidatesToCss` prints
+ * them) writes, each with the group rules it stands in. Tailwind prints a
+ * class's rule flat (`@media (width >= 900px) { .desk\:p-3 { … } }`), so a
+ * walk over braces reads it whole.
+ */
+function declarationsOf(css: string): Written[] {
+  const out: Written[] = [];
+  const stack: (string | null)[] = [];
+  /** The declarations of a run of a block's text, under the group rules standing now. */
+  const take = (text: string) => {
+    for (const [, property, value] of text.matchAll(DECLARATION)) {
+      if (property && value) {
+        out.push({ conditions: conditionsOf(stack), property, value });
+      }
+    }
+  };
+  let at = 0;
+  for (;;) {
+    const open = css.indexOf("{", at);
+    const close = css.indexOf("}", at);
+    if (close === -1 && open === -1) {
+      return out;
+    }
+    if (open === -1 || (close !== -1 && close < open)) {
+      take(`${css.slice(at, close)};`);
+      stack.pop();
+      at = close + 1;
+      continue;
+    }
+    // Declarations before a nested rule stand in the block round it; the rest is the nested rule's prelude.
+    const head = css.slice(at, open);
+    const lastSemi = head.lastIndexOf(";");
+    take(head.slice(0, lastSemi + 1));
+    const prelude = head.slice(lastSemi + 1).trim();
+    stack.push(AT_RULE.test(`${prelude}{`) ? prelude : null);
+    at = open + 1;
+  }
+}
+
+const conditionsOf = (stack: (string | null)[]): string[] =>
+  stack.filter((one): one is string => one !== null);
+
+/** The token a value is when it is one variable (`var(--radius-sm)`); null otherwise. */
+export const tokenOf = (value: string): string | null =>
+  value.trim().match(VAR_OF)?.[1] ?? null;
+
+/** A length as px, when it is written in px or rem; null otherwise. */
+const pxOf = (value: string): number | null => {
+  const px = value.trim().match(PX)?.[1];
+  if (px !== undefined) {
+    return Number(px);
+  }
+  const rem = value.trim().match(REM)?.[1];
+  return rem === undefined ? null : Number(rem) * ROOT_PX;
+};
+
+/** What a class writes, read off Tailwind's CSS for it; null for a class Tailwind does not make. */
+export const writtenBy = (
+  tw: Tailwind,
+  candidate: string
+): Written[] | null => {
+  const [css] = tw.system.candidatesToCss([candidate]);
+  return css ? declarationsOf(css) : null;
+};
+
+/**
+ * Where the project's Tailwind is, from its toolchain root: its own
+ * `@tailwindcss/node`, else the one its `@tailwindcss/vite` depends on (a
+ * package manager that keeps each package's dependencies beside it, as
+ * Bun's and pnpm's isolated installs do, links only what the project names).
+ */
+function tailwindNode(root: string): string | null {
+  for (const from of [join(root, "package.json"), tailwindVite(root)].filter(
+    (one): one is string => one !== null
+  )) {
+    try {
+      return createRequire(from).resolve("@tailwindcss/node");
+    } catch {
+      // Not resolvable from here: the next.
+    }
+  }
+  return null;
+}
+
+/** The project's `@tailwindcss/vite` manifest, at its real place; null when it has none. */
+function tailwindVite(root: string): string | null {
+  try {
+    return realpathSync(
+      createRequire(join(root, "package.json")).resolve(
+        "@tailwindcss/vite/package.json"
+      )
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The design systems loaded, by stylesheet: each read once until a stylesheet changes. */
+const loaded = new Map<string, Promise<Tailwind | null>>();
+
+/** Every loaded design system let go: a stylesheet or the theme changed. */
+export const forgetTailwind = (): void => loaded.clear();
+
+/**
+ * The project's design system as stylesheet `entry` (absolute) declares
+ * it; null where the project has no Tailwind 4 or the stylesheet declares
+ * none. A failed load is said, never kept.
+ */
+export function tailwindAt(
+  root: string,
+  entry: string
+): Promise<Tailwind | null> {
+  let had = loaded.get(entry);
+  if (!had) {
+    had = load(root, entry).catch((error: unknown) => {
+      loaded.delete(entry);
+      throw error;
+    });
+    loaded.set(entry, had);
+  }
+  return had;
+}
+
+async function load(root: string, entry: string): Promise<Tailwind | null> {
+  const node = tailwindNode(root);
+  if (!node) {
+    return null;
+  }
+  const module = (await import(pathToFileURL(node).href)) as {
+    __unstable__loadDesignSystem?: (
+      css: string,
+      options: { base: string }
+    ) => Promise<DesignSystem>;
+  };
+  if (!module.__unstable__loadDesignSystem) {
+    return null;
+  }
+  const system = await module.__unstable__loadDesignSystem(
+    readFileSync(entry, "utf8"),
+    { base: dirname(entry) }
+  );
+  const breakpoints = [...system.theme.namespace("--breakpoint")]
+    .flatMap(([name, value]) => {
+      const px = name === null ? null : pxOf(value);
+      return name === null || px === null ? [] : [{ name, px }];
+    })
+    .sort((a, b) => a.px - b.px);
+  return { entry, system, breakpoints };
+}
+
+/** A class's base: the class without its variants (`desk:hover:p-3!` → `p-3!`), split at the top level. */
+export const baseOf = (
+  candidate: string
+): { base: string; variants: string } => {
+  let depth = 0;
+  let cut = -1;
+  for (let at = 0; at < candidate.length; at += 1) {
+    const c = candidate[at];
+    if (c === "[" || c === "(") {
+      depth += 1;
+    } else if (c === "]" || c === ")") {
+      depth -= 1;
+    } else if (c === ":" && depth === 0) {
+      cut = at;
+    }
+  }
+  return {
+    base: candidate.slice(cut + 1),
+    variants: candidate.slice(0, cut + 1),
+  };
+};
+
+/** The width variants a class carries, by name: the breakpoints among its variants. */
+export const widthVariantsOf = (tw: Tailwind, candidate: string): string[] => {
+  const [parsed] = tw.system.parseCandidate(candidate);
+  const names = new Set(tw.breakpoints.map((one) => one.name));
+  return (parsed?.variants ?? [])
+    .map((one) => one.root ?? "")
+    .filter((one) => names.has(one));
+};
+
+/**
+ * The class that writes `token` where `candidate` writes its own value:
+ * the same utility with the token's key (`px-space-2` → `px-space-3`), the
+ * same arbitrary property reading the token (`[--btn-gap:var(--a)]` →
+ * `[--btn-gap:var(--b)]`), or, for a utility with no value (`type-label`),
+ * the one of its family that reads the token (`type-body`). Its variants,
+ * modifier and importance are the candidate's. Null where Tailwind makes no
+ * such class: Tune writes only a class that reads the step.
+ */
+export function stepClass(
+  tw: Tailwind,
+  candidate: string,
+  token: string,
+  property: string,
+  /** Whether a utility may read the token by an arbitrary value (`p-(--space-3)`) where no theme key names it: never for a type size, whose roles are classes of their own. */
+  arbitrary = true
+): string | null {
+  const { base, variants } = baseOf(candidate);
+  const [parsed] = tw.system.parseCandidate(base);
+  if (!parsed) {
+    return null;
+  }
+  const bang = parsed.important ? "!" : "";
+  const made = (one: string): string | null => {
+    const whole = `${variants}${one}${bang}`;
+    return readsToken(tw, whole, token, property) ? whole : null;
+  };
+  if (parsed.kind === "arbitrary") {
+    return made(`[${parsed.property}:var(${token})]`);
+  }
+  if (parsed.kind === "functional" && parsed.root) {
+    const { root } = parsed;
+    const modifier = modifierOf(base);
+    const keyed = keysOf(token)
+      .map((key) => made(`${root}-${key}${modifier}`))
+      .find((one) => one !== null);
+    return keyed ?? (arbitrary ? made(`${root}-(${token})${modifier}`) : null);
+  }
+  // A utility with no value: one of its family (the classes that share its name up to its last dash) that reads the token.
+  const family = familyOf(parsed.root ?? base.replace(BANG, ""));
+  return (
+    familyClasses(tw, family)
+      .map(made)
+      .find((one) => one !== null) ?? null
+  );
+}
+
+/** A class's modifier as written (`/50`), or nothing. */
+const modifierOf = (base: string): string => {
+  const at = base.lastIndexOf("/");
+  return at > 0 && !base.slice(at).includes("]") ? base.slice(at) : "";
+};
+
+/**
+ * The keys a token could be named by under a namespace: `--spacing-space-3`
+ * is `space-3` under `--spacing`, or `3` under `--spacing-space`; the
+ * longest first, as Tailwind's namespaces are the shorter names.
+ */
+const keysOf = (token: string): string[] => {
+  const parts = token.replace(DASHES, "").split("-");
+  const keys: string[] = [];
+  for (let at = 1; at < parts.length; at += 1) {
+    keys.push(parts.slice(at).join("-"));
+  }
+  return keys;
+};
+
+/** A utility's family: its name up to its last dash (`type-label` → `type-`). */
+const familyOf = (root: string): string => {
+  const at = root.lastIndexOf("-");
+  return at > 0 ? root.slice(0, at + 1) : root;
+};
+
+/** The family's classes, by Tailwind's own class list, kept once per design system. */
+const families = new WeakMap<DesignSystem, Map<string, string[]>>();
+function familyClasses(tw: Tailwind, family: string): string[] {
+  let kept = families.get(tw.system);
+  if (!kept) {
+    kept = new Map();
+    families.set(tw.system, kept);
+  }
+  let classes = kept.get(family);
+  if (!classes) {
+    classes = tw.system
+      .getClassList()
+      .map(([name]) => name)
+      .filter((name) => name.startsWith(family));
+    kept.set(family, classes);
+  }
+  return classes;
+}
+
+/** Whether class `candidate` writes `var(token)` for a declaration that reaches `property` (a longhand, or its shorthand). */
+const readsToken = (
+  tw: Tailwind,
+  candidate: string,
+  token: string,
+  property: string
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).some(
+    (one) =>
+      reaches(one.property, property) && one.value.includes(`var(${token}`)
+  );
+
+/** Whether a declaration of `written` sets longhand `longhand`: itself, a shorthand of it, or a logical name of it. */
+export const reaches = (written: string, longhand: string): boolean =>
+  written === longhand || (NAMES_OF[longhand] ?? []).includes(written);
+
+/**
+ * Each longhand Tune reads, with every name a declaration can set it
+ * under in a horizontal writing mode (its shorthands and logical names),
+ * as the cascade gives them; a vertical writing mode's logical names are
+ * the page's to map (stage-tune `across`).
+ */
+const NAMES_OF: Record<string, string[]> = {
+  "padding-top": ["padding", "padding-block", "padding-block-start"],
+  "padding-bottom": ["padding", "padding-block", "padding-block-end"],
+  "padding-left": ["padding", "padding-inline", "padding-inline-start"],
+  "padding-right": ["padding", "padding-inline", "padding-inline-end"],
+  "margin-top": ["margin", "margin-block", "margin-block-start"],
+  "margin-bottom": ["margin", "margin-block", "margin-block-end"],
+  "margin-left": ["margin", "margin-inline", "margin-inline-start"],
+  "margin-right": ["margin", "margin-inline", "margin-inline-end"],
+  "row-gap": ["gap"],
+  "column-gap": ["gap"],
+  "border-top-left-radius": ["border-radius", "border-start-start-radius"],
+  "border-top-right-radius": ["border-radius", "border-start-end-radius"],
+  "border-bottom-right-radius": ["border-radius", "border-end-end-radius"],
+  "border-bottom-left-radius": ["border-radius", "border-end-start-radius"],
+  "font-size": ["font"],
+  color: [],
+};
+
+/**
+ * Whether `next` stands after `before` in the stylesheet Tailwind writes
+ * (its own class order): a class that is joined, not merged, beside
+ * another of the same property wins only when it is written later.
+ */
+export const writtenAfter = (
+  tw: Tailwind,
+  next: string,
+  before: string
+): boolean => {
+  const order = new Map(tw.system.getClassOrder([next, before]));
+  const a = order.get(next);
+  const b = order.get(before);
+  return (
+    a !== null && a !== undefined && b !== null && b !== undefined && a > b
+  );
+};

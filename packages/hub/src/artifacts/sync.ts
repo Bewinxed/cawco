@@ -163,11 +163,12 @@ const syncMessage = (write: (encoder: Encoder) => void) => {
 
 /**
  * The listener's paths for an artifact: its doc's socket, the person's send
- * (`/send`), and a canvas's picture (`/picture`), on the page's own origin
- * as the overlay and the canvas's host page reach them.
+ * (`/send`), a canvas's picture (`/picture`), and Tune's trace of a clicked
+ * element (`/tune`, core stage-tune.ts), on the page's own origin as the
+ * overlay and the canvas's host page reach them.
  */
 export const ARTIFACT_PATH =
-  /^\/__cawco\/artifact\/([0-9a-f-]{36})(\/send|\/picture|\/pictures|\/canvas)?$/u;
+  /^\/__cawco\/artifact\/([0-9a-f-]{36})(\/send|\/picture|\/pictures|\/canvas|\/tune)?$/u;
 export const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /**
