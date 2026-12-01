@@ -356,7 +356,27 @@
   /** His first appearance has been reported. */
   let entered = false;
 
-  const dark = $derived(theme.resolved === "dark");
+  /**
+   * His scheme is the one he stands in, not only the app's: a pane that
+   * sets its own `color-scheme` (the design board's dark column beside its
+   * light one) draws him for its ground, or his black ink vanishes on a dark
+   * one. Read from where he stands once the app's theme has landed in the
+   * page; a place that leaves both open follows the app.
+   */
+  let host = $state<HTMLDivElement>();
+  let dark = $state(untrack(() => theme.resolved === "dark"));
+  $effect(() => {
+    const app = theme.resolved;
+    const node = host;
+    if (!node) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const scheme = getComputedStyle(node).colorScheme.trim();
+      dark = scheme === "dark" || (scheme !== "light" && app === "dark");
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   const reducedMotion = $derived(!motionOk.current);
 
   /**
@@ -690,6 +710,7 @@
 
 <div
   aria-hidden="true"
+  bind:this={host}
   class="relative h-(--height) w-(--side) pointer-events-none select-none"
   style:--artboard="{(size * ARTBOARD) / BOX.side}px"
   style:--height="{ledge ? size * LEDGE_LINE : size}px"
