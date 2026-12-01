@@ -6,7 +6,8 @@
  * the tile's padding in the item's tiles branch, its corner, type and ink
  * in the chip recipe it wears; the button's padding across `px-2`, off the
  * house steps). The steps resolve on the Settings card's 4px grid, as the
- * element resolves them there.
+ * element resolves them there; an ink is its token, so it draws in the
+ * scheme the face is judged in.
  */
 import type {
   TunePart,
@@ -63,11 +64,11 @@ const TYPE: TuneStep[] = [
   value: value ?? "",
 }));
 const INK: TuneStep[] = [
-  ["ink-strong", "oklch(0.295 0.01 70)"],
-  ["ink-row", "oklch(0.36 0.011 72)"],
-  ["ink-muted", "oklch(0.495 0.014 74)"],
-  ["ink-subtle", "oklch(0.51 0.014 74)"],
-  ["on-ink", "oklch(0.993 0.004 85)"],
+  ["ink-strong", "var(--color-ink-strong)"],
+  ["ink-row", "var(--color-ink-row)"],
+  ["ink-muted", "var(--color-ink-muted)"],
+  ["ink-subtle", "var(--color-ink-subtle)"],
+  ["on-ink", "var(--color-on-ink)"],
 ].map(([name, value]) => ({
   name: name ?? "",
   token: `--color-${name}`,
@@ -102,7 +103,7 @@ const source = (
   here: reach.here,
   graph: reach.graph,
   beyond: reach.beyond ?? [],
-  files: (reach.beyond ?? []).length + 1,
+  files: [at.split(":")[0] ?? at, ...(reach.beyond ?? [])],
   plan: JSON.stringify({ at }),
   steps: tokensOf(steps),
 });
@@ -169,7 +170,7 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
   return {
     id: `tile-${blocked}`,
     ladder: { parent: true, child: true },
-    name: "OptionGroupItem",
+    name: "OptionGroupItem “Separate branch”",
     at: "src/lib/components/ui/option-group/option-group-item.svelte:48",
     properties: [
       {
@@ -274,7 +275,7 @@ export function optionTile(blocked: TileBlocked = "none"): TuneSelection {
             "all",
             ["all"],
             "text-ink-strong",
-            "oklch(0.295 0.01 70)",
+            "var(--color-ink-strong)",
             "--color-ink-strong",
             {
               line: writes(source(TILES, INK, { here: 3, graph: 3 })),
@@ -312,7 +313,7 @@ export function retryChange(): TuneSelection {
   return {
     id: "retry",
     ladder: { parent: true, child: true },
-    name: "Button",
+    name: "Button “Retry change”",
     at: RETRY,
     properties: [
       {
@@ -423,7 +424,7 @@ export function retryChange(): TuneSelection {
             "all",
             ["all"],
             "text-ink-strong",
-            "oklch(0.295 0.01 70)",
+            "var(--color-ink-strong)",
             "--color-ink-strong",
             {
               line: retrySite(INK),
@@ -451,3 +452,30 @@ export const KEPT_CORNER: TuneWritten = {
   ],
   refused: [],
 };
+
+/**
+ * A selection as the page reads it again after a keep wrote `kept`: each
+ * part a kept change moved stands on its step, as the written source draws.
+ */
+export function readAgain(
+  selection: TuneSelection,
+  kept: { property: string; sides: string[]; step: string }[]
+): TuneSelection {
+  return {
+    ...selection,
+    properties: selection.properties.map((read) => ({
+      ...read,
+      parts: read.parts.map((one) => {
+        const moved = kept.find(
+          (each) =>
+            each.property === read.property &&
+            each.sides.join() === one.sides.join()
+        );
+        const step = read.steps.find((each) => each.token === moved?.step);
+        return step
+          ? { ...one, step: step.token, value: step.value, off: null }
+          : one;
+      }),
+    })),
+  };
+}

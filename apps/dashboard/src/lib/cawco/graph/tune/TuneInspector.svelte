@@ -48,12 +48,12 @@
     wide?: boolean;
   }
 
-  /** The inspector's grid: a value's name, then its fields. */
+  /** The inspector's grid: a value's name, two field columns of one width, the undo glyph's column. */
   const COLUMNS =
-    "fit-content(var(--spacing-c-graph-move-name-w)) minmax(0, 1fr)";
-  /** A row's fields: two of equal width, then the undo glyph; on a phone one under the other. */
-  const FIELDS = "minmax(0, 1fr) minmax(0, 1fr) auto";
-  const FIELDS_PHONE = "minmax(0, 1fr) auto";
+    "fit-content(var(--spacing-c-graph-move-name-w)) minmax(0, 1fr) minmax(0, 1fr) var(--spacing-c-btn-h-xs)";
+  /** On a phone, one field column: padding's second field stacks under its first. */
+  const COLUMNS_PHONE =
+    "fit-content(var(--spacing-c-graph-move-name-w)) minmax(0, 1fr) var(--spacing-c-btn-h-xs)";
   const words = tuneFaceWords;
   const SECTIONS: {
     title: string;
@@ -194,10 +194,15 @@
   </DropdownMenu.Root>
 {/snippet}
 
+<!-- One grid for every row (each row a subgrid of it): the name's column,
+     two field columns of one width, and the undo glyph's own column, so
+     like fields share a width and the undo stands in one place. On a phone
+     the second field stacks under the first. -->
 <div
-  class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-3 gap-y-space-2"
+  class="grid min-w-0 grid-cols-(--cols) items-center gap-x-space-3 gap-y-space-2 max-phone:grid-cols-(--cols-phone)"
   data-slot="tune-inspector"
   style:--cols={COLUMNS}
+  style:--cols-phone={COLUMNS_PHONE}
 >
   {#each SECTIONS as section, index (section.title)}
     <h4
@@ -212,38 +217,41 @@
       {@const views = viewsOf(row.fields)}
       {@const moved = views.filter((one) => one.view.changed)}
       {@const first = views[0]}
-      <!-- The row's name scrubs its first figure, as Framer's labels do. -->
-      <span
-        class={[
-          "flex h-c-input-h min-w-0 items-center self-start truncate type-label text-ink-muted select-none",
-          first &&
-            !first.field.draw &&
-            first.view.stop === null &&
-            "cursor-ew-resize touch-none",
-        ]}
-        {@attach scrubber(
-          (by) => {
-            if (first) {
-              session.stepBy(first.view.key, by);
-            }
-          },
-          () =>
-            !first || first.view.stop !== null || first.field.draw !== undefined
-        )}>{row.name}</span
-      >
       <div
-        class="grid min-w-0 grid-cols-(--fields) items-center gap-x-space-2 gap-y-space-2 max-phone:grid-cols-(--fields-phone)"
-        style:--fields={FIELDS}
-        style:--fields-phone={FIELDS_PHONE}
+        class="col-span-full grid grid-cols-subgrid items-center gap-y-space-2"
+        data-tune-row={row.name}
       >
+        <!-- The row's name scrubs its first figure, as Framer's labels do. -->
+        <span
+          class={[
+            "col-start-1 row-start-1 flex h-c-input-h min-w-0 items-center truncate type-label text-ink-muted select-none",
+            first &&
+              !first.field.draw &&
+              first.view.stop === null &&
+              "cursor-ew-resize touch-none",
+          ]}
+          {@attach scrubber(
+            (by) => {
+              if (first) {
+                session.stepBy(first.view.key, by);
+              }
+            },
+            () =>
+              !first ||
+              first.view.stop !== null ||
+              first.field.draw !== undefined
+          )}>{row.name}</span
+        >
         {#each views as { field, view }, at (view.key)}
           <div
             class={[
-              "min-w-0",
-              field.wide && "col-span-2 max-phone:col-span-1",
-              at > 0 && "max-phone:col-start-1",
+              "row-start-1 min-w-0",
+              field.wide && "col-start-2 -col-end-2",
+              !field.wide && at === 0 && "col-start-2",
+              !field.wide &&
+                at > 0 &&
+                "col-start-3 max-phone:col-start-2 max-phone:row-start-2",
             ]}
-            data-tune-row={view.key}
           >
             <TuneField
               draw={field.draw}
@@ -256,14 +264,9 @@
             />
           </div>
         {/each}
-        <!-- The undo glyph stands beside the field it puts back. -->
+        <!-- The undo glyph's own column, at the row's first line. -->
         <span
-          class={[
-            "row-start-1 flex size-c-btn-h-xs items-center justify-center",
-            views.length === 1 && !first?.field.wide
-              ? "col-start-2 max-phone:col-start-2"
-              : "col-start-3 max-phone:col-start-2",
-          ]}
+          class="-col-start-2 -col-end-1 row-start-1 flex size-c-btn-h-xs items-center justify-center"
         >
           {#if moved.length > 0}
             {@const was = moved.map((one) => one.view.was).join(" and ")}
@@ -287,24 +290,24 @@
             </Tip>
           {/if}
         </span>
+        {#each views as { field, view } (view.key)}
+          {#if view.choices.length > 1 && view.stop === null}
+            <div class="col-start-2 -col-end-2 min-w-0">
+              {@render sourcePick(view, field.label)}
+            </div>
+          {/if}
+          {#if view.stop}
+            <div class="col-start-2 -col-end-2 min-w-0">
+              <TuneStop
+                moves={scope}
+                onask={() => session.ask(view.key)}
+                onscope={(next) => session.setScope(next)}
+                stop={view.stop}
+              />
+            </div>
+          {/if}
+        {/each}
       </div>
-      {#each views as { field, view } (view.key)}
-        {#if view.choices.length > 1 && view.stop === null}
-          <div class="col-start-2 min-w-0">
-            {@render sourcePick(view, field.label)}
-          </div>
-        {/if}
-        {#if view.stop}
-          <div class="col-start-2 min-w-0">
-            <TuneStop
-              onask={() => session.ask(view.key)}
-              onscope={(next) => session.setScope(next)}
-              moves={scope}
-              stop={view.stop}
-            />
-          </div>
-        {/if}
-      {/each}
     {/each}
   {/each}
 </div>
