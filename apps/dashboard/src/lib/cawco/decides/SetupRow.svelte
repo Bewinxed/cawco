@@ -74,7 +74,7 @@
       <p
         class={[
           "m-0 min-w-0 truncate type-label @max-phone/member-setup:col-start-1 @max-phone/member-setup:row-start-2",
-          problem ? "text-red" : "text-tx",
+          problem ? "text-danger" : "text-tx",
         ]}
       >
         {value}

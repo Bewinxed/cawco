@@ -29,6 +29,7 @@
   import * as Popover from "#lib/components/ui/popover/index.js";
   import decisionsKindsBones from "#lib/components/ui/skeleton/bones/decisions-kinds.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { Well } from "#lib/components/ui/well/index.js";
   import { IconClose, IconPen, IconPlus } from "#lib/icons.js";
   import type { WhoDecides } from "./decides.svelte";
   import { showFirstProblem } from "./first-problem";
@@ -112,7 +113,7 @@
   {@const problem = problemOf(step)}
   {#if problem}
     <p
-      class="m-0 type-meta text-red text-pretty"
+      class="m-0 type-meta text-danger text-pretty"
       data-problem
       id="{uid}-{step}-problem"
       role="alert"
@@ -179,59 +180,62 @@
 
 {#snippet adding()}
   {#if add}
-    <section
+    <Well
       aria-labelledby="{uid}-add"
-      bind:this={steps}
-      class="@container/member-setup mb-space-2 flex min-w-0 flex-col rounded-sm bg-bg-2 px-space-3 pt-space-3"
+      as="section"
+      bind:ref={steps}
+      class="mb-space-2"
     >
-      <h3 class="m-0 type-label font-medium text-tx" id="{uid}-add">
-        {decidesWords.addKind}
-      </h3>
-      {#each shownSteps as step (step)}
-        <SetupRow
-          id={step}
-          label={decidesWords.kindSteps[step]}
-          onopen={() => who.openKindStep(step)}
-          open={add.open === step}
-          problem={problemOf(step) !== undefined}
-          value={summary(step)}
-        >
-          {@render field(step)}
-        </SetupRow>
-      {/each}
-      <RowFault again={() => who.addKind()} reason={addFault?.reason} />
-      <div
-        class="flex min-w-0 items-center justify-end gap-space-2 border-t border-ui py-space-3"
-      >
-        <Button
-          label={decidesWords.cancel}
-          onclick={() => who.cancelKind()}
-          size="sm"
-          variant="ghost"
-        />
-        <Button
-          variant="primary"
-          aria-busy={add.saving || undefined}
-          onclick={() => (add.open ? who.nextKind() : who.addKind())}
-          size="sm"
-        >
-          <span
-            class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
-            data-box
+      <div class="@container/member-setup flex min-w-0 flex-col">
+        <h3 class="m-0 type-label font-medium text-tx" id="{uid}-add">
+          {decidesWords.addKind}
+        </h3>
+        {#each shownSteps as step (step)}
+          <SetupRow
+            id={step}
+            label={decidesWords.kindSteps[step]}
+            onopen={() => who.openKindStep(step)}
+            open={add.open === step}
+            problem={problemOf(step) !== undefined}
+            value={summary(step)}
           >
-            <span class={[(last || add.saving) && "invisible"]}
-              >{decidesWords.continue}</span
+            {@render field(step)}
+          </SetupRow>
+        {/each}
+        <RowFault again={() => who.addKind()} reason={addFault?.reason} />
+        <div
+          class="flex min-w-0 items-center justify-end gap-space-2 border-t border-ui pt-space-3"
+        >
+          <Button
+            label={decidesWords.cancel}
+            onclick={() => who.cancelKind()}
+            size="sm"
+            variant="ghost"
+          />
+          <Button
+            variant="primary"
+            aria-busy={add.saving || undefined}
+            onclick={() => (add.open ? who.nextKind() : who.addKind())}
+            size="sm"
+          >
+            <span
+              class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
+              data-box
             >
-            <span class={[(!last || add.saving) && "invisible"]}
-              >{decidesWords.addKindAct}</span
-            >
-            <span class={[!add.saving && "invisible"]}
-              >{decidesWords.addingKind}</span
-            >
-          </span>
-        </Button>
+              <span class={[(last || add.saving) && "invisible"]}
+                >{decidesWords.continue}</span
+              >
+              <span class={[(!last || add.saving) && "invisible"]}
+                >{decidesWords.addKindAct}</span
+              >
+              <span class={[!add.saving && "invisible"]}
+                >{decidesWords.addingKind}</span
+              >
+            </span>
+          </Button>
+        </div>
       </div>
-    </section>
+    </Well>
   {:else}
     <Button
       class="-ms-space-2 mb-space-1 self-start"

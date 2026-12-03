@@ -160,11 +160,7 @@
             }}
             variant={variantOf(task?.kind)}
           >
-            <span
-              data-slot="id"
-              class="num font-(family-name:--font-mono) text-sm text-tx-2"
-              >{id}</span
-            >
+            <span data-slot="id" class="num type-code text-tx-2">{id}</span>
             {#if task}
               <span
                 data-slot="title"

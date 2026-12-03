@@ -20,7 +20,7 @@
   decision and piece of media the program puts on it. The second row is the
   foot, the panel's full width, "never a scroll away" and never over a
   card, clear of a host's docked composer (the page's bottom padding) and
-  the screen's bottom inset: the count answered and its bar at the column's
+  the screen's bottom inset: the count answered and its bar (the kit's Progress) at the column's
   start, Send at its end. It is a bar (DESIGN.md, The Title Bars Follow
   Liquid Glass Rule: "A bar draws no fill, hairline or shadow of its own",
   Send on a page of picks its one prominent action), so it stands on the
@@ -56,16 +56,15 @@
   import { answerMade, readProgram } from "@cawco/core/decisions";
   import { setupPageWords } from "@cawco/core/words/onboarding";
   import { setContext } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import PendingContent from "#lib/components/ui/button/pending-content.svelte";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import { Progress } from "#lib/components/ui/progress/index.js";
   import { IconSend, IconTick } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import cawDark from "../../../../../../../packages/hub/skills/decision-page/kit/caw/dark-ready.webp";
   import cawLight from "../../../../../../../packages/hub/skills/decision-page/kit/caw/light-ready.webp";
@@ -178,39 +177,6 @@
   const count = $derived(
     cards.filter((card) => answerMade(card, picks.now[card.id])).length
   );
-  /** The bar's share filled, 0 to 1. */
-  const share = $derived(ids.length ? count / ids.length : 0);
-  /**
-   * The bar's fill, a scale along its track (the compositor's: Vercel's Web
-   * Interface Guidelines, "prioritize GPU-accelerated properties"): one move
-   * with the count, on the count's clock (MorphText's: --duration-base on
-   * ease-out, started at the frame's own time as its letters are), from
-   * where it is drawn, so a change caught mid-way turns from there (L489).
-   * With less motion it lands at once (L517: a bar is travel, not a fade).
-   */
-  const fill: Attachment<HTMLElement> = (node) => {
-    let run: Animation | undefined;
-    let first = true;
-    $effect(() => {
-      const to = `${share} 1`;
-      if (first) {
-        first = false;
-        node.style.scale = to;
-        return;
-      }
-      const from = getComputedStyle(node).scale;
-      run?.cancel();
-      node.style.scale = to;
-      if (!motionOk.current) {
-        return;
-      }
-      run = node.animate([{ scale: from }, { scale: to }], {
-        duration: dur("--duration-base"),
-        easing: CURVE.out,
-      });
-      run.startTime = document.timeline.currentTime;
-    });
-  };
   let sending = $state(false);
   /** The hub's record says the person sent, and has written nothing since (core `unsentChoices`, as artifact_read reads it): Send is spent, across reloads. Never a setup page's, whose Send carries its Setup every time. */
   const spent = $derived(
@@ -329,7 +295,7 @@
         <Alert variant="warning">
           <AlertDescription>
             Picks are kept only when CawCo shows this page: publish it with <code
-              class="text-sm wrap-anywhere">artifact_create</code
+              class="type-code wrap-anywhere">artifact_create</code
             >.
           </AlertDescription>
         </Alert>
@@ -355,15 +321,8 @@
         <span class="shrink-0"
           ><MorphText steady text={String(count)} /> of {ids.length} picked</span
         >
-        <span
-          class="h-space-1 w-0 max-w-30 grow overflow-hidden rounded-xs bg-bg-2"
-          data-box
-          data-slot="meter-bar"
-        >
-          <i
-            {@attach fill}
-            class="block h-full w-full origin-left bg-accent rtl:origin-right"
-          ></i>
+        <span class="w-0 max-w-30 grow" data-box data-slot="meter-bar">
+          <Progress aria-hidden="true" max={ids.length || 1} value={count} />
         </span>
       </p>
       <Button
