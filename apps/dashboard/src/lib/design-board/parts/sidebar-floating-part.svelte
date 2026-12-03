@@ -34,8 +34,7 @@
         <div
           class="relative flex h-190 w-(--frame-w) max-w-full overflow-clip bg-bg-2 p-bar-inset"
           data-slot="shell"
-          style:--frame-w="calc(var(--spacing-rail) +
-          var(--spacing-board-column))"
+          style:--frame-w={"calc(var(--spacing-rail) + var(--spacing-board-column))"}
         >
           <Elevated
             as="aside"

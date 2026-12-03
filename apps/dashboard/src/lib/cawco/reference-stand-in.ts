@@ -90,6 +90,52 @@ const json = (value: unknown, status = 200): Response =>
     headers: { "content-type": "application/json" },
   });
 
+let noted = false;
+
+/**
+ * The artifacts the fixtures' words name (a page, a preview, a canvas, a
+ * component) and the page's pin, held in the page's artifact names, once a
+ * page: what an artifact's, a pin's, a change's and a card's chip read.
+ */
+export function noteReferenceArtifacts(): void {
+  if (noted) {
+    return;
+  }
+  noted = true;
+  const named = (title: string, kind: ArtifactKind) => ({
+    instanceId: SESSION,
+    kind,
+    name: title.toLowerCase().replace(/\W+/gu, "-"),
+    title,
+  });
+  noteArtifact("art-page", named("Release health", "page"));
+  noteArtifact(
+    "art-preview",
+    named("Tray chip, as it draws on a phone", "preview")
+  );
+  noteArtifact(
+    "art-canvas",
+    named("Where the sign-in move touches the hub", "canvas")
+  );
+  noteArtifact("art-component", named("Reference chips", "component"));
+  holdArtifact("art-page").show({
+    choices: {},
+    pins: [
+      {
+        id: "pin-2",
+        number: 2,
+        kind: "comment",
+        by: "person",
+        at: "2026-11-12T09:14:00Z",
+        anchor: { selector: "h1", source: null },
+        elements: [],
+        thread: [],
+        title: "the heading's second line",
+      } satisfies Pin,
+    ],
+  });
+}
+
 let installed = false;
 
 /** Answers the reference chips' reads in this page, once. */
@@ -133,39 +179,7 @@ function install(): void {
       return real(input, init);
     },
   });
-
-  const named = (title: string, kind: ArtifactKind) => ({
-    instanceId: SESSION,
-    kind,
-    name: title.toLowerCase().replace(/\W+/gu, "-"),
-    title,
-  });
-  noteArtifact("art-page", named("Release health", "page"));
-  noteArtifact(
-    "art-preview",
-    named("Tray chip, as it draws on a phone", "preview")
-  );
-  noteArtifact(
-    "art-canvas",
-    named("Where the sign-in move touches the hub", "canvas")
-  );
-  noteArtifact("art-component", named("Reference chips", "component"));
-  holdArtifact("art-page").show({
-    choices: {},
-    pins: [
-      {
-        id: "pin-2",
-        number: 2,
-        kind: "comment",
-        by: "person",
-        at: "2026-11-12T09:14:00Z",
-        anchor: { selector: "h1", source: null },
-        elements: [],
-        thread: [],
-        title: "the heading's second line",
-      } satisfies Pin,
-    ],
-  });
+  noteReferenceArtifacts();
 }
 
 /**
