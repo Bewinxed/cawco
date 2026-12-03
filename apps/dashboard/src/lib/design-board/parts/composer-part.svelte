@@ -17,6 +17,7 @@
   import Composer from "#lib/cawco/transcript/Composer.svelte";
   import { ComposerDraft } from "#lib/cawco/transcript/composer-draft.svelte.js";
   import { composerFleet } from "#lib/cawco/transcript/composer-fleet.js";
+  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { SESSIONS } from "./fleet";
   import SchemePair from "./SchemePair.svelte";
 
@@ -104,6 +105,9 @@
     });
     return () => cancelAnimationFrame(frameId);
   };
+
+  // The pane the part stands in is the session pane (PaneLeaf).
+  standOnPane();
 </script>
 
 <SchemePair>
@@ -113,7 +117,7 @@
         <figure class="flex min-w-0 flex-col gap-space-2">
           <div
             class={[
-              "relative min-w-0 overflow-clip bg-bg-2 contain-layout",
+              "level-pane relative min-w-0 overflow-clip bg-(--ground) contain-layout",
               one.state === "mention" ? "h-110" : "h-44",
             ]}
             {@attach one.state === "mention" ? typeMention : undefined}
