@@ -53,7 +53,7 @@ export const FLEET_WATCH_LIMITS = {
 
 /** What one triage decides, exactly one of these. */
 export const TRIAGE_DECISIONS = [
-  "nudge",
+  "steer",
   "interrupt",
   "stop",
   "tell",

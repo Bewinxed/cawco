@@ -31,34 +31,34 @@
  *   again only when a new kind opens. Jev failing says so in the session's
  *   transcript and hands the question to no session (§2). Jev off: triage
  *   starts when a second, different kind is open.
- * - **Triage** is a fresh session in the `overseer` role (roles.ts), briefed
- *   with the signals, the slice, the session's work and its steward. It
- *   decides once with `triage_decide` (nudge the steward, interrupt, stop,
- *   tell you, or leave it), then the hub ends it. It never reaches the
- *   watched session's model: a session never judges itself, its steward
- *   does. Its steward is its parent session, or Caw when its parent is the
- *   project's conversation or it has none in the project: a nudge to Caw
- *   is a trigger on the session (triggers.ts), never a send to the
- *   conversation. For the conversation itself, and outside any project
- *   with no parent, you.
+ * - **Triage** is a trigger on the stuck session (triggers.ts `route`, kind
+ *   `fleet-watch`, in its records' project): the router starts one overseer
+ *   run on it (a fresh session in the `overseer` role, roles.ts), or tells
+ *   the one already on it, under the project's switch and spend cap. It is
+ *   briefed with the signals, the slice, the session's work and its
+ *   steward, decides once with `triage_decide` (steer the session with
+ *   words, interrupt, stop, tell you, or leave it), and the hub carries the
+ *   decision out and ends its item. A trigger that starts nothing is the
+ *   person's to read, as a notice. Its steward is its parent session, or
+ *   Caw when its parent is the project's conversation or it has none in the
+ *   project; for the conversation itself, and outside any project with no
+ *   parent, you.
  * - **Events off.** With the project's events off nothing wakes a model: the
  *   detectors run, Jev and triage do not, and a second open kind becomes a
  *   needs-you notice.
  * - **Visible.** Each decision is a line in the watched session's transcript
- *   and in its steward's (core `FLEET_WATCH`); a nudge is the steward's line itself.
+ *   and in its steward's (core `FLEET_WATCH`); a steer is the session's line
+ *   itself; the run nests under the session it is on (core `railParentOf`).
  *
  * Carried from the supervisor (2fd0db71, ebf65cdb): frames are never
  * blocked (detectors are synchronous and cheap, no db read on a stream
  * delta, every model call off the frame path) and nothing here throws into
- * it; at most {@link TRIAGE_MAX_RUNNING} triage runs at once, the rest
- * queued (its two-call semaphore, so a fleet of looping sessions is not a
- * fleet of triage sessions); one Jev question in flight per session; a
- * decision that lands after the session moved on is recorded and not acted
- * on (its stale-verdict skip); and nothing here answers a permission.
+ * it; one Jev question in flight per session; a decision that lands after
+ * the session moved on is recorded and not acted on (its stale-verdict
+ * skip); and nothing here answers a permission.
  */
 
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
-import { boundedRead, Gone } from "@cawco/core/effect/bounded";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import {
   FLEET_WATCH_LIMITS,
@@ -68,11 +68,9 @@ import {
   TRIAGE_DECISIONS,
   type TriageDecision,
 } from "@cawco/core/fleet-watch";
-import type { PermissionMode } from "@cawco/core/harness/modes";
 import { fleetWatchNudge } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { isMachineSilence } from "@cawco/core/machine-names";
-import type { MachinePath } from "@cawco/core/machine-path";
 import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import {
   cutToHead,
@@ -81,16 +79,18 @@ import {
   promptBudgetChars,
   shareOut,
 } from "@cawco/core/prompt-budget";
-import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
+import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 import type { NeutralMessage } from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
 import { FILE_CHANGE_TOOLS } from "@cawco/core/tool-names";
-import { thingParentId } from "@cawco/core/triggers";
+import { sessionThingOf } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
-import { decisionWords, signalLine } from "@cawco/core/words/fleet-watch";
-import { Deferred, Effect, Exit } from "effect";
-import { ElysiaStatus } from "elysia";
+import {
+  decisionWords,
+  signalLine,
+  triageWords,
+} from "@cawco/core/words/fleet-watch";
 import { z } from "zod";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
@@ -106,15 +106,12 @@ import {
 import type { HubLifetimeShape } from "./lifetime";
 import { defineTool, sentence } from "./mcp-tool";
 import { MEANING_THRESHOLD } from "./meaning";
+import { recordsProjectOf } from "./records-project";
 import { sessionWord } from "./session-word";
-import type { SpawnProblem } from "./spawn-problems";
 import type { TriggerEvent } from "./trigger-event";
+import type { Routed } from "./triggers";
 import { isLive } from "./work-item-state";
 
-/** Triage runs at once, fleet-wide; the rest wait their turn. */
-const TRIAGE_MAX_RUNNING = 2;
-/** A triage run that has not ended its turn by then is ended and its slot freed. */
-const TRIAGE_DEADLINE_MS = 10 * 60_000;
 /** How often running turns are looked at for a stall. */
 const STALL_SWEEP_MS = 60_000;
 /** Jev answers inside a minute or the question is over. */
@@ -255,28 +252,6 @@ interface Watch {
   turn: number;
 }
 
-interface Triage {
-  decided?: TriageDecision;
-  /** Its turn ended: the run answered, decided or not. */
-  ended: () => void;
-  episode: string;
-  /** Its session is gone (forgotten, or never started): it will not answer. */
-  gone: () => void;
-  id: string;
-  lines: string[];
-  steward: Steward;
-  /** Its session's title, the label of the link each of its lines carries. */
-  title: string;
-  watched: string;
-}
-
-/** A watched session waiting for a triage slot, with what Jev read when it said yes. */
-interface Queued {
-  episode: string;
-  seen: string;
-  watched: string;
-}
-
 export interface FleetWatchDeps {
   /** Whether the session waits on someone now: on you (core `waitingOnYou`: an ask parked, a card or canvas in Needs you), or on its parent agent (an ask routed there). */
   asking: (instanceId: string) => boolean;
@@ -294,8 +269,8 @@ export interface FleetWatchDeps {
     | "workItem"
     | "workItemTexts"
   >;
-  /** Ends a session (a triage run that decided, or ran out of time). */
-  end: (instanceId: string) => void;
+  /** Ends an overseer run's item once it decided (work-items.ts `endForHub`), with its headline. */
+  endRun: (itemId: string, headline: string) => void;
   /** Cuts a session's turn; it keeps its state. */
   interrupt: (instanceId: string) => void;
   lifetime: HubLifetimeShape;
@@ -309,18 +284,12 @@ export interface FleetWatchDeps {
   online: (machineId: string) => boolean;
   /** A notice to the person's phone. */
   push: (notice: FleetWatchNotice) => void;
+  /** A trigger on the stuck session, to the router (triggers.ts `route`): where it went. */
+  route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   /** Delivers one message to a session through the hub's one send path. */
   send: (envelope: HubEnvelope<"send">) => void;
-  /** Starts a session in `mode` where its harness has modes, resolved once its machine has it (spawns.ts `spawnSession`): the folder it runs in, or why it did not start. */
-  spawn: (
-    machineId: string,
-    payload: SpawnPayload,
-    mode: PermissionMode
-  ) => Promise<MachinePath | SpawnProblem>;
   /** Stops a session's process. */
   stop: (instanceId: string) => void;
-  /** A trigger on the stuck session, to the router (triggers.ts `route`); false when no session took it. */
-  trigger: (projectId: string, event: TriggerEvent) => Promise<boolean>;
 }
 
 export const createFleetWatch = (deps: FleetWatchDeps) => {
@@ -330,9 +299,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   const watches = new Map<string, Watch>();
   /** Sessions fleet watch never reads (its own triage runs), decided once. */
   const ignored = new Set<string>();
-  /** Triage runs by their own session id. */
-  const running = new Map<string, Triage>();
-  const queue: Queued[] = [];
+  /** Overseer runs that decided, by their session id: each decides once. */
+  const decided = new Map<string, TriageDecision>();
 
   const rowOf = (id: string): InstanceRow | undefined =>
     db.listedInstancesByIds([id])[0];
@@ -660,6 +628,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   // --- triage ------------------------------------------------------------------
 
+  /**
+   * Triage: a trigger on the stuck session (triggers.ts `route`), which
+   * starts one overseer run on it, or tells the run already on it, so a
+   * burst reaches one run. A trigger that starts nothing (its project's
+   * events off, past its spend cap, no machine) is the person's to read.
+   */
   const startTriage = (
     row: InstanceRow,
     watch: Watch,
@@ -667,275 +641,140 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     seen: string
   ) => {
     episode.settled = true;
-    queue.push({ watched: row.id, episode: episode.id, seen });
-    log(row, row.id, `triage queued: ${together(watch)}`);
-    drain();
-  };
-
-  const drain = (): void => {
-    while (running.size < TRIAGE_MAX_RUNNING && queue.length > 0) {
-      const next = queue.shift();
-      const watch = next ? watches.get(next.watched) : undefined;
-      const row = next ? rowOf(next.watched) : undefined;
-      // It moved on while it waited, or is gone: nothing to triage.
-      if (next && watch && row && watch.episode?.id === next.episode) {
-        launch(row, watch, next);
-      }
-    }
-  };
-
-  /** The harness triage runs on: the project's Caw's, else the session's own. */
-  const harnessFor = (
-    row: InstanceRow
-  ): { harness: SpawnPayload["harness"]; model: string | null } => {
-    const project = row.projectId ? db.project(row.projectId) : undefined;
-    return project
-      ? { harness: project.cawHarness, model: project.cawModel }
-      : { harness: row.harness, model: null };
-  };
-
-  const launch = (row: InstanceRow, watch: Watch, queued: Queued) => {
-    const id = crypto.randomUUID();
-    const steward = stewardOf(row);
-    const seen = cutToTail(
-      [queued.seen, takeSlice(watch)].filter(Boolean).join("\n"),
-      SLICE_LIMIT
-    );
-    const triage: Triage = {
-      id,
-      title: `Triage · ${deps.name(row)}`,
-      watched: row.id,
-      episode: queued.episode,
-      steward,
-      lines: lines(watch),
-      ended: () => undefined,
-      gone: () => undefined,
-    };
-    running.set(id, triage);
-    // The run's answer is the end of its turn, within the deadline.
-    const turn = Deferred.makeUnsafe<void, Gone>();
-    triage.ended = () => {
-      Deferred.doneUnsafe(turn, Exit.void);
-    };
-    triage.gone = () => {
-      Deferred.doneUnsafe(turn, Exit.fail(new Gone({ what: `triage ${id}` })));
-    };
-    deps.lifetime.fork(
-      `triage ${id}`,
-      boundedRead<void, never, never>(
-        TRIAGE_DEADLINE_MS,
-        Deferred.await(turn)
-      ).pipe(
-        Effect.match({
-          onSuccess: () => {
-            if (running.get(id) === triage) {
-              finish(triage, "its turn ended first");
-            }
-          },
-          onFailure: ({ after, reason }) => {
-            if (running.get(id) !== triage) {
-              return;
-            }
-            if (reason === "dead") {
-              release(triage);
-              return;
-            }
-            log(row, row.id, "triage ran out of time");
-            finish(
-              triage,
-              `it did not end its turn within ${Math.round(after / 60_000)} min`
-            );
-          },
-        })
-      )
-    );
-    const { harness, model } = harnessFor(row);
-    const brief = briefOf(row, triage, seen);
-    log(row, row.id, `triage started (${id}) on ${harness}`);
-    /** Its session did not start: said in the log and on the watched session's transcript, and the triage is gone. */
-    const unstarted = (words: string) => {
-      log(row, row.id, `triage could not start: ${words}`);
-      deps.line(
-        row.id,
-        `${triage.lines.join(" · ")} · triage couldn't start\n${words}`
-      );
-      triage.gone();
-    };
+    const signals = together(watch);
+    const name = deps.name(row);
+    const link = sessionLink(row.id, name);
+    log(row, row.id, `triage asked: ${signals}`);
     deps
-      .spawn(
-        row.machineId,
-        {
-          instanceId: id,
-          cwd: row.cwd,
-          harness,
-          ...(model ? { model } : {}),
-          ...(row.projectId ? { projectId: row.projectId } : {}),
-          title: triage.title,
-          role: "overseer",
-          // Its thing is the session it checks (core `thingParentId`):
-          // nested under it in the rails (core `railParentOf`), there to
-          // open while it runs and after.
-          parent: {
-            instanceId: thingParentId({ kind: "session", id: row.id }),
-          },
-          requestId: crypto.randomUUID(),
-        },
-        // The hub's own reader, which nobody watches: it never parks on a
-        // permission prompt, as summarisers never do.
-        "bypassPermissions"
-      )
-      .then((spawned) => {
-        if (spawned instanceof ElysiaStatus) {
-          unstarted(spawned.response.detail);
-          return;
-        }
-        deps.send({
-          verb: "send",
-          machineId: row.machineId,
-          instanceId: id,
-          payload: {
-            instanceId: id,
-            message: {
-              type: "user",
-              uuid: crypto.randomUUID(),
-              message: { role: "user", content: brief },
-              parent_tool_use_id: null,
-              origin: ORIGIN,
-            },
-          },
-        });
+      .route(recordsProjectOf(db, row), {
+        kind: "fleet-watch",
+        thing: { kind: "session", id: row.id, name: link },
+        what: `Fleet watch: ${link} looks stuck: ${signals}.`,
+        delta: briefOf(row, watch, seen),
+        who: "fleet watch",
       })
-      .catch((error: unknown) =>
-        unstarted(error instanceof Error ? error.message : String(error))
-      );
+      .then((routed) => {
+        switch (routed.to) {
+          case "fresh":
+          case "owner":
+            deps.line(
+              row.id,
+              `${signals} · ${triageWords.started}\n${sessionLink(routed.instanceId, triageTitle(name))}`
+            );
+            return;
+          case "held":
+          case "lost":
+            log(row, row.id, `triage did not start: ${routed.why}`);
+            deps.line(row.id, `${signals} · ${decisionWords("tell")}`);
+            raiseNotice(row, signals, routed.why);
+            return;
+          default:
+            unhandled("route", routed);
+        }
+      })
+      .catch((error: unknown) => {
+        const words = error instanceof Error ? error.message : String(error);
+        log(row, row.id, `triage did not start: ${words}`);
+        raiseNotice(row, signals, words);
+      });
   };
 
-  const briefOf = (row: InstanceRow, triage: Triage, seen: string): string => {
-    const { steward } = triage;
+  /** A triage run's title, as the router names a fresh session on its thing. */
+  const triageTitle = (name: string): string => `Triage · ${name}`;
+
+  /** What the overseer run reads of the stuck session: its work, its steward, the signals and its recent steps. */
+  const briefOf = (row: InstanceRow, watch: Watch, seen: string): string => {
+    const steward = stewardOf(row);
     let stewardWords = "the person (no session steers it)";
     if (steward.kind === "caw") {
-      stewardWords =
-        "Caw: a session of its for this project, the one on this session or a fresh one (the trigger router)";
+      stewardWords = "Caw: you are its hearing for this project";
     } else if (steward.kind === "session") {
       stewardWords = `${steward.name}, the session that started it`;
     }
     return [
-      "You are fleet watch's triage in CawCo. Code noticed signals on one session. Decide once what happens with triage_decide, then end your turn. You never message the session you are looking at; its steward steers it.",
       `Session: ${deps.name(row)} (${row.id}), ${row.harness ?? "unknown harness"}${row.model ? ` ${row.model}` : ""}, in ${row.cwd}.`,
       `Its work:\n${workOf(row)}`,
       `Its steward: ${stewardWords}.`,
-      `Signals:\n${triage.lines.map((line) => `- ${line}`).join("\n")}`,
+      `Signals:\n${lines(watch)
+        .map((line) => `- ${line}`)
+        .join("\n")}`,
       `What it did since fleet watch last looked, oldest first:\n${seen || "(nothing recorded)"}`,
-      "Decisions: nudge (its steward reads your `words` and steers it), interrupt (cut its turn now), stop (stop its process), tell (the person reads your `words` and decides), leave (it is making progress; nothing is sent). Give a one-line `reason` with each.",
     ].join("\n\n");
   };
 
-  const release = (triage: Triage) => {
-    running.delete(triage.id);
-    drain();
+  /** The steering words, to the stuck session itself as its steward's word. */
+  const steer = (row: InstanceRow, line: string, words: string) => {
+    deps.send(sessionWord(row, fleetWatchNudge(line, words), ORIGIN));
   };
 
-  /** A triage run is over: its session ends, and an undecided one says so in the watched transcript. */
-  /** The triage run's session, as a link its lines end with: it opens there, running or stopped. */
-  const runLink = (triage: Triage): string =>
-    sessionLink(triage.id, triage.title);
-
-  const finish = (triage: Triage, undecided: string) => {
-    if (!triage.decided) {
-      deps.line(
-        triage.watched,
-        `${triage.lines.join(" · ")} · triage didn't decide\nIts turn ended without a decision: ${undecided}.\n${runLink(triage)}`
-      );
-    }
-    deps.end(triage.id);
-    release(triage);
-  };
-
-  /** The nudge, to the steward: a session's message, or a trigger on the session (triggers.ts). */
-  const nudge = (
+  /** One decision, on one stuck session. */
+  const carryOut = (
     row: InstanceRow,
-    steward: Steward,
-    line: string,
-    words: string
-  ) => {
-    const name = deps.name(row);
-    const body = `${words}\n\n(Session ${row.id}. Fleet watch never tells a session about itself: steer it yourself, with handoff, interrupt_delegate or stop_delegate.)`;
-    const content = fleetWatchNudge(`${name}: ${line}`, body);
-    const target = steward.kind === "session" ? rowOf(steward.id) : undefined;
-    if (target) {
-      deps.send(sessionWord(target, content, ORIGIN));
-      return;
+    decision: TriageDecision,
+    said: { line: string; signals: string; words: string }
+  ): void => {
+    switch (decision) {
+      case "steer":
+        steer(row, said.line, said.words);
+        return;
+      case "interrupt":
+        deps.interrupt(row.id);
+        return;
+      case "stop":
+        deps.stop(row.id);
+        return;
+      case "tell":
+        raiseNotice(row, said.signals, said.words);
+        return;
+      case "leave":
+        return;
+      default:
+        unhandled("decision", decision);
     }
-    if (steward.kind !== "caw") {
-      raiseNotice(row, line, words);
-      return;
-    }
-    deps
-      .trigger(steward.projectId, {
-        kind: "fleet-watch",
-        thing: { kind: "session", id: row.id, name: sessionLink(row.id, name) },
-        what: `Fleet watch judged ${sessionLink(row.id, name)}: ${line}.`,
-        delta: content,
-        who: "fleet watch",
-      })
-      .then((woken) => {
-        if (!woken) {
-          raiseNotice(row, line, words);
-        }
-      })
-      .catch((error: unknown) => {
-        log(
-          row,
-          row.id,
-          `Caw was not woken: ${error instanceof Error ? error.message : String(error)}`
-        );
-        raiseNotice(row, line, words);
-      });
   };
 
-  /** Carries out a decision; answers what the triage reads back. */
+  /**
+   * Carries out an overseer run's decision on the session its thing names
+   * (its work item's parent, core `sessionThingOf`), then ends the run's
+   * item; answers what the run reads back.
+   */
   const decide = (
-    triage: Triage,
+    run: InstanceRow,
     decision: TriageDecision,
     words: string,
     reason: string
   ): string => {
-    const row = rowOf(triage.watched);
-    const watch = watches.get(triage.watched);
-    triage.decided = decision;
-    const signals = triage.lines.join(" · ");
-    log(row, triage.watched, `triage decided ${decision}: ${reason}`);
-    if (!(row && watch?.episode?.id === triage.episode)) {
-      deps.line(
-        triage.watched,
-        `${signals} · it moved on before triage decided\nTriage said ${decision}: ${reason}\n${runLink(triage)}`
-      );
-      return "The session moved on before you decided, so nothing was done. End your turn.";
+    const watchedId = sessionThingOf(run.parentInstanceId);
+    const row = watchedId ? rowOf(watchedId) : undefined;
+    const watch = watchedId ? watches.get(watchedId) : undefined;
+    const link = sessionLink(
+      run.id,
+      run.title ?? triageTitle(row ? deps.name(row) : "")
+    );
+    if (run.workItemId) {
+      deps.endRun(run.workItemId, `${decision}: ${reason}`);
     }
-    const { steward } = triage;
-    // With no steward session, a nudge is the person's to read.
-    const done =
-      decision === "nudge" && steward.kind === "you" ? "tell" : decision;
-    const line = `${signals} · ${decisionWords(done, steward.name)}`;
-    deps.line(row.id, `${line}\n${reason}\n${runLink(triage)}`);
-    if (done === "nudge") {
-      nudge(row, steward, line, words);
-    } else if (done === "interrupt") {
-      deps.interrupt(row.id);
-    } else if (done === "stop") {
-      deps.stop(row.id);
-    } else if (done === "tell") {
-      raiseNotice(row, signals, words || reason);
+    if (!(row && watch?.episode?.settled)) {
+      if (watchedId) {
+        deps.line(
+          watchedId,
+          `${triageWords.movedOn}\n${decision}: ${reason}\n${link}`
+        );
+      }
+      return "The session moved on before you decided, so nothing was done.";
     }
-    // The steward's own line, where the nudge itself is not it.
+    const signals = together(watch);
+    const steward = stewardOf(row);
+    const line = `${signals} · ${decisionWords(decision)}`;
+    log(row, row.id, `triage decided ${decision}: ${reason}`);
+    deps.line(row.id, `${line}\n${reason}\n${link}`);
+    carryOut(row, decision, { line, signals, words: words || reason });
+    // The steward's own line.
     const stewardId = stewardSession(steward);
-    if (done !== "nudge" && stewardId && stewardId !== row.id) {
-      deps.line(
-        stewardId,
-        `${deps.name(row)}: ${line}\n${reason}\n${runLink(triage)}`
-      );
+    if (stewardId && stewardId !== row.id) {
+      deps.line(stewardId, `${deps.name(row)}: ${line}\n${reason}\n${link}`);
     }
-    return `Done: ${decisionWords(done, steward.name)}. End your turn now.`;
+    return `Done: ${decisionWords(decision)}.`;
   };
 
   // --- the stream ----------------------------------------------------------------
@@ -1073,11 +912,6 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   const endTurn = (id: string, result: NeutralMessage & { type: "result" }) => {
-    const triage = running.get(id);
-    if (triage) {
-      triage.ended();
-      return;
-    }
     const watch = on ? watchOf(id) : undefined;
     if (!watch) {
       return;
@@ -1201,7 +1035,6 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     forget(id: string): void {
       watches.delete(id);
       ignored.delete(id);
-      running.get(id)?.gone();
       dropNotice(id);
     },
 
@@ -1220,32 +1053,32 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       on = next;
       if (!next) {
         watches.clear();
-        queue.length = 0;
       }
     },
 
-    /** `triage_decide`, which only a triage run may call. */
+    /** `triage_decide`, which only an overseer run on a session may call, once. */
     tools(actor: InstanceRow | undefined) {
       return [
         TRIAGE_DECIDE_DEFINITION.run(({ decision, words, reason }) => {
-          const triage = actor ? running.get(actor.id) : undefined;
-          if (!triage) {
+          if (!(
+            actor?.role === "overseer" && sessionThingOf(actor.parentInstanceId)
+          )) {
             throw new Error(
-              "Only a fleet-watch triage run decides, and this session is not one."
+              "Only fleet watch's overseer run on a session decides, and this session is not one."
             );
           }
-          if (triage.decided) {
-            throw new Error(
-              `You already decided (${triage.decided}). End your turn.`
-            );
+          const already = decided.get(actor.id);
+          if (already) {
+            throw new Error(`You already decided (${already}).`);
           }
           const said = words?.trim() ?? "";
-          if ((decision === "nudge" || decision === "tell") && !said) {
+          if ((decision === "steer" || decision === "tell") && !said) {
             throw new Error(
-              `A ${decision} needs \`words\`: what ${decision === "nudge" ? "the session's parent" : "the person"} reads.`
+              `A ${decision} needs \`words\`: what ${decision === "steer" ? "the stuck session" : "the person"} reads.`
             );
           }
-          return Promise.resolve(decide(triage, decision, said, reason));
+          decided.set(actor.id, decision);
+          return Promise.resolve(decide(actor, decision, said, reason));
         }),
       ];
     },
@@ -1256,17 +1089,17 @@ export type FleetWatch = ReturnType<typeof createFleetWatch>;
 
 const TRIAGE_DECIDE_DEFINITION = defineTool(
   "triage_decide",
-  "Your one decision on the session you were briefed on: nudge, interrupt, stop, tell or leave. Use it once, then end your turn.",
+  "Your one decision on the stuck session you were briefed on: steer, interrupt, stop, tell or leave. Use it once; it ends your run.",
   {
     decision: z
       .enum(TRIAGE_DECISIONS)
       .describe(
-        "nudge: its steward reads `words`. interrupt: cut its turn. stop: stop its process. tell: the person reads `words`. leave: nothing."
+        "steer: the session reads `words` as its steward's word. interrupt: cut its turn. stop: stop its process. tell: the person reads `words`. leave: nothing."
       ),
     words: z
       .string()
       .optional()
-      .describe("For nudge and tell: what the steward or the person reads."),
+      .describe("For steer and tell: what the session or the person reads."),
     reason: z.string().trim().min(1).describe("One line: why."),
   },
   sentence

@@ -93,7 +93,7 @@ export interface MemberTreeRow {
 /**
  * The session a row hangs under in the rails: the session a run the hub
  * started names in its parent id (core triggers.ts `standsUnderOf`: the
- * session a trigger on a session is about, fleet watch's nudge to Caw
+ * session a trigger on a session is about, fleet watch's overseer run
  * among them; a design check's builder), else the one that started it.
  * Only the rails' nesting reads this; reports, reach and pushes read
  * `parentInstanceId` alone.

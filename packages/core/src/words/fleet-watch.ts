@@ -23,16 +23,11 @@ export const signalLine = (kind: FleetWatchSignal, detail?: string): string => {
   return `No output for ${FLEET_WATCH_LIMITS.stallMinutes} min in a running turn`;
 };
 
-/** What a decision did, as the tail of a fleet-watch line: "nudged Caw", "told you". */
-export const decisionWords = (
-  decision: TriageDecision,
-  lead?: string
-): string => {
+/** What a decision did, as the tail of a fleet-watch line: "steered it", "told you". */
+export const decisionWords = (decision: TriageDecision): string => {
   switch (decision) {
-    case "nudge":
-      return lead === undefined || lead === "you"
-        ? "told you"
-        : `nudged ${lead}`;
+    case "steer":
+      return "steered it";
     case "interrupt":
       return "interrupted it";
     case "stop":
@@ -44,3 +39,11 @@ export const decisionWords = (
   }
   return "left it";
 };
+
+/** What a triage run did, as the tail of a fleet-watch line. */
+export const triageWords = {
+  /** The router started it, or told the one already on the session. */
+  started: "triage started",
+  /** It decided after the session moved on: nothing was done. */
+  movedOn: "It moved on before triage decided",
+} as const;
