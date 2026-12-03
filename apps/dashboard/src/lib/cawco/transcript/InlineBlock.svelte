@@ -8,9 +8,9 @@
    * It has no head: a title is the program's own, where the agent wants one.
    * Its act, Keep as artifact, is a bare symbol in one capsule of glass
    * standing beside the block, level with its top, in the room the block
-   * keeps at its trailing side (`block-acts`: the capsule's width,
-   * `control-md` and its glass's `space-1` each side, and `space-2` from
-   * the block), never over its content past the phone line (on a phone the
+   * keeps at its trailing side (theme.css `block-acts`: the capsule's
+   * width, its one item's `control-md`, and `space-2` from the block),
+   * never over its content past the phone line (on a phone the
    * block takes the whole width and its acts float over its top trailing
    * corner) and never taking a line of the reply's height: the reply has room beside a block, not above it (the
    * owner, 2026-12-01: "there's plenty of space on the side of any

@@ -7,7 +7,7 @@
     variants: {
       variant: {
         default: "control-quiet",
-        outline: "control-outline [--hit-edge:1px]",
+        outline: "control-outline hit-edge-hair",
       },
       size: {
         default: "h-control-md min-w-control-md mark-h-control-md",

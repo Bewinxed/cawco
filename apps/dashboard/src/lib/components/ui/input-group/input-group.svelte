@@ -54,7 +54,7 @@
 <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a keyboard reaches the field itself; only a finger lands on the frame's area. -->
 <div
   class={cn(
-    "hitbox [--hit-edge:1px] pointer-coarse:hitbox:touch-area",
+    "hitbox hit-edge-hair pointer-coarse:hitbox:touch-area",
     "relative flex h-control-md w-full min-w-0 items-center rounded-sm",
     // Its fill, edge and states are the control surface's (theme.css
     // `control-field`), drawn on the frame; its own input draws none.

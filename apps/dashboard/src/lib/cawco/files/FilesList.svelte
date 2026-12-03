@@ -473,7 +473,7 @@
      filling what its card or its drawer gives it. -->
 <div
   class="relative flex min-h-0 flex-1 flex-col"
-  style:--lead-pad={"calc(var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2)"}
+  style:--lead-pad="var(--lead-glyph-pad)"
   style:--row-end="calc(var(--spacing-space-6) + var(--spacing-space-2))"
 >
   {#if nothing}

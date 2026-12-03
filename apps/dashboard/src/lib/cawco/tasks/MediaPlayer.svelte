@@ -272,17 +272,16 @@
 {:else}
   <audio-player class="contents" {@attach follows}>
     <!-- The row: a raised capsule its items stand concentric in, as a
-         glass's do (design.css `concentric-row`), each marked by where it
-         stands (placeItems). -->
+         glass's do (design.css `glass-row`), each marked by where it
+         stands (placeItems). Its pad and pill corner said again as classes
+         so they take the panel look's place in the merge. -->
     <media-container
       class={elevatedVariants({
         look: "panel",
-        class:
-          "flex h-control-md w-full min-w-0 items-center gap-space-1 rounded-pill p-space-1 concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4",
+        class: "glass-row rounded-pill p-glass-pad h-control-md w-full min-w-0",
       })}
       data-level={panelLevel}
       data-glass
-      style:--r-outer="calc(var(--spacing-control-md) / 2)"
       {@attach placeItems}
       in:reveal
     >

@@ -195,15 +195,57 @@
      A field that lays its glyph over its own end keeps `field-glyph-end`:
      its words' inset (space-3), the glyph (icon-md) and that room. */
   --spacing-field-glyph: calc(var(--spacing) * 2);
-  --spacing-field-glyph-end: calc(var(--spacing) * 9);
+  --spacing-field-glyph-end: calc(
+    var(--spacing-space-3) + var(--spacing-icon-md) + var(--spacing-field-glyph)
+  );
 
   --spacing-control-sm: calc(var(--spacing) * 8);
   --spacing-control-md: calc(var(--spacing) * 9);
   --spacing-control-lg: calc(var(--spacing) * 11);
+
+  /* The Liquid Glass bar's edges (BarFloat, BarGlass; DESIGN.md, The Title
+     Bars Follow Liquid Glass Rule), each named once so a page's words, a
+     corner's capsule and a head's room line up by reading the same one:
+     - `glass-pad`: a glass's pad round the items it holds (the Concentric
+       Rule's inset; a glass holding one item has none, design.css
+       `concentric-row`).
+     - `bar-inset`: a floating bar's glass from its surface's top and sides,
+       alike, so a capsule in a rounded corner sits even in it (the owner's
+       pin 42 on the screen frame).
+     - `bar-item-edge`: where a bar's items start in from the surface's
+       edge, the inset and the pad; a page under the bar starts its words'
+       box there, so its words and the title's stand on one text edge (pin
+       43), each a mark box's own room inside it.
+     - `bar-float`: a floating bar's height, its inset over the glass, which
+       the content under it clears at rest.
+     - `bar-band`: a head whose glass stands the bar's inset from its top
+       and its foot (a side panel's, SideSurface; a dials face's). */
+  --spacing-glass-pad: var(--spacing-space-1);
+  --spacing-bar-inset: var(--spacing-space-2);
+  --spacing-bar-item-edge: calc(
+    var(--spacing-bar-inset) + var(--spacing-glass-pad)
+  );
+  --spacing-bar-float: calc(
+    var(--spacing-bar-inset) + var(--spacing-control-md)
+  );
+  --spacing-bar-band: calc(
+    var(--spacing-control-md) + 2 * var(--spacing-bar-inset)
+  );
+  /* The window's top bar (Shell): its height, which what floats under it
+     clears; and the room over its glass, centred in it on a desk (its
+     phone tabs' centre line, off the grid, is `--top-bar-tabs` below). */
+  --spacing-top-bar: var(--spacing-control-lg);
+  --spacing-top-bar-glass: calc(
+    (var(--spacing-top-bar) - var(--spacing-control-md)) / 2
+  );
+
   /* The room an inline block keeps at its trailing side for its acts'
-     glass (InlineBlock): the capsule (control-md and its glass's space-1
-     each side) and space-2 from the block. */
-  --spacing-block-acts: calc(var(--spacing) * 13);
+     glass (InlineBlock): the capsule, one item and so the item's own
+     control-md (design.css `concentric-row`, a glass holding one item has
+     no pad), and space-2 from the block. */
+  --spacing-block-acts: calc(
+    var(--spacing-control-md) + var(--spacing-space-2)
+  );
   /* An option tile's room (OptionGroupItem tiles), the owner's pick on the
      picture tiles (2026-11-30: padding 8, name to note 4): its padding
      above and below its words, at its sides, between its name and its line,
@@ -217,18 +259,61 @@
      above and below, the mark box's own rest). */
   --spacing-tile-bare-px: calc(var(--spacing) * 1);
   /* A reply's Preview frame: its padding round what it holds (BlockPreview),
-     the owner's pick on the preview pick (2026-12-01: 8). */
+     the owner's pick on the preview pick (2026-12-01: 8). A pick's highlight
+     in it stands `pick-inset` inside the frame's edge ("the highlighted
+     frame should be 4px away from the frame"), so a bare option there
+     reaches the rest of the frame's padding past its own box above and
+     below (`tile-bleed`, design.css). */
   --spacing-preview-frame: calc(var(--spacing) * 2);
+  --spacing-pick-inset: var(--spacing-space-1);
+  --spacing-tile-bleed: calc(
+    var(--spacing-preview-frame) - var(--spacing-pick-inset)
+  );
 
   --spacing-row-compact: calc(var(--spacing) * 7);
+  /* A list row's text edges, from the row's lead column (`row-compact`,
+     its mark centred in it) and the house gap after it (space-3):
+     - `row-text`: where the row's words start from the lead column's
+       start: a heading, an indent or a column over the rows stands on it.
+     - `card-text`: the same from a card's edge, padded space-3 round its
+       rows.
+     (A row's padding that stands its glyph space-3 in, off the grid, is
+     `--lead-glyph-pad` below.) */
+  --spacing-row-text: calc(var(--spacing-row-compact) + var(--spacing-space-3));
+  --spacing-card-text: calc(var(--spacing-space-3) + var(--spacing-row-text));
+  /* The words after a leading icon-md glyph and its space-2 gap
+     (`icon-text`: what a box decides under its words, a failed drawing's
+     lines), and the same from a row padded space-3 (`icon-row-text`: a
+     find row's words, which its peek and its acts start under). */
+  --spacing-icon-text: calc(var(--spacing-icon-md) + var(--spacing-space-2));
+  --spacing-icon-row-text: calc(
+    var(--spacing-space-3) + var(--spacing-icon-text)
+  );
+  /* A centred page's room above its first block (a new project, a session
+     with nothing in it yet). */
+  --spacing-page-top: calc(var(--spacing-space-8) * 2);
   /* The lead column of a composite row or block (design.css `lead-grid`):
      the column every leading mark centres in, and the size of an icon tile
      or an avatar there, so the words after any mark start on one text
      keyline. */
   --spacing-lead: calc(var(--spacing) * 6);
   --spacing-row: calc(var(--spacing) * 10);
+  /* A board's column (a project's task board, a view's board and their
+     skeleton): its least and most width (on a phone, `--board-column-phone`
+     below). */
+  --spacing-board-column: calc(var(--spacing) * 60);
+  --spacing-board-column-max: calc(var(--spacing) * 88);
+  /* The label column of a task's fields and its relations, one width so
+     their values start on one edge. */
+  --spacing-task-label: calc(var(--spacing) * 24);
 
   --spacing-measure: 72ch;
+
+  /* The keyboard focus ring (design.css `:focus-visible`; DESIGN.md, The One
+     Ring Rule): its width and its offset from the box, which a scroller
+     keeps clear round a focused control (`scroll-margin`). */
+  --focus-ring-w: 2px;
+  --focus-ring-offset: 2px;
 
   /* =========================================================================
      Colour — the roles, each pointing at the palette's steps (above, outside
@@ -1052,7 +1137,7 @@
   --control-layer-shown: 0;
   /* Its edge's width, which a mark box at a control's height takes off its
      padding (design.css `mark-h-*`). */
-  --box-edge: 1px;
+  --box-edge: var(--border-w);
   border: var(--box-edge) solid transparent;
   background-clip: border-box;
   /* Lifted one step above the surface it stands in, as a badge is: its
@@ -1175,8 +1260,8 @@
   &:has(:focus-visible) {
     --control-edge: var(--control-focus-ink, var(--color-accent));
     --control-halo: var(--control-focus-halo, var(--control-focus-glow));
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    outline: var(--focus-ring-w) solid transparent;
+    outline-offset: var(--focus-ring-offset);
   }
   /* A composed control (a field with a button in it, a chip with its
      remove) shows focus as one: a part reached inside it draws none of its
@@ -1355,8 +1440,8 @@
    transparent outline, so forced colours still draw focus. */
 @utility focus-halo {
   &:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    outline: var(--focus-ring-w) solid transparent;
+    outline-offset: var(--focus-ring-offset);
     /* A piece the edge rule draws turns its ring coral and keeps it (its
        border, kept for forced colours, stays clear: `--focus-border`); one
        with a border of its own turns that. */
@@ -1369,8 +1454,8 @@
 }
 @utility focus-fill {
   &:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    outline: var(--focus-ring-w) solid transparent;
+    outline-offset: var(--focus-ring-offset);
     background-color: var(--color-ui);
   }
 }
@@ -1771,6 +1856,49 @@
        items' text edge (the owner's pin on the command list); under a finger
        the item stands at the large control's height. Off the 4px grid by
        what it measures, so it is no spacing step. */
+    /* Edges derived from the spacing steps that land off the 4px grid by
+       what they add up, so no spacing step (theme.css `@theme`):
+       - `border-w`: a border's width, where a box's edge is a border that
+         takes room (a control's `--box-edge`, `control`; a diff's frame;
+         a field's), which a text edge inside it stands past. An edge drawn
+         as the edge rule's ring (`--ring-w`) takes no room.
+       - `tile-bare-text`: a bare option's text edge from its box, its side
+         room inside the control's border; the words heading or closing its
+         card (OptionCard's question and foot) stand on it.
+       - `lead-glyph-pad`: a row's start padding that stands its icon-md
+         glyph, centred in the lead column (`row-compact`), space-3 from the
+         row's edge.
+       - `hit-overhang`: how far a space-6 button's 44px target (The 44
+         Touch Rule, control-lg) reaches past its box on each side.
+       - `glass-round`: a glass capsule's end (BarGlass, a player's row) as
+         a length, never the pill's 999px, which a box with a small corner
+         beside it scales to nothing (design.css `concentric-row`).
+       - `top-bar-tabs`: on a phone, the line the top bar's tabs centre on,
+         the glass's own centre line had it stood at the bar's foot, where
+         Caw's tab and the sidebar toggle's glyph centre too.
+       - `board-column-phone`: a board's column on a phone, the screen less
+         a peek of the next column.
+       - `float-foot`: a floating foot's distance from the screen's foot (a
+         dock, a bulk bar, a view bar): space-4 over the safe area.
+       - `composer-top`: the docked composer's top from the screen's foot,
+         its floating foot and its panel's resting height (design.css
+         `--composer-panel`); a bar or list over it stands a gap above. */
+    --border-w: 1px;
+    --tile-bare-text: calc(var(--spacing-tile-bare-px) + var(--border-w));
+    --lead-glyph-pad: calc(
+      var(--spacing-space-3) -
+        (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2
+    );
+    --hit-overhang: calc(
+      (var(--spacing-control-lg) - var(--spacing-space-6)) / 2
+    );
+    --glass-round: calc(var(--spacing-control-md) / 2);
+    --top-bar-tabs: calc(
+      var(--spacing-top-bar) - var(--spacing-control-md) / 2
+    );
+    --board-column-phone: calc(100% - var(--spacing-space-8));
+    --float-foot: calc(var(--spacing-space-4) + var(--safe-bottom, 0px));
+    --composer-top: calc(var(--float-foot) + var(--composer-panel));
     --menu-text: calc(
       (var(--spacing-control-sm) - var(--text-base) * var(--cap-height-sans)) /
         2

@@ -223,8 +223,7 @@
 </script>
 
 <main
-  class="mx-auto flex w-full max-w-288 flex-col items-center gap-space-8 px-space-6 pt-(--pad-top) pb-space-8 max-phone:gap-space-6 max-phone:px-space-4 max-phone:pt-space-6 max-phone:pb-space-6"
-  style:--pad-top="calc(var(--spacing-space-8) * 2)"
+  class="mx-auto flex w-full max-w-288 flex-col items-center gap-space-8 px-space-6 pt-page-top pb-space-8 max-phone:gap-space-6 max-phone:px-space-4 max-phone:pt-space-6 max-phone:pb-space-6"
 >
   <!-- His slot goes with him when he peeks over a card, and comes back
        with him: the hero's height tweens (morph) rather than leaving a band. -->

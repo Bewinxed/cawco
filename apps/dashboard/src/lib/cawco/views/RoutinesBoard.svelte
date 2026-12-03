@@ -1267,7 +1267,7 @@
     {/if}
     <div
       data-slot="ledger"
-      style:--col-state={"calc(var(--spacing-row-compact) + var(--spacing-space-3))"}
+      style:--col-state={"var(--spacing-row-text)"}
       style:--col-menu={"calc(var(--spacing-control-sm) + var(--spacing-space-3) * 2)"}
       style:--col-run="calc(var(--spacing) * 36)"
       {@attach countColumns}
@@ -1376,7 +1376,7 @@
   {:else}
     <div
       data-slot="ledger"
-      style:--col-state={"calc(var(--spacing-row-compact) + var(--spacing-space-3))"}
+      style:--col-state={"var(--spacing-row-text)"}
       style:--col-run="calc(var(--spacing) * 36)"
     >
       <Table.Root aria-label={words.sources} layout="ledger" stickyBand>

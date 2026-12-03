@@ -88,8 +88,7 @@
   /** A card's least width. */
   const CARD_MIN = "calc(var(--spacing) * 37)";
   /** The masonry's inset: the rows' edges, less a card's own inset. */
-  const GUTTER =
-    "calc((var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2) - var(--spacing-space-1))";
+  const GUTTER = "calc(var(--lead-glyph-pad) - var(--spacing-space-1))";
 
   let box = $state<HTMLDivElement>();
   let width = $state(0);

@@ -400,7 +400,7 @@
 :where(
   :is(
     :where(.group\/tools)[data-joined]
-      .group-data-joined\/tools\:shows-layer\:after\:h-space-1
+      .group-data-joined\/tools\:shows-layer\:after\:h-glass-pad
   ):where([aria-expanded="true"], [data-open]:not([data-open="false"]))
 )::after,
 :where(

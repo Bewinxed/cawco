@@ -101,7 +101,7 @@
         <RowFault
           again={() => onopen(row)}
           end="var(--spacing-space-3)"
-          indent="calc(var(--spacing-space-3) * 2 + var(--spacing-row-compact))"
+          indent="var(--spacing-card-text)"
           reason={faultOf(row)}
         />
       </li>

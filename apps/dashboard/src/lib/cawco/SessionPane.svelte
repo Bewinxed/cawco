@@ -1790,7 +1790,7 @@
    */
   const reserved = $derived(
     docked && writable
-      ? `calc(var(--spacing-space-4) + var(--safe-bottom) + ${composerRoom} + var(--spacing-space-2))`
+      ? `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-2))`
       : null
   );
 
@@ -2104,7 +2104,7 @@
     data-safe-bottom
     style:--composer-clearance={reserved
       ? "var(--spacing-space-4)"
-      : `calc(var(--spacing-space-4) + var(--safe-bottom) + ${composerRoom} + var(--spacing-space-4))`}
+      : `calc(var(--float-foot) + ${composerRoom} + var(--spacing-space-4))`}
     style:--reserved={reserved}
   >
     <!-- The transcript area. Movement between conversations is owned by the

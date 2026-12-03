@@ -12,6 +12,11 @@
  *     the base unit, so single-line heights and control heights share one grid.
  *  5. Every `--radius-*` length token (excluding `--radius-pill`) resolves to
  *     a positive integer multiple of the base unit.
+ *
+ * A token is a step (`calc(var(--spacing) * N)`, a px or rem length) or a sum
+ * of named tokens (`calc(var(--spacing-bar-inset) + var(--spacing-control-md))`):
+ * a sum is read by resolving each token it names and doing its arithmetic,
+ * and holds to the grid as a step does.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,6 +78,103 @@ root.walkDecls((decl) => {
   }
 });
 
+/** The first value each theme token is given (its `@theme` one), by name. */
+const named = new Map<string, string>();
+for (const { prop, value } of decls) {
+  if (!named.has(prop)) {
+    named.set(prop, value);
+  }
+}
+
+const VAR_REF = /var\(\s*(--[\w-]+)\s*\)/gu;
+const CALC_OPEN = /calc\(/gu;
+const PX_UNIT = /(\d[\d.]*)px/gu;
+const ARITHMETIC_ONLY = /^[\d.\s+\-*/()]+$/u;
+const ARITHMETIC_TOKEN = /\d+(?:\.\d+)?|[+\-*/()]/gu;
+
+/**
+ * A sum of named tokens resolved to px: each `var(--token)` replaced by the
+ * px its own value resolves to, then the calc's arithmetic done. Anything
+ * past px, numbers, the four operators and brackets (a percentage, a token
+ * from outside the theme) makes it no length of the grid: null.
+ */
+function resolveSumPx(
+  raw: string,
+  unitPx: number,
+  seen: Set<string> = new Set()
+): number | null {
+  const direct = parseLengthPx(raw, unitPx);
+  if (direct !== null) {
+    return direct;
+  }
+  let failed = false;
+  const substituted = raw.replace(VAR_REF, (_, name: string) => {
+    if (name === "--spacing") {
+      return String(unitPx);
+    }
+    const value = named.get(name);
+    const px =
+      value === undefined || seen.has(name)
+        ? null
+        : resolveSumPx(value, unitPx, new Set([...seen, name]));
+    if (px === null) {
+      failed = true;
+      return "0";
+    }
+    return `(${px})`;
+  });
+  if (failed) {
+    return null;
+  }
+  const expression = substituted.replace(CALC_OPEN, "(").replace(PX_UNIT, "$1");
+  if (!ARITHMETIC_ONLY.test(expression)) {
+    return null;
+  }
+  return evaluate(expression.match(ARITHMETIC_TOKEN) ?? []);
+}
+
+/** The arithmetic of a calc already reduced to numbers: + - * / and brackets. */
+function evaluate(tokens: string[]): number | null {
+  let at = 0;
+  const take = (): string | undefined => {
+    const token = tokens[at];
+    at += 1;
+    return token;
+  };
+  const factor = (): number => {
+    const token = take();
+    if (token === "(") {
+      const value = sum();
+      take();
+      return value;
+    }
+    if (token === "-") {
+      return -factor();
+    }
+    return Number(token);
+  };
+  const product = (): number => {
+    let value = factor();
+    while (tokens[at] === "*" || tokens[at] === "/") {
+      const op = take();
+      const right = factor();
+      value = op === "*" ? value * right : value / right;
+    }
+    return value;
+  };
+  const sum = (): number => {
+    let value = product();
+    while (tokens[at] === "+" || tokens[at] === "-") {
+      const op = take();
+      const right = product();
+      value = op === "+" ? value + right : value - right;
+    }
+    return value;
+  };
+  const value = sum();
+  return at === tokens.length && Number.isFinite(value) ? value : null;
+}
+
 const baseDecl = decls.find((d) => d.prop === "--spacing");
 const basePx = baseDecl ? parseLengthPx(baseDecl.value, 0) : null;
 const errors: string[] = [];
@@ -104,7 +206,7 @@ for (const { prop, value, line } of decls) {
       );
       continue;
     }
-    const px = parseLengthPx(value, step);
+    const px = resolveSumPx(value, step);
     if (px === null || !isGridMultiple(px)) {
       errors.push(
         `theme.css:${line}: ${prop}: ${value} is not a positive multiple of the ${step}px base grid`
@@ -126,7 +228,7 @@ for (const { prop, value, line } of decls) {
     }
   } else if (prop.startsWith("--radius-") && prop !== "--radius-pill") {
     checked += 1;
-    const px = parseLengthPx(value, step);
+    const px = resolveSumPx(value, step);
     if (px === null || !isGridMultiple(px)) {
       errors.push(
         `theme.css:${line}: ${prop}: ${value} is not a positive multiple of the ${step}px base grid`

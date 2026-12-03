@@ -10,7 +10,7 @@
    * should be a connected card, with the title inside, and the options".
    *
    * The question and the foot stand on the options' names' text edge: the
-   * frame's padding and a bare option's side room and edge (`tile-words-inset`).
+   * frame's padding and a bare option's text edge (theme.css `--tile-bare-text`).
    */
   import type { Snippet } from "svelte";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
@@ -57,7 +57,7 @@
 >
   {#if question}
     <p
-      class="m-0 max-w-measure tile-words-inset type-label text-balance text-tx wrap-anywhere"
+      class="m-0 max-w-measure px-(--tile-bare-text) type-label text-balance text-tx wrap-anywhere"
       id="{uid}-question"
     >
       {question}
@@ -77,7 +77,7 @@
     {@render children()}
   </OptionGroup>
   {#if foot}
-    <div class="min-w-0 tile-words-inset">
+    <div class="min-w-0 px-(--tile-bare-text)">
       {@render foot()}
     </div>
   {/if}

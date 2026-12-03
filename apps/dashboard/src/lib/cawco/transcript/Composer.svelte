@@ -838,9 +838,7 @@
   data-keeps-draft
   data-safe-bottom
   bind:this={dockEl}
-  style:--dock-foot={flush
-    ? undefined
-    : "calc(var(--spacing-space-4) + var(--safe-bottom))"}
+  style:--dock-foot={flush ? undefined : "var(--float-foot)"}
   style:--composer-w={flush ? "100%" : undefined}
   style:--layer-foot="calc({dockFoot.panel}px + var(--tray-row) +
   var(--spacing-space-2))"

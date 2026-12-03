@@ -272,7 +272,7 @@
             class="grid grid-cols-(--damaged-cols) items-box-start gap-x-space-2 gap-y-space-1 py-space-2 pe-space-3 ps-(--damaged-lead)"
             data-flip
             style:--damaged-cols="1fr auto"
-            style:--damaged-lead={"calc(var(--spacing-space-3) + var(--spacing-row-compact) + var(--spacing-space-3))"}
+            style:--damaged-lead="var(--spacing-card-text)"
           >
             <p data-slot="words" class="m-0 type-meta text-red" role="alert">
               {damagedHubRecordWords("notices", damaged)}

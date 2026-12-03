@@ -73,7 +73,7 @@
     "control hitbox pointer-coarse:hitbox:touch-area rounded-sm",
     "mark-line flex w-fit",
     "items-center justify-between gap-field-glyph whitespace-nowrap",
-    "[--hit-edge:1px]",
+    "hit-edge-hair",
     "px-space-3 text-tx",
     "type-body disabled:cursor-not-allowed",
     "data-placeholder:text-tx-2",

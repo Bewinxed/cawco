@@ -68,7 +68,7 @@
   class="group/peek grid grid-cols-(--peek-cols) gap-x-space-3 gap-y-space-1 ms-(--peek-ms) mt-0 mb-space-2 py-space-1 pe-0 ps-space-3 border-s border-s-ui-2 type-meta leading-icon-lg data-phone:type-label data-phone:font-normal data-phone:leading-row-compact"
   data-phone={phone || undefined}
   style:--peek-cols="max-content minmax(0, 1fr)"
-  style:--peek-ms={"calc(var(--spacing-space-3) + var(--spacing-icon-md) + var(--spacing-space-2))"}
+  style:--peek-ms="var(--spacing-icon-row-text)"
 >
   {#if conversation?.purpose}
     <span data-slot="find-peek-label" class="text-tx-2">purpose</span>

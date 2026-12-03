@@ -995,7 +995,7 @@
   data-slot="finder"
   class={cn("group/finder flex flex-col min-h-0 max-h-full text-tx", className)}
   data-phone={phone || undefined}
-  style:--acts-ms={"calc(var(--spacing-space-3) + var(--spacing-icon-md) + var(--spacing-space-2))"}
+  style:--acts-ms="var(--spacing-icon-row-text)"
 >
   {#if !phone}
     {@render field_()}

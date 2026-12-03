@@ -578,11 +578,11 @@
      been focused using the keyboard" (tailwindcss.com/docs/hover-focus-
      and-other-states). */
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
+    outline: var(--focus-ring-w) solid var(--color-accent);
+    outline-offset: var(--focus-ring-offset);
     /* A scroller brings a focused control in with room for its ring, so
        the scroller's edge never cuts it. */
-    scroll-margin: calc(2px + 2px);
+    scroll-margin: calc(var(--focus-ring-w) + var(--focus-ring-offset));
   }
 
   /* A select and the rows: the ring sits on the element's own border box. */
@@ -643,7 +643,7 @@
     outline-style: none;
 
     @media (forced-colors: active) {
-      outline: 2px solid transparent;
+      outline: var(--focus-ring-w) solid transparent;
       outline-offset: -2px;
     }
   }
@@ -914,6 +914,23 @@
       [data-open]:not([data-open="false"])
     ) {
     --r-foot: 0px;
+  }
+}
+/* A row of items in one capsule of glass (BarGlass's, a player's row of
+   controls, MediaPlayer): its items `glass-pad` apart and inset, concentric
+   in its end's radius (theme.css `--glass-round`) by where each stands, the join
+   between neighbours `radius-xs`; under a finger they stand space-4 apart. */
+@utility glass-row {
+  @apply concentric-row r-inset-glass-pad r-join-xs hit-gap-x-glass-pad;
+  --r-outer: var(--glass-round);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-glass-pad);
+  padding: var(--spacing-glass-pad);
+  border-radius: var(--radius-pill);
+  @variant coarse {
+    gap: var(--spacing-space-4);
+    --hit-gap-x: var(--spacing-space-4);
   }
 }
 @utility r-join-* {
@@ -1386,8 +1403,10 @@
 @utility fade-len-* {
   --fade-len: --value(--spacing-*, [*]);
 }
+/* A hit area reaching past a bordered box's edge by its border (theme.css
+   `--border-w`), so a neighbour's area starts where the border ends. */
 @utility hit-edge-hair {
-  --hit-edge: 1px;
+  --hit-edge: var(--border-w);
 }
 @utility tray-indent-* {
   --ask-indent: --value(--spacing-*);
@@ -2978,22 +2997,13 @@
   max-inline-size: var(--block-room, 100cqi);
 }
 /* A reply's Preview frame: its padding, and how far a bare option under a
-   drawing reaches past its own box toward the frame, so its pick's highlight
-   stands 4px inside the frame's edge (`tile-bleed`; the owner on the preview
-   pick, 2026-12-01: "the highlighted frame should be 4px away from the
-   frame"). */
+   drawing reaches past its own box toward the frame (theme.css
+   `tile-bleed`), so its pick's highlight stands `pick-inset` inside the
+   frame's edge (the owner on the preview pick, 2026-12-01: "the highlighted
+   frame should be 4px away from the frame"). */
 @utility preview-frame {
   padding: var(--spacing-preview-frame);
-  --tile-bleed: max(
-    0px,
-    calc(var(--spacing-preview-frame) - var(--spacing-space-1))
-  );
-}
-/* Words standing on a bare option's text edge in its card (OptionCard's
-   question and foot): its side room and a control's 1px edge (theme.css
-   `control`, `--box-edge`). */
-@utility tile-words-inset {
-  padding-inline: calc(var(--spacing-tile-bare-px) + 1px);
+  --tile-bleed: var(--spacing-tile-bleed);
 }
 /* A bare option reaching `--tile-bleed` past its box above and below, its
    words held where they stood by as much padding: its pick's highlight

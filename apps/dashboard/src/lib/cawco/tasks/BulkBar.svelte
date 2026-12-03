@@ -129,8 +129,8 @@
   })}
   role="toolbar"
   style:--z="calc(var(--layer-bar) + 10)"
-  style:--off-bottom="calc(var(--spacing-space-4) + var(--safe-bottom, 0px))"
-  style:--off-bottom-phone={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-2))"}
+  style:--off-bottom="var(--float-foot)"
+  style:--off-bottom-phone={"calc(var(--composer-top) + var(--spacing-space-2))"}
   style:--min-h="calc(var(--spacing-control-sm) + var(--spacing-space-2))"
 >
   {#if run}

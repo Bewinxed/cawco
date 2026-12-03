@@ -92,7 +92,7 @@
 <div
   data-slot="actions-ledger"
   style:--card-cols="var(--spacing-row-compact) minmax(0, 1fr) auto"
-  style:--lead-w="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+  style:--lead-w="var(--spacing-row-text)"
 >
   <Table.Root
     data-actions

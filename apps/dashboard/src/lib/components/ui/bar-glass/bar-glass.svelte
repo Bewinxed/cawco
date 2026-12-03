@@ -148,7 +148,7 @@
   {...attributes}
   data-slot="tools"
   class={[
-    "group/tools relative isolate flex items-center gap-space-1 p-space-1 rounded-pill concentric-row r-inset-space-1 r-join-xs hit-gap-x-space-1 coarse:gap-space-4 coarse:hit-gap-x-space-4 before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:glass-ground before:edge-flow before:glass-backdrop before:pointer-events-none contrast-more:before:edge-ink-tx-2 contrast-more:before:backdrop-filter-none reduced-transparency:before:edge-ink-tx-2 reduced-transparency:before:backdrop-filter-none",
+    "group/tools relative isolate glass-row before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:glass-ground before:edge-flow before:glass-backdrop before:pointer-events-none contrast-more:before:edge-ink-tx-2 contrast-more:before:backdrop-filter-none reduced-transparency:before:edge-ink-tx-2 reduced-transparency:before:backdrop-filter-none",
     // A title's words may take two lines on a phone (ArtifactMenu): its
     // ground grows with them.
     form === "title" ? "before:hidden min-h-control-md" : "h-control-md",
@@ -156,7 +156,7 @@
     // (`--bar-room`: centred in the bar on a desk, `--tools-top` down on a
     // phone), where a counted item's badge stops its lift (BarItem).
     form === "bar" &&
-      "[--bar-room:calc((var(--spacing-control-lg)_-_var(--spacing-control-md))_/_2)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-(--tools-top) @max-desk/shell:p-0 @max-desk/shell:rounded-s-(--tools-round) @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[--r-inner:var(--tools-round)] @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
+      "[--bar-room:var(--spacing-top-bar-glass)] @max-desk/shell:[--bar-room:var(--tools-top)] @max-desk/shell:self-start @max-desk/shell:h-control-sm @max-desk/shell:mt-(--tools-top) @max-desk/shell:p-0 @max-desk/shell:rounded-s-(--tools-round) @max-desk/shell:rounded-e-none @max-desk/shell:caw-neck-(--tools-neck) @max-desk/shell:[--r-inner:var(--tools-round)] @max-desk/shell:[&_[data-bar-item]]:rounded-e-none @max-desk/shell:[&_[data-bar-item]]:w-control-sm @max-desk/shell:[&_[data-bar-item]]:min-w-control-sm @max-desk/shell:[&_[data-bar-item]]:h-control-sm",
   ]}
   bind:this={node}
   {@attach (glass) => (form === "title" ? undefined : placeItems(glass))}
@@ -165,8 +165,7 @@
   data-flare={flare}
   data-joined={drawnOut ? "" : undefined}
   style:--flare="var(--radius-lg)"
-  style:--r-outer="calc(var(--spacing-control-md) / 2)"
-  style:--tools-top={"calc(var(--spacing-control-lg) - var(--spacing-control-md) / 2 - var(--spacing-control-sm) / 2)"}
+  style:--tools-top={"calc(var(--top-bar-tabs) - var(--spacing-control-sm) / 2)"}
   style:--tools-round="calc(var(--spacing-control-sm) / 2)"
   style:--tools-neck={"calc((var(--spacing-control-md) - var(--spacing-control-sm)) / 2)"}
 >

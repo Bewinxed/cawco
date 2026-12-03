@@ -286,7 +286,7 @@
 <div
   data-slot="detail"
   class="flex flex-col gap-space-4 px-space-3 pb-space-4 @sm/table:ps-(--detail-lead)"
-  style:--detail-lead={"calc(var(--spacing-row-compact) + var(--spacing-space-3) * 2)"}
+  style:--detail-lead="var(--spacing-card-text)"
 >
   {#if condition}
     <section

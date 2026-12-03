@@ -376,7 +376,7 @@
     data-slot="dock"
     data-safe-bottom
     class="absolute inset-x-0 bottom-(--dock-bottom) z-40 mx-auto flex w-(--composer-w) max-w-full flex-col gap-space-2 max-desk:w-full"
-    style:--dock-bottom="calc(var(--spacing-space-4) + var(--safe-bottom))"
+    style:--dock-bottom="var(--float-foot)"
     onsubmit={(event) => {
       event.preventDefault();
       sendNote();

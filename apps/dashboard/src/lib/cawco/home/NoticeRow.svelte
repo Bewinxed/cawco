@@ -84,8 +84,8 @@
       class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press motion-safe:active:transform-(--tpress) coarse:after:start-(--hit-start) coarse:after:end-(--hit-end) hover:bg-ui hover:text-tx"
       onclick={ondismiss}
       style:--tpress="scale(var(--press-scale))"
-      style:--hit-start={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 - var(--x-ink))"}
-      style:--hit-end={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 + var(--x-ink))"}
+      style:--hit-start={"calc(-1 * var(--hit-overhang) - var(--x-ink))"}
+      style:--hit-end={"calc(var(--x-ink) - var(--hit-overhang))"}
       type="button"
     >
       <IconClose aria-hidden="true" class="size-icon-sm" />

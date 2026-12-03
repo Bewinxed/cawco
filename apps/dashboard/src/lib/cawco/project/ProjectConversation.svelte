@@ -465,7 +465,7 @@
    * instead.
    */
   const reserved = $derived(
-    `calc(var(--spacing-space-4) + var(--safe-bottom) + ${composerFoot > 0 ? `${composerFoot}px` : "var(--composer-panel)"} + var(--spacing-space-2))`
+    `calc(var(--float-foot) + ${composerFoot > 0 ? `${composerFoot}px` : "var(--composer-panel)"} + var(--spacing-space-2))`
   );
 </script>
 
@@ -503,7 +503,7 @@
   class="relative flex h-full min-h-0 flex-auto flex-col timeline-scope-transcript-head"
   data-caw-panel
   data-caw-tab={onPreview ? "preview" : "assistant"}
-  style:--bar-room={shown || sheet ? "var(--spacing-control-lg)" : undefined}
+  style:--bar-room={shown || sheet ? "var(--spacing-bar-float)" : undefined}
 >
   {#if (shown || sheet) && !onPreview}
     <BarFloat tint="bg-bg-2">
@@ -592,7 +592,7 @@
             browsingHarness={undefined}
             docked={{
               draft: lead.draft,
-              headRoom: "var(--spacing-control-lg)",
+              headRoom: "var(--spacing-bar-float)",
             }}
             focused={!onPreview}
             afterRows={setup ? setupTail : atWorkTail}
@@ -676,7 +676,7 @@
             <div
               class="absolute inset-x-0 bottom-(--off-bottom) z-40 mx-auto w-(--composer-w)"
               data-safe-bottom
-              style:--off-bottom={"calc(var(--spacing-space-4) + var(--safe-bottom))"}
+              style:--off-bottom={"var(--float-foot)"}
               in:crossIn
             >
               <Alert role="status" surface="card">

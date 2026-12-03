@@ -243,7 +243,7 @@
         data-project-page
         data-safe-bottom
         data-slot="project-page"
-        style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
+        style:--bar-reach={"calc(var(--composer-top) + var(--spacing-space-3))"}
       >
         <ProjectHead
           {lead}
