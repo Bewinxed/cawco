@@ -452,10 +452,84 @@ const FIND: FindAnswer = {
   timing: { namesMs: 4, transcriptsMs: null },
 };
 
+/**
+ * The things the inline chips part names (inline-chips-part.svelte), each
+ * a `cawco:` reference's id, as the hub's reads below answer them: a task
+ * with a to-do, a session's plan and its steps, a routine, and a workspace
+ * on build-box. A commit and a file name the work item the migration
+ * check was changed in.
+ */
+export const CHIP_IDS = {
+  machine: BUILD,
+  machineAway: "m-nimbus-build-02",
+  project: "p-cockpit",
+  task: "p-cockpit/tsk-142",
+  todo: "p-cockpit/tsk-142/td-2",
+  plan: SESSIONS.asking,
+  step: `${SESSIONS.asking}/s2`,
+  routine: "rt-nightly-copy",
+  workspace: "ws-hub-copy",
+  commit: `${CHANGED_IN}/4f2a9c1`,
+  file: `${CHANGED_IN}/scripts/migration-check.ts`,
+} as const;
+
+/** The task the chips name, as the hub reads one task. */
+const CHIP_TASK = {
+  id: "tsk-142",
+  title: "Copy the hub's database before every migration check",
+  stage: "doing",
+  description: "",
+  comments: [],
+  todos: [
+    { id: "td-1", text: "Make the copy under /tmp", done: true },
+    { id: "td-2", text: "Run the check on the copy", done: false },
+  ],
+};
+
+/** The asking session's plan, as the hub reads a session's plan. */
+const CHIP_PLAN = {
+  source: "claude",
+  steps: [
+    {
+      id: "s1",
+      content: "List the migrations nightly adds over main",
+      depth: 0,
+      status: "completed",
+    },
+    {
+      id: "s2",
+      content: "Run the check on a copy of the hub's database",
+      depth: 0,
+      status: "in_progress",
+    },
+    {
+      id: "s3",
+      content: "Report which migrations pass",
+      depth: 0,
+      status: "pending",
+    },
+  ],
+};
+
 /** What the stand-in hub answers, by path. */
 const ANSWERS: Record<string, () => unknown> = {
   [hubPath(hub.api.find)]: () => FIND,
   [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
+  [hubPath(
+    hub.api.projects({ id: CHIP_IDS.project }).tasks({ taskId: CHIP_TASK.id })
+  )]: () => CHIP_TASK,
+  [hubPath(hub.api.instances({ id: SESSIONS.asking }).plan)]: () => CHIP_PLAN,
+  [hubPath(hub.api.routines({ id: CHIP_IDS.routine }))]: () => ({
+    id: CHIP_IDS.routine,
+    name: "Nightly migration check",
+    enabled: true,
+    prompt: "Copy the hub's database and run tonight's migrations against it.",
+    projectId: CHIP_IDS.project,
+  }),
+  [hubPath(hub.api.workspaces({ id: CHIP_IDS.workspace }).opens)]: () => ({
+    kind: "machine",
+    machineId: BUILD,
+  }),
 };
 
 let stood = false;
