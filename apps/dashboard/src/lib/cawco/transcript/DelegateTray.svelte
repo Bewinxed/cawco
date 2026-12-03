@@ -1297,7 +1297,7 @@
      the delegate card draws it (a queued delegate has no session to open
      until it starts). -->
 {#snippet rowEnd(item: TrayChild)}
-  <span class="flex-none text-sm text-tx-2 num"
+  <span class="flex-none type-meta text-tx-2 num"
     >{span(item.createdAt, item.endedAt ?? minute)}</span
   >
   {#if !item.queued}
@@ -1449,10 +1449,10 @@
     <div class="mark-line flex items-center gap-space-2 min-w-0">
       {@render mark(item, false)}
       <span
-        class="flex-initial min-w-0 text-base font-medium text-tx overflow-clip text-ellipsis whitespace-nowrap"
+        class="flex-initial min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
         >{item.title}</span
       >
-      <span class="flex-none ms-auto text-sm text-tx-2 whitespace-nowrap"
+      <span class="flex-none ms-auto type-meta text-tx-2 whitespace-nowrap"
         >{failedWhen(item)}</span
       >
       <a
@@ -1466,7 +1466,7 @@
       </a>
     </div>
     <p
-      class="m-0 ps-(--sacts-start) text-sm text-red overflow-clip text-ellipsis whitespace-nowrap"
+      class="m-0 ps-(--sacts-start) type-meta text-red overflow-clip text-ellipsis whitespace-nowrap"
     >
       {item.error || "It failed without saying why."}
     </p>
@@ -1512,7 +1512,7 @@
                     class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
                     >{other.title}</span
                   >
-                  <span class="flex-none text-sm text-tx-2">{other.state}</span>
+                  <span class="flex-none type-meta font-medium text-tx-2">{other.state}</span>
                 </DropdownMenu.Item>
               {/each}
             </DropdownMenu.Content>
@@ -1592,12 +1592,12 @@
     <div class="mark-line flex items-center gap-space-2 min-w-0">
       {@render mark(item, false)}
       <span
-        class="flex-initial min-w-0 text-base font-medium text-tx overflow-clip text-ellipsis whitespace-nowrap"
+        class="flex-initial min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
         >{item.title}</span
       >
       <!-- A folded delegate's state gives way before its title does. -->
       <span
-        class="flex-initial ms-auto text-sm text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-orange status-failed:text-red"
+        class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-orange status-failed:text-red"
         data-delegate-tray-tone={tone}
         data-status={chip.item.stalled ? "failed" : tone}
         >{stateWords(chip)}</span
@@ -1771,7 +1771,7 @@
             data-slot="shead"
             class="flex h-control-lg items-center gap-space-2 pe-space-2 ps-space-4"
           >
-            <h2 class="flex-auto min-w-0 m-0 text-base font-medium text-tx">
+            <h2 class="flex-auto min-w-0 m-0 type-label text-tx">
               {#if shelf === "failed"}
                 {failures.length === 1
                   ? "1 failure needs a decision"
@@ -1890,7 +1890,7 @@
             <div class="mark-line flex items-center gap-space-2 mb-space-2">
               {@render mark(item, false)}
               <span
-                class="flex-auto min-w-0 text-base font-medium text-tx overflow-clip text-ellipsis whitespace-nowrap"
+                class="flex-auto min-w-0 type-label text-tx overflow-clip text-ellipsis whitespace-nowrap"
                 >{item.title}</span
               >
               <span

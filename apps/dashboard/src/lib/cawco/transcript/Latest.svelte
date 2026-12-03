@@ -35,7 +35,7 @@
   class={elevatedVariants({
     look: "note",
     class:
-      "py-0 select-none mark-line pressable inline-flex items-center gap-space-2 h-control-sm text-base font-medium text-tx hover:bg-ui",
+      "py-0 select-none mark-line pressable inline-flex items-center gap-space-2 h-control-sm type-label text-tx hover:bg-ui",
   })}
   onclick={onjump}
   type="button"

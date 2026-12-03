@@ -1115,7 +1115,7 @@
            machine's words, and the way on. -->
       <div
         data-slot="relaunch-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 text-sm font-normal wrap-anywhere text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta wrap-anywhere text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >
@@ -1132,7 +1132,7 @@
     {:else if sender.sendNotice}
       <div
         data-slot="send-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 text-sm font-normal text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >
@@ -1157,7 +1157,7 @@
       </div>
     {:else if sender.signInNote}
       <p
-        class="pointer-events-auto px-space-3 text-sm font-normal text-tx-2"
+        class="pointer-events-auto px-space-3 type-meta text-tx-2"
         role="status"
         transition:unfold
       >
@@ -1169,7 +1169,7 @@
            sign-in's note takes. -->
       <p
         data-slot="composer-note"
-        class="pointer-events-auto px-space-3 text-sm font-normal text-tx-2"
+        class="pointer-events-auto px-space-3 type-meta text-tx-2"
         transition:unfold
       >
         {note}
@@ -1236,7 +1236,7 @@
         <div
           data-composer-shown={queued.edit.shown || undefined}
           data-slot="edit-row"
-          class="group/edit data-composer-shown:[&_[data-keep]]:filter-none pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-space-2 pt-space-1 text-sm font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:blur-(length:--spacing-space-1) [&_[data-keep]]:transition-fade-blur data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) motion-safe:[&_[data-keep]]:translate-y-space-2 motion-safe:[&_[data-keep]]:transition-fade-slide-blur coarse:[&_[data-keep]]:inline-flex"
+          class="group/edit data-composer-shown:[&_[data-keep]]:filter-none pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-space-2 pt-space-1 type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:blur-(length:--spacing-space-1) [&_[data-keep]]:transition-fade-blur data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) motion-safe:[&_[data-keep]]:translate-y-space-2 motion-safe:[&_[data-keep]]:transition-fade-slide-blur coarse:[&_[data-keep]]:inline-flex"
           bind:this={queued.editRow}
           style:--edit-inset="{queued.edit.inset}px"
           style:bottom="{queued.edit.base}px"
@@ -1415,7 +1415,7 @@
                         {#if entry.detail}
                           <span
                             data-slot="e-detail"
-                            class="min-w-0 flex-auto overflow-clip text-sm font-normal text-ellipsis whitespace-nowrap text-tx-2"
+                            class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
                             >{entry.detail}</span
                           >
                         {/if}
@@ -1638,7 +1638,7 @@
             <span
               data-slot="more"
               aria-hidden="true"
-              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-(--cin-ctl) w-18 translate-raw-(--roll-move) items-center justify-end text-sm font-normal whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num group-data-asking/cin:invisible group-data-asking/dock:invisible"
+              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-(--cin-ctl) w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num group-data-asking/cin:invisible group-data-asking/dock:invisible"
               >+{fieldFold.lines - 1}
               {fieldFold.lines === 2 ? "line" : "lines"}</span
             >

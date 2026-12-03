@@ -253,7 +253,7 @@
        the title at the text column, the state in words after it. Each
        state cell is one grid cell, so the outgoing mark or word and the
        incoming one cross-fade in place. -->
-  <h2 class="rail-line text-base font-medium text-tx mb-space-2">
+  <h2 class="rail-line type-label text-tx mb-space-2">
     <span data-slot="rail-cell" class="rail-cell inline-grid">
       {#if answered}
         <span
@@ -284,31 +284,31 @@
       {#if answered}
         <span
           data-slot="done"
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill text-base font-medium whitespace-nowrap bg-bg-2 text-green"
+          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-green"
           in:pillSwap
           out:pillSwap><span>answered</span></span
         >
       {:else if dismissed}
         <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill text-base font-medium whitespace-nowrap bg-bg-2 text-tx-2"
+          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
           in:pillSwap
           out:pillSwap><span>dismissed</span></span
         >
       {:else if withdrawn}
         <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill text-base font-medium whitespace-nowrap bg-bg-2 text-tx-2"
+          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
           in:pillSwap
           out:pillSwap><span>withdrawn</span></span
         >
       {:else if failed}
         <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill text-base font-medium whitespace-nowrap bg-bg-2 text-tx-2"
+          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
           in:pillSwap
           out:pillSwap><span>not asked</span></span
         >
       {:else}
         <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill text-base font-medium whitespace-nowrap bg-bg-2 text-orange"
+          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-orange"
           in:pillSwap
           out:pillSwap><span>needs you</span></span
         >
@@ -361,7 +361,7 @@
         in:crossIn
       >
         <span
-          class="text-base font-medium uppercase tracking-caps text-tx-2 flex-none"
+          class="type-label uppercase tracking-caps text-tx-2 flex-none"
           >Answered</span
         >{otherText(q)}
       </p>
@@ -374,7 +374,7 @@
       in:crossIn
     >
       <span
-        class="text-base font-medium uppercase tracking-caps text-tx-2 flex-none"
+        class="type-label uppercase tracking-caps text-tx-2 flex-none"
         >In your own words</span
       >{freeform}
     </p>
