@@ -184,7 +184,7 @@
     data-slot="cards"
     class={[
       !phone.current && "kit-edge-fade-block",
-      "m-0 flex min-h-control-lg flex-auto list-none flex-col gap-space-1 overflow-y-auto p-0 max-phone:flex-none max-phone:overflow-visible",
+      "m-0 flex min-h-control-lg flex-auto list-none flex-col gap-space-1 overflow-y-auto edge-room max-phone:flex-none max-phone:overflow-visible",
     ]}
     bind:this={list}
     {@attach reflow()}

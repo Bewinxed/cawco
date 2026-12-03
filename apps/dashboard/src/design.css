@@ -1700,6 +1700,20 @@
     transparent 0
   );
 }
+/* A scroller of raised pieces (a row of chips, a column of cards, a board
+   of lanes): room inside its clip for its children's edge, the ring and
+   shadow the edge rule draws outside their boxes, given back by an equal
+   negative margin, so what it holds stands where it would and no edge is
+   cut at the clip. `edge-room-x` along its inline sides alone, for one
+   that already pads its block sides. */
+@utility edge-room {
+  padding: var(--spacing-edge-reach);
+  margin: calc(-1 * var(--spacing-edge-reach));
+}
+@utility edge-room-x {
+  padding-inline: var(--spacing-edge-reach);
+  margin-inline: calc(-1 * var(--spacing-edge-reach));
+}
 /* The shelf hosted session tabs stand on (Shell), its hairline one
    background layer over it: a level above the page, the ground of the level
    the hosted strip stands at (tab-strips `HOSTED_STRIP`, `level-1`), so its
