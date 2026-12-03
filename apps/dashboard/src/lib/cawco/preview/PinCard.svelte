@@ -705,7 +705,7 @@
      (Journey's recipe), and keeps a scrollbar's gutter, so an age at a
      line's end is never cut by its edge. -->
 <div
-  class="kit-edge-fade-block relative -mx-space-1 flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain px-space-1 data-whole:shrink-0"
+  class="kit-edge-fade-block relative flex min-h-0 min-w-0 flex-auto scrollbar-gutter-stable flex-col gap-space-2 overflow-x-hidden overflow-y-auto overscroll-contain edge-room-x data-whole:shrink-0"
   data-whole={squeezed || undefined}
   data-pin-room
   onscroll={readAt}
