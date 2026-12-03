@@ -1661,8 +1661,9 @@
           {/if}
         </div>
 
-        <!-- While the wheel is up its buttons fold into a deck at the pill's
-             trailing end, which is not a control: Esc, ↓ past the draft or
+        <!-- While the wheel is up its buttons fold under Send at the pill's
+             trailing end (composer-recall `foldDeck`), Send's glyph the one
+             that shows, and the deck is not a control: Esc, ↓ past the draft or
              a press outside put the wheel away. -->
         <!-- Attach + send, together and bottom-aligned, so they hold their
              box as the text above them runs on. On a coarse pointer the gap

@@ -456,18 +456,19 @@
             {declineRefused}
           </p>
         {/if}
-        <!-- Connect at the start, a worded Not now at the end: a parked call
-             must be answered, so the refusal is a word, not a cross. The
-             yes is the one coral control; it pends while the hub starts the
-             sign-in, reads Sign in again while the provider's page is open
-             (a fresh sign-in), and ends in the kit's done morph once the hub
-             signed in. Not now stays live while that page is open. -->
+        <!-- Connect at the start, a worded Not now at the end, in the kit's
+             button roles as a permission's answers are (Prompt): Connect is
+             the card's primary, Not now the neutral beside it. A parked call
+             must be answered, so the refusal is a word, not a cross.
+             Connect pends while the hub starts the sign-in, reads Sign in
+             again while the provider's page is open (a fresh sign-in), and
+             ends in the kit's done morph once the hub signed in. Not now
+             stays live while that page is open. -->
         <div
           data-slot="choice"
           class="flex flex-wrap justify-between gap-x-space-8 gap-y-space-2 mt-space-1"
         >
           <Button
-            answer="approve-strong"
             class="flex-none"
             fit="prompt"
             width="shrink"
@@ -480,7 +481,7 @@
             pending={starting}
             pendingLabel={askWords.signingIn(connect.server)}
             size="sm"
-            variant="neutral"
+            variant="primary"
           />
           <Button
             class="flex-none"
@@ -493,7 +494,7 @@
             pending={declining}
             pendingLabel={askWords.declining}
             size="sm"
-            variant="ghost"
+            variant="neutral"
           />
         </div>
       </section>

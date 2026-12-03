@@ -58,8 +58,26 @@ export const SESSIONS = {
   idle: idOf(7),
 } as const;
 
+/** A conversation whose sends the composer's recall wheel rolls through (composer-recall-part.svelte). */
+export const RECALLED = idOf(40);
+
+/** What I sent in it, oldest first, with how many minutes ago. */
+const SENDS: [text: string, minutes: number][] = [
+  ["Copy the hub's database to /tmp before you touch anything", 340],
+  ["Why does the migration check read schema_version and not the files?", 310],
+  ["Run the check against the copy, not the live hub", 290],
+  ["Which hubs in the fleet still stand at 0141?", 250],
+  ["Leave nimbus-build-02 alone until it's back online", 200],
+  [
+    "Write the fix so the check treats a migration still to run as pending, not as the branch being ahead",
+    150,
+  ],
+  ["Show me the diff before you commit", 90],
+  ["Ship it to nightly once the copy passes", 30],
+];
+
 /** The asking session's delegates. */
-const DELEGATES = {
+export const DELEGATES = {
   /** At work: its card stands in the conversation. */
   working: idOf(30),
   /** Asking me to run a command on nimbus-build-02. */
@@ -598,6 +616,17 @@ export function seedParts(): void {
   const said = conversation();
   asking.blocks = said;
   asking.messages = said;
+
+  const recalled = session(RECALLED);
+  recalled.machineId = BUILD;
+  recalled.cwd = CWD;
+  recalled.harness = "claude";
+  recalled.initialized = true;
+  const sent = SENDS.map(([text, minutes]) =>
+    block("user", text, minutes, {}, RECALLED)
+  );
+  recalled.blocks = sent;
+  recalled.messages = sent;
 
   for (const [id, calls] of TAILS) {
     const tail = session(id);
