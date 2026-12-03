@@ -36,8 +36,7 @@
   }
 </script>
 
-<Alert data-slot="file-clash" surface="card">
-  <IconLayers aria-hidden="true" />
+<Alert data-slot="file-clash" icon={IconLayers} surface="card">
   <AlertTitle>{fileCardWords.clashTitle}</AlertTitle>
   <AlertDescription>
     <span
@@ -49,19 +48,21 @@
     {/if}
     <span class="mt-space-2 flex flex-wrap gap-space-2">
       <Button
-        aria-busy={pending === "keep" || undefined}
-        disabled={pending !== null}
+        disabled={pending === "restore"}
+        label={fileCardWords.keepBoth}
         onclick={() => act("keep")}
+        pending={pending === "keep"}
         size="sm"
-        variant="outline">{fileCardWords.keepBoth}</Button
-      >
+        variant="neutral"
+      />
       <Button
-        aria-busy={pending === "restore" || undefined}
-        disabled={pending !== null}
+        disabled={pending === "keep"}
+        label={fileCardWords.restoreCopy}
         onclick={() => act("restore")}
+        pending={pending === "restore"}
         size="sm"
-        variant="outline">{fileCardWords.restoreCopy}</Button
-      >
+        variant="neutral"
+      />
     </span>
   </AlertDescription>
 </Alert>

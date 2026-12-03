@@ -77,7 +77,6 @@ export const knowledgeWorkWords = {
   noMatch: (words: string) => `No files match “${words}”.`,
   /** The folder could not be listed. */
   unread: (why: string) => `Couldn’t list files. ${why}`,
-  retry: "Retry",
   /** The listing stopped at the hub’s cap. */
   truncated: (shown: number) =>
     `Showing the first ${shown.toLocaleString("en")} files.`,

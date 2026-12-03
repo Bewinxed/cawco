@@ -138,7 +138,7 @@
       <li>
         <canvas
           aria-label={fileCardWords.pageOf(at + 1, sizes.length)}
-          class="block aspect-(--page-ratio) w-full rounded-xs bg-bg ring-1 ring-ui"
+          class="block aspect-(--page-ratio) w-full rounded-xs bg-bg ring-1 ring-image-edge"
           data-slot="pdf-page"
           role="img"
           style:--page-ratio={size.width / size.height}

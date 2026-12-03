@@ -27,12 +27,13 @@
   import { on } from "svelte/events";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { rise as riseSurface } from "#lib/components/ui/elevated/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import {
+    IconArtifactPage,
     IconChevronLeft,
     IconChevronRight,
-    IconNotesLinear,
-    IconPenLinear,
+    IconPen,
   } from "#lib/icons.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -237,7 +238,7 @@
       <canvas
         bind:this={canvas}
         class={[
-          "block aspect-(--slide-ratio) w-(--slide-width) rounded-sm bg-bg ring-1 ring-ui",
+          "block aspect-(--slide-ratio) w-(--slide-width) rounded-sm bg-bg ring-1 ring-image-edge",
           hidden && "opacity-50",
         ]}
         aria-label={fileCardWords.slideOf(slide + 1, slides)}
@@ -264,20 +265,27 @@
       in:rise={"--duration-slow"}
       out:rise={"--duration-base"}
     >
-      {#if rising === "notes"}
+      {#if rising === "notes" && notes}
         <p
-          class={[
-            "m-0 min-h-0 overflow-y-auto p-space-3 type-body whitespace-pre-wrap",
-            notes ? "text-tx" : "text-tx-2",
-          ]}
+          class="m-0 min-h-0 overflow-y-auto p-space-3 type-body whitespace-pre-wrap text-tx"
           data-slot="notes-text"
         >
-          {notes || fileCardWords.noNotes}
+          {notes}
         </p>
+      {:else if rising === "notes"}
+        <div class="p-space-3" data-slot="notes-text">
+          <EmptyState
+            icon={IconArtifactPage}
+            inline
+            title={fileCardWords.noNotes}
+          />
+        </div>
       {:else if linesUnread}
         <p class="m-0 p-space-3 type-meta text-danger">{linesUnread}</p>
       {:else if lines && shown.length === 0}
-        <p class="m-0 p-space-3 type-meta text-tx-2">{fileCardWords.noText}</p>
+        <div class="p-space-3">
+          <EmptyState icon={IconPen} inline title={fileCardWords.noText} />
+        </div>
       {:else if lines && editor}
         {@const edits = editor}
         <fieldset
@@ -340,7 +348,7 @@
       <BarItem
         aria-controls={rising === "notes" ? "deck-rising" : undefined}
         data-slot="notes-toggle"
-        icon={IconNotesLinear}
+        icon={IconArtifactPage}
         label={fileCardWords.notes}
         onclick={() => toggle("notes")}
         pressed={rising === "notes"}
@@ -349,7 +357,7 @@
         <BarItem
           aria-controls={editing ? "deck-rising" : undefined}
           data-slot="edit-text"
-          icon={IconPenLinear}
+          icon={IconPen}
           label={fileCardWords.editText}
           onclick={() => toggle("text")}
           pressed={editing}

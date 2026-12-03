@@ -10,7 +10,6 @@
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { OnOfficeEdit } from "./file-viewer";
 
@@ -91,13 +90,15 @@
     />
     <!-- Save's room is kept while the line is as the deck has it, so the
          field holds its width as typing starts. -->
-    <span class="flex h-control-md w-16 flex-none items-center justify-center">
-      {#if saving}
-        <Spinner aria-label={fileCardWords.saving} role="status" tone="muted" />
-      {:else if dirty}
-        <Button class="w-full" onclick={save} variant="secondary"
-          >{fileCardWords.save}</Button
-        >
+    <span class="flex h-control-md w-24 flex-none items-center justify-center">
+      {#if saving || dirty}
+        <Button
+          class="w-full"
+          label={fileCardWords.save}
+          onclick={save}
+          pending={saving}
+          variant="neutral"
+        />
       {/if}
     </span>
   </div>

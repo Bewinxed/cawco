@@ -31,12 +31,16 @@
     WORKBOOK_VALUES_HEADER,
   } from "@cawco/core/file-kinds";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import Markdown from "#lib/cawco/Markdown.svelte";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import frameBones from "#lib/components/ui/skeleton/bones/kit-frame.bones.json";
+  import markdownBones from "#lib/components/ui/skeleton/bones/projects-folder-file-markdown.bones.json";
+  import textBones from "#lib/components/ui/skeleton/bones/projects-folder-file-text.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import type { HubFile } from "#lib/platform/hub-file.js";
   import { failureWords, hubFileRead } from "#lib/platform/hub-read.js";
-  import { reveal, revealOut } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import TaskOutput from "../../tasks/TaskOutput.svelte";
   import CodeView from "./CodeView.svelte";
   import DeckView from "./DeckView.svelte";
@@ -147,6 +151,14 @@
     };
   });
 
+  /** The bones the file stands as while it is read. */
+  const readingBones = $derived.by(() => {
+    if (drawnFromBytes(kind)) {
+      return frameBones;
+    }
+    return kind === "markdown" ? markdownBones : textBones;
+  });
+
   /** A view could not draw what it was handed: the card says why. */
   const failed = (why: string) => {
     read = { state: "failed", why };
@@ -169,12 +181,19 @@
       </div>
     </div>
   {:else if read.state === "reading"}
-    <div class="pt-(--side-room)" out:revealOut>
-      <div class="flex flex-col gap-space-2 p-space-4">
-        <Skeleton class="w-2/3" line="body" />
-        <Skeleton class="w-1/2" line="body" />
-      </div>
-    </div>
+    <!-- Until its bytes or words arrive, the file stands as its bones under
+         the head: a page's frame for a file drawn from its bytes, its
+         words' lines for one read as text. -->
+    <SkeletonOf
+      bones={readingBones}
+      class="flex-1"
+      column
+      fill
+      inset="var(--side-room) 0 0"
+      label={waitWords.file}
+      loading
+      place="files:file-body:{kind}"
+    />
   {:else if read.state === "failed"}
     <FileFallback {path} {source} why={read.why} />
   {:else if read.state === "bytes"}

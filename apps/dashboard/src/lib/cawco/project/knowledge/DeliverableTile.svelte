@@ -15,6 +15,7 @@
    */
   import { fileKind } from "@cawco/core/file-kinds";
   import { knowledgeWorkWords } from "@cawco/core/words/knowledge-work";
+  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import LiveDot from "#lib/components/ui/live-dot/live-dot.svelte";
   import { glyphOf, nameParts } from "../../transcript/doc-face";
   import type { Deliverable } from "./workstreams";
@@ -60,7 +61,11 @@
 
 <a
   aria-current={open ? "page" : undefined}
-  class="group/file flex min-w-0 flex-col overflow-clip rounded-lg bg-bg text-tx no-underline ring-1 ring-ui shadow-sm transition-[box-shadow] duration-(--duration-fast) ease-out hover:ring-ui-3 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 aria-current-page:ring-2 aria-current-page:ring-accent"
+  class={edgeVariants({
+    rise: "flat",
+    class:
+      "group/file press-tint flex min-w-0 flex-col overflow-clip rounded-lg text-tx no-underline transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 aria-current-page:ring-2 aria-current-page:ring-accent",
+  })}
   data-deliverable={file.path}
   data-kind={kind}
   {href}

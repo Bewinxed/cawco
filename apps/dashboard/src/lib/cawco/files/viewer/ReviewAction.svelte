@@ -9,7 +9,6 @@
   import type { OfficeEdit } from "@cawco/core/file-viewer";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { OnOfficeEdit } from "./file-viewer";
 
@@ -46,21 +45,17 @@
 
 <div class="flex flex-col items-end gap-space-1">
   <div class="flex flex-none items-center gap-space-2">
-    <!-- The wait stands in a room of its own, so the buttons keep their
-         place while an edit is sent. -->
-    <span class="flex size-icon-sm items-center justify-center">
-      {#if sending}
-        <Spinner aria-label={fileCardWords.saving} box="small" tone="muted" />
-      {/if}
-    </span>
     {#each actions as action (action.label)}
       <Button
         aria-describedby={describedby}
-        disabled={sending !== null}
+        disabled={sending !== null && sending !== action.label}
+        label={action.label}
         onclick={() => send(action.label, action.edit)}
+        pending={sending === action.label}
+        pendingLabel={fileCardWords.saving}
         size="xs"
-        variant="secondary">{action.label}</Button
-      >
+        variant="neutral"
+      />
     {/each}
   </div>
   {#if refused}

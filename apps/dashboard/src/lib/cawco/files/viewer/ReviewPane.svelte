@@ -11,7 +11,9 @@
    * the document comes back drawn again; without it the pane only reads.
    */
   import { fileCardWords as words } from "@cawco/core/words/file-viewer";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
+  import { IconChat, IconPen } from "#lib/icons.js";
   import { formatTimestamp } from "#lib/utils/time.js";
   import type { DocChange, DocReview, OnOfficeEdit } from "./file-viewer";
   import ReviewAction from "./ReviewAction.svelte";
@@ -84,9 +86,9 @@
   </div>
   <Tabs.Content layout="scroll" value="changes">
     {#if review.changes.length === 0}
-      <p class="m-0 px-space-4 py-space-3 type-body text-tx-2">
-        {words.noChanges}
-      </p>
+      <div class="px-space-4 py-space-3">
+        <EmptyState icon={IconPen} inline title={words.noChanges} />
+      </div>
     {:else}
       <ol class="m-0 flex list-none flex-col divide-y divide-ui p-0">
         {#each review.changes as change (change.key)}
@@ -143,9 +145,9 @@
   </Tabs.Content>
   <Tabs.Content layout="scroll" value="comments">
     {#if review.comments.length === 0}
-      <p class="m-0 px-space-4 py-space-3 type-body text-tx-2">
-        {words.noComments}
-      </p>
+      <div class="px-space-4 py-space-3">
+        <EmptyState icon={IconChat} inline title={words.noComments} />
+      </div>
     {:else}
       <ol class="m-0 flex list-none flex-col divide-y divide-ui p-0">
         {#each review.comments as comment (comment.id)}
