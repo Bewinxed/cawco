@@ -47,6 +47,7 @@ import {
   type Thing,
   type TriggerKind,
   thingParentId,
+  triggerModeDefault,
 } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { type HeldThing, triggerWords } from "@cawco/core/words/triggers";
@@ -292,6 +293,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         return session ? [session] : [];
       }
       case "card":
+      case "cause":
       case "connection":
       case "event":
       case "project":
@@ -398,7 +400,12 @@ export const createTriggers = (deps: TriggersDeps) => {
         harness: set.harness,
         ...(set.model ? { model: set.model } : {}),
         ...(set.account ? { account: set.account } : {}),
-        mode: set.mode,
+        // Fleet watch's run asks the person for what it proposes (an admin
+        // write): never in Full Send, which would run it unasked (asks.ts).
+        mode:
+          event.kind === "fleet-watch" && set.mode === "fullSend"
+            ? triggerModeDefault(set.harness)
+            : set.mode,
         mayStart: [ANY_TYPE],
         skills: [EVENT_SKILLS[event.kind]],
         origin: "event",
@@ -500,10 +507,11 @@ export const createTriggers = (deps: TriggersDeps) => {
       event.kind === "fleet-watch"
         ? { to: "lost", why }
         : hold(project, event, why);
-    if (!project.eventsOn) {
+    const gate = (event.gate ? db.project(event.gate) : undefined) ?? project;
+    if (!gate.eventsOn) {
       return wait(triggerWords.heldOff);
     }
-    const capped = deps.caps.quiets(project.id);
+    const capped = deps.caps.quiets(gate.id);
     if (capped !== undefined) {
       return wait(triggerWords.heldCapped(capped));
     }
@@ -613,6 +621,8 @@ export const createTriggers = (deps: TriggersDeps) => {
           : `the routine ${thing.id} was deleted`;
       case "session":
         return row(thing.id) ? undefined : `the session ${thing.id} is gone`;
+      // A fleet-watch cause's trigger is never held (fleet-watch.ts).
+      case "cause":
       case "event":
       case "project":
       case "task":

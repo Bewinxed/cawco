@@ -77,3 +77,17 @@ export const watchWords = {
       : "Jev is off: the signals above still work.",
   ],
 } as const;
+
+/** What fleet watch says of a cause, as the tail of a line or a wake's words. */
+export const causeWords = {
+  /** Its task was filed. */
+  filed: "filed as a task",
+  /** An unclear or impossible brief went back to its writer. */
+  brief: "its brief went back to whoever wrote it",
+  /** Why a cause's overseer run was woken, after the session's link. */
+  woke: {
+    second: "is the second session on a cause not yet diagnosed",
+    steward: "kept on after it was told",
+    person: "kept on after its steward was told",
+  },
+} as const;
