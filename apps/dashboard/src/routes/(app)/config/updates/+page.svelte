@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { blur } from "svelte/transition";
 
+  import EditorSection from "#lib/cawco/config/EditorSection.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
@@ -20,10 +21,10 @@
   import UpdateTable from "#lib/cawco/updates/UpdateTable.svelte";
   import { updates } from "#lib/cawco/updates/updates.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconChevronRight, IconDownload, IconMonitor } from "#lib/icons.js";
   import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
-  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
 
   /**
@@ -91,7 +92,6 @@
   });
 
   const notes = $derived(release ? releaseNotes(release.notes) : null);
-  let foldOpen = $state(false);
 
   // The switch shows the stored value again when a save is refused.
   let switchKey = $state(0);
@@ -236,61 +236,51 @@
         {/key}
       </div>
       {#if release && notes}
-        <div data-slot="fold" class="type-label">
-          <button
-            aria-expanded={foldOpen}
-            class="select-none group mark-line inline-flex items-center gap-space-1 text-tx-2"
-            onclick={() => {
-              foldOpen = !foldOpen;
-            }}
-            type="button"
-          >
+        <Collapsible.Root>
+          <Collapsible.Trigger class="group" look="fold">
             <IconChevronRight
               data-chev
-              class="size-icon-sm transition-[rotate] duration-(--duration-fast) ease-out group-aria-expanded:rotate-90"
+              aria-hidden="true"
+              class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
+              style="--chev-turn: rotate(90deg)"
             />
             <span>What's new in {displayVersion(release.version)}</span>
-          </button>
-          {#if foldOpen}
-            <div class="type-body pt-space-2 text-tx" transition:unfold>
+          </Collapsible.Trigger>
+          <Collapsible.Content>
+            <div class="type-body pt-space-2 text-tx">
               <ReleaseNotes source={notes.full} />
             </div>
-          {/if}
-        </div>
+          </Collapsible.Content>
+        </Collapsible.Root>
       {/if}
     </div>
 
-    <div
-      data-slot="group"
-      class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4"
+    <EditorSection
+      hue="var(--color-yellow)"
+      icon={IconMonitor}
+      label="Machines"
     >
-      <SectionHeader
-        hue="var(--color-yellow)"
-        icon={IconMonitor}
-        label="Machines"
-      >
-        {#snippet right()}
-          <div data-slot="actions" class="flex items-center gap-space-2">
-            {#if waiting.length >= 2}
-              <Button
-                variant="neutral"
-                label="Install on all {waiting.length}"
-                onclick={() => updates.installAll(machines, policy)}
-                size="sm"
-              />
-            {/if}
+      {#snippet right()}
+        <div data-slot="actions" class="flex items-center gap-space-2">
+          {#if waiting.length >= 2}
             <Button
-              failed={checkFailed}
-              label={commonWords.checkForUpdates}
-              onclick={check}
-              pending={checking}
-              pendingLabel="Checking…"
-              size="sm"
               variant="neutral"
+              label="Install on all {waiting.length}"
+              onclick={() => updates.installAll(machines, policy)}
+              size="sm"
             />
-          </div>
-        {/snippet}
-      </SectionHeader>
+          {/if}
+          <Button
+            failed={checkFailed}
+            label={commonWords.checkForUpdates}
+            onclick={check}
+            pending={checking}
+            pendingLabel="Checking…"
+            size="sm"
+            variant="neutral"
+          />
+        </div>
+      {/snippet}
       <RowFault
         data-setting-refusal="check"
         again={check}
@@ -313,6 +303,6 @@
         reason={refusedAuto?.reason}
       />
       <UpdateTable {machines} {policy} />
-    </div>
+    </EditorSection>
   {/if}
 </SectionFrame>
