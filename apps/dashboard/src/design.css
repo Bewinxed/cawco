@@ -1642,22 +1642,18 @@
 /* ---- The transcript's columns. Every row kind lays out on these four
    edges, measured from the row's own inline start: the rail, the glyph cell
    a space-3 past it, the cell (tx-w-glyph), and the text column a space-2
-   past the cell. Avatars and prose stand at 0. An inner transcript (a
+   past the cell. The rail stands on the prose's own left edge, where
+   avatars and prose stand (0), at every width. An inner transcript (a
    delegate's, a subagent's) starts at its parent's text column and repeats
-   them, so every level of nesting steps in by exactly one text column. A
-   phone's rows stand the rail on their own edge. */
+   them, so every level of nesting steps in by exactly one text column. */
 @utility tx-columns {
-  --x-rail: var(--spacing-space-2);
+  --x-rail: 0px;
   --x-glyph: calc(var(--x-rail) + var(--spacing-space-3));
   --w-glyph: var(--spacing-icon-md);
   --x-text: calc(var(--x-glyph) + var(--w-glyph) + var(--spacing-space-2));
   /* How far a hung body sits from the rail row's content edge (the glyph
      column): the text column, relative. */
   --x-hang: calc(var(--x-text) - var(--x-glyph));
-
-  @media (width < --theme(--breakpoint-desk)) {
-    --x-rail: 0px;
-  }
 }
 /* A rail-led row: in its place, its 2px rail at --x-rail and its content
    from the glyph column. The head line is the identity mark in the glyph
