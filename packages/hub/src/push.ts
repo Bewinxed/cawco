@@ -129,6 +129,7 @@ import {
   turnCollapseId,
   waitFlagCollapseId,
 } from "./notifications";
+import { talksWithPerson } from "./roles";
 import type { Decided } from "./settling-answers";
 import type { TaskEvent } from "./tasks";
 
@@ -1388,6 +1389,15 @@ export const createPush = ({
   });
 
   /**
+   * Whether session `row` is one the owner started and talks with: top
+   * level, no work item, no fleet watch triage, no summariser. Only such a
+   * session's turns and failures reach the phone; the rest are the hub's
+   * own runs or answer a parent.
+   */
+  const ownersOwn = (row: InstanceRow): boolean =>
+    !row.parentInstanceId && talksWithPerson(row) && row.kind !== "summariser";
+
+  /**
    * A push about session `row`: who it is and `said` where the lock screen
    * shows it, `text`'s first line (else `said`) sealed, under `collapseId`.
    */
@@ -1783,7 +1793,7 @@ export const createPush = ({
      * A session's turn ended with its result, and no standing instruction
      * answered it (server.ts, at the turn's end; a turn cut by a restart has
      * no result and never comes here). Pushes when the session is one the
-     * owner started: top level, not a delegate or a continuation's worker; not stopped by them; and
+     * owner started ({@link ownersOwn}); not stopped by them; and
      * waiting on them, not on work of its own ({@link ownWork}, read as the
      * turn ends): that work's end starts its next turn, and the end of the
      * turn that leaves it waiting on nothing pushes. A `silent` turn (it
@@ -1812,12 +1822,7 @@ export const createPush = ({
       const own = ownWork(instanceId, wakes);
       lifetime.after("push look grace", LOOK_GRACE_MS, () => {
         const [row] = db.getInstancesByIds([instanceId]);
-        if (
-          !row ||
-          row.parentInstanceId ||
-          row.workItemId ||
-          row.kind === "summariser"
-        ) {
+        if (!(row && ownersOwn(row))) {
           return;
         }
         if (left && artifactLeft(row, left, endedAt)) {
@@ -2206,12 +2211,7 @@ export const createPush = ({
      */
     sessionFailed(instanceId: string, reason: string): void {
       const [row] = db.getInstancesByIds([instanceId]);
-      if (
-        !row ||
-        row.parentInstanceId ||
-        row.workItemId ||
-        row.kind === "summariser"
-      ) {
+      if (!(row && ownersOwn(row))) {
         return;
       }
       arrive(
