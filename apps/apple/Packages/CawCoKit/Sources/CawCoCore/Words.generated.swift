@@ -1104,6 +1104,9 @@ public enum Words {
         /// The house's picture viewer, at an option of a question still asked: the option's own press.
         public static let pickThis = "Pick this"
 
+        /// A pick drawn compact (OptionCard): opens it full size, where it is decided.
+        public static let openToDecide = "Open to decide"
+
         /// A row's or a head's ⋯, named for what it holds.
         public static func moreFor(label: String) -> String {
             "More for \(label)"

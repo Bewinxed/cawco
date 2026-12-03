@@ -36,6 +36,8 @@ export const commonWords = {
   openNamed: (name: string) => `Open ${name}`,
   /** The house's picture viewer, at an option of a question still asked: the option's own press. */
   pickThis: "Pick this",
+  /** A pick drawn compact (OptionCard): opens it full size, where it is decided. */
+  openToDecide: "Open to decide",
   /** A row's or a head's ⋯, named for what it holds. */
   moreFor: (label: string) => `More for ${label}`,
   /** Copies a thing's own address: a tab's menu, a sheet's head, a pin's thread. */

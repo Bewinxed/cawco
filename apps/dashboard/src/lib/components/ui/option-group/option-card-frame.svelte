@@ -30,11 +30,13 @@
       recommended: true,
     },
   ] as const;
-  const tracks = tileTracks(2, "calc(var(--spacing) * 64)");
+  const tracks = tileTracks(2, "var(--spacing-tile-picture)");
+  const compact = tileTracks(2, "var(--spacing-tile-picture-compact)");
 </script>
 
 <div class="w-phone max-w-full">
   <OptionCard
+    {compact}
     question="Which size for the status marks in Sessions' rows?"
     {tracks}
   >
@@ -46,7 +48,7 @@
           </div>
         {/snippet}
         <span
-          class="flex w-full min-w-0 items-start justify-between gap-space-2 justify-self-stretch"
+          class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
         >
           <span class="min-w-0 text-pretty wrap-anywhere type-label"
             >{option.name}</span
@@ -57,8 +59,9 @@
             >
           {/if}
         </span>
-        <span class="text-pretty wrap-anywhere text-tx-2 type-meta"
-          >{option.line}</span
+        <span
+          class="text-pretty wrap-anywhere text-tx-2 type-meta"
+          data-slot="option-line">{option.line}</span
         >
       </OptionShown>
     {/each}

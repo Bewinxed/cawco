@@ -11,7 +11,9 @@
     several-pick holds its picks until Answer. Its pictures (its options'
     Images and Diagrams) open large as one set from each one's open act
     (`view`), each captioned with its option's name, with Pick this under
-    each, which presses its option and closes the viewer.
+    each, which presses its option and closes the viewer. Where its card's
+    room holds no two pictures side by side the options stand compact,
+    and a Pick of pictures opens that set at its first from Open to decide.
   - Answered: the chosen option is marked, the others stand at rest and
     take no press; a line says where it was answered when that was not a
     page of the dashboard, and what he said when he answered in words of
@@ -264,8 +266,33 @@
     options.length === 4 ? 2 : Math.min(Math.max(options.length, 1), 3)
   );
   const tracks = $derived(
-    shows ? tileTracks(across, "calc(var(--spacing) * 64)") : tileTracks(across)
+    shows
+      ? tileTracks(across, "var(--spacing-tile-picture)")
+      : tileTracks(across)
   );
+  /** Its compact form's tracks, where the card's room holds no two pictures at their reading width (OptionCard). */
+  const compact = $derived(
+    tileTracks(across, "var(--spacing-tile-picture-compact)")
+  );
+  /**
+   * Every option shows a picture the viewer holds (an Image or a Diagram):
+   * a compact Pick still asked opens them full size from Open to decide.
+   * A Pick of Previews has no such place (the panel shows one artifact at
+   * a time), so it opens each from its own open act alone.
+   */
+  const pictured = $derived(
+    options.length > 0 &&
+      options.every((one) => {
+        const shown = one.props.shows;
+        return (
+          typeof shown === "object" &&
+          shown !== null &&
+          "typeName" in shown &&
+          (shown.typeName === "Image" || shown.typeName === "Diagram")
+        );
+      })
+  );
+  const firstValue = $derived(values[0]);
 </script>
 
 <!-- The question over its options, one unit on the reply's text edge:
@@ -287,7 +314,11 @@
     <!-- Options that show their answer: the kit's option card, its question
          heading it, as a design's directions stand (DirectionPick). -->
     <OptionCard
+      {compact}
       {multiple}
+      ondecide={live && pictured && firstValue !== undefined
+        ? () => view(firstValue)
+        : undefined}
       {question}
       readonly={!live}
       {tracks}

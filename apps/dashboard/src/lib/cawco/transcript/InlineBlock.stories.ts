@@ -652,6 +652,53 @@ export const PickBetweenPicturesAnswered = {
   },
 };
 
+const LEAD_BLOCK = "Release notes lead";
+const LEAD = pickKey(LEAD_BLOCK, "lead");
+
+/** Four captures to choose between: on a phone the Pick stands compact, each a thumbnail with its name, and Open to decide opens all four full size. */
+const LEAD_ARGS = {
+  name: LEAD_BLOCK,
+  asked: "which capture should lead this week's release notes?",
+  before:
+    "Four captures from this week's changes. Pick the one the notes open with:",
+  after: "",
+  files: FILES,
+  source: `root = Column([lead])
+lead = Pick("lead", "Which capture leads this week's release notes?", [writing, written, small, large], "Writing the release notes")
+writing = Option("Table mid-stream", Image("${ASSETS}/reply-writing.png", "The reply mid-stream: the table's head and its first three rows"), "The head and three rows stand while the rest arrive")
+written = Option("Table written", Image("${ASSETS}/reply-written.png", "The same reply written: all eight rows of the table"), "All eight rows, nothing moved", true)
+small = Option("Marks at 12px", Image("${ASSETS}/status-rows-12.png", "Four sessions' rows with 12px status marks"), "Sessions' rows as they stand today")
+large = Option("Marks at 24px", Image("${ASSETS}/status-rows-24.png", "Four sessions' rows with 24px status marks"), "Sessions' rows with the larger marks")`,
+};
+
+/** A Pick of four pictures, still asked: compact where its room holds no two side by side, with Open to decide. */
+export const PickOfFourPictures = {
+  args: {
+    ...LEAD_ARGS,
+    picks: {
+      [LEAD]: { open: true, record: pickRecord(LEAD_BLOCK, "lead", {}) },
+    },
+  },
+};
+
+/** The same Pick answered: compact on a phone, with nothing to decide. */
+export const PickOfFourPicturesAnswered = {
+  args: {
+    ...LEAD_ARGS,
+    picks: {
+      [LEAD]: {
+        open: false,
+        record: pickRecord(LEAD_BLOCK, "lead", {
+          state: "answered",
+          outcome: "answered",
+          answers: ["Table written (recommended)"],
+          by: { via: "page", behavior: "allow" },
+        }),
+      },
+    },
+  },
+};
+
 /** A question with several answers: picks wait for Answer. */
 export const PickSeveral = {
   args: {

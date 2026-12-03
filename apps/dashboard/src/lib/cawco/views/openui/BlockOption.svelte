@@ -64,7 +64,7 @@
 
 {#snippet words()}
   <span
-    class="flex w-full min-w-0 items-baseline justify-between gap-space-2 justify-self-stretch"
+    class="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-space-2 gap-y-tile-gap justify-self-stretch"
   >
     <span class="min-w-0 text-pretty wrap-anywhere type-label">{label}</span>
     {#if recommended}
@@ -73,8 +73,9 @@
       >
     {/if}
   </span>
-  <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
-    >{line}</span
+  <span
+    class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+    data-slot="option-line">{line}</span
   >
 {/snippet}
 
@@ -86,7 +87,9 @@
        the option under it is the press that answers. -->
   <OptionShown
     {digit}
-    open={opens ? { label: commonWords.openNamed(label), open: opens } : undefined}
+    open={opens
+      ? { label: commonWords.openNamed(label), open: opens }
+      : undefined}
     {value}
   >
     {#snippet picture()}
