@@ -1001,7 +1001,10 @@
             <p class="type-label text-tx wrap-anywhere">
               {decisionsWords.previewUnreached(named())}
             </p>
-            <p class="type-meta text-red wrap-anywhere" data-slot="embed-cause">
+            <p
+              class="type-meta text-danger wrap-anywhere"
+              data-slot="embed-cause"
+            >
               {fault.cause}
             </p>
           {:else}
@@ -1098,7 +1101,7 @@
       class="flex flex-wrap items-center gap-space-3 w-full"
       role="alert"
     >
-      <p class="flex-1 min-w-0 m-0 type-meta text-red wrap-anywhere">
+      <p class="flex-1 min-w-0 m-0 type-meta text-danger wrap-anywhere">
         {held.unopened}
       </p>
       <Button

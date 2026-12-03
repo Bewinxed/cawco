@@ -55,8 +55,14 @@
     above,
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconChevronDown, IconSend, IconSuccess } from "#lib/icons.js";
+  import {
+    IconChevronDown,
+    IconSearch,
+    IconSend,
+    IconSuccess,
+  } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { plainClick } from "#lib/platform/plain-click.js";
@@ -261,7 +267,7 @@
       data-slot="mark"
     >
       {#if isDecided(page) && page.state === "decided"}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+        <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
       {:else}
         <span
           class="grid place-items-center group-data-[standing=picking]/row:text-tx text-tx-2"
@@ -355,7 +361,7 @@
     {/if}
     {#if refused[page.name]}
       <p
-        class="col-span-3 col-start-2 m-0 type-meta text-pretty wrap-anywhere text-red"
+        class="col-span-3 col-start-2 m-0 type-meta text-pretty wrap-anywhere text-danger"
         role="alert"
       >
         {refused[page.name]}
@@ -365,22 +371,13 @@
 {/snippet}
 
 {#if q && !anyFound}
-  <div
-    class="flex flex-col items-start gap-space-2 py-space-6"
+  <EmptyState
+    clear={onclear}
     data-slot="no-match"
-  >
-    <h3 class="m-0 type-title text-balance wrap-anywhere text-tx">
-      {words.noMatch(query.trim())}
-    </h3>
-    <Button
-      class="mt-space-2"
-      label={words.clearSearch}
-      onclick={() => {
-        onclear();
-      }}
-      variant="neutral"
-    />
-  </div>
+    icon={IconSearch}
+    kind="no-results"
+    title={words.noMatch(query.trim())}
+  />
 {:else}
   <div
     data-level={panelLevel}
@@ -409,14 +406,16 @@
           <span class="grid place-items-center" data-slot="group-mark">
             {#if group.key === "open"}
               {#if group.pages.length > 0}
-                <!-- Needs you: the status dot in spark beside its word, never a fill. -->
-                <span aria-hidden="true" class="size-1.5 rounded-pill bg-orange"
-                ></span>
+                <!-- Needs you: the kit's live mark beside its word, never a fill. -->
+                <LiveDot aria-hidden="true" status="needs" />
               {/if}
             {:else if group.key === "sent"}
               <IconSend aria-hidden="true" class="size-icon-md text-tx-2" />
             {:else}
-              <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+              <IconSuccess
+                aria-hidden="true"
+                class="size-icon-md text-success"
+              />
             {/if}
           </span>
           <h3
@@ -443,18 +442,20 @@
           {@render row(page)}
         {/each}
         {#if rest > 0}
-          <button
+          <Button
             aria-expanded="false"
-            class="mark-line col-span-3 col-start-2 -ms-space-2 mt-space-1 mb-space-2 inline-flex h-space-6 items-center gap-space-1 justify-self-start rounded-xs px-space-2 type-label text-tx-2 transition-[background-color,color] duration-(--duration-fast) ease-out hover:bg-ui hover:text-tx focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
+            class="col-span-3 col-start-2 -ms-space-2 mt-space-1 mb-space-2 justify-self-start"
             data-more={group.key}
             onclick={() => {
               unfolded = { ...unfolded, [group.key]: true };
             }}
-            type="button"
+            size="xs"
+            tone="quiet"
+            variant="ghost"
           >
             <span>{words.more(rest, group.key)}</span>
-            <IconChevronDown aria-hidden="true" class="size-icon-sm" />
-          </button>
+            <IconChevronDown aria-hidden="true" />
+          </Button>
         {/if}
       </section>
     {/each}

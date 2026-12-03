@@ -123,7 +123,7 @@
   {#if said}
     <p
       class={[
-        "type-meta text-red wrap-anywhere",
+        "type-meta text-danger wrap-anywhere",
         picture !== undefined && "max-phone:in-data-bleeds:well-bleed-words",
       ]}
       role="status"

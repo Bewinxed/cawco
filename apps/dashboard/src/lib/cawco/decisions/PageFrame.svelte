@@ -36,6 +36,7 @@
   import { heardInput } from "#lib/cawco/reload.svelte.js";
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
+  import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -343,13 +344,11 @@
   {#if notSent}
     <!-- The page's Send that didn't go: said over the page, never over its
          Send, which goes again from where it stands. -->
-    <p
-      class="m-0 flex-none px-space-3 py-space-2 bg-bg border-b border-ui text-red text-base text-pretty wrap-anywhere"
-      role="alert"
-      in:reveal
-    >
-      {notSent}
-    </p>
+    <div class="flex-none pb-space-2" in:reveal>
+      <Alert variant="destructive">
+        <AlertTitle>{notSent}</AlertTitle>
+      </Alert>
+    </div>
   {/if}
   <!-- The frame's bones until the page has loaded, the frame mounted under
        them from the moment its address is known. -->
@@ -366,7 +365,7 @@
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
       <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
       <iframe
-        class="block min-h-0 w-full flex-auto border-none border-current bg-transparent"
+        class="block min-h-0 w-full flex-auto"
         onload={hello}
         {src}
         title="Decision page: {title}"
