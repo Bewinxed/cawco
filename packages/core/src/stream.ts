@@ -611,12 +611,18 @@ import type { TailnetServing } from "./tailnet-https";
  *    sent them apart as `triggerRuns`; a session row no longer carries
  *    `aboutInstanceId`. A page built for 121 reads `triggerRuns`, so it
  *    reloads first.
+ * 123: a canvas's dial sets a story arg alone (`target: { arg }`): the
+ *    CSS-variable dial (`target: { cssVar }`) is gone, its values the
+ *    person's to tune with Tune (core stage-tune.ts), which a sheet's
+ *    write now carries (`tune`) beside a word to the session
+ *    (`/tune-told`). A page built for 122 sends and reads the old target,
+ *    so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 122;
+export const WIRE_PROTOCOL = 123;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

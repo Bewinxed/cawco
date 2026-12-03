@@ -72,6 +72,7 @@
   },
   "devDependencies": {
     "@cawco/hub": "workspace:*",
+    "@cawco/preview": "workspace:*",
     "@iconify-json/iconoir": "^1.2.12",
     "@iconify-json/logos": "^1.2.15",
     "@iconify-json/solar": "^1.2.13",

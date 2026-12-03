@@ -96,11 +96,13 @@ import {
 import {
   TUNE_CLEAR,
   TUNE_KEPT,
+  TUNE_MARK,
   TUNE_PICK,
   TUNE_PREVIEW,
   TUNE_SELECT,
   tuneClearOf,
   tuneKeptOf,
+  tuneMarkOf,
   tunePickOf,
   tunePreviewOf,
   tuneSelectOf,
@@ -4310,6 +4312,7 @@ const tune = startTune({
         : node.parentElement
     )?.closest(OVERLAY_OWN),
   post,
+  shadow,
 });
 
 /** Tune's asks of the page, each read by its own reader. */
@@ -4324,7 +4327,13 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
     [TUNE_SELECT]: (message) => {
       const said = tuneSelectOf(message);
       if (said) {
-        tune.select(said.x, said.y, said.ask);
+        tune.select(said);
+      }
+    },
+    [TUNE_MARK]: (message) => {
+      const said = tuneMarkOf(message);
+      if (said) {
+        tune.mark(said);
       }
     },
     [TUNE_PREVIEW]: (message) => {

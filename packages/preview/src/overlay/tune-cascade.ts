@@ -134,6 +134,17 @@ const SHORTHANDS: Record<string, string[]> = {
   "border-end-start-radius": ["border-radius"],
   "border-end-end-radius": ["border-radius"],
   "font-size": ["font"],
+  "background-color": ["background"],
+  "border-top-width": ["border", "border-width", "border-top"],
+  "border-right-width": ["border", "border-width", "border-right"],
+  "border-bottom-width": ["border", "border-width", "border-bottom"],
+  "border-left-width": ["border", "border-width", "border-left"],
+  "border-top-color": ["border", "border-color", "border-top"],
+  "border-right-color": ["border", "border-color", "border-right"],
+  "border-bottom-color": ["border", "border-color", "border-bottom"],
+  "border-left-color": ["border", "border-color", "border-left"],
+  "outline-width": ["outline"],
+  "outline-color": ["outline"],
 };
 
 /** The name a longhand of a block was written under: the widest shorthand of it the block serializes. */

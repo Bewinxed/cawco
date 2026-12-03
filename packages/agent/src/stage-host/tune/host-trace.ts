@@ -5,6 +5,7 @@
  */
 
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
+import { forgetCallers } from "./callers";
 import { type CssParse, projectPostcss } from "./css-source";
 import type { SvelteParse } from "./source";
 import { forgetTailwind } from "./tailwind";
@@ -34,11 +35,15 @@ const svelteOf = (parts: HostParts): Promise<SvelteParse | null> => {
 };
 
 const CHANGED = /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$/u;
+const SOURCE_CHANGED = /\.(?:svelte|[cm]?[jt]sx?)$/u;
 
-/** A file the dev server saw change: a stylesheet or the design manifest lets the design systems go. */
+/** A file the dev server saw change: a stylesheet or manifest drops Tailwind; a source file drops callers. */
 export const tuneMoved = (file: string): void => {
   if (CHANGED.test(file)) {
     forgetTailwind();
+  }
+  if (SOURCE_CHANGED.test(file)) {
+    forgetCallers(file);
   }
 };
 

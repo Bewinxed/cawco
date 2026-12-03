@@ -136,7 +136,7 @@ const HARDENED = {
       label:
         "Delay before the failure line unfolds after Create routine is pressed",
       unit: "ms",
-      target: { cssVar: "--pace" },
+      target: { arg: "pace" },
     },
     {
       kind: "text",
