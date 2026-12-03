@@ -45,6 +45,7 @@ import type {
   WaitingAnswer,
   WaitingItem,
 } from "@cawco/core/find";
+import { sessionKey } from "@cawco/core/find";
 import {
   marksOf,
   matchOf,
@@ -64,7 +65,7 @@ import type { FindInstanceRow, FindWorkItemRow } from "../db/find";
 import { AUTHOR_POINTS, MOMENT_WEIGHT, ofKinds, rankOf } from "../find-names";
 import { boardTitle, leafOf } from "../labels";
 import type { Catalogs } from "./catalogs";
-import { type FindIndex, type Names, sessionKey } from "./find-index";
+import type { FindIndex, Names } from "./find-index";
 import { cursorAt, DEFAULT_LIMIT } from "./pages";
 import type { ViewMachine } from "./read";
 

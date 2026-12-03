@@ -12,13 +12,13 @@
  * outside of cawco rarely changes? esp old ones?"
  */
 
+import { sessionKey } from "@cawco/core/find";
 import { projectAt } from "@cawco/core/project-membership";
 import { personsOwn, type StoredTranscript } from "@cawco/core/protocol";
 import { CAWCO_SCRATCH_TAG } from "@cawco/core/scratch-tag";
 import { isHubParent } from "@cawco/core/triggers";
 import { withAncestors } from "../board-ancestors";
 import type { Catalogs } from "./catalogs";
-import { sessionKey } from "./find-index";
 import type { ViewProject, ViewsDb, WrapRow } from "./read";
 
 /** What the stored list says, before the hub's thread lays its rows. */

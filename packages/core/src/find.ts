@@ -281,6 +281,13 @@ export interface TranscriptPlaces {
   through: string | null;
 }
 
+/**
+ * A purged or hub-made session's key, as the hub's `purged_sessions` and
+ * hub-made sets hold it: its machine and harness session id.
+ */
+export const sessionKey = (machineId: string, sessionId: string): string =>
+  `${machineId}:${sessionId}`;
+
 /** Every kind of thing a find answers with. */
 export const FIND_KINDS = [
   "conversation",
