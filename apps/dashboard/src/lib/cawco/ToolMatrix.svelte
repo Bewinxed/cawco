@@ -11,7 +11,6 @@
   import { commonWords } from "@cawco/core/words/common";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { toolWords } from "@cawco/core/words/tools";
-  import Check from "#lib/cawco/accounts/Check.svelte";
   import SigninPanel from "#lib/cawco/accounts/SigninPanel.svelte";
   import HarnessLogo, { hasMark } from "#lib/cawco/HarnessLogo.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
@@ -578,7 +577,7 @@
           <!-- On the words' first line; a phone's narrow card may wrap them. -->
           <span class="mark-cell w-icon-md">
             {#if state === "signed-in" && flow?.phase === "signed-in"}
-              <Check />
+              <LiveDot size="md" status="done" />
             {:else if state === "signed-in"}
               <IconCheck class="size-icon-md text-green" />
             {:else if state === "waiting"}

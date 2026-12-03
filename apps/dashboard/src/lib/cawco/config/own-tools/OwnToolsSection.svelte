@@ -70,7 +70,7 @@
       <ToolChoice
         fault={faults.stepLists}
         heading={words.stepLists.heading}
-        hue="var(--color-yellow)"
+        hue="var(--color-label-yellow)"
         icon={IconListCheck}
         id="step-lists"
         lines={words.stepLists.lines}

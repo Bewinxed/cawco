@@ -176,9 +176,17 @@
 
   /** The hub's state, as the row's word. */
   const STATE = {
-    "signed-in": { label: words.stateSignedIn, variant: "done" },
-    "needs-sign-in": { label: words.stateNeedsSignIn, variant: "secondary" },
-    error: { label: words.stateError, variant: "attn" },
+    "signed-in": {
+      label: words.stateSignedIn,
+      status: "done",
+      variant: "done",
+    },
+    "needs-sign-in": {
+      label: words.stateNeedsSignIn,
+      status: "idle",
+      variant: "secondary",
+    },
+    error: { label: words.stateError, status: "failed", variant: "fail" },
   } as const;
 
   /** The hub's reasons the row's own button already says. */
@@ -773,7 +781,7 @@
                 </span>
               </span>
               {#if one.connection}
-                <Badge data-gh-connected variant="done"
+                <Badge data-gh-connected status="done" variant="done"
                   ><span>{words.ghConnected}</span></Badge
                 >
               {:else}
@@ -895,7 +903,7 @@
                 look: "panel",
                 press: true,
                 class:
-                  "border-none border-current mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+                  "mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
               })}
               data-slot="connections-page-card"
               onclick={() => startAdding(service)}
@@ -1058,7 +1066,10 @@
             {/if}
           {/snippet}
           {#snippet badge()}
-            <Badge data-state={row.state} variant={STATE[row.state].variant}
+            <Badge
+              data-state={row.state}
+              status={STATE[row.state].status}
+              variant={STATE[row.state].variant}
               ><span>{STATE[row.state].label}</span></Badge
             >
           {/snippet}

@@ -46,7 +46,7 @@
     $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
 
   const name = $derived(type?.name ?? null);
 

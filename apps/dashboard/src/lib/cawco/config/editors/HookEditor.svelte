@@ -82,7 +82,7 @@
   let { hook, taken }: { hook: FleetHook | null; taken: string[] } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
 
   let draft = $state<HookDraft>(
     untrack(() => (hook ? draftOf(hook) : blankHook()))

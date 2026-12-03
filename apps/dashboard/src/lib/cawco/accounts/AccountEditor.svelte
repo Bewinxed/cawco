@@ -190,7 +190,7 @@
   {/snippet}
 
   <EditorSection
-    hue="var(--color-cyan)"
+    hue="var(--color-label-cyan)"
     icon={IconServer}
     label={words.editor.machines}
   >
@@ -207,7 +207,7 @@
 
   {#if limits}
     <EditorSection
-      hue="var(--color-orange)"
+      hue="var(--color-label-orange)"
       icon={IconUsage}
       label={words.editor.limits}
     >

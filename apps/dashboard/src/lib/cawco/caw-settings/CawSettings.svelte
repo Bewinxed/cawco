@@ -104,7 +104,7 @@
       ? [
           // The scroller reaches the sheet's edges, so the hero can too;
           // its own inset puts the rest back on the sheet's.
-          "-mx-4 min-h-0 overflow-y-auto px-4 pb-space-4",
+          "-mx-space-4 min-h-0 overflow-y-auto px-space-4 pb-space-4",
           sheetScroller,
         ]
       : "w-115 max-w-full",

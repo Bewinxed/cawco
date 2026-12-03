@@ -23,7 +23,7 @@ export default {
   title: "Configure/Models/Images",
   component: ImageDefault,
   args: {
-    hue: "var(--color-orange)",
+    hue: "var(--color-label-orange)",
     value: { provider: "chatgpt", model: null },
     readiness: today,
     phase: "idle",

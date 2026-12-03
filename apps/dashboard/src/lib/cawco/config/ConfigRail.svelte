@@ -7,8 +7,12 @@
    */
   import { configureWords as words } from "@cawco/core/words/configure";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
     dur,
@@ -16,6 +20,7 @@
     motionOk,
     popScale,
   } from "#lib/platform/motion/curves.svelte.js";
+  import { cn } from "#lib/utils.js";
   import { badgeOf, countOf } from "./counts.svelte";
   import { unsavedIn } from "./drafts.svelte";
   import { type SectionSlug, shownGroups } from "./sections";
@@ -27,6 +32,8 @@
   }: { current?: SectionSlug; variant?: "rail" | "list" } = $props();
 
   const store = configStore();
+  /** As a rail it is a panel on the page; as the whole screen, the page itself. */
+  const level = above("panel");
 
   /**
    * One ghost follows the pointer down the rail and one pill sits under the
@@ -79,7 +86,13 @@
 <nav
   data-slot="rail"
   aria-label={words.title}
-  class="group/rail flex flex-col px-space-2 pb-space-4 variant-rail:relative variant-rail:w-58 variant-rail:flex-none variant-rail:overflow-y-auto variant-rail:rounded-lg variant-rail:bg-bg variant-list:pb-space-2"
+  class={cn(
+    "group/rail flex flex-col",
+    variant === "rail" &&
+      cn(elevatedVariants({ look: "panel" }), "w-58 flex-none overflow-y-auto"),
+    "px-space-2 pt-0 pb-space-4 variant-list:pb-space-2"
+  )}
+  data-level={variant === "rail" ? level : undefined}
   data-variant={variant}
   {@attach highlight({
     rows: '[data-slot="row"]',
@@ -105,31 +118,29 @@
               data-slot="row"
               aria-busy={section.counted && count === null ? "true" : undefined}
               aria-current={current === section.slug ? "page" : undefined}
-              class="group/row relative flex items-center gap-space-3 h-row pl-space-2 pr-space-3 rounded-sm text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
+              class="group/row mark-line relative flex items-center gap-space-3 h-row pl-space-2 pr-space-3 rounded-sm text-tx no-underline transition-control aria-current-page:text-accent group-variant-list/rail:h-control-lg focus-inset press-tint"
               href="/config/{section.slug}"
             >
-              <span
+              <IconTile
                 data-slot="tile"
-                class={[
-                  "inline-flex items-center justify-center flex-none size-space-6 rounded-xs bg-bg [&>*]:size-space-4",
-                  edgeVariants({ rise: "flow" }),
-                ]}
-                style:color={section.hue}><section.icon /></span
-              >
+                icon={section.icon}
+                style="color: {section.hue}"
+              />
               <span
                 data-slot="name"
-                class="flex-auto min-w-0 type-label truncate"
+                class="flex-auto min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-label"
                 >{section.label}</span
               >
               {#if unsavedIn(store, section.slug)}
                 <span
                   class="flex-none size-space-2 rounded-pill bg-tx motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:starting:opacity-0"
+                  data-box
                   title={words.unsaved}
                   ><span class="sr-only">{words.unsaved}</span></span
                 >
               {/if}
               {#if faults > 0}
-                <span class="flex flex-none" transition:badge
+                <span class="flex flex-none" data-box transition:badge
                   ><Badge
                     data-slot="num"
                     size="tally"

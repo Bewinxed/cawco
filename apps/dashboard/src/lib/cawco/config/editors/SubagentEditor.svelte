@@ -36,7 +36,7 @@
   let { agent }: { agent: FleetAgent | null } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-orange)";
+  const HUE = "var(--color-label-orange)";
 
   /** The docs' own shape: two required fields, then a role line and its rules. */
   const TEMPLATE = `---
