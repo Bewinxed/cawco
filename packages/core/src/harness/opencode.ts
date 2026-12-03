@@ -26,6 +26,7 @@ export const OPENCODE = {
   accountDir: false,
 
   mcpPerFolder: true,
+  mcpAlwaysLoadKey: null,
   homeLogin: "credentials",
   soleProvider: null,
   ownProviderIds: true,
@@ -68,11 +69,12 @@ export const OPENCODE = {
   // In Claude Code's names, which its denied-tool list maps: its `Agent` is
   // its `subagent`.
   boardOnlyDenied: ["Agent", "Bash", "Edit", "Write"],
-  curatorDenied: ["Agent", "Bash", "Edit", "Write", "WebFetch", "WebSearch"],
+  trimmerDenied: ["Agent", "Bash", "Edit", "Write", "WebFetch", "WebSearch"],
   // Its permission actions. 2.0's file writers (`write`, `patch`) ask as
   // `edit`, so `Write` denies `edit` too. Its to-do list, plan-mode tools
   // and `LS` do not exist in 2.0 (a directory is read by `read`): those
   // names deny nothing there.
+  cawcoTools: "mcp",
   deniedTools: {
     by: "equivalents",
     equivalents: {
@@ -133,8 +135,9 @@ export const OPENCODE = {
 
   // `opencode.json(c)` and `.opencode/` (plugins, commands' shell blocks,
   // MCP commands), from cwd to the filesystem root
-  // (opencode.ai/v2/docs/config). Its `.agents/skills` is pi's entry too,
-  // and stands there once.
+  // (opencode.ai/v2/docs/config), and its skills in `.agents/skills`, held
+  // as the whole `.agents` dir, empty and read-only, as pi's, Codex's and
+  // Antigravity's (clone-denies.ts stands it in once).
   cloneConfig: {
     "opencode.json": EMPTY_CONFIG,
     "opencode.jsonc": EMPTY_CONFIG,
@@ -144,6 +147,7 @@ export const OPENCODE = {
     // write bits both fail quietly, and the clone loads as one without
     // `.opencode` does (OpenCode 1.18.34: `/config` and `/agent` the same).
     ".opencode": { kind: "dir", readOnly: true },
+    ".agents": { kind: "dir", readOnly: true },
   },
   // `auth.json`, `mcp-auth.json`; `opencode.json` with provider keys and
   // MCP headers.

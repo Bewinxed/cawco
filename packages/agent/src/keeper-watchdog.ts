@@ -30,10 +30,12 @@
 import { readdir, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readInstallation } from "@cawco/core/binary-installation";
 import type {
   BinaryUpdateState,
   KeptProcess,
 } from "@cawco/core/binary-updates";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
 import {
   type FoundKeeper,
@@ -52,12 +54,16 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
 import { until } from "@cawco/core/until";
 import { cutShort } from "@cawco/core/words/helpers";
+import { Effect, Layer } from "effect";
+import { BinaryUpdates } from "./binary-update";
+import { every, runPromise, runSync } from "./daemon-runtime";
+import { fromPromise } from "./rejected";
 import {
   type KeeperJob,
   KeeperKept,
   keeperJob,
 } from "./service-manager/keeper-job";
-import { dialKeeper, KEEPER_WELCOME_MS } from "./sessiond-client";
+import { dialKeeper, serviceManaged } from "./sessiond-client";
 
 /**
  * How often the keeper is dialled. Ours: a dial is one local socket open,
@@ -69,7 +75,8 @@ const KEEPER_PROBE_MS = 60_000;
 /**
  * Dials in a row without a welcome, from the same live keeper, before it is
  * called wedged: five, a minute apart, so at least four minutes in which the
- * keeper never once had ten seconds to write one line. Restarting a keeper
+ * keeper never once wrote one line in a dial's quiet spell (sessiond-client.ts
+ * `dialKeeper`). Restarting a keeper
  * ends every session it holds, so the bar is certainty, not suspicion: the
  * "no welcome" stalls the Mac logged that cleared by themselves (14:52–14:53,
  * 15:50–15:51 on 8 Oct) each lasted under two minutes, and none of them would
@@ -84,7 +91,7 @@ const KEEPER_GONE_MS = 30_000;
 const KEEPER_BACK_MS = 30_000;
 
 /** The restart the dashboard announces (`BinaryUpdateState.keeperRestart`). */
-export type KeeperRestart = NonNullable<BinaryUpdateState["keeperRestart"]>;
+type KeeperRestart = NonNullable<BinaryUpdateState["keeperRestart"]>;
 
 interface Row {
   args: string;
@@ -259,7 +266,7 @@ const wedgedLine = (
   return `session keeper ${streak.pid} (${found.keeper.version}${found.current ? "" : ", retiring"}) is wedged: alive under ${job.name}, ${found.endpoint} present, no welcome on ${streak.details.length} dials over ${minutes(silentForMs)} (${dials}); diagnostics in ${dir}; ${action} — the ${processes} it held end with it${which}`;
 };
 
-export interface KeeperWatchdogOptions {
+interface KeeperWatchdogOptions {
   /** Where each recovery's diagnostics go, one folder per recovery. */
   diagnosticsRoot?: string;
   /**
@@ -279,7 +286,7 @@ export interface KeeperWatchdogOptions {
 }
 
 /** Dials every keeper on {@link KEEPER_PROBE_MS} and recovers a wedged one. */
-export class KeeperWatchdog {
+class KeeperWatchdog {
   readonly #diagnosticsRoot: string;
   readonly #log: (line: string) => void;
   readonly #record: (restart: KeeperRestart) => Promise<void>;
@@ -288,8 +295,8 @@ export class KeeperWatchdog {
   readonly #leftAsIs = new Map<string, { current: boolean; version: string }>();
   /** Each keeper's run of silent dials, by its endpoint. */
   readonly #streaks = new Map<string, Streak>();
-  #timer: ReturnType<typeof setInterval> | undefined;
-  #probing: Promise<void> | undefined;
+  /** Ends the dials on {@link KEEPER_PROBE_MS}, once {@link start} began them. */
+  #stopDials: (() => void) | undefined;
 
   constructor(options: KeeperWatchdogOptions) {
     this.#diagnosticsRoot =
@@ -308,27 +315,27 @@ export class KeeperWatchdog {
     }
   }
 
+  /** A dial of every keeper each `intervalMs` after the last ended, the first `intervalMs` from now. */
   start(intervalMs = KEEPER_PROBE_MS): void {
-    this.#timer = setInterval(() => {
-      this.#probing ??= this.probe()
-        .catch((error: unknown) =>
-          this.#log(
-            `session keeper watchdog: ${error instanceof Error ? error.message : String(error)}`
+    this.#stopDials = every(
+      "keeper watchdog",
+      intervalMs,
+      fromPromise(() => this.probe()).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            this.#log(`session keeper watchdog: ${error.message}`)
           )
         )
-        .finally(() => {
-          this.#probing = undefined;
-        });
-    }, intervalMs);
-    this.#timer.unref();
+      )
+    );
   }
 
   stop(): void {
-    clearInterval(this.#timer);
+    this.#stopDials?.();
   }
 
   /** One dial of every keeper, and the recovery of each whose dial is the {@link KEEPER_WEDGED_DIALS}th silent one in a row. */
-  async probe(welcomeMs = KEEPER_WELCOME_MS): Promise<void> {
+  async probe(): Promise<void> {
     const found = await keeperEndpoints();
     for (const endpoint of this.#streaks.keys()) {
       if (!found.some((keeper) => keeper.endpoint === endpoint)) {
@@ -340,10 +347,10 @@ export class KeeperWatchdog {
         .filter((endpoint) => !found.some((one) => one.endpoint === endpoint))
         .map((endpoint) => this.#notKept(endpoint))
     );
-    await Promise.all(found.map((keeper) => this.#probeOne(keeper, welcomeMs)));
+    await Promise.all(found.map((keeper) => this.#probeOne(keeper)));
   }
 
-  async #probeOne(found: FoundKeeper, welcomeMs: number): Promise<void> {
+  async #probeOne(found: FoundKeeper): Promise<void> {
     const job = keeperJob(found.keeper);
     const pid = await job?.pid();
     // Not running is the service manager's to start, not a wedge.
@@ -352,7 +359,8 @@ export class KeeperWatchdog {
       await this.#notKept(found.endpoint);
       return;
     }
-    const { dial, accepted } = await dialKeeper(found.endpoint, welcomeMs);
+    // The promise edge of dialKeeper.
+    const { dial, accepted } = await runPromise(dialKeeper(found.endpoint));
     let detail: string;
     switch (dial.kind) {
       case "answered":
@@ -454,24 +462,31 @@ export class KeeperWatchdog {
       );
       return;
     }
-    const back = Date.now() + KEEPER_BACK_MS;
-    let answered = false;
-    while (!answered && Date.now() < back) {
-      const { dial } = await dialKeeper(machineEndpoint(), 2000);
-      switch (dial.kind) {
-        case "answered":
-          answered = dial.value.welcomed;
-          break;
-        case "unanswered":
-          // No welcome within this try's 2 s: the next try asks again.
-          break;
-        default:
-          unhandled("read", dial);
-      }
-      if (!answered) {
-        await Bun.sleep(500);
-      }
-    }
+    // Dialled every half second after the last dial ended, until a dial is
+    // welcomed or KEEPER_BACK_MS has passed.
+    const back = await runPromise(
+      lookUntil(
+        {
+          every: 500,
+          deadlineMs: KEEPER_BACK_MS,
+          until: (welcomed: boolean) => welcomed,
+        },
+        dialKeeper(machineEndpoint()).pipe(
+          Effect.map(({ dial }) => {
+            switch (dial.kind) {
+              case "answered":
+                return dial.value.welcomed;
+              case "unanswered":
+                // No welcome while this try waited: the next try asks again.
+                return false;
+              default:
+                return unhandled("read", dial);
+            }
+          })
+        )
+      )
+    );
+    const answered = back.kind === "found";
     const pid = await job.pid();
     this.#log(
       answered
@@ -480,3 +495,41 @@ export class KeeperWatchdog {
     );
   }
 }
+
+/**
+ * The keeper's watch, as the agent's layer is built (agent-layer.ts), after
+ * the updater it writes its notices through: a keeper that is alive and
+ * answers nobody is restarted (or, retiring, removed) through the service
+ * manager, which is the only thing that runs it on a managed machine. A
+ * hand-run `cawco up` owns its keeper and has no manager to ask, so it has
+ * no watch. Stopped as the layer's scope closes.
+ */
+export const KeeperWatchLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (!serviceManaged()) {
+      return;
+    }
+    const updater = yield* BinaryUpdates;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const watchdog = new KeeperWatchdog({
+          log: (line) => runSync(Effect.logWarning(line)),
+          // The notice rides the update state, which a binary install keeps.
+          record: async (restart) => {
+            if (await readInstallation()) {
+              await updater.noteKeeperRestart(restart);
+            }
+          },
+          kept: async (version, current, held, holding) => {
+            if (await readInstallation()) {
+              await updater.noteKeeperKept(version, current, held, holding);
+            }
+          },
+        });
+        watchdog.start();
+        return watchdog;
+      }),
+      (watchdog) => Effect.sync(() => watchdog.stop())
+    );
+  })
+);

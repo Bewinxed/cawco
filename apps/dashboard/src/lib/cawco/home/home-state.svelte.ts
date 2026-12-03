@@ -4,10 +4,11 @@
  *
  * - Status: the hub and the machines, in one line.
  * - Needs you: every ask parked on the operator (a session's permission or
- *   question), every card of kind `you`, and
- *   every artifact waiting on the operator (core artifact-needs.ts),
- *   longest wait first by the moment the hub raised it (`raisedAt`), so
- *   every device lists them alike.
+ *   question) and every artifact waiting on the operator (core
+ *   artifact-needs.ts), one row per conversation that holds them; every
+ *   task waiting on him by itself (hub needs-rows.ts); and what no
+ *   conversation holds (a lost machine, a pairing, a sign-in that ended),
+ *   newest first by the moment the hub raised it (`raisedAt`).
  * - Working: every session mid-turn (the tab's icon reads it).
  * - Seen: what "ended since you last looked" means (`endedUnseen`), the
  *   unread mark of the sidebar's Recent list (recent.svelte.ts), and Done,
@@ -24,9 +25,11 @@ import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { PairingRequest, WaitingMachine } from "@cawco/core/hub-auth";
 import type { Install } from "@cawco/core/install";
 import { machineLabel } from "@cawco/core/machine-names";
+import type { NeedsRow, NeedsRowTask } from "@cawco/core/needs-rows";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import {
   projectAt as projectHolding,
+  railParentOf,
   topsIn,
 } from "@cawco/core/project-membership";
 import { questionsOf } from "@cawco/core/question";
@@ -36,6 +39,7 @@ import { contactWords, MACHINE_LOST_MS } from "@cawco/core/words/contact";
 import { lfsWords } from "@cawco/core/words/lfs";
 import { mcpWords } from "@cawco/core/words/mcp";
 import { offerWords } from "@cawco/core/words/offers";
+import { outsiderWords } from "@cawco/core/words/outsiders";
 import { presenceWords } from "@cawco/core/words/presence";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { tailnetWords } from "@cawco/core/words/tailnet";
@@ -60,11 +64,7 @@ import { type BoardRow, conversationHref, resolveSessionTitle } from "../links";
 import { machineVerdict } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
 import { asksHere, onPhone, person, rowAsks } from "../person.svelte";
-import {
-  listTasksWaiting,
-  stageLabel,
-  type TaskSummary,
-} from "../project-tasks";
+import { stageLabel } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { folderOf } from "../projects";
 import { onRow } from "../session-acts.svelte";
@@ -363,8 +363,8 @@ export interface AskItem {
   machine: { name: string; os: string };
   machineId: string;
   /**
-   * The session whose pane draws the ask when it is not its own (a memory
-   * curator run's proposal): the row opens that session; null otherwise.
+   * The session whose pane draws the ask when it is not its own (a delegate
+   * type proposal): the row opens that session; null otherwise.
    */
   origin: string | null;
   /** machine · project */
@@ -580,8 +580,8 @@ interface TaskItem {
   project: ProjectMarking | null;
   /** When the task last changed, ms epoch: how long it has waited. */
   raisedAt: number;
-  /** Why it waits on you. */
-  reason: "review" | "failed";
+  /** Why it waits on you: its review, a failed attempt, or two kept copies of a file. */
+  reason: NeedsRowTask["waits"];
   /** Its stage, as the board names it. */
   stage: string;
   taskId: string;
@@ -595,7 +595,7 @@ interface TaskItem {
  * the artifact in its panel at its first pending stop; its Send sends what
  * is unsent; its Not now puts it away until it is raised again.
  */
-interface ArtifactItem {
+export interface ArtifactItem {
   artifactId: string;
   artifactKind: ArtifactKind;
   /** Its title, as its panel and Files name it. */
@@ -611,8 +611,6 @@ interface ArtifactItem {
   /** Its machine: the name the fleet gives it and the daemon's `platform-arch` fingerprint (OsMark). */
   machine: { name: string; os: string };
   machineId: string;
-  /** The notice id its Not now acknowledges. */
-  notNow: string;
   /** A decision page: its Send is its own, at its foot, and the row stands none. */
   ownSend: boolean;
   /** Its reasons, strongest first. */
@@ -649,11 +647,68 @@ interface McpItem {
   why: string;
 }
 
+/**
+ * A conversation with things waiting on you in it: a top-level session
+ * (asks `conversationOf`) and every question, permission and open pick its
+ * delegates at any depth put to you, newest first. Its composer holds them
+ * all, so its row opens it with the newest up there.
+ */
+export interface ConversationItem {
+  /** Where it runs: its mark's hue, the seed every list uses. */
+  cwd: string;
+  /** The conversation's own session. */
+  instanceId: string;
+  items: WaitingItem[];
+  key: string;
+  kind: "conversation";
+  machineId: string;
+  /** The project it runs in, named as the rail names it, with its mark's hue; null outside any. */
+  project: ProjectMarking | null;
+  /** When its newest item was raised, ms epoch: its place in the list. */
+  raisedAt: number;
+  /** Every machine its items wait on is offline: it still stands, and answering waits. */
+  stale: boolean;
+  title: string;
+  /** How many things wait on you in it: each ask, and each pick still open on its pages. */
+  waiting: number;
+}
+
+/** What a conversation holds for you: a session's ask, or an artifact's picks. */
+export type WaitingItem = AskItem | ArtifactItem;
+
+/** One row of Needs you: a conversation with what waits on you in it, or a thing no conversation holds. */
+export type NeedsEntry = NeedsItem | ConversationItem;
+
+/** How many things wait on you among `items`: each ask, and each pick still open on each artifact (one at least). */
+export const waitingIn = (items: readonly WaitingItem[]): number =>
+  items.reduce(
+    (sum, item) =>
+      sum +
+      (item.kind === "ask"
+        ? 1
+        : Math.max(
+            1,
+            item.pending.reduce(
+              (left, one) => left + one.asked - one.answered,
+              0
+            )
+          )),
+    0
+  );
+
+/**
+ * How many things wait on him in Needs you, as its head and Caw's badge
+ * count them: each conversation by its count, every other row one.
+ */
+export const askCount = (entries: readonly NeedsEntry[]): number =>
+  entries.reduce(
+    (sum, entry) => sum + (entry.kind === "conversation" ? entry.waiting : 1),
+    0
+  );
+
 export type NeedsItem =
   | ToolItem
-  | ArtifactItem
   | McpItem
-  | AskItem
   | CapItem
   | ActionItem
   | WatchItem
@@ -685,6 +740,12 @@ const offerFacts = (
         key: `offer:lfs-refused:${offer.projectId}:${offer.endpoint}`,
         title: lfsWords.refusedTitle,
       };
+    case "outsider":
+      return {
+        href: at,
+        key: `offer:outsider:${offer.projectId}:${offer.itemId}`,
+        title: outsiderWords.title(offer.ref, offer.actor),
+      };
   }
 };
 
@@ -692,7 +753,7 @@ const offerFacts = (
  * Where an ask opens, its card's and a wide screen's landing alike: the
  * session whose pane draws it, else the session that asked.
  */
-export const askView = (item: AskItem): string =>
+const askView = (item: AskItem): string =>
   askOpens({ instanceId: item.instanceId, originInstanceId: item.origin });
 
 /* ── Naming ────────────────────────────────────────────────────────── */
@@ -900,7 +961,7 @@ const enteredWorking = new Map<string, number>();
  * Work another session started: a delegate, Caw's work or an agent's
  * check, which only ever nests under the session that started it (tree.ts
  * `standsAlone`), or any session under a parent the fleet holds. The one
- * test the Delegates switch and the tabs' counts both read.
+ * test the rail's lists and the tabs' counts both read.
  */
 export const isDelegate = (row: BoardRow): boolean =>
   isDelegateOf(row, (id) => boardStore.instanceIndex.byId.has(id));
@@ -976,17 +1037,19 @@ class Home {
 
   /**
    * What hangs directly under each session, as every list nests it (a
-   * session's delegates): the rows' own parents.
+   * session's delegates, the runs the hub started about it): core
+   * `railParentOf`.
    */
   readonly #children = $derived.by(() => {
     const children = new Map<string, string[]>();
     for (const row of boardStore.instanceIndex.byId.values()) {
-      if (row.parentInstanceId) {
-        const held = children.get(row.parentInstanceId);
+      const parent = railParentOf(row);
+      if (parent) {
+        const held = children.get(parent);
         if (held) {
           held.push(row.id);
         } else {
-          children.set(row.parentInstanceId, [row.id]);
+          children.set(parent, [row.id]);
         }
       }
     }
@@ -1012,7 +1075,7 @@ class Home {
   }
 
   /**
-   * A row and everything under it, listed or not (the Delegates switch hides
+   * A row and everything under it, listed or not (the Filter menu hides
    * rows, not what they are): what archiving a parent takes off Recent.
    */
   treeOf(id: string): string[] {
@@ -1068,50 +1131,51 @@ class Home {
   }
 
   /**
-   * Each project's tasks the hub says wait on you, as last read: on arrival,
-   * on a reconnect, and whenever the hub says that project's tasks changed.
+   * The tasks waiting on you by themselves, as the hub last read them (hub
+   * needs-rows.ts): read on arrival, on a reconnect, and whenever a
+   * project's tasks move.
    */
-  #waiting = $state<Record<string, TaskSummary[]>>({});
-  /** The change count each project's waiting tasks were last read at. */
-  readonly #waitingRead = new Map<string, number>();
-  /** Each project's reads of its waiting tasks so far, by project id. */
-  readonly #waitingAsked = new Map<string, number>();
+  #rows = $state.raw<NeedsRow[]>([]);
+  /** What the rows were last read at: each project's tasks' change count. */
+  #rowsRead: string | null = null;
+  /** The reads of the rows so far: only the newest one's answer is kept. */
+  #rowsAsked = 0;
 
   /**
-   * The home's upkeep, which making it starts none of: the waiting tasks
-   * read as the hub is reached and as a project's tasks change, a mark's
-   * echo settled, and the looks the hub did not take sent again on a
-   * connection. Until it starts, `waiting` holds nothing and no look is
+   * The home's upkeep, which making it starts none of: Needs you's rows
+   * read as the hub is reached and as what they are made of moves, a
+   * mark's echo settled, and the looks the hub did not take sent again on
+   * a connection. Until it starts, the rows hold nothing and no look is
    * sent again. Returns its stop.
    */
   start(): () => void {
     return $effect.root(() => {
       $effect(() => {
         if (connectionStore.hub !== "connected") {
-          this.#waitingRead.clear();
+          this.#rowsRead = null;
           return;
         }
-        for (const project of projectsStore.projects) {
-          const changes = tickersStore.tasksChangedOf(project.id);
-          if (this.#waitingRead.get(project.id) === changes) {
-            continue;
-          }
-          this.#waitingRead.set(project.id, changes);
-          const { id } = project;
-          const ticket = (this.#waitingAsked.get(id) ?? 0) + 1;
-          this.#waitingAsked.set(id, ticket);
-          listTasksWaiting(id)
-            .then((tasks) => {
-              // Reads of one project overlap when its tasks change fast:
-              // only the newest one's answer is kept.
-              if (this.#waitingAsked.get(id) === ticket) {
-                this.#waiting = { ...this.#waiting, [id]: tasks };
-              }
-            })
-            .catch(() => {
-              // The next change reads it again; Needs you keeps the last read.
-            });
+        const mark = projectsStore.projects
+          .map(
+            (project) =>
+              `${project.id}:${tickersStore.tasksChangedOf(project.id)}`
+          )
+          .join("\n");
+        if (mark === this.#rowsRead) {
+          return;
         }
+        this.#rowsRead = mark;
+        this.#rowsAsked += 1;
+        const ticket = this.#rowsAsked;
+        hubData(hub.api["needs-rows"].get())
+          .then((read) => {
+            if (this.#rowsAsked === ticket) {
+              this.#rows = read.rows;
+            }
+          })
+          .catch(() => {
+            // The next move reads them again; Needs you keeps the last read.
+          });
       });
       // The hub's echo of a mark (a row's `seenAt` reaching it) drops it.
       $effect(() => {
@@ -1150,8 +1214,8 @@ class Home {
     )
   );
 
-  readonly needs = $derived.by<NeedsItem[]>(() => {
-    const asks: NeedsItem[] = asksStore.blocked.map((item) => {
+  readonly needs = $derived.by<NeedsEntry[]>(() => {
+    const asks: AskItem[] = asksStore.blocked.map((item): AskItem => {
       const row = boardStore.instanceIndex.byId.get(item.instanceId);
       const questions = questionsOf(item.request.toolName, item.request.input);
       // An ask no session row stands behind (a memory proposal) is titled
@@ -1370,55 +1434,60 @@ class Home {
         href: `?${INSTALL_PARAM}=${encodeURIComponent(one.id)}`,
         raisedAt: one.endedAt ?? one.startedAt,
       }));
-    const waitingTasks: NeedsItem[] = projectsStore.projects.flatMap(
-      (project) =>
-        (this.#waiting[project.id] ?? []).map((task) => ({
-          kind: "task" as const,
-          key: `task:${project.id}:${task.id}`,
-          taskId: task.id,
-          title: task.title,
-          reason:
-            task.kind === "you" ? ("review" as const) : ("failed" as const),
-          stage: stageLabel(task.stage),
-          place: project.name,
-          project: { name: project.name, hue: markHue(folderOf(project)) },
-          href: `/project/${encodeURIComponent(project.id)}?task=${encodeURIComponent(task.id)}`,
-          raisedAt: task.updatedAt,
-        }))
-    );
-    // The artifacts waiting on you, each under its session as an ask is;
-    // one put away with Not now waits in Files until it is raised again.
-    const artifacts: NeedsItem[] = needsStore.artifactNeedsOpen.map((need) => {
-      const row = boardStore.instanceIndex.byId.get(need.instanceId);
-      const machine = boardStore.machines.find(
-        (one) => one.machineId === need.machineId
+    /** A task waiting on you, its project marked. */
+    const taskItem = ({ task, at }: NeedsRow): TaskItem => {
+      const project = projectsStore.projects.find(
+        (one) => one.id === task.projectId
       );
       return {
-        kind: "artifact" as const,
-        key: `artifact:${need.artifactId}`,
-        artifactId: need.artifactId,
-        artifactKind: need.artifactKind,
-        instanceId: need.instanceId,
-        machineId: need.machineId,
-        cwd: row?.cwd ?? "",
-        title: need.ask,
-        artifactTitle: need.title,
-        pending: need.pending,
-        stop: need.stop,
-        unsent: need.unsent,
-        ownSend: need.ownSend,
-        notNow: need.notNow,
-        raisedAt: need.raisedAt,
-        href: need.href,
-        place: row ? placeOfRow(row) : machineName(need.machineId),
-        project: row ? projectMarkOfRow(row) : null,
-        machine: {
-          name: machineName(need.machineId),
-          os: machine?.os ?? "",
-        },
-        stale: machine?.status !== "online",
+        kind: "task",
+        key: `task:${task.projectId}:${task.id}`,
+        taskId: task.id,
+        title: task.title,
+        reason: task.waits,
+        stage: stageLabel(task.stage),
+        place: project?.name ?? "",
+        project: project
+          ? { name: project.name, hue: markHue(folderOf(project)) }
+          : null,
+        href: `/project/${encodeURIComponent(task.projectId)}?task=${encodeURIComponent(task.id)}`,
+        raisedAt: at,
       };
-    });
+    };
+    // The artifacts waiting on you, each under its session as an ask is;
+    // one put away with Not now waits in Files until it is raised again.
+    const artifacts: ArtifactItem[] = needsStore.artifactNeedsOpen.map(
+      (need): ArtifactItem => {
+        const row = boardStore.instanceIndex.byId.get(need.instanceId);
+        const machine = boardStore.machines.find(
+          (one) => one.machineId === need.machineId
+        );
+        return {
+          kind: "artifact" as const,
+          key: `artifact:${need.artifactId}`,
+          artifactId: need.artifactId,
+          artifactKind: need.artifactKind,
+          instanceId: need.instanceId,
+          machineId: need.machineId,
+          cwd: row?.cwd ?? "",
+          title: need.ask,
+          artifactTitle: need.title,
+          pending: need.pending,
+          stop: need.stop,
+          unsent: need.unsent,
+          ownSend: need.ownSend,
+          raisedAt: need.raisedAt,
+          href: need.href,
+          place: row ? placeOfRow(row) : machineName(need.machineId),
+          project: row ? projectMarkOfRow(row) : null,
+          machine: {
+            name: machineName(need.machineId),
+            os: machine?.os ?? "",
+          },
+          stale: machine?.status !== "online",
+        };
+      }
+    );
     // A fleet MCP server's sign-in that ended without the person.
     const signIns: NeedsItem[] = (mcpServersStore.fleetMcp ?? []).flatMap(
       (server) => {
@@ -1445,10 +1514,14 @@ class Home {
       toolUpdatesStore.updates,
       toolUpdatesStore.releases
     );
-    // Longest wait first; an ask the hub has not stamped sorts last.
+    // Each conversation with what waits on you in it, and each task waiting
+    // on you by itself (needs-rows.ts).
+    const conversations = conversationsOf([...asks, ...artifacts]);
+    const tasks = this.#rows.map(taskItem);
+    // Newest first; an item with no time of its own (an onboarding step) leads.
     return [
-      ...asks,
-      ...artifacts,
+      ...conversations,
+      ...tasks,
       ...signIns,
       ...tools,
       ...caps,
@@ -1462,11 +1535,10 @@ class Home {
       ...admissions,
       ...lostMachines,
       ...failedInstalls,
-      ...waitingTasks,
     ].sort(
       (a, b) =>
-        (a.raisedAt ?? Number.POSITIVE_INFINITY) -
-        (b.raisedAt ?? Number.POSITIVE_INFINITY)
+        (b.raisedAt ?? Number.POSITIVE_INFINITY) -
+        (a.raisedAt ?? Number.POSITIVE_INFINITY)
     );
   });
 
@@ -1502,15 +1574,11 @@ class Home {
    */
   readonly landing = $derived.by<string | null>(() =>
     landingOf({
-      waits: this.needs.flatMap((item) => {
-        if (item.kind === "ask") {
-          return [{ opens: askView(item), raisedAt: item.raisedAt }];
-        }
-        if (item.kind === "artifact") {
-          return [{ opens: item.instanceId, raisedAt: item.raisedAt }];
-        }
-        return [];
-      }),
+      waits: this.needs.flatMap((entry) =>
+        entry.kind === "conversation"
+          ? [{ opens: entry.instanceId, raisedAt: entry.raisedAt }]
+          : []
+      ),
       rows: boardStore.runningInstances,
       pulseAt: boardStore.pulseAt,
       listed: (id) => boardStore.instanceIndex.byId.has(id),
@@ -1553,6 +1621,46 @@ function workingNow(): BoardRow[] {
       (enteredWorking.get(b.id) ?? at) - (enteredWorking.get(a.id) ?? at) ||
       a.id.localeCompare(b.id)
   );
+}
+
+/**
+ * What waits on you in sessions, gathered by conversation (asks
+ * `conversationOf`): one entry for each, its items newest first, its title,
+ * mark and place its own session's, else its newest item's.
+ */
+function conversationsOf(waiting: readonly WaitingItem[]): ConversationItem[] {
+  const by = new Map<string, WaitingItem[]>();
+  for (const one of waiting) {
+    const top = asksStore.conversationOf(
+      one.kind === "ask" ? askView(one) : one.instanceId
+    );
+    by.set(top, [...(by.get(top) ?? []), one]);
+  }
+  return [...by].flatMap(([id, held]): ConversationItem[] => {
+    const items = held.toSorted(
+      (a, b) => (b.raisedAt ?? 0) - (a.raisedAt ?? 0)
+    );
+    const [newest] = items;
+    if (!newest) {
+      return [];
+    }
+    const row = boardStore.instanceIndex.byId.get(id);
+    return [
+      {
+        kind: "conversation",
+        key: `conversation:${id}`,
+        instanceId: id,
+        title: row ? instanceTitle(row) : sessionName(id),
+        cwd: row?.cwd || newest.cwd,
+        machineId: row?.machineId ?? newest.machineId,
+        project: row ? projectMarkOfRow(row) : newest.project,
+        items,
+        raisedAt: newest.raisedAt ?? 0,
+        stale: items.every((one) => one.stale),
+        waiting: waitingIn(items),
+      },
+    ];
+  });
 }
 
 export const home = new Home();

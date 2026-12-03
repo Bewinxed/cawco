@@ -75,6 +75,7 @@ import { INSTALL_CODE_HEADER } from "@cawco/core/install";
 import { httpProof, sameMac, socketProof } from "@cawco/core/machine-key";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { connectWords } from "@cawco/core/words/connect";
+import { Context } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { HubAuthDb } from "./db/hub-auth";
 import type { RecordHubEvent } from "./hub-record";
@@ -360,9 +361,9 @@ export const browserName = (userAgent: string | null): string => {
   return os ? `${browser} on ${os}` : browser;
 };
 
-/** A client's own name for itself, kept short and on one line. */
+/** A client's own name for itself, on one line. */
 const cleanName = (name: string | undefined, fallback: string): string =>
-  name?.replace(/\s+/gu, " ").trim().slice(0, 60) || fallback;
+  name?.replace(/\s+/gu, " ").trim() || fallback;
 
 interface Pairing extends PairingRequest {
   /** Set once approved: the device made, and its token until the client takes it. */
@@ -1176,7 +1177,7 @@ export const createHubAuth = ({
               t.Literal("app"),
               t.Literal("cli"),
             ]),
-            name: t.Optional(t.String({ maxLength: 200 })),
+            name: t.Optional(t.String()),
           }),
         },
         ({ body, request, server }) => {
@@ -1276,7 +1277,7 @@ export const createHubAuth = ({
           body: t.Object({
             required: t.Boolean(),
             kind: t.Optional(t.Union([t.Literal("browser"), t.Literal("app")])),
-            name: t.Optional(t.String({ maxLength: 200 })),
+            name: t.Optional(t.String()),
           }),
         },
         ({ body, request, server, set }) => {
@@ -1359,3 +1360,15 @@ export const createHubAuth = ({
     },
   };
 };
+
+/** What {@link createHubAuth} makes: the hub's word on who asks. */
+export type HubAuthShape = ReturnType<typeof createHubAuth>;
+
+/**
+ * The hub's word on who asks, as one of its services. Its layer is in
+ * hub-layer.ts: what it is built from (a browser's pass, the dashboard's
+ * address) imports this file.
+ */
+export class HubAuth extends Context.Service<HubAuth, HubAuthShape>()(
+  "HubAuth"
+) {}

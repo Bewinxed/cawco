@@ -29,6 +29,7 @@ import type {
   TraceFrame,
 } from "@cawco/core/stage-measure";
 import { median, tenths } from "@cawco/core/stage-measure";
+import { derivedName } from "@cawco/providers/derived-name";
 import type * as TraceEngine from "@paulirish/trace_engine";
 import type { Browser, Page } from "playwright-core";
 import { z } from "zod";
@@ -395,7 +396,7 @@ const hottest = (one: Sampled): TraceFrame =>
   ).frame;
 
 /** Most of a call's time: the share of its samples a function must run under to stand for it. */
-const MOST = 0.6;
+const MAJORITY_SHARE = 0.6;
 
 /**
  * Where a call's time went: the deepest function with an address that
@@ -428,7 +429,7 @@ function heavyIn(
     }
   }
   return [...under]
-    .filter(([, us]) => us >= MOST * total)
+    .filter(([, us]) => us >= MAJORITY_SHARE * total)
     .reduce<ProfileNode | null>(
       (deepest, [node]) =>
         !deepest || node.depth > deepest.depth ? node : deepest,
@@ -676,11 +677,13 @@ function changed(event: TraceEvent): string {
 
 const NODE_NAME = /^(\w+)(?: id='([^']*)')?(?: class='([^']*)')?/u;
 
-/** An element as the trace names it (`DIV id='x' class='a b c'`), as a selector a person reads: its tag, id and first two classes. */
+/** An element as the trace names it (`DIV id='x' class='a b c'`), as a selector a person reads: its tag, id and classes, as one derived name. */
 function elementOf(nodeName: string): string {
   const [, tag = nodeName, id, classes] = nodeName.match(NODE_NAME) ?? [];
-  const named = (classes ?? "").split(" ").filter(Boolean).slice(0, 2);
-  return `${tag.toLowerCase()}${id ? `#${id}` : ""}${named.map((one) => `.${one}`).join("")}`;
+  const named = (classes ?? "").split(" ").filter(Boolean);
+  return derivedName(
+    `${tag.toLowerCase()}${id ? `#${id}` : ""}${named.map((one) => `.${one}`).join("")}`
+  );
 }
 
 /** The tracked play read: for each place script forced style or layout, the write that left it stale (its latest one with a stack before the forced read). */

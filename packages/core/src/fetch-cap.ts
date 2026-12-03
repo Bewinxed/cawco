@@ -27,7 +27,7 @@
  * (agent mcp-oauth.ts `relayMcp`), the hub its dashboard, previews and
  * fleet servers. At 256 their own short requests waited behind them: a
  * workspace create's ask where its project's large files live (agent
- * host-lfs.ts `askHub`) ran out its 15 s unsent (obelisk, 2026-11-01). What
+ * host-lfs.ts `askHub`) ran out its 15 s unsent (build-box, 2026-11-01). What
  * bounds the relays now is the process's open files.
  *
  * No process CawCo hands its environment to gets it (session-env.ts): in a

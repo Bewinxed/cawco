@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type { ArtifactKind } from "@cawco/core/artifact-kinds";
   import type { ArtifactSummary } from "@cawco/core/protocol";
+  import { shortSha } from "@cawco/core/short-id";
   import type { Component } from "svelte";
   import {
     IconArtifactCanvas,
@@ -97,7 +98,7 @@
     >{/if}{#if artifact.promoted}{#if lead || waiting?.pending[0]}<span
         aria-hidden="true">·</span
       >{/if}<span class="min-w-0 truncate" title={artifactWords.promotedTitle}
-      >{artifactWords.promoted(artifact.promoted.commit.slice(0, 7))}</span
+      >{artifactWords.promoted(shortSha(artifact.promoted.commit))}</span
     >{/if}
 {/snippet}
 

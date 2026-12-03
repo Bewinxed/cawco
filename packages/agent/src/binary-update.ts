@@ -63,8 +63,9 @@ import {
   waitingWords,
 } from "@cawco/core/binary-updates";
 import { BINARY_WRAPPER, writeWrapper } from "@cawco/core/binary-wrapper";
-import { readWithin } from "@cawco/core/bounded";
+import { BEAT_MS, readWithin } from "@cawco/core/bounded";
 import { timerMs } from "@cawco/core/clock";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
 import {
   answers,
@@ -101,8 +102,11 @@ import {
   hubRoutes,
   reached,
 } from "@cawco/hub/client";
+import { Context, Effect, Fiber, Layer, Schedule, Schema } from "effect";
 import { z } from "zod";
 import { leaveRetiringKeepers } from "./boundary/control";
+import { DaemonLinks } from "./daemon-links";
+import { letGo, runFork, runPromise } from "./daemon-runtime";
 import { provenFetch } from "./hub-proof";
 import {
   type KeeperConnection,
@@ -112,6 +116,7 @@ import {
 } from "./keepers";
 import { pinsBackFor, runBinaryPins } from "./pin-record";
 import { type Power, type PowerEvent, watchPower } from "./power";
+import { fromPromise } from "./rejected";
 import {
   lowerFence,
   raiseFence,
@@ -136,11 +141,13 @@ import { heldSessions } from "./sessiond-client";
 const thisTarget = (): string => `${process.platform}-${process.arch}`;
 
 const POLL_MS = 60_000;
+/** How often the updater watches an install's helper and trial between passes ({@link BinaryUpdater}'s `#watch`). */
+const WATCH_MS = 10_000;
 /**
  * A failure with no sequence that a later install outlived: builds before
  * `failedSequence` wrote `failedVersion` without it and never cleared it, so a
  * machine said a build from many installs ago failed (2026-11-17: the hub,
- * niftybot and uwucloud said 6829 failed, on 8198). Without its sequence its
+ * edge-runner and cloud-runner said 6829 failed, on 8198). Without its sequence its
  * order is not known, so the last landing decides: an install of another
  * build landed after it (a rollback or an undecided trial of the failed build
  * leaves the landing on that build). Dropped at the agent's load
@@ -196,8 +203,6 @@ const RETIRED_FIELDS = z.object({
   keeperOwed: z.unknown().optional(),
   unseen: z.unknown().optional(),
 });
-/** The lease of the fence an install raises: the helper restarts the services well within it. */
-const INSTALL_FENCE_MS = 10 * 60_000;
 /** How many of the last commands' ids the state keeps, so one delivered again is not acted on twice. */
 const COMMANDS_KEPT = 20;
 /**
@@ -222,11 +227,6 @@ const DRAIN_POLL_MS = 1000;
  * others.
  */
 const DRAIN_MS = timerMs(UPDATE_DRAIN_MS);
-/**
- * How long the drain's fence outlives the drain, for the helper to be
- * launched in: the time a process takes to start, which no clock shortens.
- */
-const DRAIN_GRACE_MS = 15_000;
 /** The updater's name for its fence on this agent ({@link raiseFence}). */
 const FENCE = "update";
 
@@ -306,13 +306,20 @@ async function readHubProtocol(hub: string): Promise<{
   return { protocol: health.build?.protocol, trial: health.trial === true };
 }
 
-/** The hub's fence, for `ms` from now; 0 lowers it. */
-async function fenceHub(hub: string, ms: number): Promise<void> {
+/**
+ * The hub's fence (hub restart-holds.ts): `raise` puts it up, `renew` raises
+ * it again only while it stands (a beat that reaches the hub restarted under
+ * it puts up nothing), `lower` takes it down.
+ */
+async function fenceHub(
+  hub: string,
+  fence: "raise" | "renew" | "lower"
+): Promise<void> {
   await askHub(
     "its fence",
     5000,
     hub,
-    (client) => client.api["binary-updates"]["hub-fence"].post({ ms }),
+    (client) => client.api["binary-updates"]["hub-fence"].post({ fence }),
     (answer) => {
       if (answer.error) {
         throw new Error(`The hub did not take its fence: ${answer.status}`);
@@ -323,20 +330,8 @@ async function fenceHub(hub: string, ms: number): Promise<void> {
 
 let latest: BinaryUpdateState | undefined;
 export const latestBinaryUpdate = (): BinaryUpdateState | undefined => latest;
-export const reportBinaryUpdate = (state: BinaryUpdateState): void => {
+const reportBinaryUpdate = (state: BinaryUpdateState): void => {
   latest = state;
-};
-
-/** This agent's updater, once it has started: the one a register with the hub tells ({@link hubRegistered}). */
-let startedUpdater: BinaryUpdater | undefined;
-/**
- * This agent registered with its hub (daemon.ts, at every register ack): the
- * hub restarted, or this agent reconnected. A machine waiting for its hub
- * looks again now rather than at its next tick, for a hub that restarted may
- * run the build it waits for.
- */
-export const hubRegistered = (): void => {
-  startedUpdater?.hubRegistered();
 };
 
 /**
@@ -433,6 +428,43 @@ const logFailure = (error: unknown): void => {
   );
 };
 
+/**
+ * `work`, let go (daemon-runtime.ts `letGo`): begun once the caller has
+ * returned, as a timer of 0 began it, its failure said in the log
+ * ({@link logFailure}).
+ */
+const tickLetGo = (work: () => Promise<unknown>): void => {
+  letGo(
+    "update",
+    Effect.yieldNow.pipe(
+      Effect.andThen(fromPromise(work)),
+      Effect.catch((error) => Effect.sync(() => logFailure(error)))
+    )
+  );
+};
+
+/**
+ * `work` every `ms`, the first `ms` from now, at a fixed rate: a run that
+ * takes longer than `ms` is followed at once, and runs never pile up. Its
+ * failure is said in the log and the next runs at its time.
+ */
+const everyFixed = (
+  ms: number,
+  work: () => Promise<unknown>
+): Fiber.Fiber<unknown> =>
+  runFork(
+    Effect.sleep(ms).pipe(
+      Effect.andThen(
+        Effect.repeat(
+          fromPromise(work).pipe(
+            Effect.catch((error) => Effect.sync(() => logFailure(error)))
+          ),
+          Schedule.fixed(ms)
+        )
+      )
+    )
+  );
+
 /** Deletes the builds nothing keeps (core binary-installation.ts `prune`), and says in the journal what went and what stayed, and `when`; never rejects. */
 const pruneAndSay = (when: string): Promise<void> =>
   prune()
@@ -441,12 +473,31 @@ const pruneAndSay = (when: string): Promise<void> =>
     )
     .catch(logFailure);
 
+/** An updater failure's fields: its words, and the failure it came of. */
+const updateFailure = {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+};
+
+/** An updater failure's fields from an `Error`'s arguments, so it is thrown as one is. */
+const updateFailureOf = (message: string, options?: ErrorOptions) => ({
+  message,
+  ...(options?.cause === undefined ? {} : { cause: options.cause }),
+});
+
 /**
  * The hub could not be reached at all: no answer, not an answer that refused.
  * Nothing is tried or written on it; the command stands, and the next tick
  * asks again.
  */
-class HubUnreachable extends Error {}
+class HubUnreachable extends Schema.TaggedError<HubUnreachable>()(
+  "HubUnreachable",
+  updateFailure
+) {
+  constructor(message: string, options?: ErrorOptions) {
+    super(updateFailureOf(message, options));
+  }
+}
 
 /**
  * Of the cut codes ({@link CUT_CODES}), the ones that say no hub is there at
@@ -530,7 +581,14 @@ const readUpdateSettings = (
  * drain, or its helper's start): recorded with its retry time, and the command
  * that asked for it stands, so the build is tried again on the retry schedule.
  */
-class AttemptFailed extends Error {}
+class AttemptFailed extends Schema.TaggedError<AttemptFailed>()(
+  "AttemptFailed",
+  updateFailure
+) {
+  constructor(message: string, options?: ErrorOptions) {
+    super(updateFailureOf(message, options));
+  }
+}
 
 /**
  * THE MACHINE SLEPT UNDER AN ATTEMPT: an interruption, never a failure. A
@@ -541,7 +599,14 @@ class AttemptFailed extends Error {}
  * build is tried again once the machine has been awake
  * {@link MIN_AWAKE_MS} since it woke ({@link BinaryUpdater}'s `#awakeLongEnough`).
  */
-class UpdateInterrupted extends Error {}
+class UpdateInterrupted extends Schema.TaggedError<UpdateInterrupted>()(
+  "UpdateInterrupted",
+  updateFailure
+) {
+  constructor(message: string, options?: ErrorOptions) {
+    super(updateFailureOf(message, options));
+  }
+}
 
 /**
  * How long a machine is awake since it last woke before an install starts
@@ -552,14 +617,6 @@ class UpdateInterrupted extends Error {}
  * 5 minutes"). 5 min, our call.
  */
 const MIN_AWAKE_MS = 5 * MINUTE_MS;
-
-/**
- * How often the install's fence is raised again while the pins go on
- * (`#replace`): an install may take longer than the fence's lease
- * ({@link INSTALL_FENCE_MS}), and nothing may start on a harness between
- * its install and the swap.
- */
-const FENCE_RENEW_MS = 60_000;
 
 /** What an interrupted attempt says: what slept, and what comes of it. */
 const interruptedWords = (version: string, event: PowerEvent): string =>
@@ -688,8 +745,8 @@ export class BinaryUpdater {
   #running: Promise<void> | undefined;
   /** The build an attempt last waited on and what still runs from it ({@link runsFrom}), said once. */
   #deferredFor: string | undefined;
-  #timer: ReturnType<typeof setInterval> | undefined;
-  #trialTimer: ReturnType<typeof setInterval> | undefined;
+  /** The pass every {@link POLL_MS}, and the watch every {@link WATCH_MS}, once started: interrupted at {@link stop}. */
+  #ticks: Fiber.Fiber<unknown>[] = [];
   /** When this updater was made: no helper an agent before this one launched is younger. */
   readonly #startedAt = Date.now();
   /** When this agent last launched a helper to resume an open trial. */
@@ -699,11 +756,16 @@ export class BinaryUpdater {
   /** This agent's one prune as it started, once begun ({@link #pruneAtStart}). */
   #startPrune: Promise<void> | undefined;
   /**
-   * The fence this updater raised, while it stands: on this agent, and on the
-   * hub when its restart is part of the update (the hub's url then). Lowered
-   * on every way out but the restart it was raised for.
+   * The fence this updater holds, while it stands: on this agent, and on the
+   * hub when its restart is part of the update (the hub's url then), raised
+   * again on each beat (`beat`) so it stands however long the drain, the
+   * install and the helper's restart take, and falls one quiet spell after
+   * this agent is gone. Lowered on every way out but the restart it was
+   * raised for.
    */
-  #fence: { hub: string | undefined } | undefined;
+  #fence:
+    | { readonly beat: Fiber.Fiber<unknown>; hub: string | undefined }
+    | undefined;
   /**
    * The helper this agent handed an install to, until it takes the lock or
    * the install says otherwise: when, its job, and the command that asked
@@ -763,14 +825,10 @@ export class BinaryUpdater {
     this.#hostsHub = installation.role === "hub";
     this.#power = watchPower();
     console.info(`[update] updating the binary install at ${binaryRoot()}`);
-    startedUpdater = this;
-    this.#timer = setInterval(() => this.tick(), POLL_MS);
-    this.#timer.unref();
-    this.#trialTimer = setInterval(
-      () => this.#watch().catch(logFailure),
-      10_000
-    );
-    this.#trialTimer.unref();
+    this.#ticks = [
+      everyFixed(POLL_MS, () => this.tick()),
+      everyFixed(WATCH_MS, () => this.#watch()),
+    ];
     // The first pass reads the state file and reports it: one that does not
     // read is that pass's failure, reported and written whole again, never
     // an updater that stopped before it said anything.
@@ -791,24 +849,26 @@ export class BinaryUpdater {
   }
 
   stop(): void {
-    if (this.#timer) {
-      clearInterval(this.#timer);
-    }
-    if (this.#trialTimer) {
-      clearInterval(this.#trialTimer);
+    for (const ticks of this.#ticks.splice(0)) {
+      runFork(Fiber.interrupt(ticks));
     }
   }
 
   /** The hub's push: act on the changed policy without holding the hub's call. */
   configure(): BinaryUpdateState {
-    setTimeout(() => this.tick(), 0);
+    tickLetGo(() => this.tick());
     return this.#state;
   }
 
-  /** The agent registered with its hub ({@link hubRegistered}): a machine waiting for its hub looks again now. */
+  /**
+   * This agent registered with its hub (daemon.ts, at every register ack):
+   * the hub restarted, or this agent reconnected. A machine waiting for its
+   * hub looks again now rather than at its next tick, for a hub that
+   * restarted may run the build it waits for.
+   */
   hubRegistered(): void {
     if (this.#state.phase === "waiting-for-hub") {
-      setTimeout(() => this.tick(), 0);
+      tickLetGo(() => this.tick());
     }
   }
 
@@ -1462,7 +1522,7 @@ export class BinaryUpdater {
    * (`unconfirmedVersion`). Every other prune runs at an update's end, by the
    * helper of the build that was running, whose rule may be older: a machine
    * whose helper knew only `versions/` kept every runtime folder it had (on
-   * 2026-11-17 obelisk-of-light held 475, 76 GB, after 0.1.13-nightly.8241
+   * 2026-11-17 build-box held 475, 76 GB, after 0.1.13-nightly.8241
    * was applied by 8236's helper), and is cleared here with no further
    * update. Inside a pass, so no pass stages a build while it runs (a staged
    * folder is kept by its phase only once the pass writes it, `#stage`). A
@@ -2108,7 +2168,7 @@ export class BinaryUpdater {
    * Replaces this machine's services once {@link #drain} allows. The fence
    * stays up until the helper restarts them, and comes down if the helper
    * cannot be started, or gives up before restarting anything ({@link #watch});
-   * its lease ends it in any case. Under it the build's pinned harnesses go on
+   * it falls one quiet spell after this agent is gone in any case. Under it the build's pinned harnesses go on
    * first ({@link putOnPins}); every way out before the helper takes over
    * puts them back ({@link putBackPins}). A sleep heard from the drain to
    * the launch (power.ts) is one such way out, and no failure
@@ -2137,27 +2197,6 @@ export class BinaryUpdater {
     }
   }
 
-  /**
-   * `work` with the install's fence raised again every
-   * {@link FENCE_RENEW_MS} while it runs, so its lease outlasts an install
-   * however long that takes.
-   */
-  async #underFence<T>(
-    hub: string | undefined,
-    work: () => Promise<T>
-  ): Promise<T> {
-    const renew = setInterval(() => {
-      if (this.#fence) {
-        this.#raiseFence(hub, INSTALL_FENCE_MS).catch(logFailure);
-      }
-    }, FENCE_RENEW_MS);
-    try {
-      return await work();
-    } finally {
-      clearInterval(renew);
-    }
-  }
-
   /** {@link #replace} under its watch for a sleep (`interrupted`). */
   async #replaceAwake(
     hub: string | undefined,
@@ -2170,12 +2209,12 @@ export class BinaryUpdater {
       return;
     }
     try {
-      await this.#raiseFence(hub, INSTALL_FENCE_MS);
+      await this.#raiseFence(hub);
       interrupted.throwIfAborted();
-      await this.#underFence(hub, () => putOnPins(version, interrupted));
+      await putOnPins(version, interrupted);
       // The pins went on and the machine slept since: the swap waits for it to be awake.
       interrupted.throwIfAborted();
-      await this.#raiseFence(hub, INSTALL_FENCE_MS);
+      await this.#raiseFence(hub);
       const installing: Partial<BinaryUpdateState> = {
         phase: "installing",
         heldChildren: undefined,
@@ -2265,16 +2304,23 @@ export class BinaryUpdater {
     }
     this.#outlasted.clear();
     try {
-      await this.#raiseFence(hub, DRAIN_MS + DRAIN_GRACE_MS);
+      await this.#raiseFence(hub);
       // Never written: an agent that dies mid-drain comes back `ready`, not
       // `installing` with no helper.
       await this.#tellHubUnwritten({ phase: "installing" });
-      let reading = await readReadiness(hub, this.#supervisorHolds);
-      const deadline = Date.now() + DRAIN_MS;
-      while (!reading.ready && Date.now() < deadline) {
-        await Bun.sleep(DRAIN_POLL_MS);
-        reading = await readReadiness(hub, this.#supervisorHolds);
-      }
+      // The work in flight looked at now, and every DRAIN_POLL_MS after
+      // until it is gone or DRAIN_MS has passed: the last look's holds.
+      const looked = await runPromise(
+        lookUntil(
+          {
+            every: DRAIN_POLL_MS,
+            deadlineMs: DRAIN_MS,
+            until: (now: RestartReadiness) => now.ready,
+          },
+          fromPromise(() => readReadiness(hub, this.#supervisorHolds))
+        )
+      );
+      const reading = looked.kind === "found" ? looked.value : looked.last;
       if (await this.#cancelled(before)) {
         return undefined;
       }
@@ -2333,21 +2379,41 @@ export class BinaryUpdater {
     }
   }
 
-  async #raiseFence(hub: string | undefined, ms: number): Promise<void> {
-    raiseFence(FENCE, ms);
-    this.#fence = { hub };
+  /** Raises this updater's fence, here and on `hub`, and holds it up on each beat until it is lowered. */
+  async #raiseFence(hub: string | undefined): Promise<void> {
+    raiseFence(FENCE);
+    if (this.#fence) {
+      this.#fence.hub = hub;
+    } else {
+      this.#fence = { beat: everyFixed(BEAT_MS, () => this.#holdFence()), hub };
+    }
     if (hub) {
-      await fenceHub(hub, ms);
+      await fenceHub(hub, "raise");
     }
   }
 
-  /** Never throws: it runs on the way out of a failure. A hub fence it cannot lower lapses with its lease. */
+  /** One beat of the fence held up: raised again here, and renewed on the hub, which may be restarting under it. */
+  async #holdFence(): Promise<void> {
+    const held = this.#fence;
+    if (!held) {
+      return;
+    }
+    raiseFence(FENCE);
+    if (held.hub) {
+      await fenceHub(held.hub, "renew").catch(() => undefined);
+    }
+  }
+
+  /** Never throws: it runs on the way out of a failure. A hub fence it cannot lower falls one quiet spell after its last raise. */
   async #lowerFence(): Promise<void> {
     const raised = this.#fence;
     this.#fence = undefined;
+    if (raised) {
+      Effect.runFork(Fiber.interrupt(raised.beat));
+    }
     lowerFence(FENCE);
     if (raised?.hub) {
-      await fenceHub(raised.hub, 0).catch(() => undefined);
+      await fenceHub(raised.hub, "lower").catch(() => undefined);
     }
   }
 
@@ -2473,3 +2539,33 @@ async function ownWrapper(): Promise<void> {
     console.info(`[update] ${path} is ${runtimeVersion}'s wrapper now`);
   }
 }
+
+/** This agent's updater ({@link BinaryUpdater}). */
+export class BinaryUpdates extends Context.Service<
+  BinaryUpdates,
+  BinaryUpdater
+>()("BinaryUpdates") {}
+
+/**
+ * The updater: the one object that owns the update tick, the "Install now"
+ * command and the policy the hub pushes, since updates arrive only as signed
+ * builds from the hub. Made as the agent's layer is built (agent-layer.ts),
+ * after the supervisor whose holds it reads, and started in its scope; its
+ * start is interrupted and its ticks stopped as that scope closes.
+ */
+export const BinaryUpdatesLayer = Layer.effect(BinaryUpdates)(
+  Effect.gen(function* () {
+    const { supervising } = yield* DaemonLinks;
+    const updater = yield* Effect.acquireRelease(
+      Effect.sync(
+        () =>
+          new BinaryUpdater(reportBinaryUpdate, () =>
+            supervising.current?.restartHolds()
+          )
+      ),
+      (made) => Effect.sync(() => made.stop())
+    );
+    yield* Effect.forkScoped(fromPromise(() => updater.start()));
+    return updater;
+  })
+);

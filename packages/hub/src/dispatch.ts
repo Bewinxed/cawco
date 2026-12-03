@@ -46,7 +46,7 @@
  *   `review_limit` tasks or more wait in `you` stages.
  * - **Hooks.** A task entering an `active` stage with `runs: <type>`, by
  *   anyone's move but the hub's own (a move the tracker sync brings from
- *   GitHub or Linear is the person's who made it there: tracker.ts holds
+ *   GitHub or Linear is the person's who made it there: sync.ts holds
  *   back the issues of openers the tracker does not vouch for), or filed
  *   straight into one, starts an
  *   attempt (of the task's own type when it names one, else that type),
@@ -114,14 +114,15 @@
  * changing, a machine with a checkout coming online. A slow timer looks
  * again as a safety net and starts nothing when nothing is ready.
  */
+
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import {
   artifactName,
   deliverableKind,
   POST_OUTPUT_RULE,
 } from "@cawco/core/deliverables";
-import { detach } from "@cawco/core/detach";
 import type { LandsMode } from "@cawco/core/injected";
+import { outputTail } from "@cawco/core/output-tail";
 import type { InstanceRow } from "@cawco/core/protocol";
 import {
   markdownLink,
@@ -129,17 +130,24 @@ import {
   taskLink,
   todoLink,
 } from "@cawco/core/references";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import type {
   AttemptStart,
   Stage,
   TaskSummary,
   WaitWitness,
 } from "@cawco/core/task-views";
-import { thingParentId } from "@cawco/core/triggers";
+import {
+  isHubParent,
+  isRoutineParent,
+  thingParentId,
+} from "@cawco/core/triggers";
 import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { judgedWords } from "@cawco/core/words/judged";
 import { workWords } from "@cawco/core/words/work";
+import { firstNames } from "@cawco/providers/names";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
 import type { WorkItemRow, WorkItemTexts } from "./db/project-work";
@@ -154,7 +162,6 @@ import type {
 } from "./dispatch-shapes";
 import type { JevAccess } from "./jev";
 import {
-  DISPATCH_ASKED_MAX,
   type DispatchJudgement,
   head,
   JevFailed,
@@ -175,7 +182,7 @@ import type { HubLifetimeShape } from "./lifetime";
 import type { Memory } from "./memory";
 import type { ProblemsOf } from "./refusal";
 import { orchestrates } from "./roles";
-import type { RunStart, RunStarted } from "./routine-run";
+import { placeWithin, type RunStart, type RunStarted } from "./routine-run";
 import { fits, type PlacedMachine, runsOnValue } from "./runs-on";
 import { moveProblem, waitingStageOf } from "./stages";
 import { criteriaOf, type TaskComment } from "./task-file";
@@ -189,17 +196,10 @@ import {
   type TaskView,
   unreadLineOf,
 } from "./tasks";
-import {
-  isHubParent,
-  isLive,
-  isRoutineParent,
-  type Parent,
-  routineParent,
-} from "./work-item-state";
+import { isLive, type Parent, routineParent } from "./work-item-state";
 import {
   type CloneRef,
   DEFAULT_DELEGATE_TYPE,
-  SESSION_TITLE_MAX,
   type WorkItemRequest,
   type WorkItemStart,
   type WorkItems,
@@ -225,7 +225,7 @@ export interface DispatchDeps {
   ) => ReturnType<WorkItems["briefing"]>;
   /**
    * The brief's project context for an attempt at `task` (memory.ts
-   * `contextFor`): the knowledge it needs, or "" (AGENTS.md the attempt's
+   * `contextFor`): the files its `context:` names, or "" (AGENTS.md the attempt's
    * session launches with, launches.ts `grantLaunch`). The folder's
    * problem is passed up.
    */
@@ -346,16 +346,6 @@ const NO_LEAD =
 
 /** How often the dispatcher looks again with no event: a safety net, not a loop. */
 const SAFETY_MS = 5 * 60_000;
-/** How long a routine's run waits for its place's machine to be online before it is skipped. */
-const PLACE_WAIT_MS = 60_000;
-const PLACE_POLL_MS = 1000;
-const MAX_ATTEMPTS_LIMIT = 20;
-const REVIEW_LIMIT_LIMIT = 100;
-
-const short = (id: string): string => id.slice(0, 8);
-
-/** How long a commit is named in a task's history: git's own short form for a large repository. */
-const SHA_SHOWN = 9;
 
 /**
  * The commit an attempt's work landed as, as its task's move names it: on
@@ -366,7 +356,7 @@ const SHA_SHOWN = 9;
 const landedAs = (
   item: Pick<WorkItemRow, "landedOnto" | "landedSha" | "landedUnread">
 ): string => {
-  const sha = item.landedSha?.slice(0, SHA_SHOWN);
+  const sha = item.landedSha ? shortSha(item.landedSha) : undefined;
   if (item.landedUnread !== null) {
     return `; landed${sha ? ` ${sha}` : ""}, its landing's record unread`;
   }
@@ -434,9 +424,6 @@ const JEV_READS: WorkReads = {
  */
 const LEAD_READS: WorkReads = { diff: 12_000, notes: 4000, report: 4000 };
 
-/** The most paths a cut diff names of the files it left out. */
-const CUT_PATHS_NAMED = 20;
-
 /** Where a file's patch begins in a diff. */
 const FILE_PATCH = /^diff --git /gmu;
 
@@ -456,7 +443,7 @@ interface AttemptWork {
  * is kept whole, in git's order, until the next one would take the diff
  * past `max`; that file and every one after it are left out, and `cut`
  * says how many of how many files that is, their lines added and removed,
- * and names the first {@link CUT_PATHS_NAMED} of them. A patch the read
+ * and names the first of them. A patch the read
  * stopped inside (landed.ts `landedDiff` reads `max` bytes and one more) is
  * left out with them.
  */
@@ -486,6 +473,7 @@ const cutDiff = (
   if (left.length === 0) {
     return { kept };
   }
+  const { shown, more } = firstNames(left.map((file) => file.path));
   return {
     kept,
     cut: judgedWords.diffCut({
@@ -493,8 +481,8 @@ const cutDiff = (
       files: diff.files.length,
       added: left.reduce((sum, file) => sum + (file.added ?? 0), 0),
       removed: left.reduce((sum, file) => sum + (file.removed ?? 0), 0),
-      paths: left.slice(0, CUT_PATHS_NAMED).map((file) => file.path),
-      more: Math.max(0, left.length - CUT_PATHS_NAMED),
+      paths: shown,
+      more,
     }),
   };
 };
@@ -551,7 +539,7 @@ const attemptWork = async (
 
 /** How a session is named in a sentence. */
 const named = (row: InstanceRow): string =>
-  `“${row.title?.trim() || row.derivedTitle?.trim() || `session ${short(row.id)}`}”`;
+  `“${row.title?.trim() || row.derivedTitle?.trim() || `session ${shortId(row.id)}`}”`;
 
 /**
  * The one rule for who takes a project's reports: why `row` cannot take an
@@ -694,8 +682,6 @@ interface RetryContext {
   workItemId: string;
 }
 
-/** The longest stretch of a failure a retry's brief carries: its end. */
-const FAILURE_TAIL = 4000;
 const BACKTICKS = /`+/gu;
 
 /** An attempt by its session's link, labelled by its task's title: what a comment or a message names it by. */
@@ -704,13 +690,8 @@ const attemptNamed = (
   task: Pick<TaskView, "title">
 ): string => `its attempt ${sessionLink(item.instanceId, task.title)}`;
 
-/** The work item's title: the task's title, what its session's chip reads, cut to what a session name takes. */
-const titleOf = (task: TaskView): string => {
-  const { title } = task;
-  return title.length > SESSION_TITLE_MAX
-    ? `${title.slice(0, SESSION_TITLE_MAX - 1).trimEnd()}…`
-    : title;
-};
+/** The work item's title: the task's title, what its session's chip reads. */
+const titleOf = (task: TaskView): string => task.title;
 
 /**
  * The brief: the words of the `delegate` call that named the task when one
@@ -900,10 +881,7 @@ const retrySection = (
 ): string => {
   const done = task.todos.filter((todo) => todo.done);
   const failure = retry.failure.trim() || "(the hub kept no words for it)";
-  const tail =
-    failure.length > FAILURE_TAIL
-      ? `…${failure.slice(-FAILURE_TAIL)}`
-      : failure;
+  const tail = outputTail(failure);
   // Longer than any run of backticks in the report, which fences its own.
   const longest = Math.max(
     0,
@@ -911,7 +889,7 @@ const retrySection = (
   );
   const fence = "`".repeat(Math.max(3, longest + 1));
   return [
-    `## The last attempt\n\nThis is a retry. The last attempt (work item ${short(retry.workItemId)}) ${retry.state === "cancelled" ? "was cancelled" : "failed"}; the hub reported:\n\n${fence}\n${tail}\n${fence}`,
+    `## The last attempt\n\nThis is a retry. The last attempt (work item ${shortId(retry.workItemId)}) ${retry.state === "cancelled" ? "was cancelled" : "failed"}; the hub reported:\n\n${fence}\n${tail}\n${fence}`,
     done.length > 0
       ? `Done so far, by the task's to-dos: ${done.map((todo) => (todo.id ? todoLink(projectId, task.id, todo.id, todo.text) : todo.text)).join("; ")}.`
       : "None of the task's to-dos is ticked yet.",
@@ -919,15 +897,14 @@ const retrySection = (
   ].join("\n\n");
 };
 
-/** Why a count setting cannot be `value`: it is a whole number from 1 to `max`. */
+/** Why a count setting cannot be `value`: it is a whole number of at least 1. */
 const countProblem = (
   name: string,
-  value: number | undefined,
-  max: number
+  value: number | undefined
 ): string | undefined =>
-  value === undefined || (Number.isInteger(value) && value >= 1 && value <= max)
+  value === undefined || (Number.isInteger(value) && value >= 1)
     ? undefined
-    : `${name} is a whole number from 1 to ${max}.`;
+    : `${name} is a whole number of at least 1.`;
 
 /**
  * Why a dispatch change cannot be written as asked: a count out of range, or
@@ -939,8 +916,8 @@ export const dispatchProblem = ({
   maxAttempts,
   reviewLimit,
 }: DispatchChange): string | undefined =>
-  countProblem("maxAttempts", maxAttempts, MAX_ATTEMPTS_LIMIT) ??
-  countProblem("reviewLimit", reviewLimit, REVIEW_LIMIT_LIMIT) ??
+  countProblem("maxAttempts", maxAttempts) ??
+  countProblem("reviewLimit", reviewLimit) ??
   (budget ? budgetProblem(budget) : undefined);
 
 /** `1 task waits`, `3 tasks wait`. */
@@ -1311,12 +1288,10 @@ export const createDispatcher = ({
       return list;
     }
     const byId = new Map(list.tasks.map((each) => [each.id, each]));
-    const triaged = frontier
-      .filter((id) => {
-        const state = byId.get(id)?.fields[TRIAGE_FIELD];
-        return !state || state === "ready-for-agent";
-      })
-      .slice(0, DISPATCH_ASKED_MAX);
+    const triaged = frontier.filter((id) => {
+      const state = byId.get(id)?.fields[TRIAGE_FIELD];
+      return !state || state === "ready-for-agent";
+    });
     const read = await Promise.all(
       triaged.map((id) => tasks.get(project.id, id))
     );
@@ -1636,7 +1611,7 @@ export const createDispatcher = ({
   /**
    * Where a routine's run is cut (§5.5, Dispatch starts every run): the
    * project's place for its work on a machine its task's `runs_on` names,
-   * else its project's, waited for up to {@link PLACE_WAIT_MS}, since a hub
+   * else its project's, waited for as {@link placeWithin} waits, since a hub
    * that just started fires its catch-up before its machines are back. A
    * sentence when there is still nowhere.
    */
@@ -1650,17 +1625,15 @@ export const createDispatcher = ({
       return task;
     }
     const runsOn = task.runsOn ?? project.runsOn;
-    const deadline = Date.now() + PLACE_WAIT_MS;
-    for (;;) {
-      const place = workPlace(db.project(projectId) ?? project, { runsOn });
-      if (place.kind !== "none") {
-        return { cwd: place.cwd, machineId: place.machineId };
-      }
-      if (Date.now() >= deadline || lifetime.closed()) {
-        return `${capitalized(place.why)}: ${place.fix}`;
-      }
-      await lifetime.sleep(PLACE_POLL_MS);
-    }
+    const place = await lifetime.run(
+      placeWithin(
+        () => workPlace(db.project(projectId) ?? project, { runsOn }),
+        (looked) => looked.kind !== "none"
+      )
+    );
+    return place.kind === "none"
+      ? `${capitalized(place.why)}: ${place.fix}`
+      : { cwd: place.cwd, machineId: place.machineId };
   };
 
   /**
@@ -1746,7 +1719,7 @@ export const createDispatcher = ({
         projectId,
         task.id,
         active.name,
-        hubActor(`attempt ${short(item.id)} started`)
+        hubActor(`attempt ${shortId(item.id)} started`)
       );
       return moved instanceof ElysiaStatus
         ? unmoved(moved.response.detail)
@@ -2273,14 +2246,16 @@ export const createDispatcher = ({
         }
       } while (again.has(projectId));
     };
-    detach(
-      look().finally(() => {
-        looking.delete(projectId);
-        if (again.has(projectId)) {
-          evaluate(projectId);
-        }
-      }),
-      "dispatch look"
+    lifetime.fork(
+      "dispatch look",
+      Effect.tryPromise(() =>
+        look().finally(() => {
+          looking.delete(projectId);
+          if (again.has(projectId)) {
+            evaluate(projectId);
+          }
+        })
+      )
     );
   };
 
@@ -2467,8 +2442,8 @@ export const createDispatcher = ({
     const noted = await tasks.comment(
       projectId,
       taskId,
-      `Attempt ${short(item.id)}'s work stays landed. Its follow-up ended without landing:\n\n${item.error}`,
-      hubActor(`attempt ${short(item.id)}'s follow-up ended`)
+      `Attempt ${shortId(item.id)}'s work stays landed. Its follow-up ended without landing:\n\n${item.error}`,
+      hubActor(`attempt ${shortId(item.id)}'s follow-up ended`)
     );
     return noted instanceof ElysiaStatus ? noted : undefined;
   };
@@ -2595,8 +2570,8 @@ export const createDispatcher = ({
       target.name,
       hubActor(
         closed
-          ? `its coordinator ${short(item.id)} reported and every part is done${landedAs(item)}`
-          : `its coordinator ${short(item.id)} ${item.state}`
+          ? `its coordinator ${shortId(item.id)} reported and every part is done${landedAs(item)}`
+          : `its coordinator ${shortId(item.id)} ${item.state}`
       )
     );
     return moved instanceof ElysiaStatus ? moved : undefined;
@@ -2651,23 +2626,23 @@ export const createDispatcher = ({
     criteria: number
   ): string => {
     if (judged === "done" && kind === "you") {
-      return `attempt ${short(item.id)} ${item.state}; this project reviews before done, so it waits for you`;
+      return `attempt ${shortId(item.id)} ${item.state}; this project reviews before done, so it waits for you`;
     }
     if (kind === "you" && item.state === "done" && item.error) {
-      return `attempt ${short(item.id)}'s work stays landed; its follow-up ended without landing, so it waits for you`;
+      return `attempt ${shortId(item.id)}'s work stays landed; its follow-up ended without landing, so it waits for you`;
     }
     if (kind === "you" && item.prUrl && item.lands === "pr") {
-      return `attempt ${short(item.id)} opened ${item.prUrl}`;
+      return `attempt ${shortId(item.id)} opened ${item.prUrl}`;
     }
     if (kind === "you") {
-      return `attempt ${short(item.id)} ${item.state}; with Jev and events off, its acceptance criteria wait for you`;
+      return `attempt ${shortId(item.id)} ${item.state}; with Jev and events off, its acceptance criteria wait for you`;
     }
     if (kind === "todo" && item.state === "done") {
-      return `attempt ${short(item.id)} ${item.state}; Jev does not show its acceptance criteria met`;
+      return `attempt ${shortId(item.id)} ${item.state}; Jev does not show its acceptance criteria met`;
     }
     return closedMet(judged, kind, criteria)
-      ? `attempt ${short(item.id)} ${item.state}; Jev shows its ${criteria} acceptance criteria met`
-      : `attempt ${short(item.id)} ${item.state}`;
+      ? `attempt ${shortId(item.id)} ${item.state}; Jev shows its ${criteria} acceptance criteria met`
+      : `attempt ${shortId(item.id)} ${item.state}`;
   };
 
   /**
@@ -2702,7 +2677,7 @@ export const createDispatcher = ({
       offLine(
         "judged",
         projectId,
-        `${task.id}'s attempt ${short(item.id)} passed its checks; its ${criteria.length} acceptance criteria go to the project's conversation, which did not do the work`
+        `${task.id}'s attempt ${shortId(item.id)} passed its checks; its ${criteria.length} acceptance criteria go to the project's conversation, which did not do the work`
       );
       placement.judgeByLead(
         projectId,
@@ -2722,7 +2697,7 @@ export const createDispatcher = ({
     offLine(
       "judged",
       projectId,
-      `${task.id}'s attempt ${short(item.id)} passed its shell checks; with events off its ${criteria.length} acceptance criteria go to you`
+      `${task.id}'s attempt ${shortId(item.id)} passed its shell checks; with events off its ${criteria.length} acceptance criteria go to you`
     );
     return "you";
   };
@@ -2748,7 +2723,7 @@ export const createDispatcher = ({
     criteria: string[],
     item: WorkItemRow
   ) => {
-    const about = hubActor(`attempt ${short(item.id)} judged`);
+    const about = hubActor(`attempt ${shortId(item.id)} judged`);
     const attempt = attemptNamed(item, task);
     const link = taskLink(projectId, task.id, task.title);
     // The comment on the task, then one line to the attempt's starter
@@ -2873,17 +2848,22 @@ export const createDispatcher = ({
       console.warn(
         `[dispatch] ${item.taskId}'s attempt ${item.id} ended ${item.state}, and the task did not move: ${why}`
       );
-    settle(item)
-      .then(
-        (refused) => {
-          if (refused) {
-            unmoved(refused.response.detail);
-          }
-        },
-        (error: unknown) =>
-          unmoved(error instanceof Error ? error.message : String(error))
+    lifetime.fork(
+      "dispatch attempt ended",
+      Effect.tryPromise(() =>
+        settle(item)
+          .then(
+            (refused) => {
+              if (refused) {
+                unmoved(refused.response.detail);
+              }
+            },
+            (error: unknown) =>
+              unmoved(error instanceof Error ? error.message : String(error))
+          )
+          .finally(() => evaluate(projectId))
       )
-      .finally(() => evaluate(projectId));
+    );
   };
 
   /**
@@ -2932,7 +2912,7 @@ export const createDispatcher = ({
     }
     db.markAttemptUnmet(newest.id);
     console.log(
-      `[dispatch] ${id}: the project's conversation sent it back to ${to}; its attempt ${short(newest.id)} counts as unmet, and the task waits for task_retry.`
+      `[dispatch] ${id}: the project's conversation sent it back to ${to}; its attempt ${shortId(newest.id)} counts as unmet, and the task waits for task_retry.`
     );
   };
 
@@ -2951,27 +2931,32 @@ export const createDispatcher = ({
       const moved = said("moved to");
       const hookedIn = said("entered");
       // The lead's verdict is stamped before the project is looked at again.
-      (event.kind === "moved" ? leadSentBack(event) : Promise.resolve())
-        .then(
-          (refused) => {
-            if (refused) {
-              moved(refused.response.detail);
-            }
-          },
-          (error: unknown) =>
-            moved(error instanceof Error ? error.message : String(error))
+      lifetime.fork(
+        "dispatch task changed",
+        Effect.tryPromise(() =>
+          (event.kind === "moved" ? leadSentBack(event) : Promise.resolve())
+            .then(
+              (refused) => {
+                if (refused) {
+                  moved(refused.response.detail);
+                }
+              },
+              (error: unknown) =>
+                moved(error instanceof Error ? error.message : String(error))
+            )
+            .then(() => hooked({ ...event, to: entered }))
+            .then(
+              (refused) => {
+                if (refused) {
+                  hookedIn(refused.response.detail);
+                }
+              },
+              (error: unknown) =>
+                hookedIn(error instanceof Error ? error.message : String(error))
+            )
+            .finally(() => evaluate(event.projectId))
         )
-        .then(() => hooked({ ...event, to: entered }))
-        .then(
-          (refused) => {
-            if (refused) {
-              hookedIn(refused.response.detail);
-            }
-          },
-          (error: unknown) =>
-            hookedIn(error instanceof Error ? error.message : String(error))
-        )
-        .finally(() => evaluate(event.projectId));
+      );
       return;
     }
     evaluate(event.projectId);

@@ -29,6 +29,7 @@
   } from "../project-tasks";
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
+  import StartedByMark from "../StartedByMark.svelte";
   import { sessionPlace, sessionTitle } from "../session-names.svelte";
   import type { MarkStatus } from "../TreeMark.svelte";
   import { openBeside } from "./beside.svelte";
@@ -254,6 +255,9 @@
                 >{sessionTitle(attempt.instanceId) ??
                   commonWords.itsSession}</span
               >
+              {#if attempt.by === "trigger"}
+                <StartedByMark by="task" />
+              {/if}
               <Badge
                 data-box
                 icon={word === "Failed" ? IconError : undefined}

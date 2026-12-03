@@ -50,9 +50,10 @@ import {
   stat,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { lockBy, openLockFile, tryLock, unlock } from "@cawco/core/flock";
+import { lockWhenFree, openLockFile, tryLock, unlock } from "@cawco/core/flock";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   alternatesText,
   type CreateRecord,
@@ -71,7 +72,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { DAY_MS } from "@cawco/core/time";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { fetchDefaultBranch, type Git, gitUntil } from "./git/run";
+import { fetchDefaultBranch, type Git, gitLive } from "./git/run";
 import { configEnv } from "./git-credential";
 
 /**
@@ -108,9 +109,6 @@ const MANY_PACKS = 30;
 /** How old a pool's newest pack is before a pool no record names goes ({@link reclaimPools}). */
 const RECLAIM_AFTER_MS = 14 * DAY_MS;
 
-/** How long a conversion's git may take ({@link borrowFromPool}): a repack of a clone's own history, then a connectivity check. */
-const CONVERT_GIT_MS = 600_000;
-
 /** The pool a clone is cut to borrow from, and what makes it ({@link readyPool}). */
 export interface PoolSource {
   /** The source's object format (`git rev-parse --show-object-format`). */
@@ -129,22 +127,19 @@ export const formatFlag = (format: string): string[] =>
 
 /**
  * `work` holding pool `pool`'s lock (`flock(2)` on `<pool>.lock` beside
- * it), once whoever holds it lets it go, by `deadline`: one fetch, repack or
- * removal at a time per pool, by every process on this computer.
+ * it), once whoever holds it lets it go: one fetch, repack or removal at a
+ * time per pool, by every process on this computer. The kernel lets a
+ * holder's lock go as its process ends, and a holder's git runs only while
+ * it writes or works (git/run.ts `gitLive`), so the wait ends.
  */
 const withPool = async <T>(
   pool: string,
-  deadline: number,
   work: () => Promise<T>
 ): Promise<T> => {
   await makeFolder(objectPoolsDir());
   const fd = openLockFile(`${pool}.lock`, true);
   try {
-    if (!(await lockBy(fd, deadline))) {
-      throw new Error(
-        `the object pool ${pool} was still being fetched into by another cut when this one's time ran out`
-      );
-    }
+    await lockWhenFree(fd);
     return await work();
   } finally {
     unlock(fd);
@@ -162,10 +157,9 @@ const withPool = async <T>(
 export const readyPool = (
   source: PoolSource,
   run: Git,
-  known: string | undefined,
-  deadline: number
+  known: string | undefined
 ): Promise<{ base: string; tip: string }> =>
-  withPool(source.pool, deadline, async () => {
+  withPool(source.pool, async () => {
     if (!(await lstat(source.pool).catch(() => undefined))) {
       await makePool(source, run);
     }
@@ -182,6 +176,40 @@ export const readyPool = (
   });
 
 /**
+ * Branch `branch` of pool `pool`'s origin fetched into it from the remote,
+ * once whoever holds the pool lets it go: a landing's base, after its push
+ * (host-store-fill.ts). A fetch names every object by its content, so the
+ * pool takes in nothing a workspace wrote. Answers the commit it is at.
+ * `run` is git in the pool, with the remote's credential and
+ * {@link poolGitEnv}. A pool that is not there is not made: nothing is
+ * fetched, and none is answered.
+ */
+export const fetchIntoPool = (
+  pool: string,
+  branch: string,
+  run: Git
+): Promise<string | undefined> =>
+  withPool(pool, async () => {
+    if (!(await lstat(pool).catch(() => undefined))) {
+      return;
+    }
+    await run(
+      pool,
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "origin",
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`
+    );
+    return await run(
+      pool,
+      "rev-parse",
+      "--verify",
+      `refs/remotes/origin/${branch}^{commit}`
+    );
+  });
+
+/**
  * Pool `source.pool` as it stands, for a cut that starts from a checkout's
  * own HEAD rather than the remote's default branch (stage-clone.ts `cut`):
  * made first when it is not there ({@link makePool}, seeded from the
@@ -191,12 +219,8 @@ export const readyPool = (
  * nothing to lend until a workspace's cut fetches into it. `run` is git in
  * the pool, with {@link poolGitEnv}.
  */
-export const standingPool = (
-  source: PoolSource,
-  run: Git,
-  deadline: number
-): Promise<boolean> =>
-  withPool(source.pool, deadline, async () => {
+export const standingPool = (source: PoolSource, run: Git): Promise<boolean> =>
+  withPool(source.pool, async () => {
     if (!(await lstat(source.pool).catch(() => undefined))) {
       await makePool(source, run);
     }
@@ -488,7 +512,7 @@ const dropIndexes = async ({ info, pack }: Store): Promise<void> => {
 };
 
 /** Each workspace's conversions, queued: the last of its queue ({@link borrowFromPool}). */
-const converting = new Map<string, Promise<void>>();
+const converting = makeKeyedLock<string>();
 
 /** The workspaces whose conversion failed in this agent's life: tried again at its next start, never at every boundary start. */
 const unconverted = new Set<string>();
@@ -525,27 +549,23 @@ const unconverted = new Set<string>();
 export const borrowFromPool = (
   ref: WorkspaceRef,
   idle?: () => Promise<string | undefined>
-): Promise<void> => {
-  const next = (converting.get(ref.id) ?? Promise.resolve())
-    .then(() => convert(ref, idle))
-    .catch((error: unknown) => {
+): Promise<void> =>
+  // A failure is marked inside its own turn: the next conversion of the
+  // workspace reads `unconverted` as it begins.
+  converting.run(ref.id, async () => {
+    try {
+      await convert(ref, idle);
+    } catch (error) {
       unconverted.add(ref.id);
       console.warn(
         `[workspace] ${ref.id}: its clone ${ref.path} could not be made to borrow from its object pool, and keeps its whole store: ${error instanceof Error ? error.message : String(error)}`
       );
-    });
-  converting.set(ref.id, next);
-  next.finally(() => {
-    if (converting.get(ref.id) === next) {
-      converting.delete(ref.id);
     }
   });
-  return next;
-};
 
-/** Workspace `id`'s conversion under way ({@link borrowFromPool}), if any: what an archive waits for. */
-export const conversionOf = (id: string): Promise<void> | undefined =>
-  converting.get(id);
+/** Once workspace `id`'s conversions asked for so far ({@link borrowFromPool}) have ended: what an archive waits for. A turn of its own, empty, behind them. */
+export const conversionOf = (id: string): Promise<void> =>
+  converting.run(id, () => Promise.resolve());
 
 /** {@link borrowFromPool}'s one conversion. */
 const convert = async (
@@ -575,10 +595,7 @@ const convert = async (
     await keepBorrowing(ref, store, record.pool, idle);
     return;
   }
-  const git = gitUntil(
-    Date.now() + CONVERT_GIT_MS,
-    poolGitEnv(hostEnvironment())
-  );
+  const git = gitLive(poolGitEnv(hostEnvironment()));
   const pool = poolAt(
     await git(ref.path, "rev-parse", "--show-object-format"),
     origin

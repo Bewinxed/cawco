@@ -7,7 +7,7 @@
  * checks). One pool for all of
  * them: what the machine has room for is one number, whoever asks.
  *
- * WHY. On 2026-10-25 obelisk (48 cores, 188 GB) ran at load 150–190 for
+ * WHY. On 2026-10-25 build-box (48 cores, 188 GB) ran at load 150–190 for
  * hours, memory PSI "full avg300" near 75%, with about 25 delegates each
  * running probe specs at once: the owner's live agent froze for up to 106 s
  * and the hub saw the machine away. Later that day, with probe runs held to
@@ -16,10 +16,10 @@
  * check` (`golar tsc --builders 8`, Biome, each check's runner starting up
  * to half the machine's cores of checks at once) all started together.
  *
- * HOW. Each slot is a file `slot-<i>` in {@link HEAVY_SLOTS_DIR}, under the
- * workspaces' shared cache (paths/workspace.ts `workspaceCacheDir`), the one tree
- * every workspace's boundary and the host's shells all write (the boundary's
- * caches are writable, workspace-policy.ts `workspaceCaches`). A run holds a
+ * HOW. Each slot is a file `slot-<i>` in {@link HEAVY_SLOTS_DIR}
+ * (paths/workspace.ts `heavySlotsDir`), the one folder every workspace's
+ * boundary and the host's shells all write (paths/host-policy.ts
+ * `sharedWorkspaceWrites`). A run holds a
  * slot by `flock(2)` on its file from a close-on-exec descriptor (flock.ts):
  * "the lock is released either by an explicit LOCK_UN operation … or when
  * all such file descriptors have been closed"
@@ -56,18 +56,19 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { cpus, getPriority, setPriority, totalmem } from "node:os";
+import { cpus, getPriority, homedir, setPriority, totalmem } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { openLockFile, tryLock, unlock } from "./flock";
 import { makeFolderSync } from "./folders";
-import { workspaceCacheDir } from "./paths/workspace";
+import { heavySlotsDir } from "./paths/workspace";
 import { parentPid } from "./process-identity";
+import { shortId } from "./short-id";
 import { parseRecord } from "./state-file";
 import { HOUR_MS } from "./time";
 
 /** Where the machine's heavy-work slots and their queue are kept. */
-const HEAVY_SLOTS_DIR = join(workspaceCacheDir(), "heavy-slots");
+const HEAVY_SLOTS_DIR = heavySlotsDir();
 
 /**
  * Set for every process a lease's holder starts: they run under that lease
@@ -148,11 +149,11 @@ export function runInBackground(): void {
 }
 
 /**
- * Cores a slot stands for. Measured on obelisk 2026-10-25, each run's whole
+ * Cores a slot stands for. Measured on build-box 2026-10-25, each run's whole
  * process tree sampled every 0.5 s, pinned to 8 cores at nice 19:
  * composer-canvas (a scratch fleet, the dashboard build, Chromium) 84 CPU-s
  * over 51 s, 1.6 cores on average, 4.6 at its peak; `bun run check` cold
- * 301 CPU-s, warm 9. Six cores a slot is 8 slots on obelisk, and a holder's
+ * 301 CPU-s, warm 9. Six cores a slot is 8 slots on build-box, and a holder's
  * own parallelism is sized to its share ({@link coresPerRun}), so all eight
  * together reach the machine's 48 and no more.
  */
@@ -161,7 +162,7 @@ const CORES_PER_SLOT = 6;
  * GiB of memory a slot stands for: a probe run's tree peaked at 2.5 GiB
  * (4.2 in 2026-10-14's reading), a browser may reach the probe kit's
  * `BROWSER_MEMORY_CAP` (6 GiB) before it is ended, and a cold `bun run
- * check` peaked at 9.5 GiB, so 16 leaves a run room for either. On obelisk
+ * check` peaked at 9.5 GiB, so 16 leaves a run room for either. On build-box
  * memory allows 11, so its cores decide.
  */
 const GIB_PER_SLOT = 16;
@@ -194,10 +195,39 @@ export interface SlotPlace {
   dir: string;
 }
 
-export const machinePlace = (): SlotPlace => ({
-  dir: HEAVY_SLOTS_DIR,
-  count: machineSlots(),
-});
+/**
+ * The folder of the slots an older build's boundary lets its runs write:
+ * the package cache every workspace shared then, `heavy-slots` in it. A
+ * boundary its agent started before the slots had a folder of their own
+ * ({@link HEAVY_SLOTS_DIR}) refuses that folder (EROFS on Linux, EPERM under
+ * Seatbelt), and its runs take their slots here until its agent's update
+ * replaces it: two pools for that while, never a run refused for it.
+ */
+const OLDER_BOUNDARY_DIR = join(
+  homedir(),
+  ".cawco",
+  "workspace-cache",
+  "heavy-slots"
+);
+
+/** Whether `error` is a write the run's boundary refuses. */
+const refusedHere = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "EROFS" || error.code === "EPERM" || error.code === "EACCES");
+
+export const machinePlace = (): SlotPlace => {
+  let dir = HEAVY_SLOTS_DIR;
+  try {
+    makeFolderSync(dir);
+  } catch (error) {
+    if (!(process.env.CAWCO_WORKSPACE && refusedHere(error))) {
+      throw error;
+    }
+    dir = OLDER_BOUNDARY_DIR;
+  }
+  return { dir, count: machineSlots() };
+};
 
 /** A held slot: its index, its words for {@link HEAVY_SLOT_ENV}, and its release (the process's end releases it too). */
 export interface SlotLease {
@@ -254,7 +284,8 @@ const pidNamespace = (): string | undefined => {
 function ancestors(): number[] {
   const out: number[] = [];
   let pid = process.ppid;
-  while (pid > 1 && out.length < 64) {
+  // To the namespace's first; a pid met twice is a read gone wrong, not an ancestor.
+  while (pid > 1 && !out.includes(pid)) {
     out.push(pid);
     // From the kernel, no spawn: a workspace's boundary refuses setuid
     // `/bin/ps` on macOS (EPERM at posix_spawn).
@@ -294,9 +325,7 @@ export function heldAbove(place: SlotPlace): string | null {
 }
 
 const where = (): string =>
-  process.env.CAWCO_WORKSPACE
-    ? process.env.CAWCO_WORKSPACE.slice(0, 8)
-    : "host";
+  process.env.CAWCO_WORKSPACE ? shortId(process.env.CAWCO_WORKSPACE) : "host";
 
 const minutes = (ms: number): string => {
   const s = Math.round(ms / 1000);
@@ -493,7 +522,7 @@ function joinLine(queue: string, who: string): { fd: number; name: string } {
   makeFolderSync(queue);
   // Made and locked under a name no look counts, then renamed into line: no
   // other waiter ever sees it unlocked and deletes it.
-  const nonce = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  const nonce = `${process.pid}-${shortId(crypto.randomUUID())}`;
   const name = `ticket-${String(Date.now()).padStart(15, "0")}-${nonce}`;
   const making = join(queue, `new-${nonce}`);
   const fd = openLockFile(making, true);

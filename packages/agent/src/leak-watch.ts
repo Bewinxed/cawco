@@ -65,8 +65,10 @@ import {
   processLineage,
   residentBytes,
 } from "@cawco/core/process-identity";
+import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
 import { leakWords } from "@cawco/core/words/leaks";
+import { firstNames } from "@cawco/providers/names";
 import { keeperChildren } from "./sessiond-client";
 
 const GIB = 1024 ** 3;
@@ -83,10 +85,10 @@ const WINDOW = 6;
  * The resident memory past which one process that keeps climbing is a leak,
  * in GiB (`CAWCO_LEAK_MEMORY_GIB` to set another, a number above 0). From
  * what runs here measured: a whole probe kit run, every process together,
- * peaks around 8 GiB (composer-canvas on obelisk, 2026-10-14: 4.2 GiB peak
+ * peaks around 8 GiB (composer-canvas on build-box, 2026-10-14: 4.2 GiB peak
  * RSS over its scratch fleet, dashboard build and Chromium; the slot the old
  * heavy-run gate sized from it was twice that, 8 GiB); the largest child
- * tree on obelisk on 2026-10-13 was 4.9 GB and the largest Claude session
+ * tree on build-box on 2026-10-13 was 4.9 GB and the largest Claude session
  * 1.7 GB (sessiond cgroup.ts `CHILD_TASKS`). One process alone past what a
  * whole run reaches, still climbing, is past anything a run needs.
  */
@@ -106,8 +108,6 @@ const ORPHAN_GRACE_MS = 10_000;
  * still sum above a quarter over {@link LOOK_MS}.
  */
 const WORKING_SHARE = 0.25;
-/** The most leftovers one message names; the rest are counted. */
-const NAMED = 8;
 /** Where the cgroup v2 hierarchy is mounted. */
 const CGROUP_ROOT = "/sys/fs/cgroup";
 /** The keeper's groups of its children's own groups: `children`, and `children/workspaces` for a workspace's own processes (sessiond cgroup.ts `CHILDREN_GROUP`, `WORKSPACES_GROUP`). */
@@ -219,7 +219,7 @@ const commandOf = async (pid: number): Promise<string> => {
 /** Where a child's process runs, in words: its workspace, else this machine and its directory. */
 const whereOf = async (target: LeakTarget, pid: number): Promise<string> => {
   if (target.workspace) {
-    return `in workspace ${target.workspace.slice(0, 8)}`;
+    return `in workspace ${shortId(target.workspace)}`;
   }
   const cwd =
     process.platform === "linux"
@@ -458,7 +458,7 @@ const leftovers = async (
     watching.told.add(keyOf(row));
   }
   const named = await Promise.all(
-    due.slice(0, NAMED).map(async (row) => {
+    firstNames(due).shown.map(async (row) => {
       const [command, pid] = await Promise.all([
         commandOf(row.pid),
         shownPid(row.pid),
@@ -623,7 +623,7 @@ const lookAtChild = async (
   if (!cpu || cpu.share < WORKING_SHARE) {
     return;
   }
-  return `\`${await commandOf(cpu.busiest)}\` in session ${child.target.instanceIds.map((id) => id.slice(0, 8)).join(", ")} (${Math.round(cpu.share * 100)}% of a core)`;
+  return `\`${await commandOf(cpu.busiest)}\` in session ${child.target.instanceIds.map((id) => shortId(id)).join(", ")} (${Math.round(cpu.share * 100)}% of a core)`;
 };
 
 /**

@@ -1,5 +1,6 @@
 import type { PageFault } from "../page-faults";
 import { artifactLink } from "../references";
+import { shortId } from "../short-id";
 import { cutShort } from "./helpers";
 
 /**
@@ -10,6 +11,9 @@ import { cutShort } from "./helpers";
  * them from here.
  */
 export const artifactToolWords = {
+  /** A page create named `at` with no `dir`: `at` says only where a page's work folder is read. */
+  pageAtAlone:
+    "at names where a page's dir is read: give dir with it, or leave at out.",
   /**
    * Each hop of a design folder's create or update (hub component.ts
    * `designMissed`), as the clause its refusal names it by: its `dir` read
@@ -36,7 +40,7 @@ export const artifactToolWords = {
     at: string,
     why: string
   ) =>
-    `[artifacts] design ${name} (${tree.slice(0, 8)}): ${hop} (${at}) failed: ${why}`,
+    `[artifacts] design ${name} (${shortId(tree)}): ${hop} (${at}) failed: ${why}`,
   /** `artifact_read` of a design folder with story, state, render or verify, which read a states file's stories: the reads that serve its pages. */
   designFolderRead: (name: string) =>
     `${name} is a design folder: story, state, render and verify read a states file's stories, and its pages have none. artifact_read({ id: "${name}", png: true }) draws its first page, and artifact_browse({ id: "${name}" }) opens each page in your browser tool.`,
@@ -85,9 +89,12 @@ export const artifactToolWords = {
   /** A create for a reply's block (`inline`, hub artifacts/versions.ts `ownShown`) opened nothing: a block's Preview shows it. */
   keptInline: (name: string) =>
     `Made for your reply, not opened: the person's panel stays as it was. Show it in a block of your reply with Preview("${name}") (the inline-block skill); one press on the block opens it in their panel.`,
+  /** A create of a quick pick (hub artifacts/versions.ts `ownShown`): it waits in the person's composer, and the panel stays as it was. */
+  inComposer:
+    "Waiting on the person in their composer, where a quick pick is made; their panel stays as it was.",
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is the maker of another delegation tree, still at work, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameTaken: (what: string, by: string) =>
-    `The panel this goes to already holds ${what}, made by ${by}, which is outside your delegation tree and still at work: create yours under another name.`,
+    `The panel this goes to already holds ${what}, made by ${by}, which is outside your line and still at work: create yours under another name.`,
   /** A create into the panel of the session its maker reports to, refused: `what` there (core `named`) is that session's own reading, `by` its link (hub artifacts/service.ts `nameTaken`). */
   nameReading: (what: string, by: string) =>
     `The panel this goes to already holds ${what}, ${by}'s own reading: create yours under another name.`,
@@ -147,7 +154,7 @@ export const artifactToolWords = {
     `${subject} is gone with its workspace, so this version can't be shown again. Make it again from a workspace that runs and hand that up; showing this one again changes nothing.`,
   /** An artifact another session in the tree made: `what` ("The page …"), `session` its short id. */
   othersArtifact: (what: string, session: string) =>
-    `${what} is session ${session}'s: your delegation tree reads it, and only that session changes it.`,
+    `${what} is session ${session}'s: your line sees it, and only that session changes it.`,
   noArtifact: (id: string) => `This session has no artifact ${id}.`,
   /** The person's show of `name` from a session that doesn't hold it (hub artifacts/service.ts `show`): the answer's address takes them to the session that does. */
   inItsSession: (name: string) =>
@@ -171,7 +178,7 @@ export const artifactToolWords = {
   pictureSaved: (path: string) => `Its picture is saved at ${path}.`,
   /** A decision page's Canvas or Preview (`component`) naming `id`, which is neither its panel's, its delegation tree's nor a page of its project. */
   noMediaArtifact: (component: string, id: string) =>
-    `${component}("${id}"): no artifact ${id} is this page's session's, its delegation tree's or a page of its project.`,
+    `${component}("${id}"): no artifact ${id} is this page's session's, its line's or a page of its project.`,
   /** `artifact_update`'s patch on a decision page: its state is the person's picks, settle's and record_pick's alone. */
   patchDecisionPage: (name: string) =>
     `${name} is a decision page: its cards' picks are the person's, settle's by the project's Who decides, or record_pick's from his own words, and no patch writes its state. Nothing was changed.`,
@@ -202,13 +209,13 @@ export const artifactToolWords = {
     `The quote is not in his ${where === "pin" ? "comment" : "message"}: copy the words that answer the card as he wrote them. Nothing was changed.`,
   /** A pin on no artifact the session reads: its own, its delegation tree's, its project's pages, what its project's cold sessions left. */
   noPin: (pin: string) =>
-    `No artifact this session reads holds pin ${pin}: not its own, its delegation tree's, its project's pages or what its project's cold sessions left. comment_read with the artifact lists its pins with their ids.`,
+    `No artifact this session reads holds pin ${pin}: not its own, its line's, its project's pages or what its project's cold sessions left. comment_read with the artifact lists its pins with their ids.`,
   /** A delete asked up the tree of an artifact whose maker's work item is still live: `whose` names it and its maker. */
   makerDeletes: (whose: string) =>
-    `${whose}, and its work item is still live: that session deletes it now (a handoff asks it to). Once its item ends (done, failed or cancelled), you, up its delegation tree, can delete it.`,
+    `${whose}, and its work item is still live: that session deletes it now (a handoff asks it to). Once its item ends (done, failed or cancelled), you, above it, can delete it.`,
   /** A delete asked by a session outside the maker's delegation tree while its holder, its maker or a session up their tree is warm: `whose` names it and its holder. */
   notInTree: (whose: string) =>
-    `${whose}, and a session that made it, or one up its delegation tree, is warm, so it is still theirs. Once its item ends, the sessions up its delegation tree can delete it; once that whole line is cold, any session of its project can, its pins resolved first. The person can from the dashboard.`,
+    `${whose}, and a session that made it, or one above it, is warm, so it is still theirs. Once its item ends, the sessions above it can delete it; once that whole line is cold, any session of its project can, its pins resolved first. The person can from the dashboard.`,
   /** A delete, by a session of its project, of what a cold session left, its pins not all resolved: `whose` names it and its maker. */
   pinsOpenFirst: (whose: string, open: number) =>
     `${whose}, which is cold, and ${open === 1 ? "1 of its pins is" : `${open} of its pins are`} still open. Answer each and resolve it (comment_read with the artifact lists them, comment_resolve resolves one), then delete it.`,
@@ -218,12 +225,12 @@ export const artifactToolWords = {
   /** The same, while one's item is still live. */
   leftoverLive:
     "Their work items are still live: a handoff to each asks it to delete what it left.",
-  /** A preview of a workspace the session may not preview. */
-  notYourDelegate: (workspace: string) =>
-    `"${workspace}" is not your delegate's workspace — you can only preview your own workspace or your delegates'.`,
   /** A preview's server, and the port nothing listens on. */
   serverOnPort: (port: number | string, where: string) =>
     `The server on port ${port} ${where}`,
+  /** A view follows the session and none said it put the artifact on screen while its frame took it in (artifacts service `shownBy`). */
+  notPutOnScreen:
+    "A dashboard is showing this session, but none put the artifact on screen. It stays in the session's panel.",
   notListening: (subject: string) =>
     `${subject} did not answer: nothing is listening on that port.`,
   /**
@@ -232,13 +239,16 @@ export const artifactToolWords = {
    * `pick` and in {@link artifactToolWords.pickUnsaid}.
    */
   pickJudged:
-    "quick: made in the composer, for a value or a control judged in a few real components (a colour, a font, a radius), or a few short plain questions. enlarged: made in the panel, for whole screens, layouts and flows, or a difference that needs room to see.",
+    "Judge it by the composer's width in the room the presence line names (390px, a phone's, when it names none), never a reply's column or full width. quick, made in the composer alone: every card, with each option's picture or preview, reads whole at that width, as a few short plain questions or a value seen in a small real component (a colour, a radius). enlarged, made in the panel alone, opened for them: any option needs more room than that, as a whole screen, a layout, a flow, a wide picture, or a difference too fine to see small. The pick is read again later on other devices, and the renderer fits it to each.",
   /** A create or update that leaves a pick waiting on the person with no `pick` named, `what` the pick ("Its directions"). */
   pickUnsaid: (what: string, made: boolean) =>
     `${what} wait on the person's pick: name where it is made with pick. ${artifactToolWords.pickJudged} Nothing was ${made ? "made" : "changed"}.`,
   /** A pick named on an artifact that opens none: a preview or a canvas. */
   pickNoPick: (name: string, kind: string) =>
     `${name} is a ${kind}, which puts no pick to the person: pick is for a design graph's directions or a decision page's cards. Nothing was changed.`,
+  /** A dial named with a space or a symbol: the schema's refusal. */
+  dialName:
+    "A dial's name is one word (letters, digits, - or _), like radius; its words go in label.",
   /** A create with no title, or an empty one: the tool's refusal and the hub's. */
   titleMissing:
     'title is required: a few plain words, sentence case, that name it to the person, like "Title bars close". The panel head, the artifacts menu, Needs you and every chip show it.',

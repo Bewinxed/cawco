@@ -7,8 +7,10 @@
  * shell commands, file tools and both OSes answer to this one policy.
  *
  * - Reads: the whole home dir is denied, and back come the workspace's own
- *   trees (its clone, its state dir's read-only part and its scratch dir, the
- *   shared workspace cache, and the objects its git borrows as the agent
+ *   trees (its clone, its state dir's read-only part and its scratch dir, what
+ *   every workspace shares (`sharedWorkspaceWrites`), the host's package
+ *   stores it reaches (workspace-stores.ts: on Linux the host's own, under
+ *   its view's overlay, on macOS its clones of them), and the objects its git borrows as the agent
  *   recorded them (`borrowedObjects`): a clone's object pool, a place's
  *   repository's alternates),
  *   the `package.json` of each folder
@@ -29,7 +31,9 @@
  *   one its harness tells the model to read (`spillDirs`). A Claude session's
  *   file tools also read its own `projects/<slug>/` dir, which the judge adds
  *   from the transcript the CLI names.
- * - Writes: the clone, the scratch dir and the workspace caches only; never
+ * - Writes: the clone, the scratch dir and what every workspace shares
+ *   only (its boundary also writes the host stores its Linux view lays an
+ *   overlay over, each write landing in its own upper); never
  *   the clone's git config, hooks, submodule dirs or alternates, or the harness project
  *   config the host loads at the next session, outside any boundary
  *   ({@link cloneDenies}).
@@ -74,6 +78,7 @@ import {
   PROTECTED_PARENTS,
   protectedFindTests,
 } from "./clone-denies";
+import { harnessNamed } from "./harness/kinds";
 import { alternatesText, copiedFolderSync, recordedPool } from "./object-pool";
 import {
   accountConfigDir,
@@ -89,8 +94,8 @@ import {
   darwinUserDirs,
   hostToolCaches,
   isSecretFileName,
+  sharedWorkspaceWrites,
   userGitConfigDir,
-  workspaceCaches,
 } from "./paths/host-policy";
 import { hubProjectsDir } from "./paths/hub";
 import { workspaceScratchRoot, xdgDataHome } from "./paths/roots";
@@ -98,6 +103,7 @@ import {
   workspaceAccountsFile,
   workspaceBorrowedObjectsFile,
   workspaceDoorDir,
+  workspaceInstructionHoldsFile,
   workspacePlaceFoldersFile,
   workspaceProjectFile,
   workspaceReadOnlyDir,
@@ -111,8 +117,14 @@ import { hostEnvironment } from "./session-env";
 import { readRecord } from "./state-file";
 import type { WorkspaceRef } from "./workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "./workspace-id";
-import { type Policy, resolveDenied, resolveReal } from "./workspace-judge";
+import {
+  heldInstructions,
+  type Policy,
+  resolveDenied,
+  resolveReal,
+} from "./workspace-judge";
 import { findProgram, hostJavaHome, startedPath } from "./workspace-needs";
+import { readWorkspaceStores } from "./workspace-stores";
 
 /**
  * What CawCo writes into a clone and keeps out of its status itself, by path
@@ -198,6 +210,7 @@ export const excludedPaths = (
 export const stageCloneId = (placeId: string): string => {
   const hex = createHash("sha256").update(`stage\0${placeId}`).digest("hex");
   return [
+    // @limit external: RFC 9562 section 4: a UUID is 8-4-4-4-12 hex digits, and this is its first group
     hex.slice(0, 8),
     hex.slice(8, 12),
     hex.slice(12, 16),
@@ -400,12 +413,12 @@ export const workspaceDenies = async (
       return [];
     case "clone":
       if (copiedFolderSync(workspace.id)) {
-        return [];
+        return heldDenies(workspace, clone, []);
       }
-      return borrowing(
-        cloneDenies(clone),
+      return heldDenies(
+        workspace,
         clone,
-        await recordedPool(workspace.id)
+        borrowing(cloneDenies(clone), clone, await recordedPool(workspace.id))
       );
     case "place":
       return collapsed(await protectedIn(clone), clone, PROTECTED_MAX).map(
@@ -415,6 +428,86 @@ export const workspaceDenies = async (
         })
       );
   }
+};
+
+/** The harnesses whose instruction files workspace `id` holds ({@link workspaceInstructionHoldsFile}). */
+const instructionHolds = async (id: string) =>
+  (
+    (await readRecord(
+      workspaceInstructionHoldsFile(id),
+      z.array(z.unknown())
+    )) ?? []
+  ).flatMap((named) => {
+    const harness = harnessNamed(named);
+    return harness ? [harness] : [];
+  });
+
+/**
+ * Every root workspace `workspace` writes as the host has it, each a real
+ * path: its clone, its scratch dir and what every workspace shares
+ * (`sharedWorkspaceWrites`). The host stores its Linux view lays an overlay
+ * over are written only through that overlay, by its boundary (agent
+ * boundary/plan.ts `overlaid`), never here: its file tools, judged on the
+ * host, only read them.
+ */
+const writeRoots = async (workspace: WorkspaceRef): Promise<string[]> =>
+  unique(
+    [
+      workspace.path,
+      workspaceScratchDir(workspace.id),
+      ...sharedWorkspaceWrites(),
+      ...(await darwinUserDirs()),
+    ].map(resolveReal)
+  );
+
+/**
+ * `denies`, and every file a harness that ran in the workspace holds
+ * read-only (core workspace-judge.ts `heldInstructions`: its instruction
+ * files at the clone's root and the workspace's files they include), as it
+ * stands now, so the hold follows what they name as the person changes it
+ * between sessions. One the clone has is bound as it is; one it lacks
+ * stands in as an empty read-only dir, which no harness reads as
+ * instructions and git lists nowhere, so no command makes it in the hold's
+ * place and nothing of the hold shows as the delegate's work.
+ */
+const heldDenies = async (
+  workspace: WorkspaceRef,
+  clone: string,
+  denies: readonly CloneDeny[]
+): Promise<readonly CloneDeny[]> => {
+  const harnesses = await instructionHolds(workspace.id);
+  if (harnesses.length === 0) {
+    return denies;
+  }
+  const by = {
+    clone,
+    home: homedir(),
+    allowWrite: await writeRoots(workspace),
+  };
+  const named = new Set(denies.map((deny) => deny.path));
+  const held = harnesses
+    .flatMap((harness) => heldInstructions(by, harness).files)
+    .filter((path) => !named.has(path));
+  return [
+    ...denies,
+    ...(await Promise.all(
+      unique(held).map(async (path): Promise<CloneDeny> => ({
+        path,
+        empty: (await standsEmpty(path))
+          ? { kind: "dir", readOnly: true }
+          : { kind: "none" },
+      }))
+    )),
+  ];
+};
+
+/** Whether a held file is absent, or the empty dir that stands in for it: what it takes again at each start. */
+const standsEmpty = async (path: string): Promise<boolean> => {
+  const found = await lstat(path).catch(() => undefined);
+  return (
+    found === undefined ||
+    (found.isDirectory() && (await readdir(path)).length === 0)
+  );
 };
 
 /**
@@ -457,6 +550,7 @@ const ownerOnlyIn = (root: string): Promise<string[]> =>
  * path takes of it: "each path takes about three arguments" (its
  * `too_many_arguments` refusal), `--ro-bind <path> <path>`.
  */
+// @limit external: srt's cap on the words of one bwrap profile, BWRAP_MAX_ARGS = 9000 (srt 0.0.81 linux-sandbox-utils.js)
 const BWRAP_MAX_ARGS = 9000;
 const BWRAP_ARGS_PER_PATH = 3;
 /** The paths srt's cap holds: 3,000. */
@@ -467,7 +561,7 @@ const SRT_PATHS = BWRAP_MAX_ARGS / BWRAP_ARGS_PER_PATH;
  * folder holds: two thirds of srt's 3,000 paths, 2,000 (6,000 words), for the
  * three lists read off the folder; the rest of the profile, which no folder
  * grows (allows, credential stores, the host's private paths), keeps 1,000
- * paths (3,000 words). That rest ran to 1,320 words on obelisk's cockpit
+ * paths (3,000 words). That rest ran to 1,320 words on build-box's cockpit
  * place on 2026-10-23 (14,370 in all, 4,350 of them linked files' denies,
  * the profile srt refused), so it has more than twice that in hand.
  *
@@ -541,7 +635,7 @@ const collapsed = (
  * Never the place's own `.git/objects`: git's objects are named by their
  * content and written once, read-only (0444), never changed in place, so a
  * write through one changes nothing anyone runs; and a local clone links
- * every one of them (git-clone(1) `--local`), 4,342 files on obelisk's
+ * every one of them (git-clone(1) `--local`), 4,342 files on build-box's
  * cockpit place from two clones left behind. At most {@link LINKED_MAX}
  * entries, the files that crowd past it denied as the dirs that hold them
  * ({@link collapsed}): srt refuses a profile past its cap whole, and the
@@ -758,13 +852,16 @@ const workspaceWritten = async (home: string): Promise<string[]> => {
   return unique([
     ...folders.flat(),
     ...designs.flat(),
-    ...[clonesDir(home), workspaceScratchRoot(home), ...workspaceCaches()].map(
-      resolveReal
-    ),
+    ...[
+      clonesDir(home),
+      workspaceScratchRoot(home),
+      ...sharedWorkspaceWrites(),
+    ].map(resolveReal),
   ]);
 };
 
 /** The most links one {@link resolverOutside} resolution follows: Linux's own limit ("a maximum of 40 symbolic links", path_resolution(7)). */
+// @limit external: Linux's own limit, "a maximum of 40 symbolic links" (path_resolution(7))
 const MAX_LINKS = 40;
 
 /**
@@ -922,7 +1019,7 @@ export const homeToolchains = async (home: string): Promise<string[]> => {
  * its policy each look for a narrowing (agent boundary/looks.ts
  * `lookForNarrowing`, every 5 s), and the walk opened every command in every
  * PATH dir under home and read its `#!` line: about 6,600 system calls a
- * workspace a look on obelisk, the most of the agent's 87,000 reads a second
+ * workspace a look on build-box, the most of the agent's 87,000 reads a second
  * across its boundaries in use on 2026-11-19. The trees change only as those
  * dirs do, or a folder joins those a workspace writes, so the walk runs
  * again only then.
@@ -1429,13 +1526,12 @@ export const workspacePolicy = async (
   const scratch = resolveReal(workspaceScratchDir(workspace.id));
   const stores = denied(credentialStores());
   const mac = process.platform === "darwin";
-  const caches = [...workspaceCaches(), ...(await darwinUserDirs())];
+  const caches = [...sharedWorkspaceWrites(), ...(await darwinUserDirs())];
+  // The host stores it reaches: on Linux the host's own, which its view lays
+  // an overlay over, on macOS its own clones of them (workspace-stores.ts).
+  const packageStores = (await readWorkspaceStores(workspace.id))?.stores ?? [];
   const javaHome = hostJavaHome();
-  const allowWrite = real([
-    workspace.path,
-    workspaceScratchDir(workspace.id),
-    ...caches,
-  ]);
+  const allowWrite = await writeRoots(workspace);
   const allowRead = unique([
     ...real([
       workspace.path,
@@ -1446,6 +1542,7 @@ export const workspacePolicy = async (
       // Its door sockets, under the runtime dir on Linux (`workspaceDoorDir`).
       workspaceDoorDir(workspace.id),
       ...caches,
+      ...packageStores.map((store) => store.at),
       ...(await homeToolchains(home)),
       ...ancestorManifests(workspace.path, home),
       ...ancestorManifests(clone, home),

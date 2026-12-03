@@ -1,14 +1,10 @@
 import { humanSize } from "@cawco/core/attachments";
 import type { CommandResult } from "@cawco/core/commands/controls";
-import {
-  CONTROL_FORGE_POST,
-  type ForgeVerdict,
-  type ForgeWrite,
-} from "@cawco/core/forge-post";
 import type { CheckoutMove, LandsMode } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import { workWords } from "@cawco/core/words/work";
 import {
   type ChangedPath,
@@ -19,6 +15,7 @@ import {
   OUTPUTS_DIR,
   type WorkspaceConflict,
 } from "@cawco/core/workspace/controls";
+import { Effect, Result } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
@@ -27,6 +24,11 @@ import type {
   WorkItemSubmission,
   WorkLanding,
 } from "./db/stored-types";
+import {
+  type KeptOnCommit,
+  keptBothLog,
+  keptOnCommits,
+} from "./kept-both-tasks";
 import {
   type BranchOutcome,
   branchPushCheck,
@@ -43,7 +45,6 @@ import {
 import { MALFORMED_REPLY, MachineProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { CommandStopped, WouldWait } from "./machine-pause";
-import { handle } from "./presenters/words";
 import {
   FOLDER_FILE_LIMIT,
   folderFreeBytes,
@@ -53,7 +54,6 @@ import {
 import { LIVE } from "./work-item-state";
 import type { Workspaces, WorkspacesDeps } from "./workspaces";
 import {
-  GIT_TIMEOUT_MS,
   isFolderOverlay,
   isHostFolder,
   landingKey,
@@ -64,12 +64,13 @@ import {
   type ScratchOutput,
   scratchOutputsOf,
 } from "./workspaces";
+import type { Writes } from "./writes";
 
 /** The line a parent's report carries about the item behind it. */
 export const reportLine = (item: WorkItemRow): string =>
   LIVE.has(item.state)
-    ? `\n\n[Work item ${handle(item.id)} is ${item.state} in workspace ${handle(item.workspaceId)}.]`
-    : `\n\n[Work item ${handle(item.id)} is ${item.state} in workspace ${handle(item.workspaceId)}. A handoff to it continues this same session.]`;
+    ? `\n\n[Work item ${shortId(item.id)} is ${item.state} in workspace ${shortId(item.workspaceId)}.]`
+    : `\n\n[Work item ${shortId(item.id)} is ${item.state} in workspace ${shortId(item.workspaceId)}. A handoff to it continues this same session.]`;
 /** Lines of diffstat a report keeps: the last, its summary, always among them. */
 const DIFFSTAT_LINES = 40;
 /** A full commit id, as a machine names one: never an option or a ref. */
@@ -88,8 +89,11 @@ const MIB = 1024 * 1024;
  */
 const outputProbe = (path: string): string =>
   `p=${shellQuote(path)}; if [ -L "$p" ]; then echo "link $p"; elif [ -d "$p" ]; then find "$p" -type l | while IFS= read -r f; do echo "link $f"; done; find "$p" -type f | while IFS= read -r f; do echo "size $(wc -c < "$f" | tr -d ' ') $f"; done; [ -n "$(find "$p" -type f | head -n 1)" ] || echo "missing $p"; elif [ ! -f "$p" ]; then echo "missing $p"; else echo "size $(wc -c < "$p" | tr -d ' ') $p"; fi`;
-/** The longest one probe command runs: well under the OS's limit on one argument (128 KiB on Linux). */
-const PROBE_COMMAND_LIMIT = 64_000;
+// @limit external: Linux's MAX_ARG_STRLEN, 131,072 bytes for one argument (32 pages, include/uapi/linux/binfmts.h)
+const MAX_ARG_STRLEN = 131_072;
+/** The longest one probe command runs: half the OS's limit on one argument. */
+// @limit external: half of Linux's MAX_ARG_STRLEN, 131,072 bytes for one argument (32 pages, include/uapi/linux/binfmts.h)
+const PROBE_COMMAND_LIMIT = MAX_ARG_STRLEN / 2;
 /**
  * The probe of {@link outputProbe} for every output, in as few commands as
  * stay under {@link PROBE_COMMAND_LIMIT}, so any number of outputs works
@@ -229,7 +233,7 @@ const landedLine = (
     steps.length > 0
       ? `; it stepped out of its turn ${steps.length === 1 ? "once" : `${steps.length} times`}, the last time because ${steps.at(-1)}`
       : "";
-  return `${workWords.landedOn(base)} at ${landed.sha.slice(0, 9)}, rebased on top of ${base}; ${after}${stepped}.`;
+  return `${workWords.landedOn(base)} at ${shortSha(landed.sha)}, rebased on top of ${base}; ${after}${stepped}.`;
 };
 /** The findings, numbered; nothing when there are none. */
 export const findingsBlock = (
@@ -352,7 +356,7 @@ const refusedLine = (
   } else if (refusal.step === "push") {
     said = `${step.push} was refused`;
   }
-  return `${head}: ${said}.${fenced(refusal.detail)}\nThe commits are on branch ${workspace.branch} in workspace ${handle(workspace.id)}.`;
+  return `${head}: ${said}.${fenced(refusal.detail)}\nThe commits are on branch ${workspace.branch} in workspace ${shortId(workspace.id)}.`;
 };
 /**
  * Why a finished item fails, when it does: the
@@ -460,6 +464,12 @@ export const LANDING_ENDED = { landingSince: null, submission: null } as const;
  */
 export interface LandingsHub {
   /**
+   * A landing on the base kept both copies of binary files both sides
+   * changed (core kept-both.ts): each commit that kept pairs, read off the
+   * branch, for the person to pick which copy goes on (kept-both-tasks.ts).
+   */
+  readonly keptBoth: (item: WorkItemRow, kept: KeptOnCommit[]) => void;
+  /**
    * Where a reader opens a session in the dashboard: the link a pull request
    * carries back, and each landed commit's `Agent-Logs-Url` trailer.
    */
@@ -469,10 +479,14 @@ export interface LandingsHub {
     projectId: string,
     taskId: string
   ) => string | undefined;
+  /** The write door: a landing's pull or merge request goes through it (writes.ts). */
+  readonly writes: Pick<Writes, "post">;
 }
 
 interface LandingRunDeps
-  extends LandingsHub, Pick<WorkspacesDeps, "call" | "command" | "db"> {
+  extends
+    LandingsHub,
+    Pick<WorkspacesDeps, "call" | "command" | "db" | "lifetime"> {
   readonly closeTurn: (item: WorkItemRow, turnOver: boolean) => void;
   readonly finish: (
     item: WorkItemRow,
@@ -505,12 +519,15 @@ export const createLandingRun = ({
   db,
   finish,
   heldForGroup,
+  keptBoth,
+  lifetime,
   published,
   report,
   sessionUrl,
   taskTitle,
   update,
   workspaces,
+  writes,
 }: LandingRunDeps) => {
   /**
    * Each landing this hub process runs, by item: aborted as its item ends
@@ -540,7 +557,7 @@ export const createLandingRun = ({
   /**
    * What an item's landing waits for, as its status says it (WorkItemSummary
    * `checkQueue`): a shared slot ("queued for …"), its machine's pause
-   * ("waiting: Omars-MacBook-Pro is paused until 00:57"), another command in
+   * ("waiting: studio-mac is paused until 00:57"), another command in
    * its folder, or its turn to land ("queued to land on main behind …");
    * null once it waits no more. Every wait between `finish_item` and the
    * item's outcome comes here: before 2026-10-16 items queued to land sat
@@ -595,7 +612,7 @@ export const createLandingRun = ({
     if (isFolderOverlay(workspace)) {
       return "";
     }
-    const git = (cmd: string) => runIn(workspace, item)(cmd, GIT_TIMEOUT_MS);
+    const git = (cmd: string) => runIn(workspace, item)(cmd, undefined);
     const range = reportedRange(
       `origin/${workspace.base}`,
       landing.kind === "done" ? landing.landed : undefined
@@ -626,10 +643,11 @@ export const createLandingRun = ({
     (workspace: WorkspaceRow, item: WorkItemRow) =>
     (
       cmd: string,
-      timeoutMs: number,
+      timeoutMs: number | undefined,
       noWait = false,
       lands = false,
-      moves?: string
+      moves?: string,
+      landsOn?: string
     ): Promise<CommandResult> =>
       command(
         workspace.machineId,
@@ -641,9 +659,38 @@ export const createLandingRun = ({
           onWait: (words) => landingWait(item.id, words),
           noWait,
           ...(moves ? { moves } : {}),
+          ...(landsOn ? { landsOn } : {}),
           ...(lands ? {} : { stop: landingStops.get(item.id)?.signal }),
         }
       );
+  /**
+   * The pairs a landing's rebase kept both copies of (core kept-both.ts),
+   * read off the commits it put on the branch, told to the hub
+   * ({@link LandingsHub.keptBoth}). A read git turns down tells nothing:
+   * the commits stand landed, and the trailers stay on them.
+   */
+  const tellKeptBoth = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow,
+    landed: { onto: string; sha: string }
+  ): Promise<void> => {
+    const read = await runIn(workspace, item)(
+      keptBothLog({ from: landed.onto, to: landed.sha }),
+      undefined,
+      false,
+      true
+    );
+    if (read.exitCode !== 0) {
+      console.warn(
+        `[landing] ${shortId(item.id)}: its kept copies could not be read: ${read.stderr.trim()}`
+      );
+      return;
+    }
+    const kept = keptOnCommits(read.stdout);
+    if (kept.length > 0) {
+      keptBoth(item, kept);
+    }
+  };
   /** HEAD of the workspace's checkout and the tree it holds, read whatever stops the item's landing; nothing when git cannot say. */
   const headOf = async (
     workspace: WorkspaceRow,
@@ -651,7 +698,7 @@ export const createLandingRun = ({
   ): Promise<CheckoutHead | undefined> => {
     const read = await runIn(workspace, item)(
       "git rev-parse HEAD HEAD^{tree}",
-      GIT_TIMEOUT_MS,
+      undefined,
       false,
       true
     );
@@ -696,7 +743,7 @@ export const createLandingRun = ({
   };
   /** The item in the landing queue: named as `“title” (id)`, its wait its status. */
   const turnOf = (item: WorkItemRow): LandingTurn => ({
-    who: `“${item.title}” (${item.id.slice(0, 8)})`,
+    who: `“${item.title}” (${shortId(item.id)})`,
     onWait: (words) => landingWait(item.id, words),
   });
   /**
@@ -723,6 +770,7 @@ export const createLandingRun = ({
       onStepOut: (words) => {
         stepped.push(words);
       },
+      lifetime,
       queue: landings,
       skip: db.workItemOutputs(item.id),
       stopped: landingStopped(item),
@@ -735,6 +783,7 @@ export const createLandingRun = ({
       case "stopped":
         return stoppedLanding(item);
       case "landed":
+        await tellKeptBoth(workspace, item, outcome);
         return {
           kind: "done",
           landed: { sha: outcome.sha, onto: outcome.onto },
@@ -799,7 +848,7 @@ export const createLandingRun = ({
   const pullRequestBody = (item: WorkItemRow, summary: string): string => {
     const what = item.taskId
       ? `an attempt at the task “${item.title}”`
-      : `work item ${handle(item.id)}`;
+      : `work item ${shortId(item.id)}`;
     return [
       summary.trim(),
       `This is ${what}; its report and transcript: ${sessionUrl(item.instanceId)}`,
@@ -851,10 +900,9 @@ export const createLandingRun = ({
     const branch = landingBranch(item);
     const pushed = await pushBranch(base, branch, {
       last: lastBranchPush(item),
+      lifetime,
       logsUrl: sessionUrl(item.instanceId),
       run: runIn(workspace, item),
-      turn: turnOf(item),
-      queue: landings,
       skip: db.workItemOutputs(item.id),
       stopped: landingStopped(item),
     });
@@ -870,7 +918,7 @@ export const createLandingRun = ({
         machineName(db, workspace.machineId)
       );
     }
-    const at = `${branch} at ${pushed.sha.slice(0, 9)}`;
+    const at = `${branch} at ${shortSha(pushed.sha)}`;
     const landed: WorkLanding = {
       sha: pushed.sha,
       onto: null,
@@ -887,10 +935,10 @@ export const createLandingRun = ({
   };
   /**
    * Opens the pull or merge request for an item's pushed branch, or finds
-   * the open one: the workspace's machine makes it through the forge adapter
-   * of its origin's host with its own sign-in there (agent forges/,
-   * `CONTROL_FORGE_POST`). A forge that turns it down refuses the landing in
-   * its words.
+   * the open one, through the write door (writes.ts): the workspace's
+   * machine makes it on its origin's forge with its own sign-in there, and
+   * the door records it for the item's task. A forge that turns it down
+   * refuses the landing in its words.
    */
   const pullRequestFor = async (
     workspace: WorkspaceRow,
@@ -907,41 +955,43 @@ export const createLandingRun = ({
         ? taskTitle?.(item.projectId, item.taskId)
         : undefined) ?? item.title;
     const origin = (
-      await runIn(workspace, item)("git remote get-url origin", GIT_TIMEOUT_MS)
+      await runIn(workspace, item)("git remote get-url origin", undefined)
     ).stdout.trim();
-    const write: ForgeWrite = {
-      op: "pull_request",
-      base,
-      head: branch,
-      title,
-      body: pullRequestBody(item, summary),
-    };
-    let verdict: ForgeVerdict;
-    try {
-      verdict = await call(workspace.machineId, CONTROL_FORGE_POST, [
-        { repo: origin, write },
-      ]);
-    } catch (error) {
-      verdict = {
-        kind: "refused",
-        why: error instanceof Error ? error.message : String(error),
-      };
-    }
-    const made =
-      verdict.kind === "made" ? verdict.made : { ok: false, said: verdict.why };
-    if (!(made.ok && made.url)) {
+    const outcome = await lifetime.run(
+      Effect.result(
+        writes.post({
+          by: { work: item.id },
+          target: { machine: workspace.machineId, repo: origin },
+          op: {
+            op: "change-request.open",
+            base,
+            head: branch,
+            title,
+            body: pullRequestBody(item, summary),
+          },
+          projectId: item.projectId ?? null,
+          taskId: item.taskId ?? null,
+        })
+      )
+    );
+    const made = Result.isSuccess(outcome) ? outcome.success : undefined;
+    const url = made?.item?.url;
+    if (!(made && url)) {
+      const said = Result.isFailure(outcome)
+        ? outcome.failure.words
+        : "the forge returned no pull or merge request.";
       return {
         kind: "refused",
-        line: `Pushed to branch ${at}, but ${machine} did not open the pull or merge request. It said:${fenced(made.said)}\nOpen it by hand from ${branch} into ${base}, or start the task again once ${machine} can.`,
+        line: `Pushed to branch ${at}, but ${machine} did not open the pull or merge request. It said:${fenced(said)}\nOpen it by hand from ${branch} into ${base}, or start the task again once ${machine} can.`,
       };
     }
     return {
       kind: "done",
       landed,
-      prUrl: made.url,
+      prUrl: url,
       line: made.existing
-        ? `Pushed to branch ${at}, which updates its open pull or merge request: ${made.url}`
-        : `Pushed to branch ${at} and opened a pull or merge request against ${base}: ${made.url}`,
+        ? `Pushed to branch ${at}, which updates its open pull or merge request: ${url}`
+        : `Pushed to branch ${at} and opened a pull or merge request against ${base}: ${url}`,
     };
   };
   /**
@@ -1027,7 +1077,7 @@ export const createLandingRun = ({
     const outputs = db.workItemOutputs(item.id);
     const result = { stdout: "" };
     for (const probe of outputsProbes(outputs)) {
-      const probed = await runIn(workspace, item)(probe, GIT_TIMEOUT_MS);
+      const probed = await runIn(workspace, item)(probe, undefined);
       if (probed.exitCode !== 0) {
         throw new Error(
           `the hub could not look for the item's outputs: ${failedWith(probed)}`
@@ -1081,7 +1131,7 @@ export const createLandingRun = ({
     }
     const listed = await runIn(workspace, item)(
       SCRATCH_OUTPUTS_LIST,
-      GIT_TIMEOUT_MS
+      undefined
     );
     if (listed.exitCode !== 0) {
       throw new Error(
@@ -1116,7 +1166,7 @@ export const createLandingRun = ({
       }
       const read = await runIn(workspace, item)(
         `base64 < "$TMPDIR/${OUTPUTS_DIR}/"${shellQuote(one.path)}`,
-        GIT_TIMEOUT_MS
+        undefined
       );
       if (read.exitCode !== 0) {
         throw new Error(
@@ -1144,7 +1194,7 @@ export const createLandingRun = ({
   ): Promise<{ path: string; content: Uint8Array }[]> => {
     const listed = await runIn(workspace, item)(
       outputFilesCommand(output),
-      GIT_TIMEOUT_MS
+      undefined
     );
     if (listed.exitCode !== 0) {
       throw new Error(`${output} could not be listed: ${failedWith(listed)}`);
@@ -1153,7 +1203,7 @@ export const createLandingRun = ({
     for (const path of listed.stdout.split("\n").filter(Boolean)) {
       const read = await runIn(workspace, item)(
         `base64 < ${shellQuote(path)}`,
-        GIT_TIMEOUT_MS
+        undefined
       );
       if (read.exitCode !== 0) {
         throw new Error(`${path} could not be read: ${failedWith(read)}`);
@@ -1186,7 +1236,7 @@ export const createLandingRun = ({
     }
     return await writeFolderFiles(item.projectId, files, {
       author: { name: item.title },
-      message: `assets: ${item.taskId ? `outputs of ${item.taskId}, attempt ${item.id.slice(0, 8)}` : `outputs of work item ${item.id.slice(0, 8)}`}`,
+      message: `assets: ${item.taskId ? `outputs of ${item.taskId}, attempt ${shortId(item.id)}` : `outputs of work item ${shortId(item.id)}`}`,
     });
   };
   /**
@@ -1234,7 +1284,7 @@ export const createLandingRun = ({
       return {
         ok: true,
         paths: written.paths,
-        line: `\n\nOutputs, copied into the project's folder ${written.changed ? `at ${written.sha.slice(0, 9)}` : "(already there, unchanged)"}, readable by the project's delegates (on the hub's machine at these paths, on any machine with folder_read and the path after ${root}/):\n${written.paths.map((path) => `- ${root}/${path}`).join("\n")}`,
+        line: `\n\nOutputs, copied into the project's folder ${written.changed ? `at ${shortSha(written.sha)}` : "(already there, unchanged)"}, readable by the project's delegates (on the hub's machine at these paths, on any machine with folder_read and the path after ${root}/):\n${written.paths.map((path) => `- ${root}/${path}`).join("\n")}`,
       };
     } catch (error) {
       return uncollected(
@@ -1274,20 +1324,20 @@ export const createLandingRun = ({
       }
       const cherry = await runIn(workspace, item)(
         `git cherry ${target} ${from.commit}`,
-        GIT_TIMEOUT_MS
+        undefined
       );
       if (
         cherry.exitCode !== 0 ||
         cherry.stdout.split("\n").some((line) => line.startsWith("+"))
       ) {
         console.log(
-          `[workspaces] ${row.id}: the work of ${from.commit.slice(0, 9)}, cut from workspace ${from.workspace}, is not all on ${workspace.base}: ${cherry.exitCode === 0 ? "git cherry names patches not there" : failedWith(cherry)}`
+          `[workspaces] ${row.id}: the work of ${shortSha(from.commit)}, cut from workspace ${from.workspace}, is not all on ${workspace.base}: ${cherry.exitCode === 0 ? "git cherry names patches not there" : failedWith(cherry)}`
         );
         return;
       }
       db.updateWorkspace(row.id, { cutFromLanded: true });
       console.log(
-        `[workspaces] ${row.id}: landed the work of workspace ${from.workspace} at ${from.commit.slice(0, 9)}; that workspace is read again`
+        `[workspaces] ${row.id}: landed the work of workspace ${from.workspace} at ${shortSha(from.commit)}; that workspace is read again`
       );
       workspaces.resettleSoon(from.workspace);
       [row] = db.workspacesNamed(from.workspace);
@@ -1524,6 +1574,7 @@ export const createLandingRun = ({
     }
     const branch = landingBranch(item);
     const refused = await branchPushCheck(
+      lifetime,
       runIn(workspace, item),
       branch,
       lastBranchPush(item)
@@ -1547,6 +1598,8 @@ export const createLandingRun = ({
       landingWaits.get(itemId) ?? null,
     landingWait,
     landingRuns,
+    /** The items whose landing this hub process runs now ({@link landingStops}). */
+    landingItems: (): string[] => [...landingStops.keys()],
     stopLanding,
     settleLanding,
     runIn,

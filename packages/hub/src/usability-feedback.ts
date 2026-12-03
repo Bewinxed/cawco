@@ -6,7 +6,10 @@
  *
  * It is on while the person allowed it (`supervisor_config`, asked once in
  * the dashboard) and a machine of the fleet signs in to GitHub, whose
- * sign-in files it (agent forges/forge.ts, `forge_post`'s path). Off, no
+ * sign-in files it, through the write door (writes.ts `issueOnce`), which
+ * records it: the issue comes back on a synced repository as a task like
+ * any outsider's, and a later report's comment comes back as CawCo's own.
+ * Off, no
  * session is listed the tool, no refusal names it (delegation-mcp.ts), and
  * no machine's DevTools gate does (the `policy` item's `usabilityFeedback`).
  *
@@ -22,9 +25,13 @@
  * with, whatever lists, counts and ids the agent's copy of its words holds.
  */
 
-import type { ForgeAsk } from "@cawco/core/forge-post";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { runtimeCommittedAt, runtimeVersion } from "@cawco/core/runtime";
 import {
+  type CauseReport,
+  causeBody,
+  causeTitle,
   FEEDBACK_HOST,
   type FeedbackConsent,
   type FeedbackState,
@@ -43,16 +50,18 @@ import {
   usabilityFeedbackWords as words,
 } from "@cawco/core/words/usability-feedback";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import AsyncLock from "async-lock";
+import { Effect, Result } from "effect";
 import { problem } from "elysia";
 import { z } from "zod";
-import type { ForgeCall } from "./forge-posts";
+import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { defineTool, refusalCode, withoutRefusalCode } from "./mcp-tool";
+import type { Writes } from "./writes";
 
-/** What a report came to: a new issue, or a comment on the one already open. */
+/** What a report came to: a new issue, or a comment on the one it found (reopened, when it was closed and this build is newer). */
 interface Filed {
   kind: "opened" | "commented";
+  reopened?: true;
   url: string;
 }
 
@@ -61,20 +70,22 @@ export interface UsabilityFeedbackDeps {
   readonly changed: (on: boolean) => void;
   /** The person's answer (`supervisor_config.usability_feedback`). */
   readonly consent: () => FeedbackConsent;
-  /** Has `machineId` make the write with its own sign-in (agent `CONTROL_FORGE_POST`). */
-  readonly forge: (machineId: string, ask: ForgeAsk) => Promise<ForgeCall>;
   /** The hosts `machineId`'s gh signs in to (agent `CONTROL_GH_ACCOUNTS`); undefined when it did not answer. */
   readonly ghHosts: (
     machineId: string
   ) => Promise<readonly string[] | undefined>;
   /** Keeps the person's answer. */
   readonly keepConsent: (on: boolean) => void;
+  /** The hub's lifetime: a report is filed on it. */
+  readonly lifetime: HubLifetimeShape;
   /** The machines connected now. */
   readonly online: () => readonly string[];
   /** What the hub knows to be private, for a report `actor` files. */
   readonly privateKnown: (actor: InstanceRow) => PrivateKnown;
   /** The repository issues go to, `host/owner/repo` (config.ts `FEEDBACK_REPO_AT`). */
   readonly repo: string;
+  /** The write door: a report is filed on a machine with its own sign-in (writes.ts `issueOnce`). */
+  readonly writes: Pick<Writes, "issueOnce">;
 }
 
 /** The tool's definition: its `tool` is one of `names`, CawCo's own tools. */
@@ -146,9 +157,11 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
   const senders = new Set<string>();
   const on = (): boolean => deps.consent() === true && senders.size > 0;
   /**
-   * The refusals each session was sent while feedback was on, by session
-   * and tool, oldest first: one of each (its code and first clause), the
-   * newest time it came. Held until the session's row goes (`forget`).
+   * The refusals each session was sent, by session and tool, oldest first:
+   * one of each (its code and first clause), the newest time it came. Kept
+   * whether feedback is on or not, since fleet watch names a refusal by the
+   * same identity (fleet-watch.ts). Held until the session's row goes
+   * (`forget`).
    */
   const heardBy = new Map<string, Map<string, HeardRefusal[]>>();
   /**
@@ -156,7 +169,7 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
    * only once the filing before it has ended, so reports of one problem that
    * arrive together find the issue the first one opened.
    */
-  const byFingerprint = new AsyncLock({ maxPending: Number.POSITIVE_INFINITY });
+  const byFingerprint = makeKeyedLock();
 
   /** Runs `change`, and says so when it turned feedback on or off. */
   const moving = (change: () => void): void => {
@@ -228,53 +241,116 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       report.tool,
       refusalIdentity(report.got, heard)
     );
-    const called = await byFingerprint.acquire(fingerprint, () =>
-      deps.forge(sender, {
-        repo: deps.repo,
-        write: {
-          op: "issue_once",
-          title: feedbackTitle(report),
-          body: feedbackBody(report, fingerprint),
-          marker: feedbackMarker(fingerprint),
-          search: fingerprint,
-        },
-      })
+    return await send(sender, fingerprint, {
+      by: `${actor.id}'s report on ${report.tool}`,
+      title: feedbackTitle(report),
+      body: feedbackBody(report, fingerprint),
+    });
+  };
+
+  /**
+   * One filing, through the write door on `sender`, under its fingerprint's
+   * lock: a new issue, or a comment on the one marked so (reopened when it
+   * was closed before this build's code: writes.ts `issueOnce`).
+   */
+  const send = async (
+    sender: string,
+    fingerprint: string,
+    report: { body: string; by: string; title: string }
+  ) => {
+    const outcome = await deps.lifetime.run(
+      byFingerprint.withLock(
+        fingerprint,
+        Effect.result(
+          deps.writes.issueOnce({
+            by: "hub",
+            projectId: null,
+            target: { machine: sender, repo: deps.repo },
+            title: report.title,
+            body: report.body,
+            marker: feedbackMarker(fingerprint),
+            search: fingerprint,
+            ...(runtimeCommittedAt === undefined
+              ? {}
+              : { codeAt: runtimeCommittedAt }),
+          })
+        )
+      )
     );
-    if (called.kind === "failed") {
+    if (Result.isFailure(outcome)) {
+      const { failure } = outcome;
+      if (failure.reason === "machine") {
+        // A sign-in gone since it was read: read again, so the tool goes
+        // from the lists when no machine has one.
+        await readMachine(sender);
+        return problem(422, {
+          code: "feedback-not-filed",
+          detail: words.failed(failure.words),
+        });
+      }
       return problem(502, {
         code: "feedback-not-filed",
-        detail: words.failed(called.why),
+        detail: words.failed(failure.words),
       });
     }
-    const { verdict } = called;
-    if (verdict.kind === "refused") {
-      // A sign-in gone since it was read: read again, so the tool goes
-      // from the lists when no machine has one.
-      await readMachine(sender);
-      return problem(422, {
-        code: "feedback-not-filed",
-        detail: words.failed(verdict.why),
-      });
-    }
-    if (!(verdict.made.ok && verdict.made.url)) {
+    const made = outcome.success;
+    const url = made.comment?.url ?? made.item?.url;
+    if (!url) {
       return problem(502, {
         code: "feedback-not-filed",
-        detail: words.failed(verdict.made.said),
+        detail: words.failed("the forge named no issue it filed."),
       });
     }
     const filed: Filed = {
-      kind: verdict.made.existing ? "commented" : "opened",
-      url: verdict.made.url,
+      kind: made.existing ? "commented" : "opened",
+      url,
+      ...(made.reopened ? { reopened: true as const } : {}),
     };
     console.info(
-      `[feedback] ${actor.id}'s report on ${report.tool} ${filed.kind === "opened" ? "opened" : "commented on"} ${filed.url}`
+      `[feedback] ${report.by} ${filed.kind === "opened" ? "opened" : "commented on"} ${filed.url}${filed.reopened ? ", reopening it" : ""}`
     );
     return filed;
+  };
+
+  /**
+   * A cause fleet watch's overseer judged CawCo's bug (fleet-watch.ts),
+   * filed as the hub's own report: behind the person's consent and a
+   * signed-in machine, scrubbed of what the hub knows to be private about
+   * `actor`, the session that hit it, on the issue its fingerprint marks,
+   * the one an agent's report of the same refusal lands on.
+   */
+  const fileCause = async (
+    actor: InstanceRow,
+    fingerprint: string,
+    cause: CauseReport
+  ) => {
+    if (!on()) {
+      return problem(409, { code: "feedback-off", detail: words.off });
+    }
+    const sender = senderFor(actor);
+    if (!sender) {
+      const [away = ""] = senders;
+      return awayProblem(away, words.noSender);
+    }
+    const known = deps.privateKnown(actor);
+    const scrub = (text: string): string =>
+      scrubPrivate(text, known, [cause.tool]);
+    const report: CauseReport = {
+      ...cause,
+      title: scrub(cause.title),
+      finding: scrub(cause.finding),
+    };
+    return await send(sender, fingerprint, {
+      by: `fleet watch's cause ${fingerprint}`,
+      title: causeTitle(report),
+      body: causeBody(report, fingerprint, runtimeVersion),
+    });
   };
 
   return {
     /** Whether agents are listed the tool and refusals name it now. */
     on,
+    fileCause,
     /** What the dashboard reads. */
     state: (): FeedbackState => ({
       consent: deps.consent(),
@@ -297,9 +373,9 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       feedbackDefinition(names).run((asked) => file(actor, names, asked)),
     /**
      * The tool door's hand-back of `actorId`'s call of `name`: a refusal,
-     * while feedback is on, kept for a report of it to be grouped by
-     * (`file`). Answers the result without the refusal's code, as the
-     * harness reads it (mcp-tool.ts `REFUSAL_CODE_META`).
+     * kept for a report of it to be grouped by (`file`, and fleet watch's
+     * identity of an error). Answers the result without the refusal's code,
+     * as the harness reads it (mcp-tool.ts `REFUSAL_CODE_META`).
      */
     heard: (
       actorId: string,
@@ -307,7 +383,7 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       result: CallToolResult
     ): CallToolResult => {
       const sent = withoutRefusalCode(result);
-      if (!(result.isError && on()) || name === USABILITY_FEEDBACK_TOOL) {
+      if (!result.isError || name === USABILITY_FEEDBACK_TOOL) {
         return sent;
       }
       const code = refusalCode(result);
@@ -324,6 +400,9 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       heardBy.set(actorId, tools);
       return sent;
     },
+    /** The refusals `actorId` was sent by CawCo tool `name`, oldest first. */
+    heardOf: (actorId: string, name: string): readonly HeardRefusal[] =>
+      heardBy.get(actorId)?.get(name) ?? [],
     /** A session's row went: its refusals heard go with it. */
     forget: (actorId: string): void => {
       heardBy.delete(actorId);

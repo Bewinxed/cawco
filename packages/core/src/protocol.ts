@@ -178,8 +178,8 @@ export interface SpawnPayload {
    */
   effort?: import("./harness/kinds").EffortLevel;
   /**
-   * This spawn is a project's memory curator or a fleet-watch triage run (a
-   * `curator` or `overseer` row): the machine gives it CawCo's MCP server
+   * This spawn is a run of the unused skills and servers routine or a
+   * fleet-watch triage run (a `trimmer` or `overseer` row): the machine gives it CawCo's MCP server
    * and no other. Set by the hub alone, on every launch of such a row, and
    * never taken from a caller.
    */
@@ -605,6 +605,14 @@ export interface HeartbeatPayload {
    * the same beat as `harnesses`, for the same reason.
    */
   tools?: ToolStatus[];
+  /**
+   * The ids of the hub's requests this machine holds running (agent
+   * request-record.ts `runningIds`), on every beat: the hub waits on a
+   * request while its machine's beats name it, and lets it go one quiet
+   * spell (core bounded.ts `QUIET_MS`) after they stop (hub
+   * machine-calls.ts `beatNamed`).
+   */
+  working: string[];
 }
 
 /**
@@ -788,6 +796,7 @@ export interface FsPayload {
  * The most an `fs media` read carries: one picture or video the transcript
  * card reads off a machine in a single frame (`send_to_user`, `show_image`).
  */
+// @limit measured: the largest media file the hub holds is 42.0 MiB of 30,389 (build-box, 2026-11-26)
 export const MEDIA_LIMIT_BYTES = 50 * 1024 * 1024;
 
 /**
@@ -1174,7 +1183,8 @@ export const TAB_NAMES_PER_ASK = 64;
 /**
  * What Recent draws of the transcripts the machines store, kept by the hub
  * off each machine's catalog (hub stored-recent.ts): `GET /api/stored`, then
- * each `stored` frame, whole.
+ * a `stored` frame whole as the socket opens, and one of what moved after
+ * (core frames.ts `StoredFrame`).
  * - `rows`: the sessions wrapping a stored transcript in a project's folder
  *   that the board no longer lists, where the session at the top of their
  *   chain is the person's own ({@link personsOwn}), each with the sessions
@@ -1194,13 +1204,6 @@ export interface StoredTranscript {
   machineId: string;
   /** The project whose folder holds it most closely (core `projectAt`). */
   projectId: string;
-}
-
-/** Hub-originated: Recent's stored transcripts, whole, on each change. */
-export interface StoredFrame {
-  instanceId?: undefined;
-  kind: "stored";
-  stored: StoredRecent;
 }
 
 /** What a session's `init` says about its MCP servers and tools. */
@@ -1229,7 +1232,7 @@ export type SessionOrigin = "person" | "delegate" | "project" | "check";
 
 /**
  * What a ChatGPT session stopped at its plan's limit, or left on no account
- * by its plan, offers (core `isChatgptPlan`): CawCo moves it to no other
+ * by its plan, offers (core `isOnePlan`): CawCo moves it to no other
  * ChatGPT plan, so the person may continue it on their OpenAI API key or
  * on another agent or model, each a Continue they press. `key`: the OpenAI
  * API-key account signed in on its machine and the session's model as that
@@ -1520,14 +1523,14 @@ export interface WorkItemSummary {
   id: string;
   instanceId: string;
   /**
-   * While the machine its workspace is on is paused: "Omars-MacBook-Pro is
+   * While the machine its workspace is on is paused: "studio-mac is
    * paused until 00:57". Its session runs no turn until then. Null otherwise.
    */
   machinePaused: string | null;
   parentInstanceId: string;
   /**
    * While it waits to start: the files it owns, which a live item owns too
-   * (`src/theme/**`), and the pause of the machine it starts on ("obelisk is
+   * (`src/theme/**`), and the pause of the machine it starts on ("build-box is
    * paused until 00:57"), when that is what it waits for; null once it has
    * started. `unread`: held, never started, its kept call as stored, which
    * does not read as a delegate call (hub queued_work_items.request_unread).
@@ -1642,6 +1645,7 @@ export type DelegateEventPayload = DelegateEvent["payload"];
  * screen of cards, never a sweep of everything a parent ever ran. A reader
  * with more asks in batches of this size.
  */
+// @limit measured: a page; a reader with more asks again in batches of this size. 64 delegate cards are a screen of them, as the comment above says
 export const DELEGATE_SUMMARIES_LIMIT = 64;
 
 /**
@@ -1726,7 +1730,7 @@ export interface ArtifactSummary {
   stage?: string;
   /** Its latest picture, served at `GET /api/artifacts/:id/thumbnail/:scheme`; null until a screen drew one. */
   thumbnail: ArtifactThumbnail | null;
-  /** What every surface names it by to the person, in the agent's plain words ({@link ARTIFACT_TITLE_LIMIT}). Empty on one made before titles were kept. */
+  /** What every surface names it by to the person, in the agent's plain words. Empty on one made before titles were kept. */
   title: string;
   updatedAt: string;
   /** What it waits on the person for ({@link pending}) stands: its card and its row wear the needs-you dot. */

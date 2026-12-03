@@ -15,11 +15,14 @@
  * links its socket under a fixed `/tmp/codex-daemon-<uid>/` outside CawCo's
  * dirs.
  */
+
 import type { RestartHold } from "@cawco/core/binary-updates";
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
+import { makeLock } from "@cawco/core/keyed-lock";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import {
   CONTROL_CONTEXT_USAGE,
@@ -46,8 +49,9 @@ import {
 import { withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
+import { Deferred, Exit } from "effect";
+import { runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
-import { sessionGitEnv } from "../git-credential";
 import type {
   HarnessContext,
   HarnessSession,
@@ -61,8 +65,8 @@ import { acknowledgeSessionCredential } from "../session-identity";
 import {
   KeeperRefused,
   procEpoch,
-  refusalReason,
   type SessiondClient,
+  writeRefused,
 } from "../sessiond-client";
 import {
   CODEX_NEEDS_ACCOUNT,
@@ -81,8 +85,10 @@ import {
   CodexPeer,
   type CodexServerRequest,
 } from "./codex-rpc";
+import { commandEnv } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { sessionMemory } from "./session-memory";
+import { sessionOpened } from "./session-opened";
 import { listedSkillFiles } from "./skill-files";
 
 /** The machine's keepers as Codex's app-servers reach them. */
@@ -214,7 +220,7 @@ class CodexSession implements HarnessSession {
   /** The turn running, by Codex's id. */
   #turn: string | undefined;
   /** Settled when the running turn ends, for a send that waits for it ({@link #hand}). */
-  #ended: PromiseWithResolvers<void> | undefined;
+  #ended: Deferred.Deferred<void> | undefined;
   #turnStartTokens: V2.TokenUsageBreakdown | undefined;
   #tokens: V2.ThreadTokenUsage | undefined;
   #turnError: V2.TurnError | undefined;
@@ -226,7 +232,7 @@ class CodexSession implements HarnessSession {
   /** Sends handed to Codex it has not taken up yet, by uuid. */
   readonly #unread = new Set<string>();
   /** The last send handed to Codex, its skills read first: the next send waits for it ({@link send}). */
-  #handed: Promise<void> = Promise.resolve();
+  readonly #handed = makeLock();
   /** The skills Codex lists for the session's folder, by name, with their files: read once, again after a reload. */
   #skills: Promise<Map<string, string>> | undefined;
   /** The skills it was launched with, until its first send takes them into the turn it starts ({@link #hand}). */
@@ -304,14 +310,7 @@ class CodexSession implements HarnessSession {
     try {
       await this.#client.write(this.#procId, line);
     } catch (error) {
-      const refusal = new KeeperRefused(
-        this.#procId,
-        refusalReason(error),
-        this.#pid
-      );
-      console.warn(
-        `[sessiond] ${this.#procId}: write refused: ${refusal.reason}`
-      );
+      const refusal = writeRefused(this.#procId, error, this.#pid);
       this.#ctx.keeperRefused(refusal);
       throw refusal;
     }
@@ -400,10 +399,17 @@ class CodexSession implements HarnessSession {
     this.#launchSkills = spec.skills ?? [];
   }
 
-  /** A thread this connection now follows. */
+  /**
+   * A thread this connection now follows, said as the session's `init`: the
+   * hub's word that the session is up (session-opened.ts).
+   */
   #adopted(thread: V2.Thread): void {
     this.sessionId = thread.id;
-    this.#ctx.session(thread.id);
+    sessionOpened(this.#ctx, (message) => this.#emit(message), thread.id, {
+      cwd: this.#ctx.cwd,
+      model: this.#model,
+      permissionMode: this.#mode,
+    });
   }
 
   /**
@@ -714,7 +720,9 @@ class CodexSession implements HarnessSession {
 
   #turnEnded(turn: V2.Turn): void {
     this.#turn = undefined;
-    this.#ended?.resolve();
+    if (this.#ended) {
+      Deferred.doneUnsafe(this.#ended, Exit.void);
+    }
     this.#ended = undefined;
     const error = turn.error ?? this.#turnError;
     const failed = turn.status === "failed";
@@ -897,10 +905,10 @@ class CodexSession implements HarnessSession {
     this.#setBusy(true);
     // Every send waits for the one before it to be handed to Codex: one
     // whose skills are still being read is never overtaken by a later one.
-    const handed = this.#handed.then(() =>
+    const handed = this.#handed.run(() =>
       this.#hand(thread, message.uuid, text, extras)
     );
-    this.#handed = handed.catch(() => undefined);
+
     handed.catch((error: unknown) => this.#refusedSend(message.uuid, error));
   }
 
@@ -927,8 +935,9 @@ class CodexSession implements HarnessSession {
     // steered into a running one it is dropped (measured, Codex 0.169.0
     // against a mock API): a launch's wait for the running turn's end.
     if (preloads.length > 0 && this.#turn) {
-      this.#ended ??= Promise.withResolvers<void>();
-      await this.#ended.promise;
+      this.#ended ??= Deferred.makeUnsafe<void>();
+      // The promise edge of the wait for the running turn's end.
+      await runPromise(Deferred.await(this.#ended));
     }
     const input: V2.UserInput[] = [
       ...(extras.images ?? []).map((image): V2.UserInput => ({
@@ -1160,6 +1169,7 @@ class CodexSession implements HarnessSession {
       }
       return Promise.resolve(this.#setMode(offered));
     },
+    // @limit external: Codex app-server's page size for model/list (codex-protocol/v2.gen.ts ModelListParams.limit)
     [CONTROL_SUPPORTED_MODELS]: async () =>
       (await this.#peer.request("model/list", { limit: 100 })).data,
     [CONTROL_SUPPORTED_COMMANDS]: () => this.#commands(),
@@ -1209,21 +1219,6 @@ class CodexSession implements HarnessSession {
 }
 
 /**
- * The app-server's environment beyond its home, which its commands take
- * (C-env): git reaching the hub's remote as this session
- * (git-credential.ts), its container runtimes through its own doors
- * (session-containers.ts), and a host-scope delegate's scratch as its
- * `TMPDIR` (host-scratch.ts). A workspace's commands run in its boundary,
- * whose `TMPDIR` is the boundary's own; Codex saves no output of its own to
- * read back (C-s).
- */
-const sessionExtras = (ctx: HarnessContext): Record<string, string> => ({
-  ...sessionGitEnv(),
-  ...ctx.containerEnv,
-  ...(ctx.hostTmp ? { TMPDIR: ctx.hostTmp } : {}),
-});
-
-/**
  * A session's developer instructions (thread/start `developerInstructions`,
  * C-g): the fleet's memory, the memory placed at its folder, and the hub's
  * documents for it, each headed by its path, as pi's loader takes them
@@ -1244,9 +1239,6 @@ const instructionsOf = async (
     : undefined;
 };
 
-/** CawCo's own server's tools as Codex names them (C-d). */
-const CAWCO_TOOL = new RegExp(`^mcp__${MCP_SERVER_NAME}__(.+)$`, "u");
-
 /**
  * A spawn's denied tools as Codex is held to them, by its descriptor's names
  * (core delegate-types.ts `deniedToolsOn`): its subagents off (`agents.enabled
@@ -1265,7 +1257,8 @@ const codexDenials = (spec: Pick<SpawnPayload, "denyTools">) => {
   const questions: readonly string[] = CODEX.nativeTools.questions;
   const search: readonly string[] = CODEX.tools.search;
   const cawcoTools = tools.flatMap((tool) => {
-    const named = CAWCO_TOOL.exec(tool)?.[1];
+    // CawCo's own server's tools as Codex names them (C-d).
+    const named = cawcoToolOf(tool, "codex");
     return named && named !== "*" ? [named] : [];
   });
   return {
@@ -1368,7 +1361,7 @@ export const spawnCodex = async (
       command: codex.bin,
       args: ["app-server"],
       cwd: ctx.cwd,
-      env: codexEnv(codex, accountId, sessionExtras(ctx)),
+      env: codexEnv(codex, accountId, commandEnv(ctx)),
     }
   );
   const held = await codexKeepers.holding(procId);

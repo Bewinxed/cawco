@@ -25,6 +25,10 @@
  * - `assets`: the files an item's `outputs` put in its project's folder, at
  *   any depth and landing with their folders, by its item id or its
  *   session's;
+ * - `files` with `at`: text files at the place `at` names (hub places.ts: a
+ *   workspace, a session, a work item, an artifact drawn from one), by
+ *   their paths from its root, read where they are, when the caller
+ *   reaches it to see (hub reach.ts);
  * - `text`: words the caller writes, under `name`;
  * - `blob`: bytes the caller holds, base64, under `name`.
  */
@@ -32,6 +36,7 @@ import { cutShort } from "@cawco/core/words/helpers";
 import { z } from "zod";
 
 /** An id, ref or path an entry points at: a path runs to Linux PATH_MAX, 4,096. */
+// @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
 const ref = z.string().min(1).max(4096);
 
 /** One path component: not `.` or `..`, no slash. */
@@ -44,6 +49,7 @@ const LEADING_DOTS = /^[.-]+/u;
 const fileName = z
   .string()
   .min(1)
+  // @limit external: Linux NAME_MAX, 255 bytes (limits.h)
   .max(255)
   .regex(ONE_COMPONENT, "a file name, with no folder");
 
@@ -60,6 +66,7 @@ const HANDED_INPUT = z.union([
   z.strictObject({ find: ref }),
   z.strictObject({ attachment: ref, session: ref.optional() }),
   z.strictObject({ assets: ref }),
+  z.strictObject({ files: z.union([ref, z.array(ref).min(1)]), at: ref }),
   z.strictObject({ text: z.string(), name: fileName }),
   z.strictObject({ blob: z.string(), name: fileName }),
 ]);
@@ -74,7 +81,10 @@ const HANDED_INPUT = z.union([
  * against {@link HANDED_INPUT} ({@link handedInputs}).
  */
 export const handedInputsListed = z.array(
-  z.union([z.string().min(1), z.object({}).catchall(z.string())])
+  z.union([
+    z.string().min(1),
+    z.object({}).catchall(z.union([z.string(), z.array(z.string())])),
+  ])
 );
 
 export type HandedInput = z.infer<typeof HANDED_INPUT>;
@@ -84,7 +94,7 @@ export type HeldInput = Exclude<HandedInput, string>;
 
 /** Every entry's shape, in the words a refusal shows. */
 const HANDED_SHAPES =
-  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name or picture-<hash>.<ext>, session?: id }, { assets: item id }, { text, name }, { blob: base64, name }";
+  "an absolute path to a file or folder, or one of { report: id }, { artifact: id }, { pins: artifact id }, { find: ref }, { attachment: id, name or picture-<hash>.<ext>, session?: id }, { assets: item id }, { files: path or paths from its root, at: workspace, session, item or artifact }, { text, name }, { blob: base64, name }";
 
 /**
  * `value` as {@link HandedInput}s, or why it is none: each entry's place
@@ -109,12 +119,36 @@ export const handedInputs = (
   return { inputs };
 };
 
-/** A name, made one path component an input may land under in `inputs/`. */
-export const inputFileName = (raw: string): string => {
-  const name = raw
-    .replace(SEPARATORS, "-")
-    .replace(UNSAFE, "-")
-    .replace(LEADING_DOTS, "")
-    .slice(0, 120);
+/** The most bytes a file name holds. */
+// @limit external: a file name holds 255 bytes on Linux (NAME_MAX, limits.h)
+const NAME_MAX = 255;
+
+const ENCODER = new TextEncoder();
+
+/** `text` cut to the most whole characters that weigh `room` bytes or less. */
+const withinBytes = (text: string, room: number): string => {
+  let kept = "";
+  let weight = 0;
+  for (const character of text) {
+    weight += ENCODER.encode(character).length;
+    if (weight > room) {
+      break;
+    }
+    kept += character;
+  }
+  return kept;
+};
+
+/**
+ * A name, made one path component an input may land under in `inputs/`:
+ * cut to what the file name's other parts (`around`, their bytes: the
+ * prefix and the extension the caller puts round it) leave of
+ * {@link NAME_MAX}.
+ */
+export const inputFileName = (raw: string, around: string): string => {
+  const name = withinBytes(
+    raw.replace(SEPARATORS, "-").replace(UNSAFE, "-").replace(LEADING_DOTS, ""),
+    NAME_MAX - ENCODER.encode(around).length
+  );
   return name || "input";
 };

@@ -27,12 +27,26 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { providersOpenedBy } from "@cawco/core/accounts";
-import { Backoff, type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
+import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
 import type { RestartHold } from "@cawco/core/binary-updates";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import {
+  BEAT_MS,
+  type Bounded,
+  fetchHeard,
+  readWhileLive,
+  readWithin,
+} from "@cawco/core/bounded";
 import { canonicalJson } from "@cawco/core/canonical-json";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { detach } from "@cawco/core/detach";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
+import {
+  boundedRead,
+  boundedWhileLive,
+  Unanswered as UnansweredRead,
+} from "@cawco/core/effect/bounded";
+import { type Join, makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
 import type {
   FleetHoldings,
   FleetItemState,
@@ -62,6 +76,7 @@ import {
   opencodeWordsByKeyOf,
 } from "@cawco/core/harness/opencode-wire";
 import { isRecord } from "@cawco/core/is-record";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { LONG_CALL_WALL_MS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -84,6 +99,7 @@ import {
 } from "@cawco/core/paths/workspace";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
   CONTROL_FOLDER_COMMANDS,
   CONTROL_MODEL_CATALOG,
@@ -95,6 +111,7 @@ import type {
   StoredRun,
 } from "@cawco/core/session-messages";
 import type { ProcSpec } from "@cawco/core/sessiond";
+import { shortId } from "@cawco/core/short-id";
 import { isAlive, listedPid } from "@cawco/core/signal";
 import { parseRecord, writeStateFile } from "@cawco/core/state-file";
 import { ModelInfoSchema, SignInFaultSchema } from "@cawco/core/stored-shapes";
@@ -107,6 +124,10 @@ import {
   opencodeMoveUnconfirmedSentence,
   opencodeSignInFaultWords,
 } from "@cawco/core/words/harness-lines";
+import {
+  configNotAppliedSentence,
+  serverNotAnnouncedSentence,
+} from "@cawco/core/words/opencode-waits";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type {
   IntegrationListOutput,
@@ -115,6 +136,17 @@ import type {
   SessionMessageInfo,
   V2Event,
 } from "@opencode/client";
+import {
+  Cause,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Latch,
+  Schedule,
+  Schema,
+  Semaphore,
+} from "effect";
 import { z } from "zod";
 import type {
   OpencodeAccountsHost,
@@ -123,6 +155,14 @@ import type {
 import { CHROME_DEVTOOLS } from "../browser/door";
 import { toolVersion } from "../capabilities";
 import { gitIn, infoExcludeOf } from "../checkout-exclude";
+import {
+  every,
+  later,
+  runFork,
+  runPromise,
+  runPromiseExit,
+  thrownOf,
+} from "../daemon-runtime";
 import { harnessMcpUrl } from "../delegation";
 import { fleetOwnTools, sessionFleetDenials } from "../denied-tools";
 import { memoryState, syncMemory } from "../fleet";
@@ -174,6 +214,7 @@ import {
   readHeld,
 } from "../provider-accounts";
 import { withAccountReads } from "../provider-usage";
+import { asThrown, fromPromise, type Rejected } from "../rejected";
 import { fenced } from "../restart";
 import type { SessiondClient } from "../sessiond-client";
 import { listStandIns } from "../stand-ins";
@@ -196,6 +237,7 @@ import {
   at,
   CAWCO_MCP_SERVER,
   errorText,
+  heardFetch,
   type McpNotConnected,
   notAnswered,
   notFound,
@@ -205,10 +247,12 @@ import {
   opencodeBinary,
   opencodeClient,
   opencodeSlashCommands,
+  type ServerLife,
   sessionIdOf,
   unreachable,
   waitForMcp,
 } from "./opencode-client";
+import { runAbortable } from "./opencode-effect";
 import { isExportList, opencodeFolderCarry } from "./opencode-folder";
 import {
   catalogLaunchEnv,
@@ -232,6 +276,7 @@ import {
   type ServerIdentity,
   type ServerLaunch,
   type ServerStart,
+  serverLife,
 } from "./opencode-server";
 import {
   askOpencode,
@@ -245,14 +290,24 @@ import {
   turnWasOpen,
 } from "./opencode-session";
 import { opensTurn, toTranscript } from "./opencode-transcript";
+import { sessionOpened } from "./session-opened";
 
 /** A reattach's read the server did not answer in time: undecided, so the reattach tries again, within its budget (`#recover`). */
-class ReattachUnanswered extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ReattachUnanswered";
-  }
-}
+class ReattachUnanswered extends Schema.TaggedError<ReattachUnanswered>()(
+  "ReattachUnanswered",
+  { message: Schema.String }
+) {}
+
+/** A location's release put off: the server runs something there, or the adapter is mid-operation. */
+class ReleaseDeferred extends Schema.TaggedError<ReleaseDeferred>()(
+  "ReleaseDeferred",
+  { directory: Schema.String }
+) {}
+
+/** A generation's event feed that did not come up, or came up and dropped: its pump connects again on the house backoff. */
+class FeedDown extends Schema.TaggedError<FeedDown>()("FeedDown", {
+  generation: Schema.String,
+}) {}
 
 interface RecoveryRound {
   attempt: number;
@@ -264,6 +319,14 @@ interface RecoveryWave {
   pending: number;
   round?: RecoveryRound;
 }
+
+/** How long the 1.x cutover waits before it asks a 1.x server still running to retire again. Ours. */
+const V1_RETIRE_LOOK_MS = 5000;
+
+/** A config's revision as a status line or a log line names it: the first 8 hex characters of its digest. */
+const revisionOf = (hash: string | null | undefined): string | undefined =>
+  // @limit measured: 8 hex characters are 32 bits of SHA-256; a revision is named in a status line or a log line, never looked up, so two collide after about 2^16 revisions
+  hash?.slice(0, 8);
 
 const OPENCODE_CONFIG = join(OPENCODE_DIR, "opencode.json");
 const OPENCODE_SIDECAR = opencodeRecordFile("fleet.json");
@@ -372,6 +435,7 @@ const serverLaunch = async (
   flags: {
     [GATE_FORM_ENV]: gateForm("opencode", pluginSource(await buildPlugin())),
     [PLUGIN_FLAG]: pluginDir,
+    // @limit measured: 16 hex characters are 64 bits of SHA-256; the configs one machine's server has run, so two collide after about 2^32 names
     [CONFIG_FLAG]: `${diskHash ?? "none"}/${createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16)}`,
   },
 });
@@ -519,20 +583,8 @@ const cawcoMcp = () => ({
   timeout: { execution: LONG_CALL_WALL_MS },
 });
 
-/**
- * How long the announce line may take to reach the keeper's ring. Ours: the
- * child boots through the keeper, on a cold machine maybe, and a false
- * timeout here starts a second server.
- */
-const SERVER_ANNOUNCE_TIMEOUT_MS = 30_000;
-
-/**
- * How long a fleet report waits for the machine's server to run the config
- * just written: a candidate's announce ({@link SERVER_ANNOUNCE_TIMEOUT_MS}),
- * its plugin's load (30 s, `PLUGIN_LOAD_TIMEOUT_MS`) and its verification.
- * Ours, with margin.
- */
-const CONFIG_SETTLE_TIMEOUT_MS = 90_000;
+/** How long a fleet report's wait lets the config rest between two looks. Ours. */
+const CONFIG_LOOK_MS = 250;
 
 /**
  * How long one session's reattach goes on trying a server it cannot reach
@@ -547,7 +599,7 @@ const RECOVERY_BUDGET_MS = 120_000;
  * {@link RECOVERY_BUDGET_MS}. The longest wait is our call: a server that
  * has not answered in half a minute is not hurried by a faster ask, and a
  * machine's worth of sessions asking every 5 s kept a loaded machine busy
- * (2026-10-23 20:20, obelisk: 369 reattaches, 5,166 retries).
+ * (2026-10-23 20:20, build-box: 369 reattaches, 5,166 retries).
  */
 const RECOVERY_TRIES: BackoffPolicy = {
   firstMs: 1000,
@@ -601,6 +653,7 @@ const configHash = (config: unknown): string =>
  */
 const fleetDigest = (config: Record<string, unknown>): string => {
   const { cawco: _own, ...fleet } = recordOf(recordOf(config.mcp).servers);
+  // @limit measured: 16 hex characters are 64 bits of SHA-256; the configs one machine's server has run, so two collide after about 2^32 names
   return createHash("sha256")
     .update(canonicalJson(fleet))
     .digest("hex")
@@ -675,7 +728,7 @@ const quietDir = async (): Promise<string> => {
  * The machine's opencode.json's text as OpenCode reads it: `{}` when there
  * is none, as OpenCode starts with no config of the person's (config
  * discovery skips a file not there), else the file's; null when it cannot be
- * read. A fresh machine has none (niftybot.art, 2026-11-06: only a 0.x
+ * read. A fresh machine has none (edge-runner, 2026-11-06: only a 0.x
  * `config.json`), and taking that for a malformed config left its OpenCode
  * converging nothing: every fleet MCP server "OpenCode did not load its new
  * config: malformed config", its account servers never squared.
@@ -695,7 +748,7 @@ const writeOpencodeConfig = async (
 ): Promise<void> => {
   await writeJson(OPENCODE_CONFIG, config);
   console.info(
-    `[opencode] config written by ${writer} hash=${configHash(config).slice(0, 8)}`
+    `[opencode] config written by ${writer} hash=${revisionOf(configHash(config))}`
   );
 };
 
@@ -732,121 +785,131 @@ interface OpencodeServerAttach {
   sessiond: SessiondClient;
   signal?: AbortSignal;
   spec: ProcSpec;
-  timeoutMs?: number;
 }
 
+/** Each keeper connection's server attaches in flight, by procId. */
 const pendingServerAttachments = new WeakMap<
   SessiondClient,
-  Map<string, Promise<string>>
+  Join<string, string, unknown>
 >();
 
 /**
  * Puts `opencode serve` under sessiond and returns the URL it announced. One
  * listener per client/procId: concurrent callers share its whole spawn and
- * replay.
+ * replay, which goes on while any of them still waits.
  */
 const attachOpencodeServer = (
   options: OpencodeServerAttach
 ): Promise<string> => {
-  let pending = pendingServerAttachments.get(options.sessiond);
-  if (!pending) {
-    pending = new Map();
-    pendingServerAttachments.set(options.sessiond, pending);
+  let attaches = pendingServerAttachments.get(options.sessiond);
+  if (!attaches) {
+    attaches = makeJoin();
+    pendingServerAttachments.set(options.sessiond, attaches);
   }
-  const existing = pending.get(options.procId);
-  if (existing) {
-    return existing;
-  }
-  const attached = announceOpencodeServer(options).finally(() =>
-    pending.delete(options.procId)
+  // The promise edge of serverAnnounced, shared by procId.
+  return runAbortable(
+    attaches.run(options.procId, serverAnnounced(options)),
+    options.signal
   );
-  pending.set(options.procId, attached);
-  return attached;
 };
 
-const announceOpencodeServer = async (
+/**
+ * {@link attachOpencodeServer}: the server spawned unless it runs, and its
+ * announce read from its replay, waited on while the child writes or works
+ * (core effect/bounded.ts `boundedWhileLive`): each line it writes to the
+ * keeper's ring, and each beat its process tree spends CPU time. The child
+ * boots through the keeper, on a cold machine maybe, and a wait let go while
+ * it still worked would start a second server; its exit ends the wait.
+ */
+const serverAnnounced = Effect.fnUntraced(function* (
   options: OpencodeServerAttach
-): Promise<string> => {
+) {
   const { procId } = options;
-  const timeoutMs = options.timeoutMs ?? SERVER_ANNOUNCE_TIMEOUT_MS;
   const client = options.sessiond;
-  options.signal?.throwIfAborted();
   // Fresh, not the connect-time welcome: this client is long-lived.
-  const held = (await client.list()).procs.find(
-    (proc) => proc.procId === procId
-  );
-  options.signal?.throwIfAborted();
+  const listed = () =>
+    fromPromise(() => client.list()).pipe(
+      Effect.map((list) => list.procs.find((proc) => proc.procId === procId))
+    );
+  const held = yield* listed();
   if (!held?.alive) {
-    await client.spawnProc(procId, options.spec);
+    yield* fromPromise(() => client.spawnProc(procId, options.spec));
   }
-  const announcement = await readWithin(
-    timeoutMs,
-    (signal) =>
-      new Promise<string>((resolve, reject) => {
-        let settled = false;
-        let stop = (): void => undefined;
-        const settle = (finish: () => void): void => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          signal.removeEventListener("abort", aborted);
-          stop();
-          finish();
-        };
-        const aborted = () => settle(() => reject(signal.reason));
-        signal.addEventListener("abort", aborted, { once: true });
-        if (signal.aborted) {
-          aborted();
+  const pid = held?.alive ? held.pid : (yield* listed())?.pid;
+  const announced = (alive: () => void) =>
+    Effect.callback<string, Error>((resume, signal) => {
+      if (pid !== undefined) {
+        watchTreeCpu(pid, alive, signal);
+      }
+      let settled = false;
+      let stop: (() => void) | undefined;
+      const settle = (answer: Effect.Effect<string, Error>): void => {
+        if (settled) {
           return;
         }
-        // From seq 0: the announce line is printed once, at boot, and a returning
-        // agent reads it out of the replay ring long after it was written.
-        stop = client.subscribe(
-          procId,
-          {
-            line: (event) => {
-              const announced = parseServerAnnouncement(event.data);
-              if (announced) {
-                settle(() => resolve(announced));
-              }
-            },
-            exit: (exitCode, _signal, pid) =>
-              settle(() => {
-                // A server that never announced serves nobody: its end is read here.
-                client.release(procId, pid);
-                reject(
-                  new Error(
-                    `[opencode] serve exited (code ${exitCode}) before announcing a port`
-                  )
-                );
-              }),
-            // The ring outran the announce line: the URL is unrecoverable from here.
-            reset: (nextSeq) =>
-              settle(() =>
-                reject(
-                  new Error(
-                    `[opencode] ${procId}'s replay window lost the port announcement (resumes at ${nextSeq})`
-                  )
-                )
-              ),
+        settled = true;
+        stop?.();
+        resume(answer);
+      };
+      // From seq 0: the announce line is printed once, at boot, and a returning
+      // agent reads it out of the replay ring long after it was written.
+      stop = client.subscribe(
+        procId,
+        {
+          line: (event) => {
+            alive();
+            const url = parseServerAnnouncement(event.data);
+            if (url) {
+              settle(Effect.succeed(url));
+            }
           },
-          0
-        );
-      }),
-    options.signal ? { signal: options.signal } : {}
-  );
-  switch (announcement.kind) {
-    case "answered":
-      return announcement.value;
-    case "unanswered":
-      throw new Error(
-        `[opencode] no "server listening" line from ${procId} within ${timeoutMs}ms`
+          exit: (exitCode, _signal, exited) => {
+            if (settled) {
+              return;
+            }
+            // A server that never announced serves nobody: its end is read here.
+            client.release(procId, exited);
+            settle(
+              Effect.fail(
+                new Error(
+                  `[opencode] serve exited (code ${exitCode}) before announcing a port`
+                )
+              )
+            );
+          },
+          // The ring outran the announce line: the URL is unrecoverable from here.
+          reset: (nextSeq) =>
+            settle(
+              Effect.fail(
+                new Error(
+                  `[opencode] ${procId}'s replay window lost the port announcement (resumes at ${nextSeq})`
+                )
+              )
+            ),
+        },
+        0
       );
-    default:
-      unhandled("read", announcement);
-  }
-};
+      // A replay that settled it while subscribing leaves its listener here.
+      if (settled) {
+        stop();
+      }
+      return Effect.sync(() => {
+        settled = true;
+        stop?.();
+      });
+    });
+  return yield* boundedWhileLive(announced).pipe(
+    Effect.catch((error) =>
+      Effect.fail(
+        error instanceof UnansweredRead
+          ? new Error(
+              serverNotAnnouncedSentence(procId, secondsOf(error.after))
+            )
+          : error
+      )
+    )
+  );
+});
 
 /**
  * A fleet MCP definition, in 2.0's `mcp.servers.<name>` shape. Its `timeout`
@@ -855,18 +918,16 @@ const announceOpencodeServer = async (
  * `catalog` "Listing tools, prompts, resources…", 30 s each by default): a
  * fleet server slower than that read `Request timed out` on every sync. Both
  * get the fleet's connect window ({@link MCP_CONNECT_MS}), the one Claude
- * Code gets, so a slow server reads the same in either harness.
+ * Code gets, so a slow server reads the same in either harness. A remote
+ * one is written without its headers: CawCo's plugin points every fleet
+ * server at the location's MCP gate, which adds them (opencode-plugin-module.ts
+ * `settleServer`, mcp-host.ts `gateTarget`), so OpenCode holds none.
  */
 const toOpencodeMcp = (config: FleetMcpConfig): Record<string, unknown> => {
+  // @limit measured: startup and catalog take the fleet's MCP connect window (mcp-status.ts MCP_CONNECT_MS), the one Claude Code gets
   const timeout = { startup: MCP_CONNECT_MS, catalog: MCP_CONNECT_MS };
   return "url" in config
-    ? {
-        type: "remote",
-        url: config.url,
-        oauth: false,
-        timeout,
-        ...(config.headers ? { headers: config.headers } : {}),
-      }
+    ? { type: "remote", url: config.url, oauth: false, timeout }
     : {
         type: "local",
         command: [config.command, ...(config.args ?? [])],
@@ -1003,6 +1064,7 @@ const serversByPlace = (
       });
     }
   }
+  // @limit measured: 16 hex characters are 64 bits of SHA-256; the configs one machine's server has run, so two collide after about 2^32 names
   return Object.fromEntries(
     [...byPlace].map(([cwd, servers]) => [
       cwd,
@@ -1057,6 +1119,7 @@ const placeOpencodeMcp = async (
     const revision = await readFile(OPENCODE_PLACED_REVISION, "utf8").catch(
       () => ""
     );
+    // @limit measured: 16 hex characters are 64 bits of SHA-256; the configs one machine's server has run, so two collide after about 2^32 names
     await writeStateFile(
       OPENCODE_PLACED_REVISION,
       createHash("sha256")
@@ -1265,7 +1328,7 @@ const SESSION_HOMES = opencodeRecordFile("session-homes.json");
 /**
  * How long the session listing of every database is given on the agent's stores
  * thread (stores/opencode-reads.ts), ms: each database is a live OpenCode
- * server's, multi-gigabyte on obelisk, read there and never on the loop.
+ * server's, multi-gigabyte on build-box, read there and never on the loop.
  * One unanswered past it refuses the listing, saying so, rather than
  * listing a database's sessions as none. Our call.
  */
@@ -1418,6 +1481,7 @@ const allSessions = async (
     const read = await askOpencode((options) =>
       client.session.list(
         {
+          // @limit external: OpenCode's page size for session.list, a list its server pages by a cursor
           limit: 200,
           parentID: query.parentID ?? "null",
           ...(query.directory ? { directory: query.directory } : {}),
@@ -1451,6 +1515,7 @@ const allMessages = async (
       client.message.list(
         {
           sessionID,
+          // @limit external: OpenCode's page size for session.messages, a list its server pages by a cursor
           limit: 200,
           ...(from ? { cursor: from } : { order: "asc" as const }),
         },
@@ -1475,6 +1540,7 @@ const messagePage = async (
     client.message.list(
       {
         sessionID,
+        // @limit external: OpenCode's page size for session.messages, a list its server pages by a cursor
         limit: MESSAGE_PAGE,
         ...(cursor ? { cursor } : { order }),
       },
@@ -1836,7 +1902,7 @@ const serverFactsOf = (value: unknown): OpencodeServerFacts | undefined =>
 /**
  * How long one {@link privateServerRead} may take, its server's boot
  * included. Ours: `opencode api --standalone GET /api/model`, a private
- * server's boot and one read, answered in 0.9 s on obelisk (2.0.29, a fresh
+ * server's boot and one read, answered in 0.9 s on build-box (2.0.29, a fresh
  * data dir); a cold or loaded machine gets many times that.
  */
 const PRIVATE_READ_MS = 30_000;
@@ -1852,12 +1918,13 @@ const PRIVATE_READ_MS = 30_000;
  */
 const serverFacts = async (
   client: OpencodeClient,
-  directory: string
+  directory: string,
+  life: ServerLife
 ): Promise<Omit<OpencodeServerFacts, "inputs">> => {
   const [models, listed] = await Promise.all([
     opencodeCatalog(client, directory),
     askOpencode(async (options) => {
-      await assertPluginLoaded(client, directory, options.signal);
+      await assertPluginLoaded(client, directory, life, options.signal);
       return await client.integration.list(at(directory), options);
     }).then((answer) => answerOf(answer, "its integrations")),
   ]);
@@ -1877,7 +1944,7 @@ const serverFacts = async (
 const privateServerRead = async <T>(
   launch: ServerLaunch,
   directory: string,
-  read: (client: OpencodeClient) => Promise<T>
+  read: (client: OpencodeClient, life: ServerLife) => Promise<T>
 ): Promise<T> => {
   const command = `opencode ${launch.spec.args.join(" ")}`;
   const answered = await readWithin(PRIVATE_READ_MS, async (signal) => {
@@ -1894,26 +1961,49 @@ const privateServerRead = async <T>(
       stderr: "ignore",
       signal,
     });
+    // Each wait on it hears what it writes after its announce, and its exit.
+    const hearing = new Set<() => void>();
+    const life: ServerLife = ({ alive, gone }, until) => {
+      hearing.add(alive);
+      server.exited.then(gone, gone);
+      until.addEventListener("abort", () => hearing.delete(alive), {
+        once: true,
+      });
+    };
     try {
       let url: string | undefined;
       let buffered = "";
-      for await (const chunk of server.stdout.pipeThrough(
-        new TextDecoderStream()
-      )) {
-        buffered += chunk;
+      const said = server.stdout
+        .pipeThrough(new TextDecoderStream())
+        [Symbol.asyncIterator]();
+      for (let chunk = await said.next(); !chunk.done;) {
+        buffered += chunk.value;
         const lines = buffered.split("\n");
         buffered = lines.pop() ?? "";
         url = lines.map(parseServerAnnouncement).find(Boolean);
         if (url) {
           break;
         }
+        chunk = await said.next();
       }
       if (!url) {
         throw new Error(
           `\`${command}\` exited ${await server.exited} without saying where it listens`
         );
       }
-      return await read(opencodeClient({ url, password }));
+      // The rest of what it writes, each chunk a sign of life to its waits.
+      detach(
+        (async () => {
+          for (let chunk = await said.next(); !chunk.done;) {
+            for (const alive of hearing) {
+              alive();
+            }
+            chunk = await said.next();
+          }
+        })().catch(() => undefined),
+        "privateServerLines"
+      );
+      return await read(opencodeClient({ url, password }), life);
     } finally {
       server.kill();
       await server.exited;
@@ -1942,9 +2032,6 @@ const SIGN_IN_FAULTS = opencodeRecordFile("sign-in-faults.json");
 
 /** How often the machine's own sign-ins are checked when none changed, and the least time between two requests for one key. Ours: an hour, so a check spends at most one request per key an hour. */
 const SIGN_IN_CHECK_MS = HOUR_MS;
-
-/** How long a key's check request may take. Ours: a list of models answers in well under a second; past this it says nothing. */
-const KEY_CHECK_TIMEOUT_MS = 20_000;
 
 /** Anthropic's API, where OpenCode's Anthropic provider sends when its config names no other (`@ai-sdk/anthropic`'s default). */
 const ANTHROPIC_API = "https://api.anthropic.com/v1";
@@ -2282,11 +2369,11 @@ class OpencodeHarness implements Harness<"opencode"> {
   /** Each fleet server's state as last reported for the machine, by name ({@link #heardFleetMcp}). */
   readonly #fleetMcpReported = new Map<string, FleetItemState["state"]>();
   /** The next pass that reads unsettled fleet servers again ({@link #mendFleetMcp}). */
-  #mendTimer: ReturnType<typeof setTimeout> | null = null;
+  #mendTimer: (() => void) | null = null;
   /** Passes in a row that left a fleet server unsettled: the backoff's exponent. */
   #mendAttempt = 0;
   /** Fleet MCP reads and passes, one at a time ({@link #fleetMcpTurn}). */
-  #fleetMcpQueue: Promise<unknown> = Promise.resolve();
+  readonly #fleetMcpQueue = makeLock();
   readonly #activities = new Map<string, OpencodeActivity>();
   readonly #generationClients = new Map<string, OpencodeClient>();
   readonly #sessionOwners = new Map<string, ServerIdentity>();
@@ -2294,13 +2381,13 @@ class OpencodeHarness implements Harness<"opencode"> {
     string,
     import("@cawco/core/protocol").SessionAddress
   >();
-  readonly #migrations = new Map<string, Promise<void>>();
-  readonly #pendingRecoveries = new Map<
-    string,
-    Promise<OpencodeSession | undefined>
-  >();
+  /** Each session's handoff to its server's active generation in flight, by instanceId ({@link #migrate}). */
+  readonly #migrations = makeJoin<string, void>();
+  /** Each held session's reattach in flight, by instanceId ({@link reattach}). */
+  readonly #pendingRecoveries = makeJoin<string, OpencodeSession | undefined>();
   #recoveryWave: RecoveryWave | null = null;
-  #handoffTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ends the handoff pass's wait, while one is due. */
+  #handoffTimer: (() => void) | null = null;
   #deferredRevision: string | null = null;
   // Keyed by instanceId, not OpenCode's own session id: a resume reuses the
   // same session key, so several live instances can share one OpenCode
@@ -2319,16 +2406,22 @@ class OpencodeHarness implements Harness<"opencode"> {
    * replacement, so no event of a generation arrives twice.
    */
   readonly #pumps = new Map<string, AbortController>();
-  readonly #pumpReady = new Map<string, Promise<void>>();
+  /** Each generation's subscription being up, met or failed by its current one ({@link #feedOnce}). */
+  readonly #pumpReady = new Map<string, Deferred.Deferred<void, Error>>();
   /** Generations whose subscription is up right now. */
   readonly #pumpConnected = new Set<string>();
+  /** Recoveries and reconciles at once: four, the rest waiting their turn in the order they asked ({@link #withRecovery}). */
+  readonly #recoverySlots = Semaphore.makeUnsafe(4);
+  /** Recoveries and reconciles running or waiting for a slot. */
   #recovering = 0;
+  /** Recoveries and reconciles running. */
+  #recoveriesRunning = 0;
   #recoveryHighWater = 0;
-  readonly #recoveryWaiters: (() => void)[] = [];
-  readonly #reconcileJobs = new Map<OpencodeSession, Promise<void>>();
+  /** Each session's reconcile in flight ({@link #reconcile}). */
+  readonly #reconcileJobs = makeJoin<string, void>();
   readonly #reconcileAgain = new Set<OpencodeSession>();
   /** Session moves between servers in flight, by OpenCode session id: one at a time each. */
-  readonly #moves = new Map<string, Promise<void>>();
+  readonly #moves = makeJoin<string, void>();
 
   /** What provider accounts reach OpenCode's own sign-ins and servers through (daemon.ts hands it to them). */
   readonly accountsHost: OpencodeAccountsHost;
@@ -2338,6 +2431,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     this.#disposed = false;
     this.#converging = false;
     this.#passReadsSpentSaid = false;
+    const reconcileJobs = this.#reconcileJobs;
     gaugeTables("opencode", {
       slots: this.#accounts,
       sessions: this.#sessions,
@@ -2346,7 +2440,11 @@ class OpencodeHarness implements Harness<"opencode"> {
       sessionOwners: this.#sessionOwners,
       generationClients: this.#generationClients,
       pumps: this.#pumps,
-      reconcileJobs: this.#reconcileJobs,
+      reconcileJobs: {
+        get size() {
+          return reconcileJobs.keys().length;
+        },
+      },
     });
     // The machine's tools moved (an install this agent ran, or this adapter
     // finding another version): the next call reads the binary again, not a
@@ -2425,17 +2523,17 @@ class OpencodeHarness implements Harness<"opencode"> {
   #versionProbedAt = 0;
   #configState: "idle" | "pending" | "applying" | "applied" | "error" = "idle";
   #configError: string | null = null;
-  #configWatchTimer: ReturnType<typeof setInterval> | null = null;
+  /** Ends the config watcher, while it watches. */
+  #configWatchTimer: (() => void) | null = null;
   #checkingPublication = false;
   #retryConfigAt = 0;
   /** Whether this agent keeps the server converged; see {@link readsThisConfig}. */
   #converging: boolean;
 
   /** Lock held while a config change is applied: spawns queue behind it. */
-  #applyGate: { promise: Promise<void>; resolve: () => void } | null = null;
+  #applyGate: Latch.Latch | null = null;
   readonly #pendingSpawns: {
-    resolve: (session: HarnessSession) => void;
-    reject: (error: Error) => void;
+    started: Deferred.Deferred<HarnessSession, unknown>;
     spec: SpawnPayload;
     ctx: HarnessContext;
   }[] = [];
@@ -2591,19 +2689,21 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (this.#configWatchTimer) {
       return;
     }
-    this.#configWatchTimer = setInterval(() => {
-      detach(
+    // Each tick 2 s after the last ended: one tick at a time.
+    this.#configWatchTimer = every(
+      "opencode config watch",
+      2000,
+      Effect.promise(() =>
         this.#configTick().catch((error: unknown) =>
           console.warn(`[opencode] convergence probe failed: ${error}`)
-        ),
-        "configTick"
-      );
-    }, 2000);
+        )
+      )
+    );
   }
 
   #stopConfigWatcher(): void {
     if (this.#configWatchTimer) {
-      clearInterval(this.#configWatchTimer);
+      this.#configWatchTimer();
       this.#configWatchTimer = null;
     }
   }
@@ -2683,7 +2783,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       JSON.stringify({
         type: "config-convergence",
         state: "pending",
-        detail: `new revision ${hash.slice(0, 8)}… vs applied ${this.#appliedHash?.slice(0, 8) ?? "unknown"}; binary ${version} vs running ${this.#appliedVersion ?? "unknown"}`,
+        detail: `new revision ${revisionOf(hash)}… vs applied ${revisionOf(this.#appliedHash) ?? "unknown"}; binary ${version} vs running ${this.#appliedVersion ?? "unknown"}`,
         at: Date.now(),
       })
     );
@@ -2734,7 +2834,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       this.#pendingSpawns.length > 0 ||
       this.#opening > 0 ||
       this.#recovering > 0 ||
-      this.#pendingRecoveries.size > 0
+      this.#pendingRecoveries.keys().length > 0
     ) {
       this.#leftRevision = null;
       detach(this.#attemptConfigApply(), "attemptConfigApply");
@@ -2746,7 +2846,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         JSON.stringify({
           type: "config-convergence",
           state: "pending",
-          detail: `revision ${this.#desiredHash?.slice(0, 8)}… left for the next need: nothing runs on the machine's server ${this.#serverOwner.active?.procId ?? "(none)"}`,
+          detail: `revision ${revisionOf(this.#desiredHash)}… left for the next need: nothing runs on the machine's server ${this.#serverOwner.active?.procId ?? "(none)"}`,
           at: Date.now(),
         })
       );
@@ -3141,6 +3241,37 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
+   * The lines `client`'s generation writes to its keeper's ring, and its
+   * exit, as a wait on it hears them (opencode-server.ts `serverLife`); none
+   * for a client no recorded generation answers on.
+   */
+  #lifeOf(client: OpencodeClient): ServerLife {
+    const identity = this.#generations().find(
+      (generation) => this.#generationClients.get(generation.procId) === client
+    );
+    return (hear, signal) => {
+      if (!identity) {
+        return;
+      }
+      this.#keepers
+        .byEpoch(identity.epoch)
+        .then((keeper) => {
+          if (!keeper) {
+            hear.gone();
+            return;
+          }
+          serverLife(
+            keeper,
+            identity.procId,
+            identity.pid,
+            false
+          )(hear, signal);
+        })
+        .catch(() => undefined);
+    };
+  }
+
+  /**
    * The session handed to the active generation of its own server, once it
    * is at rest there. A config change makes a new generation of the same
    * server, on the same database: the session is already there.
@@ -3153,12 +3284,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (!(target && old && sessionId) || target.procId === old.procId) {
       return Promise.resolve();
     }
-    const prior = this.#migrations.get(session.instanceId);
-    if (prior) {
-      return prior;
-    }
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one handoff transaction verifies old custody, target provenance and attachment stability
-    const migrating = (async () => {
+    return this.#migrations.runPromise(session.instanceId, async () => {
       const oldClient = this.#clientForGeneration(old);
       const idleOn = async (): Promise<boolean> =>
         (await this.#activity(old).sessionState(oldClient, sessionId)).kind ===
@@ -3197,6 +3324,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       await assertPluginLoaded(
         client,
         session.directory,
+        this.#lifeOf(client),
         this.#lifetimeSignal()
       );
       const unconnected = await waitForMcp(
@@ -3265,14 +3393,13 @@ class OpencodeHarness implements Harness<"opencode"> {
         );
       }
       await session.mcpUnconnected(unconnected);
-    })().finally(() => this.#migrations.delete(session.instanceId));
-    this.#migrations.set(session.instanceId, migrating);
-    return migrating;
+    });
   }
 
   async #prepareDispatch(session: OpencodeSession): Promise<void> {
     if (this.#applyGate) {
-      await this.#applyGate.promise;
+      // The promise edge of the gate.
+      await runPromise(this.#applyGate.await);
     }
     // The account's server stopped for being idle, or went down, since the
     // session last ran: it starts again, and the session goes to it. A
@@ -3335,10 +3462,14 @@ class OpencodeHarness implements Harness<"opencode"> {
       [...this.#sessions.values()].some((session) => away(session)) &&
       !this.#handoffTimer
     ) {
-      this.#handoffTimer = setTimeout(() => {
-        this.#handoffTimer = null;
-        this.#handoffIdle().catch(console.warn);
-      }, 2000);
+      this.#handoffTimer = later(
+        "opencode handoff",
+        2000,
+        Effect.sync(() => {
+          this.#handoffTimer = null;
+          this.#handoffIdle().catch(console.warn);
+        })
+      );
     }
   }
 
@@ -3367,15 +3498,13 @@ class OpencodeHarness implements Harness<"opencode"> {
         : []),
       ...(this.#opening > 0 ? [`${this.#opening} session(s) opening`] : []),
       ...(this.#mutatingMcp > 0 ? ["an MCP change"] : []),
-      ...(this.#migrations.size > 0
-        ? [`handoff of ${[...this.#migrations.keys()].join(", ")}`]
+      ...(this.#migrations.keys().length > 0
+        ? [`handoff of ${this.#migrations.keys().join(", ")}`]
         : []),
-      ...(this.#moves.size > 0
-        ? [`move of ${[...this.#moves.keys()].join(", ")}`]
+      ...(this.#moves.keys().length > 0
+        ? [`move of ${this.#moves.keys().join(", ")}`]
         : []),
-      ...(this.#pendingRecoveries.size > 0 ||
-      this.#recovering > 0 ||
-      this.#recoveryWaiters.length > 0
+      ...(this.#pendingRecoveries.keys().length > 0 || this.#recovering > 0
         ? ["a recovery"]
         : []),
     ];
@@ -3402,8 +3531,8 @@ class OpencodeHarness implements Harness<"opencode"> {
             (_, n) => `mcp-change:${n}`
           ),
           ...Array.from({ length: this.#syncing }, (_, n) => `fleet-sync:${n}`),
-          ...[...this.#migrations.keys()].map((id) => `handoff:${id}`),
-          ...[...this.#moves.keys()].map((id) => `move:${id}`),
+          ...this.#migrations.keys().map((id) => `handoff:${id}`),
+          ...this.#moves.keys().map((id) => `move:${id}`),
         ],
       },
       {
@@ -3632,11 +3761,8 @@ class OpencodeHarness implements Harness<"opencode"> {
       this.#checkingPublication = false;
     }
 
-    let gateResolve!: () => void;
-    const gatePromise = new Promise<void>((resolve) => {
-      gateResolve = resolve;
-    });
-    this.#applyGate = { promise: gatePromise, resolve: gateResolve };
+    const gate = Latch.makeUnsafe(false);
+    this.#applyGate = gate;
     try {
       if (
         this.#desiredHash === this.#appliedHash &&
@@ -3652,7 +3778,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         JSON.stringify({
           type: "config-convergence",
           state: "applying",
-          detail: `target ${targetHash?.slice(0, 8)}…, binary ${targetVersion}, restarting server`,
+          detail: `target ${revisionOf(targetHash)}…, binary ${targetVersion}, restarting server`,
           at: Date.now(),
         })
       );
@@ -3712,7 +3838,7 @@ class OpencodeHarness implements Harness<"opencode"> {
           JSON.stringify({
             type: "config-convergence",
             state: "applied",
-            detail: `revision ${targetHash?.slice(0, 8)}… applied via process restart`,
+            detail: `revision ${revisionOf(targetHash)}… applied via process restart`,
             at: Date.now(),
           })
         );
@@ -3728,7 +3854,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       );
     } finally {
       this.#applyGate = null;
-      gateResolve();
+      gate.openUnsafe();
       for (const session of this.#sessions.values()) {
         session.configGateLifted();
       }
@@ -3739,8 +3865,11 @@ class OpencodeHarness implements Harness<"opencode"> {
   /** Drain queued spawn requests that accumulated while the config gate was held. */
   #drainPendingSpawns(): void {
     const pending = this.#pendingSpawns.splice(0);
-    for (const { resolve, reject, spec, ctx } of pending) {
-      this.spawn(spec, ctx).then(resolve, reject);
+    for (const { started, spec, ctx } of pending) {
+      this.spawn(spec, ctx).then(
+        (session) => Deferred.doneUnsafe(started, Exit.succeed(session)),
+        (error: unknown) => Deferred.doneUnsafe(started, Exit.fail(error))
+      );
     }
   }
 
@@ -3781,7 +3910,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       const diskHash = await this.#hashConfig();
       if (targetHash && diskHash !== targetHash) {
         throw new Error(
-          `config verification failed: disk hash ${diskHash?.slice(0, 8) ?? "null"}… differs from target ${targetHash.slice(0, 8)}… — concurrent modification`
+          `config verification failed: disk hash ${revisionOf(diskHash) ?? "null"}… differs from target ${revisionOf(targetHash)}… — concurrent modification`
         );
       }
     }
@@ -3915,7 +4044,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       this.#oauthIntegrations = oauthIntegrationsOf(
         answerOf(
           await askOpencode(async (options) => {
-            await assertPluginLoaded(client, quiet, options.signal);
+            await assertPluginLoaded(
+              client,
+              quiet,
+              this.#lifeOf(client),
+              options.signal
+            );
             return await client.integration.list(at(quiet), options);
           }),
           "its integrations"
@@ -4014,7 +4148,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       // Its integrations are its plugins': read once they are loaded there
       // (`serverFacts`).
       askOpencode(async (options) => {
-        await assertPluginLoaded(client, quiet, options.signal);
+        await assertPluginLoaded(
+          client,
+          quiet,
+          this.#lifeOf(client),
+          options.signal
+        );
         return await Promise.all([
           client.integration.list(at(quiet), options),
           client.model.list(at(quiet), options),
@@ -4124,11 +4263,13 @@ class OpencodeHarness implements Harness<"opencode"> {
     this.#keyAsked.set(id, { at: Date.now(), value: hash });
     let checked: Bounded<{ message: string; ok: boolean; status: number }>;
     try {
-      checked = await readWithin(KEY_CHECK_TIMEOUT_MS, async (signal) => {
-        const response = await fetch(request.url, {
-          headers: request.headers,
-          signal,
-        });
+      // Waited on while its bytes arrive (core bounded.ts `readWhileLive`).
+      checked = await readWhileLive(async (signal, alive) => {
+        const response = await fetchHeard(
+          request.url,
+          { headers: request.headers, signal },
+          alive
+        );
         if (response.status !== 401 && response.status !== 403) {
           return { ok: response.ok, status: response.status, message: "" };
         }
@@ -4208,7 +4349,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       init?: RequestInit
     ): Promise<Response> => {
       try {
-        return await fetch(input, init);
+        return await heardFetch(input, init);
       } catch (error) {
         const signal = input instanceof Request ? input.signal : init?.signal;
         if (!signal?.aborted && slot.client === client) {
@@ -4263,15 +4404,20 @@ class OpencodeHarness implements Harness<"opencode"> {
         await this.#adoptStrays();
         this.#straysSweptAt = Date.now();
       }
-      for (;;) {
-        const reads = await Promise.all(
-          this.#slots().map((slot) => slot.owner.retireV1())
-        );
-        if (reads.flat().length === 0) {
-          break;
-        }
-        await Bun.sleep(5000);
-      }
+      // The promise edge of the wait for every 1.x server to have ended:
+      // each is asked to retire, and asked again every V1_RETIRE_LOOK_MS
+      // while one still runs.
+      await runPromise(
+        lookUntil(
+          {
+            every: V1_RETIRE_LOOK_MS,
+            until: (left: unknown[]) => left.length === 0,
+          },
+          fromPromise(() =>
+            Promise.all(this.#slots().map((slot) => slot.owner.retireV1()))
+          ).pipe(Effect.map((reads) => reads.flat()))
+        )
+      );
       const backup = await storeWork("opencode.backupV1", xdgDataHome());
       if (backup) {
         console.info(
@@ -4392,7 +4538,7 @@ class OpencodeHarness implements Harness<"opencode"> {
                 JSON.stringify({
                   type: "config-convergence",
                   state: "applied",
-                  detail: `${origin}, verified baseline ${initialHash.slice(0, 8)}…`,
+                  detail: `${origin}, verified baseline ${revisionOf(initialHash)}…`,
                   at: Date.now(),
                 })
               );
@@ -4519,7 +4665,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       const { client } = slot;
       if (!client) {
         throw new Error(
-          `Workspace ${view.slice(0, 8)}'s OpenCode server went away.`
+          `Workspace ${shortId(view)}'s OpenCode server went away.`
         );
       }
       console.info(
@@ -4663,14 +4809,14 @@ class OpencodeHarness implements Harness<"opencode"> {
     const quiet = await quietDir();
     let read: Omit<OpencodeServerFacts, "inputs">;
     if (client) {
-      read = await serverFacts(client, quiet);
+      read = await serverFacts(client, quiet, this.#lifeOf(client));
     } else {
       const kept = await this.#keptFacts();
       if (kept && kept.inputs === (await startInputs(launch))) {
         return kept;
       }
-      read = await privateServerRead(launch, quiet, (one) =>
-        serverFacts(one, quiet)
+      read = await privateServerRead(launch, quiet, (one, life) =>
+        serverFacts(one, quiet, life)
       );
     }
     const facts: OpencodeServerFacts = {
@@ -4778,14 +4924,15 @@ class OpencodeHarness implements Harness<"opencode"> {
   readonly #listing = new Set<string>();
 
   /**
-   * The providers of the accounts held here, each of whose models no
-   * account's server has listed yet ({@link ACCOUNT_CATALOGS}) asked of one
+   * The providers of the accounts held here that run in OpenCode (core
+   * `providersOpenedBy`: an Antigravity key's opens none, so no server is
+   * started for it), each of whose models no account's server has listed yet ({@link ACCOUNT_CATALOGS}) asked of one
    * of its accounts' servers now: the running one, else one started, which
    * lists them as it starts and retires once idle ({@link SERVER_IDLE_MS}).
    * An account's provider was listed only as a session started its server,
    * and the picker offers only what is listed, so a machine given an
    * account (a fresh one, a key added) never offered its models and none
-   * of its sessions started: niftybot.art held the fleet's OpenCode Go key
+   * of its sessions started: edge-runner held the fleet's OpenCode Go key
    * and offered OpenCode's free models alone (2026-11-06). A failure is
    * said, and the next report asks again.
    */
@@ -4893,11 +5040,13 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (!this.#pumps.has(key)) {
       const owner = new AbortController();
       this.#pumps.set(key, owner);
-      this.#pumpReady.set(key, Promise.withResolvers<void>().promise);
       detach(this.#pump(identity, owner.signal).catch(console.warn), "pump");
     }
-    // biome-ignore lint/style/noNonNullAssertion: set above or by the pump before its first await
-    return this.#pumpReady.get(key)!;
+    // Set by the pump before its first await; none when it ended at once,
+    // its server's slot gone.
+    const ready = this.#pumpReady.get(key);
+    // The promise edge of the generation's readiness.
+    return ready ? runPromise(Deferred.await(ready)) : Promise.resolve();
   }
 
   /**
@@ -4911,8 +5060,7 @@ class OpencodeHarness implements Harness<"opencode"> {
   #releaseDirectory(
     directory: string,
     identity: ServerIdentity,
-    caller = "directory release",
-    tries = new Backoff(DIRECTORY_RELEASES)
+    caller = "directory release"
   ): void {
     // One release of a location at a time: a second asked while one waits
     // is that one.
@@ -4921,31 +5069,37 @@ class OpencodeHarness implements Harness<"opencode"> {
       return;
     }
     this.#releasing.add(key);
-    this.#disposeUnused(directory, identity, caller)
-      .then((settled) => {
-        if (!settled) {
-          const step = tries.failed();
-          if (step.kind === "gave-up") {
+    const once = fromPromise(() =>
+      this.#disposeUnused(directory, identity, caller)
+    ).pipe(
+      Effect.flatMap((settled) =>
+        settled ? Effect.void : Effect.fail(new ReleaseDeferred({ directory }))
+      )
+    );
+    // Let go: tried again while deferred, on DIRECTORY_RELEASES, until the
+    // location is settled or the release gives up.
+    runFork(
+      once.pipe(
+        Effect.retryOrElse(
+          backoffSchedule(DIRECTORY_RELEASES).pipe(
+            Schedule.while(({ input }) => input instanceof ReleaseDeferred)
+          ),
+          (error, tried) =>
+            error instanceof ReleaseDeferred
+              ? Effect.logInfo(
+                  `[opencode] ${directory}: its location stays loaded after ${tried.tries} deferred releases; the next release asks again`
+                )
+              : Effect.logWarning(
+                  `[opencode] ${directory}: releasing its location failed: ${errorText(error)}`
+                )
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
             this.#releasing.delete(key);
-            console.info(
-              `[opencode] ${directory}: its location stays loaded after ${step.tries} deferred releases; the next release asks again`
-            );
-            return;
-          }
-          setTimeout(() => {
-            this.#releasing.delete(key);
-            this.#releaseDirectory(directory, identity, caller, tries);
-          }, step.ms).unref();
-          return;
-        }
-        this.#releasing.delete(key);
-      })
-      .catch((error: unknown) => {
-        this.#releasing.delete(key);
-        console.warn(
-          `[opencode] ${directory}: releasing its location failed: ${errorText(error)}`
-        );
-      });
+          })
+        )
+      )
+    );
   }
 
   /** Whether the location is settled: evicted, or in use again and not this call's to evict. */
@@ -5008,86 +5162,134 @@ class OpencodeHarness implements Harness<"opencode"> {
    * reconnection"): this loop reconnects, and every session on the generation
    * is read back over REST each time it is up again.
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: routes every subscribed event to its owning session or child
   async #pump(identity: ServerIdentity, stopped: AbortSignal): Promise<void> {
     const key = identity.procId;
-    const feedTries = new Backoff(EVENT_FEED);
-    while (!stopped.aborted) {
-      const slot = this.#slotOfGeneration(identity);
-      if (!slot) {
-        break;
+    const once = fromPromise((signal) =>
+      this.#feedOnce(identity, stopped, signal)
+    ).pipe(
+      Effect.orDie,
+      Effect.flatMap((end) =>
+        end === "down"
+          ? Effect.fail(new FeedDown({ generation: key }))
+          : Effect.succeed(end)
+      )
+    );
+    // One series of the house backoff (EVENT_FEED) per feed that was up:
+    // reconnects that fail wait longer each time, and a feed that was up
+    // and dropped is the next series' first failure, so its first wait
+    // comes before the reconnect after it.
+    const series = (afterDrop: boolean) => {
+      let owed = afterDrop;
+      return Effect.suspend(() => {
+        if (owed) {
+          owed = false;
+          return Effect.fail(new FeedDown({ generation: key }));
+        }
+        return once;
+      }).pipe(Effect.retry(backoffSchedule(EVENT_FEED)));
+    };
+    const feed = Effect.gen(function* () {
+      let end = yield* series(false);
+      while (end === "dropped") {
+        end = yield* series(true);
       }
-      const ready = Promise.withResolvers<void>();
-      this.#pumpReady.set(key, ready.promise);
-      detach(
-        ready.promise.catch(() => undefined),
-        "catch"
-      );
-      // The feed is up when its first event comes, given RECOVERY_TIMEOUT_MS;
-      // the signal the read hands it then only ever aborts on `stopped`.
-      const connection = new AbortController();
-      let connected = false;
-      let unavailable = `OpenCode subscription unavailable: ${identity.procId}`;
-      try {
-        const client = this.#clientForGeneration(identity);
-        const first = await askOpencode(async ({ signal }) => {
-          const feed = client.event
-            .subscribe({ signal: AbortSignal.any([signal, connection.signal]) })
-            [Symbol.asyncIterator]();
-          return { feed, next: await feed.next() };
-        }, stopped);
-        switch (first.kind) {
-          case "unanswered":
-            unavailable = `OpenCode subscription unavailable: ${notAnswered("its event feed", first)}`;
-            console.warn(`[opencode] ${identity.procId}: ${unavailable}`);
-            break;
-          case "answered": {
-            const { feed } = first.value;
-            let { next } = first.value;
-            while (!(next.done || stopped.aborted)) {
-              if (!connected) {
-                connected = true;
-                console.info(
-                  `[opencode] ${identity.procId}/${identity.pid}: subscribe ready`
-                );
-                ready.resolve();
-                this.#pumpConnected.add(key);
-                for (const session of this.#sessions.values()) {
-                  if (
-                    this.#sessionOwners.get(session.instanceId)?.procId ===
-                    identity.procId
-                  ) {
-                    detach(this.#reconcile(session), "reconcile");
-                  }
+    });
+    try {
+      // The promise edge of the feed: it runs until its server's slot is
+      // gone, or `stopped` interrupts it.
+      const ended = await runPromiseExit(feed, { signal: stopped });
+      if (Exit.isFailure(ended) && !Cause.hasInterruptsOnly(ended.cause)) {
+        throw thrownOf(ended.cause);
+      }
+    } finally {
+      // A pump stopped leaves the generation's tables to whoever stopped it,
+      // and to the pump started after it.
+      if (!stopped.aborted) {
+        this.#pumps.delete(key);
+        this.#pumpReady.delete(key);
+        this.#pumpConnected.delete(key);
+      }
+    }
+  }
+
+  /**
+   * One subscription to the generation's feed, read to its end: "gone" when
+   * the generation's server has no slot any more, "dropped" when the feed
+   * was up and then ended or dropped, "down" when it never came up. The
+   * generation's readiness is this subscription's: met once its first event
+   * comes, failed once it ends without.
+   */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: routes every subscribed event to its owning session or child
+  async #feedOnce(
+    identity: ServerIdentity,
+    stopped: AbortSignal,
+    signal: AbortSignal
+  ): Promise<"down" | "dropped" | "gone"> {
+    const key = identity.procId;
+    const slot = this.#slotOfGeneration(identity);
+    if (!slot) {
+      return "gone";
+    }
+    const ready = Deferred.makeUnsafe<void, Error>();
+    this.#pumpReady.set(key, ready);
+    // The feed is up when its first event comes, given RECOVERY_TIMEOUT_MS;
+    // the signal the read hands it then only ever aborts on `stopped`.
+    const connection = new AbortController();
+    let connected = false;
+    let unavailable = `OpenCode subscription unavailable: ${identity.procId}`;
+    try {
+      const client = this.#clientForGeneration(identity);
+      const first = await askOpencode(async ({ signal: asked }) => {
+        const feed = client.event
+          .subscribe({
+            signal: AbortSignal.any([asked, connection.signal, signal]),
+          })
+          [Symbol.asyncIterator]();
+        return { feed, next: await feed.next() };
+      }, signal);
+      switch (first.kind) {
+        case "unanswered":
+          unavailable = `OpenCode subscription unavailable: ${notAnswered("its event feed", first)}`;
+          console.warn(`[opencode] ${identity.procId}: ${unavailable}`);
+          break;
+        case "answered": {
+          const { feed } = first.value;
+          let { next } = first.value;
+          while (!(next.done || stopped.aborted)) {
+            if (!connected) {
+              connected = true;
+              console.info(
+                `[opencode] ${identity.procId}/${identity.pid}: subscribe ready`
+              );
+              Deferred.doneUnsafe(ready, Exit.void);
+              this.#pumpConnected.add(key);
+              for (const session of this.#sessions.values()) {
+                if (
+                  this.#sessionOwners.get(session.instanceId)?.procId ===
+                  identity.procId
+                ) {
+                  detach(this.#reconcile(session), "reconcile");
                 }
               }
-              feedTries.succeeded();
-              this.#route(next.value, identity);
-              next = await feed.next();
             }
-            break;
+            this.#route(next.value, identity);
+            next = await feed.next();
           }
-          default:
-            unhandled("read", first);
+          break;
         }
-      } catch {
-        // The feed ended or dropped; reconnect below unless stopped.
-      } finally {
-        if (connected && !stopped.aborted) {
-          this.#pumpConnected.delete(key);
-        }
-        connection.abort();
-        ready.reject(new Error(unavailable));
+        default:
+          unhandled("read", first);
       }
-      if (stopped.aborted) {
-        break;
+    } catch {
+      // The feed ended or dropped; the pump reconnects unless stopped.
+    } finally {
+      if (connected && !stopped.aborted) {
+        this.#pumpConnected.delete(key);
       }
-      const step = feedTries.failed();
-      await Bun.sleep(step.kind === "wait" ? step.ms : EVENT_FEED.mostMs);
+      connection.abort();
+      Deferred.doneUnsafe(ready, Exit.fail(new Error(unavailable)));
     }
-    this.#pumps.delete(key);
-    this.#pumpReady.delete(key);
-    this.#pumpConnected.delete(key);
+    return connected ? "dropped" : "down";
   }
 
   /**
@@ -5184,59 +5386,79 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   async #withRecovery<T>(work: () => Promise<T>): Promise<T> {
-    // A released slot goes straight to its waiter, so newcomers cannot race
-    // a woken recovery into a fifth concurrent operation.
-    if (this.#recovering === 4) {
-      await new Promise<void>((resolve) => this.#recoveryWaiters.push(resolve));
-    } else {
-      this.#recovering += 1;
-    }
-    if (this.#recovering > this.#recoveryHighWater) {
-      this.#recoveryHighWater = this.#recovering;
-      console.info(
-        `[opencode] recovery concurrency high-water ${this.#recoveryHighWater}`
-      );
-    }
+    this.#recovering += 1;
     try {
-      return await work();
+      // The promise edge of the slots: a slot freed goes to the first
+      // waiting, so a newcomer never takes it from a recovery that waited.
+      return await runPromise(
+        this.#recoverySlots.withPermit(
+          Effect.suspend(() => {
+            this.#recoveriesRunning += 1;
+            if (this.#recoveriesRunning > this.#recoveryHighWater) {
+              this.#recoveryHighWater = this.#recoveriesRunning;
+              return Effect.logInfo(
+                `[opencode] recovery concurrency high-water ${this.#recoveryHighWater}`
+              ).pipe(Effect.andThen(fromPromise(work)));
+            }
+            return fromPromise(work);
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                this.#recoveriesRunning -= 1;
+              })
+            )
+          )
+        )
+      );
     } finally {
-      const next = this.#recoveryWaiters.shift();
-      if (next) {
-        next();
-      } else {
-        this.#recovering -= 1;
-      }
+      this.#recovering -= 1;
     }
   }
 
+  /**
+   * The session's state read back after its feed was away: one run at a
+   * time. A caller while one runs shares it, and one more run follows it,
+   * for what the caller came to read may have come after the run read it.
+   */
   #reconcile(session: OpencodeSession): Promise<void> {
-    const existing = this.#reconcileJobs.get(session);
-    if (existing) {
+    if (this.#reconcileJobs.isRunning(session.instanceId)) {
       this.#reconcileAgain.add(session);
-      return existing;
+      return this.#reconcileJobs.runPromise(session.instanceId, () =>
+        Promise.resolve()
+      );
     }
-    const job = this.#withRecovery(async () => {
-      if (this.#sessions.get(session.instanceId) !== session) {
-        return;
-      }
-      // The jobs that ended while nothing was subscribed go first: a missed
-      // turn's end, read next, says what still runs.
-      await session.reconcileBackground().catch((error: unknown) => {
-        console.warn(
-          `[opencode] ${session.instanceId}: its background jobs were not reconciled: ${errorText(error)}`
-        );
-      });
-      await Promise.all([session.watchResumedTurn(), session.reconcileGates()]);
-    }).finally(() => {
-      this.#reconcileJobs.delete(session);
-      if (
-        this.#reconcileAgain.delete(session) &&
-        this.#sessions.get(session.instanceId) === session
-      ) {
-        detach(this.#reconcile(session), "reconcile");
-      }
-    });
-    this.#reconcileJobs.set(session, job);
+    const job = this.#reconcileJobs.runPromise(session.instanceId, () =>
+      this.#withRecovery(async () => {
+        if (this.#sessions.get(session.instanceId) !== session) {
+          return;
+        }
+        // The jobs that ended while nothing was subscribed go first: a missed
+        // turn's end, read next, says what still runs.
+        await session.reconcileBackground().catch((error: unknown) => {
+          console.warn(
+            `[opencode] ${session.instanceId}: its background jobs were not reconciled: ${errorText(error)}`
+          );
+        });
+        await Promise.all([
+          session.watchResumedTurn(),
+          session.reconcileGates(),
+        ]);
+      })
+    );
+    // The rerun follows once the run is no longer in flight.
+    detach(
+      job
+        .catch(() => undefined)
+        .then(() => {
+          if (
+            this.#reconcileAgain.delete(session) &&
+            this.#sessions.get(session.instanceId) === session
+          ) {
+            detach(this.#reconcile(session), "reconcile");
+          }
+        }),
+      "reconcile rerun"
+    );
     return job;
   }
 
@@ -5544,26 +5766,19 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (existing) {
       return Promise.resolve(existing);
     }
-    const pending = this.#pendingRecoveries.get(ctx.instanceId);
-    if (pending) {
-      return pending;
-    }
-    const wave: RecoveryWave = this.#recoveryWave ?? { pending: 0 };
-    this.#recoveryWave = wave;
-    wave.pending += 1;
-    const recovery = this.#recover(
-      spec,
-      withAccountReads(spec, ctx),
-      wave
-    ).finally(() => {
-      this.#pendingRecoveries.delete(ctx.instanceId);
-      wave.pending -= 1;
-      if (wave.pending === 0 && this.#recoveryWave === wave) {
-        this.#recoveryWave = null;
-      }
+    return this.#pendingRecoveries.runPromise(ctx.instanceId, () => {
+      const wave: RecoveryWave = this.#recoveryWave ?? { pending: 0 };
+      this.#recoveryWave = wave;
+      wave.pending += 1;
+      return this.#recover(spec, withAccountReads(spec, ctx), wave).finally(
+        () => {
+          wave.pending -= 1;
+          if (wave.pending === 0 && this.#recoveryWave === wave) {
+            this.#recoveryWave = null;
+          }
+        }
+      );
     });
-    this.#pendingRecoveries.set(ctx.instanceId, recovery);
-    return recovery;
   }
 
   /**
@@ -5578,56 +5793,90 @@ class OpencodeHarness implements Harness<"opencode"> {
    * own words, and the session is settled asleep (session.ts: unavailable),
    * its sends owed to its next start, which asks OpenCode again whether it
    * runs it. Never retried for good: 369 sessions asked OpenCode every 5 s
-   * for an hour that it never answered (2026-10-23, obelisk).
+   * for an hour that it never answered (2026-10-23, build-box).
    */
   async #recover(
     spec: SpawnPayload,
     ctx: HarnessContext,
     wave: RecoveryWave
   ): Promise<OpencodeSession | undefined> {
-    const tries = new Backoff(RECOVERY_TRIES);
-    while (!this.#disposed) {
-      const attempt = tries.tries;
-      if (wave.round?.attempt !== attempt) {
+    // One try, on the round of its attempt: the wave's recoveries on the
+    // same attempt share one round, and so one read of each generation.
+    let last: RecoveryRound | undefined;
+    const once = Effect.gen({ self: this }, function* () {
+      if (this.#disposed) {
+        return;
+      }
+      const { attempt: tried } = yield* Schedule.CurrentMetadata;
+      if (wave.round?.attempt !== tried) {
         wave.round = {
-          attempt,
+          attempt: tried,
           token: {},
           generations: this.#liveGenerations(),
         };
       }
       const { round } = wave;
-      try {
-        return await this.#reattachOnce(spec, ctx, round);
-      } catch (error) {
-        if (
-          error instanceof HarnessRecoveryRefused ||
-          error instanceof SessionAddressRefused
-        ) {
-          throw error;
-        }
-        if (error instanceof ReattachFailed) {
-          await this.#decideFailed(spec, round);
-          throw error;
-        }
-        const step = tries.failed();
-        if (step.kind === "gave-up") {
-          await this.#decideFailed(spec, round);
-          console.warn(
-            `[opencode] recovery ${ctx.instanceId} gave up after ${step.tries} tries in ${Math.round(step.failingMs / 1000)} s, past its ${RECOVERY_BUDGET_MS / 1000} s: ${errorText(error)}`
-          );
-          throw new ReattachFailed(
-            error instanceof ReattachUnanswered
-              ? `${contactWords.reattachSilent(RECOVERY_BUDGET_MS / 1000)} (${errorText(error)}). ${contactWords.reattachSilentNext}`
-              : `CawCo couldn't take this session back after a restart: OpenCode didn't answer within ${RECOVERY_BUDGET_MS / 1000} s (${errorText(error)}). Start it again.`,
-            { cause: error }
-          );
-        }
-        console.warn(
-          `[opencode] recovery ${ctx.instanceId} waiting; retry ${step.tries} in ${step.ms}ms: ${errorText(error)}`
-        );
-        await Bun.sleep(step.ms);
-      }
-    }
+      last = round;
+      return yield* fromPromise(() =>
+        this.#reattachOnce(spec, ctx, round)
+      ).pipe(
+        Effect.tapError((error) =>
+          error.cause instanceof ReattachFailed
+            ? fromPromise(() => this.#decideFailed(spec, round)).pipe(
+                Effect.ignore
+              )
+            : Effect.void
+        )
+      );
+    });
+    // A refusal or a reattach that failed is final; anything else is tried
+    // again on RECOVERY_TRIES, each wait said.
+    const final = (error: unknown): boolean => {
+      const cause = asThrown(error);
+      return (
+        cause instanceof HarnessRecoveryRefused ||
+        cause instanceof SessionAddressRefused ||
+        cause instanceof ReattachFailed
+      );
+    };
+    const retries = backoffSchedule(RECOVERY_TRIES).pipe(
+      Schedule.while(({ input }) => !final(input)),
+      Schedule.tap(({ input, output, duration }) =>
+        Effect.logWarning(
+          `[opencode] recovery ${ctx.instanceId} waiting; retry ${output.tries} in ${Duration.toMillis(duration)}ms: ${errorText(input)}`
+        )
+      )
+    );
+    // The promise edge of the reattach's tries.
+    return await runPromise(
+      once.pipe(
+        Effect.retryOrElse(
+          retries,
+          (error, tried): Effect.Effect<never, Rejected | ReattachFailed> =>
+            final(error)
+              ? Effect.fail(error)
+              : Effect.gen({ self: this }, function* () {
+                  const round = last;
+                  if (round) {
+                    yield* fromPromise(() =>
+                      this.#decideFailed(spec, round)
+                    ).pipe(Effect.ignore);
+                  }
+                  yield* Effect.logWarning(
+                    `[opencode] recovery ${ctx.instanceId} gave up after ${tried.tries} tries in ${Math.round(tried.failingMs / 1000)} s, past its ${RECOVERY_BUDGET_MS / 1000} s: ${errorText(error.cause)}`
+                  );
+                  return yield* Effect.fail(
+                    new ReattachFailed(
+                      error.cause instanceof ReattachUnanswered
+                        ? `${contactWords.reattachSilent(RECOVERY_BUDGET_MS / 1000)} (${errorText(error.cause)}). ${contactWords.reattachSilentNext}`
+                        : `CawCo couldn't take this session back after a restart: OpenCode didn't answer within ${RECOVERY_BUDGET_MS / 1000} s (${errorText(error.cause)}). Start it again.`,
+                      { cause: error.cause }
+                    )
+                  );
+                })
+        )
+      )
+    );
   }
 
   /** A reattach that ended failed is decided in every generation it was looked for in. */
@@ -5651,7 +5900,8 @@ class OpencodeHarness implements Harness<"opencode"> {
   ): Promise<OpencodeSession | undefined> {
     // Wait out publication before resolving custody across generations.
     while (this.#applyGate) {
-      await this.#applyGate.promise;
+      // The promise edge of the gate.
+      await runPromise(this.#applyGate.await);
     }
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: custody check, inspection-only policy and cancellation belong to one recovery transaction
     return this.#withRecovery(async () => {
@@ -5700,9 +5950,9 @@ class OpencodeHarness implements Harness<"opencode"> {
             );
           }
           if (generation.state.kind === "unanswered") {
-            throw new ReattachUnanswered(
-              `OpenCode generation ${generation.identity.procId} has not said whether it runs ${resume.sessionKey}: ${generation.state.reason}`
-            );
+            throw new ReattachUnanswered({
+              message: `OpenCode generation ${generation.identity.procId} has not said whether it runs ${resume.sessionKey}: ${generation.state.reason}`,
+            });
           }
         }
       }
@@ -5760,9 +6010,9 @@ class OpencodeHarness implements Harness<"opencode"> {
           session = read.value;
           break;
         case "unanswered":
-          throw new ReattachUnanswered(
-            notAnswered(`session ${resume.sessionKey}`, read)
-          );
+          throw new ReattachUnanswered({
+            message: notAnswered(`session ${resume.sessionKey}`, read),
+          });
         default:
           unhandled("read", read);
       }
@@ -5833,9 +6083,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
     // Config convergence gate: a spawn during a reload is delivered when it lifts.
     if (this.#applyGate) {
-      return new Promise<HarnessSession>((resolve, reject) => {
-        this.#pendingSpawns.push({ resolve, reject, spec, ctx });
-      });
+      const started = Deferred.makeUnsafe<HarnessSession, unknown>();
+      this.#pendingSpawns.push({ started, spec, ctx });
+      // The promise edge of the queued start.
+      return runPromise(Deferred.await(started));
     }
     this.#opening += 1;
     return this.#spawnResolved(spec, withAccountReads(spec, ctx)).finally(
@@ -5917,7 +6168,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         });
       }
       console.info(
-        `[opencode] workspace ${view.slice(0, 8)}: archived, and no session is in its view's server's database: that server's record and data home are gone`
+        `[opencode] workspace ${shortId(view)}: archived, and no session is in its view's server's database: that server's record and data home are gone`
       );
     }
   }
@@ -5940,11 +6191,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (home === to) {
       return;
     }
-    const prior = this.#moves.get(sessionId);
-    if (prior) {
-      return prior;
-    }
-    const moving = (async () => {
+    return this.#moves.runPromise(sessionId, async () => {
       const ask = async <T>(
         what: string,
         read: (options: { signal: AbortSignal }) => Promise<T>
@@ -6015,9 +6262,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       console.info(
         `[opencode] session ${sessionId} moved from ${homeName(home)} server to ${homeName(to)}, with ${children.length} subagent session(s)`
       );
-    })().finally(() => this.#moves.delete(sessionId));
-    this.#moves.set(sessionId, moving);
-    return moving;
+    });
   }
 
   /**
@@ -6186,7 +6431,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       ? Promise.resolve([])
       : (async () => {
           // Each wait has its own deadline, which says what it waited for.
-          await assertPluginLoaded(client, ctx.cwd, this.#lifetimeSignal());
+          await assertPluginLoaded(
+            client,
+            ctx.cwd,
+            this.#lifeOf(client),
+            this.#lifetimeSignal()
+          );
           return await waitForMcp(client, ctx.cwd, this.#lifetimeSignal());
         })();
     ready.catch(() => undefined);
@@ -6428,6 +6678,7 @@ class OpencodeHarness implements Harness<"opencode"> {
             slot.owner.active?.procId),
       readActivity: () =>
         this.#sessionBusy(sessionId, this.#sessionOwners.get(ctx.instanceId)),
+      lifeOf: (serving) => this.#lifeOf(serving),
       serverPid: () =>
         (this.#sessionOwners.get(ctx.instanceId) ?? identity).pid,
       prepareDispatch: () => this.#prepareDispatch(session),
@@ -6460,14 +6711,10 @@ class OpencodeHarness implements Harness<"opencode"> {
       if (owner.procId !== slot.owner.active?.procId) {
         this.#handoffIdle().catch(console.warn);
       }
-      ctx.session(sessionId);
-      ctx.frame({
-        type: "system",
-        subtype: "init",
-        session_id: sessionId,
+      sessionOpened(ctx, (message) => ctx.frame(message), sessionId, {
         cwd: ctx.cwd,
-        ...(spec.model ? { model: spec.model } : {}),
-        ...(spec.permissionMode ? { permissionMode: spec.permissionMode } : {}),
+        model: spec.model,
+        permissionMode: spec.permissionMode,
       });
       session.sayEffort();
       detach(
@@ -6757,7 +7004,9 @@ class OpencodeHarness implements Harness<"opencode"> {
     // and skills are read from the folder and the machine's config, which
     // every server here shares.
     [CONTROL_FOLDER_COMMANDS]: async (cwd) =>
-      opencodeSlashCommands(await this.#ensure(), cwd),
+      this.#ensure().then((client) =>
+        opencodeSlashCommands(client, cwd, this.#lifeOf(client))
+      ),
   };
 
   /**
@@ -6775,13 +7024,9 @@ class OpencodeHarness implements Harness<"opencode"> {
     for (const activity of this.#activities.values()) {
       activity.stop();
     }
-    if (this.#handoffTimer) {
-      clearTimeout(this.#handoffTimer);
-    }
+    this.#handoffTimer?.();
     this.#handoffTimer = null;
-    if (this.#mendTimer) {
-      clearTimeout(this.#mendTimer);
-    }
+    this.#mendTimer?.();
     this.#mendTimer = null;
     this.#stopPumps();
     this.#keepers.close();
@@ -6959,11 +7204,14 @@ class OpencodeHarness implements Harness<"opencode"> {
    * and until it publishes, the server answering is the one on the old config:
    * read then, the report named what that server had (a fleet server "not
    * reported", or still connecting) and stayed so, as nothing reports again.
-   * 2.0's apply no longer waits for sessions to go idle, so the wait is
-   * bounded by a candidate's boot and verification. An agent that does not
-   * converge the config (not the machine's) has nothing to wait for. A
-   * caller here needs the config: an apply the watcher left for the next
-   * need ({@link #applyIfNeeded}) starts now.
+   * 2.0's apply no longer waits for sessions to go idle, so the wait lasts
+   * a candidate's announce, its plugin's load and its verification, each
+   * waited on while the candidate shows life: an apply in flight is this
+   * wait's life, and it ends. One that does not begin within the fleet's
+   * quiet spell (a retry not yet due, a fence) leaves the report pending.
+   * An agent that does not converge the config (not the machine's) has
+   * nothing to wait for. A caller here needs the config: an apply the
+   * watcher left for the next need ({@link #applyIfNeeded}) starts now.
    */
   async #configSettled(): Promise<FleetItemState | undefined> {
     // With no server running there is nothing to settle: the next one starts
@@ -6971,49 +7219,62 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (!(this.#converging && this.#client)) {
       return;
     }
-    const settled = await readWithin(
-      CONFIG_SETTLE_TIMEOUT_MS,
-      async (signal): Promise<FleetItemState | undefined> => {
-        for (;;) {
-          signal.throwIfAborted();
-          if (this.#configState === "pending" && !this.#applyGate) {
-            this.#applyIfNeeded(true);
-          }
-          const gate = this.#applyGate;
-          if (gate) {
-            await gate.promise;
-          } else if (this.#configState === "applied") {
-            return;
-          } else if (this.#configState === "error") {
-            return {
+    // One look: an apply still owed is started, one running is waited out,
+    // and the state it left is the answer once it is applied or failed.
+    const look = (alive: () => void) =>
+      Effect.gen({ self: this }, function* () {
+        if (this.#configState === "pending" && !this.#applyGate) {
+          this.#applyIfNeeded(true);
+        }
+        const gate = this.#applyGate;
+        if (gate) {
+          // Alive each beat while the apply runs, and once more as it ends.
+          yield* Effect.raceFirst(
+            gate.await,
+            Effect.forever(
+              Effect.sync(alive).pipe(Effect.andThen(Effect.sleep(BEAT_MS)))
+            )
+          );
+          alive();
+          return;
+        }
+        if (this.#configState === "applied") {
+          return { state: undefined };
+        }
+        if (this.#configState === "error") {
+          return {
+            state: {
               state: "failed",
               cause: "unknown",
               detail: `OpenCode did not load its new config: ${this.#configError ?? "the apply failed"}`,
-            };
-          }
-          await Bun.sleep(250);
+            } satisfies FleetItemState,
+          };
         }
-      }
+      });
+    // The promise edge of the wait, waited on while an apply runs.
+    return await runPromise(
+      boundedWhileLive((alive) =>
+        lookUntil({ every: CONFIG_LOOK_MS }, look(alive))
+      ).pipe(
+        Effect.map((looked) =>
+          looked.kind === "found" ? looked.value.state : undefined
+        ),
+        Effect.catch((error) =>
+          error instanceof UnansweredRead
+            ? // Not begun in time is not failed: the report says it is pending.
+              Effect.succeed<FleetItemState>({
+                state: "pending",
+                detail: configNotAppliedSentence(secondsOf(error.after)),
+              })
+            : Effect.fail(error)
+        )
+      )
     );
-    switch (settled.kind) {
-      case "answered":
-        return settled.value;
-      case "unanswered":
-        // Not settled in time is not failed: the report says it is pending.
-        return {
-          state: "pending",
-          detail: `OpenCode had not loaded its new config ${CONFIG_SETTLE_TIMEOUT_MS / 1000} s after it was written.`,
-        };
-      default:
-        unhandled("read", settled);
-    }
   }
 
   /** Runs `work` once every fleet MCP read and pass before it has ended. */
   #fleetMcpTurn<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.#fleetMcpQueue.then(work, work);
-    this.#fleetMcpQueue = next.catch(() => undefined);
-    return next;
+    return this.#fleetMcpQueue.run(work);
   }
 
   /**
@@ -7128,10 +7389,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (restart) {
       this.#mendAttempt = 0;
       this.#passReadsSpentSaid = false;
-      if (this.#mendTimer) {
-        clearTimeout(this.#mendTimer);
-        this.#mendTimer = null;
-      }
+      this.#mendTimer?.();
+      this.#mendTimer = null;
     }
     if (this.#mendTimer) {
       return;
@@ -7148,13 +7407,16 @@ class OpencodeHarness implements Harness<"opencode"> {
     // Its own end: MCP_PASS_READS passes, then only while a session runs here.
     const wait = backoffWait(MCP_MENDS, this.#mendAttempt + 1);
     this.#mendAttempt += 1;
-    this.#mendTimer = setTimeout(() => {
-      this.#mendTimer = null;
-      this.#fleetMcpTurn(() => this.#mendFleetMcp()).catch((error: unknown) =>
-        console.warn(`[opencode] fleet MCP pass: ${errorText(error)}`)
-      );
-    }, wait);
-    this.#mendTimer.unref();
+    this.#mendTimer = later(
+      "opencode fleet MCP pass",
+      wait,
+      Effect.sync(() => {
+        this.#mendTimer = null;
+        this.#fleetMcpTurn(() => this.#mendFleetMcp()).catch((error: unknown) =>
+          console.warn(`[opencode] fleet MCP pass: ${errorText(error)}`)
+        );
+      })
+    );
   }
 
   /**
@@ -7457,7 +7719,7 @@ async function putSlotCredential(
           {
             id: credential.id,
             integrationID: credential.integrationID,
-            label: `The machine's own sign-in, for workspace ${slot.view?.slice(0, 8)}`,
+            label: `The machine's own sign-in, for workspace ${slot.view && shortId(slot.view)}`,
             value: opencodeCredentialValue(credential.value),
             activate: true,
           },
@@ -7488,12 +7750,15 @@ async function readHomes(): Promise<Record<string, string>> {
  * another version, is said where it blocks (the machine's harness block),
  * once; the fleet's sync and reads leave its server alone, so its refusal
  * never fails the items every other harness converged
- * (niftybot.art, 2026-10-23: 141 of 141 "not set up", each with
+ * (edge-runner, 2026-10-23: 141 of 141 "not set up", each with
  * "OpenCode isn't installed on this machine").
  */
 async function runsHere(): Promise<boolean> {
   return !(await toolGate(OPENCODE_SPEC)).refused;
 }
+
+/** How long a fleet read lets a location's MCP list rest between two reads while a server there is still connecting. Ours. */
+const MCP_LIST_LOOK_MS = 250;
 
 /**
  * The server's MCP list once none of `names` is still `pending`: 2.0
@@ -7506,44 +7771,54 @@ async function runsHere(): Promise<boolean> {
  * what it said, and none at all is said as not answered.
  */
 async function settledMcpList(client: OpencodeClient, names: string[]) {
-  type Listed = Awaited<ReturnType<OpencodeClient["mcp"]["list"]>>;
-  let last: Listed | undefined;
-  const settled = await readWithin(
-    MCP_CONNECT_MS + 30_000,
-    async (signal): Promise<Listed> => {
-      for (;;) {
-        signal.throwIfAborted();
-        const listed = await client.mcp.list({}, { signal });
+  let last: Awaited<ReturnType<OpencodeClient["mcp"]["list"]>> | undefined;
+  const look = fromPromise((signal) => client.mcp.list({}, { signal })).pipe(
+    Effect.tap((listed) =>
+      Effect.sync(() => {
         last = listed;
-        const connecting = names.some((name) => {
-          const server = listed.data.find((one) => one.name === name);
-          return !server || server.status.status === "pending";
-        });
-        if (!connecting) {
-          return listed;
-        }
-        await Bun.sleep(250);
-      }
-    }
+      })
+    )
   );
-  switch (settled.kind) {
-    case "answered":
-      return settled.value;
-    case "unanswered":
-      if (last) {
-        return last;
-      }
-      throw new Error(notAnswered("its MCP server list", settled));
-    default:
-      unhandled("read", settled);
-  }
+  const settled = (listed: NonNullable<typeof last>): boolean =>
+    !names.some((name) => {
+      const server = listed.data.find((one) => one.name === name);
+      return !server || server.status.status === "pending";
+    });
+  // The promise edge of the wait, one bounded read.
+  return await runPromise(
+    boundedRead(
+      MCP_CONNECT_MS + 30_000,
+      lookUntil({ every: MCP_LIST_LOOK_MS, until: settled }, look)
+    ).pipe(
+      Effect.map((looked) =>
+        looked.kind === "found" ? looked.value : looked.last
+      ),
+      Effect.catch((error) => {
+        if (!(error instanceof UnansweredRead)) {
+          return Effect.fail(error);
+        }
+        if (last) {
+          return Effect.succeed(last);
+        }
+        return Effect.fail(
+          new Error(
+            notAnswered("its MCP server list", {
+              kind: "unanswered",
+              after: error.after,
+              reason: error.reason,
+            })
+          )
+        );
+      })
+    )
+  );
 }
 
 /** A home in words, for the log ({@link homeOf}). */
 function homeName(home: string): string {
   const { account, view } = homeParts(home);
   if (view !== undefined) {
-    return `workspace ${view.slice(0, 8)}'s view's`;
+    return `workspace ${shortId(view)}'s view's`;
   }
   return account === undefined ? "the machine's" : `account ${account}'s`;
 }
@@ -7584,6 +7859,7 @@ async function putCredential(
   const wanted = (held ? opencodeCredentialsOf(held) : []).map(
     (credential) => ({
       credential,
+      // @limit measured: 16 hex characters are 64 bits of SHA-256; the credentials one machine's server has held, so two collide after about 2^32 names
       id: `${CREDENTIAL_PREFIX}${createHash("sha256").update(JSON.stringify(credential)).digest("hex").slice(0, 16)}`,
     })
   );
@@ -7694,7 +7970,7 @@ async function ownCredentials(): Promise<OpencodeOwnCredential[]> {
 /** A slot's server in words, for the log. */
 function slotName(slot: ServerSlot): string {
   if (slot.view !== undefined) {
-    return `workspace ${slot.view.slice(0, 8)}'s view's`;
+    return `workspace ${shortId(slot.view)}'s view's`;
   }
   return slot.account === undefined
     ? "the machine's"

@@ -6,6 +6,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { harnessName } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
+import { catalogHarnessOf } from "@cawco/core/model-names";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { GitChanges } from "@cawco/core/session/controls";
 import {
@@ -17,7 +18,9 @@ import {
   CONTROL_READ_SESSION_CONTEXT,
 } from "@cawco/core/session/controls";
 import type { SessionMessage } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
+import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { machineAccount } from "./accounts";
 import type { ClosureContext } from "./closure-context";
@@ -31,7 +34,6 @@ import {
   silentProblem,
   type Unanswered,
 } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { createSpawns } from "./spawns";
 import { unreachable } from "./unreachable";
 
@@ -39,11 +41,11 @@ export type ContextReadsContext = Pick<
   ClosureContext,
   | "awayError"
   | "db"
+  | "lifetime"
   | "locateSession"
+  | "machineCalls"
   | "machineFault"
   | "machineName"
-  | "readAgent"
-  | "readSessionProcess"
   | "registry"
   | "retireSession"
   | "sendFromHub"
@@ -74,11 +76,13 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     cancelled: () => boolean,
     mode: PermissionMode
   ) => {
-    const answered = new Promise<void>((resolve, reject) => {
-      ctx.turnWaiters.set(id, { machineId: source.machineId, resolve, reject });
+    /** The summariser's turn ended, or failed: its waiter in `turnWaiters` is done by the frame that says so. */
+    const answered = Deferred.makeUnsafe<void, Error>();
+    ctx.turnWaiters.set(id, {
+      machineId: source.machineId,
+      resolve: () => Deferred.doneUnsafe(answered, Effect.void),
+      reject: (error) => Deferred.doneUnsafe(answered, Effect.fail(error)),
     });
-    // Never unhandled: a spawn that fails first leaves this to be abandoned.
-    answered.catch(() => undefined);
     ctx.summarisers.add(id);
     try {
       const spawned = await ctx.spawnFromHub(
@@ -119,8 +123,9 @@ export const createContextReads = (ctx: ContextReadsContext) => {
         },
         crypto.randomUUID()
       );
-      await answered;
-      const text = await storedAnswer(id, true);
+      await ctx.lifetime.run(Deferred.await(answered));
+      // The hub's own worker: the hub holds the read.
+      const text = await storedAnswer(id, true, ctx.lifetime.signal);
       if (!text) {
         throw new Error(
           "the summariser's turn ended without a finished answer in its transcript"
@@ -141,12 +146,17 @@ export const createContextReads = (ctx: ContextReadsContext) => {
    */
   const storedAnswer = async (
     id: string,
-    ended: boolean
+    ended: boolean,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<string | undefined> => {
     const located = await ctx.locateSession(id);
     switch (located.kind) {
       case "found":
-        return finishedAnswer(await readMessages(located.at, false), ended);
+        return finishedAnswer(
+          await readMessages(located.at, false, signal),
+          ended
+        );
       case "nowhere":
         return undefined;
       case "away":
@@ -163,14 +173,58 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     `${machines.map((one) => ctx.machineName(one)).join(", ")} did not answer whether ${machines.length === 1 ? "it holds" : "they hold"} session ${id}, so where it is is not known yet`;
 
   /**
+   * `model`'s window in the catalogs the hub keeps of `account`, or of every
+   * account of `harness` signed in on `machineId` when none is named: the one
+   * window they state, undefined when none states one or two differ.
+   */
+  const accountWindowOf = (
+    machineId: string,
+    harness: HarnessKind,
+    model: string,
+    account: string | null | undefined
+  ): number | undefined => {
+    const accounts = account
+      ? new Set([account])
+      : new Set(
+          ctx.db.accounts
+            .signins()
+            .filter(
+              (signin) =>
+                signin.machineId === machineId &&
+                signin.state === "signed-in" &&
+                catalogHarnessOf(
+                  ctx.db.accounts.get(signin.accountId)?.provider ?? ""
+                ) === harness
+            )
+            .map((signin) => signin.accountId)
+        );
+    const windows = new Set(
+      ctx.db.accounts
+        .catalogs()
+        .filter((catalog) => accounts.has(catalog.accountId))
+        .flatMap((catalog) => catalog.models)
+        .filter((row) => row.value === model)
+        .flatMap((row) => (row.contextWindow ? [row.contextWindow] : []))
+    );
+    const [only] = windows;
+    return windows.size === 1 ? only : undefined;
+  };
+
+  /**
    * A model's context window as the fleet knows it: claude's from the turns
-   * the hub has seen (its catalog has none), every other harness's from the
+   * the hub has seen (its catalog has none), a harness whose models are each
+   * account's (descriptor `modelCatalog: "account"`) from the catalog the
+   * hub keeps of `account`, or of every account of its signed in on
+   * `machineId` when none is named, and every other harness's from the
    * machine's own model catalog. Undefined is unknown — never a guess.
    */
   const contextWindowOf = async (
     machineId: string,
     harness: HarnessKind,
-    model: string | undefined
+    model: string | undefined,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal,
+    account?: string | null
   ): Promise<number | undefined> => {
     if (traitsOf(harness).contextWindow === "hub") {
       // No model named: Claude Code's own default, which the machine's
@@ -187,12 +241,14 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     if (!model) {
       return undefined;
     }
-    const asked = await ctx.readAgent(
+    if (traitsOf(harness).modelCatalog === "account") {
+      return accountWindowOf(machineId, harness, model, account);
+    }
+    const asked = await ctx.machineCalls.readStoppable(
       machineId,
       CONTROL_MODEL_CATALOG,
       [],
-      READ_TIMEOUT_MS,
-      harness
+      { caller: `a ${harness} context window`, harness, signal }
     );
     switch (asked.kind) {
       case "unanswered":
@@ -228,7 +284,9 @@ export const createContextReads = (ctx: ContextReadsContext) => {
    * kept on the row. A reason when it never reported one.
    */
   const reportedContextOf = async (
-    row: KeepAliveRow
+    row: KeepAliveRow,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<
     { tokens: number; readAt: number } | { reason: string } | Unanswered
   > => {
@@ -249,12 +307,11 @@ export const createContextReads = (ctx: ContextReadsContext) => {
         reason: `no stored ${harnessName(row.harness)} conversation`,
       };
     }
-    const answer = await ctx.readAgent(
+    const answer = await ctx.machineCalls.readStoppable(
       row.machineId,
       CONTROL_READ_SESSION_CONTEXT,
       [row.sessionId, row.cwd],
-      2000,
-      row.harness
+      { caller: "a session's stored context", harness: row.harness, signal }
     );
     switch (answer.kind) {
       case "unanswered":
@@ -297,15 +354,17 @@ export const createContextReads = (ctx: ContextReadsContext) => {
   const contextTokensOf = async (
     row: KeepAliveRow | undefined,
     /** The characters a model reads of its live scope (core `scopeChars`). */
-    scopeChars: number
+    scopeChars: number,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<number> => {
     if (!row) {
       return estimateTokens(scopeChars);
     }
     if (row.status === "running" && ctx.registry.agent(row.machineId)) {
-      return await liveContextTokensOf(row);
+      return await liveContextTokensOf(row, signal);
     }
-    const reported = await reportedContextOf(row);
+    const reported = await reportedContextOf(row, signal);
     if ("kind" in reported) {
       throw ctx.unansweredError(
         row.machineId,
@@ -317,8 +376,16 @@ export const createContextReads = (ctx: ContextReadsContext) => {
   };
 
   /** How many tokens a running session holds right now, as its harness reads it. */
-  const liveContextTokensOf = async (row: InstanceRow): Promise<number> => {
-    const answer = await ctx.readSessionProcess(row, CONTROL_CONTEXT_USAGE, []);
+  const liveContextTokensOf = async (
+    row: InstanceRow,
+    signal: AbortSignal
+  ): Promise<number> => {
+    const answer = await ctx.machineCalls.readSessionProcess(
+      row,
+      CONTROL_CONTEXT_USAGE,
+      [],
+      { caller: "a running session's context", signal }
+    );
     switch (answer.kind) {
       case "unanswered":
         throw answer.reason === "dead"
@@ -345,13 +412,15 @@ export const createContextReads = (ctx: ContextReadsContext) => {
   };
 
   /** When the session started, as its own harness records it. */
-  const sessionStartOf = async (where: SessionLocation): Promise<string> => {
-    const answer = await ctx.readAgent(
+  const sessionStartOf = async (
+    where: SessionLocation,
+    signal: AbortSignal
+  ): Promise<string> => {
+    const answer = await ctx.machineCalls.readStoppable(
       where.machineId,
       CONTROL_GET_SESSION_INFO,
       [where.sessionId, where.cwd || undefined],
-      READ_TIMEOUT_MS,
-      where.harness
+      { caller: "a session's start", harness: where.harness, signal }
     );
     switch (answer.kind) {
       case "unanswered":
@@ -388,13 +457,14 @@ export const createContextReads = (ctx: ContextReadsContext) => {
   /** What git says changed in the session's directory since it started. */
   const gitChangesOf = async (
     where: SessionLocation,
-    since: string
+    since: string,
+    signal: AbortSignal
   ): Promise<GitChanges> => {
-    const answer = await ctx.readAgent(
+    const answer = await ctx.machineCalls.readStoppable(
       where.machineId,
       CONTROL_GIT_CHANGES,
       [where.cwd, since],
-      READ_TIMEOUT_MS
+      { caller: "a session's git changes", signal }
     );
     switch (answer.kind) {
       case "unanswered":
@@ -421,17 +491,17 @@ export const createContextReads = (ctx: ContextReadsContext) => {
   /** One read of a session's stored messages through its own machine. */
   const readMessages = async (
     where: SessionLocation,
-    whole: boolean
+    whole: boolean,
+    signal: AbortSignal
   ): Promise<SessionMessage[]> => {
-    const answer = await ctx.readAgent(
+    const answer = await ctx.machineCalls.readStoppable(
       where.machineId,
       CONTROL_GET_SESSION_MESSAGES,
       [
         where.sessionId,
         { dir: where.cwd || undefined, ...(whole ? { whole } : {}) },
       ],
-      READ_TIMEOUT_MS,
-      where.harness
+      { caller: "a session's stored messages", harness: where.harness, signal }
     );
     switch (answer.kind) {
       case "unanswered":
@@ -475,7 +545,7 @@ export const createContextReads = (ctx: ContextReadsContext) => {
     const formers = Object.entries(ctx.db.formerIds()).flatMap(
       ([former, now]) => (now === parent ? [former] : [])
     );
-    return [parent, ...formers].map((id) => id.slice(0, 8));
+    return [parent, ...formers].map((id) => shortId(id));
   };
 
   return {

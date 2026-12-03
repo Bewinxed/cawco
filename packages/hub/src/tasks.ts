@@ -22,7 +22,7 @@
  *   (you at the dashboard, a session through the tools). Needs you is worked
  *   out on every read from the stage's kind and never stored.
  * - **Tracker.** Every task is a file whatever the project's tracker. With
- *   GitHub Issues or Linear (tracker.ts), a task's issue fields (title,
+ *   GitHub Issues or Linear (sync.ts), a task's issue fields (title,
  *   description, labels, stage, comments) are one record with its issue,
  *   which its file names (`issue:`); the sync writes what the tracker holds
  *   through the same calls as everyone, as an actor marked `tracker`.
@@ -63,7 +63,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { EndedBy } from "@cawco/core/accounts";
 import type { AttemptResult, ResultArtifact } from "@cawco/core/deliverables";
-import { detach } from "@cawco/core/detach";
+import { failureOf } from "@cawco/core/detach";
+import { makeJoin } from "@cawco/core/effect/join";
 import type {
   ExternalComment,
   ExternalRef,
@@ -71,6 +72,7 @@ import type {
 } from "@cawco/core/external-items";
 import { PERMISSION_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { closeFences, someLineOutsideFences } from "@cawco/core/markdown-code";
 import { todoProgress } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -96,6 +98,7 @@ import type {
   WaitState,
 } from "@cawco/core/task-views";
 import type { IssueTracker } from "@cawco/core/trackers";
+import { thingParentId } from "@cawco/core/triggers";
 import {
   CLOSED_STAGE_KINDS,
   type Mover,
@@ -110,14 +113,16 @@ import { externalItemWords } from "@cawco/core/words/external-items";
 import { judgedWords } from "@cawco/core/words/judged";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { workWords } from "@cawco/core/words/work";
+import { quote } from "@cawco/providers/quote";
 import { linkOfUrl } from "@cawco/providers/registry";
-import AsyncLock from "async-lock";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
-import type { WorkItemAttempt } from "./db/project-work";
+import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
 import type { TaskIndexRow } from "./db/task-index";
 import { boardTitle } from "./labels";
+import type { HubLifetimeShape } from "./lifetime";
 import {
   deleteFolderFile,
   type Exclusive,
@@ -169,6 +174,7 @@ import {
 } from "./stages";
 import {
   ARCHIVE_DIR,
+  anotherProjectRefused,
   archivePath,
   CRITERIA_MAX,
   criteriaOf,
@@ -229,7 +235,7 @@ export interface TaskActor {
   /** The routine making the move, for the mover `routine` (waits.ts: `waits`). */
   routineId?: string;
   /**
-   * The tracker sync writing what the project's tracker holds (tracker.ts):
+   * The tracker sync writing what the project's tracker holds (sync.ts):
    * its own changes are never sent back to the tracker they came from.
    */
   tracker?: IssueTracker;
@@ -410,6 +416,8 @@ export interface TaskStore {
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
   readonly index: (projectId: string) => TaskIndexRow[];
+  /** The hub's lifetime: work a task change lets go is forked on it. */
+  readonly lifetime: HubLifetimeShape;
   /** The tasks that link an item (`task_read`'s `link`): a URL, or `#12` in the project's repository; a refusal in words. */
   readonly linked: (projectId: string, link: string) => string[] | string;
   /** A task's external items, its record first, as the hub mirrors them (db task-links.ts). */
@@ -498,7 +506,9 @@ export interface TaskStore {
   /** What the resolver reads of the hub past the project's tasks: cards, pins, pull requests and runs, sessions, routines' conditions. */
   readonly waitWorld: (
     projectId: string
-  ) => Pick<WaitWorld, "card" | "github" | "pin" | "routine" | "session">;
+  ) => Pick<WaitWorld, "card" | "link" | "pin" | "routine" | "session">;
+  /** Every work item any of these parents started, newest first (db `workItemsOfParents`): a task's trigger runs, by its thing's parent id. */
+  readonly workItemsOfParents: (parentInstanceIds: string[]) => WorkItemRow[];
 }
 
 /** A template the dashboard offers: its stages, and the stages.md it writes. */
@@ -745,12 +755,8 @@ export interface TaskFilter {
   type?: string;
 }
 
-const TITLE_LIMIT = 200;
-const TODO_LIMIT = 500;
 /** A to-do line promoted to a task: `- [ ] Persist it → #152` (task-file.ts `PROMOTED`), its number apart. */
 const PROMOTED_TODO = /^(\s*- \[[ xX]\] .*?(?:→|->)\s*#)(\d{1,9})(?=\s*$)/gmu;
-const TEXT_LIMIT = 20_000;
-const ITEM_LIMIT = 200;
 /** How many numberings a create or merge tries while files keep landing on the numbers it took. */
 const CLAIM_TRIES = 10;
 
@@ -759,7 +765,6 @@ const sameNumber: Exclusive = (name, rel) => {
   const number = fileTaskNumber(rel);
   return number !== undefined && fileTaskNumber(name) === number;
 };
-const LIST_LIMIT = 50;
 const TYPE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u;
 /** A line that opens a section of the task file, outside fenced code. */
 const SECTION_LINE = /^##\s/u;
@@ -907,7 +912,7 @@ const artifactProblem = async (
 
 // --- what a caller may write ------------------------------------------------------
 
-const oneLine = (what: string, text: string, limit: number) => {
+const oneLine = (what: string, text: string) => {
   const trimmed = text.trim();
   if (!trimmed) {
     return problem(400, {
@@ -920,6 +925,15 @@ const oneLine = (what: string, text: string, limit: number) => {
       code: "task-words-line-break",
       detail: `The ${what} is one line; take out the line break.`,
     });
+  }
+  return trimmed;
+};
+
+/** {@link oneLine}, refused past `limit` characters. */
+const oneLineWithin = (what: string, text: string, limit: number) => {
+  const trimmed = oneLine(what, text);
+  if (trimmed instanceof ElysiaStatus) {
+    return trimmed;
   }
   if (trimmed.length > limit) {
     return problem(400, {
@@ -936,12 +950,6 @@ const oneLine = (what: string, text: string, limit: number) => {
  * this text and not in the sections after it.
  */
 const block = (what: string, text: string) => {
-  if (text.length > TEXT_LIMIT) {
-    return problem(400, {
-      code: "task-text-too-long",
-      detail: `The ${what} is ${text.length} characters long; it stops at ${TEXT_LIMIT}.`,
-    });
-  }
   if (someLineOutsideFences(text, SECTION_LINE)) {
     return problem(400, {
       code: "task-text-heading",
@@ -968,7 +976,7 @@ const acceptanceOf = (text: string) => {
 };
 
 const todoText = (text: string) => {
-  const line = oneLine("to-do", text, TODO_LIMIT);
+  const line = oneLine("to-do", text);
   if (!(line instanceof ElysiaStatus) && TODO_MARKER_START.test(line)) {
     return problem(400, {
       code: "task-todo-marker",
@@ -995,7 +1003,7 @@ const todoTexts = (list: readonly string[]) => {
 const items = (what: string, list: string[]) => {
   const kept = new Set<string>();
   for (const item of list) {
-    const line = oneLine(`${what} item`, item, ITEM_LIMIT);
+    const line = oneLine(`${what} item`, item);
     if (line instanceof ElysiaStatus) {
       return line;
     }
@@ -1015,14 +1023,14 @@ const linksOf = (links: string[]) => {
     ? urls
     : problem(400, {
         code: "task-link-unknown",
-        detail: `“${unknown}” is not a GitHub issue, pull request or discussion, or a Linear issue: link one by its URL.`,
+        detail: `Can't link “${unknown}”. Use the URL of a GitHub issue, pull request or discussion, a GitLab issue or merge request, a Gitea issue or pull request, or a Linear issue.`,
       });
 };
 
 /**
  * A task's links as its index row carries them: the file's `issue:` its
  * record, then `links:`, then each pull request it waits on (`waits_on:`),
- * so a wait on one reads the same item (external-items.ts `githubWait`).
+ * so a wait on one reads the same item (links.ts `linkWait`).
  * An item named twice is one link, the first naming.
  */
 const fileLinksOf = (
@@ -1073,7 +1081,7 @@ const ownsOf = (owns: string[]) => {
 
 /** A draft's group, owned files and budget as its file's fields; the first refusal when one cannot stand. */
 const limitsOf = (draft: TaskDraft) => {
-  const group = draft.group ? oneLine("group", draft.group, 64) : null;
+  const group = draft.group ? oneLineWithin("group", draft.group, 64) : null;
   if (group instanceof ElysiaStatus) {
     return group;
   }
@@ -1132,7 +1140,7 @@ const extraFieldOf = (key: string, value: ExtraValue) => {
   if (Array.isArray(value)) {
     return value.length > 0 ? items(key, value) : [];
   }
-  return value.trim() ? oneLine(key, value, ITEM_LIMIT) : "";
+  return value.trim() ? oneLine(key, value) : "";
 };
 
 /**
@@ -1142,12 +1150,6 @@ const extraFieldOf = (key: string, value: ExtraValue) => {
  */
 const extraFieldsOf = (fields: Record<string, ExtraValue>) => {
   const entries = Object.entries(fields);
-  if (entries.length > LIST_LIMIT) {
-    return problem(400, {
-      code: "task-fields-too-many",
-      detail: `fields holds ${entries.length} fields; it stops at ${LIST_LIMIT}.`,
-    });
-  }
   const read: [string, ExtraValue][] = [];
   for (const [key, value] of entries) {
     const field = extraFieldOf(key, value);
@@ -1187,7 +1189,7 @@ const commentText = (text: string) => {
 /** A comment's first line, cut short, for its commit's subject. */
 const commentGist = (text: string): string => {
   const first = text.split("\n")[0]?.trim() ?? "";
-  return first.length > 60 ? `${first.slice(0, 59)}…` : first;
+  return quote(first);
 };
 
 // --- the service --------------------------------------------------------------
@@ -1202,9 +1204,6 @@ const kindIn = (stages: Stages | undefined, stage: string): StageKind | null =>
  */
 const conditionGone = (wait: WaitState): boolean =>
   wait.condition?.state === "deleted";
-
-/** How long a failure's first line may run in its task's sentence. */
-const WHY_LIMIT = 200;
 
 /** Who stopped an attempt, as its task says it. */
 const stopperWords = (by: EndedBy): string => {
@@ -1248,13 +1247,15 @@ const endedHowOf = (
   if (!why) {
     return "It failed without a reason.";
   }
-  return why.length > WHY_LIMIT ? `${why.slice(0, WHY_LIMIT - 1)}…` : why;
+  return quote(why);
 };
 
-/** An attempt as a task read shows it. */
+/** An attempt, or a session a trigger on the task started, as a task read shows it. */
 const attemptOf = (
-  item: ReturnType<TaskStore["attempts"]>[number]
+  item: ReturnType<TaskStore["attempts"]>[number],
+  by: TaskAttempt["by"] = "attempt"
 ): TaskAttempt => ({
+  by,
   workItemId: item.id,
   state: item.state,
   instanceId: item.instanceId,
@@ -1377,7 +1378,8 @@ const viewOf = (
   times: TaskTimes,
   result: TaskResult | null,
   links: ExternalRef[],
-  carried: ExternalComment[]
+  carried: ExternalComment[],
+  triggerRuns: TaskAttempt[]
 ): TaskView => ({
   id: taskId(number),
   number,
@@ -1388,6 +1390,10 @@ const viewOf = (
   kind: kindIn(stages, parsed.fields.stage ?? ""),
   needsYou: kindIn(stages, parsed.fields.stage ?? "") === "you",
   ...flags,
+  // Its attempts and the sessions a trigger on it started, newest first.
+  attempts: [...flags.attempts, ...triggerRuns].sort(
+    (a, b) => b.startedAt - a.startedAt
+  ),
   result,
   type: parsed.fields.type,
   waitsOn: parsed.fields.waitsOn,
@@ -1421,7 +1427,7 @@ const viewOf = (
             ...comment.via,
             author: kept.author.login ? kept.author : comment.via.author,
             editedAt: kept.editedAt,
-            direction: kept.direction,
+            direction: "in",
           },
         }
       : comment;
@@ -1531,8 +1537,7 @@ const setField = (changed: string[], name: string, apply: () => void) => {
 /** A patch's words (title, description, acceptance criteria) set; the first refusal when one cannot stand. */
 const patchWords = (doc: TaskDoc, patch: TaskPatch, changed: string[]) => {
   const { title, description, acceptance } = patch;
-  const line =
-    title === undefined ? undefined : oneLine("title", title, TITLE_LIMIT);
+  const line = title === undefined ? undefined : oneLine("title", title);
   if (line instanceof ElysiaStatus) {
     return line;
   }
@@ -1564,7 +1569,7 @@ const patchNames = (doc: TaskDoc, patch: TaskPatch, changed: string[]) => {
   if (name instanceof ElysiaStatus) {
     return name;
   }
-  const ranked = rank ? oneLine("rank", rank, 64) : null;
+  const ranked = rank ? oneLineWithin("rank", rank, 64) : null;
   if (ranked instanceof ElysiaStatus) {
     return ranked;
   }
@@ -1579,7 +1584,7 @@ const patchNames = (doc: TaskDoc, patch: TaskPatch, changed: string[]) => {
 /** A patch's lands, runs_on, group and budget set; the first refusal when one cannot stand. */
 const patchLimits = (doc: TaskDoc, patch: TaskPatch, changed: string[]) => {
   const { lands, runsOn, group, budget } = patch;
-  const grouped = group ? oneLine("group", group, 64) : null;
+  const grouped = group ? oneLineWithin("group", group, 64) : null;
   if (grouped instanceof ElysiaStatus) {
     return grouped;
   }
@@ -1881,7 +1886,6 @@ const mergedInMessage = (
   );
 
 /** The longest reason a move takes. */
-const REASON_LIMIT = 500;
 
 export const createTasks = (store: TaskStore) => {
   /** The refusal of your approval, with its line, while the store says it cannot go. */
@@ -1892,7 +1896,7 @@ export const createTasks = (store: TaskStore) => {
       : undefined;
   };
   /** One change to a project's tasks at a time, around the folder's own commits. */
-  const taskTurns = new AsyncLock({ maxPending: Number.POSITIVE_INFINITY });
+  const taskTurns = makeKeyedLock();
   /** The project's starters, each place's, as the stages view carries them. */
   const startersOf = (
     projectId: string
@@ -2729,18 +2733,30 @@ export const createTasks = (store: TaskStore) => {
     }
     settling.add(key);
     const what = `task ${path} settle`;
-    detach(
-      taskTurns.acquire(projectId, async () => {
-        try {
-          const refused = await settleQueued(projectId, path, number);
-          if (refused) {
-            console.warn(`[${what}] failed: ${refused.response.detail}`);
-          }
-        } finally {
-          settling.delete(key);
-        }
-      }),
-      what
+    store.lifetime.fork(
+      "task settle",
+      taskTurns
+        .withLock(
+          projectId,
+          Effect.tryPromise({
+            try: () => settleQueued(projectId, path, number),
+            catch: (error) => error,
+          }).pipe(Effect.ensuring(Effect.sync(() => settling.delete(key))))
+        )
+        .pipe(
+          Effect.flatMap((refused) =>
+            Effect.sync(() => {
+              if (refused) {
+                console.warn(`[${what}] failed: ${refused.response.detail}`);
+              }
+            })
+          ),
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              console.warn(`[${what}] failed: ${failureOf(error)}`)
+            )
+          )
+        )
     );
   };
 
@@ -2888,6 +2904,10 @@ export const createTasks = (store: TaskStore) => {
    */
   const locate = async (projectId: string, ref: string, forChange = false) => {
     const number = taskNumber(ref);
+    const another = anotherProjectRefused(projectId, ref);
+    if (another) {
+      return another;
+    }
     if (number === undefined) {
       return problem(400, {
         code: "task-id-unfit",
@@ -3504,19 +3524,30 @@ export const createTasks = (store: TaskStore) => {
       console.warn(
         `[tasks] project ${projectId}'s delegate types were not filled: ${why}`
       );
-    detach(
+    store.lifetime.fork(
+      "fill a project's delegate types",
       taskTurns
-        .acquire(projectId, () => fillTypes(projectId))
-        .then(
-          (refused) => {
-            if (refused) {
-              unfilled(refused.response.detail);
-            }
-          },
-          (error: unknown) =>
-            unfilled(error instanceof Error ? error.message : String(error))
-        ),
-      "fill a project's delegate types"
+        .withLock(
+          projectId,
+          Effect.tryPromise({
+            try: () => fillTypes(projectId),
+            catch: (error) => error,
+          })
+        )
+        .pipe(
+          Effect.flatMap((refused) =>
+            Effect.sync(() => {
+              if (refused) {
+                unfilled(refused.response.detail);
+              }
+            })
+          ),
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              unfilled(error instanceof Error ? error.message : String(error))
+            )
+          )
+        )
     );
   };
 
@@ -3623,7 +3654,15 @@ export const createTasks = (store: TaskStore) => {
         store.attemptSummary
       ),
       store.links(projectId, taskId(number)),
-      store.carried(projectId, taskId(number))
+      store.carried(projectId, taskId(number)),
+      store
+        .workItemsOfParents([
+          thingParentId({ kind: "task", id: taskId(number) }),
+        ])
+        // An attempt the hub started under its task shares the parent id
+        // (dispatch.ts `taskParentOf`): it is among the attempts already.
+        .filter((item) => item.projectId === projectId && !item.taskId)
+        .map((item) => attemptOf({ ...item, waitedOn: [] }, "trigger"))
     );
     return routine
       ? {
@@ -3923,7 +3962,7 @@ export const createTasks = (store: TaskStore) => {
     ref: string,
     actor: TaskActor,
     apply: (doc: TaskDoc, id: string) => string | Did
-  ) => taskTurns.acquire(projectId, () => amend(projectId, ref, actor, apply));
+  ) => taskTurns.run(projectId, () => amend(projectId, ref, actor, apply));
 
   /** A refused stage, with its problem when it has one: 400 for a stage the project lacks, 403 for one its rules close. */
   const stageRefusal = (
@@ -4263,7 +4302,7 @@ export const createTasks = (store: TaskStore) => {
 
   /** A move's reason as given: one line, or nothing. */
   const reasonOf = (reason: string | undefined) =>
-    reason?.trim() ? oneLine("reason", reason, REASON_LIMIT) : undefined;
+    reason?.trim() ? oneLine("reason", reason) : undefined;
 
   /**
    * The file the task `ref` names, the project's index caught up first, as a
@@ -4356,11 +4395,49 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
+   * Comment `id` as its device chose it, written once: one already written
+   * is answered with the task as it stands (refused when it is on another
+   * task), else it is written and noted as said.
+   */
+  const commentOnce = async (
+    projectId: string,
+    ref: string,
+    text: string,
+    actor: TaskActor,
+    id: string
+  ) => {
+    const said = store.commentSaid(id);
+    if (said) {
+      const asked =
+        said.projectId === projectId ? taskRef("task", ref) : undefined;
+      if (asked instanceof ElysiaStatus) {
+        return asked;
+      }
+      if (asked === undefined || said.taskId !== asked) {
+        return problem(409, {
+          code: "task-comment-elsewhere",
+          detail: "That comment is already on another task.",
+        });
+      }
+      return await readTask(projectId, ref);
+    }
+    const task = await writeComment(projectId, ref, text, actor);
+    if (!(task instanceof ElysiaStatus)) {
+      store.noteComment({ id, projectId, taskId: task.id });
+    }
+    return task;
+  };
+
+  /**
    * Each comment being written now, by the id its device chose: the same
    * comment again meanwhile (a device sending it again after its answer was
    * lost) is answered by the first one's commit, never written twice.
    */
-  const commenting = new Map<string, ReturnType<typeof writeComment>>();
+  const commenting = makeJoin<
+    string,
+    Awaited<ReturnType<typeof commentOnce>>,
+    unknown
+  >();
 
   /** The tasks the list's filter links (`link`); undefined when it names none, refused when it does not read. */
   const linkedBy = (projectId: string, filter: TaskFilter) => {
@@ -4491,7 +4568,7 @@ export const createTasks = (store: TaskStore) => {
     );
     const dropped = closed.kind === "dropped" && !closed.duplicateOf;
     const unwaited = dropped
-      ? await taskTurns.acquire(projectId, () =>
+      ? await taskTurns.run(projectId, () =>
           repoint(projectId, id, null, `${id} was dropped`)
         )
       : [];
@@ -4695,7 +4772,7 @@ export const createTasks = (store: TaskStore) => {
     why: string | undefined,
     tickCriteria: boolean | undefined
   ) =>
-    taskTurns.acquire(projectId, async () => {
+    taskTurns.run(projectId, async () => {
       const file = await opened(projectId, ref);
       if (file instanceof ElysiaStatus) {
         return file;
@@ -5293,7 +5370,7 @@ export const createTasks = (store: TaskStore) => {
         `[tasks] project ${projectId}'s task index was not caught up: ${why}`
       );
     try {
-      const refused = await taskTurns.acquire(projectId, async () => {
+      const refused = await taskTurns.run(projectId, async () => {
         for (const step of [
           retireMover,
           dropTemplateCopy,
@@ -5376,7 +5453,7 @@ export const createTasks = (store: TaskStore) => {
     if (limits instanceof ElysiaStatus) {
       return limits;
     }
-    const rank = draft.rank ? oneLine("rank", draft.rank, 64) : null;
+    const rank = draft.rank ? oneLineWithin("rank", draft.rank, 64) : null;
     if (rank instanceof ElysiaStatus) {
       return rank;
     }
@@ -5422,7 +5499,7 @@ export const createTasks = (store: TaskStore) => {
     draft: TaskDraft,
     actor: TaskActor
   ) => {
-    const title = oneLine("title", draft.title, TITLE_LIMIT);
+    const title = oneLine("title", draft.title);
     if (title instanceof ElysiaStatus) {
       return title;
     }
@@ -5527,7 +5604,7 @@ export const createTasks = (store: TaskStore) => {
     actor: TaskActor,
     outcome: LinkOutcome
   ) =>
-    taskTurns.acquire(projectId, async () => {
+    taskTurns.run(projectId, async () => {
       const file = await opened(projectId, ref);
       if (file instanceof ElysiaStatus) {
         return file;
@@ -5781,7 +5858,7 @@ export const createTasks = (store: TaskStore) => {
 
     /** A new task filed in the project's turn as `draft` asks ({@link drafted}), under the next free number; listeners hear it was created. */
     async create(projectId: string, draft: TaskDraft, actor: TaskActor) {
-      const task = await taskTurns.acquire(projectId, async () => {
+      const task = await taskTurns.run(projectId, async () => {
         const tracker = known(projectId);
         if (tracker instanceof ElysiaStatus) {
           return tracker;
@@ -5844,7 +5921,7 @@ export const createTasks = (store: TaskStore) => {
       actor: TaskActor,
       from: string
     ) {
-      const adopted = await taskTurns.acquire(projectId, async () => {
+      const adopted = await taskTurns.run(projectId, async () => {
         const tracker = known(projectId);
         if (tracker instanceof ElysiaStatus) {
           return tracker;
@@ -5894,7 +5971,7 @@ export const createTasks = (store: TaskStore) => {
       if (runsOn instanceof ElysiaStatus) {
         return runsOn;
       }
-      const task = await taskTurns.acquire(projectId, async () => {
+      const task = await taskTurns.run(projectId, async () => {
         const file = await opened(projectId, ref);
         if (file instanceof ElysiaStatus) {
           return file;
@@ -6050,7 +6127,7 @@ export const createTasks = (store: TaskStore) => {
      * one its device chose, makes it one comment however often it is sent:
      * one already written is answered with the task as it stands, nothing
      * added and nobody told again. `via`: a comment written on an outside
-     * source and carried here by the hub (external-items.ts), headed by its
+     * source and carried here by the hub (links.ts), headed by its
      * author's login, the source and its URL.
      */
     async comment(
@@ -6064,35 +6141,15 @@ export const createTasks = (store: TaskStore) => {
       if (!id) {
         return await writeComment(projectId, ref, text, actor, via);
       }
-      const first = commenting.get(id);
-      if (first !== undefined) {
-        return await first;
-      }
-      const said = store.commentSaid(id);
-      if (said) {
-        const asked =
-          said.projectId === projectId ? taskRef("task", ref) : undefined;
-        if (asked instanceof ElysiaStatus) {
-          return asked;
-        }
-        if (asked === undefined || said.taskId !== asked) {
-          return problem(409, {
-            code: "task-comment-elsewhere",
-            detail: "That comment is already on another task.",
-          });
-        }
-        return await readTask(projectId, ref);
-      }
-      const writing = writeComment(projectId, ref, text, actor).then((task) => {
-        if (!(task instanceof ElysiaStatus)) {
-          store.noteComment({ id, projectId, taskId: task.id });
-        }
-        return task;
-      });
-      commenting.set(id, writing);
-      const done = () => commenting.delete(id);
-      writing.then(done, done);
-      return await writing;
+      return await store.lifetime.run(
+        commenting.run(
+          id,
+          Effect.tryPromise({
+            try: () => commentOnce(projectId, ref, text, actor, id),
+            catch: (error) => error,
+          })
+        )
+      );
     },
 
     /**
@@ -6168,7 +6225,7 @@ export const createTasks = (store: TaskStore) => {
       actor: TaskActor,
       archived = true
     ) {
-      const task = await taskTurns.acquire(projectId, async () => {
+      const task = await taskTurns.run(projectId, async () => {
         const tracker = known(projectId);
         if (tracker instanceof ElysiaStatus) {
           return tracker;
@@ -6189,7 +6246,7 @@ export const createTasks = (store: TaskStore) => {
      * as done, or take their edges out first.
      */
     async remove(projectId: string, ref: string, actor: TaskActor) {
-      const gone = await taskTurns.acquire(projectId, () =>
+      const gone = await taskTurns.run(projectId, () =>
         removeFile(projectId, ref, actor)
       );
       return gone instanceof ElysiaStatus
@@ -6205,7 +6262,7 @@ export const createTasks = (store: TaskStore) => {
       actor: TaskActor
     ) {
       const added = (changes.add ?? []).map(({ text }) => text.trim());
-      const task = await taskTurns.acquire(projectId, async () => {
+      const task = await taskTurns.run(projectId, async () => {
         const file = await opened(projectId, ref);
         if (file instanceof ElysiaStatus) {
           return file;
@@ -6249,7 +6306,7 @@ export const createTasks = (store: TaskStore) => {
       actor: TaskActor,
       message?: string
     ) {
-      const written = await taskTurns.acquire(projectId, () =>
+      const written = await taskTurns.run(projectId, () =>
         stagesWritten(projectId, content, actor, message)
       );
       return written instanceof ElysiaStatus
@@ -6271,7 +6328,7 @@ export const createTasks = (store: TaskStore) => {
       template: StagesTemplate,
       actor: TaskActor
     ) {
-      const written = await taskTurns.acquire(projectId, () =>
+      const written = await taskTurns.run(projectId, () =>
         templateApplied(projectId, template, actor)
       );
       return written instanceof ElysiaStatus
@@ -6404,7 +6461,7 @@ export const createTasks = (store: TaskStore) => {
     /**
      * Rewrites the words of the comment carried from `url`, its heading as
      * it was: the source changed them. The hub's sync alone calls it
-     * (external-items.ts); one commit, `comment_edited` in the history.
+     * (links.ts); one commit, `comment_edited` in the history.
      * Listeners hear the task changed.
      */
     async editComment(
@@ -6418,7 +6475,7 @@ export const createTasks = (store: TaskStore) => {
       if (written instanceof ElysiaStatus) {
         return written;
       }
-      const task = await taskTurns.acquire(projectId, async () => {
+      const task = await taskTurns.run(projectId, async () => {
         const file = await opened(projectId, ref);
         if (file instanceof ElysiaStatus) {
           return file;
@@ -6442,7 +6499,7 @@ export const createTasks = (store: TaskStore) => {
 
     /** {@link migrateLinks} in the project's turn: what the hub runs for each project as it starts. */
     migrateLinks(projectId: string) {
-      return taskTurns.acquire(projectId, async () => {
+      return taskTurns.run(projectId, async () => {
         const tracker = known(projectId);
         if (tracker instanceof ElysiaStatus) {
           return tracker;
@@ -6478,7 +6535,7 @@ export const createTasks = (store: TaskStore) => {
 
     /**
      * Names the issue a task is one record with (`issue:`, its URL), or
-     * takes the name out: the tracker sync's own write (tracker.ts), never a
+     * takes the name out: the tracker sync's own write (sync.ts), never a
      * person's or a session's, so the link is the issue the sync made or
      * read. Listeners hear the task changed.
      */
@@ -6559,7 +6616,7 @@ const fieldParams = (params: URLSearchParams): Record<string, string> => {
 /**
  * The dashboard's routes for a project's tasks, under
  * `/api/projects/:id/tasks`, its stages, and the stage templates (its
- * tracker's are tracker.ts's). Changes from here are the operator's ("you").
+ * tracker's are sync.ts's). Changes from here are the operator's ("you").
  */
 export const taskRoutes = (tasks: Tasks) =>
   new Elysia()
@@ -6840,7 +6897,7 @@ export const taskRoutes = (tasks: Tasks) =>
       {
         body: t.Object({
           content: t.String(),
-          message: t.Optional(t.String({ maxLength: 2000 })),
+          message: t.Optional(t.String()),
         }),
       },
       async ({ params, body }) =>

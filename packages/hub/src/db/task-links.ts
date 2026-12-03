@@ -3,8 +3,8 @@
  * task and a source (core external-items.ts): one row per task and URL,
  * each pointing at its item's mirror row (db external-items.ts, schema
  * `external_items`), the one record of what the source holds of it. The
- * tracker sync (tracker.ts) and the GitHub poller's reads and events
- * (external-items.ts) find a task here ({@link TaskLinksDb.byItem}).
+ * tracker sync (sync.ts) and the GitHub poller's reads and events
+ * (links.ts) find a task here ({@link TaskLinksDb.byItem}).
  *
  * A task's rows follow its file: every time the file is indexed, its
  * `issue:` and `links:` URLs, and the pull requests and Actions runs its
@@ -34,13 +34,8 @@ import {
 import { itemOfUrl } from "@cawco/providers/registry";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import {
-  type ItemRevision,
-  type ItemRow,
-  mirrorRefOf,
-  writeItem,
-  writeItemById,
-} from "./external-items";
+import { type ItemPatch, type ItemRow, writeItemById } from "./external-items";
+import { itemFor } from "./intake";
 import {
   externalComments,
   externalItems,
@@ -76,16 +71,20 @@ export const waitLinks = (waits: readonly string[]): FileLink[] =>
     })
     .map((url) => ({ url, record: false }));
 
-/** What an inbound thing names: an item by its number (GitHub), or by the source's own id (Linear). */
+/** What an inbound thing names: an item by its number (GitHub, GitLab, Gitea), or by the source's own id (Linear). */
 export type ItemKey =
   | {
-      /** `owner/repo` on GitHub: a project may link items of more than one repository. */
+      /** `owner/repo`, `group/sub/project`: a project may link items of more than one repository. */
       container?: string;
+      /** The forge's host, where two hosts of one provider may hold the same path. */
+      host?: string;
       kind?: LinkKind | "run";
       number: number;
       source: ProviderId;
     }
-  | { externalId: string; source: ProviderId };
+  | { externalId: string; source: ProviderId }
+  /** Its mirror row (schema `external_items`), as the door names it. */
+  | { itemId: string };
 
 const DIGITS = /^\d+$/u;
 
@@ -156,7 +155,7 @@ export const viaOf = (row: ExternalCommentRow): ExternalComment => ({
   author: row.author,
   at: row.at,
   editedAt: row.editedAt,
-  direction: row.direction,
+  direction: "in",
 });
 
 /** The record first, then the order the rows were made in. */
@@ -231,8 +230,7 @@ export const syncTaskLinks = (
       continue;
     }
     const row = held.get(url);
-    const itemId =
-      row?.itemId ?? writeItem(tx, projectId, mirrorRefOf(item)).item.id;
+    const itemId = row?.itemId ?? itemFor(tx, projectId, item).id;
     const mode = modeOf(tx, taskId, itemId, record, row?.mode);
     if (row) {
       if (row.mode !== mode) {
@@ -250,7 +248,7 @@ export const syncTaskLinks = (
   }
 };
 
-/** The rows tracker.ts and external-items.ts keep: links with their items, and comments carried. */
+/** The rows sync.ts and links.ts keep: links with their items, and comments carried. */
 export interface TaskLinksDb {
   /**
    * THE matcher: the links naming an item, each task's record first and
@@ -281,18 +279,13 @@ export interface TaskLinksDb {
   readonly ofTask: (projectId: string, taskId: string) => LinkedItem[];
   /** Keeps a comment carried, once: a second of the same id writes nothing. */
   readonly putComment: (row: ExternalCommentRow) => void;
-  /** Links a task to the item its URL names, its mirror written with `revision`: a task file's link as the source holds it. */
-  readonly putRef: (
-    link: Omit<TaskLinkColumns, "itemId">,
-    revision: ItemRevision
-  ) => void;
   /** A task's record link; undefined while it has none. */
   readonly record: (
     projectId: string,
     taskId: string
   ) => LinkedItem | undefined;
   /** THE writer over an item a link names (db external-items.ts `writeItemById`); answers whether its state or title moved. */
-  readonly revise: (itemId: string, revision: ItemRevision) => boolean;
+  readonly revise: (itemId: string, revision: ItemPatch) => boolean;
   readonly updateComment: (
     projectId: string,
     source: ProviderId,
@@ -302,8 +295,11 @@ export interface TaskLinksDb {
 }
 
 /** What `item` names among the mirror's rows. */
-const itemNamed = (item: ItemKey): SQL | undefined =>
-  "externalId" in item
+const itemNamed = (item: ItemKey): SQL | undefined => {
+  if ("itemId" in item) {
+    return eq(externalItems.id, item.itemId);
+  }
+  return "externalId" in item
     ? and(
         eq(externalItems.provider, item.source),
         eq(externalItems.externalId, item.externalId)
@@ -316,8 +312,12 @@ const itemNamed = (item: ItemKey): SQL | undefined =>
           : inArray(externalItems.kind, LINK_KINDS),
         item.container
           ? eq(externalItems.container, item.container.toLowerCase())
+          : undefined,
+        item.host
+          ? sql`lower(${externalItems.host}) = lower(${item.host})`
           : undefined
       );
+};
 
 export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
   const linked = () =>
@@ -382,27 +382,6 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
         .all(),
     putComment: (row) => {
       db.insert(externalComments).values(row).onConflictDoNothing().run();
-    },
-    putRef: (link, revision) => {
-      const named = itemOfUrl(link.url);
-      if (!named) {
-        return;
-      }
-      db.transaction((tx) => {
-        const { item } = writeItem(
-          tx,
-          link.projectId,
-          mirrorRefOf(named),
-          revision
-        );
-        tx.insert(taskLinks)
-          .values({ ...link, itemId: item.id })
-          .onConflictDoUpdate({
-            target: [taskLinks.projectId, taskLinks.taskId, taskLinks.url],
-            set: { mode: link.mode, itemId: item.id },
-          })
-          .run();
-      });
     },
     revise: (itemId, revision) =>
       db.transaction(

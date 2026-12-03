@@ -34,7 +34,7 @@ import {
  * machine. A prefix index answers a prefix of exactly its length from one
  * doclist, which FTS5 seeks to a conversation's rowids like any word's.
  *
- * Three letters only, measured on obelisk's 2,041,537 records (2026-11-19),
+ * Three letters only, measured on build-box's 2,041,537 records (2026-11-19),
  * each table built whole: its FTS data 644 MB with none, 1,096 MB with
  * '3', 1,533 MB with '2 3', 1,917 MB with '2 3 4'. The phrase matched in a
  * 41,790-record conversation, median ms with none, '3', '2 3', '2 3 4':
@@ -116,7 +116,7 @@ END;
  * and the span of rowids they hold, which FTS5 seeks its doclists to.
  * Without it the phrase was matched across the whole machine and each
  * match's row read to learn its session: "the" in a 41,790-record
- * conversation of a 2,032,817-record index (obelisk, 2026-11-19) read
+ * conversation of a 2,032,817-record index (build-box, 2026-11-19) read
  * 824,000 rows for its 500 oldest places, 696 ms; through it, every one of
  * its 18,090 places and their counts, 268 ms, "dashboard" 203 ms to 56. An
  * index by session was dropped once (75f8254006), keyed by the session's
@@ -124,6 +124,17 @@ END;
  * bytes and land at its own right edge, one page a live session a sync, as
  * `docs_author_ts`'s land at each author's. On that index it is 88 MB, 3%
  * of the file, built in 2.6 s as the writer first opens it.
+ *
+ * `docs_facets` is what a search reads of each match ({@link TranscriptIndex.search}):
+ * its conversation, who said it and when, keyed by the rowid FTS5 answers,
+ * so the ranking, its filters (author, conversations, `before`) and the
+ * count of conversations read them off the index alone. Read off `docs`,
+ * each match's row is a page of its own among the documents' words: on a
+ * 1,000,000-record index built from this repository's text (2026-11-26,
+ * interleaved runs on a loaded build-box), an agent's search for "the" took
+ * 599 ms on `docs`, 255 ms on this index; narrowed to 40 conversations,
+ * 1,187 to 493; "error" 205 to 64. It is 41 MB there, 4% of `docs`, and
+ * built in 1.7 s as the writer first opens it.
  *
  * The harness, session, role, author, cwd and model are the same few strings
  * on row after row, so a row holds each as the id of its one copy in
@@ -160,6 +171,7 @@ CREATE TABLE IF NOT EXISTS docs (
 CREATE UNIQUE INDEX IF NOT EXISTS docs_key ON docs(coalesce(ts, ''), doc_id, harness);
 CREATE INDEX IF NOT EXISTS docs_author_ts ON docs(author, ts);
 CREATE INDEX IF NOT EXISTS docs_conversation ON docs(session, sidechain, ts, id, author);
+CREATE INDEX IF NOT EXISTS docs_facets ON docs(id, harness, session, author, ts);
 ${ftsTable("docs_fts")}
 ${FTS_TRIGGERS}
 CREATE TABLE IF NOT EXISTS files (
@@ -287,9 +299,29 @@ const MOMENT_COUNTS = [1, 0.3, 0.15];
  */
 const SCAN_PER_CONVERSATION = 12;
 
+/** The SQL that holds documents to the conversations `#sessionIds` names. */
+const SESSIONS_FILTER = " AND d.session IN (SELECT value FROM json_each(?))";
+
+/** What a search or a listing answers: its page of conversations, and, when the page filled, how many matched in all. */
+export interface Searched {
+  hits: ConversationHit[];
+  /**
+   * How many conversations a search matched in all, counted only when its
+   * page filled: a page that did not fill holds every conversation it found,
+   * and the hub reads the count of a full one alone (views/find-engine.ts
+   * `beyond`). The count reads every match the words have in the whole
+   * history, which the ranking's tiers ({@link RECENT_TIERS}) exist to
+   * avoid: counted on every search, it was most of a common word's time.
+   */
+  matched?: number;
+}
+
+/** The answer when nothing can match. */
+const EMPTY: Searched = { hits: [] };
+
 export interface SearchOptions {
-  /** How many conversations to answer with (default 20). */
-  limit?: number;
+  /** How many conversations to answer with. */
+  limit: number;
   /** Only documents by this author: `owner` is "said by me". */
   author?: DocAuthor;
   /** Only documents of these conversations, by session id. */
@@ -465,6 +497,7 @@ const TURN_CHARS = 8000;
  * conversation's records written between them. Past this, the walk says
  * there is more without having found it.
  */
+// @limit measured: a page; the walk says there is more past it. 20,000 records are 10 to 29 MB, at the 48 to 146 MB a hundred thousand records hold (FTS_BUILD_BYTES below)
 const WALK_MAX = 20_000;
 /** How many records one step of a walk reads. */
 const WALK_CHUNK = 1000;
@@ -607,7 +640,7 @@ interface Pass {
  * instance for each instance), so its cost grows with the square of the
  * matches: a fifteen-word query from an agent's `find`, every word required,
  * ranks the longest documents first (only they hold every word), and on
- * obelisk's 1.47M-document index its excerpts took 13.5 s of a 17 s search,
+ * build-box's 1.47M-document index its excerpts took 13.5 s of a 17 s search,
  * 1.7 s for one 738 KB document; a 33-word one took 87 s; four in a row held
  * its agent 26 minutes (2026-10-25). Cut to this, each costs what this many
  * characters cost.
@@ -787,7 +820,7 @@ const FTS_BUILD_MS = TRANSACTION_MS;
  * of the old table's pages. Each next step's are what this one took at its
  * pace for {@link FTS_BUILD_MS}, at most twice this one's and at least
  * {@link FTS_BUILD_BYTES_MIN}. In bytes, not records, since a record's
- * words run from none to a tool's whole answer (obelisk's 2,041,537
+ * words run from none to a tool's whole answer (build-box's 2,041,537
  * records hold 1.39 GB, 48 to 146 MB a hundred thousand of them), and a
  * step's cost is its bytes'. Our own call.
  */
@@ -800,6 +833,7 @@ const FTS_BUILD_BYTES_MIN = 64 * 1024;
  * The most rows one step of the prefix build looks at for its bytes, so
  * finding where a step ends never reads far ahead. Our own call.
  */
+// @limit measured: a page; each step carries its place to the next. 20,000 records are 10 to 29 MB, at the 48 to 146 MB a hundred thousand records hold (above)
 const FTS_BUILD_ROWS_MAX = 20_000;
 
 /** A record's words, in bytes, read off their lengths without their content. */
@@ -1046,7 +1080,7 @@ export class TranscriptIndex {
    * parameter", https://www.sqlite.org/fts5.html#the_merge_command). Left as
    * the fill leaves it, every level held up to {@link FTS_USERMERGE} less one
    * segment, and the syncs after the swap merged the whole table again: on
-   * obelisk's 2,041,537 records, 2.5 GB written by one sync, 2.9 GB over
+   * build-box's 2,041,537 records, 2.5 GB written by one sync, 2.9 GB over
    * 200, where the old table wrote 105 MB.
    *
    * Where it has come is `meta`'s {@link FTS_NEXT_THROUGH}, written with each
@@ -1157,7 +1191,7 @@ export class TranscriptIndex {
   /**
    * The old table's next `bytes` of rows read, from `from`, so the swap's
    * `DROP TABLE` finds its pages in the page cache: SQLite reads every page
-   * it frees, overflow pages too, and a drop of obelisk's 643 MB held the
+   * it frees, overflow pages too, and a drop of build-box's 643 MB held the
    * writer 6.4 s read from disk and 0.25 s read from memory (2026-11-19).
    * Only its pages of terms and of sizes are large; its own shadow tables
    * are read, as an FTS5 table's may be (only writing them is refused).
@@ -1732,7 +1766,9 @@ export class TranscriptIndex {
   /**
    * The best `scan` documents `match` finds among the rowids `within` says
    * (by author and conversation when `filters` say), as ids and scores only: BM25 weighed
-   * by whose words they are, read off ids, never the strings table.
+   * by whose words they are, read off ids, never the strings table, and
+   * each match's conversation, author and time off `docs_facets`, never
+   * its row of `docs`.
    */
   #ranked(pass: Pass, filters: string, params: (string | number)[], scan: number): Ranked[] {
     const weight = Object.entries(AUTHOR_WEIGHT)
@@ -1746,7 +1782,7 @@ export class TranscriptIndex {
         `SELECT docs_fts.rowid AS id, d.harness AS harness, d.session AS session,
                 -bm25(docs_fts, ${COLUMN_WEIGHTS}) * (CASE d.author ${weight} ELSE 1 END) AS score
          FROM docs_fts
-         JOIN docs d ON d.id = docs_fts.rowid
+         JOIN docs d INDEXED BY docs_facets ON d.id = docs_fts.rowid
          WHERE docs_fts MATCH ? ${filters} AND ${pass.within}
          ORDER BY score DESC
          LIMIT ?`,
@@ -1841,14 +1877,14 @@ export class TranscriptIndex {
    * an excerpt or a name read for every match would cost what the matches
    * cost, and the answer keeps a few.
    */
-  search(query: string, options: SearchOptions = {}): ConversationHit[] {
+  search(query: string, options: SearchOptions): Searched {
     return section("search index: query", () => this.#searchNow(query, options));
   }
 
-  #searchNow(query: string, options: SearchOptions): ConversationHit[] {
+  #searchNow(query: string, options: SearchOptions): Searched {
     const { words, prefix } = matchQueries(query, options.submitted);
     if (words.length === 0) {
-      return [];
+      return EMPTY;
     }
     // What tools answered is matched only when asked for: else every phrase
     // reads what was said, thought and called alone.
@@ -1859,14 +1895,14 @@ export class TranscriptIndex {
       mark: scoped(phrases(words, asPrefix, " OR ")),
       words: lower,
     });
-    const limit = options.limit ?? 20;
+    const { limit } = options;
     const params: (string | number)[] = [];
     let filters = "";
     if (options.author !== undefined) {
       // An author no row names has no id, and no hits.
       const id = this.#idOf(options.author);
       if (id === undefined) {
-        return [];
+        return EMPTY;
       }
       filters = "AND d.author = ?";
       params.push(id);
@@ -1875,9 +1911,9 @@ export class TranscriptIndex {
       // Filtered after the FTS match, as the author is.
       const ids = this.#sessionIds(options.sessions);
       if (ids === null) {
-        return [];
+        return EMPTY;
       }
-      filters += " AND d.session IN (SELECT value FROM json_each(?))";
+      filters += SESSIONS_FILTER;
       params.push(ids);
     }
     if (options.before !== undefined) {
@@ -1886,13 +1922,9 @@ export class TranscriptIndex {
       filters += " AND d.ts <= ?";
       params.push(options.before);
     }
-    const ranked = this.#rankedPasses(
-      pass(false),
-      prefix ? pass(true) : null,
-      filters,
-      params,
-      limit,
-    );
+    const whole = pass(false);
+    const typing = prefix ? pass(true) : null;
+    const ranked = this.#rankedPasses(whole, typing, filters, params, limit);
     const described = this.#described(ranked.map((row) => row.id));
     const kept = this.#moments(ranked, described);
     const marked = new Map<number, Marked>();
@@ -1907,7 +1939,11 @@ export class TranscriptIndex {
         marked.set(id, one);
       }
     }
-    return kept
+    // The conversations the words match in all, by the widest pass the
+    // answer drew on: the page is `limit` of them, and the answer says how
+    // many there are.
+    const widest = typing && ranked.some((row) => row.pass.match === typing.match) ? typing : whole;
+    const hits = kept
       .map((each) => ({
         ...each.hit,
         moments: each.moments.flatMap((moment): Moment[] => {
@@ -1932,6 +1968,23 @@ export class TranscriptIndex {
         }),
       }))
       .slice(0, limit);
+    return kept.length < limit
+      ? { hits }
+      : { hits, matched: this.#matched(widest, filters, params) };
+  }
+
+  /** How many conversations hold a document `pass` matches under `filters`: all of them, not the page, read off `docs_facets`. */
+  #matched(pass: Pick<Pass, "match">, filters: string, params: (string | number)[]): number {
+    const row = this.db
+      .query<{ n: number }, (string | number)[]>(
+        `SELECT count(*) AS n FROM (
+           SELECT DISTINCT d.harness, d.session
+           FROM docs_fts
+           JOIN docs d INDEXED BY docs_facets ON d.id = docs_fts.rowid
+           WHERE docs_fts MATCH ? ${filters})`,
+      )
+      .get(pass.match, ...params);
+    return row?.n ?? 0;
   }
 
   /**
@@ -1972,14 +2025,14 @@ export class TranscriptIndex {
    * each with every listed moment of it, newest first; a moment's snippet is
    * the start of its words.
    */
-  listed(options: ListOptions): ConversationHit[] {
+  listed(options: ListOptions): Searched {
     return section("search index: listed", () => this.#listedNow(options));
   }
 
-  #listedNow(options: ListOptions): ConversationHit[] {
+  #listedNow(options: ListOptions): Searched {
     const author = this.#idOf(options.author);
     if (author === undefined || options.limit < 1) {
-      return [];
+      return EMPTY;
     }
     const params: (string | number)[] = [author];
     let filters = options.toolOutput
@@ -1996,9 +2049,9 @@ export class TranscriptIndex {
     if (options.sessions !== undefined) {
       const ids = this.#sessionIds(options.sessions);
       if (ids === null) {
-        return [];
+        return EMPTY;
       }
-      filters += " AND d.session IN (SELECT value FROM json_each(?))";
+      filters += SESSIONS_FILTER;
       params.push(ids);
     }
     const ids = (
@@ -2047,7 +2100,7 @@ export class TranscriptIndex {
         ...(context === undefined ? {} : { context }),
       });
     }
-    return [...conversations.values()];
+    return { hits: [...conversations.values()] };
   }
 
   /**

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { QUIET_MS } from "@cawco/core/bounded";
 import {
   type CONTROL_RUN_COMMAND,
   type CommandQueue,
@@ -12,6 +13,7 @@ import {
   type QueueSlot,
 } from "@cawco/core/commands/controls";
 import type { ControlArgs } from "@cawco/core/control-table";
+import { lookUntil } from "@cawco/core/effect/poll";
 import {
   BACKGROUND_SHELL,
   HEAVY_SLOT_ENV,
@@ -20,7 +22,9 @@ import {
   takeSlot,
 } from "@cawco/core/heavy-slots";
 import { recordedPool } from "@cawco/core/object-pool";
+import { lastOutput } from "@cawco/core/output-tail";
 import { workspaceScratchDir } from "@cawco/core/paths/workspace";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
   repositoryConfigProblem,
   SAFE_GIT_ENV,
@@ -29,27 +33,39 @@ import {
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
-import { DAY_MS } from "@cawco/core/time";
+import { DAY_MS, secondsOf } from "@cawco/core/time";
 import { queueWords } from "@cawco/core/words/queue";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import { quote } from "@cawco/providers/quote";
+import { Effect } from "effect";
 import type { AgentPorts } from "./agent-ports";
 import { whileSandboxDown } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
 import { agentCommandStarted } from "./boundary/work";
+import { runPromise } from "./daemon-runtime";
+import { fillLanded } from "./host-store-fill";
 import { copyPathSync, inCopySync, viewRunning } from "./layer";
+import { fromPromise } from "./rejected";
 import { type DenyPaths, denyPathspecs, shimPaths } from "./worktree-guard";
 
 /** The most a command may write, stdout and stderr together, in bytes. */
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
 
-/** How long a command runs when its caller names no limit. */
-const DEFAULT_TIMEOUT_MS = 300_000;
-/** A command's limit as the hub names it (ms of its own work); none, {@link DEFAULT_TIMEOUT_MS}. */
+/**
+ * A command's limit as its caller names it (ms of its own work); none, it
+ * runs while it lives: each line it writes and each beat its group spends
+ * CPU time is a sign of life, and one quiet for `QUIET_MS` is stopped, as
+ * is one whose caller lets it go.
+ */
 type Limit = number | null | undefined;
 
-/** How long a stopped command's process group has between SIGTERM and SIGKILL. */
-const KILL_GRACE_MS = 5000;
+/**
+ * How long a stopped command's process group has between SIGTERM and
+ * SIGKILL: one quiet spell, as every group CawCo ends (core
+ * run-captured.ts `runLive`).
+ */
+const KILL_AFTER_MS = QUIET_MS;
 
 /** How long a cancel for a run not running yet is kept for that run to come up. */
 const EARLY_CANCEL_KEPT_MS = DAY_MS;
@@ -146,8 +162,7 @@ const shownCommand = (cmd: string): string => {
   const own = cmd.startsWith(SAFE_GIT_SHELL)
     ? cmd.slice(SAFE_GIT_SHELL.length)
     : cmd;
-  const line = own.trim().split("\n")[0] ?? "";
-  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+  return quote(own);
 };
 
 /** How long a command has run, as a waiter's words say it. */
@@ -196,30 +211,22 @@ export function folderTurn(
   };
 }
 
-/** How long a boundary may take to start before its command says it waits for it. */
-const BOUNDARY_QUIET_MS = 2000;
-
 /**
  * The executor of `workspace`'s boundary, started or found ({@link
- * ensureBoundary}); a start past {@link BOUNDARY_QUIET_MS} is the run's wait,
- * told to the hub, for nothing else says what it waits on then.
+ * ensureBoundary}); the time it takes is the run's wait, told to the hub as
+ * it begins and cleared as it ends, for nothing else says what it waits on
+ * then. A boundary already up answers in the same turn, and its wait goes
+ * and clears together.
  */
 const boundaryExec = async (
   workspace: WorkspaceRef,
   run: Followed | undefined
 ): Promise<string> => {
-  let waiting = false;
-  const timer = setTimeout(() => {
-    waiting = true;
-    tellWait(run, { slot: "boundary", holders: "" });
-  }, BOUNDARY_QUIET_MS);
+  tellWait(run, { slot: "boundary", holders: "" });
   try {
     return (await ensureBoundary(workspace)).exec;
   } finally {
-    clearTimeout(timer);
-    if (waiting) {
-      tellWait(run, null);
-    }
+    tellWait(run, null);
   }
 };
 
@@ -239,17 +246,19 @@ const commandLine = async (
 /**
  * The command's clock: its limit counts only the time no slot wait is open.
  * While one is, the work timer stands and the queue timer runs, over every
- * wait of the command together, up to `queueMaxMs`.
+ * wait of the command together, up to `queueMaxMs`. With no limit named,
+ * the work timer is a quiet spell (`QUIET_MS`), set again by each sign of
+ * life ({@link heard}): a line it writes, a beat its group spent CPU time.
  */
 const commandClock = (
-  limitMs: number,
+  limitMs: number | undefined,
   queueMaxMs: number,
   expire: (why: string) => void,
   report: (queue: CommandQueue | null) => void
 ) => {
   /** Open waits by slot, with what their last marker said. */
   const waits = new Map<QueueSlot, CommandQueue>();
-  let workLeft = limitMs;
+  let workLeft = limitMs ?? QUIET_MS;
   let queueLeft = queueMaxMs;
   let since = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -278,6 +287,14 @@ const commandClock = (
   };
   arm();
   return {
+    /** A sign of life: with no limit named, the quiet spell starts again. */
+    heard() {
+      if (limitMs !== undefined || waits.size > 0) {
+        return;
+      }
+      workLeft = QUIET_MS;
+      arm();
+    },
     /** One line of output: a queue marker opens or closes a wait. */
     line(text: string) {
       const marker = QUEUE_LINE.exec(text);
@@ -320,7 +337,7 @@ const lines = (each: (line: string) => void) => {
   return (chunk: Buffer) => {
     const text = partial + chunk.toString("utf8");
     const parts = text.split("\n");
-    partial = (parts.pop() ?? "").slice(-4096);
+    partial = lastOutput(parts.pop() ?? "");
     for (const part of parts) {
       each(part.replace(CARRIAGE_RETURN, ""));
     }
@@ -389,7 +406,9 @@ const underSlot = async (
 
 /**
  * `CONTROL_RUN_COMMAND`: runs `cmd` in `cwd` on this machine, killed with its
- * whole process group after `timeoutMs` of its own work (exit 124): the
+ * whole process group after `timeoutMs` of its own work, or, with none
+ * named, once it has gone a quiet spell with no line and no CPU time
+ * (exit 124): the
  * clock stands while the command waits for a shared machine slot
  * ({@link commandClock}), and a command whose waits pass the run's
  * `queueMaxMs` (the hub sends {@link QUEUE_WAIT_MAX_MS}; a run the hub did
@@ -402,7 +421,7 @@ const underSlot = async (
  * way and answers `cancelled`.
  *
  * Every command the runner ends itself ends one way: SIGTERM to its process
- * group, then SIGKILL to what is left of it {@link KILL_GRACE_MS} later. The
+ * group, then SIGKILL to what is left of it {@link KILL_AFTER_MS} later. The
  * TERM comes first because a workspace's executor passes it on to the
  * command's own group inside the boundary (its trap), which a KILL to the
  * executor never reaches.
@@ -475,11 +494,25 @@ async function runCommand(
   }
   const start = (env: Record<string, string>) =>
     spawned({ file, args, cwd, cmd, env, timeoutMs, workspace, named });
-  return heavy === undefined
-    ? await start({})
-    : await underSlot(heavy, named, (words) =>
-        start({ [HEAVY_SLOT_ENV]: words })
+  try {
+    return heavy === undefined
+      ? await start({})
+      : await underSlot(heavy, named, (words) =>
+          start({ [HEAVY_SLOT_ENV]: words })
+        );
+  } finally {
+    // A landing's push: whatever it answered, the host's bun store is filled
+    // from what the branch holds on origin now, in the background
+    // (host-store-fill.ts).
+    const landsOn = named?.landsOn;
+    if (workspace && landsOn) {
+      fillLanded(workspace, landsOn).catch((error: unknown) =>
+        console.warn(
+          `[stores] the host's bun store was not filled from ${landsOn} after ${workspace.id}'s landing: ${error instanceof Error ? error.message : String(error)}`
+        )
       );
+    }
+  }
 }
 
 const CANCELLED: CommandResult = {
@@ -512,120 +545,143 @@ const spawned = ({
   timeoutMs,
   workspace,
 }: Spawned): Promise<CommandResult> =>
-  new Promise((resolve, reject) => {
-    const child = spawn(file, args, {
-      cwd,
-      detached: true,
-      // The executor enters the boundary in `$PWD`: it names `cwd`.
-      env: { ...hostEnvironment(), ...env, PWD: cwd },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let written = 0;
-    /** Why the runner ended the command, once it has. */
-    let stopped: Stop | undefined;
-    /** What the runner adds to stderr when it ends the command itself. */
-    let said = "";
-    const running: Running = {
-      runId: named?.id,
-      words: `the command \`${shownCommand(cmd)}\``,
-      stop: (why) => {
-        // A spawn that made no process leaves nothing to signal.
-        const leader = spawnedPid(child);
-        if (stopped || leader === undefined) {
-          return;
-        }
-        stopped = why;
-        clock.stop();
-        try {
-          if (signalGroup(leader, "SIGTERM") === "denied") {
-            reject(
-              new Error(
-                `command group ${leader} is not this user's to signal, so it was not stopped`
+  // The promise edge of the command's run: its close, or why it could not run.
+  runPromise(
+    Effect.callback<CommandResult, unknown>((resume) => {
+      const child = spawn(file, args, {
+        cwd,
+        detached: true,
+        // The executor enters the boundary in `$PWD`: it names `cwd`.
+        env: { ...hostEnvironment(), ...env, PWD: cwd },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const stdout: Buffer[] = [];
+      const stderr: Buffer[] = [];
+      let written = 0;
+      /** Why the runner ended the command, once it has. */
+      let stopped: Stop | undefined;
+      /** What the runner adds to stderr when it ends the command itself. */
+      let said = "";
+      const running: Running = {
+        runId: named?.id,
+        words: `the command \`${shownCommand(cmd)}\``,
+        stop: (why) => {
+          // A spawn that made no process leaves nothing to signal.
+          const leader = spawnedPid(child);
+          if (stopped || leader === undefined) {
+            return;
+          }
+          stopped = why;
+          clock.stop();
+          try {
+            if (signalGroup(leader, "SIGTERM") === "denied") {
+              resume(
+                Effect.fail(
+                  new Error(
+                    `command group ${leader} is not this user's to signal, so it was not stopped`
+                  )
+                )
+              );
+              return;
+            }
+          } catch (error) {
+            resume(Effect.fail(error));
+            return;
+          }
+          setTimeout(() => {
+            try {
+              signalGroup(leader, "SIGKILL");
+            } catch (error) {
+              console.warn(`could not kill command group ${leader}: ${error}`);
+            }
+          }, KILL_AFTER_MS).unref();
+        },
+      };
+      if (spawnedPid(child) !== undefined) {
+        live.add(running);
+      }
+      // Never a session's: a session's sweep of its workspace leaves what it
+      // runs there running (boundary/work.ts `agentCommandStarted`).
+      const executor = spawnedPid(child);
+      const letGo =
+        workspace && executor !== undefined
+          ? agentCommandStarted(workspace.id, executor)
+          : undefined;
+      const clock = commandClock(
+        timeoutMs ?? undefined,
+        named?.queueMaxMs ?? QUEUE_WAIT_MAX_MS,
+        (why) => {
+          said =
+            why ||
+            (timeoutMs
+              ? ""
+              : `\nCawCo: this command wrote nothing and did no work for ${secondsOf(QUIET_MS)} s, so it was stopped.\n`);
+          running.stop("expired");
+        },
+        (queue) => tellWait(named, queue)
+      );
+      // Its group's CPU time is a sign of life too: a command silent by
+      // nature (a large checkout's status, a repack) runs while it works.
+      const cpuWatch = new AbortController();
+      const leaderPid = spawnedPid(child);
+      if (leaderPid !== undefined) {
+        watchTreeCpu(leaderPid, () => clock.heard(), cpuWatch.signal);
+      }
+      const collect = (into: Buffer[]) => {
+        const scan = lines((line) => clock.line(line));
+        return (chunk: Buffer) => {
+          if (stopped === "overflowed") {
+            return;
+          }
+          clock.heard();
+          written += chunk.length;
+          if (written > OUTPUT_LIMIT) {
+            stdout.length = 0;
+            stderr.length = 0;
+            running.stop("overflowed");
+            resume(
+              Effect.fail(
+                new Error(
+                  `Command output passed ${OUTPUT_LIMIT} bytes: ${quote(cmd)}`
+                )
               )
             );
             return;
           }
-        } catch (error) {
-          reject(error);
-          return;
-        }
-        setTimeout(() => {
-          try {
-            signalGroup(leader, "SIGKILL");
-          } catch (error) {
-            console.warn(`could not kill command group ${leader}: ${error}`);
-          }
-        }, KILL_GRACE_MS).unref();
-      },
-    };
-    if (spawnedPid(child) !== undefined) {
-      live.add(running);
-    }
-    // Never a session's: a session's sweep of its workspace leaves what it
-    // runs there running (boundary/work.ts `agentCommandStarted`).
-    const executor = spawnedPid(child);
-    const letGo =
-      workspace && executor !== undefined
-        ? agentCommandStarted(workspace.id, executor)
-        : undefined;
-    const clock = commandClock(
-      timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      named?.queueMaxMs ?? QUEUE_WAIT_MAX_MS,
-      (why) => {
-        said = why;
-        running.stop("expired");
-      },
-      (queue) => tellWait(named, queue)
-    );
-    const collect = (into: Buffer[]) => {
-      const scan = lines((line) => clock.line(line));
-      return (chunk: Buffer) => {
+          into.push(chunk);
+          scan(chunk);
+        };
+      };
+      child.stdout.on("data", collect(stdout));
+      child.stderr.on("data", collect(stderr));
+      child.on("error", (error) => {
+        cpuWatch.abort();
+        clock.stop();
+        live.delete(running);
+        letGo?.();
+        resume(Effect.fail(error));
+      });
+      // A stopped command's KILL still comes after its leader closes: what is
+      // left of its group (a child that let go of the pipes) goes with it.
+      child.on("close", (code) => {
+        cpuWatch.abort();
+        clock.stop();
+        live.delete(running);
+        letGo?.();
         if (stopped === "overflowed") {
           return;
         }
-        written += chunk.length;
-        if (written > OUTPUT_LIMIT) {
-          stdout.length = 0;
-          stderr.length = 0;
-          running.stop("overflowed");
-          reject(
-            new Error(
-              `Command output passed ${OUTPUT_LIMIT} bytes: ${cmd.slice(0, 200)}`
-            )
-          );
-          return;
-        }
-        into.push(chunk);
-        scan(chunk);
-      };
-    };
-    child.stdout.on("data", collect(stdout));
-    child.stderr.on("data", collect(stderr));
-    child.on("error", (error) => {
-      clock.stop();
-      live.delete(running);
-      letGo?.();
-      reject(error);
-    });
-    // A stopped command's KILL still comes after its leader closes: what is
-    // left of its group (a child that let go of the pipes) goes with it.
-    child.on("close", (code) => {
-      clock.stop();
-      live.delete(running);
-      letGo?.();
-      if (stopped === "overflowed") {
-        return;
-      }
-      resolve({
-        ...(stopped === "cancelled" ? { cancelled: true as const } : {}),
-        exitCode: stopped === "expired" ? 124 : (code ?? 1),
-        stdout: Buffer.concat(stdout).toString("utf8"),
-        stderr: Buffer.concat(stderr).toString("utf8") + said,
+        resume(
+          Effect.succeed({
+            ...(stopped === "cancelled" ? { cancelled: true as const } : {}),
+            exitCode: stopped === "expired" ? 124 : (code ?? 1),
+            stdout: Buffer.concat(stdout).toString("utf8"),
+            stderr: Buffer.concat(stderr).toString("utf8") + said,
+          })
+        );
       });
-    });
-  });
+    })
+  );
 
 /** A commit name a move may name: a sha, or a ref of plain words. */
 const MOVE_TARGET = /^[\w./@^~-]+$/u;
@@ -647,7 +703,7 @@ const moveWords = async (workspace: WorkspaceRef): Promise<string> =>
 /**
  * The harness project config that commits no branch of `workspace`'s
  * origin holds change, of those reachable from `revs` there: core's
- * `HARNESS_CONFIG` (Claude Code's, OpenCode's and pi's project config) at
+ * `HARNESS_CONFIG` (each harness's project config) at
  * any depth and in any letter case, and every clone-side deny path at the
  * root (the placed skills and memory among them, srt's own names aside;
  * worktree-guard.ts `denyPathspecs`), by path. A host harness loads them at a workspace's next
@@ -725,7 +781,7 @@ const insideRead = async (
   const read = await runHubCommand(
     workspace.path,
     `${SAFE_GIT_SHELL}${cmd}`,
-    READ_TIMEOUT_MS,
+    undefined,
     workspace
   );
   return read.exitCode === 0
@@ -736,9 +792,6 @@ const insideRead = async (
           read.stderr.trim() || read.stdout.trim() || `exit ${read.exitCode}`,
       };
 };
-
-/** How long a move's reads inside the boundary may take. */
-const READ_TIMEOUT_MS = 60_000;
 
 /** The deny paths among NUL-ended `git diff --name-only -z` output. */
 const namesIn = (out: string): string[] =>
@@ -859,58 +912,68 @@ const onHost = async (
   }
   const deadline = Date.now() + run.queueMaxMs;
   let told = false;
-  try {
-    for (;;) {
-      const down = await whileSandboxDown(workspace, async () => {
-        const now = await hostGitRefusal(workspace);
-        if (now) {
-          return { exitCode: 1, stdout: "", stderr: `${now}\n` };
-        }
-        // In the copy as its layer holds it: a Linux view's, never the
-        // person's folder beneath it (layer.ts).
-        const [file = systemProgram("sh"), ...args] = inCopySync(
-          workspace.id,
-          cwd,
-          [systemProgram("sh"), "-c", cmd]
-        ).argv;
-        return await spawned({
-          file,
-          args,
-          cwd,
-          cmd,
-          env: {
-            ...SAFE_GIT_ENV,
-            GIT_LFS_SKIP_SMUDGE: "1",
-            TMPDIR: workspaceScratchDir(workspace.id),
-          },
-          timeoutMs,
-          workspace,
-          named: run,
-        });
+  /** Why the move waits, as the last look found the boundary. */
+  let words = "";
+  // Looked at every BUSY_LOOK_MS after the last look ended, for the run's
+  // `queueMaxMs` at most: the move's result, its cancel, or not yet.
+  const look = fromPromise(async (): Promise<CommandResult | undefined> => {
+    const down = await whileSandboxDown(workspace, async () => {
+      const now = await hostGitRefusal(workspace);
+      if (now) {
+        return { exitCode: 1, stdout: "", stderr: `${now}\n` };
+      }
+      // In the copy as its layer holds it: a Linux view's, never the
+      // person's folder beneath it (layer.ts).
+      const [file = systemProgram("sh"), ...args] = inCopySync(
+        workspace.id,
+        cwd,
+        [systemProgram("sh"), "-c", cmd]
+      ).argv;
+      return await spawned({
+        file,
+        args,
+        cwd,
+        cmd,
+        env: {
+          ...SAFE_GIT_ENV,
+          GIT_LFS_SKIP_SMUDGE: "1",
+          TMPDIR: workspaceScratchDir(workspace.id),
+        },
+        timeoutMs,
+        workspace,
+        named: run,
       });
-      if ("ran" in down) {
-        console.info(
-          `[workspace] ${workspace.id}: \`${shownCommand(cmd)}\` ran on the host, its sandbox down, as it writes ${writes.join(", ")}`
-        );
-        return down.ran.exitCode === 0
-          ? await largeFilesAfter(workspace, run.moves ?? "", down.ran)
-          : down.ran;
-      }
-      if (cancelledEarly.delete(run.id)) {
-        return CANCELLED;
-      }
-      const words = `${down.busy}, and the move writes ${writes.join(", ")} on the host with its sandbox down`;
-      if (Date.now() >= deadline) {
-        return {
-          exitCode: 1,
-          stdout: "",
-          stderr: `CawCo: the move did not run: ${words}, and it still did after ${Math.round(run.queueMaxMs / 1000)} s.\n`,
-        };
-      }
+    });
+    if ("ran" in down) {
+      console.info(
+        `[workspace] ${workspace.id}: \`${shownCommand(cmd)}\` ran on the host, its sandbox down, as it writes ${writes.join(", ")}`
+      );
+      return down.ran.exitCode === 0
+        ? await largeFilesAfter(workspace, run.moves ?? "", down.ran)
+        : down.ran;
+    }
+    if (cancelledEarly.delete(run.id)) {
+      return CANCELLED;
+    }
+    words = `${down.busy}, and the move writes ${writes.join(", ")} on the host with its sandbox down`;
+    if (Date.now() < deadline) {
       told = true;
       tellWait(run, { slot: "folder", holders: words });
-      await Bun.sleep(BUSY_LOOK_MS);
     }
+    return undefined;
+  });
+  try {
+    const looked = await runPromise(
+      lookUntil({ every: BUSY_LOOK_MS, deadlineMs: run.queueMaxMs }, look)
+    );
+    if (looked.kind === "found") {
+      return looked.value;
+    }
+    return {
+      exitCode: 1,
+      stdout: "",
+      stderr: `CawCo: the move did not run: ${words}, and it still did after ${Math.round(run.queueMaxMs / 1000)} s.\n`,
+    };
   } finally {
     if (told) {
       tellWait(run, null);

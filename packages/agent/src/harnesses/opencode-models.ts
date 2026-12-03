@@ -29,8 +29,10 @@ import { createHash } from "node:crypto";
 import { readFile, stat, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import { readWithin } from "@cawco/core/bounded";
 import { canonicalJson } from "@cawco/core/canonical-json";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import {
   type OpencodeCatalog,
   opencodeCatalog,
@@ -39,7 +41,10 @@ import { isRecord } from "@cawco/core/is-record";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { Effect } from "effect";
+import { every, runPromise } from "../daemon-runtime";
 import { delegationHubUrl } from "../delegation";
+import { fromPromise } from "../rejected";
 
 /** Where OpenCode 2.0.28 reads its catalog from (`models.url`, else its own `https://models.opencode.ai`). */
 const OPENCODE_MODELS_SOURCE =
@@ -50,13 +55,18 @@ const REFRESH_MS = 5 * 60_000;
 
 /**
  * One read's limit. Ours: OpenCode's own is 10 s, which the 5.6 MB catalog
- * missed on obelisk several times a day (its log, 2026-10-13/14); a minute
+ * missed on build-box several times a day (its log, 2026-10-13/14); a minute
  * outlasts a slow link without holding a session's start for long.
  */
+// @limit measured: OpenCode's own 10 s missed the 5.6 MB catalog on build-box several times a day (its log, 2026-10-13 and 14)
 const FETCH_TIMEOUT_MS = 60_000;
 
-/** Pauses before each read of one refresh: three reads, the later ones after a moment. Ours. */
-const ATTEMPT_DELAYS_MS = [0, 2000, 8000];
+/** One refresh's reads: three, the later ones after a moment (2–4 s, then 4–8 s). Ours. */
+const CATALOG_READS: BackoffPolicy = {
+  firstMs: 4000,
+  mostMs: 8000,
+  giveUp: { afterTries: 3 },
+};
 
 /** The file every server is launched on, beside the plugin it loads: one per hub this agent serves. */
 const opencodeModelsFile = (): string =>
@@ -95,7 +105,8 @@ class OpencodeModels {
   #confirmedAt = 0;
   #loaded: Promise<void> | null = null;
   #reading: Promise<void> | null = null;
-  #timer: ReturnType<typeof setInterval> | null = null;
+  /** Ends the refreshes, once {@link #start} began them. */
+  #timer: (() => void) | null = null;
 
   /** The file as the last agent left it. */
   #load(): Promise<void> {
@@ -159,26 +170,23 @@ class OpencodeModels {
     this.#confirmedAt = Date.now();
   }
 
-  /** The source read again (one read at a time), {@link ATTEMPT_DELAYS_MS} apart; throws the last failure. */
+  /** The source read again (one read at a time), on {@link CATALOG_READS}; throws the last failure. */
   refresh(): Promise<void> {
-    this.#reading ??= (async () => {
-      await this.#load();
-      let last: unknown;
-      for (const delay of ATTEMPT_DELAYS_MS) {
-        if (delay) {
-          await Bun.sleep(delay);
-        }
-        try {
-          await this.#readOnce();
-          return;
-        } catch (error) {
-          last = error;
-        }
-      }
-      throw new Error(
-        `OpenCode's model catalog could not be read from ${OPENCODE_MODELS_SOURCE}/api.json (${said(last)}, ${ATTEMPT_DELAYS_MS.length} tries)`
-      );
-    })().finally(() => {
+    // The promise edge of the refresh's reads.
+    this.#reading ??= runPromise(
+      Effect.gen({ self: this }, function* () {
+        yield* fromPromise(() => this.#load());
+        yield* fromPromise(() => this.#readOnce()).pipe(
+          Effect.retryOrElse(backoffSchedule(CATALOG_READS), (last, tried) =>
+            Effect.fail(
+              new Error(
+                `OpenCode's model catalog could not be read from ${OPENCODE_MODELS_SOURCE}/api.json (${said(last)}, ${tried.tries} tries)`
+              )
+            )
+          )
+        );
+      })
+    ).finally(() => {
       this.#reading = null;
     });
     return this.#reading;
@@ -235,6 +243,7 @@ class OpencodeModels {
     const entries = Object.fromEntries(
       ids.map((id) => [id, catalog[id] ?? null])
     );
+    // @limit measured: 16 hex characters are 64 bits of SHA-256; the model lists one machine holds, so two collide after about 2^32 names
     const value = createHash("sha256")
       .update(canonicalJson(entries))
       .digest("hex")
@@ -271,12 +280,15 @@ class OpencodeModels {
     if (this.#timer) {
       return;
     }
-    this.#timer = setInterval(() => {
-      this.refresh().catch((error: unknown) =>
-        console.warn(`[opencode] ${said(error)}; the held copy stays`)
-      );
-    }, REFRESH_MS);
-    this.#timer.unref();
+    this.#timer = every(
+      "opencode models",
+      REFRESH_MS,
+      Effect.promise(() =>
+        this.refresh().catch((error: unknown) =>
+          console.warn(`[opencode] ${said(error)}; the held copy stays`)
+        )
+      )
+    );
   }
 }
 

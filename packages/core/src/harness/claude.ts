@@ -47,6 +47,10 @@ export const CLAUDE = {
   accountDir: true,
 
   mcpPerFolder: false,
+  // "To control how one of your server's tools loads, set
+  // "anthropic/alwaysLoad" in that tool's _meta object"
+  // (code.claude.com/docs/en/mcp#per-tool-alwaysload).
+  mcpAlwaysLoadKey: "anthropic/alwaysLoad",
   homeLogin: "dir",
   soleProvider: "anthropic",
   ownProviderIds: false,
@@ -96,9 +100,10 @@ export const CLAUDE = {
     questions: ["AskUserQuestion"],
   },
   boardOnlyDenied: BOARD_ONLY,
-  curatorDenied: [...BOARD_ONLY, ...FETCH, ...SEARCH],
+  trimmerDenied: [...BOARD_ONLY, ...FETCH, ...SEARCH],
   // Denied-tool lists are written in its names: Claude Code refuses a
   // lowercase rule in settings.json.
+  cawcoTools: "mcp",
   deniedTools: { by: "own-settings" },
   hooks: { runs: "harness" },
 

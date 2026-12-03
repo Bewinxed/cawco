@@ -9,22 +9,16 @@ import {
   ARTIFACT_DOES,
   ARTIFACT_NAME,
   ARTIFACT_PICKS,
-  ARTIFACT_TITLE_LIMIT,
-  ASK_LIMIT,
   MADE_ARTIFACT_KINDS,
 } from "@cawco/core/artifact-kinds";
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
-import { CANVAS_LIMITS, SKELETON_TYPES } from "@cawco/core/canvas";
-import { CHOICE_LIMITS } from "@cawco/core/choices";
+import { SKELETON_TYPES } from "@cawco/core/canvas";
 import { COMMENT_LIMITS } from "@cawco/core/comments/model";
 import { PREVIEW_START_PATH } from "@cawco/core/preview/protocol";
 import {
-  CANVAS_SPEC_LIMITS,
-  DESIGN_MAP_LIMITS,
   DESIGN_MARKS,
   GRAPH_WIDTHS_SAID,
   INTERACTIONS,
-  SERVE_COMMAND_LIMIT,
   STATES_ENTRY,
   STORY_FILE,
   STORY_NAME,
@@ -36,15 +30,11 @@ import {
   MEASURE_SPEEDS,
 } from "@cawco/core/stage-measure";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { reachWords } from "@cawco/core/words/reach";
 import { z } from "zod";
+import { QUESTION_SHAPE } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
 import { PROGRAM_MAX } from "../decision-program";
-
-/** The longest name, handle or id an artifact tool takes. */
-const ARTIFACT_REF_MAX = 100;
-
-/** A workspace id, or the 8-character prefix delegate reports. */
-export const WORKSPACE_ID = /^[0-9a-f][0-9a-f-]{7,35}$/u;
 
 export const ARTIFACT_TOOLS = [
   "artifact_list",
@@ -71,43 +61,35 @@ export const isStateStory = (name: string): boolean => {
     STORY_NAME.test(story) && (file === undefined || STORY_FILE.test(file))
   );
 };
-/** Args one write may set. Our bound: a component's props. */
-export const ARGS_LIMIT = 100;
 
 /** A story's name in a tool's input: its pattern is the route's and the stage's to check, which say why. */
 const story = z.string();
 const argValues = z.record(z.string(), z.unknown());
 
-const id = z
-  .string()
-  .min(1)
-  .max(ARTIFACT_REF_MAX)
-  .describe("Its name, handle or id.");
+const id = z.string().min(1).describe("Its name, handle, id or cawco: link.");
 
 /** An Excalidraw element skeleton: its type, an id you choose, and Excalidraw's own fields. */
 const skeleton = z.looseObject({
   type: z.enum(SKELETON_TYPES),
-  id: z.string().min(1).max(100).optional(),
+  id: z.string().min(1).optional(),
 });
 
 /** A canvas's skeleton elements, as create and update take them. */
 const elements = z
   .array(skeleton)
   .min(1)
-  .max(CANVAS_LIMITS.elementsPerCall)
   .optional()
   .describe(
     'Excalidraw skeletons, like {"type":"rectangle","id":"api","x":0,"y":0,"width":160,"height":60,"label":{"text":"API"}}; an arrow binds with "start":{"id":"api"}; text wraps at its "width"; a childless frame takes what it covers.'
   );
 
 /** A story on a canvas: its export, or `file:Story` across states files. */
-const storyRef = z.string().min(1).max(1100);
+const storyRef = z.string().min(1);
 
 const does = z.enum(ARTIFACT_DOES);
 const ask = z
   .string()
   .min(1)
-  .max(ASK_LIMIT)
   .describe(
     'The line that heads the panel until they act: the act and its object in their words, like "Pick the head for the phone project page".'
   );
@@ -122,7 +104,6 @@ const title = z
       issue.input === undefined ? artifactToolWords.titleMissing : undefined,
   })
   .min(1)
-  .max(ARTIFACT_TITLE_LIMIT)
   .describe('What names it to the person everywhere, like "Title bars close".');
 
 /** A design graph's edges, groups and dials, as create and update take them. */
@@ -132,10 +113,9 @@ const canvasFields = {
       z.object({
         from: storyRef,
         to: storyRef,
-        label: z.string().max(CANVAS_SPEC_LIMITS.label).optional(),
+        label: z.string().optional(),
       })
     )
-    .max(CANVAS_SPEC_LIMITS.edges)
     .optional()
     .describe('Like [{"from":"Waiting","to":"Scanning"}].'),
   group: z
@@ -145,22 +125,23 @@ const canvasFields = {
   dials: z
     .array(
       z.object({
-        name: z.string().max(60),
-        label: z.string().max(CANVAS_SPEC_LIMITS.label).optional(),
+        name: z
+          .string()
+          .regex(/^[A-Za-z][\w-]*$/u, { error: artifactToolWords.dialName }),
+        label: z.string().optional(),
         kind: z.enum(["number", "color", "select", "toggle", "text", "action"]),
         group: z.string().optional(),
         min: z.number().optional(),
         max: z.number().optional(),
         step: z.number().positive().optional(),
-        unit: z.string().max(10).optional(),
-        options: z.array(z.string().max(100)).max(24).optional(),
+        unit: z.string().optional(),
+        options: z.array(z.string()).optional(),
         target: z.union([
           z.object({ cssVar: z.string().regex(/^--[\w-]+$/u) }),
-          z.object({ arg: z.string().min(1).max(100) }),
+          z.object({ arg: z.string().min(1) }),
         ]),
       })
     )
-    .max(CANVAS_SPEC_LIMITS.dials)
     .optional()
     .describe(
       'Like [{"name":"radius","kind":"number","unit":"px","target":{"cssVar":"--radius"}}].'
@@ -171,14 +152,13 @@ const canvasFields = {
 const designDirections = z
   .array(
     z.object({
-      file: z.string().max(1000).optional(),
+      file: z.string().optional(),
       html: z.string().optional(),
       dir: z.string().optional(),
-      name: z.string().max(CANVAS_SPEC_LIMITS.label),
-      line: z.string().max(CANVAS_SPEC_LIMITS.directionLine),
+      name: z.string(),
+      line: z.string(),
     })
   )
-  .max(CANVAS_SPEC_LIMITS.files)
   .optional();
 
 /** What a design folder holds, as its agent marks it (core `DESIGN_MARKS`). */
@@ -192,7 +172,6 @@ const designMark = z
 const mermaid = z
   .string()
   .min(1)
-  .max(CANVAS_LIMITS.mermaid)
   .optional()
   .describe('Mermaid, like "flowchart LR; A --> B".');
 
@@ -200,7 +179,7 @@ export const artifactCreate = {
   name: "artifact_create" as const,
   description:
     "Something opened in the person's panel for them to act on: a decision page, the design graph, a preview or a canvas. " +
-    "Use it when they must pick, judge, try or draw, once the `show` skill has chosen `does`, `ask` and `kind`; proof, plans and finished work go in your own words, and a task attempt's result by task_result.",
+    "Use it when they must pick, judge, try or draw, once the `show` skill has chosen `does`, `ask` and `kind`; it waits on them while a card or direction is unpicked. Proof, plans and finished work go in your own words, a task attempt's result by task_result.",
   input: {
     kind: z
       .enum(MADE_ARTIFACT_KINDS)
@@ -216,7 +195,7 @@ export const artifactCreate = {
       .string()
       .regex(ARTIFACT_NAME)
       .describe(
-        "Like onboarding. The same kind and name again replaces it, picks kept, whoever in your delegation tree made it."
+        "Like onboarding. The same kind and name again replaces it, picks kept, whoever in your line made it."
       ),
     program: z
       .string()
@@ -234,11 +213,8 @@ export const artifactCreate = {
       .describe("A page's whole document."),
     file: z
       .union([
-        z.string().min(1).max(1000).regex(STATES_ENTRY),
-        z
-          .array(z.string().min(1).max(1000).regex(STATES_ENTRY))
-          .min(1)
-          .max(CANVAS_SPEC_LIMITS.files),
+        z.string().min(1).regex(STATES_ENTRY),
+        z.array(z.string().min(1).regex(STATES_ENTRY)).min(1),
       ])
       .optional()
       .describe("Each story they judge, `path:Story`; whole with reading."),
@@ -249,40 +225,41 @@ export const artifactCreate = {
     pick: pick.describe(
       `Required with directions or a decision page's cards. ${artifactToolWords.pickJudged}`
     ),
-    dir: z.string().startsWith("/").max(4096).optional().describe("Absolute."),
+    // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
+    dir: z
+      .string()
+      .min(1)
+      .max(4096)
+      .optional()
+      .describe("Absolute, or from `at`'s root."),
     content: designMark,
     port: z
       .number()
       .int()
       .min(1)
+      // @limit external: a TCP port is 16 bits, 1 to 65,535 (RFC 9293 §3.1)
       .max(65_535)
       .optional()
       .describe("A dev server's port."),
     path: z
       .string()
       .regex(PREVIEW_START_PATH)
-      .max(2000)
       .optional()
       .describe("Its start page, like /settings."),
-    machine: z
+    at: z
       .string()
       .min(1)
-      .max(200)
       .optional()
-      .describe("A `dir`'s machine; default yours."),
-    workspace: z
-      .string()
-      .regex(WORKSPACE_ID)
-      .optional()
-      .describe("Whose server the port is: yours (default) or a delegate's."),
+      .describe(
+        `${reachWords.place}: where file, dir and serve.cwd are read from; default yours. ${reachWords.sees} serve runs there only with the copy right. ${reachWords.copies}`
+      ),
     serve: z
       .object({
-        command: z.string().min(1).max(SERVE_COMMAND_LIMIT),
+        command: z.string().min(1),
         cwd: z
           .string()
-          .max(1000)
           .optional()
-          .describe("The app's folder: absolute, or from yours (default)."),
+          .describe("The app's folder: absolute, or from `at`'s root."),
       })
       .optional()
       .describe(
@@ -300,7 +277,7 @@ export const artifactCreate = {
       .boolean()
       .optional()
       .describe(
-        'true: made for Preview("<name>") in a block of your reply; their panel stays as it is.'
+        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is. Use it for what reads whole in a reply\'s column the presence line names, or across its full width in a block that takes it (sized "full", or a Table wider than the column); anything wider opens in the panel, inline left out.'
       ),
   },
 };
@@ -308,11 +285,11 @@ export const artifactCreate = {
 export const artifactUpdate = {
   name: "artifact_update" as const,
   description:
-    "Changes an artifact of yours or your delegation tree's, or one a cold session of your project left. Use it to revise one the person has open; the later write wins.",
+    "Changes an artifact of yours or your line's (the sessions above you and those under you), or one a cold session of your project left. Use it to revise one the person has open; the later write wins.",
   input: {
     id,
     elements: elements.describe(
-      "Excalidraw skeletons as artifact_create takes them; one whose id is there replaces it."
+      "As artifact_create's; one whose id is there replaces it."
     ),
     mermaid,
     args: z
@@ -337,9 +314,8 @@ export const artifactUpdate = {
       .optional()
       .describe("Adds, duplicates, removes or moves a component's story."),
     delete: z
-      .array(z.string().min(1).max(100))
+      .array(z.string().min(1))
       .min(1)
-      .max(CANVAS_LIMITS.deletePerCall)
       .optional()
       .describe("A canvas's element ids to remove."),
     statements: z
@@ -360,9 +336,12 @@ export const artifactUpdate = {
     title: title.optional().describe("A new title."),
     pick: pick.describe("Where its pick is made, as artifact_create's."),
     ...canvasFields,
+    edges: canvasFields.edges.describe("As artifact_create's."),
+    dials: canvasFields.dials.describe("As artifact_create's."),
     dir: z
       .string()
       .startsWith("/")
+      // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
       .max(4096)
       .optional()
       .describe("A folder preview's or design folder's dir again."),
@@ -375,14 +354,14 @@ export const artifactUpdate = {
         z.union([
           z.object({
             op: z.enum(["add", "replace", "test"]),
-            path: z.string().max(1000),
+            path: z.string(),
             value: z.unknown(),
           }),
-          z.object({ op: z.literal("remove"), path: z.string().max(1000) }),
+          z.object({ op: z.literal("remove"), path: z.string() }),
           z.object({
             op: z.enum(["move", "copy"]),
-            from: z.string().max(1000),
-            path: z.string().max(1000),
+            from: z.string(),
+            path: z.string(),
           }),
         ])
       )
@@ -407,12 +386,12 @@ export const measureAsk = z.object({
   on: z
     .union([
       z.object({
-        role: z.string().min(1).max(100),
-        name: z.string().max(200).optional(),
+        role: z.string().min(1),
+        name: z.string().optional(),
       }),
-      z.object({ text: z.string().min(1).max(200) }),
-      z.object({ testId: z.string().min(1).max(200) }),
-      z.object({ selector: z.string().min(1).max(500) }),
+      z.object({ text: z.string().min(1) }),
+      z.object({ testId: z.string().min(1) }),
+      z.object({ selector: z.string().min(1) }),
     ])
     .optional()
     .describe(
@@ -427,10 +406,10 @@ export const measureAsk = z.object({
   repeats: z
     .number()
     .int()
-    .min(MEASURE_REPEATS)
+    .min(1)
     .optional()
     .describe(
-      `Memory repeats; ${MEASURE_REPEATS} when left out, 13 when a counter grows with fit under 0.9.`
+      `Memory repeats; ${MEASURE_REPEATS} when left out, as fuite repeats; 13 when a counter grows with fit under 0.9.`
     ),
   speed: z
     .enum(MEASURE_SPEEDS)
@@ -445,7 +424,9 @@ export const artifactRead = {
   description:
     "The person's picks, notes and values on an artifact, each choice picked or not. Use it when the person has acted on an artifact, or to see one as they see it.",
   input: {
-    id: id.optional().describe("Its name, handle or id; none, your newest."),
+    id: id
+      .optional()
+      .describe("Its name, handle, id or cawco: link; none, your newest."),
     since: z
       .number()
       .int()
@@ -464,7 +445,10 @@ export const artifactRead = {
       .enum(["summary", "story"])
       .optional()
       .describe("story: a component story's args."),
-    story: z.string().optional(),
+    story: z
+      .string()
+      .optional()
+      .describe("With detail story: the story whose args it answers."),
     save: z
       .string()
       .optional()
@@ -492,7 +476,7 @@ export const artifactRead = {
       ])
       .optional()
       .describe(
-        "A preview or page drawn in this state (its link's ?query or #hash); a component frame, adding its style delta."
+        "A preview or page drawn in this state (its link's ?query or #hash); a component frame, adding its style delta, drawn as mounted (its play runs only under measure)."
       ),
     render: z.boolean().optional().describe("Draws it now."),
     layout: z
@@ -516,12 +500,11 @@ export const LIST_PAGE = 25;
 export const artifactList = {
   name: "artifact_list" as const,
   description:
-    "Every artifact your artifact tools act on (yours, your tree's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
+    "Every artifact your artifact tools act on (yours, your line's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
     "Use it to find an artifact's name before acting on it; what you asked the person is in open_items.",
   input: {
     cursor: z
       .string()
-      .max(60)
       .optional()
       .describe(
         `A page's next_cursor, for the older ones; ${LIST_PAGE} a page.`
@@ -532,7 +515,7 @@ export const artifactList = {
 export const artifactShow = {
   name: "artifact_show" as const,
   description:
-    "Brings an artifact, yours or your delegation tree's, to the front of your panel at its newest version. Use it to open one a delegate handed you, or to put one back in front of the person.",
+    "Brings an artifact you see to the front of your panel at its newest version. Use it when a delegate handed you one the person must see, or to put one back in front of them.",
   input: { id },
 };
 
@@ -568,23 +551,38 @@ export const designMap = {
     dir: z
       .string()
       .min(1)
-      .max(1000)
       .optional()
-      .describe("From your workspace's root; default its source folder."),
-    query: z.string().min(1).max(100).optional(),
+      .describe("From `at`'s root; default its source folder."),
+    at: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        `Whose library: ${reachWords.work}; default yours. ${reachWords.sees}`
+      ),
+    query: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Only the components whose name holds it."),
     component: z
       .string()
       .min(1)
-      .max(1000)
       .optional()
       .describe(
         "A component's file: answers its card, with props, stories, moves and call sites."
       ),
-    limit: z.number().int().min(1).max(DESIGN_MAP_LIMITS.max).optional(),
-    cursor: z.string().max(20).optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("Components a page holds."),
+    cursor: z.string().optional().describe("A page's next_cursor."),
   },
 };
 
+// @limit external: pin is a handle of 6 or more characters (handles.ts) or a UUID of 36
 const pin = z.string().min(6).max(36).describe("Its handle or id.");
 
 export const commentRead = {
@@ -594,8 +592,11 @@ export const commentRead = {
   input: {
     artifact: id
       .optional()
-      .describe("Its name, handle or id; none, all of yours."),
-    filter: z.enum(["open", "resolved", "all"]).default("open"),
+      .describe("Its name, handle, id or cawco: link; none, all of yours."),
+    filter: z
+      .enum(["open", "resolved", "all"])
+      .default("open")
+      .describe("Which pins: open (default), resolved or all."),
     since: z
       .string()
       .datetime()
@@ -607,20 +608,20 @@ export const commentRead = {
 export const commentReply = {
   name: "comment_reply" as const,
   description:
-    "Answers in a pin's thread. Use it to reply to a pin; once your change answers it, comment_resolve closes it.",
+    "Answers in a pin's thread. Use it when you reply to a pin; once your change answers it, comment_resolve closes it.",
   input: {
     pin,
-    text: z.string().min(1).max(COMMENT_LIMITS.text),
+    text: z
+      .string()
+      .min(1)
+      .describe("Your reply, as they read it in the thread."),
     files: z
       .array(z.string().min(1).max(COMMENT_LIMITS.file))
       .optional()
       .describe("After a change, the files it changed."),
-    asks: z
-      .boolean()
-      .optional()
-      .describe(
-        "true when the reply needs their answer or pick: it reaches them in Needs you until they reply or resolve, so leave the pin open. A fix, a done or an FYI goes without it and stays on the page."
-      ),
+    question: QUESTION_SHAPE.optional().describe(
+      "When the reply needs their choice: the question, as ask takes it."
+    ),
   },
 };
 
@@ -632,7 +633,6 @@ export const commentResolve = {
     text: z
       .string()
       .min(1)
-      .max(COMMENT_LIMITS.text)
       .optional()
       .describe("A last line in its thread, when it helps."),
   },
@@ -641,22 +641,31 @@ export const commentResolve = {
 export const questionClose = {
   name: "question_close" as const,
   description:
-    "Closes a question your tree put to the person, so they are asked it no more; nothing is deleted. Use it when open_items lists it answered and you acted on it, or when it no longer applies.",
+    "Closes a question put to the person; nothing is deleted. Use it when you acted on his answer, or when a question's work has moved on.",
   input: {
     question: z
       .string()
       .min(1)
-      .max(400)
-      .describe("Its link from open_items, or <page>#<card>."),
+      .describe(
+        "A card's link from open_items or <page>#<card>, or a question's request id (ask_…)."
+      ),
     as: z
       .enum(["taken", "withdrawn"])
-      .describe("taken: you acted on his answer. withdrawn: superseded."),
+      .describe(
+        "taken: you acted on his answer to a card. withdrawn: its work moved on."
+      ),
     why: z
       .string()
       .min(1)
-      .max(CHOICE_LIMITS.why)
       .describe(
-        "taken: his words you acted on, quoted. withdrawn: what superseded it."
+        "taken: his words you acted on, quoted. withdrawn: what overtook it."
+      ),
+    evidence: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Another session's question: its task closed (tsk-12), its to-do ticked (link), step (its step ticked), or a newer ask_…."
       ),
   },
 };
@@ -664,29 +673,31 @@ export const questionClose = {
 export const recordPick = {
   name: "record_pick" as const,
   description:
-    "Records the person's pick on a decision card from his own words: his comment on that page or a message he typed, quoted on the card for him to change. Use it only when his words plainly answer the card; a question, a doubt or a maybe picks nothing.",
+    "Records the person's answer to a decision card or a question (ask_…) from his own words, quoted for him to change. Use it when his message or comment plainly answers one.",
   input: {
     card: z
       .string()
-      .min(3)
-      .max(ARTIFACT_REF_MAX + CHOICE_LIMITS.id + 1)
-      .describe("<page>#<card>."),
+      .describe("<page>#<card>, or a question's request id (ask_…)."),
     options: z
-      .array(z.string().min(1).max(CHOICE_LIMITS.option))
+      .array(z.string().min(1))
       .min(1)
-      .max(CHOICE_LIMITS.options)
-      .describe("The option ids his words pick."),
-    pin: pin.optional().describe("His comment on that page."),
+      .optional()
+      .describe("A card: the option ids his words pick."),
+    answers: z
+      .record(z.string(), z.string().min(1))
+      .optional()
+      .describe(
+        "A question: each question's exact text → the label he picks, or his words."
+      ),
+    pin: pin.optional().describe("A card: his comment on that page."),
     message: z
       .string()
       .min(1)
-      .max(200)
       .optional()
       .describe("His message: a find hit's ref, or its id."),
     quote: z
       .string()
       .min(1)
-      .max(CHOICE_LIMITS.quote)
       .describe("His words that answer it, copied as written."),
   },
 };
@@ -696,20 +707,11 @@ export const settle = {
   description:
     "Picks an option on a decision card that the project's Who decides gives you as a member. Use it on a card of yours whose kind goes to the agent that asked, or on a card the hub sent you to settle.",
   input: {
-    card: z
-      .string()
-      .min(3)
-      .max(ARTIFACT_REF_MAX + CHOICE_LIMITS.id + 1)
-      .describe("<page>#<card>."),
-    option: z.string().min(1).max(CHOICE_LIMITS.option).describe("Its id."),
-    why: z
-      .string()
-      .min(1)
-      .max(CHOICE_LIMITS.why)
-      .describe("One sentence: the fact that decides it."),
+    card: z.string().describe("<page>#<card>."),
+    option: z.string().min(1).describe("Its id."),
+    why: z.string().min(1).describe("One sentence: the fact that decides it."),
     sources: z
-      .array(z.string().min(1).max(CHOICE_LIMITS.source))
-      .max(CHOICE_LIMITS.sources)
+      .array(z.string().min(1))
       .describe(
         "Links or repository paths it rests on; common practice names an https link."
       ),

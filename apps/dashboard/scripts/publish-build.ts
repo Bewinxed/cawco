@@ -5,7 +5,7 @@
  * so `build/` is always a whole build: the old one or the new one.
  *
  * The build it replaces stays as `.build-old` until the next publish: a tab
- * still holding the old pages asks for the old hashed assets, and serve.js
+ * still holding the old pages asks for the old hashed assets, and serve.ts
  * answers them from there instead of with a 404 (a stylesheet that 404s
  * leaves the page unstyled).
  *

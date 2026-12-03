@@ -63,7 +63,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "jude",
-    email: "jude@petralab.ai",
+    email: "jude@example.com",
     hue: "amber",
     label: null,
     order: 0,
@@ -71,7 +71,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "research",
-    email: "research-operations@petralab-industries.com",
+    email: "research-operations@example.com",
     hue: "green",
     label: "Research ops",
     order: 1,
@@ -79,7 +79,7 @@ const ACCOUNTS: Account[] = [
   {
     ...SUBSCRIPTION,
     id: "design",
-    email: "design-studio-shared-workspace@petralab-industries.com",
+    email: "design-studio-shared-workspace@example.com",
     hue: "cyan",
     label: "Design studio",
     order: 2,
@@ -143,7 +143,7 @@ const machine = (id: string, online: boolean): Machine => ({
 const RUNNING: CawRunning[] = [
   {
     id: "a41",
-    cwd: "/home/bewinxed/.worktrees/cockpit-a41",
+    cwd: "/home/you/.worktrees/cockpit-a41",
     kind: "attempt",
     machineId: "build-box",
     offline: false,
@@ -154,7 +154,7 @@ const RUNNING: CawRunning[] = [
   },
   {
     id: "d41a",
-    cwd: "/home/bewinxed/.worktrees/cockpit-d41a",
+    cwd: "/home/you/.worktrees/cockpit-d41a",
     kind: "delegate",
     machineId: "build-box",
     offline: false,
@@ -165,7 +165,7 @@ const RUNNING: CawRunning[] = [
   },
   {
     id: "a47",
-    cwd: "/home/bewinxed/.worktrees/cockpit-a47",
+    cwd: "/home/you/.worktrees/cockpit-a47",
     kind: "attempt",
     machineId: "kestrel",
     offline: true,
@@ -312,6 +312,7 @@ export class FixtureCaw {
   #viewOf(on: boolean): ProjectConversationView {
     return {
       attemptsHearComments: true,
+      outsiders: "hold",
       changesSettings: false,
       harness: CHAT.harness,
       hearsTasks: true,

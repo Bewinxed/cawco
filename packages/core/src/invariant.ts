@@ -63,7 +63,7 @@ export const LAWS = {
    * which the agent repairs there (boundary/looks.ts `repairJudge`: the judge
    * started again, else what uses the workspace ended) and stays up. Its exit
    * cut every other workspace's call off, and its start revived the same
-   * state, which the next close broke again (obelisk, 2026-10-18).
+   * state, which the next close broke again (build-box, 2026-10-18).
    *
    * Born red: boundary/looks.ts `judgesAnswer` records its line.
    */

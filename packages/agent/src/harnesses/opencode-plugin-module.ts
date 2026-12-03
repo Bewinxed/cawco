@@ -104,6 +104,7 @@ import {
   hookToolInputBack,
 } from "@cawco/core/hooks";
 import { SESSION_CAWCO_ENV } from "@cawco/core/session-env";
+import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type * as Judge from "@cawco/core/workspace-judge";
@@ -334,7 +335,7 @@ const workspaceOf = (directory: string): Holding | undefined => {
   const [top] = (
     at.startsWith(`${worktrees}/`) ? at.slice(worktrees.length + 1) : ""
   ).split("/");
-  const hit = damaged.find(({ id }) => top?.endsWith(`-${id.slice(0, 8)}`));
+  const hit = damaged.find(({ id }) => top?.endsWith(`-${shortId(id)}`));
   if (hit) {
     throw new Error(
       `cawco: workspace ${hit.id}'s record is damaged: ${hit.damage}. Archive the workspace to remove it.`
@@ -389,6 +390,29 @@ const boundaryOf = (id: string, root: string): HeldBoundary => {
   };
 };
 
+// Workspace `id`'s judge and policy; what cannot be read refuses
+// `refusing` (a tool's name, a request).
+const judgeOf = async (
+  id: string,
+  refusing: string
+): Promise<{ judge: typeof Judge; policy: Judge.Policy }> => {
+  const state = `${settings.workspaces}/${id}`;
+  try {
+    const judge: typeof Judge = await import(
+      `${state}/${settings.judgeScript}`
+    );
+    return {
+      judge,
+      policy: judge.readPolicy(`${state}/${settings.workspacePolicyName}`),
+    };
+  } catch (error) {
+    throw new Error(
+      `cawco: ${refusing} was refused: workspace ${id}'s file policy could not be read (${said(error)}).`,
+      { cause: error }
+    );
+  }
+};
+
 // Judges a call of workspace `id`'s session by the workspace's policy, and
 // throws its refusal. A judge or policy that cannot be read refuses it too.
 const judgeIn = async (
@@ -397,24 +421,34 @@ const judgeIn = async (
   input: unknown,
   directory: string
 ): Promise<void> => {
-  const state = `${settings.workspaces}/${id}`;
-  let judge: typeof Judge;
-  let policy: Judge.Policy;
-  try {
-    judge = await import(`${state}/${settings.judgeScript}`);
-    policy = judge.readPolicy(`${state}/${settings.workspacePolicyName}`);
-  } catch (error) {
-    throw new Error(
-      `cawco: ${tool} was refused: workspace ${id}'s file policy could not be read (${said(error)}).`,
-      { cause: error }
-    );
-  }
+  const { judge, policy } = await judgeOf(id, tool);
   const verdict = judge.judgeCall(policy, {
     harness: "opencode",
     tool,
     input,
     cwd: directory,
     toolOutput,
+  });
+  if (!verdict.ok) {
+    throw new Error(verdict.reason);
+  }
+};
+
+// Refuses a bounded session's model request, by throwing, while an
+// AGENTS.md OpenCode reads from the clone's root down to `directory` leads
+// out of what workspace `id` reads: OpenCode rereads one that changes, into
+// the turn's next request (the probe's `oc-midturn-watch`), with no tool
+// call between for the judge to refuse.
+const judgeInstructionsIn = async (
+  id: string,
+  directory: string
+): Promise<void> => {
+  const { judge, policy } = await judgeOf(id, "this request");
+  const verdict = judge.judgeInstructions(policy, {
+    harness: "opencode",
+    cwd: directory,
+    reading: [],
+    refusing: "this request",
   });
   if (!verdict.ok) {
     throw new Error(verdict.reason);
@@ -430,7 +464,9 @@ const judgeIn = async (
 // only after every `execute.after` hook has run, and leaves alone a result
 // whose metadata names `truncated` ("if(D.metadata?.truncated!==void 0)
 // return D"), so the result this answers is never cut again.
+// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (OpenCode's tool truncation, packages/opencode/src/tool/truncation.ts)
 const OUTPUT_LINES = 2000;
+// @limit external: OpenCode's own cut of a tool's output, 2000 lines or 51,200 bytes, which this reproduces for a workspace session's call (OpenCode's tool truncation, packages/opencode/src/tool/truncation.ts)
 const OUTPUT_BYTES = 51_200;
 
 /** What a tool call answers. */
@@ -605,6 +641,7 @@ const withoutSecret = (input: unknown): unknown => {
   return rest;
 };
 
+// @limit external: Claude Code's BASH_MAX_OUTPUT_LENGTH, default 30000 (https://code.claude.com/docs/en/env-vars); OpenCode's bash output is held to the same
 const OUTPUT_LIMIT = 30_000;
 
 /** What `shell` is called with. */
@@ -634,6 +671,7 @@ const runShell = async (
   context: CallContext,
   directory: string
 ): Promise<ToolResult> => {
+  // @limit external: Claude Code's BASH_MAX_TIMEOUT_MS, default 600000 (https://code.claude.com/docs/en/env-vars); OpenCode is held to the same
   const timeout = Math.min(input.timeout ?? 120_000, 600_000);
   const env = {
     ...cleanEnv({ ...process.env }),
@@ -1279,9 +1317,9 @@ const placeMcp = (
 type McpEditor = Parameters<Parameters<Context["mcp"]["transform"]>[0]>[0];
 type McpServer = ReturnType<McpEditor["list"]>[number][1];
 
-/** What a location reaches its local servers by. */
+/** What a location reaches the fleet's servers by. */
 interface McpGate {
-  /** The fleet's servers its gate runs on the host. */
+  /** The fleet's servers its gate runs on the host, or relays with their headers. */
   gated: Set<string>;
   /** Its gate: its workspace's, else its folder's (core `folderGateId`). */
   id: string;
@@ -1289,9 +1327,11 @@ interface McpGate {
   key: string | undefined;
 }
 
-// One local server of a location: through its gate when the gate runs it,
-// off when it is a browser tool, else on the machine's data dir.
-const settleLocal = (
+// One server of a location: through its gate when it is the fleet's (one
+// with a command run on the host, a remote one relayed with its headers, so
+// OpenCode holds no fleet server's key); else, a local one off when it is a
+// browser tool, or on the machine's data dir.
+const settleServer = (
   editor: McpEditor,
   gate: McpGate,
   name: string,
@@ -1342,7 +1382,8 @@ const transformMcp = async (ctx: Context, here: Here): Promise<void> => {
     // process for the location's gate, started at its first call (the
     // agent's mcp-host.ts): the location dials its gate, and starts none of
     // them itself, as OpenCode's own "Servers connect automatically"
-    // (opencode.ai/docs/mcp-servers) would at the location's start. A
+    // (opencode.ai/docs/mcp-servers) would at the location's start. Each
+    // remote fleet server comes through the gate too, which adds its headers. A
     // workspace's gate is the workspace's, chrome-devtools through its
     // browser door. A location in no workspace is its folder's, which every
     // session there shares, so it takes no chrome-devtools, whose one
@@ -1357,8 +1398,8 @@ const transformMcp = async (ctx: Context, here: Here): Promise<void> => {
       key: hostKey(),
     };
     for (const [name, config] of [...editor.list()]) {
-      if (config.type === "local") {
-        settleLocal(editor, gate, name, config.timeout);
+      if (config.type === "local" || gate.gated.has(name)) {
+        settleServer(editor, gate, name, config.timeout);
       }
     }
   });
@@ -1710,11 +1751,15 @@ const plugin: Plugin.Plugin = {
     await transformMcp(ctx, here);
     await hookTools(ctx, here, instanceOf);
     if (here.holding) {
-      await ctx.session.hook("context", (event) => {
+      await ctx.session.hook("context", async (event) => {
+        const bounded = here.bounded(event.sessionID);
         if (event.tools.shell) {
-          event.tools.shell.description = here.bounded(event.sessionID)
+          event.tools.shell.description = bounded
             ? BOUNDED_SHELL_DESCRIPTION
             : HOST_SHELL_DESCRIPTION;
+        }
+        if (bounded && here.workspace) {
+          await judgeInstructionsIn(here.workspace, here.directory);
         }
       });
     }

@@ -26,20 +26,20 @@ import {
   type PasskeyScanArgs,
   type PasskeyStatusFrame,
 } from "@cawco/core/browser";
+import { Effect } from "effect";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
-import type { AgentCall } from "./machine-answers";
+import type { AgentAsk } from "./machine-answers";
 
 /** How long the relay waits for a BLE advert before timing out. */
 const PASSKEY_RELAY_TIMEOUT_MS = 30_000;
-
-/** How long a machine gets to take a scan command. */
-const SCAN_CALL_MS = 5000;
 
 /** One relay attempt in flight, by browser key. */
 interface RelayAttempt {
   key: BrowserKey;
   /** The machines told to scan. */
   scanning: { id: string; name: string }[];
+  /** When its scan started. */
+  startedAt: number;
   status: PasskeyRelayStatus;
   /** The timer that times the attempt out. */
   timer: HubTimer;
@@ -49,10 +49,10 @@ export interface PasskeyRelayDeps {
   /** Tells every dashboard something. */
   broadcast: (frame: PasskeyStatusFrame) => void;
   /** Sends a command to a machine's daemon; scanning is best-effort, so its answer is not read. */
-  call: AgentCall;
+  call: AgentAsk;
   /** Whether the machine reported a BLE adapter (browsers.ts). */
   hasBle: (machineId: string) => boolean;
-  lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
+  lifetime: Pick<HubLifetimeShape, "after" | "cancel" | "fork">;
   /** The name a machine is called by. */
   machineName: (machineId: string) => string;
   /** The machines whose socket the hub holds now. */
@@ -83,18 +83,22 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
   const stopScanning = (attempt: RelayAttempt): void => {
     deps.lifetime.cancel(attempt.timer);
     for (const machine of attempt.scanning) {
-      deps
-        .call(
-          machine.id,
-          PASSKEY_SCAN_STOP,
-          [{ key: attempt.key } satisfies PasskeyScanArgs],
-          SCAN_CALL_MS
-        )
-        .catch((error: unknown) => {
-          console.info(
-            `[passkey] stop-scan to ${machine.name} not delivered: ${String(error)}`
-          );
-        });
+      deps.lifetime.fork(
+        "passkey scan stopped",
+        deps
+          .call(machine.id, PASSKEY_SCAN_STOP, [
+            { key: attempt.key } satisfies PasskeyScanArgs,
+          ])
+          .pipe(
+            Effect.catchDefect((cause) =>
+              Effect.sync(() =>
+                console.info(
+                  `[passkey] stop-scan to ${machine.name} not delivered: ${String(cause)}`
+                )
+              )
+            )
+          )
+      );
     }
   };
 
@@ -145,6 +149,7 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
       const attempt: RelayAttempt = {
         key,
         scanning,
+        startedAt: Date.now(),
         status: "scanning",
         timer: deps.lifetime.after(
           "passkey relay timed out",
@@ -154,18 +159,22 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
       };
       attempts.set(key, attempt);
       for (const machine of scanning) {
-        deps
-          .call(
-            machine.id,
-            PASSKEY_SCAN_START,
-            [{ key } satisfies PasskeyScanArgs],
-            SCAN_CALL_MS
-          )
-          .catch((error: unknown) => {
-            console.info(
-              `[passkey] scan-start to ${machine.name} not delivered: ${String(error)}`
-            );
-          });
+        deps.lifetime.fork(
+          "passkey scan started",
+          deps
+            .call(machine.id, PASSKEY_SCAN_START, [
+              { key } satisfies PasskeyScanArgs,
+            ])
+            .pipe(
+              Effect.catchDefect((cause) =>
+                Effect.sync(() =>
+                  console.info(
+                    `[passkey] scan-start to ${machine.name} not delivered: ${String(cause)}`
+                  )
+                )
+              )
+            )
+        );
       }
       tell(key, "scanning", scanning);
     },

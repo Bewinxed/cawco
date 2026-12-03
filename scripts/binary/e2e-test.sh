@@ -63,7 +63,7 @@ RIGS=(hubself rollback migration handover sandbox)
 declare -A RIG_MACHINES=([hubself]=1 [rollback]=1 [migration]=1 [handover]=2 [sandbox]=2)
 # THE HOST USER'S INOTIFY INSTANCES are every rig's to share. The kernel charges an instance to its user in each user
 # namespace up to the initial one, and every rootless container's namespace is the host user's, so all machines of
-# every rig, and the host user's own processes, draw on one fs.inotify.max_user_instances (384 on obelisk). Run A of
+# every rig, and the host user's own processes, draw on one fs.inotify.max_user_instances (384 on build-box). Run A of
 # 2026-10-15 ran out: the agent's watch failed with "EMFILE: too many open files, watch '/home/cawco/.pi/agent'". Each
 # machine holds its instances for its whole life, so the orchestrator starts a rig only while the machines running and
 # its own fit. INOTIFY_PER_MACHINE is a machine's budget: CawCo's own processes held 5 measured on a scratch fleet
@@ -1371,7 +1371,7 @@ handover_on_joined_machine() {
   [[ "$oldend" == "$(endpoint_of "$old")" && -n "$oldpid" ]]
   # Three sessions running on the joined machine's keeper before its update.
   start_before "$jid" "$joinerc" "$rigdir/handover-before.txt" handover-1 handover-2 handover-3
-  # The hub's machine holds what earlier updates left, as uwucloud held 322 runtime folders: builds no install keeps
+  # The hub's machine holds what earlier updates left, as cloud-runner held 322 runtime folders: builds no install keeps
   # and no process runs, in runtime/ and versions/. Two runtime folders a live process uses stay: one it runs from,
   # as a workspace's srt host and its ripgrep run from the runtime folder of the build that started them (`sleep`
   # copied in as its `srt/rg`), and one it holds open, as every CawCo process holds its build's (core runtime.ts
@@ -1474,7 +1474,7 @@ handover_on_joined_machine() {
   wait_until 90 '[[ "$(as_user "$joinerc" systemctl --user list-unit-files --no-legend "cawco-sessiond*.service" | awk "{print \$1}")" == "$(unit_of "'"$new"'")" ]]'
 }
 # A machine the update helper of a build before the runtime/ prune updated keeps every runtime folder earlier updates
-# left, as obelisk-of-light held 475 (76 GB) after 0.1.13-nightly.8241 was applied by 8236's helper. With no update
+# left, as build-box held 475 (76 GB) after 0.1.13-nightly.8241 was applied by 8236's helper. With no update
 # pending, its agent's start prunes them by its own build's rule (agent binary-update.ts `#pruneAtStart`) and says what
 # went and what stayed in its journal: the joined machine, on BASE, its trial long confirmed, holds 40 stale builds in
 # runtime/ and versions/ and a runtime folder a live process holds open; its agent restarts, and only BASE and the held
@@ -1503,7 +1503,7 @@ start_prunes_stale() {
   wait_until 30 'as_user "$joinerc" journalctl --user --no-pager -u cawco-agent.service --since "@'"$since"'" | grep -q "\[update\] pruned at start: "'
   line=$(as_user "$joinerc" journalctl --user --no-pager -u cawco-agent.service --since "@$since" | grep "\[update\] pruned at start: ")
   echo "the agent's line: $line"
-  [[ $line == *"removed 80 folders (runtime/ 40, versions/ 40) of 40 builds, "*"; kept 3 folders (runtime/ 2, versions/ 1) of 2 builds, "*": $open, $BASE"* ]] \
+  [[ $line == *"removed 80 folders (runtime/ 40, versions/ 40) of 40 builds, "*"; kept 3 folders (runtime/ 2, versions/ 1) of 2 builds, "*": $open and $BASE"* ]] \
     || { echo "ASSERTION FAILED: the agent's prune line does not say what went and what stayed"; return 1; }
   as_user "$joinerc" systemctl --user stop cawco-test-held-open-joiner.service
 }

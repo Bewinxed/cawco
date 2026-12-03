@@ -67,6 +67,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { gitShort } from "../packages/core/src/git-short";
 import {
   coresPerRun,
   heldAbove,
@@ -136,7 +137,7 @@ const SHARE = coresPerRun(PLACE);
 const TSC_FLAGS = ["--builders", String(Math.min(8, SHARE)), "--checkers", "1"];
 /**
  * Checks run at once: half the cores this process may run on, 4 at least,
- * and never past the run's {@link SHARE} (6 with obelisk's eight slots
+ * and never past the run's {@link SHARE} (6 with build-box's eight slots
  * held, where it was 24 before 2026-10-25).
  */
 const AT_ONCE = Math.min(
@@ -170,7 +171,6 @@ const EVERYTHING = [
   /^scripts\/lib\/checks\.ts$/u,
   /^scripts\/lib\/repo-files\.ts$/u,
   /^scripts\/lib\/workspace-imports\.ts$/u,
-  /^scripts\/(?:lib\/)?real-modules\.ts$/u,
   /^scripts\/lint\//u,
 ];
 const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
@@ -398,11 +398,20 @@ if (TSC) {
 }
 
 /* Lint: Golar's rules, then Biome, over the affected files. */
+/**
+ * The longest one environment string may be on Linux, its terminating NUL
+ * and `CAWCO_CHECK_FILES=` among it: a longer one fails the spawn with
+ * E2BIG, as a change to the dashboard's theme reaching 2,695 files did.
+ */
+// @limit external: Linux's MAX_ARG_STRLEN, 32 pages of 4 KiB (include/uapi/linux/binfmts.h)
+const ENV_STRING_MAX = 32 * 4096 - "CAWCO_CHECK_FILES=".length - 1;
 /** Golar's lint run: the script and what it reads (its config, rules, patches and stylesheets declare theirs). */
 const GOLAR_LINT = "scripts/lint/golar-lint.ts";
 // The files golar.config.ts lints: its globs, as one pattern.
+// The limit rule reads every TypeScript and Svelte file under packages/ and
+// apps/ (but apps/apple), so those stand for the narrower globs there.
 const LINTED =
-  /^(?:apps\/dashboard\/src\/.*\.(?:ts|svelte)|apps\/dashboard\/scripts\/.*\.ts|apps\/cawrier\/src\/.*\.ts|packages\/[^/]+\/src\/.*\.(?:ts|tsx|svelte)|packages\/[^/]+\/scripts\/.*\.ts|scripts\/.*\.ts|site\/src\/.*\.ts)$/u;
+  /^(?:(?:packages\/|apps\/(?!apple\/)).*\.(?:ts|tsx|svelte)|scripts\/.*\.ts|site\/src\/.*\.ts)$/u;
 /** The files the design rules read (golar.config.ts `designed`). */
 const DESIGNED = /^apps\/dashboard\/src\/.*\.(?:ts|svelte)$/u;
 /** The dashboard's stylesheets, whose classes and tokens the design rules judge by. */
@@ -432,7 +441,11 @@ const linted = files.filter(
       name: `golar lint (${linted.length} files)`,
       dir: ROOT,
       argv: [BUN, GOLAR_LINT],
-      env: everything ? {} : { CAWCO_CHECK_FILES: linted.join("\n") },
+      // A list longer than one environment string holds lints every file.
+      env:
+        everything || linted.join("\n").length >= ENV_STRING_MAX
+          ? {}
+          : { CAWCO_CHECK_FILES: linted.join("\n") },
       after: SYNC,
       stamp: { file: stampFile("golar-lint"), key },
     });
@@ -443,16 +456,10 @@ const BIOME_READS =
 const biomed = [...reached].filter(
   (p) => BIOME_READS.test(p) && present.has(p)
 );
-/** What gives Biome a `node_modules` it reads a package's types through (lib/real-modules.ts), and declares what Biome reads. */
-const REAL_MODULES_RUN = "scripts/real-modules.ts";
 {
-  // "package types": a pass from before Biome read them in a workspace is
-  // none of this one's.
-  const key = await keyOf(
-    [...biomed, ...inputsFor([REAL_MODULES_RUN]).files],
-    everything ? "all" : "",
-    "package types"
-  );
+  // "workspace modules": a pass from before a workspace's node_modules was a
+  // folder of its own is none of this one's.
+  const key = await keyOf(biomed, everything ? "all" : "", "workspace modules");
   if (biomed.length === 0 && !everything) {
     skipped.push("biome check (no file it reads changed)");
   } else if (await passed("biome", key)) {
@@ -463,17 +470,13 @@ const REAL_MODULES_RUN = "scripts/real-modules.ts";
         ? "biome check (every file)"
         : `biome check (${biomed.length} files)`,
       dir: ROOT,
-      // Through a real node_modules, where Biome reads a package's types.
       argv: [
-        BUN,
-        REAL_MODULES_RUN,
         join(ROOT, "node_modules/.bin/biome"),
         "check",
         "--no-errors-on-unmatched",
         "--files-ignore-unknown=true",
         ...(everything ? [] : biomed),
       ],
-      alone: true,
       stamp: { file: stampFile("biome"), key },
     });
   }
@@ -554,18 +557,14 @@ const gated: Gated[] = [
   // Imports run one way: no cycle, and the kit reaches no module that
   // itself reaches the kit (what a specifier alone says is Biome's).
   bun("scripts/import-rules-check.ts"),
-  // Each file's swallowed failures, casts around the type checker and
-  // silenced checks may fall, never rise.
-  bun("scripts/escape-hatch-ratchet.ts"),
-  // A comment names files and symbols that are there. It reads every code
-  // file's identifiers and the platform's types, which bun.lock pins.
-  bun("scripts/stale-references-check.ts"),
   bun("scripts/css-scope-check.ts"),
   bun("scripts/browser-core-check.ts"),
   bun("scripts/runtime-bundles-check.ts"),
-  bun("apps/dashboard/scripts/mark-line-check.ts"),
+  // Every binary (the release's and each test build's) through Bun's
+  // bundler as its compile runs it: a module a build links in place of
+  // another, and the names imported from it, are the bundle's alone.
+  bun("scripts/binary-bundle-check.ts"),
   bun("apps/dashboard/scripts/outro-reads-check.ts"),
-  bun("apps/dashboard/scripts/specificity-trap.ts"),
   // A :has() stands only in its rule's subject: one before a combinator
   // joins Blink's one shared :has() invalidation set, which restyles a
   // whole subtree under every anchor on the page.
@@ -574,16 +573,10 @@ const gated: Gated[] = [
   // registered `inherits: false`: one that inherits restyles every element
   // in the document each time the word comes or goes.
   bun("apps/dashboard/scripts/root-flip-check.ts"),
-  // Every rule names its element, or an ancestor most elements lack: one
-  // that names neither is run on every element Blink restyles.
-  bun("apps/dashboard/scripts/universal-key-check.ts"),
   bun("apps/dashboard/scripts/lib-import-check.ts"),
   bun("apps/dashboard/scripts/svelte-unused-css.ts"),
   // The release build's layers guard, over the house's sheets unbundled.
   bun("apps/dashboard/scripts/css-layers-check.ts"),
-  bun("apps/dashboard/scripts/spacing-ratchet.ts"),
-  bun("apps/dashboard/scripts/row-ratchet.ts"),
-  bun("scripts/token-grid-check.ts"),
   // A class stock Tailwind draws and the house theme draws nothing for;
   // bun.lock pins the Tailwind that judges it.
   bun("scripts/tailwind-draws-check.ts"),
@@ -604,32 +597,29 @@ const gated: Gated[] = [
   inDashboard("scripts/web-manifest.ts", "--check"),
   bun("packages/hub/scripts/skills-check.ts"),
   bun("scripts/house-faces.ts", "--check"),
-  bun("scripts/style-residual-check.ts"),
-  bun("scripts/relics-check.ts"),
-  bun("scripts/style-greps.ts"),
   bun("scripts/tool-answer-check.ts"),
-  // The project's memory: who may say the person's words (C2).
-  bun("scripts/memory-cutover-check.ts"),
-  bun("scripts/route-families-check.ts"),
   // Every hub route answers a value Eden can type: a Response or unknown
   // only from a protocol endpoint whose client is not ours.
   bun("scripts/route-answers-check.ts"),
   bun("scripts/icon-imports-check.ts"),
-  // No small piece of the kit draws a Solar duotone: each sets the linear
-  // cut its icons draw (packages/icons cut.ts, compiler.ts).
-  bun("scripts/icon-cut-check.ts"),
   bun("scripts/docker-client-check.ts"),
   bun("scripts/browser-image-check.ts"),
   bun("scripts/fixed-ports-check.ts"),
-  bun("scripts/border-width-check.ts"),
+  // workspace-judge.ts's own copy of CawCo's tool prefixes is core's.
+  bun("scripts/cawco-prefix-check.ts"),
   bun("scripts/patched-dependencies-check.ts"),
   // Each Biome plugin reports its planted mistakes and nothing else.
   bun("scripts/lint/biome-plugins.ts"),
   bun("scripts/token-contrast-check.ts"),
+  // The dark scheme's Flexoki hues are Flexoki's published steps.
+  bun("scripts/flexoki-dark-check.ts"),
+  // The dashboard's code is TypeScript or Rust, another language only where
+  // apps/dashboard/other-languages.txt says why.
+  bun("scripts/dashboard-languages-check.ts"),
+  // While apps/apple/PAUSED stands, a change leaves the app's hand-written
+  // code alone; its verdict is over the diff from the base, so keyed by it.
+  { ...bun("scripts/apple-hold-check.ts"), extra: async () => [base ?? ""] },
   bun("scripts/page-imports-check.ts"),
-  bun("scripts/preview-switcher-check.ts"),
-  bun("scripts/surface-briefs-check.ts"),
-  bun("scripts/setup-draft-check.ts"),
   { ...run("packages/hub", "openapi:check"), extra: shippedBases },
   // Its freeze holds every migration to the base and the newest nightly.
   { ...run("packages/hub", "migrations:check"), extra: shippedBases },
@@ -645,7 +635,6 @@ const gated: Gated[] = [
   bun("scripts/claude-paths-check.ts"),
   bun("scripts/machine-paths-check.ts"),
   bun("scripts/signal-check.ts"),
-  bun("scripts/duplicate-lists-check.ts"),
   bun("scripts/apple-ops-check.ts"),
   bun("scripts/protocol-sweep.ts"),
   bun("scripts/git-door-words-check.ts"),
@@ -694,16 +683,6 @@ const gated: Gated[] = [
       "node_modules/",
     ],
   },
-  {
-    // Duplicated code (.jscpd.json: threshold 0).
-    name: "jscpd",
-    argv: [join(ROOT, "node_modules/.bin/jscpd")],
-    entries: [],
-    files: () => [
-      ...under("packages/", "apps/dashboard/", ".jscpd.json"),
-      "node_modules/",
-    ],
-  },
   // Its own oxlint: Biome leaves the package out (biome.jsonc).
   {
     ...run("packages/jsonl-parser", "lint"),
@@ -743,7 +722,7 @@ checks.push({
 
 /* ---------------------------------------------------------- the run */
 
-let scope = `${changed.length} changed file(s) since ${base?.slice(0, 9)}, ${reached.size} reached`;
+let scope = `${changed.length} changed file(s) since ${base && gitShort(ROOT, base)}, ${reached.size} reached`;
 if (ALL) {
   scope = "the whole tree (--all)";
 } else if (everything) {

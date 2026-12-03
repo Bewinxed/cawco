@@ -401,6 +401,15 @@ export const asksStore = {
     return blocked;
   },
   /**
+   * The conversation `instanceId` is part of: the session at the top of
+   * its chain of parents (`parentOf`), whose composer holds what it and
+   * every delegate under it ask the person (`asksUnder`); itself when it
+   * has none.
+   */
+  conversationOf(instanceId: string): string {
+    return sessionChain(instanceId, parentOf).at(-1) ?? instanceId;
+  },
+  /**
    * The asks for the person that delegates of `instanceId` parked, at any
    * depth under it: its pane draws each as its own (core `waitingOnYou`'s
    * `parentOf`), so an ask asked two deep reaches the session the person
@@ -411,6 +420,21 @@ export const asksStore = {
       (row) =>
         row.instanceId !== instanceId &&
         sessionChain(row.instanceId, parentOf).includes(instanceId)
+    );
+  },
+  /**
+   * The open asks a pin's thread carries (core `ThreadEntry.ask`), by their
+   * ask's id: each agent reply's question still waiting on the person,
+   * drawn under its reply (PinCard). One answered or withdrawn is none.
+   */
+  pinQuestions(
+    asks: readonly (string | undefined)[]
+  ): Record<string, BlockedRequest> {
+    const wanted = new Set(asks.filter((ask) => ask !== undefined));
+    return Object.fromEntries(
+      blocked
+        .filter((row) => wanted.has(row.request.requestId))
+        .map((row) => [row.request.requestId, row])
     );
   },
   /** How many sessions wait on the person (core `waitingOnYou`): asks for them, cards and canvases in Needs you. */

@@ -15,6 +15,7 @@ import {
   unkeyedPath,
 } from "@cawco/core/stage";
 import { cutShort } from "@cawco/core/words/helpers";
+import { derivedName } from "@cawco/providers/derived-name";
 import { ownPlace } from "./own";
 
 /** Svelte's dev stack on an element (a dev compile's `__svelte_meta`). */
@@ -53,15 +54,17 @@ export const fromRoot = (file: string, root: string): string => {
 const nameOfFile = (file: string): string =>
   file.replace(DIR, "").replace(EXTENSION, "");
 
-/** An element as a selector a person reads: its tag, id and first two classes the project wrote. */
+/** An element as a selector a person reads: its tag, id and the classes the project wrote, as one derived name. */
 export function describe(el: Element | null): string {
   if (!el) {
     return "?";
   }
-  const classes = [...el.classList]
-    .filter((one) => !(HASH_CLASS.test(one) || one.startsWith("cawco-")))
-    .slice(0, 2);
-  return `${el.localName}${el.id ? `#${el.id}` : ""}${classes.map((one) => `.${one}`).join("")}`;
+  const classes = [...el.classList].filter(
+    (one) => !(HASH_CLASS.test(one) || one.startsWith("cawco-"))
+  );
+  return derivedName(
+    `${el.localName}${el.id ? `#${el.id}` : ""}${classes.map((one) => `.${one}`).join("")}`
+  );
 }
 
 /** Where an element is written, `file:line:column`, when the dev build marks it. */
@@ -167,9 +170,9 @@ export function drew(body: HTMLElement): boolean {
   });
 }
 
-/** A body's first words, at most 80 characters, on one line. */
+/** A body's first words, on one line. */
 export const firstWords = (body: HTMLElement): string =>
-  (body.innerText ?? "").replaceAll(/\s+/gu, " ").trim().slice(0, 80);
+  derivedName(body.innerText ?? "");
 
 /** The most elements a frame's look reads; past it the frame has none. Ours: well past a whole settings page. */
 const LOOK_LIMIT = 6000;

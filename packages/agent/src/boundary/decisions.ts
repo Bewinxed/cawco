@@ -8,9 +8,12 @@ import { join } from "node:path";
 import { readUpdateState } from "@cawco/core/binary-installation";
 import { nestedSeatbeltRefusal } from "@cawco/core/boundary-nesting";
 import { makeFolder } from "@cawco/core/folders";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { currentKeeper } from "@cawco/core/keepers";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   workspaceAccountsFile,
+  workspaceInstructionHoldsFile,
   workspaceSpillsFile,
 } from "@cawco/core/paths/workspace";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
@@ -20,8 +23,11 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind } from "@cawco/core/workspace-id";
 import { workspaceNeeds } from "@cawco/core/workspace-needs";
 import { workspaceSpills } from "@cawco/core/workspace-policy";
+import { Effect, RcMap, Scope } from "effect";
 import { z } from "zod";
-import { ensureView, layerOf, viewArgv } from "../layer";
+import { runPromise, runSync } from "../daemon-runtime";
+import { ensureView, type Layer, layerOf, viewArgv } from "../layer";
+import { fromPromise } from "../rejected";
 import { gateOf } from "./exec";
 import { type Held, reported, stateDir, writeWhole } from "./state";
 
@@ -37,6 +43,18 @@ export const addSpill = async (id: string, dir: string): Promise<void> => {
   await keepSpill(dir);
   await addListed(id, workspaceSpillsFile(id), dir);
 };
+
+/**
+ * Adds `harness` to the harnesses whose instruction files workspace `id`
+ * holds read-only ({@link workspaceInstructionHoldsFile}), once, for the
+ * workspace's whole life: its denies then hold them as they stand at each
+ * start (core workspace-policy.ts `workspaceDenies`), and its boundary is
+ * handed over the first time, its form changed with its policy.
+ */
+export const addInstructionHold = (
+  id: string,
+  harness: HarnessKind
+): Promise<void> => addListed(id, workspaceInstructionHoldsFile(id), harness);
 
 /** Adds `item` to the workspace's list record at `file` unless it is listed already. */
 const addListed = async (
@@ -173,27 +191,39 @@ export const checkBoundaryHost = (): void => {
 
 /**
  * The view a Linux boundary's srt host runs in (layer.ts): its spec entered
- * into the workspace's view namespace, so srt's binds of the folder are the
- * view's overlay. Nothing for a place, a design folder, a copy, or on
- * macOS: only a clone (core workspace-id.ts) has a layer.
+ * into the workspace's view namespace, so srt's binds of each host store are
+ * the view's overlay over it, and, in a folder's view, its binds of the
+ * folder the view's overlay over that. Every Linux workspace has one, a
+ * place's and a design folder's included; nothing on macOS.
  */
 export const viewOfBoundary = async (
   ref: WorkspaceRef,
   spec: ProcSpec
 ): Promise<ProcSpec> => {
-  if (process.platform !== "linux" || workspaceIdKind(ref.id) !== "clone") {
+  if (process.platform !== "linux") {
     return spec;
   }
-  const layer = await layerOf(ref.id, ref.path);
-  if (layer?.form !== "overlay") {
-    return spec;
-  }
-  const pid = await ensureView(ref.id, layer);
+  const pid = await ensureView(ref.id, await folderViewOf(ref));
   const [command, ...args] = viewArgv(pid, spec.cwd ?? "/", [
     spec.command,
     ...spec.args,
   ]);
   return { ...spec, command, args };
+};
+
+/**
+ * The folder layer workspace `ref`'s view lays over its folder: a clone's
+ * layer of the `overlay` form (layer.ts); none for any other workspace,
+ * whose view lays its overlays over the host's stores alone.
+ */
+export const folderViewOf = async (
+  ref: WorkspaceRef
+): Promise<Layer | undefined> => {
+  if (workspaceIdKind(ref.id) !== "clone") {
+    return;
+  }
+  const layer = await layerOf(ref.id, ref.path);
+  return layer?.form === "overlay" ? layer : undefined;
 };
 
 /** The file in a workspace's state dir that holds its {@link BoundaryDecision}s. */
@@ -369,7 +399,7 @@ export const reasonsOf = (given: Partial<UpdateReasons>): UpdateReasons => ({
 });
 
 /** Each workspace's decision write under way: one at a time, so none is lost ({@link recordDecision}). */
-const decisionWrites = new Map<string, Promise<void>>();
+const decisionWrites = makeKeyedLock<string>();
 
 /**
  * Adds `entry` to workspace `id`'s {@link DECISIONS_FILE}, its
@@ -377,22 +407,14 @@ const decisionWrites = new Map<string, Promise<void>>();
  * A write that fails is said, never thrown: the record follows the agent,
  * never steers it.
  */
-export const recordDecision = (id: string, entry: Deciding): Promise<void> => {
-  const settled = (decisionWrites.get(id) ?? Promise.resolve())
-    .then(() => appendDecision(id, entry))
+export const recordDecision = (id: string, entry: Deciding): Promise<void> =>
+  decisionWrites
+    .run(id, () => appendDecision(id, entry))
     .catch((error: unknown) => {
       console.warn(
         `[workspace] ${id}: its ${DECISIONS_FILE} could not be written: ${error instanceof Error ? error.message : String(error)}`
       );
-    })
-    .finally(() => {
-      if (decisionWrites.get(id) === settled) {
-        decisionWrites.delete(id);
-      }
     });
-  decisionWrites.set(id, settled);
-  return settled;
-};
 
 /** Every entry of workspace `id`'s {@link DECISIONS_FILE} as stored, of whatever shape; none when there are none or the file does not parse. */
 const storedDecisions = async (id: string): Promise<unknown[]> => {
@@ -424,11 +446,36 @@ const appendDecision = async (id: string, entry: Deciding): Promise<void> => {
   await writeWhole(path, `${JSON.stringify(all)}\n`, 0o644);
 };
 
-/** Each workspace's gate this agent holds up: how many of its steps hold it, and its write ({@link behindGate}). */
-const gates = new Map<string, { count: number; readonly up: Promise<void> }>();
+/** Each workspace's gate's writes, up and down, one at a time in the order asked ({@link behindGate}): a step after a gate's way down puts it up again only once it is down. */
+const gateWrites = makeKeyedLock<string>();
 
-/** Each workspace's gate on its way down ({@link behindGate}): a step after it waits for it, then puts it up again. */
-const gatesDown = new Map<string, Promise<void>>();
+/**
+ * Each workspace's gate this agent holds up, counted: written at its first
+ * holder, removed once its last lets go, and taken again from the start by
+ * a step after that ({@link behindGate}).
+ */
+const gates = runSync(
+  RcMap.make({
+    lookup: (id: string) =>
+      Effect.acquireRelease(
+        gateWrites.withLock(
+          id,
+          fromPromise(() => writeStateFile(gateOf(id), String(process.pid)))
+        ),
+        () =>
+          gateWrites.withLock(
+            id,
+            fromPromise(() => rm(gateOf(id), { force: true })).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  `[workspace] ${id}: its replacing gate was not taken down: ${error.message}`
+                )
+              )
+            )
+          )
+      ),
+  }).pipe(Scope.provide(Scope.makeUnsafe()))
+);
 
 /**
  * Runs `step` with workspace `id`'s gate up ({@link gateOf}): an executor that
@@ -438,38 +485,11 @@ const gatesDown = new Map<string, Promise<void>>();
  * boundary over) leaves it up for the outer one, and it comes down once the
  * last of them ends, never while one still runs.
  */
-export const behindGate = async <T>(
-  id: string,
-  step: () => Promise<T>
-): Promise<T> => {
-  let hold = gates.get(id);
-  if (hold) {
-    hold.count += 1;
-  } else {
-    const down = gatesDown.get(id);
-    hold = {
-      count: 1,
-      up: (async () => {
-        await down;
-        await writeStateFile(gateOf(id), String(process.pid));
-      })(),
-    };
-    gates.set(id, hold);
-  }
-  try {
-    await hold.up;
-    return await step();
-  } finally {
-    hold.count -= 1;
-    if (hold.count === 0 && gates.get(id) === hold) {
-      gates.delete(id);
-      const down = rm(gateOf(id), { force: true }).finally(() => {
-        if (gatesDown.get(id) === down) {
-          gatesDown.delete(id);
-        }
-      });
-      gatesDown.set(id, down);
-      await down;
-    }
-  }
-};
+export const behindGate = <T>(id: string, step: () => Promise<T>): Promise<T> =>
+  // The promise edge of a step behind the gate (ensure.ts, looks.ts, stop.ts).
+  runPromise(
+    RcMap.get(gates, id).pipe(
+      Effect.andThen(fromPromise(() => step())),
+      Effect.scoped
+    )
+  );

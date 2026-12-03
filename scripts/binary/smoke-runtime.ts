@@ -89,6 +89,7 @@ if (verb === "smoke-stack") {
       "base64"
     )
   );
+  // maxWidth and maxHeight: @limit measured: a 4 px resize target, smaller than the smoke's fixture image so the resize has work to do
   const options = { maxWidth: 4, maxHeight: 4 };
   // Spawned as image-resize.js spawns it under Bun, by the same name.
   const { Worker: ThreadWorker } = await import("node:worker_threads");

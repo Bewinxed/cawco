@@ -4,13 +4,13 @@
   "attribution": "Rule subset ported from Impeccable (pbakaus/impeccable), Apache-2.0, with modifications — see file header. Catalog: references/visual/ai-tells.md.",
   "status": "ran",
   "sources": [
-    "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
-    "/home/bewinxed/cockpit/mocks/session-transcript.html"
+    "/home/you/cockpit/mocks/session-fleet-board.html",
+    "/home/you/cockpit/mocks/session-transcript.html"
   ],
   "rules": 16,
   "findings": [
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -18,7 +18,7 @@
       "line": 316
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -26,7 +26,7 @@
       "line": 325
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -34,7 +34,7 @@
       "line": 325
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -42,7 +42,7 @@
       "line": 335
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -50,7 +50,7 @@
       "line": 348
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -58,7 +58,7 @@
       "line": 352
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -66,7 +66,7 @@
       "line": 356
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -74,7 +74,7 @@
       "line": 362
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -82,7 +82,7 @@
       "line": 364
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -90,7 +90,7 @@
       "line": 368
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -98,7 +98,7 @@
       "line": 374
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -106,7 +106,7 @@
       "line": 376
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -114,7 +114,7 @@
       "line": 380
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -122,7 +122,7 @@
       "line": 386
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -130,7 +130,7 @@
       "line": 388
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -138,7 +138,7 @@
       "line": 395
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -146,7 +146,7 @@
       "line": 399
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -154,7 +154,7 @@
       "line": 400
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -162,7 +162,7 @@
       "line": 401
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -170,7 +170,7 @@
       "line": 407
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -178,7 +178,7 @@
       "line": 418
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -186,7 +186,7 @@
       "line": 419
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -194,7 +194,7 @@
       "line": 425
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -202,7 +202,7 @@
       "line": 430
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -210,7 +210,7 @@
       "line": 436
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -218,7 +218,7 @@
       "line": 441
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -226,7 +226,7 @@
       "line": 447
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -234,7 +234,7 @@
       "line": 454
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -242,7 +242,7 @@
       "line": 460
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -250,7 +250,7 @@
       "line": 465
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -258,7 +258,7 @@
       "line": 477
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -266,7 +266,7 @@
       "line": 483
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -274,7 +274,7 @@
       "line": 488
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -282,7 +282,7 @@
       "line": 494
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -290,7 +290,7 @@
       "line": 499
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -298,7 +298,7 @@
       "line": 504
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -306,7 +306,7 @@
       "line": 509
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -314,7 +314,7 @@
       "line": 518
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -322,7 +322,7 @@
       "line": 521
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -330,7 +330,7 @@
       "line": 526
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -338,7 +338,7 @@
       "line": 534
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -346,7 +346,7 @@
       "line": 545
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -354,7 +354,7 @@
       "line": 555
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -362,7 +362,7 @@
       "line": 556
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "em-dash-overuse",
       "category": "copy",
       "severity": "medium",
@@ -370,7 +370,7 @@
       "line": null
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-fleet-board.html",
+      "source": "/home/you/cockpit/mocks/session-fleet-board.html",
       "rule": "numbered-section-markers",
       "category": "copy",
       "severity": "advisory",
@@ -378,7 +378,7 @@
       "line": null
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -386,7 +386,7 @@
       "line": 328
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -394,7 +394,7 @@
       "line": 337
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -402,7 +402,7 @@
       "line": 337
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -410,7 +410,7 @@
       "line": 346
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -418,7 +418,7 @@
       "line": 354
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -426,7 +426,7 @@
       "line": 355
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -434,7 +434,7 @@
       "line": 360
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -442,7 +442,7 @@
       "line": 365
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -450,7 +450,7 @@
       "line": 459
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -458,7 +458,7 @@
       "line": 460
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -466,7 +466,7 @@
       "line": 461
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -474,7 +474,7 @@
       "line": 466
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -482,7 +482,7 @@
       "line": 467
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -490,7 +490,7 @@
       "line": 469
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -498,7 +498,7 @@
       "line": 470
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -506,7 +506,7 @@
       "line": 471
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -514,7 +514,7 @@
       "line": 472
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -522,7 +522,7 @@
       "line": 475
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -530,7 +530,7 @@
       "line": 478
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -538,7 +538,7 @@
       "line": 500
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -546,7 +546,7 @@
       "line": 501
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -554,7 +554,7 @@
       "line": 502
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -562,7 +562,7 @@
       "line": 507
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -570,7 +570,7 @@
       "line": 509
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -578,7 +578,7 @@
       "line": 511
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -586,7 +586,7 @@
       "line": 522
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -594,7 +594,7 @@
       "line": 523
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -602,7 +602,7 @@
       "line": 524
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -610,7 +610,7 @@
       "line": 528
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -618,7 +618,7 @@
       "line": 529
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -626,7 +626,7 @@
       "line": 530
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -634,7 +634,7 @@
       "line": 542
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "nested-cards",
       "category": "layout",
       "severity": "high",
@@ -642,7 +642,7 @@
       "line": 551
     },
     {
-      "source": "/home/bewinxed/cockpit/mocks/session-transcript.html",
+      "source": "/home/you/cockpit/mocks/session-transcript.html",
       "rule": "em-dash-overuse",
       "category": "copy",
       "severity": "medium",

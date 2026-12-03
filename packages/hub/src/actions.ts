@@ -37,12 +37,13 @@
 import { createHash } from "node:crypto";
 import { ACTION_STATES, type ApprovedActionView } from "@cawco/core/actions";
 import type { SessionRole } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { DAY_MS } from "@cawco/core/time";
+import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
+import { namedAndMore } from "@cawco/providers/names";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import Ajv2020 from "ajv/dist/2020";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Connections } from "./connections";
@@ -62,22 +63,11 @@ import { roleOf } from "./roles";
 import { stageNamed } from "./stages";
 import { actionActor, sessionActor, type Tasks } from "./tasks";
 
-/** The longest the scheduler sleeps between looks. Our choice. */
+/** The longest the scheduler sleeps between looks. */
 const NAP_MS = 15_000;
 /** The soonest it looks again. */
 const MIN_GAP_MS = 250;
-/** The largest arguments a proposal carries, as JSON. Our choice. */
-const ARGS_MAX = 64 * 1024;
-/** How much of the service's answer is kept. Our choice. */
-const RESULT_MAX = 16 * 1024;
-/** How far ahead a run may be set. Our choice. */
-const AHEAD_MAX_MS = 366 * DAY_MS;
-/** A time this far past is a typo, not "now". Our choice. */
-const PAST_GRACE_MS = 60_000;
-const REASON_MAX = 300;
 const LISTED = 50;
-/** How far up a proposer's parents its routine run is looked for. */
-const ROUTINE_DEPTH = 8;
 
 /** The roles that propose: a session you started, its project's conversation among them. */
 const PROPOSERS: ReadonlySet<SessionRole> = new Set(["worker"]);
@@ -92,14 +82,6 @@ const ms = (date: Date | null): number | null => date?.getTime() ?? null;
 
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-/** Text cut to `max` UTF-8 bytes. */
-const capped = (text: string, max: number): string => {
-  const bytes = Buffer.from(text, "utf8");
-  return bytes.length <= max
-    ? text
-    : `${bytes.subarray(0, max).toString("utf8")}… [cut by the hub]`;
-};
 
 /** A tool result's text parts, joined: what a refusal from the service said. */
 const resultText = (content: unknown): string =>
@@ -131,10 +113,11 @@ const argsProblem = (
   if (validate(args)) {
     return undefined;
   }
-  const said = (validate.errors ?? [])
-    .slice(0, 5)
-    .map((one) => `${one.instancePath || "args"} ${one.message ?? "is wrong"}`)
-    .join("; ");
+  const said = namedAndMore(
+    (validate.errors ?? []).map(
+      (one) => `${one.instancePath || "args"} ${one.message ?? "is wrong"}`
+    )
+  );
   return `These arguments do not fit ${found.name}'s input schema: ${said}.`;
 };
 
@@ -248,7 +231,7 @@ export const createActions = ({
   // --- proposing -----------------------------------------------------------------
 
   /** When it runs, read from what the proposer wrote; a problem when it cannot be. */
-  const runAtOf = (written: string | undefined, now: number) => {
+  const runAtOf = (written: string | undefined) => {
     if (written === undefined || written.trim() === "") {
       return null;
     }
@@ -257,18 +240,6 @@ export const createActions = ({
       return problem(400, {
         code: "action-run-at-unparsed",
         detail: `run_at “${written}” is not a time; write ISO 8601 with a zone, like 2026-10-13T09:00:00+01:00.`,
-      });
-    }
-    if (at < now - PAST_GRACE_MS) {
-      return problem(400, {
-        code: "action-run-at-passed",
-        detail: `run_at ${new Date(at).toISOString()} has passed; leave it out to run as soon as it is approved.`,
-      });
-    }
-    if (at > now + AHEAD_MAX_MS) {
-      return problem(400, {
-        code: "action-run-at-far",
-        detail: "run_at is more than a year away.",
       });
     }
     return new Date(at);
@@ -336,8 +307,10 @@ export const createActions = ({
     actor: InstanceRow
   ): { routineId: string; runId: string } | null => {
     const live = db.routines.liveRuns();
+    const seen = new Set<string>();
     let session: InstanceRow | undefined = actor;
-    for (let depth = 0; session && depth < ROUTINE_DEPTH; depth += 1) {
+    while (session && !seen.has(session.id)) {
+      seen.add(session.id);
       const { id, workItemId, parentInstanceId }: InstanceRow = session;
       const run =
         (workItemId ? db.routines.runOfItem(workItemId) : undefined) ??
@@ -377,19 +350,14 @@ export const createActions = ({
       });
     }
     const reason = input.reason.trim();
-    if (!reason || reason.length > REASON_MAX) {
+    if (!reason) {
       return problem(400, {
         code: "action-reason-unfit",
-        detail: `reason is one sentence of up to ${REASON_MAX} characters: why this call, for the owner deciding.`,
+        detail:
+          "reason is one sentence: why this call, for the owner deciding.",
       });
     }
     const args = JSON.stringify(input.args);
-    if (Buffer.byteLength(args, "utf8") > ARGS_MAX) {
-      return problem(400, {
-        code: "action-args-too-large",
-        detail: `args are over ${ARGS_MAX / 1024} KB as JSON.`,
-      });
-    }
     return { projectId, reason, args };
   };
 
@@ -424,7 +392,7 @@ export const createActions = ({
     }
     const { projectId, reason, args } = filed;
     const now = Date.now();
-    const runAt = runAtOf(input.runAt, now);
+    const runAt = runAtOf(input.runAt);
     if (runAt instanceof ElysiaStatus) {
       return runAt;
     }
@@ -714,7 +682,7 @@ export const createActions = ({
       }
     );
     if (outcome.kind === "answered") {
-      const result = capped(JSON.stringify(outcome.result), RESULT_MAX);
+      const result = JSON.stringify(outcome.result);
       const ended = outcome.result.isError
         ? file(row, {
             state: "failed",
@@ -750,16 +718,18 @@ export const createActions = ({
         `[actions] ${claimed.id} claimed: calling ${claimed.connection}/${claimed.tool}`
       );
       told();
-      detach(
-        call(claimed).catch((error: unknown) => {
-          // The call path never throws; anything here is the hub's own
-          // failure after the claim, so the call may have gone.
-          file(claimed, {
-            state: "unknown",
-            error: `The hub failed while running it (${wordsOf(error)}): it may or may not have happened. Check ${claimed.service}.`,
-          });
-        }),
-        `approved action ${claimed.id}`
+      lifetime.fork(
+        `approved action ${claimed.id}`,
+        Effect.tryPromise(() =>
+          call(claimed).catch((error: unknown) => {
+            // The call path never throws; anything here is the hub's own
+            // failure after the claim, so the call may have gone.
+            file(claimed, {
+              state: "unknown",
+              error: `The hub failed while running it (${wordsOf(error)}): it may or may not have happened. Check ${claimed.service}.`,
+            });
+          })
+        )
       );
     }
   };
@@ -806,13 +776,19 @@ export const createActions = ({
     }
     for (const row of store.inStates(["done"])) {
       if (row.thenStage && row.stageResult === null) {
-        detach(moveTask(row), `approved action ${row.id} stage move`);
+        lifetime.fork(
+          `approved action ${row.id} stage move`,
+          Effect.tryPromise(() => moveTask(row))
+        );
       }
     }
     started = true;
     tick();
     schedule();
-    detach(warmTitles(), "approved action task titles");
+    lifetime.fork(
+      "approved action task titles",
+      Effect.tryPromise(() => warmTitles())
+    );
   };
 
   /** The titles of the tasks waiting actions are for, read once after a start. */
@@ -947,7 +923,7 @@ export const createActions = ({
                   {
                     id: (action) => action.id,
                     said: (action) =>
-                      `${action.connection}:${action.tool} ${action.id.slice(0, 8)}`,
+                      `${action.connection}:${action.tool} ${shortId(action.id)}`,
                   },
                   "action"
                 ).id,
@@ -1025,7 +1001,10 @@ export const actionRoutes = (actions: Actions) =>
       {
         body: t.Object({
           /** SHA-256 hex of the arguments the card showed. */
-          argsHash: t.String({ minLength: 64, maxLength: 64 }),
+          argsHash: t.String({
+            /* @limit external: a SHA-256 digest is 64 hex characters */ minLength: 64,
+            /* @limit external: a SHA-256 digest is 64 hex characters */ maxLength: 64,
+          }),
         }),
       },
       ({ params, body }) => actions.approve(params.id, body.argsHash)
@@ -1062,7 +1041,7 @@ const ACTION_PROPOSE_DEFINITION = defineTool(
       .string()
       .optional()
       .describe(
-        "The task it is for, like tsk-12: what ends its link, cawco:task/<project>/tsk-12."
+        "The task it is for: its id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
       ),
     then_stage: z
       .string()
@@ -1082,7 +1061,14 @@ const ACTION_LIST_DEFINITION = defineTool(
       .enum(ACTION_STATES)
       .optional()
       .describe("Only actions in this state."),
-    skip: z.number().int().min(0).optional(),
+    skip: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "Newest actions to pass over: the answer's next, for older ones."
+      ),
   },
   actionListWords
 );

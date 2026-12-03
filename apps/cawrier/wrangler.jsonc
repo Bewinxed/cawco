@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cawrier",
-  // bewinxed@gmail.com's account, which holds the cawco.dev zone.
+  // you@example.com's account, which holds the cawco.dev zone.
   "account_id": "7119532fe266e2a0493f558807a85bab",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",

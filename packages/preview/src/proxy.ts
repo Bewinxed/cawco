@@ -15,6 +15,7 @@ import {
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
+import { quote } from "@cawco/providers/quote";
 import type { Server, WebSocketHandler } from "bun";
 import { z } from "zod";
 import { downPage, HTML_ESCAPES } from "./down-page";
@@ -117,6 +118,7 @@ async function overlayKey(parents: readonly string[]): Promise<string> {
   const text = await overlayText(parents);
   if (keyed?.text !== text) {
     const hex = new Bun.CryptoHasher("sha256").update(text).digest("hex");
+    // @limit measured: 24 hex characters are 96 bits of SHA-256; the pages one preview proxy has keyed, so two collide after about 2^48 names
     keyed = { text, key: BigInt(`0x${hex.slice(0, 24)}`).toString(36) };
   }
   return keyed.key;
@@ -282,8 +284,6 @@ export function downOf(
   };
 }
 
-/** The longest line of a page's error a preview's error page quotes. Our call: one sentence of a stack's head. */
-const ERROR_LINE_CHARS = 240;
 /** Vite's own error page (vite 8.3.5 `errorMiddleware`): "const error = ${JSON.stringify(prepareError(err))…}", on one line. */
 const VITE_ERROR = /const error = (\{.*\})\s*$/mu;
 /** The part of Vite's error object read: its message. */
@@ -348,9 +348,7 @@ const errorLineOf = (body: string): string | null => {
   if (!said) {
     return null;
   }
-  return said.length > ERROR_LINE_CHARS
-    ? `${said.slice(0, ERROR_LINE_CHARS - 1)}…`
-    : said;
+  return quote(said);
 };
 
 /**
@@ -617,7 +615,7 @@ export function cachePreview(
  * type="module" src="https://static.cloudflareinsights.com/beacon.min.js/…"
  * data-cf-beacon>`), so every load of a preview loaded a script of no one's
  * asking, refused where that host is blocked (`net::ERR_CONNECTION_REFUSED`
- * on each load, obelisk, 2026-11-22). "If you have a `Cache-Control` header
+ * on each load, build-box, 2026-11-22). "If you have a `Cache-Control` header
  * set to `public, no-transform`, Cloudflare proxy will not be able to modify
  * the original payload … the Beacon script will not be automatically
  * injected" (developers.cloudflare.com/web-analytics/faq/). Set after
@@ -813,6 +811,7 @@ export async function folderKey(root: string): Promise<string> {
   for (const { name, size, mtimeMs } of await folderFiles(root)) {
     hasher.update(`${name}\0${size}\0${mtimeMs}\n`);
   }
+  // @limit measured: 24 hex characters are 96 bits of SHA-256; the pages one preview proxy has keyed, so two collide after about 2^48 names
   return BigInt(`0x${hasher.digest("hex").slice(0, 24)}`).toString(36);
 }
 
@@ -1172,7 +1171,7 @@ export const socketRefusal = ({ status, why }: SocketRefused): Response =>
  * return; … location.reload()", vite/dist/client/client.mjs
  * `waitForSuccessfulPingInternal`). Taken before its upstream answered, the
  * socket opened at every hop while the dev server was down, and the page
- * reloaded onto the hop's refusal (obelisk, 2026-11-22). An upstream that
+ * reloaded onto the hop's refusal (build-box, 2026-11-22). An upstream that
  * doesn't open is the browser's refused upgrade ({@link SocketRefused}),
  * which its client reads as the server still gone.
  *
@@ -1253,7 +1252,7 @@ const sendable = (code: number): number =>
  * machine's agent, reached through the hub's door over a slow link (hub
  * ssh-door.ts), was handed a fleet sync's parts with a run of them missing
  * (`wire part …#49 arrived where #22 was expected`), dropped its socket and
- * was sent the same sync again (niftybot, 2026-10-22). A frame the socket
+ * was sent the same sync again (edge-runner, 2026-10-22). A frame the socket
  * did not take, and every one after it, waits for its drain
  * ({@link previewWebSocket} `drain`).
  */

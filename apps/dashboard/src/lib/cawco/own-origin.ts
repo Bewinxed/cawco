@@ -1,5 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import { publicOrigin } from "../../../public-origin.js";
+import { publicOrigin } from "../../../public-origin.ts";
 
 /**
  * The dashboard's own origin as `event` reached it: what the gate

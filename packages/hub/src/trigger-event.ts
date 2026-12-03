@@ -23,7 +23,6 @@ export const EVENT_SKILLS = {
   "delegate-report": "project-delegate-report",
   "attempt-judgement": "project-attempt-judgement",
   "task-move": "project-task-move",
-  "github-event": "project-github-event",
   "inbound-event": "project-inbound-event",
   "person-request": "project-person-request",
   "task-input": "project-task-input",
@@ -64,6 +63,12 @@ export interface TriggerEvent {
    * size, as any delegate's report reaches its parent.
    */
   from?: string;
+  /**
+   * The project whose switch and spend cap a start answers to, when it is
+   * not the thing's own: a fleet-watch cause kept in the Fleet project is
+   * woken only while the stuck session's own project would start one.
+   */
+  gate?: string;
   /** Its kind: the skill it names (caw.ts `EVENT_SKILLS`). */
   kind: EventKind;
   /** The event route that delivered it: its mode wins. */

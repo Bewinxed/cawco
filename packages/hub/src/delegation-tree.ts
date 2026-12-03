@@ -8,19 +8,23 @@
  */
 
 import type { FilingStage } from "@cawco/core/context-filing";
+import { mayStartType } from "@cawco/core/delegate-types";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS } from "@cawco/core/time";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
+import { isHubParent } from "@cawco/core/triggers";
 import type { WorkItemState } from "@cawco/core/work-items";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
+import { nextTurnPrice, type TurnFacts } from "./decide";
 import { byHandle } from "./handles";
-import type { KeepAliveRow } from "./keep-alive";
+import type { CacheState, KeepAliveRow } from "./keep-alive";
 import { sessionLabel } from "./labels";
 import type { Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 import { type Step, stepsEnough, stepsOf } from "./transcript-steps";
-import { isHubParent } from "./work-item-state";
 import type { PersonWait, QueuedDelegate } from "./work-items";
 import type { HeldWork, Unlanded } from "./workspaces";
 
@@ -48,13 +52,37 @@ const STEPS_RECENT = 8;
 /** How many steps one page of a detailed look holds. */
 const STEPS_PAGE = 50;
 /** The fewest transcript pages read back for a look; past it the steps say they were cut. */
+// @limit measured: a page; the next page's cursor rides the answer. 40 is the rows one page returns
 export const PAGES_READ_MOST = 40;
 
 /** How long an ended item stays in a `live` read. */
 const ENDED_LIVE_MS = HOUR_MS;
 
+/**
+ * What a session's next turn costs by recorded usage (decide.ts
+ * `nextTurnPrice`): its cache, its context's tokens (null when its harness
+ * reported none), and the dollars (null when unpriced).
+ */
+export interface TurnCost {
+  cache: CacheState["kind"];
+  tokens: number | null;
+  usd: number | null;
+}
+
+/**
+ * What a fresh delegate of `type` pays for its first turn on the harness
+ * it runs: the median of every recorded one and how many sessions it
+ * rests on (db turn-usage.ts `firstTurnUsd`); null with none recorded.
+ */
+export interface FreshStart {
+  first: { sessions: number; usd: number } | null;
+  harness: HarnessKind;
+  type: string;
+}
+
 export interface DelegateNode {
-  cacheWarm: boolean;
+  /** Its prompt cache now (keep-alive.ts `cacheState`), the one test every line of `delegate_list` reads; unknown with no row. */
+  cache: CacheState["kind"];
   children: DelegateNode[];
   /** When its newest item ended; null while it is live. */
   endedAt: string | null;
@@ -70,11 +98,13 @@ export interface DelegateNode {
    * cards and asks of its own that wait on them. Its state reads `waiting`.
    */
   onPerson?: PersonWait;
-  /** While its machine is paused: "Omars-MacBook-Pro is paused until 00:57"; it runs no turn until then. */
+  /** While its machine is paused: "studio-mac is paused until 00:57"; it runs no turn until then. */
   paused?: string;
   plan?: { done: number; total: number };
   /** Messages handed to it that it has not read yet. */
   queued: number;
+  /** What taking it up again costs: its next turn while warm, resuming its context once cold. */
+  reentry?: TurnCost;
   /** The first line of its last report, or of why it failed. */
   report?: string;
   /**
@@ -87,7 +117,7 @@ export interface DelegateNode {
   stalled?: { words: string; until?: string };
   /** When its session's first item started. */
   startedAt: string;
-  /** While its start is held at the hub: "Omars-MacBook-Pro is installing an update"; it starts once that is over. */
+  /** While its start is held at the hub: "studio-mac is installing an update"; it starts once that is over. */
   startHeld?: string;
   /**
    * `stalled` while {@link stalled} says so: never `running` at its limit;
@@ -152,7 +182,14 @@ export interface DelegatePeek {
 
 /** What one `delegate_list` read answers. */
 export interface DelegateList {
+  /**
+   * What the caller weighs before it delegates: its own next turn, and a
+   * fresh delegate's first turn for each type it may start.
+   */
+  costs: { fresh: FreshStart[]; own: TurnCost | undefined };
   delegates: DelegateNode[];
+  /** The grants of reach standing under the caller, a line each with its heading (reach-calls.ts `listed`); none when none stands. */
+  grants: string[];
   /** The held workspaces of the tree's delegates (work-items `heldWorkspaces`). */
   held: HeldWork[];
   /** The delegates the caller may withdraw, still queued for owned files (work-items `queuedOf`). */
@@ -160,11 +197,8 @@ export interface DelegateList {
 }
 
 export interface DelegationTreeDeps {
-  /** A session's last activity and whether its prompt cache is still warm (server.ts `followupState`). */
-  activity: (row: KeepAliveRow) => {
-    lastActivityAt: Date;
-    cacheWarm: boolean;
-  };
+  /** A session's last activity (server.ts `followupState`). */
+  activity: (row: KeepAliveRow) => Date;
   /**
    * The session's context as its harness last reported it (the row's
    * `contextTokens`), against its model's window (server.ts
@@ -181,6 +215,14 @@ export interface DelegationTreeDeps {
     | "workItemsOfParents"
     | "workItemTexts"
   >;
+  /**
+   * What a fresh delegate's first turn costs on the harness each runs
+   * ({@link FreshStart}), for every delegate type of `projectId` (the
+   * fleet's without one).
+   */
+  freshStarts: (projectId: string | null) => FreshStart[];
+  /** The grants of reach standing under `caller`, as `delegate_list` lists them (reach-calls.ts `listed`). */
+  grants: (caller: InstanceRow) => string[];
   /** Every held workspace on the fleet (work-items `heldWorkspaces`). */
   held: () => HeldWork[];
   /** While the item's landing waits (work-items `landingWaitOf`). */
@@ -217,6 +259,8 @@ export interface DelegationTreeDeps {
   ) => { stale?: true; words: string; until?: number } | undefined;
   /** Why the session's start is held at the hub (start-holds.ts `startHold`); undefined once it went. */
   startHeld: (instanceId: string) => string | undefined;
+  /** What `instanceId`'s next turn is priced on now (server.ts `turnFactsOf`); undefined for a session the hub has no row of. */
+  turnFacts: (instanceId: string, now: number) => TurnFacts | undefined;
   /** What session's workspace holds on no remote (work-items `unlanded`); throws the machine's words. */
   unlanded: (instanceId: string) => Promise<Unlanded | undefined>;
 }
@@ -291,37 +335,30 @@ const isLive = (item: WorkItemRow, now: number): boolean =>
     now - item.endedAt.getTime() < ENDED_LIVE_MS);
 
 /**
- * Every session of `caller`'s delegation tree, `caller` included: its
- * session row's `parentInstanceId` walked up to the top (a session with no
- * parent, or one a routine or a design check started, which reports to no
- * session), then every child under that top, one level at a time: by the
- * same work items `delegate_list` reads (their sessions alone), and by the
- * children's own `parentInstanceId`, so a child started with no work item (a
- * harness's subagent, OpenCode's `delegate`) is in the tree as it is from
- * its own side.
+ * `caller`'s line, `caller` included: the sessions above it (its row's
+ * `parentInstanceId` walked up to the top: a session with no parent, or one
+ * a routine or a design check started, which reports to no session) and
+ * every session under it ({@link sessionsUnder}). Never a sibling's or a
+ * cousin's: those reach each other only by a grant (reach.ts).
  */
-export const treeSessions = (
+export const lineSessions = (
   db: Pick<
     DbShape,
     "childIdsOfParents" | "getInstancesByIds" | "itemSessionsOfParents"
   >,
   caller: InstanceRow
 ): Set<string> => {
-  let top = caller;
-  const above = new Set<string>([caller.id]);
-  while (top.parentInstanceId && !isHubParent(top.parentInstanceId)) {
-    const [parent] = db.getInstancesByIds([top.parentInstanceId]);
-    if (!parent || above.has(parent.id)) {
+  const line = sessionsUnder(db, caller.id);
+  let at = caller;
+  while (at.parentInstanceId && !isHubParent(at.parentInstanceId)) {
+    const [parent] = db.getInstancesByIds([at.parentInstanceId]);
+    if (!parent || line.has(parent.id)) {
       break;
     }
-    above.add(parent.id);
-    top = parent;
+    line.add(parent.id);
+    at = parent;
   }
-  // The walk down keeps its own set: seeded with the sessions above, it
-  // skipped each of them as it reached it, and everything under them, so
-  // a session with a parent never had its own delegates in its tree
-  // (2026-10-31: an orchestrator's page refused its delegate's preview).
-  return new Set([...sessionsUnder(db, top.id), ...above]);
+  return line;
 };
 
 /**
@@ -351,6 +388,20 @@ export const sessionsUnder = (
 
 export const createDelegationTree = (deps: DelegationTreeDeps) => {
   const { db } = deps;
+
+  /** What `instanceId`'s next turn costs now ({@link TurnCost}); undefined with no row. */
+  const turnCost = (instanceId: string, now: number): TurnCost | undefined => {
+    const facts = deps.turnFacts(instanceId, now);
+    if (!facts) {
+      return;
+    }
+    const { cache, context } = facts.session;
+    return {
+      cache: cache.kind,
+      tokens: context.kind === "known" ? context.tokens : null,
+      usd: nextTurnPrice(facts),
+    };
+  };
 
   /** The project whose conversation `row` is, if it is one. */
   const ledProject = (row: InstanceRow): string | undefined =>
@@ -451,19 +502,20 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       (progress) => (progress && "done" in progress ? progress : undefined),
       () => undefined
     );
-    const activity = row
+    const lastActivityAt = row
       ? deps.activity(row)
-      : { lastActivityAt: item.endedAt ?? item.createdAt, cacheWarm: false };
+      : (item.endedAt ?? item.createdAt);
+    const reentry = turnCost(item.instanceId, Date.now());
     return {
       instanceId: item.instanceId,
-      name: row ? sessionLabel(row).name : item.instanceId.slice(0, 8),
+      name: row ? sessionLabel(row).name : shortId(item.instanceId),
       title: item.title,
       state: item.state,
       machine: row ? deps.machineName(row.machineId) : "",
       workspaceId: item.workspaceId,
       ...spanOf(session),
-      lastActivityAt: activity.lastActivityAt.toISOString(),
-      cacheWarm: activity.cacheWarm,
+      lastActivityAt: lastActivityAt.toISOString(),
+      cache: reentry?.cache ?? "unknown",
       queued: db.sendsIn(item.instanceId, ["pending"]).length,
       ...waitsOf(item),
       ...(landingWait
@@ -479,6 +531,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       ...pausedOf(item, row),
       ...startHeldOf(item),
       ...(plan && plan.total > 0 ? { plan } : {}),
+      ...(reentry ? { reentry } : {}),
       ...(report ? { report } : {}),
       children,
     };
@@ -549,7 +602,14 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
       delegates.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
     }
     return {
+      costs: {
+        own: turnCost(caller.id, now),
+        fresh: deps
+          .freshStarts(caller.projectId ?? null)
+          .filter((start) => mayStartType(caller.mayStart, start.type)),
+      },
       delegates,
+      grants: deps.grants(caller),
       held: deps
         .held()
         .filter(
@@ -673,7 +733,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
           const label = row ? sessionLabel(row) : undefined;
           return [one.item.title, label?.name, label?.tag, row?.cwd];
         },
-        said: (one) => `${handleOf(one.item.instanceId)} “${one.item.title}”`,
+        said: (one) => `${shortId(one.item.instanceId)} “${one.item.title}”`,
       },
       "delegate of yours"
     );
@@ -696,5 +756,3 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
 
   return { read };
 };
-
-const handleOf = (id: string): string => id.slice(0, 8);

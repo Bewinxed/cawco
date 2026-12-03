@@ -32,11 +32,14 @@ import {
 } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import { LOOK_MS } from "@cawco/core/effect/poll";
 import type { FolderMoveBlock, FolderWalk } from "@cawco/core/folder-move";
 import { makeFolder } from "@cawco/core/folders";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
+import { shortSha } from "@cawco/core/short-id";
 import { folderStepWords } from "@cawco/core/words/folder-move";
+import { Schema } from "effect";
 import type { z } from "zod";
 import {
   TreeEndSchema,
@@ -132,8 +135,6 @@ type FrameKind = (typeof FRAME)[keyof typeof FRAME];
 /** The most one data frame holds. */
 const CHUNK = 1024 * 1024;
 const HEADER = 5;
-/** How often a side says how far it is. */
-const SAY_EVERY_MS = 250;
 /** A mode's permission bits, set-id and sticky bits with them: below the file type's. */
 const MODE_BITS = 0o1_0000;
 
@@ -158,7 +159,14 @@ const parsed = <S extends z.ZodType>(
 ): z.output<S> => schema.parse(JSON.parse(decoder.decode(payload)));
 
 /** A failure the copy names in words a stage line can quote. */
-export class TreeRefused extends Error {}
+export class TreeRefused extends Schema.TaggedError<TreeRefused>()(
+  "TreeRefused",
+  { message: Schema.String }
+) {
+  constructor(words: string) {
+    super({ message: words });
+  }
+}
 
 const refuse = (words: string): never => {
   throw new TreeRefused(words);
@@ -427,7 +435,7 @@ export const gitFacts = async (dir: string): Promise<GitFacts | null> => {
 /** Where two repositories' states differ, in git's terms; none when they agree. */
 const gitDiffers = (a: GitFacts, b: GitFacts): string | undefined => {
   if (a.head !== b.head) {
-    return `HEAD ${a.head?.slice(0, 7) ?? "unborn"} against ${b.head?.slice(0, 7) ?? "unborn"}`;
+    return `HEAD ${a.head ? shortSha(a.head) : "unborn"} against ${b.head ? shortSha(b.head) : "unborn"}`;
   }
   if (a.refs !== b.refs) {
     return "its branches and tags";
@@ -441,10 +449,12 @@ const gitDiffers = (a: GitFacts, b: GitFacts): string | undefined => {
 // ── The sending side ───────────────────────────────────────────────────────
 
 /** What stops a copy before its first byte, by kind: its sender words it ({@link SendOptions.blocked}). */
-class TreeBlocked extends Error {
+class TreeBlocked extends Schema.TaggedError<TreeBlocked>()("TreeBlocked", {
+  message: Schema.String,
+}) {
   readonly block: FolderMoveBlock;
   constructor(block: FolderMoveBlock, words: string) {
-    super(words);
+    super({ message: words });
     this.block = block;
   }
 }
@@ -768,7 +778,7 @@ class TreeWriter {
   }
 
   #say(force = false): void {
-    if (force || Date.now() - this.#saidAt > SAY_EVERY_MS) {
+    if (force || Date.now() - this.#saidAt > LOOK_MS) {
       this.#saidAt = Date.now();
       this.#progress({
         phase: "copy",
@@ -972,7 +982,7 @@ const checkTree = async (
       }
       files += 1;
       bytes += now.size;
-      if (Date.now() - saidAt > SAY_EVERY_MS) {
+      if (Date.now() - saidAt > LOOK_MS) {
         saidAt = Date.now();
         say();
       }

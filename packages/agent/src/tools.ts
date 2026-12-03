@@ -10,22 +10,25 @@ import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, sep } from "node:path";
 import type { PolicySettingsOrigin } from "@anthropic-ai/claude-agent-sdk";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { boundedWhileLive, Unanswered } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
+import { makeLock } from "@cawco/core/keyed-lock";
+import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { toolInstallsPath } from "@cawco/core/paths/cawco";
 import { ownIdentity } from "@cawco/core/process-identity";
-import { type Ran, runCaptured } from "@cawco/core/run-captured";
+import { type Ran, runLive } from "@cawco/core/run-captured";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { identifiedPid } from "@cawco/core/signal";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import { spawnRead, spawnTethered, untether } from "@cawco/core/tether";
-import { MINUTE_MS } from "@cawco/core/time";
+import { secondsOf } from "@cawco/core/time";
 import type {
   ToolCopy,
   ToolFootprint,
   ToolInstallMethod,
   ToolLauncher,
   ToolPlatform,
-  ToolSignin,
   ToolSpec,
   ToolStatus,
   ToolUpdateSwitches,
@@ -43,12 +46,14 @@ import { versionSaid } from "@cawco/core/version-said";
 import { lastLines } from "@cawco/core/words/helpers";
 import { toolWords } from "@cawco/core/words/tools";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import { Effect } from "effect";
 import { cawcoCommand } from "./cawco-command";
 import { type SettingsRead, SettingsReadSchema } from "./claude-settings";
 import { codexNative, type NativeBinary, nativeEnv } from "./codex-native";
+import { runPromise } from "./daemon-runtime";
 import { expandHome } from "./fs";
-import { runGroupWithin } from "./group-run";
 import { probeStarted } from "./probe-count";
+import { fromPromise } from "./rejected";
 import { ToolInstallsSchema } from "./stored-shapes";
 
 /** Where the curl-script installers put their binaries (Claude Code's, Antigravity's). */
@@ -148,50 +153,23 @@ const tail = (output: string): string =>
 
 /**
  * How much of a failed installer's output is kept, which a person opens to
- * see why (its row's popover): whole up to {@link OUTPUT_LINES} lines and
- * {@link OUTPUT_CHARS} characters, which every failure measured fits in:
- * npm's ECONNREFUSED is six to twelve lines, the cause (`npm error code
- * ECONNREFUSED`, `FetchError: … reason: connect ECONNREFUSED`) at the head
- * and its log's path at the end, which the last four lines alone kept and
- * the cause dropped (host run 41f12701); bun says one or two lines; the
- * curl installers a few lines of progress and curl's own `curl: (7)`.
- * Longer output keeps its head ({@link OUTPUT_HEAD} lines: where most
- * installers say the cause) and its tail (the rest of the lines: where they
- * end), with how many were left out between; a line longer than
- * {@link OUTPUT_LINE_CHARS} is cut.
+ * see why (its row's popover): whole up to {@link OUTPUT_TAIL_KEPT}
+ * characters. npm's ECONNREFUSED is six to twelve lines, the cause (`npm
+ * error code ECONNREFUSED`, `FetchError: … reason: connect ECONNREFUSED`) at
+ * the head and its log's path at the end, which the last four lines alone
+ * kept and the cause dropped (host run 41f12701); bun says one or two lines;
+ * the curl installers a few lines of progress and curl's own `curl: (7)`.
+ * Longer output keeps its head (where most installers say the cause) and its
+ * tail (where they end), half the room each, with how many characters were
+ * left out between.
  */
-const OUTPUT_LINES = 60;
-const OUTPUT_HEAD = 20;
-const OUTPUT_CHARS = 8000;
-const OUTPUT_LINE_CHARS = 400;
-
-/** A failed installer's output, kept as {@link OUTPUT_LINES} says. */
 const failedOutput = (output: string): string => {
-  const lines = output
-    .trim()
-    .split("\n")
-    .map((line) =>
-      line.length > OUTPUT_LINE_CHARS
-        ? `${line.slice(0, OUTPUT_LINE_CHARS)}…`
-        : line
-    );
-  const whole = lines.join("\n");
-  if (lines.length <= OUTPUT_LINES && whole.length <= OUTPUT_CHARS) {
+  const whole = output.trim();
+  if (whole.length <= OUTPUT_TAIL_KEPT) {
     return whole;
   }
-  const tailLines = Math.min(
-    OUTPUT_LINES - OUTPUT_HEAD,
-    lines.length - OUTPUT_HEAD
-  );
-  const left = lines.length - OUTPUT_HEAD - tailLines;
-  const kept = [
-    ...lines.slice(0, OUTPUT_HEAD),
-    ...(left > 0 ? [`… ${left} lines left out …`] : []),
-    ...lines.slice(-tailLines),
-  ].join("\n");
-  return kept.length > OUTPUT_CHARS
-    ? `${kept.slice(0, OUTPUT_CHARS / 2)}\n…\n${kept.slice(-OUTPUT_CHARS / 2)}`
-    : kept;
+  const half = Math.floor(OUTPUT_TAIL_KEPT / 2);
+  return `${whole.slice(0, half)}\n… (${whole.length - 2 * half} of ${whole.length} characters left out) …\n${whole.slice(-half)}`;
 };
 
 /** An installer's tail, as one line for a sentence. */
@@ -242,6 +220,7 @@ export const onToolsMoved = (listener: () => void): (() => void) => {
  */
 const toolsMoved = (): void => {
   gateReads.clear();
+  gateGeneration += 1;
   for (const listener of movedListeners) {
     listener();
   }
@@ -344,7 +323,7 @@ const isUnder = (path: string, dir: string): boolean =>
 
 /**
  * The dir a package manager installed `file`'s package into: what comes
- * before its first `node_modules` (`~/.bun/install/global` on obelisk, `~`
+ * before its first `node_modules` (`~/.bun/install/global` on build-box, `~`
  * on a Mac whose bun global dir is its home).
  */
 const installedInto = (file: string): string | undefined => {
@@ -360,28 +339,20 @@ interface Found {
   path: string;
 }
 
-/** How long a package manager is given to say whether it holds a file. */
-const HOLDS_WAIT_MS = 5000;
-
 /**
- * Asks a program: `argv` run in the tools' environment (core
- * `runCaptured`), given `ms` to finish and killed when they run out. None
- * when it couldn't start or didn't finish in time.
+ * Asks a program: `argv` run in the tools' environment while it lives
+ * (core `runLive`: while it writes or spends CPU time). None when it
+ * couldn't start or went quiet a spell.
  */
-const askProgram = async (
-  argv: string[],
-  ms: number
-): Promise<Ran | undefined> => {
-  const read = await readWithin(ms, (signal) =>
-    runCaptured(argv, { env: toolEnv(), signal })
-  ).catch(() => undefined);
+const askProgram = async (argv: string[]): Promise<Ran | undefined> => {
+  const read = await runLive(argv, { env: toolEnv() }).catch(() => undefined);
   return read?.kind === "answered" ? read.value : undefined;
 };
 
 /**
  * Whether the package manager a method runs (`needs`) says it holds `file`:
- * `<needs> <holds…> <file>` exits 0 and names the package, within
- * {@link HOLDS_WAIT_MS} (core `ToolInstallMethod.holds`). As Claude Code asks
+ * `<needs> <holds…> <file>` exits 0 and names the package (core
+ * `ToolInstallMethod.holds`), asked while it lives. As Claude Code asks
  * apk: `execFileNoThrow(n,[...a,this.sources.execPath()],{timeout:5000`, then
  * `if(r.code===0&&r.stdout)` (2.1.311's `ownsExecutable`). A machine without
  * the manager holds nothing of its.
@@ -394,17 +365,9 @@ const asksHold = async (
   if (!(manager && method.holds)) {
     return false;
   }
-  const ran = await askProgram([manager, ...method.holds, file], HOLDS_WAIT_MS);
+  const ran = await askProgram([manager, ...method.holds, file]);
   return ran?.code === 0 && ran.stdout.trim() !== "";
 };
-
-/**
- * How long a method's need is given to answer its probe (core `needProbe`)
- * before it is taken as running: brew starts Ruby for it, and a host under
- * load answers late. A need that can't run says so at once (a shebang that
- * finds no interpreter exits 127 within milliseconds).
- */
-const NEED_WAIT_MS = 15_000;
 
 /** A need's binary as it stands: its real path, mtime and size. A binary replaced or updated is a new one. */
 const binStamp = async (bin: string): Promise<string | undefined> => {
@@ -423,8 +386,8 @@ const binStamp = async (bin: string): Promise<string | undefined> => {
  */
 const needAnswers = new Map<string, { stamp: string; unmet?: string }>();
 
-/** The probes running now, by binary: one at a time each. */
-const needAsking = new Map<string, Promise<string | undefined>>();
+/** The probes running now, by binary: one at a time each, a second ask joining the first. */
+const needAsking = makeJoin<string, string | undefined>();
 
 const needListeners = new Set<() => void>();
 
@@ -440,12 +403,13 @@ export const onNeedsAnswered = (listener: () => void): (() => void) => {
 
 /**
  * Asks `bin` its probe (core `needProbe`): why it can't run, none when it
- * runs. It can't run when it does not start (`runCaptured` throws: no
+ * runs. It can't run when it does not start (`runLive` throws: no
  * interpreter the kernel can load) or exits other than 0 (an `npm` whose
- * `#!/usr/bin/env node` finds no `node`: niftybot.art, "/usr/bin/env: 'node':
- * No such file or directory"). One that started and has not answered within
- * {@link NEED_WAIT_MS} runs: the probe asks whether it can run, and a slow
- * host answers late, not never.
+ * `#!/usr/bin/env node` finds no `node`: edge-runner, "/usr/bin/env: 'node':
+ * No such file or directory"). The probe runs while it lives (core
+ * `runLive`: brew starts Ruby for it, and a host under load answers late);
+ * one that started and went quiet a spell without answering runs: the
+ * probe asks whether it can run, and a slow host answers late, not never.
  */
 const askNeed = async (
   need: string,
@@ -453,21 +417,7 @@ const askNeed = async (
 ): Promise<string | undefined> => {
   let ran: Bounded<Ran>;
   try {
-    // Tethered (core tether.ts `spawnRead`): ended at the bound, and with
-    // the agent however it ends, never left running past it.
-    ran = await readWithin(NEED_WAIT_MS, async (signal) => {
-      const child = spawnRead([bin, ...needProbe(need)], {
-        env: toolEnv(),
-        stderr: "pipe",
-        signal,
-      });
-      const [code, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]).finally(() => untether(child.stdin));
-      return { code, signalCode: child.signalCode, stdout, stderr };
-    });
+    ran = await runLive([bin, ...needProbe(need)], { env: toolEnv() });
   } catch (error) {
     return toolWords.needBroken(
       bin,
@@ -488,13 +438,9 @@ const askNeedOnce = (
   need: string,
   bin: string,
   stamp: string | undefined
-): Promise<string | undefined> => {
-  const running = needAsking.get(bin);
-  if (running) {
-    return running;
-  }
-  const asked = askNeed(need, bin)
-    .then((unmet) => {
+): Promise<string | undefined> =>
+  needAsking.runPromise(bin, () =>
+    askNeed(need, bin).then((unmet) => {
       const before = needAnswers.get(bin);
       if (stamp) {
         needAnswers.set(bin, { stamp, ...(unmet ? { unmet } : {}) });
@@ -511,10 +457,7 @@ const askNeedOnce = (
       }
       return unmet;
     })
-    .finally(() => needAsking.delete(bin));
-  needAsking.set(bin, asked);
-  return asked;
-};
+  );
 
 /**
  * Why a method's need (core `ToolInstallMethod.needs`) can't serve an
@@ -759,7 +702,7 @@ const readInstallFile = async (): Promise<ToolInstalls> => {
   }
 };
 
-let installWrites: Promise<void> = Promise.resolve();
+const installWrites = makeLock();
 
 /**
  * `change` made to the record file, one write at a time, so none is lost; a
@@ -768,9 +711,9 @@ let installWrites: Promise<void> = Promise.resolve();
 const writeInstalls = (
   what: string,
   change: (file: ToolInstalls) => ToolInstalls
-): Promise<void> => {
-  installWrites = installWrites
-    .then(async () => {
+): Promise<void> =>
+  installWrites
+    .run(async () => {
       const file = change(await readInstallFile());
       await writeStateFile(
         toolInstallsPath(),
@@ -782,8 +725,6 @@ const writeInstalls = (
         `[tools] ${toolInstallsPath()} could not be written, so ${what} is not recorded: ${error instanceof Error ? error.message : String(error)}`
       );
     });
-  return installWrites;
-};
 
 /**
  * CawCo's install of `id` left a copy it runs at `record.path`: kept, over
@@ -1394,9 +1335,6 @@ const methodFor = async (
     : { unmet };
 };
 
-/** How long one read of a tool's settings is given, its own process's start included. */
-const SETTINGS_READ_MS = 30_000;
-
 /** A read of a tool's settings that gave none to decide on: the last line it said, when it said one. */
 interface SettingsUnread {
   unread: string | undefined;
@@ -1437,7 +1375,7 @@ const settingsAnswer = (
  *   claude-settings.ts), the Agent SDK's `resolveSettings` in a process of
  *   its own for each read, so the machine's policy is read as it stands
  *   at each update, not as it stood when the agent started.
- * Each read is given {@link SETTINGS_READ_MS}.
+ * Each read runs while it lives (core `runLive`).
  */
 const SETTINGS_ENGINES: Record<
   ToolUpdateSwitches["engine"],
@@ -1445,10 +1383,7 @@ const SETTINGS_ENGINES: Record<
 > = {
   "claude-code": async (variables) =>
     settingsAnswer(
-      await askProgram(
-        [...cawcoCommand("claude-settings"), ...variables],
-        SETTINGS_READ_MS
-      )
+      await askProgram([...cawcoCommand("claude-settings"), ...variables])
     ),
 };
 
@@ -1696,14 +1631,14 @@ const probeVersion = async (
     .trim()
     .split(WORDS)
     .filter(Boolean);
-  // Its own group: whatever its `--version` starts ends with it at the bound.
-  const ran = await runGroupWithin([run.bin, ...args], {
+  // Its own group: whatever its `--version` starts ends with it once it
+  // goes quiet.
+  const ran = await runLive([run.bin, ...args], {
     env: nativeEnv(toolEnv(), run.env),
-    ms: PROBE_MS,
   }).catch(() => undefined);
   if (ran?.kind === "unanswered") {
     console.warn(
-      `[tools] ${toolWords.versionUnanswered(shownPath(path), PROBE_MS / 1000)}`
+      `[tools] ${toolWords.versionUnanswered(shownPath(path), secondsOf(QUIET_MS))}`
     );
   }
   return ran?.kind === "answered"
@@ -1713,15 +1648,6 @@ const probeVersion = async (
 
 /** The spaces between a version command's words. */
 const WORDS = /\s+/u;
-
-/**
- * How long a copy's `--version` is given ({@link probeVersion}) before it
- * is ended and no version is known: a CLI answers in about a second
- * (OpenCode's, capabilities.ts), and a cold disk or a loaded host answers
- * late, not never (a method's need is given 15 s, `NEED_WAIT_MS`). 30 s,
- * our call.
- */
-const PROBE_MS = 30_000;
 
 /** Each launcher CawCo runs past ({@link ToolSpec.launcher}), and how it finds the binary that launcher fronts. */
 const LAUNCHERS: Record<ToolLauncher, (found: string) => NativeBinary> = {
@@ -1738,7 +1664,7 @@ const LAUNCHERS: Record<ToolLauncher, (found: string) => NativeBinary> = {
 export const runnable = (spec: ToolSpec, path: string): NativeBinary =>
   spec.launcher
     ? LAUNCHERS[spec.launcher](path)
-    : { kind: "native", bin: path, env: {} };
+    : { kind: "native", bin: path, env: spec.runEnv ?? {} };
 
 /** Why `spec`'s copy at `path` has nothing to run ({@link runnable}), and how it gets one: with `method`, the one it came from, when known. */
 const nothingToRun = (
@@ -1776,7 +1702,14 @@ export interface ToolGate {
  * package can put the same file back with its tarball's mtime and size and
  * another version, so an install that ended is no stale read's to answer.
  */
-const gateReads = new Map<string, Promise<string | undefined>>();
+const gateReads = new Map<string, string>();
+/** The reads of {@link gateReads} running now, by stamp: a second ask joins the first. */
+const gateReading = makeJoin<string, string | undefined>();
+/**
+ * How many times the tools moved ({@link toolsMoved}): a read begun before
+ * a move is the old binary's, so it is neither joined nor kept after one.
+ */
+let gateGeneration = 0;
 
 /** What `spec` runs, in words: "2.0.29", "1.3.0 or newer". */
 const wanted = (spec: ToolSpec): string =>
@@ -1809,15 +1742,15 @@ export const toolGate = async (spec: ToolSpec): Promise<ToolGate> => {
     size: 0,
   }));
   const key = `${file}:${mtimeMs}:${size}`;
-  let read = gateReads.get(key);
-  if (!read) {
-    read = probeVersion(spec, path);
-    gateReads.set(key, read);
-  }
-  const version = await read;
-  if (!version) {
-    // Not kept: the next start asks again.
-    gateReads.delete(key);
+  const generation = gateGeneration;
+  const version =
+    gateReads.get(key) ??
+    (await gateReading.runPromise(`${generation}:${key}`, () =>
+      probeVersion(spec, path)
+    ));
+  // None is not kept: the next start asks again.
+  if (version && generation === gateGeneration) {
+    gateReads.set(key, version);
   }
   sawTool(spec.id, version ?? "unsaid");
   if (toolRuns(spec, version)) {
@@ -2011,21 +1944,22 @@ const copyStamp = async (
 };
 
 /**
- * How far apart two looks at a copy that moved are ({@link lookAtCopies}),
- * and how long they go on at most. A copy found moved can be mid-install:
+ * How far apart two looks at a copy that moved are ({@link lookAtCopies}).
+ * A copy found moved can be mid-install:
  * `npm install -g` moves the old package aside before it puts the new one
  * on (32 s for OpenCode in the host run of 2026-11-14), so one look then
  * finds the copy gone, and the next minute's look was the first to find it
  * back: the hub said "missing" for 55 s after a hand install landed. So a
  * change is told only once two looks {@link COPY_SETTLE_MS} apart agree on
  * it, and the looks go on at that pace while a copy that was there is gone
- * or a copy is still moving, for {@link COPY_SETTLE_MOST_MS} at most: a copy
- * that comes back is told within two looks (2–4 s) of its last write, plus
- * the second the report waits and its probe. Our call: a stat of each copy
- * every 2 s costs nothing, and the bound covers the slowest npm install seen.
+ * or a copy is still moving: while each look finds the copies moved since
+ * the one before, and for the fleet's quiet spell (core bounded.ts
+ * `QUIET_MS`) after the last that did. A copy that comes back is told
+ * within two looks (2–4 s) of its last write, plus the second the report
+ * waits and its probe. Our call: a stat of each copy every 2 s costs
+ * nothing.
  */
 const COPY_SETTLE_MS = 2000;
-const COPY_SETTLE_MOST_MS = 3 * 60_000;
 
 /** Each probed tool's copy as it stands now ({@link copyStamp}), by tool id; a tool an install of this agent's is putting on is passed over: its end tells. */
 const copiesNow = async (): Promise<Map<string, string>> => {
@@ -2071,9 +2005,9 @@ const probedNow = (): Map<string, string> =>
  * and {@link onToolsMoved} is told each time two looks in a row agree on
  * copies other than those last told (the tools are probed again and the
  * hub hears whose each copy is now), until two agree with every copy that
- * was there before the move (`wasThere`) there again, or
- * {@link COPY_SETTLE_MOST_MS} has gone by, when what the last look found is
- * told. One run at a time: a move found while one runs adds its copies to
+ * was there before the move (`wasThere`) there again, or the copies have
+ * stood unmoved for the fleet's quiet spell, when what the last look found
+ * is told. One run at a time: a move found while one runs adds its copies to
  * it. So a copy gone for the half minute of an install is never held gone
  * for the minute after it is back, whatever probe saw it gone (host run
  * 49045442: a probe outside the looks left OpenCode "missing" 47–49 s).
@@ -2088,18 +2022,23 @@ const settleCopies = (wasThere: Iterable<string>): void => {
   });
 };
 
-/** The looks {@link settleCopies} runs. */
+/**
+ * The looks {@link settleCopies} runs: one now, then one every
+ * {@link COPY_SETTLE_MS} until two agree with every copy that was there
+ * before the move there again, waited on while a look finds them moved
+ * (core effect/bounded.ts `boundedWhileLive`).
+ */
 const settleLooks = async (): Promise<void> => {
   let told = probedNow();
   let last = await copiesNow();
-  const until = Date.now() + COPY_SETTLE_MOST_MS;
-  while (Date.now() < until) {
-    await Bun.sleep(COPY_SETTLE_MS);
+  /** One look after the first, against the one before it: whether the looks are done; a look that found the copies moved is `alive`. */
+  const lookAgain = async (alive: () => void): Promise<boolean> => {
     const look = await copiesNow();
     const agreed = sameCopies(look, last);
     last = look;
     if (!agreed) {
-      continue;
+      alive();
+      return false;
     }
     if (!sameCopies(look, told)) {
       console.info(
@@ -2115,11 +2054,28 @@ const settleLooks = async (): Promise<void> => {
       toolsMoved();
       told = look;
     }
-    if ([...thereBeforeMove].every((id) => look.get(id) !== "missing")) {
-      return;
-    }
-  }
-  if (!sameCopies(last, told)) {
+    return [...thereBeforeMove].every((id) => look.get(id) !== "missing");
+  };
+  const stood = await runPromise(
+    Effect.sleep(COPY_SETTLE_MS).pipe(
+      Effect.andThen(
+        boundedWhileLive((alive) =>
+          lookUntil(
+            {
+              every: COPY_SETTLE_MS,
+              until: (done: boolean) => done,
+            },
+            fromPromise(() => lookAgain(alive))
+          )
+        )
+      ),
+      Effect.as(true),
+      Effect.catch((error) =>
+        error instanceof Unanswered ? Effect.succeed(false) : Effect.fail(error)
+      )
+    )
+  );
+  if (!(stood || sameCopies(last, told))) {
     toolsMoved();
   }
 };
@@ -2161,201 +2117,7 @@ export const probeTools = async (): Promise<ToolStatus[]> => {
     );
   });
   await tookOver;
-  return await Promise.all(TOOL_CATALOG.map((spec) => probeToolStatus(spec)));
-};
-
-/**
- * One catalog tool as {@link probeTools} reports it: for a tool with its own
- * sign-in that is installed here, with whether it is signed in
- * ({@link toolSignin}).
- */
-export const probeToolStatus = async (
-  spec: ToolSpec,
-  { fresh = false }: { fresh?: boolean } = {}
-): Promise<ToolStatus> => {
-  const status = await probeReported(spec);
-  return spec.signin && status.state === "installed"
-    ? {
-        ...status,
-        signin: await toolSignin(spec, { fresh, version: status.version }),
-      }
-    : status;
-};
-
-/** How long a tool's sign-in read stands before a probe reads it again. */
-const SIGNIN_FRESH_MS = 10 * 60_000;
-
-/** How long a tool's sign-in read may run: it starts the tool, which may start its own server. */
-const SIGNIN_READ_MS = 60_000;
-
-/** Each tool's last sign-in read, and the version of the copy it read. */
-const signins = new Map<string, { signin: ToolSignin; version?: string }>();
-
-/**
- * Whether `spec`'s copy here is signed in, by its own read
- * ({@link ToolSigninSpec.status}): signed in when it exits 0 saying none of
- * its signed-out words; signed out when it says one; else unknown, in its
- * own words. A read stands {@link SIGNIN_FRESH_MS} for the same copy
- * (`version`); `fresh` reads again. Spends nothing of the person's: the
- * read is the tool's own, run as it is.
- */
-const toolSignin = async (
-  spec: ToolSpec,
-  { fresh = false, version }: { fresh?: boolean; version?: string } = {}
-): Promise<ToolSignin> => {
-  const kept = signins.get(spec.id);
-  if (
-    !fresh &&
-    kept &&
-    kept.version === version &&
-    Date.now() - kept.signin.at < SIGNIN_FRESH_MS
-  ) {
-    return kept.signin;
-  }
-  const signin = await readSignin(spec);
-  signins.set(spec.id, { signin, ...(version ? { version } : {}) });
-  return signin;
-};
-
-/**
- * The first line a run of a tool said (`heard`, its stdout then its stderr)
- * that holds one of the tool's signed-out words; none while it has said none.
- */
-const signedOutLine = (
-  signedOut: readonly string[],
-  heard: ToolHeard
-): string | undefined =>
-  Bun.stripANSI(`${heard.out}\n${heard.err}`)
-    .split("\n")
-    .map((line) => line.trim())
-    .find((line) => {
-      const lower = line.toLowerCase();
-      return signedOut.some((word) => lower.includes(word.toLowerCase()));
-    });
-
-/** What a run of a tool said so far, on its stdout and its stderr. */
-interface ToolHeard {
-  err: string;
-  out: string;
-}
-
-/**
- * How a run of a tool with a sign-in of its own ended, as
- * {@link heardUntilSignedOut} heard it: its exit, or the first line it said
- * that holds a signed-out word, said before or as it ended.
- */
-export type ToolRunEnd = ToolHeard & ({ code: number } | { line: string });
-
-/**
- * THE ONE READER of every run of a tool with a sign-in of its own (core
- * `ToolSigninSpec.signedOut`): its stdout and stderr read as they come, and
- * its end the first of its exit and its first line holding a signed-out
- * word. A run that says it is signed out is not waited on: agy 1.5.2 says
- * "Authentication required. Please visit the URL to log in:" on any print
- * run and then waits 60 s for a login no one is at (measured 2026-11-07, a
- * HOME with no sign-in), which held the machine's whole tools read, Claude
- * Code's cell with it, for that minute, and an image run as long. A run
- * still going when this answers is the caller's to end, its own way (the
- * tether's pipe, its process group).
- */
-export const heardUntilSignedOut = async (
-  child: {
-    exited: Promise<number>;
-    stderr: ReadableStream<Uint8Array>;
-    stdout: ReadableStream<Uint8Array>;
-  },
-  signedOut: readonly string[]
-): Promise<ToolRunEnd> => {
-  const heard: ToolHeard = { out: "", err: "" };
-  const { promise: saidOut, resolve: sayOut } = Promise.withResolvers<string>();
-  const listen = async (
-    stream: ReadableStream<Uint8Array>,
-    into: keyof ToolHeard
-  ): Promise<void> => {
-    const decoder = new TextDecoder();
-    try {
-      for await (const chunk of stream) {
-        heard[into] += decoder.decode(chunk, { stream: true });
-        const line = signedOutLine(signedOut, heard);
-        if (line !== undefined) {
-          sayOut(line);
-        }
-      }
-    } catch {
-      // A pipe that fails has nothing more to say: what it said stands.
-    }
-  };
-  const exited = async (): Promise<{ code: number }> => {
-    const [code] = await Promise.all([
-      child.exited,
-      listen(child.stdout, "out"),
-      listen(child.stderr, "err"),
-    ]);
-    return { code };
-  };
-  const signedOutFirst = async (): Promise<{ line: string }> => ({
-    line: await saidOut,
-  });
-  const ended = await Promise.race([exited(), signedOutFirst()]);
-  if ("line" in ended) {
-    return { ...heard, ...ended };
-  }
-  // Said as it ended, in the last chunk read.
-  const line = signedOutLine(signedOut, heard);
-  return line === undefined ? { ...heard, ...ended } : { ...heard, line };
-};
-
-/** {@link toolSignin}'s read itself. */
-const readSignin = async (spec: ToolSpec): Promise<ToolSignin> => {
-  const words = spec.signin;
-  const bin = await toolBinary(spec);
-  if (!(words && bin)) {
-    return {
-      state: "unknown",
-      detail: toolWords.signinNoCopy(spec.name),
-      at: Date.now(),
-    };
-  }
-  // Tethered (core tether.ts): the read starts the tool, which may run on
-  // past an agent stopped mid-read, as `agy -p /usage` did past a scratch
-  // fleet's agent (2026-11-04); the tether ends it with the agent.
-  const read = await readWithin(SIGNIN_READ_MS, async (signal) => {
-    // stdin is the agent's end of the pipe whose close ends the read.
-    const child = spawnTethered([bin, ...words.status], {
-      env: toolEnv(),
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
-    });
-    const ended = await heardUntilSignedOut(child, words.signedOut);
-    untether(child.stdin);
-    return ended;
-  }).catch(() => undefined);
-  const asked = read?.kind === "answered" ? read.value : undefined;
-  if (!asked) {
-    return {
-      state: "unknown",
-      detail: toolWords.signinSilent(spec.name, SIGNIN_READ_MS / 1000),
-      at: Date.now(),
-    };
-  }
-  if ("line" in asked) {
-    return { state: "signed-out", detail: asked.line, at: Date.now() };
-  }
-  const said = Bun.stripANSI(`${asked.out}\n${asked.err}`).trim();
-  return asked.code === 0
-    ? { state: "signed-in", at: Date.now() }
-    : {
-        state: "unknown",
-        detail: toolWords.signinUnread(spec.name, asked.code, tail(said)),
-        at: Date.now(),
-      };
-};
-
-/** A tool's sign-in may have moved (its own sign-in ended here): its next read is fresh, and the hub hears. */
-export const signinMoved = (id: string): void => {
-  signins.delete(id);
-  toolsMoved();
+  return await Promise.all(TOOL_CATALOG.map((spec) => probeReported(spec)));
 };
 
 /**
@@ -2367,9 +2129,11 @@ export const signinMoved = (id: string): void => {
  * the person. While one runs the tool is reported as `installing`; one that
  * ended while the probe read is read again.
  */
-const installing = new Map<string, Promise<ToolStatus>>();
-/** The machine's installs one after another ({@link installTool}): the last one asked, settled. */
-let installTurn: Promise<void> = Promise.resolve();
+const installing = new Set<string>();
+/** Each install running or waiting its turn, by tool id: a second ask joins it ({@link installTool}). */
+const installs = makeJoin<string, ToolStatus>();
+/** The machine's installs one after another ({@link installTool}). */
+const installTurn = makeLock();
 const installEnded = new Map<string, number>();
 /**
  * Each running install, by tool id: the version it puts on, when it names
@@ -2454,18 +2218,6 @@ const noMethod = (spec: ToolSpec, { unmet, pin }: Unmet): ToolStatus => {
 };
 
 /**
- * How long one install method is given before it is ended with everything
- * it started ({@link runMethod}). The largest download a method makes is
- * Codex's native package: codex-0.169.0-darwin-arm64.tgz is 153.8 MB
- * (registry.npmjs.org, its Content-Range, read 2026-11-19), and unpacks to
- * 376.5 MB (its `dist.unpackedSize`). 30 min takes it whole on a link of
- * 0.7 Mbit/s (85 KB/s), with its unpacking; a slower link, or an installer
- * that hung, is ended and said ({@link toolWords.installTimedOut}). Awake
- * time (core bounded.ts): a sleep runs none of it out. Our call.
- */
-const INSTALL_MS = 30 * MINUTE_MS;
-
-/**
  * Runs a method: whether it exited 0, and the tail of what it said (its
  * errors first when it failed). An updater can exit 0 and change nothing
  * (Claude Code's `claude update` on a Homebrew install says "Claude is up to
@@ -2483,11 +2235,10 @@ const runMethod = async (
   const dir = await mkdtemp(join(tmpdir(), "cawco-install-"));
   // The command is a POSIX shell line (`curl … -o x.sh && bash x.sh`), run
   // by `sh` as the leader of its own group: the download and the script it
-  // starts end with it at the bound (group-run.ts).
-  const ran = await runGroupWithin([systemProgram("sh"), "-c", command], {
+  // starts end with it once it goes quiet (core run-captured.ts `runLive`).
+  const ran = await runLive([systemProgram("sh"), "-c", command], {
     cwd: dir,
     env: toolEnv(),
-    ms: INSTALL_MS,
   })
     .catch((error: unknown): Bounded<Ran> => ({
       kind: "answered",
@@ -2504,7 +2255,7 @@ const runMethod = async (
       spec.name,
       method.label,
       command,
-      INSTALL_MS / MINUTE_MS
+      secondsOf(QUIET_MS)
     );
     console.warn(`[tools] ${said}`);
     return { ok: false, said };
@@ -2856,35 +2607,32 @@ export const installTool = async (
   }
   // One install of a tool at a time: a second ask while one runs or waits
   // (two dashboards pressing at once, a press while an add brings the
-  // machine up, CawCo's own pass beside a press) answers with it.
-  const running = installing.get(spec.id);
-  if (running) {
-    return await running;
-  }
-  // A tool CawCo is built against goes on at its one version, whatever is pinned.
-  const target = spec.exactVersion ?? version;
-  // One install on the machine at a time, of any tool: package managers
-  // take their own locks, and the asks arrive in lanes of their own.
-  const turn = installTurn;
-  const work = turn
-    .then(() => install(spec, target, ask))
-    .finally(() => {
-      installing.delete(spec.id);
-      installingAs.delete(spec.id);
-      installEnded.set(spec.id, Date.now());
-      toolsMoved();
+  // machine up, CawCo's own pass beside a press) answers with it. The
+  // join begins the first at once, so the tool reads `installing` before
+  // this returns.
+  return await installs.runPromise(spec.id, () => {
+    // A tool CawCo is built against goes on at its one version, whatever is pinned.
+    const target = spec.exactVersion ?? version;
+    // One install on the machine at a time, of any tool: package managers
+    // take their own locks, and the asks arrive in lanes of their own.
+    // What it puts on is said before its turn, which may begin at once.
+    const to = target ?? ask.newest;
+    installing.add(spec.id);
+    installingAs.set(spec.id, {
+      ...(to ? { to } : {}),
+      ...(ask.startedBy ? { startedBy: ask.startedBy } : {}),
     });
-  installing.set(spec.id, work);
-  installTurn = work.then(
-    () => undefined,
-    () => undefined
-  );
-  const to = target ?? ask.newest;
-  installingAs.set(spec.id, {
-    ...(to ? { to } : {}),
-    ...(ask.startedBy ? { startedBy: ask.startedBy } : {}),
+    return installTurn.run(async () => {
+      try {
+        return await install(spec, target, ask);
+      } finally {
+        installing.delete(spec.id);
+        installingAs.delete(spec.id);
+        installEnded.set(spec.id, Date.now());
+        toolsMoved();
+      }
+    });
   });
-  return await work;
 };
 
 /** A tool {@link putOnPins} moved: from the version it said (when it said one) to `to`, with `method`. */

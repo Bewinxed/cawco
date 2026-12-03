@@ -77,7 +77,7 @@ const CAUSES = {
     hint: "Kept until a machine is back",
     note: "Not read · no machine was online",
     details:
-      "obelisk-of-light, Omars-MacBook-Pro, niftybot.art and uwucloud are all offline. Caw starts on the first one that comes back.",
+      "build-box, studio-mac, edge-runner and cloud-runner are all offline. Caw starts on the first one that comes back.",
   },
   budget: {
     still: "budget",
@@ -104,7 +104,7 @@ const CAUSES = {
     way: "See the update",
     hint: "Kept until the hub is back",
     note: "Not read · the hub was updating",
-    details: "The hub on obelisk-of-light is installing its update.",
+    details: "The hub on build-box is installing its update.",
   },
 };
 
@@ -154,7 +154,7 @@ const ASKS = [
     kind: "permission",
     mark: "var(--mark-3)",
     what: "admin_memory_write <code>projects/cockpit-orchestrator.md</code>",
-    why: "Orchestrate cockpit fleet work · obelisk-of-light",
+    why: "Orchestrate cockpit fleet work · build-box",
     wait: "1h",
   },
   {
@@ -162,7 +162,7 @@ const ASKS = [
     kind: "permission",
     mark: "var(--mark-3)",
     what: "admin_memory_write <code>projects/cockpit-orchestrator.md</code>",
-    why: "Orchestrate cockpit fleet work · obelisk-of-light",
+    why: "Orchestrate cockpit fleet work · build-box",
     wait: "52m",
   },
 ];

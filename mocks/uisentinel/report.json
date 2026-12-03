@@ -5,7 +5,7 @@
   "screenshots": [
     {
       "viewport": "mobile",
-      "path": "/home/bewinxed/cawco/mocks/uisentinel/screenshots/v2_final_mobile_1787045669059.png",
+      "path": "/home/you/cawco/mocks/uisentinel/screenshots/v2_final_mobile_1787045669059.png",
       "width": 375,
       "height": 667,
       "timestamp": "2026-08-18T09:34:29.160Z",
@@ -13,7 +13,7 @@
     },
     {
       "viewport": "desktop",
-      "path": "/home/bewinxed/cawco/mocks/uisentinel/screenshots/v2_final_desktop_1787045669504.png",
+      "path": "/home/you/cawco/mocks/uisentinel/screenshots/v2_final_desktop_1787045669504.png",
       "width": 1920,
       "height": 1080,
       "timestamp": "2026-08-18T09:34:29.598Z",
@@ -50,7 +50,7 @@
             "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.95 (foreground color: #969696, background color: #ffffff, font size: 8.6pt (11.5px), font weight: normal). Expected contrast ratio of 4.5:1"
           },
           {
-            "html": "<div class=\"em\">obelisk-of-light</div>",
+            "html": "<div class=\"em\">build-box</div>",
             "target": [".em"],
             "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.9 (foreground color: #969696, background color: #fdfdfd, font size: 8.6pt (11.5px), font weight: normal). Expected contrast ratio of 4.5:1"
           },

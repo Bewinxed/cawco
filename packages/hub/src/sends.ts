@@ -1,7 +1,7 @@
 import {
+  AT_LIMIT_PROVIDERS,
   atProviderLimit,
   CLAUDE_PROVIDER,
-  LIMITED_PROVIDERS,
 } from "@cawco/core/accounts";
 import {
   ATTACHMENTS_HOME,
@@ -12,7 +12,6 @@ import {
 } from "@cawco/core/attachments";
 import { backoffWait } from "@cawco/core/backoff";
 import type { Bounded } from "@cawco/core/bounded";
-import { detach } from "@cawco/core/detach";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { FramePayload } from "@cawco/core/frames";
 import { byPerson } from "@cawco/core/harness";
@@ -22,14 +21,17 @@ import {
   PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
-import type { PresenceSaid } from "@cawco/core/injected";
+import type { PresenceSaid, RoomSaid } from "@cawco/core/injected";
 import {
   presenceLine,
   undeliveredNotice,
   withMovedLine,
   withReminder,
+  withWrittenLine,
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import type { ReadingRoom } from "@cawco/core/notifications";
 import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { CONTROL_READ_TRANSCRIPT_WINDOW } from "@cawco/core/session/controls";
@@ -42,10 +44,12 @@ import type {
   SessionMessage,
 } from "@cawco/core/session-messages";
 import { SEND_STATES } from "@cawco/core/session-messages";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { noticeWords } from "@cawco/core/words/notices";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
+import { Deferred, Effect, Exit, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { PersonsSend } from "./caw";
 import type { ClosureContext } from "./closure-context";
@@ -64,7 +68,6 @@ import {
 import { isKeepAlive } from "./keep-alive";
 import { sessionLabel } from "./labels";
 import type { CallAnswer, ControlAnswer, Unanswered } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import { externalizeImages, mediaNameOf } from "./media";
 import { OWED_NOTICE_DAYS, owedNoticeEnd, unsentLine } from "./owed-ends";
 import { talksWithPerson } from "./roles";
@@ -83,7 +86,7 @@ export interface SendDelivery {
   cut?: true;
   /** Queued at the hub, and why; absent when the session has it. */
   hold?: SendHold;
-  /** With `hold: "paused"`: "Omars-MacBook-Pro is paused until 00:57". */
+  /** With `hold: "paused"`: "studio-mac is paused until 00:57". */
   pause?: string;
   /**
    * It had no process, and the send started one (core `relaunchOf`): on its
@@ -155,6 +158,16 @@ const wireRefusal = (
   return { refusal };
 };
 
+/** The words a send's content carries: itself, or its text parts joined. */
+const contentText = (
+  content: HubEnvelope<"send">["payload"]["message"]["message"]["content"]
+): string =>
+  typeof content === "string"
+    ? content
+    : content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("\n");
+
 /** A record as it goes out: on the stream, and with a history read. */
 const toSendRecord = (row: SentMessageRow): SendRecord => ({
   ...(isKeepAlive(row.body) ? { keepAlive: true } : {}),
@@ -210,7 +223,7 @@ const SETTLE_SKEW_MS = 10 * 60 * 1000;
  * at once; the rest wait their turn, their deadline starting when they are
  * asked. Our call: a machine coming back with hundreds of sessions was
  * asked 471 reads in one second, and none was answered within 10 s
- * (2026-10-23 19:28:56, obelisk, the hub's own machine).
+ * (2026-10-23 19:28:56, build-box, the hub's own machine).
  */
 const SETTLE_READS_PER_MACHINE = 4;
 /** A stored entry's message's words, as it holds them: any value, or none. */
@@ -260,8 +273,8 @@ const isQuerySend = ({ message }: SendPayload): boolean =>
  * opening, a report): it speaks as that session or the hub, never as the
  * person. The person's words come in at four places only, each stamped by
  * the hub (stream.ts, caw.ts, moves.ts and {@link personsMessage}); the
- * project's memory reads a send of origin `human` as his (db sends.ts
- * `personSaidIn`), so no session's tool may compile one.
+ * hub reads a send of origin `human` as his (db sends.ts `personSaidOf`,
+ * `personSaidLast`), so no session's tool may compile one.
  */
 export type SessionSend = SentMessage & {
   origin: Exclude<NeutralOrigin, { kind: "human" }>;
@@ -421,7 +434,6 @@ export type SendsContext = Pick<
   | "advanceCompaction"
   | "atLimit"
   | "board"
-  | "callAgent"
   | "credentialTurns"
   | "db"
   | "forgetPending"
@@ -434,6 +446,7 @@ export type SendsContext = Pick<
   | "leadRuns"
   | "lifetime"
   | "limitRefused"
+  | "machineCalls"
   | "machineName"
   | "machinePause"
   | "machinePresence"
@@ -442,15 +455,14 @@ export type SendsContext = Pick<
   | "movingAtMessage"
   | "nameFromLiveTurn"
   | "notifications"
+  | "openAsks"
+  | "places"
   | "planChanges"
-  | "processAt"
   | "pulses"
   | "push"
-  | "readAgent"
   | "reconnectingFor"
   | "registry"
   | "sayCompaction"
-  | "sendToMachine"
   | "sendRefusal"
   | "sessionName"
   | "silentWords"
@@ -464,7 +476,6 @@ export type SendsContext = Pick<
   | "takenUpBy"
   | "transcripts"
   | "turnInFlight"
-  | "waitingForProcess"
   | "wakeForSend"
   | "wakesForSend"
   | "watch"
@@ -542,12 +553,18 @@ export const createSends = (ctx: SendsContext) => {
       !isKeepAlive(moved.body)
     ) {
       ctx.leadRuns?.sendLeft(moved);
-      sendSettles.get(moved.uuid)?.(moved);
+      // A wait on it while its machine holds it is answered
+      // (machine-calls.ts `untilAnswered`, by its uuid).
+      ctx.machineCalls.sentAnswered(moved.uuid);
+      const settles = sendSettles.get(moved.uuid);
+      if (settles) {
+        Deferred.doneUnsafe(settles, Exit.succeed(moved));
+      }
     }
     return moved;
   };
   /** Who waits on a send leaving `pending`, by its uuid (a tray's Retry). */
-  const sendSettles = new Map<string, (row: SentMessageRow) => void>();
+  const sendSettles = new Map<string, Deferred.Deferred<SentMessageRow>>();
 
   /**
    * A tray's Retry: the reader's word to the failed delegate's own session,
@@ -572,9 +589,8 @@ export const createSends = (ctx: SendsContext) => {
       return refused?.reason ?? "This session is gone.";
     }
     const uuid = crypto.randomUUID();
-    const settled = new Promise<SentMessageRow>((resolve) => {
-      sendSettles.set(uuid, resolve);
-    });
+    const settled = Deferred.makeUnsafe<SentMessageRow>();
+    sendSettles.set(uuid, settled);
     const error = item.error?.split("\n")[0]?.trim();
     const sent = deliverSend({
       verb: "send",
@@ -600,7 +616,9 @@ export const createSends = (ctx: SendsContext) => {
     }
     const owed = sent?.state === "pending" && sent.owedHeld;
     const outcome =
-      owed || (sent && sent.state !== "pending") ? sent : await settled;
+      owed || (sent && sent.state !== "pending")
+        ? sent
+        : await ctx.lifetime.run(Deferred.await(settled));
     sendSettles.delete(uuid);
     if (!outcome || owed || outcome.state === "read") {
       return undefined;
@@ -787,57 +805,44 @@ export const createSends = (ctx: SendsContext) => {
    */
   const storedIn = (
     instanceId: string
-  ): Promise<Map<string, boolean> | { unread: string }> => {
-    const before = settleReads.get(instanceId);
-    // After the one before it, whatever became of that one.
-    const read = (before ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(() => settleRead(instanceId))
-      .finally(() => {
-        if (settleReads.get(instanceId) === read) {
-          settleReads.delete(instanceId);
-        }
-      });
-    settleReads.set(instanceId, read);
-    return read;
-  };
+  ): Effect.Effect<Map<string, boolean> | { unread: string }, unknown> =>
+    // In the session's turn, after the read before it whatever became of
+    // that one: its turn is taken now, and the read begins once the step
+    // that asked for it is over, as what it decides reads that step's rows.
+    settleReads.withLock(
+      instanceId,
+      Effect.yieldNow.pipe(
+        Effect.andThen(Effect.suspend(() => settleRead(instanceId)))
+      )
+    );
 
-  /** Each session's settle read in flight, or waiting its turn behind one: one at a time per session. */
-  const settleReads = new Map<string, Promise<unknown>>();
+  /**
+   * Each session's settle reads, one at a time: a later send's state, which
+   * {@link overtaken} reads, is decided by the read before it.
+   */
+  const settleReads = makeKeyedLock<string>();
   /** A session whose last settle read went unanswered: its next is asked no sooner than `until`. */
   const settleBackoff = new Map<string, { tries: number; until: number }>();
-  /** Settle reads each machine is being asked now ({@link SETTLE_READS_PER_MACHINE} at most). */
-  const settleAsked = new Map<string, number>();
-  /** Settle reads waiting for one of their machine's turns, oldest first. */
-  const settleWaiting = new Map<string, (() => void)[]>();
+  /**
+   * Each machine's settle-read turns ({@link SETTLE_READS_PER_MACHINE}),
+   * made on its first read and kept, as the hub keeps its machines:
+   * a turn given back goes straight to the read waiting longest.
+   */
+  const settleTurns = new Map<string, Semaphore.Semaphore>();
 
-  /** One of the machine's settle-read turns: taken now, or when one is given back. */
-  const settleTurn = (machineId: string): Promise<void> => {
-    const asked = settleAsked.get(machineId) ?? 0;
-    if (asked < SETTLE_READS_PER_MACHINE) {
-      settleAsked.set(machineId, asked + 1);
-      return Promise.resolve();
-    }
-    return new Promise((resolve) => {
-      const queue = settleWaiting.get(machineId) ?? [];
-      queue.push(resolve);
-      settleWaiting.set(machineId, queue);
+  /** `ask` in one of `machineId`'s settle-read turns: at once, or when one is given back. */
+  const inSettleTurn = <A, E>(
+    machineId: string,
+    ask: Effect.Effect<A, E>
+  ): Effect.Effect<A, E> =>
+    Effect.suspend(() => {
+      let turns = settleTurns.get(machineId);
+      if (!turns) {
+        turns = Semaphore.makeUnsafe(SETTLE_READS_PER_MACHINE);
+        settleTurns.set(machineId, turns);
+      }
+      return turns.withPermit(ask);
     });
-  };
-
-  /** A turn given back: handed straight to the read waiting longest, else freed. */
-  const settleTurnBack = (machineId: string): void => {
-    const next = settleWaiting.get(machineId)?.shift();
-    if (next) {
-      next();
-      return;
-    }
-    settleWaiting.delete(machineId);
-    settleAsked.set(
-      machineId,
-      Math.max(0, (settleAsked.get(machineId) ?? 1) - 1)
-    );
-  };
 
   /**
    * The stored transcript a settle read decides the session's pending sends
@@ -859,16 +864,21 @@ export const createSends = (ctx: SendsContext) => {
           SETTLE_SKEW_MS
         : Number.POSITIVE_INFINITY;
     const windows: SessionMessage[][] = [];
+    // @limit measured: a page; the next page's cursor rides the answer. 50 is the rows one page returns
     let ask: WindowAsk = { end: "newest", limit: STORED_TAIL };
     for (;;) {
       const answer: Bounded<
         ControlAnswer<typeof CONTROL_READ_TRANSCRIPT_WINDOW>
-      > = await ctx.readAgent(
+      > = await ctx.machineCalls.readStoppable(
         row.machineId,
         CONTROL_READ_TRANSCRIPT_WINDOW,
         [row.sessionId, { dir: row.cwd || undefined, window: ask }],
-        READ_TIMEOUT_MS,
-        row.harness
+        {
+          caller: "the hub's settle of a session's sends",
+          harness: row.harness,
+          // The hub's own settle: the hub holds the read.
+          signal: ctx.lifetime.signal,
+        }
       );
       if (answer.kind !== "answered") {
         return answer;
@@ -888,6 +898,7 @@ export const createSends = (ctx: SendsContext) => {
           value: { ok: true, result: windows.flat() },
         };
       }
+      // @limit measured: a page; the next page's cursor rides the answer. 300 is the rows one page returns
       ask = { before: older, limit: HISTORY_WINDOW };
     }
   };
@@ -899,41 +910,48 @@ export const createSends = (ctx: SendsContext) => {
    * puts the session's next read off ({@link SETTLE_READS}); one answered
    * clears that.
    */
-  const askSettle = async (row: InstanceRow & { sessionId: string }) => {
+  const askSettle = Effect.fnUntraced(function* (
+    row: InstanceRow & { sessionId: string }
+  ): Effect.fn.Return<Bounded<CallAnswer<SessionMessage[]>>, unknown> {
     const backoff = settleBackoff.get(row.id);
     if (backoff && backoff.until > Date.now()) {
-      await ctx.lifetime.sleep(backoff.until - Date.now());
+      yield* Effect.sleep(backoff.until - Date.now());
     }
-    await settleTurn(row.machineId);
-    const askedAt = Date.now();
-    try {
-      const answer = await settleWindows(row);
-      if (answer.kind !== "unanswered") {
-        settleBackoff.delete(row.id);
+    return yield* inSettleTurn(
+      row.machineId,
+      Effect.gen(function* () {
+        const askedAt = Date.now();
+        const answer = yield* Effect.tryPromise({
+          try: () => settleWindows(row),
+          catch: (error) => error,
+        });
+        if (answer.kind !== "unanswered") {
+          settleBackoff.delete(row.id);
+          return answer;
+        }
+        // The count lives on the session's entry, across its reads: a
+        // backoff kept between reads, not a retry of this one.
+        const tries = (backoff?.tries ?? 0) + 1;
+        const ms = backoffWait(SETTLE_READS, tries);
+        const until = Date.now() + ms;
+        settleBackoff.set(row.id, { tries, until });
+        console.warn(
+          `[hub] ${row.id}: settle read on ${ctx.machineName(row.machineId)} not answered (asked at ${askedAt}, waited ${Date.now() - askedAt} ms); its next is asked no sooner than ${until}, ${Math.round(ms / 1000)} s on`
+        );
         return answer;
-      }
-      const tries = (backoff?.tries ?? 0) + 1;
-      const ms = backoffWait(SETTLE_READS, tries);
-      const until = Date.now() + ms;
-      settleBackoff.set(row.id, { tries, until });
-      console.warn(
-        `[hub] ${row.id}: settle read on ${ctx.machineName(row.machineId)} not answered (asked at ${askedAt}, waited ${Date.now() - askedAt} ms); its next is asked no sooner than ${until}, ${Math.round(ms / 1000)} s on`
-      );
-      return answer;
-    } finally {
-      settleTurnBack(row.machineId);
-    }
-  };
+      })
+    );
+  });
 
   /** {@link storedIn}'s one read of the session, through {@link askSettle}. */
-  const settleRead = async (
+  const settleRead = Effect.fnUntraced(function* (
     instanceId: string
-  ): Promise<Map<string, boolean> | { unread: string }> => {
+  ): Effect.fn.Return<Map<string, boolean> | { unread: string }, unknown> {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     if (!row?.sessionId) {
-      return new Map();
+      return new Map<string, boolean>();
     }
-    const answer = await askSettle({ ...row, sessionId: row.sessionId });
+    const answer = yield* askSettle({ ...row, sessionId: row.sessionId });
     switch (answer.kind) {
       case "unanswered":
         return { unread: ctx.silentWords(row.machineId, answer) };
@@ -947,11 +965,19 @@ export const createSends = (ctx: SendsContext) => {
       default:
         throw unreachable(answer);
     }
-    // Read as the newest history page is: linked, a send it took up read,
-    // and the session's anchor seeded when the hub has heard nothing of it
-    // since it started — so a send this fails goes after what the session
-    // last said, not at the conversation's start.
-    const entries = answer.value.result;
+    return storedOf(instanceId, answer.value.result);
+  });
+
+  /**
+   * The sends a settle read's entries hold, read as the newest history page
+   * is: linked, a send it took up read, and the session's anchor seeded when
+   * the hub has heard nothing of it since it started — so a send this fails
+   * goes after what the session last said, not at the conversation's start.
+   */
+  const storedOf = (
+    instanceId: string,
+    entries: SessionMessage[]
+  ): Map<string, boolean> => {
     const { last } = linkEntries(instanceId, entries);
     if (last && !anchors.has(instanceId)) {
       anchors.set(instanceId, last);
@@ -1015,36 +1041,38 @@ export const createSends = (ctx: SendsContext) => {
       deciding.add(send.uuid);
     }
     // The callers are frame handlers that do not wait on a machine round trip.
-    detach(
-      storedIn(instanceId)
-        .then((answer) => {
-          const read = readOrUnread(instanceId, answer, sends.length, why);
-          // `unheld` is decided only on a read the machine answered: asked
-          // again at its next heartbeat.
-          if (read.unread && unstored === "unheld") {
-            return;
-          }
-          let owed = false;
-          for (const send of sends) {
-            owed =
-              settleSend(send, read.stored, unstored, read.said, refusal) ||
-              owed;
-          }
-          if (whole) {
-            decided();
-          }
-          // What is owed goes now to a process up or starting, or wakes an
-          // asleep session for it.
-          if (owed) {
-            releaseOwed({ instanceId });
-          }
-        })
-        .finally(() => {
-          for (const send of sends) {
-            deciding.delete(send.uuid);
-          }
-        }),
-      "pending sends"
+    ctx.lifetime.fork(
+      "pending sends",
+      Effect.gen(function* () {
+        const answer = yield* storedIn(instanceId);
+        const read = readOrUnread(instanceId, answer, sends.length, why);
+        // `unheld` is decided only on a read the machine answered: asked
+        // again at its next heartbeat.
+        if (read.unread && unstored === "unheld") {
+          return;
+        }
+        let owed = false;
+        for (const send of sends) {
+          owed =
+            settleSend(send, read.stored, unstored, read.said, refusal) || owed;
+        }
+        if (whole) {
+          decided();
+        }
+        // What is owed goes now to a process up or starting, or wakes an
+        // asleep session for it.
+        if (owed) {
+          releaseOwed({ instanceId });
+        }
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            for (const send of sends) {
+              deciding.delete(send.uuid);
+            }
+          })
+        )
+      )
     );
   };
 
@@ -1209,7 +1237,7 @@ export const createSends = (ctx: SendsContext) => {
    * session's next process ({@link releaseOwed}), as it was last handed
    * ({@link holdBack}): at once
    * when a process event came after the hand-off, else when the next one
-   * comes ({@link waitingForProcess}).
+   * comes (machine-calls.ts `waitingForProcess`).
    */
   const takeBack = (
     machineId: string,
@@ -1228,26 +1256,28 @@ export const createSends = (ctx: SendsContext) => {
       return;
     }
     handedBack.set(instanceId, [send]);
-    ctx.lifetime.after("sends handed back", 0, () => {
-      const back = handedBack.get(instanceId) ?? [];
-      handedBack.delete(instanceId);
-      detach(
-        storedIn(instanceId).then((stored) => {
-          // The earliest hand-off among them: a process event since then is
-          // a process that may take them ({@link processAt}).
-          let handedAt = Number.POSITIVE_INFINITY;
-          for (const one of back) {
-            handedAt = Math.min(handedAt, holdBack(instanceId, one, stored));
-          }
-          if ((ctx.processAt.get(instanceId) ?? 0) > handedAt) {
-            releaseOwed({ instanceId });
-          } else if (Number.isFinite(handedAt)) {
-            ctx.waitingForProcess.add(instanceId);
-          }
-        }),
-        "sends handed back"
-      );
-    });
+    // The batch is read once the step that handed this back is over, with
+    // whatever else that step handed back.
+    ctx.lifetime.fork(
+      "sends handed back",
+      Effect.gen(function* () {
+        yield* Effect.yieldNow;
+        const back = handedBack.get(instanceId) ?? [];
+        handedBack.delete(instanceId);
+        const stored = yield* storedIn(instanceId);
+        // The earliest hand-off among them: a process event since then is
+        // a process that may take them (machine-calls.ts `processAt`).
+        let handedAt = Number.POSITIVE_INFINITY;
+        for (const one of back) {
+          handedAt = Math.min(handedAt, holdBack(instanceId, one, stored));
+        }
+        if ((ctx.machineCalls.processAt.get(instanceId) ?? 0) > handedAt) {
+          releaseOwed({ instanceId });
+        } else if (Number.isFinite(handedAt)) {
+          ctx.machineCalls.waitingForProcess.add(instanceId);
+        }
+      })
+    );
   };
 
   /**
@@ -1308,11 +1338,10 @@ export const createSends = (ctx: SendsContext) => {
       changeSend(row, { state: "cancelled" });
       return "withdrawn";
     }
-    const reply = await ctx.callAgent(
+    const reply = await ctx.machineCalls.callAgent(
       machineId,
       "withdrawSend",
       [row.uuid],
-      READ_TIMEOUT_MS,
       undefined,
       row.instanceId
     );
@@ -1372,11 +1401,10 @@ export const createSends = (ctx: SendsContext) => {
       );
     });
     const takeBackOne = async (send: SentMessageRow): Promise<void> => {
-      const reply = await ctx.callAgent(
+      const reply = await ctx.machineCalls.callAgent(
         row.machineId,
         "withdrawSend",
         [send.uuid],
-        READ_TIMEOUT_MS,
         undefined,
         instanceId
       );
@@ -1460,14 +1488,15 @@ export const createSends = (ctx: SendsContext) => {
       failSend(row, reason);
       return;
     }
-    detach(
-      storedIn(row.instanceId).then(() => {
+    ctx.lifetime.fork(
+      "failed send",
+      Effect.gen(function* () {
+        yield* storedIn(row.instanceId);
         const now = ctx.db.sendRecord(row.uuid);
         if (now?.state === "pending" || now?.state === "read") {
           failSend(now, reason);
         }
-      }),
-      "failed send"
+      })
     );
   };
 
@@ -1626,7 +1655,7 @@ export const createSends = (ctx: SendsContext) => {
         (neutral.is_error &&
           !!provider &&
           provider !== CLAUDE_PROVIDER &&
-          LIMITED_PROVIDERS.includes(provider) &&
+          AT_LIMIT_PROVIDERS.includes(provider) &&
           neutral.atLimit === true);
     }
     return refused && ctx.atLimit.manages(instanceId);
@@ -1974,6 +2003,9 @@ export const createSends = (ctx: SendsContext) => {
     if (isKeepAlive(message)) {
       return;
     }
+    if (message.origin.kind === "peer" && message.origin.fromSession) {
+      ctx.watch?.wordFrom(instanceId, message.origin.fromSession);
+    }
     if (message.origin.kind === "human") {
       ctx.watch?.humanSend(instanceId);
       // The person wrote to it: a Stop of theirs is behind them.
@@ -2151,13 +2183,13 @@ export const createSends = (ctx: SendsContext) => {
     }
     if (aboutItsProcess(message)) {
       console.info(
-        `[continuation] ${named.slice(0, 8)} was continued in ${now.slice(0, 8)}: the hub's ${isKeepAlive(message) ? "keep-alive ping" : `${message.origin.kind === "system" ? message.origin.name : ""} word`} to its process is dropped, as that process never runs again.`
+        `[continuation] ${shortId(named)} was continued in ${shortId(now)}: the hub's ${isKeepAlive(message) ? "keep-alive ping" : `${message.origin.kind === "system" ? message.origin.name : ""} word`} to its process is dropped, as that process never runs again.`
       );
       return undefined;
     }
     const [row] = ctx.db.getInstancesByIds([now]);
     console.info(
-      `[continuation] A send to ${named.slice(0, 8)} goes to ${now.slice(0, 8)}, the session it was continued in (send ${message.uuid}).`
+      `[continuation] A send to ${shortId(named)} goes to ${shortId(now)}, the session it was continued in (send ${message.uuid}).`
     );
     return {
       ...envelope,
@@ -2293,11 +2325,13 @@ export const createSends = (ctx: SendsContext) => {
    * The message `envelope` carries, opened with the hub's line that CawCo
    * moved its session's checkout (core injected.ts `withMovedLine`: cut
    * again, or rebased as it landed) when this is the first message handed
-   * to a session of it since the move (work-items.ts `movedTold`). Called
-   * as a send is handed to its machine, whichever way it goes there (at
-   * once, or released after a hold), so a handoff, a follow-up's or retry's
-   * brief and a continuation all carry it, on any harness. A keep-alive ping
-   * never does. Answers whether it did.
+   * to a session of it since the move (work-items.ts `movedTold`), and its
+   * line naming the files CawCo wrote there for someone else since the last
+   * one (core `withWrittenLine`, work-items.ts `writesTold`). Called as a
+   * send is handed to its machine, whichever way it goes there (at once, or
+   * released after a hold), so a handoff, a follow-up's or retry's brief and
+   * a continuation all carry them, on any harness. A keep-alive ping never
+   * does. Answers whether it did.
    */
   const toldMove = (envelope: HubEnvelope<"send">): boolean => {
     const { instanceId, message } = envelope.payload;
@@ -2305,13 +2339,18 @@ export const createSends = (ctx: SendsContext) => {
       return false;
     }
     const move = ctx.workItems.movedTold(instanceId);
-    if (!move) {
+    const written = ctx.workItems.writesTold(instanceId);
+    if (!move && written.length === 0) {
       return false;
     }
+    const opened = (text: string): string => {
+      const told = written.length > 0 ? withWrittenLine(text, written) : text;
+      return move ? withMovedLine(told, move) : told;
+    };
     const { content } = message.message;
     let next: typeof content;
     if (typeof content === "string") {
-      next = withMovedLine(content, move);
+      next = opened(content);
     } else {
       const at = content.findIndex((part) => part.type === "text");
       const first = content[at];
@@ -2319,12 +2358,9 @@ export const createSends = (ctx: SendsContext) => {
         first?.type === "text"
           ? content.with(at, {
               ...first,
-              text: withMovedLine(first.text, move),
+              text: opened(first.text),
             })
-          : [
-              { type: "text", text: withMovedLine("", move).trim() },
-              ...content,
-            ];
+          : [{ type: "text", text: opened("").trim() }, ...content];
     }
     // A copy: the send's record keeps the words as they were sent, so the
     // line, which is the agent's alone, never stands in its sender's row.
@@ -2332,12 +2368,21 @@ export const createSends = (ctx: SendsContext) => {
       ...envelope.payload,
       message: { ...message, message: { ...message.message, content: next } },
     };
-    const how =
-      move.kind === "recut"
-        ? `its clone was cut again at ${move.commit.slice(0, 9)} on ${move.branch}`
-        : `its checkout moved from ${move.from.slice(0, 9)} to ${move.to.slice(0, 9)} as it landed on ${move.branch}`;
+    const moved = move
+      ? [
+          move.kind === "recut"
+            ? `its clone was cut again at ${shortSha(move.commit)} on ${move.branch}`
+            : `its checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)} as it landed on ${move.branch}`,
+        ]
+      : [];
+    const wrote =
+      written.length > 0
+        ? [
+            `CawCo wrote ${written.map((one) => one.file).join(", ")} there for someone else`,
+          ]
+        : [];
     console.log(
-      `[hub] send ${message.uuid} to ${instanceId} opens with the hub's line that ${how}`
+      `[hub] send ${message.uuid} to ${instanceId} opens with the hub's line that ${[...moved, ...wrote].join(", and ")}`
     );
     return true;
   };
@@ -2349,6 +2394,30 @@ export const createSends = (ctx: SendsContext) => {
       minute: "2-digit",
       hour12: false,
     }).format(at);
+
+  /**
+   * The room a reply to `instanceId` is read in, from the device the person
+   * read on last (notifications.ts `Rolled.room`): this chat's widths there,
+   * or the chat's in front there when this one is not drawn, as it opens in
+   * a pane like it. None when that device measures none or draws no chat.
+   */
+  const roomSaid = (
+    room: ReadingRoom | null,
+    instanceId: string
+  ): RoomSaid | undefined => {
+    const chat =
+      room?.chats.find((drawn) => drawn.sessionId === instanceId) ??
+      room?.chats[0];
+    if (!(room && chat)) {
+      return;
+    }
+    return {
+      form: room.form,
+      measurePx: chat.measurePx,
+      fullPx: chat.fullPx,
+      ...(chat.composerPx === undefined ? {} : { composerPx: chat.composerPx }),
+    };
+  };
 
   /**
    * What the session is told of the person as this send starts its turn
@@ -2365,11 +2434,12 @@ export const createSends = (ctx: SendsContext) => {
     }
     const person = ctx.notifications.person();
     const owed = ctx.db.personUnanswered(instanceId) !== null;
+    const room = roomSaid(person.room, instanceId);
     if (person.state === "here" && person.chats.includes(instanceId)) {
-      return { kind: "on", unanswered: owed };
+      return { kind: "on", unanswered: owed, ...(room ? { room } : {}) };
     }
     if (person.state === "here") {
-      return { kind: "elsewhere", unanswered: owed };
+      return { kind: "elsewhere", unanswered: owed, ...(room ? { room } : {}) };
     }
     return {
       kind: "away",
@@ -2423,13 +2493,31 @@ export const createSends = (ctx: SendsContext) => {
       : [...content, { type: "text", text: withReminder("", lines) }];
   };
 
+  /** A send that starts a turn carries its project's open questions to the person (open-asks.ts); none for a quiet note. */
+  const turnAsks = (
+    row: InstanceRow | undefined,
+    message: HubEnvelope<"send">["payload"]["message"]
+  ): string | undefined =>
+    row && message.shouldQuery !== false ? ctx.openAsks.block(row) : undefined;
+
+  /** What a session was told of the person, in the log's words. */
+  const saidInLog = (said: PresenceSaid): string => {
+    const room =
+      said.kind !== "away" && said.room
+        ? ` on a ${said.room.form}, column ${said.room.measurePx}px, full ${said.room.fullPx}px, composer ${said.room.composerPx ?? "none"}`
+        : "";
+    return `${said.kind}${room}${said.unanswered ? ", their last message unanswered" : ""}`;
+  };
+
   /**
    * The send as its machine is handed it: a copy with CawCo's word to the
    * agent after its text, in one `<system-reminder>` block (core
    * `withReminder`), read fresh at every hand, a hand again included, on
    * every harness alike: the send's own reminder (core
    * `NeutralUserMessage.reminder`: where it came from, which skill applies),
-   * then the person's presence ({@link personSaid}). The record keeps the
+   * then the person's presence ({@link personSaid}), then, on a send that
+   * starts a turn, its project's open questions to the person
+   * (open-asks.ts). The record keeps the
    * send as it was accepted: the person's bubble is their words alone. A
    * keep-alive ping goes as it is; a send to a session that does not talk
    * with the person (roles.ts `talksWithPerson`: a work item asks its
@@ -2443,10 +2531,12 @@ export const createSends = (ctx: SendsContext) => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     const said =
       row && !toldOfPerson(row) ? undefined : personSaid(instanceId, message);
+    const asking = turnAsks(row, message);
     const { reminder, ...sent } = message;
     const lines = [
       ...(reminder ? [reminder] : []),
       ...(said ? [presenceLine(said)] : []),
+      ...(asking ? [asking] : []),
     ];
     if (lines.length === 0) {
       return envelope;
@@ -2454,7 +2544,7 @@ export const createSends = (ctx: SendsContext) => {
     const next = remindedContent(sent.message.content, lines);
     if (said) {
       console.log(
-        `[presence] send ${message.uuid} to ${instanceId.slice(0, 8)}: the person is ${said.kind}${said.unanswered ? ", their last message unanswered" : ""}`
+        `[presence] send ${message.uuid} to ${shortId(instanceId)}: the person is ${saidInLog(said)}`
       );
     }
     return {
@@ -2493,7 +2583,7 @@ export const createSends = (ctx: SendsContext) => {
       message: { ...message, shouldQuery: false },
     };
     console.info(
-      `[sends] the hub's ${message.origin.name ?? "unnamed"} word to ${instanceId.slice(0, 8)} waits as a note its next turn reads (${noteWhy(choice)}; a turn now would cost ${choice.usd === null ? "an unknown amount" : `$${choice.usd.toFixed(2)}`}).`
+      `[sends] the hub's ${message.origin.name ?? "unnamed"} word to ${shortId(instanceId)} waits as a note its next turn reads (${noteWhy(choice)}; a turn now would cost ${choice.usd === null ? "an unknown amount" : `$${choice.usd.toFixed(2)}`}).`
     );
   };
 
@@ -2614,7 +2704,7 @@ export const createSends = (ctx: SendsContext) => {
     const asSent = envelope.payload;
     if (agent && !owed) {
       toldMove(envelope);
-      ctx.sendToMachine(agent, presenced(envelope));
+      ctx.machineCalls.sendToMachine(agent, presenced(envelope));
     }
     // Built after the send has gone: the machine is handed the image bytes,
     // the record a reference to them.
@@ -2666,19 +2756,26 @@ export const createSends = (ctx: SendsContext) => {
     // has room for, is tried now, and the send goes on the account it lands
     // on ({@link AtLimit.lookNow}).
     if (agent && limited) {
-      detach(
+      ctx.lifetime.fork(
+        "at-limit look",
         ctx.atLimit.lookNow(
           instanceId,
           "a message to it is held at its account's limit",
           ctx.takenUpBy(target, message.origin)
-        ),
-        "at-limit look"
+        )
       );
     }
     if (accepted) {
       if (from) {
         ctx.workItems.delivered(from, instanceId);
       }
+      // A link it carries hands its receiver the sight of what it names
+      // (places.ts `handed`), as its sender's words wrote it.
+      ctx.places.handed(
+        message.origin,
+        instanceId,
+        contentText(asSent.message.message.content)
+      );
       afterSend(envelope);
     }
     return record;
@@ -2750,7 +2847,7 @@ export const createSends = (ctx: SendsContext) => {
    * them go too. A send kept for anything else (its session at rest, its
    * machine away) is not the limit's to release, and each look at every
    * session's limit runs this: once it scanned every owed send of every
-   * machine, two hundred and more kept for sessions at rest on obelisk,
+   * machine, two hundred and more kept for sessions at rest on build-box,
    * and held the hub's loop seconds at each look (probe-kit hub-live-copy).
    */
   const releaseLimitHeld = (): void => {
@@ -3074,11 +3171,11 @@ export const createSends = (ctx: SendsContext) => {
     // there ({@link relaunchForStep}); the step goes once it is up.
     // Kept for a session nothing owed may wake: it waits for a send that may.
     // Handed back by a machine with no process for it: it waits for the
-    // session's next one ({@link waitingForProcess}).
+    // session's next one (machine-calls.ts `waitingForProcess`).
     if (
       relaunchForStep(send, row, agent) ||
       ctx.keptAsleep(row) ||
-      ctx.waitingForProcess.has(send.instanceId)
+      ctx.machineCalls.waitingForProcess.has(send.instanceId)
     ) {
       return false;
     }
@@ -3144,7 +3241,7 @@ export const createSends = (ctx: SendsContext) => {
       delivery,
       envelope,
     });
-    ctx.sendToMachine(agent, presenced(envelope));
+    ctx.machineCalls.sendToMachine(agent, presenced(envelope));
   };
 
   /** Sends kept for `machineId`, failed as any send to an absent machine is: on its row, with its retry. */
@@ -3297,7 +3394,48 @@ export const createSends = (ctx: SendsContext) => {
       () => ({ send: uuid, machine: machineId })
     );
 
+  /**
+   * The machine registered again: every send a session it runs was handed
+   * and has not read goes again, in the order accepted, under its own
+   * hand-off. One handed on a link that dropped may never have reached the
+   * machine: on 2026-10-20 a delegate's brief, handed 143 ms before its
+   * machine's link was cut, stayed pending while its session sat idle, and
+   * its item never started (link-under-load lane 11). The agent takes a
+   * send it had already as had, never as a second turn (session.ts
+   * `#handedBefore`): taken, it says so; held by its process, it says that.
+   * A send owed is not handed here: it goes when its hold ends. Nor is one
+   * its harness has said it holds (`held`): a process has it. An agent that
+   * restarted adopts a live Claude process and tells the hub which sends its
+   * CLI holds (claude.ts `adopt`, MESSAGES_HELD), but keeps none of them as
+   * its own hand-offs, so one handed again here would reach that CLI twice.
+   */
+  const handAgain = (machineId: string, instanceIds: string[]): void => {
+    const agent = ctx.registry.agent(machineId);
+    if (!agent) {
+      return;
+    }
+    let again = 0;
+    for (const instanceId of instanceIds) {
+      for (const send of ctx.db.sendsIn(instanceId, ["pending"])) {
+        if (send.owedHeld || send.held || !(send.delivery && send.envelope)) {
+          continue;
+        }
+        const envelope = keptSend(send.envelope);
+        if (!envelope) {
+          continue;
+        }
+        ctx.machineCalls.sendToMachine(agent, presenced(envelope));
+        again += 1;
+      }
+    }
+    if (again > 0) {
+      console.info(
+        `[hub] ${ctx.machineName(machineId)} is back: ${again} unread send(s) handed to it again under their own hand-offs`
+      );
+    }
+  };
   return {
+    handAgain,
     handoffs,
     anchors,
     unanswered,

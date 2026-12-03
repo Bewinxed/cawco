@@ -25,7 +25,7 @@ const opsOf = {
   /**
    * A window of a Claude conversation as it was said (claude-transcript.ts
    * `readSaidWindow`): its lines parsed and its chain walked here, never on
-   * the loop. On the loop, a window took 1 to 7.5 s each on obelisk's agent
+   * the loop. On the loop, a window took 1 to 7.5 s each on build-box's agent
    * after its 12:22 restart on 2026-11-19, a dozen at once as dashboards
    * opened their conversations again, and its own listing ran past 10 s
    * behind them.

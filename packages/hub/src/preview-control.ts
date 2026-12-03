@@ -7,15 +7,17 @@
  */
 
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
-import { readWithin } from "@cawco/core/bounded";
+import { boundedRead } from "@cawco/core/effect/bounded";
 import type { PageFaultReport } from "@cawco/core/page-faults";
 import {
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
 } from "@cawco/core/preview/routes";
 import type { Upstream } from "@cawco/core/preview/upstream";
+import { TUNE_TRACE_ACTION } from "@cawco/core/stage-tune";
 import { unhandled } from "@cawco/core/unhandled";
 import { causeOf, previewFailed } from "@cawco/preview/proxy";
+import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
@@ -34,8 +36,11 @@ import type { StoreKey } from "./db/page-stores";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import type { PreviewsDb } from "./db/previews";
 import { hidden } from "./hidden";
+import type { HubLifetimeShape } from "./lifetime";
+import { HubLifetime } from "./lifetime";
 import { PICK_WORDS } from "./person-acts";
 import type { PreviewListeners, PreviewServerHand } from "./preview";
+import { previewParents } from "./preview";
 import { enter, lockedResponse, type PassLock } from "./preview-access";
 import { labelOf, originFor, parsePattern } from "./preview-hosts";
 import { HOP } from "./preview-origin";
@@ -64,6 +69,7 @@ import {
 } from "./preview-server/wire";
 import { staleEntry } from "./preview-stale";
 import type { TailnetLive } from "./tailnet-doors";
+import { TailnetHttps } from "./tailnet-https";
 
 /** How long `stood` waits for the server's answer to a stand. Our call: a bind is milliseconds. */
 const STOOD_MS = 5000;
@@ -98,6 +104,8 @@ export interface PreviewOriginDeps {
    */
   storeOf: (key: string, scope: string) => StoreKey | string;
   stores: ReturnType<typeof storeSocket>;
+  /** A page's Tune: its clicked element traced by the stage of the workspace its artifact is served from (`POST /__cawco/artifact/<id>/tune`, core stage-tune.ts). */
+  tune: (artifactId: string, request: Request) => Promise<Response>;
 }
 
 export interface PreviewControlDeps {
@@ -171,7 +179,9 @@ const notServerResponse = () =>
   });
 
 /** The hub's end of the link: what it says to the server, and what the server's stands answered. */
-export const createPreviewLink = (deps: {
+const make = (deps: {
+  /** The hub's lifetime: a wait on a stand's answer runs on it. */
+  lifetime: HubLifetimeShape;
   parents: () => string[];
   tailnet: () => TailnetLive | null;
 }) => {
@@ -179,7 +189,7 @@ export const createPreviewLink = (deps: {
   let linked: { id: string; send: (said: string) => void } | null = null;
   /** Each wait on the next stand's answer. */
   const waiting = new Set<
-    (said: Parameters<PreviewListeners["stood"]>[0]) => void
+    Deferred.Deferred<Parameters<PreviewListeners["stood"]>[0]>
   >();
 
   const say = (said: HubSays): void => {
@@ -188,24 +198,21 @@ export const createPreviewLink = (deps: {
 
   const hand: PreviewServerHand = {
     stand: () => say({ type: "ports" }),
-    stood: async () => {
+    // The promise edge of a wait on the next stand's answer, held from the
+    // call on: a stand said after it is answered to it.
+    stood: () => {
       if (!linked) {
-        return null;
+        return Promise.resolve(null);
       }
-      let heard:
-        ((said: Parameters<PreviewListeners["stood"]>[0]) => void) | undefined;
-      const read = await readWithin(
-        STOOD_MS,
-        () =>
-          new Promise<Parameters<PreviewListeners["stood"]>[0]>((done) => {
-            heard = done;
-            waiting.add(done);
-          })
+      const heard =
+        Deferred.makeUnsafe<Parameters<PreviewListeners["stood"]>[0]>();
+      waiting.add(heard);
+      return deps.lifetime.run(
+        boundedRead(STOOD_MS, Deferred.await(heard)).pipe(
+          Effect.catchTag("Unanswered", () => Effect.succeed(null)),
+          Effect.ensuring(Effect.sync(() => waiting.delete(heard)))
+        )
       );
-      if (heard) {
-        waiting.delete(heard);
-      }
-      return read.kind === "answered" ? read.value : null;
     },
   };
 
@@ -227,13 +234,13 @@ export const createPreviewLink = (deps: {
     /** The server's answer to a stand. */
     stood(said: Parameters<PreviewListeners["stood"]>[0]): void {
       for (const heard of waiting) {
-        heard(said);
+        Deferred.doneUnsafe(heard, Effect.succeed(said));
       }
     },
   };
 };
 
-export type PreviewLink = ReturnType<typeof createPreviewLink>;
+export type PreviewLinkShape = ReturnType<typeof make>;
 
 /** A relayed request as the browser sent it: its address restored, and the lock it met. */
 const asSent = (
@@ -263,7 +270,7 @@ const asSent = (
 };
 
 export const previewControlRoutes = (
-  link: PreviewLink,
+  link: PreviewLinkShape,
   deps: PreviewControlDeps
 ) => {
   /** Each origin's doc sockets the server relays, by the hub's socket id. */
@@ -366,6 +373,8 @@ export const previewControlRoutes = (
         return origin.pictures(sent, instanceId, artifactId);
       case "/canvas":
         return origin.canvasFrom(sent, instanceId, artifactId);
+      case TUNE_TRACE_ACTION:
+        return origin.tune(artifactId, sent);
       default:
         return new Response("Not found", { status: 404 });
     }
@@ -651,3 +660,23 @@ export const previewControlRoutes = (
       }
     );
 };
+
+/**
+ * What `make` makes, as one of the hub's services: built once, from its
+ * layer, by `createServer` (hub-layer.ts).
+ */
+export class PreviewLink extends Context.Service<
+  PreviewLink,
+  PreviewLinkShape
+>()("PreviewLink") {}
+
+export const PreviewLinkLayer = Layer.effect(PreviewLink)(
+  Effect.gen(function* () {
+    const tailnet = yield* TailnetHttps;
+    return make({
+      lifetime: yield* HubLifetime,
+      parents: previewParents,
+      tailnet: () => tailnet.live(),
+    });
+  })
+);

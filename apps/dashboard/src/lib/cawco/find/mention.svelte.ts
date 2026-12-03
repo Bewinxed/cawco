@@ -1,15 +1,28 @@
 /**
- * Naming a session or a machine while writing (T2), on the
+ * Naming a session, a task or a machine while writing (T2), on the
  * finder's own rows and ranking (find-rows.ts): the words after an "@"
  * keep narrowing through spaces; ↵ inserts a chip that reads as the title
- * and is sent as `@<title> <handle>` — `@<title> · <machine> <handle>` when
- * another candidate shares the title — which the hand-off resolver takes.
+ * and is sent as the reference for its kind (core references.ts),
+ * `[@<title>](cawco:<kind>/<id>)` — `[@<title> · <machine>](…)` when
+ * another candidate shares the title — which the markdown draws as that
+ * kind's chip and the hub's handle reader takes (hub handles.ts).
  *
  * Every candidate comes from the hub's names (never what this device holds),
  * the session being written in is never one, and a stored session the hub
  * never started (no handle) cannot be named.
  */
-import { sessionLink } from "@cawco/core/references";
+import {
+  artifactLink,
+  commitLink,
+  fileLink,
+  machineLink,
+  parseReference,
+  projectLink,
+  routineLink,
+  sessionLink,
+  taskLink,
+} from "@cawco/core/references";
+import { SvelteMap } from "svelte/reactivity";
 import {
   type FindAnswer,
   type FindKind,
@@ -23,10 +36,11 @@ const SPACES = /\s+/u;
 const ENDS_IN_SPACE = /\s$/u;
 
 /** How many candidates the menu holds (the wireframe's "up to five"). */
+// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
 const MENU_ROWS = 5;
 
-/** What @ offers without a kind word: what a message hands work to. */
-const NAMED: FindKind[] = ["conversation", "machine"];
+/** What @ offers without a kind word: what a message hands work to, and the tasks it is about. */
+const NAMED: FindKind[] = ["conversation", "task", "machine"];
 /** Kind words that widen it to things a message can point at (T7). */
 const KIND_WORDS = new Set([
   "task",
@@ -46,7 +60,7 @@ const KIND_WORDS = new Set([
 export type Handled = FindResult & { handle: string };
 
 export interface Chip {
-  /** The handle the hub resolves. */
+  /** The result's handle, said under its facts on hover or press. */
   handle: string;
   /** What the chip reads, in his words: the title, and what tells it apart when another shares it. */
   label: string;
@@ -89,6 +103,40 @@ const tipOf = (result: FindResult, now: number): string => {
     .join(" · ");
 };
 
+/**
+ * The one writer of a mention: `result` as the reference for its kind,
+ * labelled `@<label>` (core references.ts). A task's names its project; a
+ * commit's and a file's the work item they were made in.
+ */
+function serialisedOf(result: Handled, label: string): string {
+  const at = `@${label}`;
+  switch (result.kind) {
+    case "conversation":
+      return sessionLink(result.handle, at);
+    case "task":
+      return taskLink(
+        result.id.slice(0, -(result.taskId.length + 1)),
+        result.taskId,
+        at
+      );
+    case "routine":
+      return routineLink(result.id, at);
+    case "project":
+      return projectLink(result.id, at);
+    case "machine":
+      return machineLink(result.id, at);
+    case "artifact":
+    case "decision":
+      return artifactLink(result.id, at);
+    case "commit":
+      return commitLink(result.workItemId, result.handle, at);
+    case "file":
+      return fileLink(result.workItemId, result.handle, at);
+    default:
+      return result satisfies never;
+  }
+}
+
 /** The chip `result` becomes, beside the other candidates it was chosen from. */
 function chipOf(result: Handled, candidates: Handled[], now: number): Chip {
   const { handle } = result;
@@ -102,35 +150,106 @@ function chipOf(result: Handled, candidates: Handled[], now: number): Chip {
     result,
     handle,
     label,
-    serialised: `@${label} <${handle}>`,
+    serialised: serialisedOf(result, label),
     tip: tipOf(result, now),
   };
 }
 
+/** A mention as the composer writes it: `[@<label>](cawco:<kind>/<id>)`, its label escaped as core references.ts escapes it. */
+const LINKED = String.raw`\[@((?:\\.|[^\\\]\n])+)\]\((cawco:[a-z][a-z-]*\/[^()\s]+)\)`;
 /**
- * A chip in a message's text, in its serialised form (`@<label> <handle>`):
- * the label (a title, and what tells it apart after " · "), and the handle.
- * A draft put back (restored, recalled, lifted for an edit) is parsed by it
- * into its chips again.
+ * A mention as the composer wrote it before mentions were references,
+ * `@<label> <handle>`: read in the messages and drafts written then, and
+ * never written.
  */
-export const SERIALISED = /@([^\n<>@]+?) <([^\s<>]+)>/gu;
+const OLD = String.raw`@([^\n<>@]+?) <([^\s<>]+)>`;
+/** Either form, the first that stands at each place. */
+const MENTION = new RegExp(`${LINKED}|${OLD}`, "gu");
+/** A backslash a label escapes `[`, `]` or `\` with. */
+const ESCAPED = /\\(.)/gu;
+
+/** One mention in a message's text, in either form. */
+export interface Written {
+  /** Where it starts in the text. */
+  at: number;
+  /** The old form's handle; null for a reference. */
+  handle: string | null;
+  /** The reference's `cawco:` destination; null for the old form. */
+  href: string | null;
+  /** What it reads as, after its "@": a title, and what tells it apart after " · ". */
+  label: string;
+  /** Its text whole. */
+  whole: string;
+}
+
+/** Each mention in `text`, in order (a draft put back is parsed by it into its chips again). */
+export function* mentionsIn(text: string): Generator<Written> {
+  for (const match of text.matchAll(MENTION)) {
+    const [whole, linkedLabel, href, oldLabel, handle] = match;
+    const at = match.index ?? 0;
+    yield href
+      ? {
+          at,
+          whole,
+          label: (linkedLabel ?? "").replace(ESCAPED, "$1"),
+          href,
+          handle: null,
+        }
+      : { at, whole, label: oldLabel ?? "", href: null, handle: handle ?? "" };
+  }
+}
 
 /** A message's text with each chip as it reads, `@<label>`: what a copy of the words shows. */
-export const readAs = (text: string): string =>
-  text.replace(SERIALISED, (_, label: string) => `@${label}`);
+export const readAs = (text: string): string => {
+  let out = "";
+  let from = 0;
+  for (const one of mentionsIn(text)) {
+    out += `${text.slice(from, one.at)}@${one.label}`;
+    from = one.at + one.whole.length;
+  }
+  return out + text.slice(from);
+};
 
 /** A session's handle: `<dir>#<id8>` (hub labels.ts). */
 const SESSION_HANDLE = /#[0-9a-f]{6,}$/iu;
 
+/** What would make a label's words markdown. */
+const MARKDOWN = /[\\`*_[\]<>]/gu;
+
 /**
- * Words of a message (outside code, core outside-code.ts) with each mention in
- * them, `@<label> <handle>`, as the reference the markdown draws as the
- * session's chip, `[@<label>](cawco:session/<handle>)` (references.ts):
- * the hub's names say which session a handle is, wherever it lives, and
- * one that names none reads as `@<label>`, never as its handle. The
- * person's own (`said`) are every mention the composer wrote; in anyone
- * else's words only a session's handle is one, so `@param <T>` stays as
- * written. `between` runs over the words between them.
+ * The chip each old-form mention of anything but a session stands for, by
+ * its text whole, as the hub's names answered it ({@link lookUp}): null
+ * when they name nothing by it. Read as a message is drawn, so the words
+ * draw again as each answer lands.
+ */
+const oldChips = new SvelteMap<string, Chip | null>();
+
+/** The chip old-form mention `one` stands for: asked of the hub's names once, undefined until they answer. */
+function oldChipOf(one: Written): Chip | null | undefined {
+  if (!oldChips.has(one.whole)) {
+    lookUp(one).then(
+      (chip) => oldChips.set(one.whole, chip),
+      () => {
+        // An unreached hub leaves it unasked: the next draw asks again.
+      }
+    );
+  }
+  return oldChips.get(one.whole);
+}
+
+/**
+ * Words of a message (outside code, core outside-code.ts) with each mention
+ * in them as the reference the markdown draws as its kind's chip. A
+ * reference stands as written. The old form (`@<label> <handle>`) is read
+ * for the messages written before mentions were references: a session's
+ * handle is that session's reference (the hub's names say which session it
+ * is, wherever it lives); any other handle is looked up through the hub's
+ * names as a draft's is ({@link lookUp}) and drawn as the reference for
+ * the kind they answer, `@<label>` while they are asked or when they name
+ * nothing, never its handle. The person's own (`said`) are every old
+ * mention the composer wrote; in anyone else's words only a session's
+ * handle is one, so `@param <T>` stays as written. `between` runs over the
+ * words between them.
  */
 export function markMentions(
   words: string,
@@ -139,15 +258,21 @@ export function markMentions(
 ): string {
   let out = "";
   let from = 0;
-  for (const match of words.matchAll(SERIALISED)) {
-    const [whole, label, handle] = match;
-    if (!(said || SESSION_HANDLE.test(handle))) {
+  for (const one of mentionsIn(words)) {
+    const session = one.handle !== null && SESSION_HANDLE.test(one.handle);
+    if (one.handle !== null && !(said || session)) {
       continue;
     }
-    const start = match.index ?? 0;
-    out += between(words.slice(from, start));
-    out += sessionLink(handle, `@${label}`);
-    from = start + whole.length;
+    out += between(words.slice(from, one.at));
+    if (one.handle === null) {
+      out += one.whole;
+    } else if (session) {
+      out += sessionLink(one.handle, `@${one.label}`);
+    } else {
+      out +=
+        oldChipOf(one)?.serialised ?? `@${one.label.replace(MARKDOWN, "\\$&")}`;
+    }
+    from = one.at + one.whole.length;
   }
   return out + between(words.slice(from));
 }
@@ -167,41 +292,52 @@ export const madeChip = (serialised: string): Chip | undefined =>
 const looking = new Map<string, Promise<Chip | null>>();
 
 /**
- * The chip a serialised mention stands for, asked of the hub's names (a
+ * The chip a mention in a draft stands for, asked of the hub's names (a
  * draft kept from another visit, whose chips this tab never made): the
- * result with its handle. A session's handle is asked for itself, its
- * folder and id being words the hub knows it by however it is titled now;
- * anything else by the title its label was written with. Its serialised
- * form stays as the draft holds it; null when the hub names nothing by it.
+ * result it names, written as {@link serialisedOf} writes it with the label
+ * it was written with, so a draft of the old form is written as a reference
+ * from then on. A session is asked for by its handle, its folder and id
+ * being words the hub knows it by however it is titled now; anything else
+ * by the title its label was written with. Null when the hub names nothing
+ * by it.
  */
-export function lookUp(label: string, handle: string): Promise<Chip | null> {
-  const serialised = `@${label} <${handle}>`;
-  const known = looking.get(serialised);
+export function lookUp(written: Written): Promise<Chip | null> {
+  const known = looking.get(written.whole);
   if (known) {
     return known;
   }
+  const { label, href, handle } = written;
+  const reference = href ? parseReference(href) : null;
+  const oldSession = handle !== null && SESSION_HANDLE.test(handle);
+  const sessionHandle =
+    reference?.kind === "session" ? reference.id : oldSession && handle;
   const title = label.split(" · ")[0]?.trim() ?? label;
-  const words = SESSION_HANDLE.test(handle) ? handle : title;
-  const asked = findNames(words, { limit: 12 }).then((answer) => {
+  const names = (result: Handled): boolean =>
+    href === null
+      ? result.handle === handle
+      : serialisedOf(result, label) === written.whole;
+  const asked = findNames(sessionHandle || title).then((answer) => {
     const read = answer.kind === "answered" ? answer.read : null;
     const result = read?.ok
-      ? read.value.results.find((r) => r.handle === handle)
+      ? read.value.results
+          .filter((r): r is Handled => r.handle !== null)
+          .find(names)
       : undefined;
     if (!result) {
-      looking.delete(serialised);
+      looking.delete(written.whole);
       return null;
     }
     const chip: Chip = {
       result,
-      handle,
+      handle: result.handle,
       label,
-      serialised,
+      serialised: serialisedOf(result, label),
       tip: tipOf(result, Date.now()),
     };
-    made.set(serialised, chip);
+    made.set(chip.serialised, chip);
     return chip;
   });
-  looking.set(serialised, asked);
+  looking.set(written.whole, asked);
   return asked;
 }
 
@@ -320,7 +456,6 @@ export class MentionState {
       this.answer = { state: "asking", for: words, since: Date.now() };
     }
     const asked = await findNames(words, {
-      limit: 12,
       kinds: this.kindNamed ? undefined : NAMED,
       signal: abort.signal,
     });

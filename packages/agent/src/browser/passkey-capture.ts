@@ -29,8 +29,24 @@ import {
   createInterface,
   type Interface as ReadlineInterface,
 } from "node:readline";
-import type { BrowserKey } from "@cawco/core/browser";
+import type { BrowserKey, PasskeyAdvertFrame } from "@cawco/core/browser";
+import { Context, Effect, Layer } from "effect";
+import { DaemonLinks } from "../daemon-links";
+import { runPromise } from "../daemon-runtime";
+import { fromPromise } from "../rejected";
 import { detectPasskeyRelay } from "./passkey-detect";
+import { passkeyInjector } from "./passkey-inject";
+
+/** What `file` printed, given 5 s, or why it failed. */
+const printed = Effect.fnUntraced(function* (file: string, args: string[]) {
+  return yield* Effect.callback<{ out: string } | { failed: string }>(
+    (resume) => {
+      execFile(file, args, { timeout: 5000 }, (err, stdout) =>
+        resume(Effect.succeed(err ? { failed: err.message } : { out: stdout }))
+      );
+    }
+  );
+});
 
 // ── Constants ──────────────────────────────────────────────────────
 
@@ -138,27 +154,18 @@ export class PasskeyScanner {
 
   /** Whether this machine can scan: a BLE adapter and the tool that reads it (BlueZ's `bluetoothctl`, or macOS's `swift`). */
   static available(): Promise<boolean> {
-    if (platform() === "darwin") {
-      return detectPasskeyRelay().then(
-        ({ hasBle }) =>
-          hasBle &&
-          new Promise<boolean>((resolve) => {
-            execFile("swift", ["--version"], { timeout: 5000 }, (err) =>
-              resolve(!err)
-            );
-          })
-      );
-    }
-    return new Promise<boolean>((resolve) => {
-      execFile("bluetoothctl", ["list"], { timeout: 5000 }, (err, stdout) => {
-        if (err) {
-          resolve(false);
-          return;
+    // The promise edge of the scanner's tools asked whether they run.
+    return runPromise(
+      Effect.gen(function* () {
+        if (platform() === "darwin") {
+          const { hasBle } = yield* fromPromise(detectPasskeyRelay);
+          return hasBle && "out" in (yield* printed("swift", ["--version"]));
         }
+        const listed = yield* printed("bluetoothctl", ["list"]);
         // Each controller line starts with "Controller".
-        resolve(RE_CONTROLLER.test(stdout));
-      });
-    });
+        return "out" in listed && RE_CONTROLLER.test(listed.out);
+      })
+    );
   }
 
   /**
@@ -187,8 +194,13 @@ export class PasskeyScanner {
       return;
     }
 
-    // Try to power on the adapter (it may already be on; ignore errors).
-    await this.#powerOn();
+    // Try to power on the adapter: a failure is said and passed, as it may be on already.
+    const powered = await runPromise(printed("bluetoothctl", ["power", "on"]));
+    if ("failed" in powered) {
+      console.error(
+        `[passkey-capture] power on failed (adapter may already be on): ${powered.failed}`
+      );
+    }
 
     // Spawn bluetoothctl with stdin/stdout pipes.
     const proc = spawn("bluetoothctl", [], {
@@ -411,21 +423,6 @@ export class PasskeyScanner {
       onAdvert({ serviceData, rssi });
     }
   }
-
-  /** Try to power on the default BLE adapter. */
-  #powerOn(): Promise<void> {
-    return new Promise<void>((resolve) => {
-      execFile("bluetoothctl", ["power", "on"], { timeout: 5000 }, (err) => {
-        if (err) {
-          console.error(
-            `[passkey-capture] power on failed (adapter may already be on): ${err.message}`
-          );
-        }
-        // Always resolve — the adapter might already be powered.
-        resolve();
-      });
-    });
-  }
 }
 
 // ── PasskeyCapture ─────────────────────────────────────────────────
@@ -501,3 +498,39 @@ export class PasskeyCapture {
     await this.#starting;
   }
 }
+
+/** The machine's passkey scans ({@link PasskeyCapture}). */
+export class Passkeys extends Context.Service<Passkeys, PasskeyCapture>()(
+  "Passkeys"
+) {}
+
+/**
+ * The capture side of the passkey relay, made as the agent's layer is built
+ * (agent-layer.ts): it scans for the phone's FIDO BLE advert while the hub
+ * asks and sends each one hub-ward for relay. Lazy: nothing scans until the
+ * hub says so. As the layer's scope closes, every scan stops and the inject
+ * side's virtual adapter (passkey-inject.ts) with it.
+ */
+export const PasskeysLayer = Layer.effect(Passkeys)(
+  Effect.gen(function* () {
+    const { frame } = yield* DaemonLinks;
+    return yield* Effect.acquireRelease(
+      Effect.sync(
+        () =>
+          new PasskeyCapture((advert) =>
+            frame({
+              kind: "passkey_advert",
+              serviceData: advert.serviceData.toString("base64"),
+              rssi: advert.rssi,
+              capturedAt: Date.now(),
+            } satisfies PasskeyAdvertFrame)
+          )
+      ),
+      (capture) =>
+        Effect.sync(() => {
+          capture.stopAll();
+          passkeyInjector.stop();
+        })
+    );
+  })
+);

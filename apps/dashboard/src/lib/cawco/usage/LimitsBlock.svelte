@@ -8,7 +8,8 @@
    * sentence; then one tile per Claude account in carrying order, each its
    * double dial (the disc its 5-hour window, the rim its week, filled with
    * what is left), its figure, a sentence, its key and the sessions running
-   * on it; then opencode's plan the same way.
+   * on it; then opencode's plan the same way, then each Antigravity model
+   * group.
    *
    * Live: the forecast is read whenever the hub says an account moved
    * (usage/forecast.svelte.ts), and the words move on once a minute.
@@ -35,6 +36,7 @@
 
   const claude = $derived(usage.claude);
   const openCode = $derived(usage.openCode);
+  const antigravity = $derived(usage.antigravity);
   const now = $derived(usage.now);
   const read = $derived(usage.read && usageStore.usageLimitsRead);
 
@@ -52,9 +54,9 @@
   );
 
   /**
-   * The lead: Claude's answer, or opencode's when it is the only plan, in
-   * the popover's words; at opencode's limit, the refresh mark and how long
-   * until it's back.
+   * The lead: Claude's answer, or opencode's when it is the only plan, or
+   * else Antigravity's first group, in the popover's words; at the plan's
+   * limit, the refresh mark and how long until it's back.
    */
   const lead = $derived.by(
     (): { back: boolean; figure: string; of: string; say: Part[] } | null => {
@@ -67,13 +69,14 @@
           say: leadSentence(claude, now),
         };
       }
-      if (openCode) {
-        const go = openCodeFigure(openCode, now);
+      const plan = openCode ?? antigravity[0];
+      if (plan) {
+        const go = openCodeFigure(plan, now);
         return {
           back: go.back,
           figure: go.figure,
           of: go.back ? "until it’s back" : go.label,
-          say: openCodeSentence(openCode, now),
+          say: openCodeSentence(plan, now),
         };
       }
       return null;
@@ -97,6 +100,13 @@
           say: openCodeSentence(openCode, now),
         }
       : null
+  );
+  const antigravityTiles = $derived(
+    antigravity.map((ring): LimitsTile => ({
+      ring,
+      figure: openCodeFigure(ring, now),
+      say: openCodeSentence(ring, now),
+    }))
   );
   const delegate = $derived(
     claude?.delegate
@@ -139,6 +149,7 @@
       {extraText}
       {lead}
       openCode={openCodeTile}
+      antigravity={antigravityTiles}
       {spend}
       stale={Boolean(claude?.stale)}
     />

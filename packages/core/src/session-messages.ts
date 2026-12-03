@@ -197,7 +197,10 @@ export interface NeutralSessionInfo {
    * `entrypoint` on every record of a transcript: the terminal, the desktop
    * app and the VS Code extension are a person's; `sdk-ts`, `sdk-py`,
    * `sdk-cli` (`claude -p`) and every other are a program's (agent
-   * claude.ts `startedBy`). Absent where nothing recorded says: a Claude
+   * claude.ts `startedBy`). Antigravity records each conversation's
+   * interaction mode: one run interactively in agy's own home is a
+   * person's, and `agy -p` and every conversation CawCo ran are a
+   * program's (agent agy-store.ts). Absent where nothing recorded says: a Claude
    * transcript from before the field, and every OpenCode and pi session
    * (OpenCode's database holds the same fields for a typed session and
    * for `opencode run`; pi's session header names its folder and its
@@ -790,6 +793,15 @@ export const PROVIDER_RETRY = "provider_retry";
 export const MCP_NOT_CONNECTED = "mcp_not_connected";
 
 /**
+ * The `system` subtype saying the session runs under its harness's own
+ * settings, which CawCo's permission modes and fleet setup don't reach: a
+ * conversation the person started in the harness's own terminal, continued
+ * there (Antigravity's, agent harnesses/agy-runtime.ts). Its line is in
+ * `content`.
+ */
+export const OWN_SETTINGS = "own_settings";
+
+/**
  * The `system` subtype saying the agent stopped a session that failed the same
  * way {@link REPEATED_FAILURE_LIMIT} times in a row with no send in between —
  * a harness looping on its own (opencode's overflow compaction retried a
@@ -799,6 +811,7 @@ export const MCP_NOT_CONNECTED = "mcp_not_connected";
 export const REPEATED_FAILURE = "repeated_failure";
 
 /** How many identical failures in a row stop a session ({@link REPEATED_FAILURE}). */
+// @limit external: three identical failures mark a loop, as OpenCode's doom_loop counts them (https://opencode.ai/docs/permissions)
 export const REPEATED_FAILURE_LIMIT = 3;
 
 /**

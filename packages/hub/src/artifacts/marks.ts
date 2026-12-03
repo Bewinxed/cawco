@@ -12,7 +12,6 @@ import {
   withoutHeld,
 } from "@cawco/core/comments/deliver";
 import {
-  COMMENT_LIMITS,
   type CommentAttachment,
   heldNoteOf,
   type Pin,
@@ -41,10 +40,12 @@ import {
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import {
   askedAgainLine,
-  noCropLine,
+  elsewhereSection,
   notedLine,
   wroteLine,
 } from "@cawco/core/words/comment-lines";
+import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { Effect } from "effect";
 import { problem } from "elysia";
 import type { Doc } from "yjs";
 import type { ArtifactRow } from "../db/artifacts";
@@ -54,8 +55,9 @@ import { storedFilePath } from "../media";
 import type { ArtifactServiceDeps } from "./deps";
 import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
-import { sheetOf } from "./served";
+import { servedOf, sheetOf } from "./served";
 import type { MarksOutcome } from "./shapes";
+import { warned } from "./warned";
 
 /**
  * Pin `pin`'s link on artifact `artifact`, labelled by what it stands on
@@ -90,10 +92,8 @@ const errorSection = (error: StageError): string => {
 const FINAL_STOP = /\.$/u;
 
 /**
- * How one stored attachment rides a delivery: a picture as an image block
- * while the message has room (core `COMMENT_LIMITS.pictures`, each at most
- * `pictureChars`), past that as a file; a text folded in; anything else a
- * file the session's machine keeps.
+ * How one stored attachment rides a delivery: a picture as an image block; a
+ * text folded in; anything else a file the session's machine keeps.
  */
 function carryOne(
   one: CommentAttachment,
@@ -103,16 +103,9 @@ function carryOne(
   // A picture of a type every session takes (Claude Code's four) rides as a
   // picture; any other as a file, which reaches a session on any harness.
   const { mediaType } = one;
-  if (
-    one.kind === "image" &&
-    isClaudeImageMediaType(mediaType) &&
-    images.length < COMMENT_LIMITS.pictures
-  ) {
-    const data = bytes.toString("base64");
-    if (data.length <= COMMENT_LIMITS.pictureChars) {
-      images.push({ data, mediaType });
-      return { carried: { picture: images.length } };
-    }
+  if (one.kind === "image" && isClaudeImageMediaType(mediaType)) {
+    images.push({ data: bytes.toString("base64"), mediaType });
+    return { carried: { picture: images.length } };
   }
   if (one.kind === "text") {
     return {
@@ -272,19 +265,21 @@ export const createMarks = (ctx: MarksContext) => {
           return;
         }
         delivering.add(id);
-        deliverMarks(id)
-          .catch((error: unknown) => {
-            console.warn(
-              `[artifacts] ${id}: the person's marks and the sheet's saves and errors were not delivered: ${error instanceof Error ? error.message : String(error)}`
-            );
-          })
-          .then(() => ctx.sendAnswered(id))
-          .catch((error: unknown) => {
-            console.warn(
-              `[artifacts] ${id}: the person's answers did not go by themselves: ${error instanceof Error ? error.message : String(error)}`
-            );
-          })
-          .finally(() => delivering.delete(id));
+        deps.lifetime.fork(
+          "artifact marks delivered",
+          warned(
+            () => deliverMarks(id),
+            `[artifacts] ${id}: the person's marks and the sheet's saves and errors were not delivered`
+          ).pipe(
+            Effect.andThen(
+              warned(
+                () => ctx.sendAnswered(id),
+                `[artifacts] ${id}: the person's answers did not go by themselves`
+              )
+            ),
+            Effect.ensuring(Effect.sync(() => delivering.delete(id)))
+          )
+        );
       }),
     });
   };
@@ -480,9 +475,7 @@ export const createMarks = (ctx: MarksContext) => {
   /**
    * How one delivery carries what the person's unheard entries attach
    * (attachments design §5): each picture as an image block after its pin's
-   * crop, in the order attached, while the message's picture caps hold
-   * (core `COMMENT_LIMITS.pictures`, `pictureChars`), past them as a file;
-   * each text folded in; anything else a file the session's machine keeps.
+   * crop, in the order attached; each text folded in; anything else a file the session's machine keeps.
    * A picture's number is its place in the message.
    */
   const carryAttachments = (
@@ -492,14 +485,10 @@ export const createMarks = (ctx: MarksContext) => {
     const images: TurnImage[] = [];
     const attachments: SendAttachment[] = [];
     const carried = new Map<string, Carried>();
-    // Marks whose crop the message had no room for: the delivery names them.
-    const uncropped: Pin[] = [];
     for (const pin of owed) {
       const picture = crop(pin);
-      if (picture && images.length < COMMENT_LIMITS.pictures) {
+      if (picture) {
         images.push({ data: picture, mediaType: "image/png" });
-      } else if (picture) {
-        uncropped.push(pin);
       }
       const stored = unheardEntries(pin).flatMap((entry) =>
         (entry.attachments ?? []).flatMap((one) => {
@@ -519,7 +508,7 @@ export const createMarks = (ctx: MarksContext) => {
         }
       }
     }
-    return { images, attachments, carried, uncropped };
+    return { images, attachments, carried };
   };
   /** Each owed pin's section of artifact `artifact`, its link with it, what it carries named as the delivery carries it. */
   const pinSections = (
@@ -528,17 +517,37 @@ export const createMarks = (ctx: MarksContext) => {
     groups: Record<string, InkGroup>,
     url: string,
     carried: Map<string, Carried>,
-    directions?: readonly CanvasDirection[]
+    directions?: readonly CanvasDirection[],
+    elsewhere = false
   ) =>
     owed.map((pin) =>
       pinDelivery(pin, {
         url,
+        elsewhere,
         ...(directions ? { directions } : {}),
         link: linkOfPin(artifact, pin),
         carried: (one) => carried.get(one.ref) ?? { as: "file" },
         ...(pin.ink && groups[pin.ink] ? { ink: groups[pin.ink].page } : {}),
       })
     );
+  /**
+   * The workspace or session's folder `row` is drawn from, when it is not
+   * `holder`'s own (places.ts `sessionPlace`): a view the holder made of
+   * its delegate's work, whose marks it routes there in one call
+   * ({@link elsewhereSection}). None for a design folder, which is the
+   * hub's own, or a row drawn from no tree.
+   */
+  const placeElsewhere = (
+    row: ArtifactRow,
+    heldBy: InstanceRow
+  ): string | undefined => {
+    const tree = sheetOf(row)?.workspace ?? servedOf(row)?.workspace;
+    return tree &&
+      workspaceIdKindOf(tree) !== "design" &&
+      tree !== deps.places.sessionPlace(heldBy).id
+      ? tree
+      : undefined;
+  };
   /**
    * Delivers what artifact `id` owes its session as one message: every pin
    * the session hasn't heard ({@link marksOwed}), with the ink it stands
@@ -576,29 +585,24 @@ export const createMarks = (ctx: MarksContext) => {
       return "nothing";
     }
     const url = ctx.addressOf(id, doc);
-    const { images, attachments, carried, uncropped } = carryAttachments(
+    const { images, attachments, carried } = carryAttachments(
       owed,
       (pin) => held.picture(id, pin.id) ?? undefined
     );
     // The person's note with what they held goes with the first delivery that carries any of it.
     const note = only ? undefined : heldNoteOf(doc);
+    const elsewhere = placeElsewhere(row, instance);
     const marks = [
+      ...(elsewhere ? [elsewhereSection(elsewhere, row.id)] : []),
       ...(note && owed.length > 0 ? [notedLine(note.text)] : []),
-      ...(uncropped.length > 0
-        ? [
-            noCropLine(
-              COMMENT_LIMITS.pictures,
-              uncropped.map((pin) => linkOfPin(row.id, pin))
-            ),
-          ]
-        : []),
       ...pinSections(
         row.id,
         owed,
         groups,
         url,
         carried,
-        sheetOf(row)?.spec.directions
+        sheetOf(row)?.spec.directions,
+        elsewhere !== undefined
       ),
     ];
     // A sheet's saves and compile errors go on the person's marks' own channel.
@@ -676,9 +680,11 @@ export const createMarks = (ctx: MarksContext) => {
       ]);
     });
   };
-  /** What the person saved from a sheet's inspector that the session has not heard: one section each. */
+  /** What the person saved from a sheet's inspector, or kept with Tune on a sheet's stage or a served preview, that the session has not heard: one section each. */
   const savesOwed = (row: ArtifactRow, doc: Doc): string[] =>
-    row.kind === "component" ? (getMeta(doc, "saves") ?? []) : [];
+    row.kind === "component" || row.kind === "preview"
+      ? (getMeta(doc, "saves") ?? [])
+      : [];
   /** A delivery carried these saves: the session has heard them. */
   const savesHeard = (id: string, saves: string[]) => {
     if (saves.length === 0) {

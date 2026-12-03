@@ -49,7 +49,7 @@ import type {
   MachineInventory,
   MachineStatus,
   SessionPulse,
-  StoredFrame,
+  StoredTranscript,
   Verb,
   WorkItemSummary,
 } from "./protocol";
@@ -260,6 +260,20 @@ export interface BoardKeyed<Entry> {
 }
 
 /**
+ * Hub-originated: Recent's stored transcripts by key, a row by its id and a
+ * transcript by `machineId:sessionId`. `whole`: the list whole, the first on
+ * every socket, and whatever a page held before and this leaves out is
+ * gone; else only what moved, sent when something did.
+ */
+export interface StoredFrame {
+  instanceId?: undefined;
+  kind: "stored";
+  rows: BoardKeyed<InstanceRow>;
+  transcripts: BoardKeyed<StoredTranscript>;
+  whole: boolean;
+}
+
+/**
  * What moved on the board, by collection. Each collection is keyed: a
  * session by its id, a machine's facts, status and inventory each by the
  * machine's id. The small lists beside them travel whole when they move.
@@ -426,8 +440,8 @@ export interface PermissionRequestFrame {
   kind: "permission_request";
   /**
    * The session whose conversation made this ask, when the ask is not
-   * parked on that session's own row (a memory curator run's proposal,
-   * parked under its own id on machine "hub"). The ask is drawn and answered
+   * parked on that session's own row (a delegate type proposal, parked
+   * under its own id on machine "hub"). The ask is drawn and answered
    * in that session's pane, at `toolUseId`, as its own asks are.
    */
   originInstanceId?: string;
@@ -503,14 +517,14 @@ interface ParkedRequest extends PermissionRequestFrame, HubAskFields {}
 interface HubAskFields {
   /** A design-system proposal's id (hub design-system.ts). */
   designProposal?: string;
-  /** A memory or delegate-type proposal's id (hub memory.ts). */
-  memoryProposal?: string;
   /** A project move's approval: its job, and the git terms of what it runs (hub moves.ts). */
   move?: { details: string[]; jobId: string };
   /** The project a proposal is for. */
   projectId?: string;
   /** Who made a proposal, in the card's words. */
   proposer?: string;
+  /** A delegate type proposal's id (hub type-proposals.ts). */
+  typeProposal?: string;
 }
 
 interface PermissionSettledFrame {
@@ -540,6 +554,8 @@ interface PermissionSettledFrame {
 }
 
 interface UsageFrame {
+  /** Every Antigravity account's own limits; absent from an older hub. */
+  antigravity?: AccountLimits[];
   /** Hub-originated: every Claude account's own limits, every machine's Go plan, and the fleet's spend. */
   claude: AccountLimits[];
   kind: "usage";
@@ -637,6 +653,13 @@ export interface ControlResultFrame {
   instanceId?: string;
   /** No `instanceId` when the call it answers was machine-scoped. */
   kind: "control_result";
+  /**
+   * The hub's word on a request a dashboard asked that its machine's beats
+   * stopped naming before it answered (hub machine-calls.ts
+   * `watchForwarded`): no answer came, `after` ms in. `error` says it in
+   * words for a page that reads only those.
+   */
+  lapsed?: { after: number; reason: "timeout" | "dead" };
   ok: boolean;
   /** Why the machine's agent refused the call, typed; absent on an answer, and on a refusal the hub made itself. */
   refusal?: ControlRefusal;

@@ -9,13 +9,14 @@ import { constants } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join } from "node:path";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { boundedRead, type Unanswered } from "@cawco/core/effect/bounded";
 import { workspaceClaudeTmpDir } from "@cawco/core/paths/workspace";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { unhandled } from "@cawco/core/unhandled";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import { Deferred, Effect, Result } from "effect";
 import { bunScriptRuntime } from "../bun-runtime";
+import { runPromise } from "../daemon-runtime";
 import { JUDGE_FORM_LENGTH } from "../proc-id";
 import {
   JUDGE_ALLOWS,
@@ -38,8 +39,9 @@ export const HOOK_TIMEOUT_S = 90;
  * through when it times a hook out ("A timed-out `command`… hook doesn't
  * block the tool call", code.claude.com/docs/en/hooks#timeouts), so the hook
  * always answers first. The judge answers in under a millisecond; the hook
- * takes 2–4ms on obelisk.
+ * takes 2–4ms on build-box.
  */
+// @limit measured: HOOK_TIMEOUT_S less 10 s, so the judge answers before its hook is killed
 const HOOK_LIMIT_S = HOOK_TIMEOUT_S - 10;
 
 /**
@@ -194,19 +196,39 @@ export const socketAddress = async (
   id: string,
   socket: string
 ): Promise<string> => {
+  const packed = await packedSocketAddress(socket);
+  if (!packed.ok) {
+    throw refusal(
+      id,
+      `${perl()} could not pack its judge's socket address (${packed.why})`
+    );
+  }
+  return packed.address;
+};
+
+/**
+ * `socket`'s address as perl's `Socket` packs it on this machine, in hex,
+ * or why perl could not pack it: what a hook with no module of its own
+ * connects with ({@link socketAddress}; agy's, harnesses/agy-hook.ts).
+ */
+export const packedSocketAddress = async (
+  socket: string
+): Promise<
+  | { readonly ok: true; readonly address: string }
+  | { readonly ok: false; readonly why: string }
+> => {
   const packed =
     await Bun.$`${perl()} -MSocket -e ${'print unpack("H*", pack_sockaddr_un($ARGV[0]))'} ${socket}`
       .env(hostEnvironment())
       .quiet()
       .nothrow();
   const address = packed.stdout.toString();
-  if (packed.exitCode !== 0 || !HEX.test(address)) {
-    throw refusal(
-      id,
-      `${perl()} could not pack its judge's socket address (${packed.stderr.toString().trim() || `status ${packed.exitCode}`})`
-    );
-  }
-  return address;
+  return packed.exitCode === 0 && HEX.test(address)
+    ? { ok: true, address }
+    : {
+        ok: false,
+        why: packed.stderr.toString().trim() || `status ${packed.exitCode}`,
+      };
 };
 
 /**
@@ -249,6 +271,7 @@ export const judgeScripts = (): Promise<[string, string, string]> =>
  * The build a judge runs, as it says it ({@link JUDGE_BUILD_QUESTION}): its
  * three scripts, hashed. Handed to each judge as it starts.
  */
+// @limit measured: 16 hex characters are 64 bits of SHA-256; the judge builds one machine holds, so two collide after about 2^32 names
 export const judgeBuildOf = ([judgeText, serverText, protocolText]: [
   string,
   string,
@@ -288,54 +311,52 @@ const HOOK_JUDGE = /^\$judge = '((?:[^'\\]|\\.)*)';$/mu;
 
 /**
  * What the judge at `socket` answers to {@link JUDGE_BUILD_QUESTION}, word
- * for word, or why it answered nothing; unanswered when it said nothing in
- * as long as a hook gives it ({@link HOOK_LIMIT_S}).
+ * for word, or why it answered nothing; {@link Unanswered} when it said
+ * nothing in as long as a hook gives it ({@link HOOK_LIMIT_S}). Its
+ * connection is closed once the answer is whole, or the read let go.
  */
-const judgeSays = (socket: string): Promise<Bounded<string>> =>
-  readWithin(
+const judgeSays = (socket: string): Effect.Effect<string, Unanswered> =>
+  boundedRead(
     HOOK_LIMIT_S * 1000,
-    (signal) =>
-      new Promise<string>((resolve) => {
-        const chunks: Buffer[] = [];
-        const connection = createConnection(socket);
-        signal.addEventListener("abort", () => connection.destroy(), {
-          once: true,
-        });
-        connection.on("connect", () => {
-          connection.write(`${JUDGE_BUILD_QUESTION}\n`);
-        });
-        // Its answer is whole at its end mark (protocol.ts
-        // `JUDGE_ANSWER_END`), or at the connection's end, which a judge on
-        // macOS at times never sent.
-        connection.on("data", (chunk: Buffer) => {
-          chunks.push(chunk);
-          const read = Buffer.concat(chunks);
-          const end = read.indexOf(JUDGE_ANSWER_END);
-          if (end >= 0) {
-            connection.destroy();
-            resolve(read.subarray(0, end).toString("utf8"));
-          }
-        });
-        connection.on("end", () => {
-          resolve(Buffer.concat(chunks).toString("utf8"));
-        });
-        connection.on("error", (error) => {
-          resolve(`nothing (${error.message})`);
-        });
-      })
+    Effect.gen(function* () {
+      const answer = yield* Deferred.make<string>();
+      const said = (words: string) =>
+        Deferred.doneUnsafe(answer, Effect.succeed(words));
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const chunks: Buffer[] = [];
+          const connection = createConnection(socket);
+          connection.on("connect", () => {
+            connection.write(`${JUDGE_BUILD_QUESTION}\n`);
+          });
+          // Its answer is whole at its end mark (protocol.ts
+          // `JUDGE_ANSWER_END`), or at the connection's end, which a judge on
+          // macOS at times never sent.
+          connection.on("data", (chunk: Buffer) => {
+            chunks.push(chunk);
+            const read = Buffer.concat(chunks);
+            const end = read.indexOf(JUDGE_ANSWER_END);
+            if (end >= 0) {
+              said(read.subarray(0, end).toString("utf8"));
+            }
+          });
+          connection.on("end", () => {
+            said(Buffer.concat(chunks).toString("utf8"));
+          });
+          connection.on("error", (error) => {
+            said(`nothing (${error.message})`);
+          });
+          return connection;
+        }),
+        (connection) => Effect.sync(() => connection.destroy())
+      );
+      return yield* Deferred.await(answer);
+    }).pipe(Effect.scoped)
   );
 
-/** What a judge said, in words a law's line quotes. */
-const judgeWords = (read: Bounded<string>): string => {
-  switch (read.kind) {
-    case "answered":
-      return read.value;
-    case "unanswered":
-      return `no answer within ${HOOK_LIMIT_S} s`;
-    default:
-      unhandled("read", read);
-  }
-};
+/** A judge's answer, or that it gave none in time, in words a law's line quotes. */
+const judgeWords = (read: Result.Result<string, Unanswered>): string =>
+  Result.isSuccess(read) ? read.success : `no answer within ${HOOK_LIMIT_S} s`;
 
 /** A judge's socket file name (`judgeFor`): its form. */
 export const JUDGE_SOCKET = /^judge-([0-9a-f]+)\.sock$/u;
@@ -351,22 +372,24 @@ export interface JudgeAnswer {
 }
 
 /** Asks the judge workspace `id`'s hook names which build it runs ({@link JUDGE_BUILD_QUESTION}). */
-export const judgeAnswer = async (
-  id: string,
-  build: string
-): Promise<JudgeAnswer> => {
-  const hook = await readFile(join(stateDir(id), "hook"), "utf8").catch(
-    () => ""
+export const judgeAnswer = (id: string, build: string): Promise<JudgeAnswer> =>
+  // The promise edge of the judge's answer (looks.ts).
+  runPromise(
+    Effect.gen(function* () {
+      const hook = yield* Effect.promise(() =>
+        readFile(join(stateDir(id), "hook"), "utf8").catch(() => "")
+      );
+      const socket = HOOK_JUDGE.exec(hook)?.[1];
+      if (!socket) {
+        return { answers: false, socket, words: "its hook names no judge" };
+      }
+      const read = yield* Effect.result(judgeSays(socket));
+      return {
+        answers:
+          Result.isSuccess(read) &&
+          read.success === `${JUDGE_ALLOWS}\n${build}`,
+        socket,
+        words: `its hook's judge at ${socket} answered ${JSON.stringify(judgeWords(read))}`,
+      };
+    })
   );
-  const socket = HOOK_JUDGE.exec(hook)?.[1];
-  if (!socket) {
-    return { answers: false, socket, words: "its hook names no judge" };
-  }
-  const read = await judgeSays(socket);
-  return {
-    answers:
-      read.kind === "answered" && read.value === `${JUDGE_ALLOWS}\n${build}`,
-    socket,
-    words: `its hook's judge at ${socket} answered ${JSON.stringify(judgeWords(read))}`,
-  };
-};

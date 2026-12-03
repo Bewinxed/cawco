@@ -23,7 +23,7 @@
  * the signal on to the container (conmon ctr_exit.c `on_sig_exit`: "if
  * (container_pid > 0) { if (kill(container_pid, signal) == 0) return;"). An
  * agent update that retired a keeper stopped every container started that
- * way on obelisk, 2026-10-19 09:28:30. No process CawCo hands its
+ * way on build-box, 2026-10-19 09:28:30. No process CawCo hands its
  * environment to is its unit's: none gets the id.
  *
  * `BUN_CONFIG_MAX_HTTP_REQUESTS` is CawCo's own processes' fetch cap

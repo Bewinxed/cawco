@@ -10,6 +10,7 @@
     type ImageMachine,
     imageReadiness,
   } from "@cawco/core/image-readiness";
+  import { watchWords } from "@cawco/core/words/fleet-watch";
   import { imageSettingsWords } from "@cawco/core/words/image-settings";
   import { onMount } from "svelte";
   import { blur } from "svelte/transition";
@@ -638,9 +639,7 @@
   >
     <SectionHeader level={2} hue={HUE} icon={IconRules} label="Fleet watch" />
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
-      Reads every session's stream for a loop or a stall. A yes from Jev, or a
-      second signal while Jev is off, starts one triage that tells the session's
-      lead. In a project whose Caw is off, it tells you instead.
+      {watchWords.note}
     </p>
     <SwitchField
       checked={watch?.on ?? false}
@@ -657,19 +656,9 @@
         data-slot="num"
         class="num type-meta flex flex-col gap-space-1 text-tx-2"
       >
-        <li>
-          Same error {watch.limits.sameError} times in
-          {watch.limits.errorTurns}
-          turns
-        </li>
-        <li>Same tool call {watch.limits.sameCall} times in a row</li>
-        <li>No file changed in {watch.limits.quietTurns} turns</li>
-        <li>No output for {watch.limits.stallMinutes} min in a running turn</li>
-        <li>
-          {watch.jev
-            ? "Jev answers whether a session is stuck before triage starts."
-            : "Jev is off: a second signal starts triage."}
-        </li>
+        {#each watchWords.limits(watch.limits, watch.jev) as line (line)}
+          <li>{line}</li>
+        {/each}
       </ul>
     {/if}
     {#if watchError}

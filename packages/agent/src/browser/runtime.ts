@@ -3,7 +3,7 @@
  * reached through its Engine API socket with dockerode. Found in Docker's
  * own order (`DOCKER_HOST`, then the current context) and then at each
  * runtime's usual socket. A socket that is there but refuses this user
- * (obelisk's `/var/run/docker.sock`, a link to root Podman's) is skipped with
+ * (build-box's `/var/run/docker.sock`, a link to root Podman's) is skipped with
  * a line in the log, and the next is tried. None answering, the browser runs
  * as a local Chromium and `missing` names the install.
  */
@@ -13,7 +13,9 @@ import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import Docker from "dockerode";
+import { Effect } from "effect";
 import { z } from "zod";
+import { runPromise } from "../daemon-runtime";
 import { colimaHome, colimaProfileOf } from "./colima";
 
 /** A container runtime that answered. */
@@ -214,7 +216,7 @@ const LibpodInfoShape = z.object({
  * libpod's `/info`, at a versioned path: Podman registers its libpod routes
  * only under `/v{version}/` (pkg/api/server/register_info.go
  * `VersionedPath("/libpod/info")`; the bare path answers 404, as Podman 5.7
- * did on obelisk), and dockerAt's client names no version, so docker-modem
+ * did on build-box), and dockerAt's client names no version, so docker-modem
  * sends the path as given. 4.0.0 is libpod's oldest API level from Podman 4
  * through 6 (version/version.go `MinimalAPI`), so every Podman that can run
  * a container in a namespace of its own (5.3 on, egress.ts) takes it, and a
@@ -234,13 +236,15 @@ const rootlessNetworkOf = async (
   socketPath: string
 ): Promise<Runtime["rootlessNetwork"]> => {
   try {
-    const info = await new Promise<unknown>((resolve, reject) => {
-      docker.modem.dial(
-        { path: LIBPOD_INFO, method: "GET", statusCodes: { 200: true } },
-        (error: unknown, data: unknown) =>
-          error ? reject(error) : resolve(data)
-      );
-    });
+    const info = await runPromise(
+      Effect.callback<unknown, unknown>((resume) => {
+        docker.modem.dial(
+          { path: LIBPOD_INFO, method: "GET", statusCodes: { 200: true } },
+          (error: unknown, data: unknown) =>
+            resume(error ? Effect.fail(error) : Effect.succeed(data))
+        );
+      })
+    );
     return LibpodInfoShape.safeParse(info).data?.host?.rootlessNetworkCmd;
   } catch (error) {
     console.info(

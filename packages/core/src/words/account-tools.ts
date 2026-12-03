@@ -28,7 +28,7 @@ export const accountReadWords = {
   /** The accounts' heading. */
   accountsHeading: "Accounts:",
   /**
-   * One account: "jude@ (Petralab): weekly 61% used of 90% allowed, resets
+   * One account: "jude@ (Heronworks): weekly 61% used of 90% allowed, resets
    * 21 Nov 09:00 · 5-hour 42% used of 80% allowed, resets 18:40 · lasts the
    * next 5 h · 3 sessions".
    */

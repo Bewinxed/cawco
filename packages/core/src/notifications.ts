@@ -25,6 +25,45 @@ export type PresenceClient = "web" | "ios" | "mac";
 export type MachineState = "active" | "idle" | "locked" | "asleep";
 
 /**
+ * What a device is, as its tab tells it from its pointer and its viewport
+ * (dashboard presence.ts `formNow`), never from its user agent: a phone or a
+ * tablet under a coarse pointer that can't hover, split at a viewport whose
+ * short side is 600px (Material's compact and medium window size classes);
+ * else a desk.
+ */
+export type DeviceForm = "phone" | "tablet" | "desk";
+
+/**
+ * One chat as a device draws it: the widths a reply has there and its
+ * composer's, in CSS px as the page's CSS resolves them, each rounded to
+ * {@link ROOM_STEP_PX}.
+ */
+export interface ChatRoom {
+  /** The composer's width; absent while the chat draws none (it cannot be written to). */
+  readonly composerPx?: number;
+  /** The turn's whole width: what a `full` block, or a table wider than the column, takes (dashboard reply-frame.ts `data-block-wide`). */
+  readonly fullPx: number;
+  /** A reply's column: its words, and a block short of `full`, stand in it (dashboard reply-frame.ts, the measure never past the turn). */
+  readonly measurePx: number;
+  readonly sessionId: string;
+}
+
+/**
+ * The room the person reads a reply in on one device (`PresenceBeat.room`):
+ * what the device is, and each chat it draws with its widths, the chat in
+ * front first. The hub hands the room of the device they were last active
+ * on to each turn's presence line (core injected.ts `presenceLine`), so an
+ * agent chooses between a block in its reply and a page in the panel by it.
+ */
+export interface ReadingRoom {
+  readonly chats: readonly ChatRoom[];
+  readonly form: DeviceForm;
+}
+
+/** A room's widths are said to this step: a pixel's drag says nothing new. */
+export const ROOM_STEP_PX = 10;
+
+/**
  * `POST /api/presence`, sent on every change and every
  * {@link PRESENCE_BEAT_MS}. A client is active on a session while `active`
  * and `sessionId` is it, until {@link PRESENCE_TTL_MS} pass without a beat.
@@ -76,6 +115,12 @@ export interface PresenceBeat {
    * is not allowed.
    */
   readonly machine?: MachineState;
+  /**
+   * The room the person reads in here ({@link ReadingRoom}), sent again
+   * whenever a width or the form changes. Absent from a client that does not
+   * measure one (the apps, for now): the hub then names no room. Web only.
+   */
+  readonly room?: ReadingRoom;
   /**
    * When the client said this, epoch ms on its own clock. Beats can land out
    * of order (two connections, a page's last beacon), so the hub keeps the
@@ -133,10 +178,6 @@ export const MACHINE_TTL_MS = 45_000;
  * one away clock before their last input.
  */
 export const AWAY_AFTER_DEFAULT_MS = 5 * 60_000;
-/** The shortest away clock the person can set. Our call. */
-export const AWAY_AFTER_MIN_MS = 60_000;
-/** The longest away clock the person can set. Our call. */
-export const AWAY_AFTER_MAX_MS = 4 * HOUR_MS;
 /** The away clocks the presence menu offers, ms. Our call, the default among them. */
 export const AWAY_AFTER_CHOICES_MS = [
   5 * 60_000,
@@ -240,7 +281,7 @@ export interface DeskAlertFrame {
   path: string | null;
   /**
    * A newer alert under its tag alerts again rather than replacing the older
-   * in silence: an artifact's (one tag per artifact, hub push.ts `pinAsked`).
+   * in silence: an artifact's (one tag per artifact).
    */
   renotify: boolean;
   /** Where it opens: the session it is about; null opens Needs you. */

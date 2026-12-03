@@ -77,7 +77,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "account_routing.delegates_strategy": {
@@ -104,7 +105,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "account_signins.refusal_reach": {
@@ -120,6 +122,15 @@
       "signed-in",
       "signed-out",
       "mismatch"
+    ]
+  },
+  "accounts.agy_method": {
+    "type": "string",
+    "enum": [
+      "oauth-personal",
+      "oauth-business",
+      "gemini-api-key",
+      "agent-platform"
     ]
   },
   "accounts.at_plan_limit": {
@@ -1212,7 +1223,8 @@
             "claude",
             "opencode",
             "pi",
-            "codex"
+            "codex",
+            "agy"
           ]
         },
         "additionalProperties": {
@@ -2198,6 +2210,31 @@
               "meanwhile": {
                 "type": "string"
               },
+              "task": {
+                "type": "string"
+              },
+              "pin": {
+                "type": "object",
+                "properties": {
+                  "artifact": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "artifact",
+                  "id",
+                  "number"
+                ]
+              },
+              "step": {
+                "type": "string"
+              },
               "block": {
                 "type": "object",
                 "properties": {
@@ -2260,6 +2297,9 @@
               "name": {
                 "type": "string"
               },
+              "quote": {
+                "type": "string"
+              },
               "via": {
                 "type": "string",
                 "enum": [
@@ -2267,7 +2307,8 @@
                   "app",
                   "session",
                   "harness",
-                  "fullSend"
+                  "fullSend",
+                  "words"
                 ]
               }
             },
@@ -2322,6 +2363,17 @@
       "withdrawn": {
         "type": "object",
         "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "hub",
+              "asker",
+              "session"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
           "why": {
             "type": "string"
           }
@@ -2384,7 +2436,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "config_trash.kind": {
@@ -3115,7 +3168,8 @@
                 "enum": [
                   "opencode",
                   "pi",
-                  "codex"
+                  "codex",
+                  "agy"
                 ]
               },
               "summaryRefused": {
@@ -4458,7 +4512,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "instanceId": {
@@ -4597,7 +4652,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "model": {
@@ -4651,7 +4707,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "machineId": {
@@ -4902,7 +4959,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "design_checks.findings": {
@@ -5114,13 +5172,6 @@
       "url"
     ]
   },
-  "external_comments.direction": {
-    "type": "string",
-    "enum": [
-      "in",
-      "out"
-    ]
-  },
   "external_comments.source": {
     "type": "string",
     "enum": [
@@ -5245,6 +5296,31 @@
         "type": "string",
         "const": "red"
       }
+    ]
+  },
+  "external_writes.events": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
+  "external_writes.kind": {
+    "type": "string",
+    "enum": [
+      "issue",
+      "pr",
+      "comment",
+      "update",
+      "repo"
+    ]
+  },
+  "external_writes.provider": {
+    "type": "string",
+    "enum": [
+      "github",
+      "linear",
+      "gitlab",
+      "gitea"
     ]
   },
   "fleet_harness_config.kind": {
@@ -6272,7 +6348,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "fleet_trigger_settings.kind": {
@@ -6565,7 +6642,8 @@
                 "claude",
                 "opencode",
                 "pi",
-                "codex"
+                "codex",
+                "agy"
               ]
             },
             "instanceId": {
@@ -6601,7 +6679,8 @@
                 "claude",
                 "opencode",
                 "pi",
-                "codex"
+                "codex",
+                "agy"
               ]
             },
             "wasRunning": {
@@ -6741,6 +6820,7 @@
     "enum": [
       "artifact",
       "card",
+      "cause",
       "connection",
       "event",
       "project",
@@ -6757,6 +6837,13 @@
       "gemini-api"
     ]
   },
+  "inbound_events.origin": {
+    "type": "string",
+    "enum": [
+      "outside",
+      "ours"
+    ]
+  },
   "inbound_events.via": {
     "type": "string",
     "enum": [
@@ -6771,7 +6858,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "instance_starting_set.kind": {
@@ -6857,7 +6945,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "instances.keep_alive_stopped": {
@@ -7010,7 +7099,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "homeLoginMove": {
@@ -7160,7 +7250,6 @@
               "delegate",
               "overseer",
               "web-facing",
-              "curator",
               "trimmer"
             ]
           },
@@ -7293,7 +7382,6 @@
       "delegate",
       "overseer",
       "web-facing",
-      "curator",
       "trimmer"
     ]
   },
@@ -7372,7 +7460,8 @@
         "enum": [
           "opencode",
           "pi",
-          "codex"
+          "codex",
+          "agy"
         ]
       },
       "summaryRefused": {
@@ -7598,12 +7687,6 @@
   "limit_compactions.records": {
     "type": "object",
     "properties": {
-      "notes": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
       "steps": {
         "type": "array",
         "items": {
@@ -7624,7 +7707,6 @@
       }
     },
     "required": [
-      "notes",
       "steps",
       "tasks",
       "todos"
@@ -7676,7 +7758,8 @@
             "enum": [
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "summaryRefused": {
@@ -8899,7 +8982,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "mcp_server_platforms.platform": {
@@ -9535,7 +9619,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "model": {
@@ -9632,7 +9717,8 @@
             "enum": [
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "summaryRefused": {
@@ -10977,7 +11063,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "input": {
@@ -11225,9 +11312,6 @@
           "designProposal": {
             "type": "string"
           },
-          "memoryProposal": {
-            "type": "string"
-          },
           "move": {
             "type": "object",
             "properties": {
@@ -11250,6 +11334,9 @@
             "type": "string"
           },
           "proposer": {
+            "type": "string"
+          },
+          "typeProposal": {
             "type": "string"
           }
         },
@@ -11335,6 +11422,49 @@
       "idle",
       "locked",
       "asleep"
+    ]
+  },
+  "presence_clients.room": {
+    "type": "object",
+    "properties": {
+      "chats": {
+        "readOnly": true,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "composerPx": {
+              "type": "number"
+            },
+            "fullPx": {
+              "type": "number"
+            },
+            "measurePx": {
+              "type": "number"
+            },
+            "sessionId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fullPx",
+            "measurePx",
+            "sessionId"
+          ]
+        }
+      },
+      "form": {
+        "type": "string",
+        "enum": [
+          "phone",
+          "tablet",
+          "desk"
+        ]
+      }
+    },
+    "required": [
+      "chats",
+      "form"
     ]
   },
   "presence_clients.showing": {
@@ -11742,7 +11872,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "project_trigger_settings.kind": {
@@ -11785,7 +11916,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "projects.caw_mode": {
@@ -11814,6 +11946,13 @@
       "pause",
       "quiet",
       "both"
+    ]
+  },
+  "projects.outsiders": {
+    "type": "string",
+    "enum": [
+      "hold",
+      "start"
     ]
   },
   "projects.tapped": {
@@ -11889,7 +12028,8 @@
           "claude",
           "opencode",
           "pi",
-          "codex"
+          "codex",
+          "agy"
         ]
       },
       "inputs": {
@@ -11996,7 +12136,8 @@
           "claude",
           "opencode",
           "pi",
-          "codex"
+          "codex",
+          "agy"
         ]
       },
       "host": {
@@ -12061,14 +12202,6 @@
       "title"
     ]
   },
-  "relays.provider": {
-    "type": "string",
-    "enum": [
-      "github",
-      "stripe",
-      "generic"
-    ]
-  },
   "relays.secret_from": {
     "type": "string",
     "enum": [
@@ -12113,7 +12246,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "rules.scope_role": {
@@ -13726,7 +13860,8 @@
               "claude",
               "opencode",
               "pi",
-              "codex"
+              "codex",
+              "agy"
             ]
           },
           "machineId": {
@@ -14002,7 +14137,6 @@
       "delegate",
       "orchestrator",
       "conversation",
-      "curator",
       "trim"
     ]
   },
@@ -14249,11 +14383,11 @@
           "null"
         ]
       },
-      "since": {
+      "refusedAt": {
         "type": "number"
       },
-      "unread": {
-        "type": "string"
+      "since": {
+        "type": "number"
       }
     }
   },
@@ -14266,6 +14400,53 @@
           "type": "string"
         },
         "additionalProperties": {}
+      },
+      "githubBoard": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "items": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "optionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "optionId"
+                  ]
+                }
+              },
+              "projectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "complete",
+              "items",
+              "projectId"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "githubProject": {
         "anyOf": [
@@ -14390,7 +14571,10 @@
         ]
       },
       "idPath": {
-        "type": "string"
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "intervalS": {
         "type": "number"
@@ -14404,21 +14588,29 @@
           "null"
         ]
       },
-      "syncPolledAt": {
-        "type": [
-          "number",
-          "null"
+      "scheme": {
+        "type": "string",
+        "enum": [
+          "stripe",
+          "hmac-header",
+          "standard-webhooks"
         ]
       },
-      "syncReason": {
+      "signatureHeader": {
         "type": [
           "string",
           "null"
         ]
       },
-      "syncResumeAt": {
+      "syncProblem": {
         "type": [
-          "number",
+          "string",
+          "null"
+        ]
+      },
+      "timestampHeader": {
+        "type": [
+          "string",
           "null"
         ]
       },
@@ -14460,7 +14652,8 @@
       "claude",
       "opencode",
       "pi",
-      "codex"
+      "codex",
+      "agy"
     ]
   },
   "work_items.landing_phase": {

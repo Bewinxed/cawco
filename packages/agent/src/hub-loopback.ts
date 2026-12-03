@@ -1,6 +1,5 @@
 import { lookup } from "node:dns/promises";
 import { networkInterfaces } from "node:os";
-import { detach } from "@cawco/core/detach";
 import { HUB_PORT_HEADER } from "@cawco/core/ports";
 import { isStreamRelayPort } from "@cawco/core/stream-relay";
 import type { TailnetServing } from "@cawco/core/tailnet-https";
@@ -15,7 +14,10 @@ import {
   upgradePreview,
 } from "@cawco/preview/proxy";
 import type { Server } from "bun";
+import { Effect, Exit, Layer, Scope } from "effect";
 import { type AgentState, type HubHere, recordAgentState } from "./agent-state";
+import { letGo, runPromise, runSync } from "./daemon-runtime";
+import { fromPromise } from "./rejected";
 
 /** How the loopback serves the hub, as the agent records it. */
 type HubServing = NonNullable<AgentState["hubLoopback"]>;
@@ -87,9 +89,13 @@ interface HubLoopback {
   stop: () => Promise<void>;
 }
 
-/** Records how the loopback serves the hub (agent-state.ts `hubLoopback`). */
-const recordHub = (serving: HubServing): void =>
-  detach(recordAgentState("hubLoopback", serving), "hub loopback record");
+/** Records how the loopback serves the hub (agent-state.ts `hubLoopback`), let go. */
+const recordHub = (serving: HubServing): void => {
+  letGo(
+    "hub loopback record",
+    fromPromise(() => recordAgentState("hubLoopback", serving))
+  );
+};
 
 /**
  * How the loopback reaches the hub now: plain http or https verified
@@ -226,49 +232,56 @@ const codeOf = (error: unknown): unknown =>
 
 /**
  * Every pair of `all` (a loopback port, the hub's port it is carried to) on
- * each of `hosts`: what opened, the ports another listener holds, and the
- * loopback addresses this computer does not have (a container with no IPv6
- * has no `::1`). Anything else that fails a bind stops what opened and throws.
+ * each of `hosts`, each listener held in the scope it runs in: what opened,
+ * the ports another listener holds, and the loopback addresses this computer
+ * does not have (a container with no IPv6 has no `::1`). Anything else that
+ * fails a bind fails it, and what opened goes as its scope closes.
  */
-async function listenAll(
+const listenAll = (
   hubHost: string,
   hosts: string[],
   all: [local: number, hub: number][],
   route: () => Route
-): Promise<{
-  absent: string[];
-  held: Map<string, number[]>;
-  servers: Server<PreviewSocket>[];
-}> {
-  const servers: Server<PreviewSocket>[] = [];
-  const held = new Map<string, number[]>();
-  const absent: string[] = [];
-  try {
+): Effect.Effect<
+  {
+    absent: string[];
+    held: Map<string, number[]>;
+    servers: Server<PreviewSocket>[];
+  },
+  unknown,
+  Scope.Scope
+> =>
+  Effect.gen(function* () {
+    const servers: Server<PreviewSocket>[] = [];
+    const held = new Map<string, number[]>();
+    const absent: string[] = [];
     for (const hostname of hosts) {
       for (const [local, port] of all) {
-        try {
-          servers.push(listen(hubHost, hostname, local, port, route));
-        } catch (error) {
-          const code = codeOf(error);
-          if (code === "EADDRINUSE") {
-            held.set(hostname, [...(held.get(hostname) ?? []), local]);
-            continue;
-          }
-          if (code === "EADDRNOTAVAIL" || code === "EAFNOSUPPORT") {
-            absent.push(hostname);
-            break;
-          }
-          throw error;
+        const opened = yield* Effect.acquireRelease(
+          Effect.try({
+            try: () => listen(hubHost, hostname, local, port, route),
+            catch: (error) => error,
+          }),
+          (server) => Effect.promise(() => server.stop(true))
+        ).pipe(Effect.result);
+        if (opened._tag === "Success") {
+          servers.push(opened.success);
+          continue;
         }
+        const code = codeOf(opened.failure);
+        if (code === "EADDRINUSE") {
+          held.set(hostname, [...(held.get(hostname) ?? []), local]);
+          continue;
+        }
+        if (code === "EADDRNOTAVAIL" || code === "EAFNOSUPPORT") {
+          absent.push(hostname);
+          break;
+        }
+        return yield* Effect.fail(opened.failure);
       }
     }
-  } catch (error) {
-    // What did open goes with the start that failed.
-    await Promise.all(servers.map((server) => server.stop(true)));
-    throw error;
-  }
-  return { servers, held, absent };
-}
+    return { servers, held, absent };
+  });
 
 /** What the hub's register answer says of where this machine reaches it. */
 export interface HubSays {
@@ -283,7 +296,7 @@ export interface HubSays {
  * in words, or undefined when it is elsewhere: the hub's own word
  * (`hostsHub`, its register answer: this machine's id is the hub's), or an
  * address that is this computer's: its loopback ({@link loopbackAddress}) or
- * one of its own interfaces' (obelisk's agent reached its hub at
+ * one of its own interfaces' (build-box's agent reached its hub at
  * 192.168.3.100, its own LAN address, and took 3455 from its dashboard
  * socket, 2026-10-18). The address says where the hub is only where the
  * agent reaches the hub's ports at it: a connection the hub says came
@@ -414,11 +427,14 @@ async function carryElsewhere(
       all.push([port, port]);
     }
   }
-  const { servers, held, absent } = await listenAll(
-    hubHost,
-    LOOPBACK,
-    all,
-    () => route
+  // Its listeners stop together, as its scope closes.
+  const scope = runSync(Scope.make("parallel"));
+  // The promise edge of `listenAll`, in the loopback's own scope.
+  const { servers, held, absent } = await runPromise(
+    listenAll(hubHost, LOOPBACK, all, () => route).pipe(
+      Scope.provide(scope),
+      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause)))
+    )
   );
   for (const hostname of absent) {
     console.info(
@@ -455,9 +471,7 @@ async function carryElsewhere(
       listeners: servers.length,
       serverName: route.kind === "tailnet" ? route.serverName : null,
     }),
-    stop: async () => {
-      await Promise.all(servers.map((server) => server.stop(true)));
-    },
+    stop: () => runPromise(Scope.close(scope, Exit.void)),
   };
 }
 
@@ -507,20 +521,37 @@ export function carryHub(
 export function followHub(tailnet: TailnetServing | undefined): void {
   const now = carried;
   if (now) {
-    detach(
-      now.loopback.then((loopback) => {
-        if (loopback?.follow(tailnet)) {
-          recordHub(loopback.serving());
-        }
-      }),
-      "hub loopback follow"
+    letGo(
+      "hub loopback follow",
+      fromPromise(() => now.loopback).pipe(
+        Effect.tap((loopback) =>
+          Effect.sync(() => {
+            if (loopback?.follow(tailnet)) {
+              recordHub(loopback.serving());
+            }
+          })
+        )
+      )
     );
   }
 }
 
 /** The agent is stopping: its loopback stops serving the hub. */
-export async function stopCarrying(): Promise<void> {
+const stopCarrying = fromPromise(async () => {
   const was = carried;
   carried = undefined;
   await (await was?.loopback)?.stop();
-}
+}).pipe(
+  Effect.catch((error) =>
+    Effect.logWarning(`[${HOP}] did not stop: ${error.message}`)
+  )
+);
+
+/**
+ * The hub on this computer's loopback, which each register starts
+ * ({@link carryHub}), stopped as the agent's layer closes (agent-layer.ts):
+ * after the supervisor detaches, before the MCP gateway stops.
+ */
+export const HubCarryLayer = Layer.effectDiscard(
+  Effect.addFinalizer(() => stopCarrying)
+);

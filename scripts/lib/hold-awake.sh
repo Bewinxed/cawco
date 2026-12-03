@@ -26,7 +26,7 @@
 #
 # Why: until 2026-10-23 every such run held a heavy-run slot, which agent
 # awake.ts read; with the slots gone (48129327f), a release started by
-# scripts/ship.sh as a `systemd-run --user` unit held nothing, and obelisk
+# scripts/ship.sh as a `systemd-run --user` unit held nothing, and build-box
 # could idle-sleep in the middle of one.
 hold_awake() {
   local pid=$1 why=$2 said

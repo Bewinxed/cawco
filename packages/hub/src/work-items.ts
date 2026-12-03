@@ -41,6 +41,8 @@ import {
   AGENT_RESTARTED_MID_REQUEST,
   AGENT_RESTARTING,
 } from "@cawco/core/binary-updates";
+import type { Bounded } from "@cawco/core/bounded";
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
 import {
   type MayStart,
@@ -50,6 +52,7 @@ import {
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { BriefTarget } from "@cawco/core/fleet";
+import { DESIGNED_WAITS } from "@cawco/core/fleet-watch";
 import { byPerson } from "@cawco/core/harness";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { WORK_ITEM_ORIGIN } from "@cawco/core/harness/kinds";
@@ -67,7 +70,6 @@ import {
   withWorkspaceLine,
 } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
-import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import type {
   InstanceRow,
   NamedSpawn,
@@ -83,11 +85,14 @@ import {
   waitsOnItself,
 } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
-import { DAY_MS } from "@cawco/core/time";
+import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
+import { isHubParent, isRoutineParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
+import { pauseClock } from "@cawco/core/words/machine-pause";
 import { workWords } from "@cawco/core/words/work";
 import type {
   InputNamed,
@@ -115,10 +120,12 @@ import {
   IGNORED_STATUS,
   stageCloneId,
 } from "@cawco/core/workspace-policy";
+import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
 import type { DbShape } from "./db";
+import type { PublicInstanceRow } from "./db/instances";
 import {
   isBlocked,
   itemBlockOf,
@@ -130,6 +137,7 @@ import {
   type WorkspaceRow,
 } from "./db/project-work";
 import type { ProjectRow } from "./db/projects";
+import type { UntoldWrite } from "./db/reach-grants";
 import type {
   DelegateCall,
   ItemBlock,
@@ -139,6 +147,7 @@ import type {
   WorkItemSubmission,
   WorkOrigin,
 } from "./db/stored-types";
+import { decideDispatch } from "./decide";
 import type { designOnBase, designSection } from "./design-system";
 import { type HeldInput, handedInputs } from "./handed-input";
 import {
@@ -151,6 +160,7 @@ import {
 import { byId } from "./handles";
 import type { ReportingSession } from "./hub-shapes";
 import { holdsBut, type ItemHold, itemHold } from "./item-holds";
+import type { CacheState } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import { failedWith, statusCommand } from "./landing";
 import {
@@ -165,7 +175,6 @@ import { type HubLifetimeShape, type HubTimer, soon } from "./lifetime";
 import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { signedInOn } from "./placement";
-import { handle } from "./presenters/words";
 import { folderPath } from "./project-folder";
 import type { ProblemsOf } from "./refusal";
 import { chatPointer, chatPointerRefusal } from "./report-pointer";
@@ -173,15 +182,7 @@ import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
 import { unwatchedMode } from "./unwatched-mode";
-import { CAWCO_TOOL } from "./web-reads";
-import {
-  isHubParent,
-  isRoutineParent,
-  LIVE,
-  type Parent,
-  WAIT_ITEM_LIMIT,
-  WAIT_ITEM_MAX_MINUTES,
-} from "./work-item-state";
+import { LIVE, type Parent, WAIT_ITEM_LIMIT } from "./work-item-state";
 import {
   type BudgetColumns,
   budgetColumns,
@@ -194,7 +195,6 @@ import {
 import type { WorkPlace } from "./work-place";
 import {
   createWorkspaces,
-  GIT_TIMEOUT_MS,
   type HeldWork,
   isFolderOverlay,
   isHostFolder,
@@ -208,9 +208,6 @@ import {
   workspaceOf,
 } from "./workspaces";
 
-/** How long the name a caller gives a delegate or a started session may run. */
-export const SESSION_TITLE_MAX = 64;
-
 /** What the caller's model is asked for when it names a delegate or a started session. */
 export const SESSION_TITLE_DESCRIPTION =
   "3–6 plain words, verb first, like 'Fix tray chip overflow'.";
@@ -221,9 +218,7 @@ export const titleProblem = (title: string): string | undefined => {
   if (!length) {
     return "title is blank. Name the work in 3–6 plain words, verb first, e.g. 'Fix tray chip overflow'.";
   }
-  return length > SESSION_TITLE_MAX
-    ? `title runs ${length} characters; the limit is ${SESSION_TITLE_MAX}. Name the work in 3–6 plain words, verb first.`
-    : undefined;
+  return undefined;
 };
 
 /**
@@ -474,7 +469,7 @@ const inputsLine = (words: string): string =>
   `inputs: ${words.replace(CLOSED, "")}.`;
 
 /** What the hub writes is its reader's to read and write. */
-const HELD_MODE = 0o600;
+const OWNER_ONLY_MODE = 0o600;
 
 /**
  * Why a clean `delegate` can't go as asked: what it names would bring
@@ -564,7 +559,7 @@ export interface WorkItemRequest extends DelegateCall {
   reuseOn?: string[];
   /**
    * The toolset its session runs in, over its type's: set by the hub alone
-   * (a memory curator run's `curator`, routines.ts), never by a tool call.
+   * (a trim run's `trimmer`, routines.ts), never by a tool call.
    */
   role?: SessionRole;
   /**
@@ -641,6 +636,12 @@ interface WorkItemDeps extends Pick<
     projectId: string | null
   ) => DashboardReach | undefined;
   /**
+   * `row`'s prompt cache at `now` (keep-alive.ts `cacheState`): whether the
+   * session that owns a `delegate` call's work is warm
+   * ({@link createWorkItems}'s `warmOwner`).
+   */
+  readonly cacheOf: (row: PublicInstanceRow, now: number) => CacheState;
+  /**
    * Whether `machineId`'s custody of session `instanceId` is undecided:
    * the machine is away or reconnecting and has not yet said which
    * processes it still holds, or it holds that one's process unadopted. Its
@@ -689,7 +690,7 @@ interface WorkItemDeps extends Pick<
   /** Runs the budget sweep and every wait's timer until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /**
-   * "Omars-MacBook-Pro is paused until 00:57" while the owner has paused
+   * "studio-mac is paused until 00:57" while the owner has paused
    * `machineId` (machine-pause.ts); undefined when it is not paused.
    */
   readonly machinePaused: (machineId: string) => string | undefined;
@@ -714,7 +715,7 @@ interface WorkItemDeps extends Pick<
     model: string | undefined
   ) => string | undefined;
   /**
-   * "Omars-MacBook-Pro runs a CawCo build older than its hub's, which
+   * "studio-mac runs a CawCo build older than its hub's, which
    * cannot send or take a session's inputs until it installs the hub's
    * build" while `machineId`'s connected agent does not speak this hub's
    * contract (core runtime.ts `protocolRange`): the inputs controls it
@@ -836,7 +837,7 @@ interface WorkItemDeps extends Pick<
   readonly stalled: (instanceId: string) => string | undefined;
   /**
    * Why `instanceId`'s start is held at the hub while its machine takes none
-   * ("Omars-MacBook-Pro is installing an update", start-holds.ts `startHold`);
+   * ("studio-mac is installing an update", start-holds.ts `startHold`);
    * undefined once it went. A held start goes by itself when the hold ends.
    */
   readonly startHeld: (instanceId: string) => string | undefined;
@@ -863,6 +864,14 @@ interface WorkItemDeps extends Pick<
    */
   readonly unblocked: (instanceId: string) => void;
   readonly untellYou: (instanceId: string) => void;
+  /**
+   * A send's answer waited on while its machine holds it (machine-calls.ts
+   * `untilAnswered`, by the send's uuid): answered once it is read.
+   */
+  readonly untilRead: (
+    machineId: string,
+    uuid: string
+  ) => Promise<Bounded<void>>;
   /** Where a project's work runs now (work-place.ts `workPlace`). */
   readonly workPlace: (project: ProjectRow) => WorkPlace;
 }
@@ -893,7 +902,7 @@ const SLEEP_WAKES = 2;
  * How long an item's session may sleep and still be woken by the sweep, when
  * its item has no minutes budget: a day (our call). A process lost to a
  * restart, a reboot or an idle sleep is found within the sweep's minutes; a
- * session asleep a day is work nobody is waiting on, and the obelisk storm's
+ * session asleep a day is work nobody is waiting on, and the build-box storm's
  * (2026-10-23) had slept for weeks.
  */
 const ASLEEP_WAKE_LIMIT_MS = DAY_MS;
@@ -1070,7 +1079,7 @@ const sessionOf = (
     : {}),
   // Its type's toolset (§5.3), kept on its row: a web-facing type's
   // sessions never see posting or admin tools. The hub's own role for it
-  // (a curator run's) stands over the type's.
+  // (a trim run's) stands over the type's.
   ...((role ?? type?.role) ? { role: role ?? type?.role } : {}),
   // Nested under its parent, and kept out of the catalogs as a spin-off
   // is; the workspace, not the session, owns the checkout.
@@ -1148,11 +1157,11 @@ const FOLLOW_UP_STOPPED = "Its follow-up was stopped before it landed.";
 
 /** What anyone else's message to finished work is answered with. */
 const finishedText = (item: WorkItemRow): string =>
-  `${item.title} (${handle(item.id)}) is ${item.state}. Only the reader, the session that delegated it, or its project's conversation can continue it.`;
+  `${item.title} (${shortId(item.id)}) is ${item.state}. Only the reader, the session that delegated it, or its project's conversation can continue it.`;
 
 /** What a message to finished work is answered with once a newer item holds its workspace. */
 const supersededText = (item: WorkItemRow, latest: WorkItemRow): string =>
-  `${item.title} (${handle(item.id)}) is ${item.state}, and workspace ${handle(item.workspaceId)} has moved on to ${latest.title} (${handle(latest.id)}, ${latest.state}). Message that one.`;
+  `${item.title} (${shortId(item.id)}) is ${item.state}, and workspace ${shortId(item.workspaceId)} has moved on to ${latest.title} (${shortId(latest.id)}, ${latest.state}). Message that one.`;
 
 /** The first line with words on it. */
 const firstLine = (text: string | null): string =>
@@ -1169,14 +1178,13 @@ const QUIET_ERROR =
 
 /** A CawCo read by its name, the harness's prefix off: `list_*`, `*_list`, `*_read`. */
 const CAWCO_READ = /^list_|_list$|_read$/u;
-/** The CawCo tools that say themselves what becomes of a wait. */
-const WAIT_TOOLS: ReadonlySet<string> = new Set(["wait_item", "finish_item"]);
-
 /**
- * Whether a tool call leaves a declared wait on: a CawCo read, wait_item or
- * finish_item (each settles the wait itself), no_reply_needed, refused to a
- * work item yet listed by OpenCode's shared discovery (roles.ts), so a turn
- * of it alone is still a quiet one, Claude's ToolSearch, which only loads a
+ * Whether a tool call leaves a declared wait on: one of the designed waits
+ * (core fleet-watch.ts `DESIGNED_WAITS`: wait_item and finish_item settle
+ * the wait themselves, browser_ask and connect_ask wait on the person,
+ * no_reply_needed is refused to a work item yet listed by OpenCode's shared
+ * discovery, roles.ts, so a turn of it alone is still a quiet one), a
+ * CawCo read, Claude's ToolSearch, which only loads a
  * deferred tool, or OpenCode's Code Mode program, whose own calls are judged
  * one by one as their frames come (server.ts). Any other call is the
  * session's own work.
@@ -1185,17 +1193,12 @@ const restsInWait = (tool: string): boolean => {
   if (tool === "ToolSearch" || tool === CODE_MODE_TOOL) {
     return true;
   }
-  if (!CAWCO_TOOL.test(tool)) {
+  const name = cawcoToolOf(tool);
+  if (name === undefined) {
     return false;
   }
-  const name = tool.replace(CAWCO_TOOL, "");
-  return (
-    WAIT_TOOLS.has(name) || name === NO_REPLY_TOOL || CAWCO_READ.test(name)
-  );
+  return DESIGNED_WAITS.has(name) || CAWCO_READ.test(name);
 };
-
-/** A harness gets one minute after its declared deadline to start a turn. */
-const WAIT_RESUME_GRACE_MS = 60_000;
 
 /**
  * How soon a cut again its agent refused behind its restart's fence is asked
@@ -1224,12 +1227,7 @@ const recutWaitsForAgent = (
   }
   return message === AGENT_RESTARTED_MID_REQUEST ? "restarted" : undefined;
 };
-const waitClock = (at: Date): string =>
-  at.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+const waitClock = (at: Date): string => pauseClock(at.getTime());
 
 /** A `from` request with what it cannot go with: a new workspace, cut where its source's repository is. */
 const fromProblem = (request: WorkItemRequest): string | undefined => {
@@ -1371,6 +1369,7 @@ export const createWorkItems = ({
   projectReached,
   awaitsSend,
   browserDashboard,
+  cacheOf,
   call,
   command,
   custodyPending,
@@ -1410,6 +1409,7 @@ export const createWorkItems = ({
   todos,
   types,
   untellYou,
+  untilRead,
   workPlace,
 }: WorkItemDeps) => {
   /**
@@ -1456,6 +1456,8 @@ export const createWorkItems = ({
    */
   const handInsHeld = new Map<string, { go: () => void; itemId: string }>();
   const waitTimers = new Map<string, HubTimer>();
+  /** The word that ended each item's wait, by its uuid, while the hub waits on it to start a turn ({@link resumeHeard}). */
+  const resuming = new Map<string, string>();
   /**
    * Waits whose declaring turn ended. From then on a tool call of the
    * session's own ends the wait ({@link restsInWait} says which are not);
@@ -1527,20 +1529,25 @@ export const createWorkItems = ({
       if (row?.machineId !== machineId) {
         continue;
       }
-      between(row)
-        .then((idle) => {
-          if (idle && db.workItem(item.id)?.lastTurnAt) {
-            console.log(
-              `[work-items] ${item.id}: the turn that called finish_item ended while the hub was away; what waited on it goes`
-            );
-            closeTurn(item, true);
-          }
-        })
-        .catch((error: unknown) =>
-          console.warn(
-            `[work-items] ${item.id}: whether its finish_item turn ended was not read: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
+      lifetime.fork(
+        "finish_item turn read",
+        Effect.tryPromise(() =>
+          between(row)
+            .then((idle) => {
+              if (idle && db.workItem(item.id)?.lastTurnAt) {
+                console.log(
+                  `[work-items] ${item.id}: the turn that called finish_item ended while the hub was away; what waited on it goes`
+                );
+                closeTurn(item, true);
+              }
+            })
+            .catch((error: unknown) =>
+              console.warn(
+                `[work-items] ${item.id}: whether its finish_item turn ended was not read: ${error instanceof Error ? error.message : String(error)}`
+              )
+            )
+        )
+      );
     }
   };
   /**
@@ -1572,6 +1579,7 @@ export const createWorkItems = ({
       asked.landingSince === null ? { ...asked, landingPhase: null } : asked;
     if (change.state && !LIVE.has(change.state)) {
       disarmWait(id);
+      resuming.delete(id);
       woken.delete(id);
       const before = db.workItem(id);
       // Ended while its start was held: the inputs it was to be handed go
@@ -1584,7 +1592,6 @@ export const createWorkItems = ({
           ...change,
           waitUntil: null,
           waitReason: null,
-          waitResumeBy: null,
         })
       );
       if (after && before && LIVE.has(before.state)) {
@@ -1599,11 +1606,11 @@ export const createWorkItems = ({
   };
   const clearWait = (item: WorkItemRow): void => {
     disarmWait(item.id);
-    if (item.waitUntil || item.waitReason !== null || item.waitResumeBy) {
+    resuming.delete(item.id);
+    if (item.waitUntil || item.waitReason !== null) {
       update(item.id, {
         waitUntil: null,
         waitReason: null,
-        waitResumeBy: null,
       });
     }
   };
@@ -1905,6 +1912,115 @@ export const createWorkItems = ({
   };
 
   /**
+   * The session `parent` started that already holds `request`'s work, and
+   * what it holds: the newest live or reported item of `parent`'s whose
+   * owned files overlap `request.owns` in the same repository, else the
+   * item that last worked in the workspace `request.from` names. A
+   * reported item counts while its workspace stands, as a follow-up there
+   * needs it.
+   */
+  const ownerOf = (
+    request: DelegateCall,
+    parent: PublicInstanceRow,
+    projectId: string | null
+  ): { item: WorkItemRow; owns: string; workspace: string } | undefined => {
+    const standing = (item: WorkItemRow) => {
+      const [workspace] = db.workspacesNamed(item.workspaceId);
+      return workspace !== undefined && workspace.state !== "archived";
+    };
+    const owns = request.owns ?? [];
+    if (owns.length > 0) {
+      const repo = repoOfRequest(request, parent, projectId);
+      for (const { item, globs } of db.owningWorkItemsOf(parent.id)) {
+        const where = repoOfItem(item);
+        const overlap =
+          where && sameRepo(repo, where) && globsOverlap(owns, globs);
+        if (overlap && standing(item)) {
+          return { item, owns: overlap, workspace: item.workspaceId };
+        }
+      }
+    }
+    const [from] = request.from ? db.workspacesNamed(request.from.trim()) : [];
+    const [last] = from ? db.workItemsIn(from.id) : [];
+    return last &&
+      last.parentInstanceId === parent.id &&
+      (LIVE.has(last.state) || last.state === "done") &&
+      standing(last)
+      ? {
+          item: last,
+          owns: `workspace ${shortId(from.id)}`,
+          workspace: last.workspaceId,
+        }
+      : undefined;
+  };
+
+  /**
+   * THE WARM OWNER (tsk-607): a `delegate` call of a type that builds, for
+   * work a session its caller started already owns ({@link ownerOf}), is
+   * refused while that owner's cache is warm, whatever either side costs
+   * (decide.ts `decideDispatch`): the session with the work's context takes
+   * it, and the refusal names that session and the call that gives it the
+   * work. A call that names a workspace already goes to its owner; a type
+   * with `freshContext` starts fresh by design. A call naming its task
+   * never comes here (work-item-calls.ts): an attempt is the task's own
+   * item, which no handoff or follow-up carries. Answers the refusal, the
+   * line a started call adds when the owner's cache could not be read, or
+   * nothing.
+   */
+  const warmOwner = (request: DelegateCall) => {
+    const held = heldWork(request);
+    if (!held) {
+      return;
+    }
+    const { owner, row } = held;
+    const now = Date.now();
+    const choice = decideDispatch(cacheOf(row, now));
+    const link = sessionLink(row.id, boardTitle(row));
+    if (choice.kind === "handoff") {
+      return problem(409, {
+        code: "work-item-warm-owner",
+        detail: workWords.warmOwnerRefused({
+          link,
+          handle: sessionLabel(row).tag,
+          owns: owner.owns,
+          minutes: Math.max(1, Math.round((choice.until - now) / MINUTE_MS)),
+          ...(LIVE.has(owner.item.state) ? {} : { workspace: owner.workspace }),
+        }),
+      });
+    }
+    return choice.why === "unknown"
+      ? workWords.ownerCacheUnknown(link, owner.owns)
+      : undefined;
+  };
+
+  /**
+   * A `delegate` call {@link warmOwner} checks, and the session its caller
+   * started that already holds its work ({@link ownerOf}) with that
+   * session's row. Nothing for a call that names a workspace (it goes to
+   * its owner already) or runs on the host, one that names neither owned
+   * files nor `from`, one of a type with `freshContext` (it always starts
+   * fresh) or whose type does not resolve (its start says why), or one
+   * nobody holds the work of.
+   */
+  const heldWork = (request: DelegateCall) => {
+    const [parent] =
+      request.workspace || request.host
+        ? []
+        : db.getInstancesByIds([request.parentInstanceId]);
+    if (!(parent && (request.owns?.length || request.from))) {
+      return;
+    }
+    const projectId = parent.projectId ?? null;
+    const resolved = resolveSpawnType(types(projectId), request);
+    if (resolved instanceof ElysiaStatus || resolved.type?.freshContext) {
+      return;
+    }
+    const owner = ownerOf(request, parent, projectId);
+    const [row] = owner ? db.getInstancesByIds([owner.item.instanceId]) : [];
+    return owner && row ? { owner, row } : undefined;
+  };
+
+  /**
    * Holds a start's owned files from its check until its item is filed;
    * stopped with the overlap's problem while a live item's overlap them. The
    * check and the hold are one step. Answers the release.
@@ -1973,9 +2089,14 @@ export const createWorkItems = ({
     if (row) {
       report(row, `${reason}${reportLine(ended)}`, ended.state === "failed");
     }
-    end(item.instanceId).catch((error: unknown) =>
-      console.warn(
-        `[work-items] ${item.id} reached its budget, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+    lifetime.fork(
+      "budget session end",
+      Effect.tryPromise(() =>
+        end(item.instanceId).catch((error: unknown) =>
+          console.warn(
+            `[work-items] ${item.id} reached its budget, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
       )
     );
   };
@@ -2106,7 +2227,7 @@ export const createWorkItems = ({
       console.log(`[work-items] ${item.id}: ${SESSION_GONE}`);
       report(
         standIn(item),
-        `${failed ? `${item.title} failed` : `${item.title}'s follow-up ended; its landed work stays`}: ${SESSION_GONE}. The hub has no row for its session ${item.instanceId.slice(0, 8)} any more, so nothing can run it or call finish_item. Delegate the work again if it is still needed.\n\n[Work item ${handle(ended.id)} is ${ended.state} in workspace ${handle(ended.workspaceId)}.]`,
+        `${failed ? `${item.title} failed` : `${item.title}'s follow-up ended; its landed work stays`}: ${SESSION_GONE}. The hub has no row for its session ${shortId(item.instanceId)} any more, so nothing can run it or call finish_item. Delegate the work again if it is still needed.\n\n[Work item ${shortId(ended.id)} is ${ended.state} in workspace ${shortId(ended.workspaceId)}.]`,
         failed
       );
     }
@@ -2199,7 +2320,7 @@ export const createWorkItems = ({
    * failed: the sweep no longer wakes it, nothing the hub sends on its own
    * does ({@link heldFor}), and you are told in Needs you. Its parent's, its
    * project conversation's or your word to it carries the work on ({@link unhold}).
-   * 2026-10-23, obelisk: items from September asleep for weeks were woken
+   * 2026-10-23, build-box: items from September asleep for weeks were woken
    * at every sweep after each turn.
    */
   const blockAsleep = (
@@ -2271,7 +2392,7 @@ export const createWorkItems = ({
     }
     const [workspace] = db.workspacesNamed(item.workspaceId);
     if (workspace?.state !== "active") {
-      return `Its session was asleep with its work item open, and its workspace ${handle(item.workspaceId)} is ${workspace?.state ?? "gone"}: there is nowhere for it to carry on.`;
+      return `Its session was asleep with its work item open, and its workspace ${shortId(item.workspaceId)} is ${workspace?.state ?? "gone"}: there is nowhere for it to carry on.`;
     }
     if (!row.sessionId) {
       return "Its session was asleep with its work item open, and it never began a conversation, so there is nothing to wake it into.";
@@ -2383,7 +2504,7 @@ export const createWorkItems = ({
 
   /** One item's part of its group's combined report. */
   const groupPart = (item: WorkItemRow, index: number): string => {
-    const head = `${index + 1}. ${item.title} (work item ${item.id.slice(0, 8)}, workspace ${item.workspaceId.slice(0, 8)}): ${item.state}`;
+    const head = `${index + 1}. ${item.title} (work item ${shortId(item.id)}, workspace ${shortId(item.workspaceId)}): ${item.state}`;
     if (item.state === "done") {
       const words = db.workItemTexts(item.id);
       return `${head}\n${(words.digest ?? firstLine(words.result)).trim()}`;
@@ -2521,9 +2642,14 @@ export const createWorkItems = ({
     if (owning) {
       completeIfDrained(owning);
     }
-    drainQueued().catch((error: unknown) =>
-      console.warn(
-        `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
+    lifetime.fork(
+      "queued delegates start",
+      Effect.tryPromise(() =>
+        drainQueued().catch((error: unknown) =>
+          console.warn(
+            `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
       )
     );
   };
@@ -2600,7 +2726,7 @@ export const createWorkItems = ({
           parent,
           workWords.queuedHeld(
             queued.title,
-            queued.id.slice(0, 8),
+            shortId(queued.id),
             workWords.queuedRequestUnread(queued.requestUnread)
           )
         );
@@ -2941,7 +3067,7 @@ export const createWorkItems = ({
       item,
       workspace,
       text:
-        `Continued ${sessionLink(session.id, boardTitle(session))}, ${label}, as work item ${item.id.slice(0, 8)} in workspace ${workspace.id.slice(0, 8)} (${placeOf(workspace)}): ` +
+        `Continued ${sessionLink(session.id, boardTitle(session))}, ${label}, as work item ${shortId(item.id)} in workspace ${shortId(workspace.id)} (${placeOf(workspace)}): ` +
         "the brief is its next message, in the same session and its cached transcript. " +
         `${REPORT_ARRIVES} Guide it, or continue it after it ` +
         `reports, with handoff("${label}", ...).${extrasLine(item)}${inputsSaid(inputs)}`,
@@ -3018,7 +3144,7 @@ export const createWorkItems = ({
       const { reason } = unconfirmed;
       return problem(409, {
         code: "work-item-earlier-session-unconfirmed",
-        detail: `The last attempt's session in workspace ${handle(workspace.id)} was told to stop and has not confirmed it, so no fresh session starts beside it: ${reason instanceof Error ? reason.message : String(reason)} Retry once its machine has ended it.`,
+        detail: `The last attempt's session in workspace ${shortId(workspace.id)} was told to stop and has not confirmed it, so no fresh session starts beside it: ${reason instanceof Error ? reason.message : String(reason)} Retry once its machine has ended it.`,
       });
     }
     if (up.length > 0) {
@@ -3048,7 +3174,7 @@ export const createWorkItems = ({
       workspace.machineId,
       "/",
       `test -d ${shellQuote(`${workspace.path}/.git`)}`,
-      GIT_TIMEOUT_MS
+      undefined
     );
     return there.exitCode === 0 ? workspace : undefined;
   };
@@ -3121,7 +3247,7 @@ export const createWorkItems = ({
     return live
       ? problem(409, {
           code: "work-item-workspace-busy",
-          detail: `Workspace ${handle(workspace.id)} already has a live work item: ${live.title} (${handle(live.id)}) is ${live.state}. A workspace runs one work item at a time.`,
+          detail: `Workspace ${shortId(workspace.id)} already has a live work item: ${live.title} (${shortId(live.id)}) is ${live.state}. A workspace runs one work item at a time.`,
         })
       : undefined;
   };
@@ -3432,7 +3558,7 @@ export const createWorkItems = ({
       ...hubFiles.map(({ name, from, bytes }) => ({
         name,
         from,
-        mode: HELD_MODE,
+        mode: OWNER_ONLY_MODE,
         // What is made for its reader as it is written (a preview's pass)
         // is known only then: a few hundred bytes.
         size: typeof bytes === "function" ? 0 : handedSize(bytes),
@@ -3576,7 +3702,7 @@ export const createWorkItems = ({
       for (const { file, at, length, last } of batch) {
         pieces.push({
           name: file.name,
-          mode: HELD_MODE,
+          mode: OWNER_ONLY_MODE,
           at,
           last,
           content: (await handedRange(file.bytes, at, length)).toString(
@@ -3711,9 +3837,14 @@ export const createWorkItems = ({
       // retry runs in a new workspace, and the old one's sessions are
       // stopped all the same, the stop stored for a machine that is away.
       for (const row of sessionsUpIn(request.reuse)) {
-        end(row.id).catch((error: unknown) =>
-          console.warn(
-            `[work-items] ${row.id}, an earlier attempt's session, is told to stop and has not confirmed it: ${error instanceof Error ? error.message : String(error)}`
+        lifetime.fork(
+          "earlier attempt session stop",
+          Effect.tryPromise(() =>
+            end(row.id).catch((error: unknown) =>
+              console.warn(
+                `[work-items] ${row.id}, an earlier attempt's session, is told to stop and has not confirmed it: ${error instanceof Error ? error.message : String(error)}`
+              )
+            )
           )
         );
       }
@@ -3751,7 +3882,7 @@ export const createWorkItems = ({
       filed ?? (await call(machineId, CONTROL_CLONE_HOLDING, [path]));
     return held
       ? workWords.hostRefused([
-          `cwd ${path}: it is inside workspace ${handle(held.id)}'s clone ${held.path} on ${machineName(db, machineId)}, where a session runs inside that workspace's boundary. Name a folder outside every clone, or leave cwd out for the agent user's home.`,
+          `cwd ${path}: it is inside workspace ${shortId(held.id)}'s clone ${held.path} on ${machineName(db, machineId)}, where a session runs inside that workspace's boundary. Name a folder outside every clone, or leave cwd out for the agent user's home.`,
         ])
       : undefined;
   };
@@ -3814,9 +3945,7 @@ export const createWorkItems = ({
     projectId: string | null,
     inputs: Inputs
   ) => {
-    const source = asked.from
-      ? workspaces.fromSource(asked.from, parent)
-      : undefined;
+    const source = asked.from ? workspaces.fromSource(asked.from) : undefined;
     if (source instanceof ElysiaStatus) {
       return source;
     }
@@ -4244,19 +4373,25 @@ export const createWorkItems = ({
       );
     const handAndBrief = (): void => {
       const [receiver] = db.getInstancesByIds([instanceId]);
-      (receiver
-        ? handIn(workspace, inputs, receiver)
-        : Promise.reject(new Error(`its session ${instanceId} has no row`))
-      )
-        .then(
-          (unhanded) => (unhanded ? notIn(unhanded.response.detail) : brief()),
-          notIn
-        )
-        .catch((stopped: unknown) =>
-          console.warn(
-            `[work-items] ${item.id}: its session, whose inputs did not go in, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
+      lifetime.fork(
+        "inputs handed in",
+        Effect.tryPromise(() =>
+          (receiver
+            ? handIn(workspace, inputs, receiver)
+            : Promise.reject(new Error(`its session ${instanceId} has no row`))
           )
-        );
+            .then(
+              (unhanded) =>
+                unhanded ? notIn(unhanded.response.detail) : brief(),
+              notIn
+            )
+            .catch((stopped: unknown) =>
+              console.warn(
+                `[work-items] ${item.id}: its session, whose inputs did not go in, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
+              )
+            )
+        )
+      );
     };
     const { machineId } = workspace;
     if (
@@ -4295,7 +4430,7 @@ export const createWorkItems = ({
     const instanceId =
       ahead?.instanceId ?? request.queuedAs?.instanceId ?? crypto.randomUUID();
     // Not a row yet: it is launched in the workspace's root.
-    const label = `${leafOf(workspace.path)}#${instanceId.slice(0, 8)}`;
+    const label = `${leafOf(workspace.path)}#${shortId(instanceId)}`;
     const item = fileItem(workspace.machineId, {
       id: request.queuedAs?.id ?? crypto.randomUUID(),
       workspaceId: workspace.id,
@@ -4395,8 +4530,8 @@ export const createWorkItems = ({
           ? `a fork of this conversation on ${harness}${settings.model ? ` (${settings.model})` : ""}, starting with every turn of yours so far, `
           : `a fresh ${harness} session, `) +
         (isHostFolder(workspace)
-          ? `work item ${item.id.slice(0, 8)} with host scope on ${machineName(db, workspace.machineId)} (${placeOf(workspace)}; nothing lands).`
-          : `work item ${item.id.slice(0, 8)} in workspace ${workspace.id.slice(0, 8)} (${placeOf(workspace)}).`) +
+          ? `work item ${shortId(item.id)} with host scope on ${machineName(db, workspace.machineId)} (${placeOf(workspace)}; nothing lands).`
+          : `work item ${shortId(item.id)} in workspace ${shortId(workspace.id)} (${placeOf(workspace)}).`) +
         ` ${REPORT_ARRIVES} Guide it, or continue it after it ` +
         `reports, with handoff("${label}", ...): the message lands in the same session and its cached transcript.` +
         ` ${workWords.startsDelegates(mayStart)}` +
@@ -4437,7 +4572,7 @@ export const createWorkItems = ({
 
   /** A completing item's group, as a line names it: `“Theme” (1a2b3c4d), …`. */
   const groupWords = (group: readonly { id: string; title: string }[]) =>
-    group.map((one) => `“${one.title}” (${handle(one.id)})`).join(", ");
+    group.map((one) => `“${one.title}” (${shortId(one.id)})`).join(", ");
 
   /** A completing item's status, as its chip says it. */
   const completingWords = (group: readonly { id: string; title: string }[]) =>
@@ -4521,16 +4656,21 @@ export const createWorkItems = ({
         );
       }
     };
-    landingRun
-      .settleLanding(item.id)
-      .then((settled) => {
-        if (!settled.done && row) {
-          tell(row, settled.text);
-        }
-      })
-      .catch((error: unknown) =>
-        notRun(error instanceof Error ? error.message : String(error))
-      );
+    lifetime.fork(
+      "landing settle",
+      Effect.tryPromise(() =>
+        landingRun
+          .settleLanding(item.id)
+          .then((settled) => {
+            if (!settled.done && row) {
+              tell(row, settled.text);
+            }
+          })
+          .catch((error: unknown) =>
+            notRun(error instanceof Error ? error.message : String(error))
+          )
+      )
+    );
   };
 
   /**
@@ -4713,11 +4853,11 @@ export const createWorkItems = ({
    * A turn under way at the deadline is never the session's own work (its
    * first call of its own ended the wait, {@link worked}): it is a word that
    * reached it, or the turn that declared the wait. That turn's end settles
-   * the wait ({@link waitingTurn}, `turnState` going idle), and a re-check
-   * stands meanwhile, so a turn whose end never comes holds no wait for
-   * ever. Otherwise the wait ends and the session is told so (`words`, else
-   * that its wait is over), with a minute to resume before its parent hears
-   * it did not.
+   * the wait ({@link waitingTurn}, `turnState` going idle), and fleet
+   * watch's `stallMinutes` is what says a turn that never ends. Otherwise
+   * the wait ends and the session is told so (`words`, else that its wait
+   * is over), and that word is waited on like any call to its machine
+   * ({@link resumeHeard}).
    */
   const endWait = (id: string, turnOver = false, words?: string): void => {
     const item = db.workItem(id);
@@ -4729,60 +4869,76 @@ export const createWorkItems = ({
     const live = !!row && LIVE.has(item.state);
     if (live && !turnOver && inTurn(row)) {
       lifetime.cancel(waitTimers.get(id));
-      waitTimers.set(
-        id,
-        lifetime.after("wait resume grace", WAIT_RESUME_GRACE_MS, () =>
-          endWait(id, false, words)
-        )
-      );
+      waitTimers.delete(id);
       return;
     }
     const reason = item.waitReason;
     clearWait(item);
     if (row && live) {
-      const resumeBy = new Date(Date.now() + WAIT_RESUME_GRACE_MS);
-      const resuming = update(id, { waitResumeBy: resumeBy });
-      if (!resuming) {
-        throw new Error(`Work item ${id} is gone; its wait can't resume.`);
-      }
-      armWait(resuming);
-      tell(
+      const word = sessionWord(
         row,
-        words ??
-          `Your wait is over: ${reason}. Continue, then call finish_item.`
+        words ?? workWords.waitOver(reason),
+        WAKE_ORIGIN
       );
+      const sent = send(word);
+      resumeHeard(item, row, word.payload.message.uuid, sent.state);
     }
+  };
+  /**
+   * The word that ended `item`'s wait (`uuid`), sent to `row`'s session,
+   * waited on as a call to its machine is: its answer is the turn it starts,
+   * the send read (sends.ts `changeSend`, machine-calls.ts `sentAnswered`).
+   * Unanswered (the machine not connected, or its beats no longer naming
+   * the send, agent session.ts `holdNamed`), or never accepted, its parent
+   * hears that it did not resume, unless the session is in a turn by then,
+   * the item is over, or another wait or word replaced this one.
+   */
+  const resumeHeard = (
+    item: WorkItemRow,
+    row: InstanceRow,
+    uuid: string,
+    state: string
+  ): void => {
+    resuming.set(item.id, uuid);
+    const missed = (): void => {
+      if (resuming.get(item.id) !== uuid) {
+        return;
+      }
+      resuming.delete(item.id);
+      const current = db.workItem(item.id);
+      const [now] = db.getInstancesByIds([item.instanceId]);
+      if (current && LIVE.has(current.state) && now && !inTurn(now)) {
+        report(now, workWords.didNotResume(item.title), false, true);
+      }
+    };
+    if (state === "read") {
+      resuming.delete(item.id);
+      return;
+    }
+    if (state !== "pending") {
+      missed();
+      return;
+    }
+    untilRead(row.machineId, uuid).then(
+      (answer) => {
+        // Left `pending` unread (failed, cancelled, replaced): no turn comes of it.
+        if (
+          answer.kind === "unanswered" ||
+          db.sendRecord(uuid)?.state !== "read"
+        ) {
+          missed();
+        } else if (resuming.get(item.id) === uuid) {
+          resuming.delete(item.id);
+        }
+      },
+      (error: unknown) =>
+        console.warn(
+          `[work-items] ${item.id}: its wait's end could not be heard: ${error instanceof Error ? error.message : String(error)}`
+        )
+    );
   };
   const armWait = (item: WorkItemRow): void => {
     disarmWait(item.id);
-    if (item.waitResumeBy && LIVE.has(item.state)) {
-      const missed = (): void => {
-        waitTimers.delete(item.id);
-        const current = db.workItem(item.id);
-        if (!(current?.waitResumeBy && LIVE.has(current.state))) {
-          return;
-        }
-        update(item.id, { waitResumeBy: null });
-        const [row] = db.getInstancesByIds([item.instanceId]);
-        if (row && !inTurn(row)) {
-          report(
-            row,
-            `${item.title}: the delegate did not resume within 60 seconds of being told its wait was over.`,
-            false,
-            true
-          );
-        }
-      };
-      waitTimers.set(
-        item.id,
-        lifetime.after(
-          "wait resume deadline",
-          Math.max(0, item.waitResumeBy.getTime() - Date.now()),
-          missed
-        )
-      );
-      return;
-    }
     if (!item.waitUntil) {
       return;
     }
@@ -4821,6 +4977,7 @@ export const createWorkItems = ({
     report,
     landingRuns: (itemId) => landingRun.landingRuns(itemId),
     leadFor,
+    lifetime,
     mayReopen,
     notPaused,
   });
@@ -4835,6 +4992,7 @@ export const createWorkItems = ({
     update,
     finish,
     heldForGroup,
+    lifetime,
     workspaces,
   });
 
@@ -4898,7 +5056,7 @@ export const createWorkItems = ({
       workspace.machineId,
       workspace.path,
       `${SAFE_GIT_SHELL}git rev-list --count HEAD --not --remotes=origin && ${statusCommand(db.workItemOutputs(item.id))} | wc -l`,
-      GIT_TIMEOUT_MS,
+      undefined,
       refOf(workspace),
       { noWait: true }
     );
@@ -4909,7 +5067,7 @@ export const createWorkItems = ({
       counts.some((count) => !Number.isInteger(count))
     ) {
       throw new Error(
-        `git in workspace ${handle(workspace.id)} on ${machineName(db, workspace.machineId)} said: ${(read.stderr || read.stdout).trim() || `exit ${read.exitCode}`}`
+        `git in workspace ${shortId(workspace.id)} on ${machineName(db, workspace.machineId)} said: ${(read.stderr || read.stdout).trim() || `exit ${read.exitCode}`}`
       );
     }
     return counts.some((count) => count > 0);
@@ -4947,7 +5105,7 @@ export const createWorkItems = ({
     if (!LIVE.has(item.state)) {
       return problem(409, {
         code: "work-item-not-live",
-        detail: `${item.title} (${handle(item.id)}) is ${item.state}; finish_item finishes live work only.`,
+        detail: `${item.title} (${shortId(item.id)}) is ${item.state}; finish_item finishes live work only.`,
       });
     }
     const hold = itemHold(item, ["stopping", "landing", "finishing"], {
@@ -5006,10 +5164,10 @@ export const createWorkItems = ({
     }
     const run = landingRun.runIn(workspace, item);
     const read = async (what: string, cmd: string): Promise<string> => {
-      const result = await run(cmd, GIT_TIMEOUT_MS);
+      const result = await run(cmd, undefined);
       if (result.exitCode !== 0) {
         throw new Error(
-          `the hub could not read ${what} in workspace ${handle(workspace.id)}: ${failedWith(result)}`
+          `the hub could not read ${what} in workspace ${shortId(workspace.id)}: ${failedWith(result)}`
         );
       }
       return result.stdout;
@@ -5073,9 +5231,14 @@ export const createWorkItems = ({
     }
     quiet.delete(item.id);
     finish(item, { ...change(item), ...LANDING_ENDED });
-    end(item.instanceId).catch((error: unknown) =>
-      console.warn(
-        `[work-items] ${item.id} ${how}, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+    lifetime.fork(
+      "hub item session end",
+      Effect.tryPromise(() =>
+        end(item.instanceId).catch((error: unknown) =>
+          console.warn(
+            `[work-items] ${item.id} ${how}, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
       )
     );
   };
@@ -5086,6 +5249,8 @@ export const createWorkItems = ({
     /** While the item's landing waits (a shared machine slot, a pause, its turn to land): what its status says, and since when. */
     landingWaitOf: (itemId: string): { words: string; since: number } | null =>
       landingRun.landingWaitOf(itemId),
+    /** The items whose landing this hub process runs now. */
+    landingItems: (): string[] => landingRun.landingItems(),
 
     /**
      * The hub's own work: a routine's run (routines.ts, work-item-state.ts `routineParent`),
@@ -5156,10 +5321,12 @@ export const createWorkItems = ({
     },
 
     /**
-     * `delegate`: {@link start}, or, while a live item owns files this one
-     * owns too, the request queued until no live item overlaps it, a chip in
-     * its parent's tray from now on under the ids its item and session take
-     * when it starts. Every other refusal is the caller's.
+     * `delegate`: refused for the warm session that already owns its work
+     * when that session's next turn costs less ({@link warmOwner}); else
+     * {@link start}, or, while a live item owns files this one owns too, the
+     * request queued until no live item overlaps it, a chip in its parent's
+     * tray from now on under the ids its item and session take when it
+     * starts. Every other refusal is the caller's.
      */
     async delegate(asked: DelegateCall) {
       // The fleet's guidance for briefing this delegate, before anything
@@ -5179,8 +5346,16 @@ export const createWorkItems = ({
       if (unclean) {
         return problem(400, { code: "work-item-clean-unfit", detail: unclean });
       }
+      const owned = warmOwner(asked);
+      if (owned instanceof ElysiaStatus) {
+        return owned;
+      }
+      const priced = owned ? ` ${owned}` : "";
       const started = await start(asked);
-      if (!(started instanceof ElysiaStatus && queuesStart(started))) {
+      if (!(started instanceof ElysiaStatus)) {
+        return { ...started, text: `${started.text}${priced}` };
+      }
+      if (!queuesStart(started)) {
         return started;
       }
       const id = crypto.randomUUID();
@@ -5202,7 +5377,7 @@ export const createWorkItems = ({
           : `${detail} It waits in your delegate tray and starts when no live item owns its files any more`;
       return {
         queued: queued.id,
-        text: `Queued “${queued.title}” (${queued.id.slice(0, 8)}): ${until}; its report reaches you as any delegate's does.`,
+        text: `Queued “${queued.title}” (${shortId(queued.id)}): ${until}; its report reaches you as any delegate's does.${priced}`,
       };
     },
 
@@ -5224,9 +5399,14 @@ export const createWorkItems = ({
 
     /** Starts the queued delegates whose files are free: at hub start, and after a machine returns. */
     resumeQueued(): void {
-      drainQueued().catch((error: unknown) =>
-        console.warn(
-          `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
+      lifetime.fork(
+        "queued delegates start",
+        Effect.tryPromise(() =>
+          drainQueued().catch((error: unknown) =>
+            console.warn(
+              `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
         )
       );
     },
@@ -5264,11 +5444,11 @@ export const createWorkItems = ({
       if (startingQueued.has(queued.id)) {
         return problem(409, {
           code: "work-item-queued-starting",
-          detail: `Your queued delegate “${queued.title}” (${queued.id.slice(0, 8)}) is starting now that its files are free. Stop it by its id once delegate_list shows its session.`,
+          detail: `Your queued delegate “${queued.title}” (${shortId(queued.id)}) is starting now that its files are free. Stop it by its id once delegate_list shows its session.`,
         });
       }
       unqueue(queued);
-      return `Withdrew your queued delegate “${queued.title}” (${queued.id.slice(0, 8)}): it never started, so it has no session or workspace.`;
+      return `Withdrew your queued delegate “${queued.title}” (${shortId(queued.id)}): it never started, so it has no session or workspace.`;
     },
 
     /**
@@ -5359,7 +5539,7 @@ export const createWorkItems = ({
      * The live idle/busy transition, even while turn-end rules are still
      * deciding. Idle after the declaring turn puts its wait at rest; busy
      * after the wait's time passed is the session resuming, which ends the
-     * resume grace and its missed-resume notice. Busy during the wait's time
+     * wait on the word that ended its wait ({@link resumeHeard}). Busy during the wait's time
      * ends nothing: the word that woke it is not work ({@link worked}).
      */
     turnState(instanceId: string, busy: boolean): void {
@@ -5371,7 +5551,7 @@ export const createWorkItems = ({
         if (item.waitUntil.getTime() <= Date.now()) {
           endWait(item.id, true);
         }
-      } else if (busy && item?.waitResumeBy) {
+      } else if (busy && item && resuming.has(item.id)) {
         clearWait(item);
       }
     },
@@ -5412,7 +5592,6 @@ export const createWorkItems = ({
         typeof minutes !== "number" ||
         !Number.isInteger(minutes) ||
         minutes < 1 ||
-        minutes > WAIT_ITEM_MAX_MINUTES ||
         typeof reason !== "string" ||
         !reason.trim()
       ) {
@@ -5433,7 +5612,7 @@ export const createWorkItems = ({
       if (!LIVE.has(item.state) || item.landingSince) {
         return problem(409, {
           code: "work-item-wait-not-live",
-          detail: `${item.title} (${handle(item.id)}) cannot wait while ${item.landingSince ? "it lands" : `it is ${item.state}`}. Continue a live item before calling wait_item.`,
+          detail: `${item.title} (${shortId(item.id)}) cannot wait while ${item.landingSince ? "it lands" : `it is ${item.state}`}. Continue a live item before calling wait_item.`,
         });
       }
       const waitReason = reason.trim().replace(/\s+/gu, " ");
@@ -5454,7 +5633,7 @@ export const createWorkItems = ({
     interrupted(instanceId: string, hold: boolean): void {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
-      if (item?.waitUntil || item?.waitResumeBy) {
+      if (item?.waitUntil || (item && resuming.has(item.id))) {
         clearWait(item);
       }
       if (hold && item && LIVE.has(item.state) && !item.heldAt) {
@@ -5518,7 +5697,7 @@ export const createWorkItems = ({
         const wait = recutWaitsForAgent(message);
         if (wait !== undefined) {
           console.info(
-            `[workspaces] ${instanceId}: its workspace ${handle(workspace.id)} is not cut again yet, its machine's agent answering "${message}"; what was sent to it is kept at the hub, and the cut is asked again ${wait === "fenced" ? `once the agent is back (at the latest in ${RESTART_RECUT_MS / 1000} s)` : "now"}`
+            `[workspaces] ${instanceId}: its workspace ${shortId(workspace.id)} is not cut again yet, its machine's agent answering "${message}"; what was sent to it is kept at the hub, and the cut is asked again ${wait === "fenced" ? `once the agent is back (at the latest in ${RESTART_RECUT_MS / 1000} s)` : "now"}`
           );
           if (wait === "fenced") {
             lifetime.after("kept workspace recut", RESTART_RECUT_MS, () =>
@@ -5529,16 +5708,26 @@ export const createWorkItems = ({
           }
           return;
         }
-        const reason = `Its workspace ${handle(workspace.id)} retired and could not be cut again: ${message}`;
+        const reason = `Its workspace ${shortId(workspace.id)} retired and could not be cut again: ${message}`;
         console.warn(`[workspaces] ${instanceId}: ${reason}`);
         recutFailed?.(instanceId, reason);
       };
-      workspaces.recutInTurn(instanceId, workspace.id)?.then(
-        (stopped) =>
-          stopped ? notCut(stopped.response.detail) : recutDone?.(instanceId),
-        (error: unknown) =>
-          notCut(error instanceof Error ? error.message : String(error))
-      );
+      const recut = workspaces.recutInTurn(instanceId, workspace.id);
+      if (recut) {
+        lifetime.fork(
+          "workspace recut",
+          Effect.tryPromise(() =>
+            recut.then(
+              (stopped) =>
+                stopped
+                  ? notCut(stopped.response.detail)
+                  : recutDone?.(instanceId),
+              (error: unknown) =>
+                notCut(error instanceof Error ? error.message : String(error))
+            )
+          )
+        );
+      }
     },
 
     /**
@@ -5558,6 +5747,43 @@ export const createWorkItems = ({
         db.updateWorkspace(workspace.id, { movedUntold: null });
       }
       return move;
+    },
+
+    /**
+     * The writes the hub made where session `instanceId` works for someone
+     * else since a message was last handed to it ({@link writtenFor});
+     * taken, so only the first message handed to it says them. Called as a
+     * message is handed to the machine.
+     */
+    writesTold(instanceId: string): UntoldWrite[] {
+      return db.reachGrants.takeWrites(instanceId);
+    },
+
+    /**
+     * The hub wrote `file` for `by` (the person, or a session) into the
+     * tree sessions `workers` work in (a clone workspace's sessions, or
+     * those working in a folder, server.ts `workersAt`): owed to each of
+     * them with its next message ({@link writesTold}) but the one it was
+     * written for: `by`, or for the person's Save `holder`, who hears it
+     * with the person's marks.
+     */
+    writtenFor(
+      workers: readonly InstanceRow[],
+      file: string,
+      by: InstanceRow | "person",
+      holder: InstanceRow | undefined
+    ): void {
+      const told = by === "person" ? holder : by;
+      db.reachGrants.writeUntold(
+        workers.flatMap((one) => (one.id === told?.id ? [] : [one.id])),
+        {
+          file,
+          by:
+            by === "person"
+              ? workWords.writtenForPerson
+              : sessionLink(by.id, sessionLabel(by).name),
+        }
+      );
     },
 
     /**
@@ -5614,7 +5840,7 @@ export const createWorkItems = ({
           !workspaces.recuttable(workspace)
         ) {
           return {
-            reason: `${item.title} (${handle(item.id)}) is ${item.state}, and ${workspaces.archivedWords(workspace)}`,
+            reason: `${item.title} (${shortId(item.id)}) is ${item.state}, and ${workspaces.archivedWords(workspace)}`,
             refusal: {
               kind: "workspace-archived",
               itemId: item.id,
@@ -5698,7 +5924,7 @@ export const createWorkItems = ({
         }
         if (!(await withClone(workspace))) {
           return unplaced(
-            `the clone of workspace ${handle(workspace.id)} is gone from ${machineName(db, workspace.machineId)}`
+            `the clone of workspace ${shortId(workspace.id)} is gone from ${machineName(db, workspace.machineId)}`
           );
         }
         return workspaces.holdForContinuation(itemId, workspaceId);
@@ -5730,7 +5956,7 @@ export const createWorkItems = ({
         rerun(item);
       }
       console.log(
-        `[work-items] ${item.id}: goes on in ${to.slice(0, 8)}, the continuation of ${item.instanceId.slice(0, 8)}`
+        `[work-items] ${item.id}: goes on in ${shortId(to)}, the continuation of ${shortId(item.instanceId)}`
       );
     },
 
@@ -5994,11 +6220,16 @@ export const createWorkItems = ({
       ) {
         return;
       }
-      inputsNotIn(item, workWords.inputsLostToRestart).catch(
-        (stopped: unknown) =>
-          console.warn(
-            `[work-items] ${item.id}: its session, whose inputs were lost, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
+      lifetime.fork(
+        "lost inputs session stop",
+        Effect.tryPromise(() =>
+          inputsNotIn(item, workWords.inputsLostToRestart).catch(
+            (stopped: unknown) =>
+              console.warn(
+                `[work-items] ${item.id}: its session, whose inputs were lost, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
+              )
           )
+        )
       );
     },
 
@@ -6076,7 +6307,7 @@ export const createWorkItems = ({
           if (!workspace || workspace.state === "archived") {
             return problem(409, {
               code: "work-item-handoff-workspace-gone",
-              detail: `${item.title} (${handle(item.id)}) is in workspace ${handle(item.workspaceId)}, which is ${workspace?.state ?? "gone"}: nowhere to put inputs.`,
+              detail: `${item.title} (${shortId(item.id)}) is in workspace ${shortId(item.workspaceId)}, which is ${workspace?.state ?? "gone"}: nowhere to put inputs.`,
             });
           }
           const unhanded = await handIn(workspace, inputs, row);
@@ -6276,7 +6507,7 @@ export const createWorkItems = ({
       if (!workspaces.isHeld(workspace)) {
         return problem(409, {
           code: "workspace-not-held",
-          detail: `Workspace ${handle(workspace.id)} is ${workspace.state}, not held: what a workspace holds is read on its machine once its work has ended and its boundary is closed, and kept with it while it is held.`,
+          detail: `Workspace ${shortId(workspace.id)} is ${workspace.state}, not held: what a workspace holds is read on its machine once its work has ended and its boundary is closed, and kept with it while it is held.`,
         });
       }
       return workspaces.heldWork(workspace);
@@ -6306,6 +6537,9 @@ export const createWorkItems = ({
 
     /** A workspace a design is opened from cut again when it went, or why it can't come back (workspaces.ts `revive`). */
     revive: workspaces.revive,
+
+    /** The workspace what a workspace served is opened in now (workspaces.ts `openedIn`). */
+    openedIn: workspaces.openedIn,
 
     /** Why what a workspace served can't come back as it is opened, from the hub's records alone; null when it can (workspaces.ts `wontComeBack`). */
     wontComeBack: workspaces.wontComeBack,
@@ -6518,9 +6752,14 @@ export const createWorkItems = ({
         ...LANDING_ENDED,
       });
       console.log(`[work-items] ${item.id}: dismissed while live; cancelled`);
-      end(item.instanceId).catch((error: unknown) =>
-        console.warn(
-          `[work-items] ${item.id} was dismissed, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+      lifetime.fork(
+        "dismissed session end",
+        Effect.tryPromise(() =>
+          end(item.instanceId).catch((error: unknown) =>
+            console.warn(
+              `[work-items] ${item.id} was dismissed, and its session did not end: ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
         )
       );
       return summaryOf(cancelled);

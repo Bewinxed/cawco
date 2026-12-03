@@ -5,8 +5,8 @@ import {
   type AccountReading,
   accountNameAmong,
   type MovePrice,
-  modelScope,
   type RebalanceNotice,
+  scopeBears,
 } from "@cawco/core/accounts";
 import { COMPACT_NAMED_HARNESSES } from "@cawco/core/harness/traits";
 import type { StallOffer } from "@cawco/core/protocol";
@@ -22,7 +22,7 @@ import {
   windowWords,
 } from "@cawco/core/usage/windows";
 import { tokenWords } from "@cawco/core/words/account-lines";
-import { type Admission, usdWords } from "./admission";
+import { type AdmissionShape, usdWords } from "./admission";
 import type { DbShape } from "./db";
 import { waitsLine } from "./db/at-limit";
 import type {
@@ -199,12 +199,7 @@ export const fullWindow = (
   now: number
 ): LimitWindow | undefined =>
   spentWindow(
-    bearing(
-      reading?.windows ?? [],
-      modelScope(model ?? undefined),
-      now,
-      reading?.windowKinds ?? null
-    ),
+    bearing(reading?.windows ?? [], model, now, reading?.windowKinds ?? null),
     now
   );
 
@@ -220,13 +215,12 @@ export const refusedUntil = (
   model: string | null,
   now: number
 ): number | null => {
-  const scope = modelScope(model ?? undefined);
   const benched = bench
     .filter(
       (one) =>
         one.accountId === accountId &&
         one.until > now &&
-        (one.scope === null || one.scope === scope)
+        scopeBears(one.scope, model)
     )
     .map((one) => one.until);
   const full = fullWindow(reading, model, now);
@@ -282,7 +276,7 @@ export interface AtLimitPorts {
    */
   accountRows: (row: LimitRow, leaving: string) => AccountsRead;
   /** The one ledger every move onto an account is charged against (admission.ts), shared with the wake path. */
-  admission: Admission;
+  admission: AdmissionShape;
   /** `row`'s prompt cache now (keep-alive.ts `cacheState`): warm until a moment, cold, or unknown; inside a turn is warm. */
   cacheState: (row: LimitRow) => CacheState;
   /**
@@ -484,7 +478,13 @@ export const sessionCostsOf = (
   } else if (rates && prompt > 0) {
     nextTurnUsd = prompt * rates.read + NEXT_TURN_START_USD;
   }
-  return { measured: scale !== null, rates, requestsPerTurn, nextTurnUsd };
+  return {
+    measured: scale !== null,
+    rates,
+    requestsPerTurn,
+    nextTurnUsd,
+    turns: turns.length,
+  };
 };
 
 /** Listed rates scaled by what a session's own turns cost against them; as listed with no scale. */

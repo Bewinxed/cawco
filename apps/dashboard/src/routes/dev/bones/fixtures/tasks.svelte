@@ -123,6 +123,7 @@
     ...task,
     attempts: [
       {
+        by: "attempt",
         endedAt: UPDATED,
         endedHow: null,
         headline: "Moved the postcode lookup first on the address step.",

@@ -14,14 +14,30 @@
  * as a `ClientError` with reason `Transport`.
  */
 
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import {
+  type Bounded,
+  Gone as GoneThrown,
+  heardStream,
+  readWhileLive,
+} from "@cawco/core/bounded";
+import {
+  boundedRead,
+  boundedWhileLive,
+  Gone,
+  Unanswered as UnansweredRead,
+} from "@cawco/core/effect/bounded";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { isRecord } from "@cawco/core/is-record";
 import type { SlashCommand } from "@cawco/core/session-messages";
 import { secondsOf } from "@cawco/core/time";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import { unhandled } from "@cawco/core/unhandled";
+import { pluginNotLoadedSentence } from "@cawco/core/words/opencode-waits";
 import { ClientError, OpenCode, type OpenCodeClient } from "@opencode/client";
+import { Effect, Schedule } from "effect";
+import { asThrown, fromPromise } from "../rejected";
 import { toolBinary } from "../tools";
+import { runAbortable } from "./opencode-effect";
 
 export type OpencodeClient = OpenCodeClient;
 
@@ -89,16 +105,111 @@ export const SEND_NOW_METADATA = "cawcoSendNow";
 const basicAuth = (password: string): string =>
   `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
 
-/** A client for one server; `fetch` lets the harness see a connection fail. */
+/**
+ * Each read in flight's `alive` ({@link readOpencode}), by the signal it hands
+ * the client: the client passes a request's signal to its fetch as it was
+ * given, so {@link heardFetch} finds the read a response belongs to.
+ */
+const hearers = new WeakMap<AbortSignal, () => void>();
+
+/**
+ * The fetch every OpenCode client sends with: a response to a read made
+ * through {@link readOpencode} tells that read of its head and of each chunk
+ * of its body as it is read, its signs of life.
+ */
+export const heardFetch = Object.assign(
+  async (
+    input: string | URL | Request,
+    init?: RequestInit
+  ): Promise<Response> => {
+    const signal = input instanceof Request ? input.signal : init?.signal;
+    const alive = signal ? hearers.get(signal) : undefined;
+    const response = await fetch(input, init);
+    if (!alive) {
+      return response;
+    }
+    alive();
+    return heardStream(response, alive);
+  },
+  { preconnect: fetch.preconnect }
+);
+
+/**
+ * One read of an OpenCode server, waited on while its answer's bytes arrive
+ * (core bounded.ts `readWhileLive`): `read` is handed the signal its client
+ * call takes, and every byte of the answer to that call is a sign of life.
+ * A server that took the request and went quiet is let go one quiet spell
+ * after its last byte; one that is gone refuses the connection, which is
+ * `read`'s own error. `signal` is its caller's.
+ */
+export const readOpencode = <T>(
+  read: (options: { signal: AbortSignal }) => Promise<T>,
+  signal?: AbortSignal
+): Promise<Bounded<T>> => readOpencodeWhile(undefined, read, signal);
+
+/**
+ * {@link readOpencode}, the server's own signs of life (`life`) heard as
+ * well, and its exit answering `unanswered` "dead".
+ */
+export const readOpencodeWhile = <T>(
+  life: ServerLife | undefined,
+  read: (options: { signal: AbortSignal }) => Promise<T>,
+  signal?: AbortSignal
+): Promise<Bounded<T>> =>
+  readWhileLive(
+    (within, alive) => {
+      hearers.set(within, alive);
+      const listening = new AbortController();
+      const reads = [read({ signal: within })];
+      if (life) {
+        // The server's exit, heard as the read waits: the read is Gone.
+        reads.push(
+          Effect.runPromise(
+            Effect.callback<never, GoneThrown>((resume, until) => {
+              life(
+                {
+                  alive,
+                  gone: () =>
+                    resume(
+                      Effect.fail(new GoneThrown("OpenCode's server exited"))
+                    ),
+                },
+                until
+              );
+            }),
+            { signal: listening.signal }
+          )
+        );
+      }
+      return Promise.race(reads).finally(() => {
+        listening.abort();
+        hearers.delete(within);
+      });
+    },
+    signal ? { signal } : {}
+  );
+
+/** A client for one server; `fetch` lets the harness see a connection fail, and is {@link heardFetch} when none is given. */
 export const opencodeClient = (
   address: ServerAddress,
-  fetchImpl?: typeof fetch
+  fetchImpl: typeof fetch = heardFetch
 ): OpencodeClient =>
   OpenCode.make({
     baseUrl: address.url,
     headers: { authorization: basicAuth(address.password) },
-    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    fetch: fetchImpl,
   });
+
+/**
+ * A server's own signs of life as a wait on it hears them, until `signal`
+ * aborts: `alive` at each, `gone` once it has exited. The wait on CawCo's
+ * plugin hears the lines it writes; a wait that asks it nothing on a loop
+ * hears its CPU time too.
+ */
+export type ServerLife = (
+  hear: { alive: () => void; gone: () => void },
+  signal: AbortSignal
+) => void;
 
 /** A query's `location`, as every location-scoped read takes it. */
 export const at = (directory: string): { location: { directory: string } } => ({
@@ -114,12 +225,13 @@ export const at = (directory: string): { location: { directory: string } } => ({
  */
 export const opencodeSlashCommands = async (
   client: OpencodeClient,
-  directory: string
+  directory: string,
+  life: ServerLife
 ): Promise<SlashCommand[]> => {
   // Commands and skills come from plugins, which a location just booted has
   // not loaded yet: their lists answer with what is loaded so far
   // (OpenCode 2.2.7, anomalyco/opencode#62796).
-  await assertPluginLoaded(client, directory);
+  await assertPluginLoaded(client, directory, life);
   const [commands, skills] = await Promise.all([
     client.command.list(at(directory)),
     client.skill.list(at(directory)),
@@ -197,7 +309,9 @@ const structuredText = (error: object): string => {
  * (`{type, message, status?}`, `Session.StructuredError`) reads as
  * `type status: message`; anything thrown reads as `name: message`.
  */
-export const errorText = (error: unknown): string => {
+export const errorText = (thrown: unknown): string => {
+  // A promise's rejection that Effect code carried reads as that rejection.
+  const error = asThrown(thrown);
   if (typeof error === "string") {
     return error;
   }
@@ -216,68 +330,107 @@ export const errorText = (error: unknown): string => {
 };
 
 /**
- * How long a location's plugins may take to load after it boots. 2.0.28
- * answers a location's first `GET /api/plugin` as soon as its built-in
- * services are up, before a configured plugin has loaded (observed: the
- * list without CawCo's plugin, then `loading plugin` in the server's log,
- * then the plugin active ~0.2 s later). Ours: a cold machine's import of the
- * plugin module, with margin.
- */
-const PLUGIN_LOAD_TIMEOUT_MS = 30_000;
-
-/**
  * The gate, failing closed: a location whose plugin list does not carry
- * CawCo's plugin, active, takes no session. The list is read until the
- * plugin is there (a location just booted lists it a moment later): one
- * that failed to load refuses at once, and one still not there at
- * {@link PLUGIN_LOAD_TIMEOUT_MS} refuses then. A v1 plugin is not loaded at
- * all by 2.0 ("Plugin must export a default definition with an id and an
- * effect or setup function", a warning only), so without this every guard
- * the plugin carries (the workspace judge, the credential stamp, the bounded
- * shell) would be gone while sessions ran on. The whole wait is one read
- * given `timeoutMs`: a list that hangs is let go at that deadline too.
+ * CawCo's plugin, active, takes no session. 2.0.28 answers a location's
+ * first `GET /api/plugin` as soon as its built-in services are up, before a
+ * configured plugin has loaded (observed: the list without CawCo's plugin,
+ * then `loading plugin` in the server's log, then the plugin active ~0.2 s
+ * later), so the list is read until the plugin is there: one that failed
+ * to load refuses at once, and one still not there once the server has
+ * shown no life for a quiet spell refuses then. Its life is each line it
+ * writes (`life`) and each look whose list differs from the one before;
+ * not its CPU time, which every look here spends. A v1 plugin is not
+ * loaded at all by 2.0 ("Plugin must export a default definition with an
+ * id and an effect or setup function", a warning only), so without this
+ * every guard the plugin carries (the workspace judge, the credential
+ * stamp, the bounded shell) would be gone while sessions ran on.
  */
-export const assertPluginLoaded = async (
+export const assertPluginLoaded = (
   client: OpencodeClient,
   directory: string,
-  signal?: AbortSignal,
-  timeoutMs = PLUGIN_LOAD_TIMEOUT_MS
-): Promise<void> => {
-  const loaded = await readWithin(
-    timeoutMs,
-    async (within) => {
-      for (;;) {
-        within.throwIfAborted();
-        const listed = await client.plugin.list(at(directory), {
-          signal: within,
-        });
+  life: ServerLife,
+  signal?: AbortSignal
+): Promise<void> =>
+  // The promise edge of pluginLoaded.
+  runAbortable(pluginLoaded(client, directory, life), signal);
+
+/** How long a location's plugin list is let rest between two reads while CawCo's plugin is not in it yet. Ours: its load takes ~0.2 s. */
+const PLUGIN_LOOK_MS = 250;
+
+/** {@link assertPluginLoaded}: the list read until CawCo's plugin is in it, waited on while the server shows life. */
+const pluginLoaded = Effect.fnUntraced(function* (
+  client: OpencodeClient,
+  directory: string,
+  life: ServerLife
+) {
+  const lookWhile = (alive: () => void) => {
+    let last: string | undefined;
+    return fromPromise((within) =>
+      client.plugin.list(at(directory), { signal: within })
+    ).pipe(
+      Effect.tap((listed) =>
+        Effect.sync(() => {
+          const said = JSON.stringify(listed.data);
+          if (last !== undefined && said !== last) {
+            alive();
+          }
+          last = said;
+        })
+      )
+    );
+  };
+  const listening = (alive: () => void) =>
+    Effect.callback<never, Gone>((resume, signal) => {
+      life(
+        {
+          alive,
+          gone: () =>
+            resume(Effect.fail(new Gone({ what: "OpenCode's server exited" }))),
+        },
+        signal
+      );
+    });
+  const looked = (alive: () => void) =>
+    lookWhile(alive).pipe(
+      Effect.flatMap((listed) => {
         const ours = listed.data.find(
           (plugin) => plugin.id === CAWCO_PLUGIN_ID
         );
         if (ours?.state.status === "active") {
-          return;
+          return Effect.succeed(true);
         }
         if (ours) {
-          throw new Error(
-            `OpenCode at ${directory} failed to load CawCo's plugin (${CAWCO_PLUGIN_ID}), so it takes no session: ${ours.state.error}`
+          return Effect.fail(
+            new Error(
+              `OpenCode at ${directory} failed to load CawCo's plugin (${CAWCO_PLUGIN_ID}), so it takes no session: ${ours.state.error}`
+            )
           );
         }
-        await Bun.sleep(250);
-      }
-    },
-    signal ? { signal } : {}
+        return Effect.succeed(undefined);
+      })
+    );
+  yield* boundedWhileLive((alive) =>
+    Effect.raceFirst(
+      lookUntil({ every: PLUGIN_LOOK_MS }, looked(alive)),
+      listening(alive)
+    )
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.fail(
+        error instanceof UnansweredRead
+          ? new Error(
+              pluginNotLoadedSentence(
+                directory,
+                CAWCO_PLUGIN_ID,
+                secondsOf(error.after),
+                error.reason === "dead"
+              )
+            )
+          : error
+      )
+    )
   );
-  switch (loaded.kind) {
-    case "answered":
-      return;
-    case "unanswered":
-      throw new Error(
-        `OpenCode at ${directory} has not loaded CawCo's plugin (${CAWCO_PLUGIN_ID}) within ${timeoutMs / 1000} s, so it takes no session: its workspace judge, credential stamp and bounded shell would not run.`
-      );
-    default:
-      unhandled("read", loaded);
-  }
-};
+});
 
 /**
  * How long a location's MCP servers may take to connect before its first
@@ -308,20 +461,18 @@ const CATALOG_SETTLE_MS = 1000;
 const catalogSettled = new WeakMap<OpencodeClient, Set<string>>();
 
 /** Waits out a location's catalog refresh, once per location on each server. */
-const settleCatalog = async (
+const settleCatalog = Effect.fnUntraced(function* (
   client: OpencodeClient,
-  directory: string,
-  signal: AbortSignal
-): Promise<void> => {
+  directory: string
+) {
   const settled = catalogSettled.get(client) ?? new Set<string>();
   catalogSettled.set(client, settled);
   if (settled.has(directory)) {
     return;
   }
-  await Bun.sleep(CATALOG_SETTLE_MS);
-  signal.throwIfAborted();
+  yield* Effect.sleep(CATALOG_SETTLE_MS);
   settled.add(directory);
-};
+});
 
 /** An MCP server that had not connected when a location took its first prompt, and why. */
 export interface McpNotConnected {
@@ -357,14 +508,35 @@ export interface McpNotConnected {
  * server then waits {@link CATALOG_SETTLE_MS} more, for OpenCode's catalog
  * to take the servers' tools.
  */
-export const waitForMcp = async (
+export const waitForMcp = (
   client: OpencodeClient,
   directory: string,
   signal: AbortSignal,
   timeoutMs = MCP_CONNECT_TIMEOUT_MS
-): Promise<McpNotConnected[]> => {
-  type Listed = Awaited<ReturnType<OpencodeClient["mcp"]["list"]>>["data"];
-  const notConnected = (listed: Listed): McpNotConnected[] =>
+): Promise<McpNotConnected[]> =>
+  // The promise edge of mcpSettled.
+  runAbortable(mcpSettled(client, directory, timeoutMs), signal);
+
+/** How long a location's MCP list is let rest between two reads while a server there is still connecting. Ours. */
+const MCP_LOOK_MS = 250;
+/** How long CawCo's own server is given after it is dialled again, before the list is read again. Ours. */
+const MCP_REDIAL_MS = 1000;
+
+type McpListed = Awaited<ReturnType<OpencodeClient["mcp"]["list"]>>["data"];
+
+/** One read of a location's MCP list: settled with who did not connect, CawCo's server dialled again, or still connecting. */
+type McpLook =
+  | { readonly kind: "settled"; readonly unconnected: McpNotConnected[] }
+  | { readonly kind: "redialled" }
+  | { readonly kind: "connecting" };
+
+/** {@link waitForMcp}: the list read until nothing there is connecting, the whole wait one bounded read. */
+const mcpSettled = Effect.fnUntraced(function* (
+  client: OpencodeClient,
+  directory: string,
+  timeoutMs: number
+) {
+  const notConnected = (listed: McpListed): McpNotConnected[] =>
     listed.flatMap((server): McpNotConnected[] => {
       const { status } = server;
       switch (status.status) {
@@ -384,66 +556,89 @@ export const waitForMcp = async (
       }
       return [];
     });
-  const cawcoOf = (listed: Listed) =>
+  const cawcoOf = (listed: McpListed) =>
     listed.find((server) => server.name === CAWCO_MCP_SERVER)?.status;
-  let last: Listed | undefined;
-  const settled = await readWithin(
-    timeoutMs,
-    async (within) => {
-      for (;;) {
-        within.throwIfAborted();
-        const response = await client.mcp.list(at(directory), {
-          signal: within,
-        });
-        const listed = response.data;
-        last = listed;
-        const cawco = cawcoOf(listed);
-        if (cawco?.status === "needs_auth" || cawco?.status === "disabled") {
-          throw new Error(
-            `CawCo's MCP server at ${directory} is not connected (${cawco.status}${"error" in cawco ? `: ${cawco.error}` : ""}).`
-          );
-        }
-        // The hub away (a restart) or slow to answer is no refusal: CawCo's
-        // server is dialled again until the deadline, as Claude's launch gate
-        // dials its slot (claude.ts `#readCawcoSlot`).
-        if (cawco?.status === "failed") {
-          await client.experimental.mcp
-            .connect(
-              { server: CAWCO_MCP_SERVER, ...at(directory) },
-              { signal: within }
-            )
-            .catch(() => undefined);
-          await Bun.sleep(1000);
-          continue;
-        }
-        const connecting = listed.some(
-          (server) => server.status.status === "pending"
-        );
-        if (cawco?.status === "connected" && !connecting) {
-          return notConnected(listed);
-        }
-        await Bun.sleep(250);
-      }
-    },
-    { signal }
-  );
-  switch (settled.kind) {
-    case "answered":
-      await settleCatalog(client, directory, signal);
-      return settled.value;
-    case "unanswered": {
-      const cawco = last ? cawcoOf(last) : undefined;
-      if (last && cawco?.status === "connected") {
-        await settleCatalog(client, directory, signal);
-        return notConnected(last);
-      }
-      throw new Error(
-        cawco?.status === "failed"
-          ? `CawCo's MCP server at ${directory} did not connect within ${timeoutMs / 1000} seconds (failed: ${cawco.error}).`
-          : `CawCo's MCP server at ${directory} did not connect within ${timeoutMs / 1000} seconds.`
+  let last: McpListed | undefined;
+  const look = Effect.gen(function* () {
+    const response = yield* fromPromise((within) =>
+      client.mcp.list(at(directory), { signal: within })
+    );
+    const listed = response.data;
+    last = listed;
+    const cawco = cawcoOf(listed);
+    if (cawco?.status === "needs_auth" || cawco?.status === "disabled") {
+      return yield* Effect.fail(
+        new Error(
+          `CawCo's MCP server at ${directory} is not connected (${cawco.status}${"error" in cawco ? `: ${cawco.error}` : ""}).`
+        )
       );
     }
-    default:
-      unhandled("read", settled);
+    // The hub away (a restart) or slow to answer is no refusal: CawCo's
+    // server is dialled again until the deadline, as Claude's launch gate
+    // dials its slot (claude.ts `#readCawcoSlot`).
+    if (cawco?.status === "failed") {
+      yield* fromPromise((within) =>
+        client.experimental.mcp.connect(
+          { server: CAWCO_MCP_SERVER, ...at(directory) },
+          { signal: within }
+        )
+      ).pipe(Effect.ignore);
+      return { kind: "redialled" } satisfies McpLook;
+    }
+    const connecting = listed.some(
+      (server) => server.status.status === "pending"
+    );
+    if (cawco?.status === "connected" && !connecting) {
+      return {
+        kind: "settled",
+        unconnected: notConnected(listed),
+      } satisfies McpLook;
+    }
+    return { kind: "connecting" } satisfies McpLook;
+  });
+  // Read at once, then again MCP_LOOK_MS after each read, or MCP_REDIAL_MS
+  // after CawCo's server was dialled again.
+  const settled = yield* boundedRead(
+    timeoutMs,
+    look.pipe(
+      Effect.repeat(
+        Schedule.spaced(MCP_LOOK_MS).pipe(
+          Schedule.setInputType<McpLook>(),
+          Schedule.passthrough,
+          Schedule.while(({ input }) => input.kind !== "settled"),
+          Schedule.modifyDelay(({ input, duration }) =>
+            Effect.succeed(
+              input.kind === "redialled" ? MCP_REDIAL_MS : duration
+            )
+          )
+        )
+      )
+    )
+  ).pipe(
+    Effect.map((answer): McpNotConnected[] | undefined =>
+      answer.kind === "settled" ? answer.unconnected : undefined
+    ),
+    Effect.catch((error) =>
+      error instanceof UnansweredRead
+        ? Effect.succeed(undefined)
+        : Effect.fail(error)
+    )
+  );
+  if (settled) {
+    yield* settleCatalog(client, directory);
+    return settled;
   }
-};
+  // Not answered in time: the last list the server gave decides.
+  const cawco = last ? cawcoOf(last) : undefined;
+  if (last && cawco?.status === "connected") {
+    yield* settleCatalog(client, directory);
+    return notConnected(last);
+  }
+  return yield* Effect.fail(
+    new Error(
+      cawco?.status === "failed"
+        ? `CawCo's MCP server at ${directory} did not connect within ${timeoutMs / 1000} seconds (failed: ${cawco.error}).`
+        : `CawCo's MCP server at ${directory} did not connect within ${timeoutMs / 1000} seconds.`
+    )
+  );
+});

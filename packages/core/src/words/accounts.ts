@@ -11,6 +11,8 @@
  * shows each; a word marked "the app's alone" is one only the app says,
  * where the HIG asks for something the web does another way.
  */
+
+import { andList } from "@cawco/providers/names";
 import type {
   AccountHue,
   ColdMove,
@@ -18,7 +20,7 @@ import type {
   PlacementStrategy,
 } from "../accounts/kinds";
 import { commonWords } from "./common";
-import { andList, pad2 } from "./helpers";
+import { pad2 } from "./helpers";
 
 /** One strategy, as its card names it and its line explains it. */
 export interface StrategyWords {
@@ -68,6 +70,17 @@ export const accountsWords = {
   unnamed: "an account not signed in yet",
   /** A key account with no nickname: its last four characters. */
   keyTail: (tail: string) => `••••${tail}`,
+  /**
+   * An Antigravity account's sign-in method, as its picker row and its
+   * account name it (core harness/agy-account.ts `AgyMethod`): agy's four
+   * ACP methods.
+   */
+  agyMethods: {
+    "oauth-personal": "Antigravity · Google account",
+    "oauth-business": "Antigravity · Gemini Enterprise",
+    "gemini-api-key": "Antigravity · Gemini API key",
+    "agent-platform": "Antigravity · Agent Platform",
+  },
   /** What is wrong with an account, in its row's second line. */
   problem: {
     someoneElse: (machine: string) => `${machine} is signed in as someone else`,
@@ -173,7 +186,7 @@ export const accountsWords = {
     /** What a row says while its sign-in waits, the popover put away. */
     waitingCode: "Waiting for the code",
     waitingPaste: "Waiting for the pasted code",
-    /** The sign-in's label: "Sign in you@x.com on obelisk". */
+    /** The sign-in's label: "Sign in you@x.com on build-box". */
     signInOn: (verb: string, account: string, machine: string) =>
       `${verb} ${account} on ${machine}`,
     signOut: "Sign out on this machine",
@@ -194,7 +207,7 @@ export const accountsWords = {
         : `Signs out once its ${sessions === 1 ? "session rests" : `${sessions} sessions rest`}`,
     /** What a row's sign-in is for, beside the machine: "pi and OpenCode", "Codex". */
     signsInFor: (harnesses: readonly string[]) => andList(harnesses),
-    /** A row's ⋯ menu's subject: "you@x.com on obelisk". */
+    /** A row's ⋯ menu's subject: "you@x.com on build-box". */
     accountOn: (account: string, machine: string) => `${account} on ${machine}`,
     /**
      * The app's alone: a sign-out running on its row. A machine's answer
@@ -218,7 +231,11 @@ export const accountsWords = {
     openLink: "Open sign-in link",
     opening: "Opening…",
     thenPaste: "then paste the code",
+    /** Gemini Enterprise's: Google sends the browser back to the machine, whose address is pasted. */
+    thenPasteAddress: "then paste the redirect URL",
     codeLabel: "Code from the sign-in page",
+    /** Gemini Enterprise's field: the address the browser was sent back to. */
+    addressLabel: "Redirect URL",
     codePlaceholder: "Code",
     done: "Done",
     checking: "Checking…",
@@ -278,6 +295,10 @@ export const accountsWords = {
     send: "Send key",
     sending: "Sending…",
     sent: "Key sent",
+    /** An Antigravity key method's press: the key, or none for Agent Platform, set up on the machines ticked. */
+    connect: "Connect",
+    connecting: "Connecting…",
+    connected: "Connected",
     otherKey:
       "That's a different key from this account's; it was taken back off.",
     notTaken: "The machine didn't take the key.",
@@ -325,6 +346,15 @@ export const accountsWords = {
     signInOn: (machine: string) => `Sign in on ${machine}`,
     codeFor: (machine: string) => `Code for ${machine}`,
     pasteCode: "Paste the code",
+    /** Gemini Enterprise: the address the browser was sent back to, pasted in place of a code (words decided by Gemini 4 Neon, the project's `assets/b6a2f599/neon-ui-answer.md`). */
+    addressFor: (machine: string) => `Redirect URL for ${machine}`,
+    pasteAddress: "http://localhost:...",
+    /** The Google Cloud project and location a Gemini Enterprise or Agent Platform account runs in. */
+    gcpProject: "Google Cloud project",
+    gcpLocation: "Location",
+    /** What each field takes, in its own empty field. */
+    gcpProjectExample: "my-project",
+    gcpLocationExample: "us-central1",
     mismatch: (machine: string, who: string | null) =>
       `${machine} signed in as ${who ?? "another account"}, so it signed out again. Open the link again and sign in as the account you're adding.`,
     none: (harnesses: string) =>
@@ -407,8 +437,9 @@ export const accountsWords = {
       `Saved at-limit policy unreadable (${fields}). No automatic moves, compaction or filing until saved.`,
     move: "Move running sessions between accounts",
     /**
-     * ChatGPT's block, in place of the move settings (core `isChatgptPlan`,
-     * `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit.
+     * ChatGPT's block, in place of the move settings (core `routesOnePlan`,
+     * `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the
+     * limit. Antigravity, the other, has no At the limit step.
      */
     onePlan:
       "A ChatGPT session at its limit waits for its own plan to reset: OpenAI’s terms keep a ChatGPT session on its own plan. Its line offers to continue it on your OpenAI API key, charged per token, or on another agent or model.",

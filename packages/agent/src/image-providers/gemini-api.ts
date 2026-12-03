@@ -5,7 +5,12 @@ import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import { APICallError, generateText } from "ai";
 import { readHeld } from "../provider-accounts";
 import { ratioOf, sizeOf } from "./aspect";
-import type { ImageJob, ImageProvider, MadeImage } from "./provider";
+import {
+  generateWith,
+  type ImageJob,
+  type ImageProvider,
+  type MadeImage,
+} from "./provider";
 
 /**
  * Gemini on a Gemini API key, the official route billed per image
@@ -31,6 +36,7 @@ const GOOGLE_PROVIDER = "google";
  * (https://aistudio.google.com/docs/image-generation.md, "Use up to 14
  * reference images", read 2026-11-05).
  */
+// @limit external: Gemini image models take up to 14 reference images (aistudio.google.com/docs/image-generation.md, read 2026-11-05)
 const MAX_REFERENCES = 14;
 
 /**
@@ -339,7 +345,8 @@ const readiness: ImageProvider["readiness"] = () => {
       ? {
           ready: true,
           notes: [],
-          generate: (job, signal) => askGemini(key, job, signal),
+          generate: (job) =>
+            generateWith((signal) => askGemini(key, job, signal)),
         }
       : { ready: false, reason: imageGenerationWords.geminiNoKey() }
   );

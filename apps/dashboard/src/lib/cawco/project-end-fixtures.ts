@@ -24,7 +24,7 @@ const row = (
   state: StopRow["state"] = "running"
 ): StopRow => ({
   s: {
-    cwd: "/home/bewinxed/office",
+    cwd: "/home/you/office",
     id,
     machineId: "m1",
     offline: false,
@@ -79,7 +79,7 @@ const PLACES: StopJob["places"] = [
   {
     machineId: "m1",
     made: false,
-    path: "/home/bewinxed/office",
+    path: "/home/you/office",
     within: [
       { id: "hyucksfield", name: "HyucksField" },
       { id: "field-notes", name: "Field Notes" },
@@ -89,7 +89,7 @@ const PLACES: StopJob["places"] = [
   {
     machineId: "m2",
     made: true,
-    path: "/Users/sam/Documents/office-archive-2026",
+    path: "/Users/you/Documents/office-archive-2026",
     within: [],
   },
 ];

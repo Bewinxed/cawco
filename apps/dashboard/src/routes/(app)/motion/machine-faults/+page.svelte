@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * A machine whose fleet items didn't set up, in the machines list's own
-   * row and fault lines, with no hub: media-box as the hub held it on
+   * row and fault lines, with no hub: edge-runner as the hub held it on
    * 2026-10-23, 141 of 141 items failed with one cause (OpenCode not
    * installed there; the bench gives its own words for it), beside a
    * machine whose failures have three causes (two items with one, one with
@@ -100,8 +100,8 @@
   };
   const MACHINES = [
     {
-      machineId: "media-box",
-      name: "media-box",
+      machineId: "edge-runner",
+      name: "edge-runner",
       os: "linux",
       items: NIFTY,
       live: 0,

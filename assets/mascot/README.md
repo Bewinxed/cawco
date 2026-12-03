@@ -379,8 +379,8 @@ status names stay traced on disk and no file carries them.
    machine (a still, a picture made by image edit) goes into Backlot as a cast image first.
    `backlot_save_cast` takes an https or `data:` URL, which is too large to pass for a 1024 px
    picture, so create the prop with `backlot_save_cast` and upload each picture to Backlot's own
-   route: `curl -X POST -H 'Origin: https://backlot.bewinxed.com' -F 'file=@key.png' -F tag=study
-   https://backlot.bewinxed.com/api/cast/<entityId>/images` (the Origin header is SvelteKit's
+   route: `curl -X POST -H "Origin: $BACKLOT_ORIGIN" -F 'file=@key.png' -F tag=study
+   "$BACKLOT_ORIGIN/api/cast/<entityId>/images"`, `BACKLOT_ORIGIN` being the Backlot's origin (the Origin header is SvelteKit's
    cross-site check; the reply carries the new imageId). The head files' keys are cast "Caw bar
    head keys", framed as compacted-enter's take (the still box at 0.6248 box units a take pixel,
    its corner at take pixel (102, 132) of a 1024 frame).

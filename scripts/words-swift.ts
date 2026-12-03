@@ -16,8 +16,8 @@
  *
  * A word's body may use template literals, `?:`, `===`/`!==`/`<`/`>`/`<=`/
  * `>=`, `&&`/`||`/`!`, `??`, `+`/`-`, `.length`, `.join(sep)` and the
- * helpers in packages/core/src/words/helpers.ts (HELPERS: each has its Swift
- * twin here). Parameters are `string`, `number` (an `Int`), `boolean`,
+ * helpers in packages/core/src/words/helpers.ts and `andList` in
+ * packages/providers/src/names.ts (HELPERS: each has its Swift twin here). Parameters are `string`, `number` (an `Int`), `boolean`,
  * `string | null` or a string array. Anything else is refused by name, so a
  * word never means one thing on the web and another in the app.
  *
@@ -286,7 +286,7 @@ const ENUMS: { members: Member[]; swift: string }[] = [
 /** The helpers a word may call, and their Swift twins. */
 const HELPERS: Record<string, string> = {
   andList: [
-    '    /// "obelisk", "obelisk and mac", "a, b and c": names as a sentence lists them.',
+    '    /// "build-box", "build-box and mac", "a, b and c": names as a sentence lists them.',
     "    public static func andList(_ names: [String]) -> String {",
     '        names.count < 2 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]',
     "    }",

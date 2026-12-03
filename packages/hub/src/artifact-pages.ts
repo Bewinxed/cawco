@@ -9,7 +9,7 @@ import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { ElysiaStatus, problem } from "elysia";
 import { timedShowStep } from "./artifacts/service";
-import type { PageFrom } from "./artifacts/shapes";
+import type { PageFrom, WorkFolder } from "./artifacts/shapes";
 import type { ClosureContext } from "./closure-context";
 import type { ArtifactRow } from "./db/artifacts";
 import { artifactOrigin, projectOrigin } from "./db/previews";
@@ -28,12 +28,6 @@ import {
   pageSourcePaths,
 } from "./kept-blocks";
 import { sessionLabel } from "./labels";
-import {
-  awayProblem,
-  MachineProblem,
-  silentProblem,
-  unansweredIn,
-} from "./machine-answers";
 import type { PageBuilt, PageFolderProblem } from "./page-problems";
 import type { PreviewTarget } from "./preview";
 import { previewFrame, previewTargets, shownArtifact } from "./preview";
@@ -41,59 +35,57 @@ import { servedByMachine } from "./preview-machine";
 import type { OpenStop } from "./preview-stops";
 import {
   changeFolderFiles,
+  IMAGE_TYPES,
   readFolderBytes,
   readFolderFile,
 } from "./project-folder";
-import { unreachable } from "./unreachable";
 
 /**
  * A decision page to show (Projects spec §5.8): `decisions/<page>/` in the
  * session's project folder. The hub builds it (decision-page.ts) from a
- * `page.html`: with `dir`, the one in the session's work folder on its
- * machine; else the one in `decisions/<page>/` (Caw's, written with folder_write),
+ * `page.html`: with `dir`, the one in that work folder at its place (`at`,
+ * the session's own by default), read as the place's own sessions read
+ * it; else the one in `decisions/<page>/` (Caw's, written with folder_write),
  * else the page already published there is shown as it is. The built
  * `index.html` is committed by the session; a revision is another commit at
  * the same place, so the canvas and its picks stay.
  */
-/** Where page.html and what it names are read: the session's machine, or the project folder. */
-type PageOrigin =
-  { dir: string; machineId: string } | { projectId: string; folder: string };
+/**
+ * A work folder's files as its place's own sessions read them, by path in
+ * it, or why they weren't read, in a sentence ({@link workFiles}).
+ */
+type WorkRead =
+  | { dir: string; files: ReadonlyMap<string, Uint8Array> }
+  | { dir: string; unread: string };
 
 /**
- * Where a program's Images are read from: its work folder, the project's
- * folder, and on a revision the pictures its page shows and the machine
- * each is read on. A kept block's files (`block`, tsk-330) are pictures,
- * clips and sounds, a relative one in its session's project's folder
- * (core inline-blocks.ts `blockFile`).
+ * Where a program's Images are read from: its work folder's files, the
+ * project's folder, and on a revision the pictures its page shows and the
+ * machine each absolute one is read on. A kept block's files (`block`,
+ * tsk-330) are pictures, clips and sounds, a relative one in its session's
+ * project's folder (core inline-blocks.ts `blockFile`).
  */
 interface ImageAt {
   block?: { projectId: string | null };
-  dir?: string | undefined;
   inFolder?: true;
   readOn?: ((file: string) => string | undefined) | undefined;
   shown?: ReadonlyMap<string, Uint8Array> | undefined;
+  work?: WorkRead | undefined;
 }
-
-/** A page's machine that did not answer its read, in words: not connected, or silent. */
-const MACHINE_UNANSWERED = {
-  away: "Machine is not connected",
-  silent: "Machine did not answer",
-};
 
 export type ArtifactPagesContext = Pick<
   ClosureContext,
   | "artifactSessions"
   | "artifacts"
   | "board"
-  | "callFs"
   | "db"
   | "decisionsChanged"
+  | "machineFiles"
   | "machineName"
   | "previewListeners"
   | "previewService"
   | "previewUnavailable"
   | "readMachineMedia"
-  | "registry"
   | "streams"
 >;
 
@@ -400,66 +392,51 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     return read;
   };
 
-  /** Reads page.html and what it names from `origin`; a refusal when page.html is not there. */
-  const pageSources = async (origin: PageOrigin) => {
-    if ("projectId" in origin) {
-      return await folderPageSources(origin);
-    }
-    const agent = ctx.registry.agent(origin.machineId);
-    if (!agent) {
-      return awayProblem(origin.machineId, MACHINE_UNANSWERED.away);
-    }
-    const readText = async (path: string) => {
-      const read = await ctx.callFs(origin.machineId, agent, {
-        op: "read",
-        path,
+  /**
+   * Every file of work folder `work`, by its path in it, read as its
+   * place's own sessions read them (place-reads.ts `folderAt`,
+   * design-files.ts); or why not, in a sentence.
+   */
+  const workFiles = async (work: WorkFolder): Promise<WorkRead> => {
+    const files = await ctx.machineFiles.folder(work.reader, work.dir);
+    return Array.isArray(files)
+      ? {
+          dir: work.dir,
+          files: new Map(files.map((file) => [file.path, file.bytes])),
+        }
+      : { dir: work.dir, unread: files.response.detail };
+  };
+
+  /** page.html in work folder `work` and what it names beside it; a refusal when its folder or page.html can't be read. */
+  const workPageSources = (work: WorkRead) => {
+    if ("unread" in work) {
+      return problem(404, {
+        code: "page-source-missing",
+        detail: work.unread,
       });
-      switch (read.kind) {
-        case "unanswered":
-          throw new MachineProblem(
-            unansweredIn(origin.machineId, read, MACHINE_UNANSWERED)
-          );
-        case "answered":
-          return read.value.ok ? read.value.result : undefined;
-        default:
-          throw unreachable(read);
-      }
-    };
-    const file = posix.join(origin.dir, "page.html");
-    const page = await ctx.callFs(origin.machineId, agent, {
-      op: "read",
-      path: file,
-    });
-    if (page.kind === "unanswered") {
-      return unansweredIn(origin.machineId, page, MACHINE_UNANSWERED);
     }
-    const source = page.value.ok ? page.value.result : undefined;
+    const text = (path: string) => {
+      const bytes = work.files.get(posix.normalize(path));
+      return bytes && Buffer.from(bytes).toString("utf8");
+    };
+    const source = text("page.html");
     if (source === undefined) {
       return problem(404, {
         code: "page-source-missing",
-        detail: `${file} is not there; write the page as page.html in that folder, from the skill's kit/page.html.`,
+        detail: `${posix.join(work.dir, "page.html")} is not there; write the page as page.html in that folder, from the skill's kit/page.html.`,
       });
     }
     const found: { source: string; sources: PageSources } = {
       source,
       sources: {
-        mockup: (id) =>
-          readText(posix.join(origin.dir, "mockups", `${id}.html`)),
-        image: async (path) => {
-          const read = await ctx.readMachineMedia(
-            origin.machineId,
-            posix.join(origin.dir, path)
+        mockup: (id) => Promise.resolve(text(`mockups/${id}.html`)),
+        image: (path) => {
+          const bytes = work.files.get(posix.normalize(path));
+          const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
+          const mediaType = IMAGE_TYPES[extension];
+          return Promise.resolve(
+            bytes && mediaType ? { bytes, mediaType } : undefined
           );
-          // Not there is the machine's refusal; no answer is not "not there".
-          if (read === "offline") {
-            throw new MachineProblem(
-              awayProblem(origin.machineId, MACHINE_UNANSWERED.away)
-            );
-          }
-          if (read === "timeout") {
-            throw new MachineProblem(silentProblem(MACHINE_UNANSWERED.silent));
-          }
-          return "refused" in read ? undefined : read;
         },
       },
     };
@@ -478,11 +455,12 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     image: () => Promise.resolve(undefined),
   };
 
-  /** page.html and what it names, for `from`; or the page already published, or why neither. */
+  /** page.html and what it names, for `from` (its work folder's files read already, `work`); or the page already published, or why neither. */
   const artifactPageSources = async (
     row: InstanceRow,
     folder: string,
-    from: { html: string } | { dir: string } | { folder: true }
+    from: { html: string } | { work: WorkFolder } | { folder: true },
+    work: WorkRead | undefined
   ) => {
     if ("html" in from) {
       const inline: { source: string; sources: PageSources } = {
@@ -491,10 +469,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       };
       return inline;
     }
-    const read =
-      "dir" in from
-        ? await pageSources({ dir: from.dir, machineId: row.machineId })
-        : await inFolder(row, folder);
+    const read = work ? workPageSources(work) : await inFolder(row, folder);
     if (read) {
       return read;
     }
@@ -524,6 +499,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   };
 
   /** The most one Image's file may hold. Our bound: a page's pictures load with it. */
+  // @limit measured: the largest update of a canvas artifact is 572 KiB, an upper bound for one image (artifact_updates on build-box, 2026-11-26)
   const IMAGE_LIMIT = 2 * 1024 * 1024;
 
   /** Why an Image's file wasn't read: its machine (`machine`, null for the session's own) not connected or not answering. */
@@ -539,22 +515,24 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       : `${subject} didn't answer.`;
   };
 
-  /** Where Image `file` stands: its path, or why it names none, in a sentence (`problem`). */
-  const imagePath = (
+  /** A relative Image `file` in its work folder's files, or why it isn't there, in a sentence. */
+  const workImage = (
     file: string,
     at: ImageAt
-  ): { path: string } | { problem: string } => {
-    if (file.startsWith("/")) {
-      return { path: file };
-    }
-    if (at.dir) {
-      return { path: posix.join(at.dir, file) };
-    }
-    return {
-      problem: at.inFolder
+  ): { bytes: Uint8Array } | string => {
+    const { work } = at;
+    if (!work) {
+      return at.inFolder
         ? "the project's folder keeps text only: name the picture by its absolute path on your machine."
-        : "a file beside the program needs your work folder: publish with dir, or name the picture by its absolute path.",
-    };
+        : "a file beside the program needs your work folder: publish with dir, or name the picture by its absolute path.";
+    }
+    if ("unread" in work) {
+      return work.unread;
+    }
+    const bytes = work.files.get(posix.normalize(file));
+    return bytes
+      ? { bytes }
+      : `${posix.join(work.dir, file)} is not in its work folder.`;
   };
 
   /** A kept block's file named by its path `path` in its session's project's folder, or why it can't be read there, in a sentence. */
@@ -580,28 +558,21 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     if (named?.on === "folder") {
       return blockFolderFile(file, named.path, at.block?.projectId ?? null);
     }
-    const where = imagePath(file, at);
-    if ("problem" in where) {
-      return where.problem;
+    if (!file.startsWith("/")) {
+      return workImage(file, at);
     }
-    // A path names a file on one machine: a revision's on the machine its picture or folder is on (artifacts/service.ts `revisionReadsOn`).
+    // An absolute path names a file on one machine: a revision's on the machine its picture is on (kinds/page.ts `revisionReadsOn`).
     const machine = at.readOn ? at.readOn(file) : row.machineId;
     if (!machine) {
       return "the page doesn't know which machine its file is on: name the picture by its absolute path on your machine.";
     }
-    const read = await ctx.readMachineMedia(machine, where.path);
+    const read = await ctx.readMachineMedia(machine, file);
     if (read === "offline" || read === "timeout") {
       return machineAway(read, machine === row.machineId ? null : machine);
     }
     return "refused" in read ? read.refused : read;
   };
 
-  /**
-   * A decision page's program, for `from`: given inline, a work folder's
-   * page.oui on the session's machine, or the project folder's
-   * `decisions/<name>/page.oui` (Caw's); undefined when `from` holds none,
-   * and the page is HTML.
-   */
   /** A decision page's program in `folder`, else a kept block's of its name (kept-blocks.ts); undefined for neither. */
   const folderProgram = async (projectId: string, folder: string) =>
     (await folderText(projectId, `${folder}/${PROGRAM_FILE}`)) ??
@@ -610,36 +581,35 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       `${blockFolder(posix.basename(folder))}/${PROGRAM_FILE}`
     ));
 
+  /**
+   * A decision page's program, for `from`: given inline, its work folder's
+   * page.oui (its files read already, `work`), or the project folder's
+   * `decisions/<name>/page.oui` (Caw's); undefined when `from` holds none,
+   * and the page is HTML.
+   */
+
   const programFrom = async (
     row: InstanceRow,
     folder: string,
-    from: PageFrom
+    from: PageFrom,
+    work: WorkRead | undefined
   ) => {
     if ("program" in from) {
       const given: ImageAt & { text: string } = {
         text: from.program,
-        dir: from.dir,
+        work,
         shown: from.shown,
         readOn: from.readOn,
       };
       return given;
     }
-    if ("dir" in from) {
-      const agent = ctx.registry.agent(row.machineId);
-      if (!agent) {
-        return awayProblem(row.machineId, MACHINE_UNANSWERED.away);
-      }
-      const read = await ctx.callFs(row.machineId, agent, {
-        op: "read",
-        path: posix.join(from.dir, PROGRAM_FILE),
-      });
-      if (read.kind === "unanswered") {
-        return unansweredIn(row.machineId, read, MACHINE_UNANSWERED);
-      }
-      const inDir: (ImageAt & { text: string }) | undefined = read.value.ok
-        ? { text: read.value.result, dir: from.dir }
+    if ("work" in from) {
+      const program =
+        work && "files" in work ? work.files.get(PROGRAM_FILE) : undefined;
+      const inWork: (ImageAt & { text: string }) | undefined = program
+        ? { text: Buffer.from(program).toString("utf8"), work }
         : undefined;
-      return inDir;
+      return inWork;
     }
     if ("folder" in from && row.projectId) {
       const text = await folderProgram(row.projectId, folder);
@@ -652,11 +622,11 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   };
 
   /**
-   * An Image's file: an absolute path on the session's machine, or one in
-   * the work folder the program came from; on a revision, read on the
-   * machine its picture or folder is on, and a picture the page shows whose
-   * file no longer stands there (or whose machine is away) is the one the
-   * page keeps (artifacts/service.ts `PageFrom`).
+   * An Image's file: an absolute path on the session's machine (on a
+   * revision, the machine its picture was read on), or one in the work
+   * folder the program came from, read at its place; a picture the page
+   * shows whose file no longer stands there (its folder gone, its machine
+   * away) is the one the page keeps (artifacts/shapes.ts `PageFrom`).
    */
   const programImage = async (
     row: InstanceRow,
@@ -768,6 +738,31 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     ctx.decisionsChanged(projectId);
   };
 
+  /** A decision page built from its program, its Images read where `program` says they are. */
+  const builtProgram = async (
+    row: InstanceRow,
+    program: ImageAt & { text: string },
+    artifact: ArtifactNamed
+  ) => {
+    const at: ImageAt = isBlockProgram(program.text)
+      ? { ...program, block: { projectId: row.projectId ?? null } }
+      : program;
+    const built = await buildProgram(
+      program.text,
+      (file) => programImage(row, file, at),
+      artifact,
+      ctx.db.decides.kinds()
+    );
+    if (built instanceof ElysiaStatus) {
+      return built;
+    }
+    const page: { html: string; program?: BuiltProgram } = {
+      html: built.html,
+      program: built,
+    };
+    return page;
+  };
+
   /** A page built from `from`, its project's folder untouched ({@link keptArtifactPage} keeps it there). */
   const buildArtifactPage = async (
     row: InstanceRow,
@@ -776,28 +771,14 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     artifact: ArtifactNamed
   ) => {
     const folder = `decisions/${name}`;
-    const program = await programFrom(row, folder, from);
+    const work =
+      "work" in from && from.work ? await workFiles(from.work) : undefined;
+    const program = await programFrom(row, folder, from, work);
     if (program instanceof ElysiaStatus) {
       return program;
     }
     if (program) {
-      const at: ImageAt = isBlockProgram(program.text)
-        ? { ...program, block: { projectId: row.projectId ?? null } }
-        : program;
-      const built = await buildProgram(
-        program.text,
-        (file) => programImage(row, file, at),
-        artifact,
-        ctx.db.decides.kinds()
-      );
-      if (built instanceof ElysiaStatus) {
-        return built;
-      }
-      const page: { html: string; program?: BuiltProgram } = {
-        html: built.html,
-        program: built,
-      };
-      return page;
+      return await builtProgram(row, program, artifact);
     }
     if ("program" in from) {
       return problem(400, {
@@ -805,7 +786,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
         detail: "A program is required.",
       });
     }
-    const read = await artifactPageSources(row, folder, from);
+    const read = await artifactPageSources(row, folder, from, work);
     if (read instanceof ElysiaStatus || !("source" in read)) {
       return read;
     }

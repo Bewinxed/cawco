@@ -1,22 +1,21 @@
 import type { Bounded } from "@cawco/core/bounded";
-import { readWithin } from "@cawco/core/bounded";
+import { QUIET_MS } from "@cawco/core/bounded";
 import type { CommandQueue } from "@cawco/core/commands/controls";
 import { type FsOp, SPAWN_REPLY } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
-import { detach } from "@cawco/core/detach";
+import { boundedWhileMoving } from "@cawco/core/effect/bounded";
 import type { FrameEnvelope, HubEnvelope } from "@cawco/core/envelopes";
-import type { FleetSkillMeta } from "@cawco/core/fleet";
 import { READ_SKILL_FOLDER } from "@cawco/core/fleet";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import type { ControlPayload, InstanceRow } from "@cawco/core/protocol";
 import { CONTROL_ABANDON } from "@cawco/core/session/controls";
 import { machineReadWords } from "@cawco/core/words/machine-reads";
-import { problem } from "elysia";
-import type { ClosureContext } from "./closure-context";
-import { SPAWN_START_TIMEOUT_MS } from "./config";
-import { keptSend } from "./db/sends";
-import type { FolderSkillBody, SessionLocation } from "./hub-shapes";
+import { Context, Deferred, Effect, Layer, Schema } from "effect";
+import { Db, type DbShape } from "./db";
+import { HandoverState } from "./handover-state";
+import type { SessionLocation } from "./hub-shapes";
+import { HubLifetime, type HubLifetimeShape } from "./lifetime";
 import {
   answerOf,
   type CallAnswer,
@@ -24,44 +23,108 @@ import {
   type ControlResult,
   type FsAnswer,
   fsAnswerOf,
+  MACHINE_DISCONNECTED,
   parsedAs,
 } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
-
+import { MachineWords } from "./machine-words";
+import { Registry, type RegistryShape } from "./registry";
 import { sessionControl } from "./session-word";
-import type { CheckedFolder, SkillFolderReader } from "./skills";
-import {
-  bindSkillSource,
-  FOLDER_CHANGED,
-  folderOf,
-  parseSkillSource,
-  readCheckedFolder,
-} from "./skills";
-import { MACHINE_DISCONNECTED } from "./spawns";
+import type { SkillFolderReader } from "./skills";
+import { bindSkillSource, folderOf, readCheckedFolder } from "./skills";
 import { unreachable } from "./unreachable";
 import type { MachineSocket } from "./wire-socket";
-import { caughtUp } from "./wire-socket";
+import { caughtUp, sendToMachine as writeToMachine } from "./wire-socket";
 
-/** How long a machine is given to hear that the hub let a read go (core `CONTROL_ABANDON`): one map lookup there. */
-const ABANDON_MS = 5000;
 /** Deduplicate recently orphaned replies without retaining every request forever. */
 const UNROUTED_REPLY_LIMIT = 4096;
 
-export type MachineCallsContext = Pick<
-  ClosureContext,
-  | "db"
-  | "fleetChanged"
-  | "machineName"
-  | "machinePresence"
-  | "presenced"
-  | "registry"
-  | "sendToMachine"
-  | "silentWords"
-  | "skillChoices"
-  | "unansweredError"
->;
+/**
+ * `answer` waited on while its machine says it works on it: let go one
+ * quiet spell (core bounded.ts `QUIET_MS`) after the last beat that named
+ * it, `namedAt()` (or after it was sent, when none has yet), as
+ * {@link Bounded}.
+ */
+const answeredWhileNamed = (
+  namedAt: () => number,
+  answer: Deferred.Deferred<ControlResult>
+): Effect.Effect<Bounded<ControlResult>> =>
+  boundedWhileMoving(QUIET_MS, namedAt, Deferred.await(answer)).pipe(
+    Effect.map((value): Bounded<ControlResult> => ({
+      kind: "answered",
+      value,
+    })),
+    Effect.catchTag("Unanswered", ({ after, reason }) =>
+      Effect.succeed<Bounded<ControlResult>>({
+        kind: "unanswered",
+        after,
+        reason,
+      })
+    )
+  );
 
-export const createMachineCalls = (ctx: MachineCallsContext) => {
+/** A call's asker stopped waiting for its answer (its `letGo` signal aborted) before it came. */
+class LetGo extends Schema.TaggedError<LetGo>()("LetGo", {}) {}
+
+/** Fails with {@link LetGo} once `signal` aborts: at once when it has already. */
+const whenLetGo = (signal: AbortSignal): Effect.Effect<never, LetGo> =>
+  Effect.callback<never, LetGo>((resume) => {
+    const go = () => resume(Effect.fail(new LetGo()));
+    if (signal.aborted) {
+      go();
+      return;
+    }
+    signal.addEventListener("abort", go, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", go));
+  });
+
+/** What the machine calls read, each when it is called: the hub's services they are built from. */
+interface MachineCallsDeps {
+  db: DbShape;
+  lifetime: HubLifetimeShape;
+  machinePresence: HandoverState["Service"]["machinePresence"];
+  registry: RegistryShape;
+  words: Pick<
+    MachineWords["Service"],
+    "machineName" | "silentWords" | "unansweredError"
+  >;
+}
+
+const make = ({
+  db,
+  lifetime,
+  machinePresence,
+  registry,
+  words: { machineName, silentWords, unansweredError },
+}: MachineCallsDeps) => {
+  /**
+   * A SEND NO PROCESS TOOK WAITS FOR THE SESSION'S NEXT PROCESS, NOT A TIMER.
+   * When each session last had a process event: a start or attach sent to
+   * its machine, its launch up, its machine listing it attached, or its
+   * process ended (asleep, or settled by a beat). A send its machine hands
+   * back (sends.ts `takeBack`) is owed; when no such event has come since it
+   * was handed over, the session waits in {@link waitingForProcess} and
+   * nothing owed to it goes until one does. Handed straight back out, one
+   * send to a session no agent held went round 7,300 times in 40 minutes
+   * (2026-10-13).
+   */
+  const processAt = new Map<string, number>();
+  const waitingForProcess = new Set<string>();
+  /** A process event for `instanceId`; whether its owed sends were waiting on one. */
+  const processEvent = (instanceId: string): boolean => {
+    processAt.set(instanceId, Date.now());
+    return waitingForProcess.delete(instanceId);
+  };
+  /** The one way a command leaves this hub for a machine: a start or attach sent is a process event. */
+  const sendToMachine = (socket: MachineSocket, frame: HubEnvelope): void => {
+    const instanceId =
+      frame.verb === "spawn"
+        ? (frame.instanceId ?? frame.payload.instanceId)
+        : undefined;
+    if (instanceId) {
+      processEvent(instanceId);
+    }
+    writeToMachine(socket, frame);
+  };
   /**
    * Controls a REST call is waiting on, by `requestId`. A dashboard's control is
    * answered over the socket it asked on; a route has nothing to hold the reply
@@ -82,11 +145,42 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
       socketId: string | undefined;
     }
   >();
+  /**
+   * A CALL WAITS WHILE ITS MACHINE WORKS ON IT. When a beat of its machine
+   * last named each request the hub waits on, by request id: every beat
+   * names the hub's requests the machine holds running (agent
+   * request-record.ts `runningIds`, core protocol.ts `HeartbeatPayload`
+   * `working`). A call whose request no beat has named for one quiet spell
+   * is let go (`answeredWhileNamed`), so no call has a number of its own:
+   * a slow machine that works is waited on, one that stopped is not.
+   */
+  const namedAt = new Map<string, number>();
+  /**
+   * The requests the hub sent that no call parks an answer for, by id: a
+   * dashboard's request the hub forwarded (server.ts `forward`), a
+   * launch's start (launches.ts `launchGoes`). What the machine's beat
+   * names for them is heard too, and one not named for a quiet spell is
+   * lapsed ({@link watchSent}). Each is done at its answer.
+   */
+  const watched = new Map<string, Deferred.Deferred<void>>();
+  /**
+   * A beat of `machineId` named `ids` running: each the hub waits on is
+   * named now. Heard as the beat is read off the socket (server.ts
+   * `agentMessage`), before it waits its turn to be worked.
+   */
+  const beatNamed = (ids: readonly string[]): void => {
+    const now = Date.now();
+    for (const id of ids) {
+      if (waiting.has(id) || watched.has(id)) {
+        namedAt.set(id, now);
+      }
+    }
+  };
   /** A call to `machineId` now waits on the socket the machine has now. */
   const waitOn = (requestId: string, machineId: string): void => {
     waitingMachines.set(requestId, {
       machineId,
-      socketId: ctx.registry.agent(machineId)?.id,
+      socketId: registry.agent(machineId)?.id,
       again: undefined,
     });
   };
@@ -96,7 +190,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    * acknowledged, when it takes requests.
    */
   const resendHeld = (machineId: string): void => {
-    const agent = ctx.registry.agent(machineId);
+    const agent = registry.agent(machineId);
     if (!agent) {
       return;
     }
@@ -108,53 +202,13 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
         call.again
       ) {
         call.socketId = agent.id;
-        ctx.sendToMachine(agent, call.again);
+        sendToMachine(agent, call.again);
         again += 1;
       }
     }
     if (again > 0) {
       console.info(
-        `[hub] ${ctx.machineName(machineId)} is back: ${again} request(s) held for it sent again under their own ids`
-      );
-    }
-  };
-  /**
-   * The machine registered again: every send a session it runs was handed
-   * and has not read goes again, in the order accepted, under its own
-   * hand-off. One handed on a link that dropped may never have reached the
-   * machine: on 2026-10-20 a delegate's brief, handed 143 ms before its
-   * machine's link was cut, stayed pending while its session sat idle, and
-   * its item never started (link-under-load lane 11). The agent takes a
-   * send it had already as had, never as a second turn (session.ts
-   * `#handedBefore`): taken, it says so; held by its process, it says that.
-   * A send owed is not handed here: it goes when its hold ends. Nor is one
-   * its harness has said it holds (`held`): a process has it. An agent that
-   * restarted adopts a live Claude process and tells the hub which sends its
-   * CLI holds (claude.ts `adopt`, MESSAGES_HELD), but keeps none of them as
-   * its own hand-offs, so one handed again here would reach that CLI twice.
-   */
-  const handAgain = (machineId: string, instanceIds: string[]): void => {
-    const agent = ctx.registry.agent(machineId);
-    if (!agent) {
-      return;
-    }
-    let again = 0;
-    for (const instanceId of instanceIds) {
-      for (const send of ctx.db.sendsIn(instanceId, ["pending"])) {
-        if (send.owedHeld || send.held || !(send.delivery && send.envelope)) {
-          continue;
-        }
-        const envelope = keptSend(send.envelope);
-        if (!envelope) {
-          continue;
-        }
-        ctx.sendToMachine(agent, ctx.presenced(envelope));
-        again += 1;
-      }
-    }
-    if (again > 0) {
-      console.info(
-        `[hub] ${ctx.machineName(machineId)} is back: ${again} unread send(s) handed to it again under their own hand-offs`
+        `[hub] ${machineName(machineId)} is back: ${again} request(s) held for it sent again under their own ids`
       );
     }
   };
@@ -168,14 +222,14 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    */
   const lapsed = new Map<
     string,
-    { machineId: string; sentAt: number; timeoutMs: number; what?: string }
+    { lapsedAt: number; machineId: string; sentAt: number; what?: string }
   >();
   const noteLapsed = (
     requestId: string,
     call: {
+      lapsedAt: number;
       machineId: string;
       sentAt: number;
-      timeoutMs: number;
       what?: string;
     }
   ): void => {
@@ -197,11 +251,11 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
     lapsed.delete(requestId);
     console.warn(
       machineReadWords.lateLine(
-        ctx.machineName(call.machineId),
+        machineName(call.machineId),
         call.what ?? "a request",
         requestId,
-        Date.now() - call.sentAt - call.timeoutMs,
-        call.timeoutMs
+        Date.now() - call.sentAt,
+        Date.now() - call.lapsedAt
       )
     );
     return true;
@@ -256,7 +310,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
     socket: MachineSocket,
     frame: T
   ): T => {
-    ctx.sendToMachine(socket, frame);
+    sendToMachine(socket, frame);
     return frame;
   };
 
@@ -268,21 +322,21 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    * next register ({@link resendHeld}), as one in flight when its link
    * dropped is; offline, it is not sent (unanswered, reason "dead"). Asked
    * while away, a create's inputs write failed at once with "isn't
-   * connected" while the machine was back 3 s later (2026-10-20). One that
-   * will not answer is unanswered, reason "timeout"; an answered frame with
-   * `ok: false` is the machine's refusal.
+   * connected" while the machine was back 3 s later (2026-10-20). One its
+   * machine's beats stop naming is unanswered, reason "timeout", a quiet
+   * spell after ({@link awaitFrame}); an answered frame with `ok: false` is
+   * the machine's refusal.
    */
-  const callAgent = <K extends ControlName>(
+  const askMachine = <K extends ControlName>(
     machineId: string,
     method: K,
     args: ControlArgs<K>,
-    timeoutMs: number,
     harness?: HarnessKind,
     instanceId?: string
-  ): Promise<Bounded<ControlAnswer<K>>> => {
-    const agent = ctx.registry.agent(machineId);
-    if (!agent && ctx.machinePresence(machineId).kind !== "reconnecting") {
-      return Promise.resolve({ kind: "unanswered", reason: "dead", after: 0 });
+  ): Effect.Effect<Bounded<ControlAnswer<K>>> => {
+    const agent = registry.agent(machineId);
+    if (!agent && machinePresence(machineId).kind !== "reconnecting") {
+      return Effect.succeed({ kind: "unanswered", reason: "dead", after: 0 });
     }
 
     const requestId = crypto.randomUUID();
@@ -293,7 +347,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
       ...(harness && { harness }),
       ...(instanceId && { instanceId }),
     };
-    return awaitReply(machineId, method, requestId, timeoutMs, () => {
+    return replyTo(machineId, method, requestId, () => {
       const frame = {
         verb: "control",
         machineId,
@@ -302,14 +356,24 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
       } satisfies HubEnvelope<"control">;
       // Away: held, with no socket, for its machine's next register.
       if (agent) {
-        ctx.sendToMachine(agent, frame);
+        sendToMachine(agent, frame);
       }
       return frame;
     });
   };
 
+  /** The promise edge of {@link askMachine}. */
+  const callAgent = <K extends ControlName>(
+    machineId: string,
+    method: K,
+    args: ControlArgs<K>,
+    harness?: HarnessKind,
+    instanceId?: string
+  ): Promise<Bounded<ControlAnswer<K>>> =>
+    lifetime.run(askMachine(machineId, method, args, harness, instanceId));
+
   /**
-   * A read's answer: one held past its deadline with its machine still away
+   * A read's answer: one let go with its machine still away
    * (MACHINE_DISCONNECTED) is its machine not connected, unanswered "dead",
    * as a read asked of a machine already gone is, so the read's own words
    * for an offline machine say it and its route answers `awayProblem`.
@@ -326,45 +390,6 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
       ? { kind: "unanswered", reason: "dead", after: 0 }
       : answer;
 
-  /** Asks a session's process `method` directly and reads its answer ({@link asRead}). */
-  const readSessionProcess = async <K extends ControlName>(
-    row: { id: string; machineId: string },
-    method: K,
-    args: ControlArgs<K>
-  ): Promise<Bounded<ControlAnswer<K>>> => {
-    const requestId = crypto.randomUUID();
-    return asRead(
-      await awaitReply(
-        row.machineId,
-        method,
-        requestId,
-        READ_TIMEOUT_MS,
-        () => {
-          const agent = ctx.registry.agent(row.machineId);
-          return agent
-            ? sendAnswerable(
-                agent,
-                sessionControl(row, requestId, method, args)
-              )
-            : undefined;
-        }
-      )
-    );
-  };
-
-  /** {@link callAgent} for a method that only reads: its answer {@link asRead}. */
-  const readAgent = async <K extends ControlName>(
-    machineId: string,
-    method: K,
-    args: ControlArgs<K>,
-    timeoutMs: number,
-    harness?: HarnessKind,
-    instanceId?: string
-  ): Promise<Bounded<ControlAnswer<K>>> =>
-    asRead(
-      await callAgent(machineId, method, args, timeoutMs, harness, instanceId)
-    );
-
   /**
    * The machine a skill folder's source names by its host (skills.ts
    * `bindSkillSource`): its machineId, its hostname, or that hostname as the
@@ -373,7 +398,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    */
   const skillFolderMachine = (host: string): string => {
     const needle = host.toLowerCase();
-    const matches = ctx.db
+    const matches = db
       .namedMachines()
       .filter(
         (machine) =>
@@ -394,7 +419,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
 
   /** A local skill source's own name for `machineId`: its fleet name, else its id when another machine shares that name. */
   const skillFolderHost = (machineId: string): string => {
-    const machines = ctx.db.namedMachines();
+    const machines = db.namedMachines();
     const machine = machines.find((one) => one.machineId === machineId);
     if (!machine) {
       return machineId;
@@ -410,64 +435,6 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
   };
 
   /**
-   * A skill stored from a folder on a machine (`file://<machine>/<path>`),
-   * read and checked through its agent before anything is stored: refused
-   * in its words when it can't be, and when it no longer holds the files the
-   * person approved (`contentHash`, skills.ts `FOLDER_CHANGED`). The PUT
-   * route's way in for such a source, which answers its refusals; undefined
-   * for any other source.
-   */
-  const installFromFolder = async (name: string, body: FolderSkillBody) => {
-    if (parseSkillSource(body.source)?.kind !== "file") {
-      return;
-    }
-    const folder = folderOf(body.source);
-    if (!folder) {
-      return problem(400, {
-        code: "skill-folder-unnamed",
-        detail: `${body.source} names no machine: write it as file://<machine>/<path>`,
-      });
-    }
-    let read: CheckedFolder;
-    try {
-      read = await readCheckedFolder(
-        folder.machine,
-        folder.path,
-        readSkillFolder
-      );
-    } catch (error) {
-      return problem(400, {
-        code: "skill-folder-unread",
-        detail: error instanceof Error ? error.message : String(error),
-      });
-    }
-    if (body.contentHash !== undefined && body.contentHash !== read.hash) {
-      return problem(409, {
-        code: "skill-folder-changed",
-        detail: FOLDER_CHANGED,
-      });
-    }
-    const skill = ctx.db.putSkill({
-      name,
-      source: body.source,
-      enabled: body.enabled,
-      projectId: body.projectId,
-      areaId: body.areaId,
-      hash: read.hash,
-      bytes: read.files.reduce(
-        (total, file) =>
-          total + Buffer.byteLength(file.contentBase64, "base64"),
-        0
-      ),
-      files: read.files,
-    });
-    ctx.skillChoices.delete(name);
-    ctx.fleetChanged();
-    const installed: FleetSkillMeta = skill;
-    return installed;
-  };
-
-  /**
    * A skill install from a folder, bound before it is asked or run, in Full
    * Send too: the caller's machine named in its source (skills.ts
    * `bindSkillSource`), the folder read and checked through that machine's
@@ -479,7 +446,9 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
   const bindFolderInstall = async (
     actor: InstanceRow,
     name: string,
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    /** Its asker's: the folder's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<Record<string, unknown>> => {
     if (
       name !== "admin_skills_write" ||
@@ -490,7 +459,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
     }
     const source = bindSkillSource(input.source, {
       hostname: skillFolderHost(actor.machineId),
-      home: ctx.db
+      home: db
         .machineFacts()
         .find((agent) => agent.machineId === actor.machineId)?.home,
     });
@@ -501,7 +470,7 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
     const { hash } = await readCheckedFolder(
       folder.machine,
       folder.path,
-      readSkillFolder
+      skillFolderReader(signal)
     );
     return { ...input, source, contentHash: hash };
   };
@@ -509,173 +478,196 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
   /**
    * A skill folder's files, read off the machine `host` names through its
    * agent (agent fleet.ts `readSkillFolder`, which keeps the read inside the
-   * folder and under core's `SKILL_FOLDER_LIMIT_BYTES`). Throws the
-   * machine's own sentence when it will not.
+   * folder). Throws the machine's own sentence when it will not. Each read is
+   * let go once `signal`, its asker's, aborts.
    */
-  const readSkillFolder: SkillFolderReader = async (host, path) => {
-    const machineId = skillFolderMachine(host);
-    const asked = await readAgent(
-      machineId,
-      READ_SKILL_FOLDER,
-      [path],
-      READ_TIMEOUT_MS
-    );
-    switch (asked.kind) {
-      case "unanswered":
-        throw ctx.unansweredError(machineId, asked, `reading ${path}`);
-      case "answered":
-        break;
-      default:
-        throw unreachable(asked);
-    }
-    if (!asked.value.ok) {
-      throw new Error(
-        asked.value.error ??
-          `${ctx.machineName(machineId)} could not read ${path}`
-      );
-    }
-    return asked.value.result;
-  };
+  const skillFolderReader =
+    (signal: AbortSignal): SkillFolderReader =>
+    async (host, path) => {
+      const machineId = skillFolderMachine(host);
+      const asked = await readStoppable(machineId, READ_SKILL_FOLDER, [path], {
+        caller: "a skill folder",
+        signal,
+      });
+      switch (asked.kind) {
+        case "unanswered":
+          throw unansweredError(machineId, asked, `reading ${path}`);
+        case "answered":
+          break;
+        default:
+          throw unreachable(asked);
+      }
+      if (!asked.value.ok) {
+        throw new Error(
+          asked.value.error ??
+            `${machineName(machineId)} could not read ${path}`
+        );
+      }
+      return asked.value.result;
+    };
 
   /**
-   * {@link readAgent} for a read the machine stops once the hub stops
-   * waiting for it (core `CONTROL_ABANDON`, agent session.ts
-   * `declareRead`): when `timeoutMs` passes with no answer, or
-   * `ask.signal` aborts (its asker typed on), the machine is told under the
-   * read's own request id, and stops it where it runs. A deadline that
-   * passes is logged with who asked, so a late answer's line (`lateAnswer`,
-   * by the same id) is read back to its caller. Answers `null` when its asker
-   * let it go.
+   * THE ONE READ OF A MACHINE: `method` asked of `machineId` (of its session
+   * `ask.instanceId`'s harness when named), its answer {@link asRead}, waited
+   * on while its machine's beats name it, and stopped where it runs once
+   * the hub stops waiting for it (core `CONTROL_ABANDON`, agent session.ts
+   * `declareRead`): when its beats stop naming it for a quiet spell, or
+   * `ask.signal` aborts (its asker typed on, its request ended, its tool
+   * call was cut, the hub closed), the machine is told under the read's own
+   * request id. Every read names its asker's signal: a read nobody can let
+   * go runs on the machine after its asker is gone. A read let go for its
+   * quiet is logged with who asked, so a late answer's line (`lateAnswer`,
+   * by the same id) is read back to its caller. Rejects with the signal's
+   * reason once its asker let it go, as a fetch does.
    */
   const readStoppable = async <K extends ControlName>(
     machineId: string,
     method: K,
     args: ControlArgs<K>,
-    timeoutMs: number,
-    ask: { caller: string; signal?: AbortSignal | undefined }
-  ): Promise<Bounded<ControlAnswer<K>> | null> => {
+    ask: {
+      caller: string;
+      harness?: HarnessKind;
+      instanceId?: string;
+      signal: AbortSignal;
+    }
+  ): Promise<Bounded<ControlAnswer<K>>> => {
+    const requestId = crypto.randomUUID();
+    return await readLetGo(machineId, method, requestId, ask, () => {
+      const agent = registry.agent(machineId);
+      const frame = {
+        verb: "control",
+        machineId,
+        ...(ask.instanceId && { instanceId: ask.instanceId }),
+        payload: {
+          requestId,
+          method,
+          args,
+          ...(ask.harness && { harness: ask.harness }),
+          ...(ask.instanceId && { instanceId: ask.instanceId }),
+        } satisfies ControlPayload,
+      } satisfies HubEnvelope<"control">;
+      if (agent) {
+        sendToMachine(agent, frame);
+      }
+      return frame;
+    });
+  };
+
+  /**
+   * {@link readStoppable} of session `row`'s own process: `method` asked of
+   * it directly (session-word.ts `sessionControl`), let go as every read is.
+   */
+  const readSessionProcess = async <K extends ControlName>(
+    row: { id: string; machineId: string },
+    method: K,
+    args: ControlArgs<K>,
+    ask: { caller: string; signal: AbortSignal }
+  ): Promise<Bounded<ControlAnswer<K>>> => {
+    const requestId = crypto.randomUUID();
+    return await readLetGo(row.machineId, method, requestId, ask, () => {
+      const agent = registry.agent(row.machineId);
+      return agent
+        ? sendAnswerable(agent, sessionControl(row, requestId, method, args))
+        : undefined;
+    });
+  };
+
+  /** The wait under {@link readStoppable} and {@link readSessionProcess}: `send` sends the read under `requestId`, and the rest is theirs. */
+  const readLetGo = async <K extends ControlName>(
+    machineId: string,
+    method: K,
+    requestId: string,
+    ask: { caller: string; signal: AbortSignal },
+    send: () => HubEnvelope | undefined
+  ): Promise<Bounded<ControlAnswer<K>>> => {
+    ask.signal.throwIfAborted();
     if (
-      !ctx.registry.agent(machineId) &&
-      ctx.machinePresence(machineId).kind !== "reconnecting"
+      !registry.agent(machineId) &&
+      machinePresence(machineId).kind !== "reconnecting"
     ) {
       return { kind: "unanswered", reason: "dead", after: 0 };
     }
-    if (ask.signal?.aborted) {
-      return null;
-    }
-    const requestId = crypto.randomUUID();
+    /** The machine is told the read was let go (core `CONTROL_ABANDON`), and the hub does not wait for it to hear. */
     const stop = () =>
-      detach(
-        callAgent(machineId, CONTROL_ABANDON, [requestId], ABANDON_MS).then(
-          (answer) => {
-            if (answer.kind === "unanswered") {
-              console.warn(
-                `[find] ${ctx.silentWords(machineId, answer)}, so it did not hear that ${method} (request ${requestId}) was let go`
-              );
-            }
-          }
-        ),
-        "a let-go read"
-      );
-    try {
-      const answer = asRead(
-        await awaitReply(
-          machineId,
-          method,
-          requestId,
-          timeoutMs,
-          () => {
-            const agent = ctx.registry.agent(machineId);
-            const frame = {
-              verb: "control",
-              machineId,
-              payload: {
-                requestId,
-                method,
-                args,
-              } satisfies ControlPayload,
-            } satisfies HubEnvelope<"control">;
-            if (agent) {
-              ctx.sendToMachine(agent, frame);
-            }
-            return frame;
-          },
-          ask.signal
+      lifetime.fork(
+        "a let-go read",
+        askMachine(machineId, CONTROL_ABANDON, [requestId]).pipe(
+          Effect.tap((told) =>
+            told.kind === "unanswered"
+              ? Effect.sync(() =>
+                  console.warn(
+                    `[hub] ${silentWords(machineId, told)}, so it did not hear that ${method} (request ${requestId}) was let go`
+                  )
+                )
+              : Effect.void
+          )
         )
       );
-      if (answer.kind === "unanswered" && answer.reason === "timeout") {
-        console.warn(
-          `[find] ${ctx.machineName(machineId)} didn't answer ${method} for ${ask.caller} within ${timeoutMs / 1000} s (request ${requestId}); it is told to stop it`
-        );
-        stop();
-      }
-      return answer;
-    } catch (error) {
-      if (!ask.signal?.aborted) {
-        throw error;
-      }
-      stop();
-      return null;
+    const read = replyTo(
+      machineId,
+      method,
+      requestId,
+      send,
+      whenLetGo(ask.signal)
+    );
+    const answer = await lifetime.run(
+      read.pipe(
+        Effect.map((reply) => {
+          const answered = asRead(reply);
+          if (answered.kind === "unanswered" && answered.reason === "timeout") {
+            console.warn(
+              machineReadWords.quietLine(
+                machineName(machineId),
+                method,
+                ask.caller,
+                requestId
+              )
+            );
+            stop();
+          }
+          return answered;
+        }),
+        Effect.catchTag("LetGo", () =>
+          Effect.sync(() => {
+            stop();
+            return null;
+          })
+        )
+      )
+    );
+    if (answer === null) {
+      throw ask.signal.reason;
     }
+    return answer;
   };
 
   /**
    * Sends something a machine answers under `requestId`, and waits for that
-   * answer, until `timeoutMs`. `send` sends it and gives the frame it sent:
-   * the one sent again, under the same id, if the link drops before the
-   * answer ({@link resendHeld}). A deadline that passes with the machine
-   * away answers MACHINE_DISCONNECTED; one that passes with it there is
-   * unanswered, a machine that did not answer.
+   * answer while the machine's beats name it ({@link namedAt}): let go a
+   * quiet spell after the last beat that did, or after it was sent when
+   * none has. `send` sends it and gives the frame it sent: the one sent
+   * again, under the same id, if the link drops before the answer
+   * ({@link resendHeld}). One let go with the machine away answers
+   * MACHINE_DISCONNECTED; one let go with it there is unanswered, a
+   * machine that stopped working on it.
+   *
+   * The answer is a {@link Deferred} parked in {@link waiting} under the
+   * request id, claimed and sent before the wait's first step, and done by
+   * the frame that answers (agent-socket/control-replies.ts). The quiet
+   * spell is the kit's bounded read over it; past it the Deferred is still
+   * the answer when it came while the hub caught up with the socket.
    */
-  const awaitFrame = async (
+  const awaitFrame = Effect.fnUntraced(function* <E = never>(
     machineId: string,
     requestId: string,
-    timeoutMs: number,
     send: () => HubEnvelope | undefined,
-    /** Aborts once its asker stops waiting: the wait ends there, thrown as the abort. */
-    letGo?: AbortSignal
-  ): Promise<Bounded<ControlResult>> => {
-    let answered: ControlResult | undefined;
-    const forget = () => {
-      waiting.delete(requestId);
-      waitingMachines.delete(requestId);
-    };
+    letGo?: Effect.Effect<never, E>
+  ): Effect.fn.Return<Bounded<ControlResult>, E> {
     const sentAt = Date.now();
-    const reply = await readWithin(
-      timeoutMs,
-      (signal) =>
-        new Promise<ControlResult>((resolve, reject) => {
-          if (letGo) {
-            signal.addEventListener(
-              "abort",
-              () => {
-                if (letGo.aborted) {
-                  forget();
-                  reject(letGo.reason);
-                }
-              },
-              { once: true }
-            );
-          }
-          waitOn(requestId, machineId);
-          waiting.set(requestId, (frame) => {
-            answered = frame;
-            forget();
-            resolve(frame);
-          });
-          try {
-            const sent = send();
-            const call = waitingMachines.get(requestId);
-            if (call && sent) {
-              call.again = sent;
-            }
-          } catch (error) {
-            // Refused before it went: nothing will answer, so nothing waits.
-            forget();
-            throw error;
-          }
-        }),
-      letGo ? { signal: letGo } : {}
+    const { answer, forget } = park(machineId, requestId, send);
+    const read = answeredWhileNamed(() => namedAt.get(requestId) ?? 0, answer);
+    const reply = yield* (letGo ? Effect.raceFirst(read, letGo) : read).pipe(
+      Effect.tapError(() => Effect.sync(forget))
     );
     if (reply.kind === "answered") {
       return reply;
@@ -684,33 +676,95 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
       forget();
       return reply;
     }
-    // The deadline passed. The hub catches up with the machine's socket
-    // first (wire-socket.ts `caughtUp`): after its thread was held, the
-    // deadline's timer runs before the socket is read, and an answer read in
-    // time can wait in the inbox behind the frames before it (2026-10-23,
-    // three machines' answers to one configure logged as unrouted in the
-    // same second, while twenty transcript reads came in).
-    const call = waitingMachines.get(requestId);
-    if (call?.socketId) {
-      await caughtUp(call.socketId);
+    return yield* pastDeadline(
+      { machineId, requestId, sentAt },
+      answer,
+      forget,
+      reply
+    );
+  });
+
+  /**
+   * Parks the answer to `requestId` in {@link waiting} and sends the call
+   * ({@link awaitFrame}): `send`'s frame is kept to go again
+   * ({@link resendHeld}). A `send` that throws leaves nothing waiting and
+   * throws on. `forget` lets the call go.
+   */
+  const park = (
+    machineId: string,
+    requestId: string,
+    send: () => HubEnvelope | undefined
+  ): { answer: Deferred.Deferred<ControlResult>; forget: () => void } => {
+    const answer = Deferred.makeUnsafe<ControlResult>();
+    const forget = () => {
+      waiting.delete(requestId);
+      waitingMachines.delete(requestId);
+      namedAt.delete(requestId);
+    };
+    waitOn(requestId, machineId);
+    waiting.set(requestId, (frame) => {
+      forget();
+      Deferred.doneUnsafe(answer, Effect.succeed(frame));
+    });
+    try {
+      const sent = send();
+      const held = waitingMachines.get(requestId);
+      if (held && sent) {
+        held.again = sent;
+      }
+    } catch (error) {
+      // Refused before it went: nothing will answer, so nothing waits.
+      forget();
+      throw error;
     }
-    if (answered) {
-      return { kind: "answered", value: answered };
+    return { answer, forget };
+  };
+
+  /**
+   * A call's machine stopped naming it, unanswered ({@link awaitFrame}).
+   * The hub catches up with the machine's socket first (wire-socket.ts
+   * `caughtUp`): after its thread was held, the quiet spell's timer runs
+   * before the socket is read, and an answer read in time can wait in the
+   * inbox behind the frames before it (2026-10-23, three machines' answers
+   * to one configure logged as unrouted in the same second, while twenty
+   * transcript reads came in). One that came meanwhile is the answer; else
+   * the call lapses, MACHINE_DISCONNECTED when its machine is away.
+   */
+  const pastDeadline = Effect.fnUntraced(function* (
+    call: {
+      machineId: string;
+      requestId: string;
+      sentAt: number;
+    },
+    answer: Deferred.Deferred<ControlResult>,
+    forget: () => void,
+    reply: Bounded<ControlResult>
+  ): Effect.fn.Return<Bounded<ControlResult>> {
+    const { requestId } = call;
+    const held = waitingMachines.get(requestId);
+    if (held?.socketId) {
+      yield* caughtUp(held.socketId);
+    }
+    if (Deferred.isDoneUnsafe(answer)) {
+      return {
+        kind: "answered",
+        value: yield* Deferred.await(answer),
+      } satisfies Bounded<ControlResult>;
     }
     const awayAtDeadline =
       waitingMachines.get(requestId)?.socketId === undefined;
     forget();
     noteLapsed(requestId, {
-      machineId,
+      machineId: call.machineId,
       what:
-        call?.again?.verb === "control"
-          ? call.again.payload.method
-          : call?.again?.verb,
-      sentAt,
-      timeoutMs,
+        held?.again?.verb === "control"
+          ? held.again.payload.method
+          : held?.again?.verb,
+      sentAt: call.sentAt,
+      lapsedAt: Date.now(),
     });
     return awayAtDeadline
-      ? {
+      ? ({
           kind: "answered",
           value: {
             kind: "control_result",
@@ -718,9 +772,9 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
             ok: false,
             error: MACHINE_DISCONNECTED,
           },
-        }
+        } satisfies Bounded<ControlResult>)
       : reply;
-  };
+  });
 
   /** `reply`'s frame read by `read` (machine-answers.ts `answerOf`), once it came. */
   const parsedReply = <T>(
@@ -736,30 +790,57 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    * reply's schema where it arrives (machine-answers.ts `answerOf`), a reply
    * that is not its type failed on this call alone.
    */
-  const awaitReply = async <K extends ControlName>(
+  const replyTo = <K extends ControlName, E = never>(
     machineId: string,
     method: K,
     requestId: string,
-    timeoutMs: number,
+    send: () => HubEnvelope | undefined,
+    letGo?: Effect.Effect<never, E>
+  ): Effect.Effect<Bounded<ControlAnswer<K>>, E> =>
+    awaitFrame(machineId, requestId, send, letGo).pipe(
+      Effect.map((reply) =>
+        parsedReply(reply, (frame) =>
+          answerOf(method, frame, machineName(machineId))
+        )
+      )
+    );
+
+  /**
+   * The promise edge of {@link replyTo}. `letGo` aborts once its asker
+   * stops waiting: the promise rejects there, with the abort's reason.
+   */
+  const awaitReply = <K extends ControlName>(
+    machineId: string,
+    method: K,
+    requestId: string,
     send: () => HubEnvelope | undefined,
     letGo?: AbortSignal
   ): Promise<Bounded<ControlAnswer<K>>> =>
-    parsedReply(
-      await awaitFrame(machineId, requestId, timeoutMs, send, letGo),
-      (frame) => answerOf(method, frame, ctx.machineName(machineId))
+    lifetime.run(
+      replyTo(
+        machineId,
+        method,
+        requestId,
+        send,
+        letGo ? whenLetGo(letGo) : undefined
+      ).pipe(Effect.catchTag("LetGo", () => Effect.die(letGo?.reason)))
     );
 
-  /** {@link awaitFrame} for `fs` op `op`: its answer parsed against its reply's schema (machine-answers.ts `fsAnswerOf`). */
-  const awaitFs = async <O extends FsOp>(
+  /** {@link awaitFrame} for `fs` op `op`: its answer parsed against its reply's schema (machine-answers.ts `fsAnswerOf`). The promise edge. */
+  const awaitFs = <O extends FsOp>(
     machineId: string,
     op: O,
     requestId: string,
-    timeoutMs: number,
     send: () => HubEnvelope | undefined
   ): Promise<Bounded<FsAnswer<O>>> =>
-    parsedReply(
-      await awaitFrame(machineId, requestId, timeoutMs, send),
-      (frame) => fsAnswerOf(op, frame, ctx.machineName(machineId))
+    lifetime.run(
+      awaitFrame(machineId, requestId, send).pipe(
+        Effect.map((reply) =>
+          parsedReply(reply, (frame) =>
+            fsAnswerOf(op, frame, machineName(machineId))
+          )
+        )
+      )
     );
 
   /**
@@ -769,73 +850,158 @@ export const createMachineCalls = (ctx: MachineCallsContext) => {
    * gives nothing away. A machine that does not hear it now asks again as
    * it registers (`RegisterAckPayload.revokedCredentials`).
    */
-  /** How long a machine gets to drop credentials from its store: one small file written. */
-  const FORGET_CREDENTIALS_TIMEOUT_MS = 30_000;
-
   /**
-   * A session's start, waited on as {@link awaitReply} does, and on past
-   * {@link SPAWN_START_TIMEOUT_MS} for as long as its machine has said the
-   * start waits for memory since it was sent (a `room` line, core
-   * `ROOM_HELD`): a start is never refused for the machine's room. The spawn
-   * is sent once; a later wait listens for the same answer.
+   * A session's start, waited on as {@link awaitReply} does: a start that
+   * waits on its machine for memory (a `room` line, core `ROOM_HELD`) is
+   * named by the machine's beat as any request it holds running, so it is
+   * waited on for as long as it waits there, and never refused for the
+   * machine's room.
    */
-  const awaitStart = async (
+  const awaitStart = (
     machineId: string,
-    instanceId: string,
     requestId: string,
     send: () => HubEnvelope | undefined
-  ): Promise<Bounded<CallAnswer<unknown>>> => {
-    const sentAt = Date.now();
-    let sent: HubEnvelope | undefined;
-    let reply = await awaitFrame(
-      machineId,
-      requestId,
-      SPAWN_START_TIMEOUT_MS,
-      () => {
-        sent = send();
-        return sent;
-      }
+  ): Promise<Bounded<CallAnswer<unknown>>> =>
+    lifetime.run(
+      awaitFrame(machineId, requestId, send).pipe(
+        Effect.map((reply) =>
+          parsedReply(reply, (frame) =>
+            parsedAs(SPAWN_REPLY, frame, machineName(machineId), "its start")
+          )
+        )
+      )
     );
-    while (
-      reply.kind === "unanswered" &&
-      ctx.db
-        .machineLinesOf(instanceId)
-        .some((line) => line.kind === "room" && line.at >= sentAt)
-    ) {
-      reply = await awaitFrame(
-        machineId,
-        requestId,
-        SPAWN_START_TIMEOUT_MS,
-        () => sent
-      );
-    }
-    return parsedReply(reply, (frame) =>
-      parsedAs(SPAWN_REPLY, frame, ctx.machineName(machineId), "its start")
+
+  /**
+   * A request the hub sent `machineId` with no call parked on its answer
+   * ({@link watched}), watched from now while the machine's beats name it:
+   * answered once its answer comes ({@link sentAnswered}), unanswered once
+   * no beat has named it for a quiet spell ("timeout"), or "dead" when the
+   * machine is gone by then. Watched as it is called, so an answer that
+   * comes before the watch is run still ends it.
+   */
+  const sentHeard = (
+    machineId: string,
+    requestId: string
+  ): Effect.Effect<Bounded<void>> => {
+    const answered = Deferred.makeUnsafe<void>();
+    watched.set(requestId, answered);
+    return boundedWhileMoving(
+      QUIET_MS,
+      () => namedAt.get(requestId) ?? 0,
+      Deferred.await(answered)
+    ).pipe(
+      Effect.map((): Bounded<void> => ({ kind: "answered", value: undefined })),
+      Effect.catchTag("Unanswered", ({ after, reason }) =>
+        Effect.succeed<Bounded<void>>({
+          kind: "unanswered",
+          after,
+          reason: registry.agent(machineId) ? reason : "dead",
+        })
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (watched.get(requestId) === answered) {
+            watched.delete(requestId);
+            namedAt.delete(requestId);
+          }
+        })
+      )
     );
   };
+
+  /**
+   * {@link sentHeard} run beside its caller: once no answer came, `lapse` is
+   * told so (a dashboard is answered so, a launch is over). Its answer,
+   * routed as it always was, ends the watch; so does its asker's leaving,
+   * which `lapse` finds.
+   */
+  const watchSent = (
+    machineId: string,
+    requestId: string,
+    lapse: (missed: Extract<Bounded<unknown>, { kind: "unanswered" }>) => void
+  ): void => {
+    lifetime.fork(
+      "a sent request's watch",
+      sentHeard(machineId, requestId).pipe(
+        Effect.tap((heard) =>
+          heard.kind === "unanswered"
+            ? Effect.sync(() => lapse(heard))
+            : Effect.void
+        )
+      )
+    );
+  };
+
+  /** The promise edge of {@link sentHeard}: a stop's or a send's caller waits on it while its machine holds it. */
+  const untilAnswered = (
+    machineId: string,
+    requestId: string
+  ): Promise<Bounded<void>> => lifetime.run(sentHeard(machineId, requestId));
+
+  /** A watched request's answer came: its watch ends ({@link watchSent}). Whether one was watched. */
+  const sentAnswered = (requestId: string): boolean => {
+    const answered = watched.get(requestId);
+    if (!answered) {
+      return false;
+    }
+    Deferred.doneUnsafe(answered, Effect.void);
+    return true;
+  };
+
+  /** Whether the hub still waits on `requestId`'s answer: a call parked on it, or a watch ({@link watchSent}). */
+  const waitsOn = (requestId: string): boolean =>
+    waiting.has(requestId) || watched.has(requestId);
 
   return {
     waiting,
     waitingMachines,
     resendHeld,
-    handAgain,
+    processAt,
+    processEvent,
+    sendToMachine,
+    waitingForProcess,
     commandQueues,
     lateAnswer,
     logUnroutedReply,
     locations,
     keptOn,
     sendAnswerable,
+    askMachine,
     callAgent,
     asRead,
     readSessionProcess,
-    readAgent,
-    installFromFolder,
     bindFolderInstall,
-    readSkillFolder,
+    skillFolderReader,
     readStoppable,
     awaitReply,
     awaitFs,
-    FORGET_CREDENTIALS_TIMEOUT_MS,
     awaitStart,
+    beatNamed,
+    watchSent,
+    untilAnswered,
+    sentAnswered,
+    waitsOn,
   };
 };
+
+/**
+ * The hub's calls to its machines (`make`), as one of its services: built
+ * once, from its layer, by `createServer` (hub-layer.ts).
+ */
+export class MachineCalls extends Context.Service<
+  MachineCalls,
+  ReturnType<typeof make>
+>()("MachineCalls") {}
+
+export const MachineCallsLayer = Layer.effect(MachineCalls)(
+  Effect.gen(function* () {
+    return make({
+      db: yield* Db,
+      lifetime: yield* HubLifetime,
+      machinePresence: (yield* HandoverState).machinePresence,
+      registry: yield* Registry,
+      words: yield* MachineWords,
+    });
+  })
+);

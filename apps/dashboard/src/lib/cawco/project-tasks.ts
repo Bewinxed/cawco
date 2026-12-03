@@ -13,6 +13,7 @@
 import { type AttemptResult, outputArtifacts } from "@cawco/core/deliverables";
 import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
 import type { LandsMode } from "@cawco/core/injected";
+import { shortSha } from "@cawco/core/short-id";
 import type {
   ProjectStarter,
   StarterGlyph,
@@ -98,7 +99,9 @@ export function reviewOf(
   whole: string;
 } | null {
   const report = task.result;
-  const newest = task.attempts.find(
+  // Its attempts alone: a session a trigger on it started hands in nothing.
+  const attempts = task.attempts.filter((attempt) => attempt.by === "attempt");
+  const newest = attempts.find(
     (attempt) =>
       attempt.result !== null || attempt.workItemId === report?.workItemId
   );
@@ -113,7 +116,7 @@ export function reviewOf(
     return null;
   }
   return {
-    attempt: newest ?? task.attempts[0] ?? null,
+    attempt: newest ?? attempts[0] ?? null,
     result: {
       summary: report ? (report.headline ?? report.report) : "",
       check: [],
@@ -146,7 +149,7 @@ export function landedOf(
 ): string[] {
   const said = [task.description, ...task.comments.map((entry) => entry.text)];
   const shas = said.flatMap((text) =>
-    [...text.matchAll(LANDED)].map((match) => (match[1] ?? "").slice(0, 9))
+    [...text.matchAll(LANDED)].map((match) => shortSha(match[1] ?? ""))
   );
   return [...new Set(shas)];
 }
@@ -242,7 +245,7 @@ export const listTasks = (projectId: string) =>
     refusedOrUnreached
   );
 
-/** Where the project's tasks live, and its binding to GitHub Issues or Linear (the hub's tracker.ts). */
+/** Where the project's tasks live, and its binding to GitHub Issues or Linear (the hub's sync.ts). */
 export const readTracker = (projectId: string, client: HubClient = hub) =>
   hubData(
     client.api.projects({ id: projectId }).tracker.get(),
@@ -278,7 +281,7 @@ export const syncTracker = (projectId: string, client: HubClient = hub) =>
   );
 
 /**
- * The project's GitHub poll run now (the hub's ingress.ts `pollGitHubNow`):
+ * The project's GitHub poll run now (the hub's clock.ts `pollGitHubNow`):
  * among what it reads are the GitHub links due a read, a link whose last
  * read failed among them.
  */
@@ -332,19 +335,6 @@ export const findTasks = (projectId: string, words: string, archived = false) =>
     }),
     refusedOrUnreached
   );
-
-/** The project's tasks the hub says wait on you (`needsYou`): Caw's Needs you lists them. */
-export const listTasksWaiting = async (
-  projectId: string
-): Promise<TaskSummary[]> =>
-  (
-    await hubData(
-      hub.api.projects({ id: projectId }).tasks.get({
-        query: { needsYou: "1" },
-      }),
-      refusedOrUnreached
-    )
-  ).tasks;
 
 export const readStages = (projectId: string, client: HubClient = hub) =>
   hubData(

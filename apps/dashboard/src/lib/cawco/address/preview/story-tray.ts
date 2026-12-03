@@ -6,6 +6,7 @@
  * and the row's press.
  */
 import { onDestroy, untrack } from "svelte";
+import { hubMachineName } from "../../stores/board.svelte";
 import { AddressTray, type Network } from "../tray.svelte";
 import type { Direction } from "./TrayView.svelte";
 
@@ -18,6 +19,7 @@ export interface TrayStory {
 export function storyTray(network: () => Network | undefined): AddressTray {
   const tray = new AddressTray({
     network: untrack(network) ?? "tailscale",
+    hub: hubMachineName,
   });
   onDestroy(() => tray.dispose());
   tray.jump("found");

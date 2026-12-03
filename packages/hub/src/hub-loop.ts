@@ -1,7 +1,7 @@
 /**
  * THE HUB'S LOOP NEVER STAYS HELD. Every request, frame and timer of the hub
  * runs on one thread's loop, so work that never yields holds the whole
- * fleet: on 2026-11-04 obelisk's hub sat 18 minutes at 100% CPU in a loop of
+ * fleet: on 2026-11-04 build-box's hub sat 18 minutes at 100% CPU in a loop of
  * microtasks (a continuation advancing again and again on a machine that
  * held its starts), answered nothing, logged nothing, and stayed so until a
  * person killed it.
@@ -53,6 +53,7 @@ const HUB_LATE_MS = 250;
  * and 60 s come first. Nothing before `listen` counts: the watch starts
  * once the hub listens.
  */
+// @limit measured: twelve of the hub's 10 s read deadlines, past the 75 s longest hold seen to end by itself (369 sessions reattached, core loop-watch.ts)
 const HUB_HELD_END_MS = 120_000;
 
 /** Where the watch keeps what it read as it ended a hub: beside its database. */

@@ -1,11 +1,13 @@
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { updatesWords } from "@cawco/core/words/updates";
+import { Schema } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { createLaunches } from "./launches";
 import type { HubTimer } from "./lifetime";
 import { UNREAD } from "./sends";
+import { speaksContract } from "./speaks-contract";
 import { blockWords } from "./work-items";
 
 /**
@@ -15,15 +17,11 @@ import { blockWords } from "./work-items";
  * continuation waits for the hold to end (`flushOwedStarts`), never for a
  * register that is not coming.
  */
-export class StartsHeld extends Error {
-  readonly machineId: string;
-  /** `words`: the hold, in `startHold`'s words. */
-  constructor(machineId: string, words: string) {
-    super(words);
-    this.name = "StartsHeld";
-    this.machineId = machineId;
-  }
-}
+export class StartsHeld extends Schema.TaggedError<StartsHeld>()("StartsHeld", {
+  machineId: Schema.String,
+  /** The hold, in `startHold`'s words. */
+  message: Schema.String,
+}) {}
 
 /** Each machine's paced launches: when the last went, those waiting their turn (each kept on its row, `db.oweSpawn`), and the timer that sends the next. */
 interface Pacing {
@@ -40,6 +38,7 @@ export type StartHoldsContext = Pick<
   | "db"
   | "forgetPending"
   | "lifetime"
+  | "machineCalls"
   | "machineName"
   | "machinePause"
   | "machinePresence"
@@ -48,9 +47,7 @@ export type StartHoldsContext = Pick<
   | "registry"
   | "releaseOwed"
   | "replaceAtWake"
-  | "sendToMachine"
   | "sessionName"
-  | "speaksContract"
   | "startSent"
   | "startsFreed"
   | "tellEndedByMove"
@@ -107,7 +104,7 @@ export const createStartHolds = (
         words: `${ctx.machineName(machineId)} is installing an update`,
       };
     }
-    if (!ctx.speaksContract(ctx.agentProtocols.get(machineId))) {
+    if (!speaksContract(ctx.agentProtocols.get(machineId))) {
       return {
         kind: "build",
         words: updatesWords.olderBuild(
@@ -168,7 +165,7 @@ export const createStartHolds = (
       return bound;
     }
     const frame = { ...envelope, payload: bound };
-    ctx.sendToMachine(agent, frame);
+    ctx.machineCalls.sendToMachine(agent, frame);
     // What waited for this start goes right behind it, in the order taken.
     if (envelope.instanceId) {
       ctx.releaseOwed({ instanceId: envelope.instanceId });
@@ -179,7 +176,7 @@ export const createStartHolds = (
   /**
    * How far apart the hub's own launches on one machine go: a register's
    * restores, a relaunch onto another account, the starts a machine was
-   * owed while it took none. obelisk's boot of 2026-10-23 started 19
+   * owed while it took none. build-box's boot of 2026-10-23 started 19
    * relaunches in one second, about 240 Claude Code processes with what else
    * woke, load around 143; one launch at a time keeps a boot's handful of
    * cut turns from landing on the machine at once.
@@ -280,7 +277,11 @@ export const createStartHolds = (
     pacing.last = Date.now();
     // To the id the machine has now: it may have re-joined under a new one
     // since the start was owed (`takeFormerId`).
-    ctx.sendToMachine(agent, { ...asked, machineId, payload: launch });
+    ctx.machineCalls.sendToMachine(agent, {
+      ...asked,
+      machineId,
+      payload: launch,
+    });
     // What it was sent while its start was held goes right behind it, and
     // the inputs its item held for it, then its brief.
     ctx.releaseOwed({ instanceId: owed.id });

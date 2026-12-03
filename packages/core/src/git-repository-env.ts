@@ -16,7 +16,7 @@
  * under them (scripts/git-hooks/pre-push), and its git-door-words-check and
  * logs-trailer-check each `git init` a scratch repository: the checkout the
  * worktree belongs to then has `bare = true` at line 4 of its config and git
- * refuses every work-tree command there. /home/bewinxed/cockpit's did at
+ * refuses every work-tree command there. /home/you/cockpit's did at
  * 09:31:30Z on 2026-11-10, a minute after a session pushed to main from
  * ~/.worktrees/cockpit-rail-float, a linked worktree of it, and every
  * delegate started there until it was set back worked in a view of the

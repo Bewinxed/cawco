@@ -13,6 +13,9 @@ declare module "@anthropic-ai/sdk" {
 declare module "@openrouter/ai-sdk-provider" {
   export const createOpenRouter: () => unknown;
 }
+declare module "@openrouter/sdk" {
+  export class OpenRouter {}
+}
 declare module "@ai-sdk/openai" {
   export const createOpenAI: () => unknown;
 }

@@ -25,6 +25,7 @@ import type { AgentRow } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
 import { dataOf, HubNotAnswering, hubClient, reached } from "@cawco/hub/client";
 
+// @limit measured: the install list's own limit (INSTALL_LIST_LIMIT_MS)
 const JOIN_TIMEOUT_MS = INSTALL_LIST_LIMIT_MS;
 const LOCAL_NETWORK_URL =
   /^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/u;

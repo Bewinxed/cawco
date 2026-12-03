@@ -161,7 +161,8 @@ export async function openArtifactIn(
  * page at it (`?task=`, `&todo=`), which opens its own side card. A plan or
  * a step opens over its session's composer, at the step; a machine opens
  * the machines onto its row, where the dashboard keeps them (the bar's
- * card, a phone's sidebar).
+ * card, a phone's sidebar); an artifact (a design folder's workspace) opens
+ * where a chip of it opens.
  */
 export async function openThing(
   thing: Thing,
@@ -170,6 +171,10 @@ export async function openThing(
   const { place } = thing;
   if ("machines" in place) {
     barGlass.showMachine(place.machines);
+    return;
+  }
+  if ("artifact" in place) {
+    await openReference(place.artifact, { top: true });
     return;
   }
   if ("plan" in place) {

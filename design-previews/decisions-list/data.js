@@ -13,8 +13,8 @@
 
 export const PROJECT = {
   name: "Cawco-Dev",
-  machine: "obelisk-of-light",
-  path: "/home/bewinxed/cockpit",
+  machine: "build-box",
+  path: "/home/you/cockpit",
   places: 49,
 };
 

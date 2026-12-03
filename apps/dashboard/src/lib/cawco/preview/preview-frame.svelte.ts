@@ -105,11 +105,21 @@ export class PreviewFrame {
   /** How many entries in a row the page turned away (`cawco:locked`) without once saying it was ready. */
   refusedEntries = 0;
 
-  readonly frameKey = $derived.by(
-    () => `${this.#deps.paneSubject.preview?.revision}:${this.reload}`
-  );
+  /**
+   * The frame's load: a Reload, Try again, or the frame taken down and back
+   * (the hub's word, the origin unreached). A new revision is no new load:
+   * it reaches the page where it stands ({@link PreviewReach.framePlace}).
+   */
+  readonly frameKey = $derived.by(() => `${this.reload}`);
 
-  // The old paint bridges navigation only until the replacement stands drawn.
+  /**
+   * The load whose page the frame holds drawn; null while the frame holds
+   * nothing drawn: a Reload or Try again drops it at once, and so does the
+   * stage's cover as it waits (StageCover). One page, one document: a new
+   * revision reaches the page in the frame where it stands, and a second
+   * frame kept mounted to bridge a new load held a second whole copy of the
+   * page, every element and animation of it, in the person's browser.
+   */
   standing = $state<string | null>(null);
 
   /** No page yet: mounted off screen, it loads once its tab is first shown; the cover waits for that load. */
@@ -131,25 +141,34 @@ export class PreviewFrame {
     return !!docked && warm.reached(docked);
   });
 
-  readonly frames = $derived.by(() => {
-    if (this.unloaded) {
-      return [];
-    }
-    return this.standing === null || this.standing === this.frameKey
-      ? [this.frameKey]
-      : [this.standing, this.frameKey];
-  });
+  /** The current frame's address: the place it opens on the pane's origin. */
+  readonly src = $derived.by(
+    () =>
+      `${this.#deps.previewReach.paneOrigin}${this.#deps.previewReach.framePlace}`
+  );
+
+  /** The frame's load (its key) and its address; none while it waits to be shown. */
+  readonly frame = $derived.by((): { key: string; src: string } | null =>
+    this.unloaded ? null : { key: this.frameKey, src: this.src }
+  );
+
+  /** The load the frame last navigated for, and the address it went to: a new load at the same address navigates it again ({@link frame}). */
+  #navigated: { key: string; src: string } | null = null;
 
   /**
-   * Try again after a frame failure: reload the frame. Pending until the
-   * reloaded page says it is ready, which clears the failure, or states a
-   * new one.
+   * Try again after a frame failure: reload the frame, the failed one gone
+   * at once. Pending until the reloaded page reaches an outcome: it says it
+   * is ready (`letIn`), the proxy names a hop that is down (`heardDown`), it
+   * loads and says nothing (`loadedFrame`), the page says an error, the
+   * stage's time runs out (StageCover `neverDrawn`), or the frame is taken
+   * down (the hub's word, the origin unreached).
    */
   retrying = $state(false);
 
   retry = () => {
     this.retrying = true;
     this.refusedEntries = 0;
+    this.standing = null;
     this.reload += 1;
   };
 
@@ -213,24 +232,36 @@ export class PreviewFrame {
   downProbe = $state(0);
 
   /**
-   * The origin whose page last said it is ready in the frame. While the
-   * frame still holds another origin's page (the panel moving to another
-   * artifact, served on its own origin), nothing is posted into it: the
-   * engine refuses a post whose target origin is not the page's, and logs
-   * it. The new page's ready says everything again.
+   * The page that last said it is ready: the frame's window it spoke from,
+   * and its origin. Readiness is that window's alone: a new frame (each
+   * load at a new revision is a new iframe, `frameKey`) holds the browser's
+   * blank first document, on the dashboard's own origin, until its page
+   * commits, and a frame holding another origin's page (the panel moving
+   * to another artifact) holds the wrong one; the engine refuses a post
+   * whose target origin is not the page's, and logs it. Nothing is posted
+   * until the page in the current frame says ready; its ready says
+   * everything again.
    */
-  readyFrom = "";
+  #readyPage: { origin: string; window: Window } | null = null;
 
-  /** To the page, on its own origin alone, once that origin's page said it is ready (`hello`, the answer to it, goes at once). */
+  /** The pane's origin while the current frame's page there has said it is ready; else null. */
+  readonly #readyOrigin = (): string | null => {
+    const origin = this.#deps.previewReach.paneOrigin;
+    const page = this.#readyPage;
+    return origin &&
+      page?.origin === origin &&
+      page.window === this.iframe?.contentWindow
+      ? origin
+      : null;
+  };
+
+  /** To the page, on its own origin alone, once the current frame's page said it is ready (`hello`, the answer to it, goes at once). */
   post = (message: object, hello = false) => {
-    if (
-      this.#deps.previewReach.paneOrigin &&
-      (hello || this.readyFrom === this.#deps.previewReach.paneOrigin)
-    ) {
-      this.iframe?.contentWindow?.postMessage(
-        message,
-        this.#deps.previewReach.paneOrigin
-      );
+    const origin = hello
+      ? this.#deps.previewReach.paneOrigin
+      : this.#readyOrigin();
+    if (origin) {
+      this.iframe?.contentWindow?.postMessage(message, origin);
     }
   };
 
@@ -250,6 +281,9 @@ export class PreviewFrame {
 
   /** The frame whose page last said anything at all to the pane (its overlay, the proxy's down page, the lock's turn-away). */
   heardKey = $state<string | null>(null);
+
+  /** The current frame's page has said something: its origin answered. A new frame's key alone leaves it as it was, so the reach probe waiting on it isn't asked again. */
+  readonly arrived = $derived(this.heardKey === this.frameKey);
 
   /**
    * The frame finished loading and its page never said a word: no overlay
@@ -304,17 +338,35 @@ export class PreviewFrame {
     null
   );
 
-  /** Reload: a canvas's stage frame from its address, any other page by a new frame. */
+  /** Reload: a canvas's stage frame from its address, any other page by a new frame, the old one gone at once. */
   reloadPage = () => {
     if (this.#deps.paneSubject.isCanvas && this.#deps.paneCanvas.stage?.frame) {
       this.#deps.paneCanvas.stage.frame.src = this.#deps.paneCanvas.stage.src;
     } else {
+      this.standing = null;
       this.reload += 1;
     }
   };
   constructor(deps: PreviewFrameDeps) {
     this.#deps = deps;
     this.unloaded = untrack(() => !this.#deps.onScreen());
+    // A new load (a revision, a Reload) at the address the frame already
+    // holds navigates it again: the address alone changed, the frame's own
+    // `src` navigates it.
+    $effect(() => {
+      const { frame, iframe } = this;
+      untrack(() => {
+        if (!(frame && iframe)) {
+          this.#navigated = frame;
+          return;
+        }
+        const was = this.#navigated;
+        this.#navigated = frame;
+        if (was && was.key !== frame.key && was.src === frame.src) {
+          iframe.src = frame.src;
+        }
+      });
+    });
     $effect(() => {
       if (this.#deps.paneSubject.isCanvas) {
         return;
@@ -389,15 +441,22 @@ export class PreviewFrame {
       if (this.hubHeld) {
         untrack(() => {
           this.standing = null;
+          this.retrying = false;
           this.reload += 1;
         });
       }
     });
-    // The origin answers again after a probe found it unreached: the frame
-    // holds the browser's own error page, so it loads again.
+    // This tab not reaching the origin takes the frame down (the pane says
+    // what failed in its place), as the hub's word does: the frame made once
+    // the origin answers is a new load, and the one it replaced holds no
+    // paint to stand on. Bumped as it goes, not as it comes back: a bump on
+    // the way back first made the old key's frame afresh, then the new one
+    // beside it, two loads of the page at once.
     $effect(() => {
-      if (this.#deps.previewReach.recovered > 0) {
+      if (this.#deps.previewReach.unreached) {
         untrack(() => {
+          this.standing = null;
+          this.retrying = false;
           this.reload += 1;
         });
       }
@@ -425,13 +484,7 @@ export class PreviewFrame {
       }
       return holdOpen(
         id,
-        frameHand(
-          () => this.iframe,
-          () =>
-            this.readyFrom === this.#deps.previewReach.paneOrigin
-              ? this.#deps.previewReach.paneOrigin
-              : null
-        )
+        frameHand(() => this.iframe, this.#readyOrigin)
       );
     });
     $effect(() => this.#tellHub());
@@ -510,10 +563,21 @@ export class PreviewFrame {
     });
   }
 
-  /** The current frame's page stands drawn ({@link loaded}): the cover lifts, and the frame it replaced goes. */
+  /** The current load's page stands drawn ({@link loaded}): the cover lifts. */
   #shown() {
     this.loaded = true;
     this.standing = this.frameKey;
+  }
+
+  /**
+   * The frame was made: one made afresh (moved into another box, the
+   * design graph's stage or out of it) holds no paint of the page yet, so
+   * it is shown once its page is drawn.
+   */
+  made() {
+    this.standing = null;
+    this.#navigated = this.frame;
+    this.#taking();
   }
 
   /**
@@ -560,6 +624,7 @@ export class PreviewFrame {
   loadedFrame(key: string) {
     this.loadedKey = key;
     this.silentKey = null;
+    this.#taking();
     setTimeout(() => {
       if (
         key === this.frameKey &&
@@ -579,15 +644,42 @@ export class PreviewFrame {
     }, PAGE_SILENT_MS);
   }
 
-  #tellHub() {
+  /**
+   * The hub's show waits on this frame while it takes the page in: told as
+   * the current frame mounts and at each of its load events, until its
+   * word on the revision is said ({@link #tellHub}). A word unheard is let
+   * be: the next load says it again, and the show's own quiet ends it.
+   */
+  #taking() {
+    const told = this.#toTell();
+    if (!told) {
+      return;
+    }
+    const { id, revision } = told;
+    artifactShown(this.#deps.instanceId(), id, {
+      revision,
+      taking: true,
+    }).catch(() => undefined);
+  }
+
+  /** The artifact and the open frame's revision the hub is owed a word on, while this tab is seen and has not said it; none otherwise. */
+  #toTell(): { id: string; revision: string } | undefined {
     const revision =
       this.#deps.paneSubject.preview?.state === "open"
         ? this.#deps.paneSubject.preview.revision
         : undefined;
     const id = this.#deps.paneSubject.artifact?.id;
-    if (!(revision && id && pageVisible.current) || this.saidFor === revision) {
+    return revision && id && pageVisible.current && this.saidFor !== revision
+      ? { id, revision }
+      : undefined;
+  }
+
+  #tellHub() {
+    const told = this.#toTell();
+    if (!told) {
       return;
     }
+    const { id, revision } = told;
     const current = this.loadedKey === this.frameKey;
     let word: { ok: true } | { ok: false; error: ShownFailure } | null = null;
     if (this.hubDown) {
@@ -675,9 +767,10 @@ export class PreviewFrame {
     this.proxyDown = null;
   }
 
-  /** The page said it is ready, from `origin`. */
+  /** The current frame's page said it is ready, from `origin`. */
   ready(origin: string) {
-    this.readyFrom = origin;
+    const from = this.iframe?.contentWindow;
+    this.#readyPage = from ? { origin, window: from } : null;
     this.connected = true;
     this.#shown();
   }
@@ -703,7 +796,7 @@ export class PreviewFrame {
   /** The page took its thumbnail (`cawco:captured`), or said why not. */
   heardCaptured(message: Record<string, unknown>) {
     const { preview } = this.#deps.paneSubject;
-    // Both schemes in one answer, the other drawn off screen (overlay schemes.ts).
+    // The scheme the page shows; a page drawn in both is drawn in the other by the hub (artifacts `keepThumbnail`).
     const shot = previewThumbnail(message);
     if (shot && preview) {
       preview.thumbnail = shot;
@@ -722,7 +815,7 @@ export class PreviewFrame {
       }
     }
     this.#deps.paneNotice.say(
-      previewPngTooLong(message.png) || previewPngTooLong(message.other)
+      previewPngTooLong(message.png)
         ? { message: sheetWords.pictureTooLarge, again: null }
         : frameError(previewError(message.error))
     );

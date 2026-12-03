@@ -18,8 +18,7 @@
  * - **Gates**, decided inside the insert: a run still going skips a time
  *   slot (an event's run queues behind it); the routine's daily cap in its
  *   zone; the project's spend cap; a conversation run with Caw off.
- * - **Runs a session does** (delegate, orchestrator, the curator's, the
- *   trim's) are started by dispatch: it places them by the task's
+ * - **Runs a session does** (delegate, orchestrator, the trim's) are started by dispatch: it places them by the task's
  *   `runs_on`, picks the type (the task's, else Jev's, else medium),
  *   briefs them from the task file with the event and the output contract
  *   after it, and files the work item with the task's id under the
@@ -37,8 +36,8 @@
  * - **The output contract**: exactly `NO_REPLY` is silent; `AUTOMATION_
  *   FAILED: <why>` fails it, retried once at once (attempt 2); a second
  *   failure stands in Needs you; anything else is delivered. A delegate
- *   run's delivered result is a trigger on the routine (triggers.ts); the curator's and
- *   the trim's are lines on the routine's thread (its task's comments), as
+ *   run's delivered result is a trigger on the routine (triggers.ts); the
+ *   trim's are lines on the routine's thread (its task's comments), as
  *   every failure, ask, stop and the routine's making are. None of it is a
  *   line in the project's Caw chat.
  * - **Stopping** (2026-11-22). Every run answers in its `task_result`: keep
@@ -62,15 +61,14 @@
  *   routine whose task is in a done or dropped stage, or gone, reads off
  *   with no next start in every read (the task's read and list, the
  *   routes, the views, find); its cursor moves on unfired while it does.
- * - **The hub's own**: the Memory curator in every project that is set up,
- *   the unused-skills trim in a project once turned on, and the fleet-wide
+ * - **The hub's own**: the unused-skills trim in a project once turned on, and the fleet-wide
  *   trim in the Fleet project, each a task the hub files with its prompt
  *   kept in code.
  */
 
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { DelegateType } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
+import { makeJoin } from "@cawco/core/effect/join";
 import { FLEET_PROJECT_ID, isFleetProject } from "@cawco/core/fleet-project";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import { runsCommandsUnasked } from "@cawco/core/harness/traits";
@@ -81,6 +79,7 @@ import type {
   RoutineMadeBy,
   RoutineSchedule,
 } from "@cawco/core/project-conversation";
+import { answerShare } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import type {
@@ -95,16 +94,17 @@ import type {
   NeutralMessage,
   NeutralOrigin,
 } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import type { TaskRoutine } from "@cawco/core/task-views";
 import { DAY_MS } from "@cawco/core/time";
+import { isRoutineParent } from "@cawco/core/triggers";
 import type { StageKind } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { conditionWords } from "@cawco/core/words/conditions";
-import { curatorPrompt } from "@cawco/core/words/memory-run";
 import { checkWords } from "@cawco/core/words/routine-check";
 import { routineToolWords } from "@cawco/core/words/routines";
 import cronstrue from "cronstrue";
-import { Cron, DateTime } from "effect";
+import { Cron, DateTime, Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { isProjectConversation } from "./caw";
 import { HUB_DEBUG } from "./config";
@@ -124,20 +124,17 @@ import { ROUTINE_ORIGIN } from "./hub-words";
 import { eventData } from "./inbound-event";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import { type CommandOptions, WouldWait } from "./machine-pause";
-import type { MemoryRun } from "./memory-run";
 import type { Push } from "./push";
 import { recordsProjectOf } from "./records-project";
-import { isProblem } from "./refusal";
 import type { CarryRoutines } from "./routine-carry";
 import {
   answerOf,
-  CHECK_LIMIT_MS,
   checkInput,
   checkRowOf,
   hostCommand,
   type MachineAnswer,
 } from "./routine-check";
-import type { RunStart } from "./routine-run";
+import { placeWithin, type RunStart } from "./routine-run";
 import {
   checkLinesProblem,
   cronOf,
@@ -164,7 +161,6 @@ import {
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 import { TRIM_CRON, TRIM_NAME, TRIM_PROMPT } from "./unused-trim";
-import { isRoutineParent } from "./work-item-state";
 import { titleProblem, type WorkItems } from "./work-items";
 import { budgetProblem } from "./work-limits";
 
@@ -187,13 +183,10 @@ const AGENT_LIFETIME_MS = 7 * DAY_MS;
 const NAP_MS = 15_000;
 /** The soonest the scheduler looks again. */
 const MIN_GAP_MS = 500;
-/** How long a conversation run waits for a machine to be online before it goes on. */
-const PLACE_WAIT_MS = 60_000;
-const PLACE_POLL_MS = 1000;
 /** Runs a routine's read carries, and a page of `/api/routines/:id/runs` holds: the newest; its `runsTotal` says how many it has had. */
 const RUNS_SHOWN = 20;
 /** The longest delivered output its line on the routine's thread carries. */
-const NOTE_MAX = 4000;
+const NOTE_MAX = answerShare(4000);
 
 /** A heading at or above a comment entry's own `###` (tasks.ts `commentText` refuses `##` and `###`). */
 const ENTRY_HEADING = /^#{1,3}(?=\s)/u;
@@ -211,17 +204,6 @@ const CAW_OFF = "Caw is off, so only your words wake him";
 const FAILING_SLOTS = 3;
 /** Runs read back to count a failing streak. */
 const RUNS_READ = 30;
-
-const CURATOR_NAME = "Memory curator";
-/** The curator's task's description: one sentence for the person; what it does is the hub's own prompt. */
-const CURATOR_SAID =
-  "Each morning, reads the project's new messages and notes and keeps what is worth keeping in its memory.";
-/** The nightly memory run's schedule: daily, early, in the hub's own zone. */
-const CURATOR_CRON = "0 6 * * *";
-/** One nightly memory run's budget (memory-run.ts reads 40 turns as 60 operations in 3 calls). */
-const CURATOR_BUDGET = { turns: 40, minutes: 20, usd: 2 } as const;
-/** A day's cap on the nightly memory run: one run and its retry. */
-const CURATOR_DAILY_USD = 4;
 
 /** What a routine is made of, as the task tools and the routes write it: a task's draft with its trigger. */
 export interface RoutineInput {
@@ -303,8 +285,6 @@ export interface RoutineDeps {
   readonly lifetime: HubLifetimeShape;
   /** Every machine the hub knows: a check's `check_on` names some of them. */
   readonly machines: () => PlacedMachine[];
-  /** The nightly memory run (memory-run.ts). */
-  readonly memoryRun: Pick<MemoryRun, "brief" | "close">;
   /** Why the project's spend cap holds its work back now, or nothing (project-caps.ts). */
   readonly pauses: (projectId: string) => string | undefined;
   readonly push: Pick<Push, "routine" | "routineMade" | "routineCheckChanged">;
@@ -314,7 +294,7 @@ export interface RoutineDeps {
   readonly runOnHost: (
     machineId: string,
     cmd: string,
-    timeoutMs: number,
+    timeoutMs: number | undefined,
     how: CommandOptions
   ) => Promise<CommandResult>;
   /** The project's tasks: routines are filed, read and moved here. */
@@ -390,18 +370,21 @@ const scheduleOf = (
 /** A schedule read back before it is kept: its runs ahead and its words. */
 export interface SchedulePreview {
   nextRuns: number[];
+  /** The runs stop before the week's end: the schedule runs more than they tell. */
+  nextRunsCut: boolean;
   words: string;
 }
 
 /** A schedule as a new routine would run it, before it is made (the dashboard's routine form). */
 const schedulePreview = (cron: string, timeZone: string) => {
   const [expression, zone] = [cron.trim(), timeZone.trim()];
-  const nextRuns = nextRunsOf(expression, zone, Date.now());
-  if (nextRuns instanceof ElysiaStatus) {
-    return nextRuns;
+  const ahead = nextRunsOf(expression, zone, Date.now());
+  if (ahead instanceof ElysiaStatus) {
+    return ahead;
   }
   const preview: SchedulePreview = {
-    nextRuns,
+    nextRuns: ahead.runs,
+    nextRunsCut: ahead.cut,
     words: scheduleWords(expression, zone),
   };
   return preview;
@@ -460,7 +443,7 @@ const CREATE_CALL = /(?:^|__|_)task_create$/u;
 const PARAGRAPHS = /\n\s*\n/u;
 
 /** The longest reason a run keeps: the owner's "Failed: …" line, not a transcript. */
-const REASON_MAX = 500;
+const REASON_MAX = answerShare(500);
 
 /** A reason clipped to {@link REASON_MAX}, on its word. */
 const clipReason = (words: string): string => {
@@ -476,8 +459,7 @@ const clipReason = (words: string): string => {
 /**
  * Whether a run's delivered result is a trigger on its routine
  * (triggers.ts): a delegate's and an orchestrator's. A conversation run's
- * result is its own session's; the curator's and the trim's are said on
- * its thread.
+ * result is its own session's; the trim's is said on its thread.
  */
 const reportsToLead = (routine: Pick<RoutineRow, "target">): boolean =>
   routine.target === "delegate" || routine.target === "orchestrator";
@@ -558,7 +540,7 @@ const dayIn = (at: Date, timeZone: string): string =>
   }).format(at);
 
 /** The targets only the hub files a routine for. */
-const HUB_TARGETS: ReadonlySet<RoutineTarget> = new Set(["curator", "trim"]);
+const HUB_TARGETS: ReadonlySet<RoutineTarget> = new Set(["trim"]);
 
 export const createRoutines = ({
   anyOnline,
@@ -570,7 +552,6 @@ export const createRoutines = ({
   isSetUp,
   lifetime,
   machines,
-  memoryRun,
   pauses,
   push,
   quiets,
@@ -756,17 +737,19 @@ export const createRoutines = ({
       return;
     }
     const text = body ? `**${title}**\n\n${threadBody(body)}` : `**${title}**`;
-    detach(
-      tasks()
-        .comment(projectId, taskId, text, hubActor(reason))
-        .then((written) => {
-          if (written instanceof ElysiaStatus) {
-            console.warn(
-              `[routines] ${routine.name}: ${title} was not said on its task: ${written.response.detail}`
-            );
-          }
-        }),
-      "routine thread"
+    lifetime.fork(
+      "routine thread",
+      Effect.tryPromise(() =>
+        tasks()
+          .comment(projectId, taskId, text, hubActor(reason))
+          .then((written) => {
+            if (written instanceof ElysiaStatus) {
+              console.warn(
+                `[routines] ${routine.name}: ${title} was not said on its task: ${written.response.detail}`
+              );
+            }
+          })
+      )
     );
   };
 
@@ -780,7 +763,7 @@ export const createRoutines = ({
     const label = slotLabel(run.slot, zoneOf(routine));
     onThread(
       routine,
-      `its run ${run.id.slice(0, 8)} (${label})`,
+      `its run ${shortId(run.id)} (${label})`,
       title(label),
       body
     );
@@ -907,11 +890,9 @@ export const createRoutines = ({
       return task;
     }
     // Caw starts on a machine of the project's, or the hub's: a run just
-    // after a hub start waits for one to be back.
-    const deadline = Date.now() + PLACE_WAIT_MS;
-    while (!anyOnline() && Date.now() < deadline && !lifetime.closed()) {
-      await lifetime.sleep(PLACE_POLL_MS);
-    }
+    // after a hub start waits for one to be back ({@link placeWithin}),
+    // and goes on without one.
+    await lifetime.run(placeWithin(anyOnline, (online) => online));
     // An event's run takes the mode of the route that delivered it.
     const route = run.slot.startsWith(EVENT_SLOT)
       ? db.ingress.event(run.slot.slice(EVENT_SLOT.length))?.routeId
@@ -935,29 +916,6 @@ export const createRoutines = ({
       return;
     }
     skipRun(routine, run, gate);
-  };
-
-  /** A nightly memory run: what it reads made ready first; nothing to read ends it silent. */
-  const fireCurator = async (routine: RoutineRow, run: RoutineRunRow) => {
-    const { projectId } = routine;
-    const brief = await memoryRun.brief(projectId);
-    if (isProblem(brief)) {
-      return brief;
-    }
-    if (brief.kind === "none") {
-      settle(run.id, {
-        outcome: "silent",
-        output: null,
-        reason: brief.reason,
-        usd: null,
-      });
-      return;
-    }
-    return await fireSession(routine, run, {
-      input: brief.text,
-      role: "curator",
-      prompt: curatorPrompt,
-    });
   };
 
   /** A trim run: the count read first; nothing to propose ends it delivered with that said. */
@@ -1017,8 +975,16 @@ export const createRoutines = ({
     if (command !== routine.approvedCommand) {
       return { kind: "skip", why: checkWords.unapproved };
     }
+    // A check still running on a machine from an earlier slot is joined,
+    // never started again beside itself: it names no limit of its own (it
+    // runs while it writes or works on its machine, and the hub waits while
+    // that machine's beat names it).
     const answers = await Promise.all(
-      (routine.checkOn ?? []).map((machine) => checkOn(machine, command))
+      (routine.checkOn ?? []).map((machine) =>
+        checksRunning.runPromise(`${routine.id}\0${machine}\0${command}`, () =>
+          checkOn(machine, command)
+        )
+      )
     );
     keepAnswers(routine, run, answers);
     const failed = answers.flatMap((one) =>
@@ -1040,6 +1006,9 @@ export const createRoutines = ({
       : { kind: "quiet" };
   };
 
+  /** Each routine's check running on a machine, by routine, machine and command: one at a time each. */
+  const checksRunning = makeJoin<string, MachineAnswer>();
+
   /** The check run once on `machine`, as its `check_on` names it: on its host, as the agent's user. */
   const checkOn = async (
     machine: string,
@@ -1053,15 +1022,16 @@ export const createRoutines = ({
         why: checkWords.unknownMachine(machine),
       };
     }
-    const began = Date.now();
     try {
       const result = await runOnHost(
         placed.machineId,
         hostCommand(command),
-        CHECK_LIMIT_MS,
-        { noWait: true }
+        undefined,
+        {
+          noWait: true,
+        }
       );
-      return answerOf(machine, result, CHECK_LIMIT_MS, Date.now() - began);
+      return answerOf(machine, result);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       return error instanceof WouldWait
@@ -1216,8 +1186,6 @@ export const createRoutines = ({
         return fireLead(routine, run, input ?? inputOf(run));
       case "trim":
         return fireTrim(routine, run);
-      case "curator":
-        return fireCurator(routine, run);
       case null:
         return Promise.resolve(
           problem(409, {
@@ -1239,10 +1207,15 @@ export const createRoutines = ({
       );
       settle(run.id, { outcome: "failed", reason, output: null, usd: null });
     };
-    startedOpen(routine, run).then(
-      (refused) => refused && failed(refused.response.detail),
-      (error: unknown) =>
-        failed(error instanceof Error ? error.message : String(error))
+    lifetime.fork(
+      "routine run start",
+      Effect.tryPromise(() =>
+        startedOpen(routine, run).then(
+          (refused) => refused && failed(refused.response.detail),
+          (error: unknown) =>
+            failed(error instanceof Error ? error.message : String(error))
+        )
+      )
     );
   };
 
@@ -1299,22 +1272,6 @@ export const createRoutines = ({
 
   // --- settling ------------------------------------------------------------------------
 
-  /** A nightly memory run's end as the run says it (memory-run.ts `close`); any other's as it came. */
-  const memoryEnd = <
-    E extends { outcome: RoutineOutcome; output: string | null },
-  >(
-    runId: string,
-    ended: E
-  ): E => {
-    const ran = store.run(runId);
-    const routine = ran ? store.get(ran.triggerId) : undefined;
-    if (routine?.target !== "curator") {
-      return ended;
-    }
-    const said = memoryRun.close(routine.projectId, ended);
-    return said ? { ...ended, ...said } : ended;
-  };
-
   /**
    * A run's end: booked; its keep, stop or ask acted on; delivered words
    * told; a first failure retried at once, a second one standing in Needs
@@ -1322,11 +1279,10 @@ export const createRoutines = ({
    */
   const settle = (
     runId: string,
-    ended: RunEnd & { usd: number | null },
+    end: RunEnd & { usd: number | null },
     /** The session its work item ran, when it had one. */
     instanceId: string | null = null
   ): void => {
-    const end = memoryEnd(runId, ended);
     if (instanceId) {
       forget(instanceId, runId);
     }
@@ -1482,25 +1438,30 @@ export const createRoutines = ({
         `${noted}\n\nNo session heard this result: ${why}`
       );
     const label = slotLabel(run.slot, zoneOf(routine));
-    toRouter(routine.projectId, {
-      kind: "routine-report",
-      routine: routine.id,
-      thing: {
-        kind: "routine",
-        id: routine.id,
-        name: `the routine ${linkOf(routine)}`,
-      },
-      what: `The routine ${linkOf(routine)}'s ${label} run${report ? ` in ${report.session}` : ""} delivered its result (run ${run.id}).`,
-      delta: `## Its result\n\n${words}${report?.summary ? `\n\n## Its report\n\n${report.summary.slice(0, NOTE_MAX)}` : ""}`,
-      who: report?.session ?? "the routine",
-    }).then(
-      (told) => {
-        if (told.to === "held" || told.to === "lost") {
-          unheard(told.why);
-        }
-      },
-      (error: unknown) =>
-        unheard(error instanceof Error ? error.message : String(error))
+    lifetime.fork(
+      "routine report",
+      Effect.tryPromise(() =>
+        toRouter(routine.projectId, {
+          kind: "routine-report",
+          routine: routine.id,
+          thing: {
+            kind: "routine",
+            id: routine.id,
+            name: `the routine ${linkOf(routine)}`,
+          },
+          what: `The routine ${linkOf(routine)}'s ${label} run${report ? ` in ${report.session}` : ""} delivered its result (run ${run.id}).`,
+          delta: `## Its result\n\n${words}${report?.summary ? `\n\n## Its report\n\n${report.summary.slice(0, NOTE_MAX)}` : ""}`,
+          who: report?.session ?? "the routine",
+        }).then(
+          (told) => {
+            if (told.to === "held" || told.to === "lost") {
+              unheard(told.why);
+            }
+          },
+          (error: unknown) =>
+            unheard(error instanceof Error ? error.message : String(error))
+        )
+      )
     );
   };
 
@@ -1550,20 +1511,22 @@ export const createRoutines = ({
         projectId,
         taskId,
         done,
-        hubActor(`its run ${run.id.slice(0, 8)} said stop: ${evidence}`),
+        hubActor(`its run ${shortId(run.id)} said stop: ${evidence}`),
         evidence || undefined
       );
       return moved instanceof ElysiaStatus ? moved.response.detail : undefined;
     };
-    detach(
-      moving().then((unmoved) => {
-        if (unmoved) {
-          console.warn(
-            `[routines] ${routine.name} said stop, and its task did not move: ${unmoved}`
-          );
-        }
-      }),
-      "routine stopped"
+    lifetime.fork(
+      "routine stopped",
+      Effect.tryPromise(() =>
+        moving().then((unmoved) => {
+          if (unmoved) {
+            console.warn(
+              `[routines] ${routine.name} said stop, and its task did not move: ${unmoved}`
+            );
+          }
+        })
+      )
     );
   };
 
@@ -1601,13 +1564,18 @@ export const createRoutines = ({
     if (!item) {
       return;
     }
-    workItems
-      .archive(item.workspaceId)
-      .catch((error: unknown) =>
-        console.warn(
-          `[routines] run ${run.id}: its workspace ${item.workspaceId} was not archived: ${error instanceof Error ? error.message : String(error)}`
-        )
-      );
+    lifetime.fork(
+      "routine workspace archive",
+      Effect.tryPromise(() =>
+        workItems
+          .archive(item.workspaceId)
+          .catch((error: unknown) =>
+            console.warn(
+              `[routines] run ${run.id}: its workspace ${item.workspaceId} was not archived: ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
+      )
+    );
   };
 
   // --- answers -------------------------------------------------------------------------
@@ -1702,7 +1670,7 @@ export const createRoutines = ({
     }
     if (watched && HUB_DEBUG) {
       console.log(
-        `[routines] frame ${instanceId.slice(0, 8)} ${neutral.type} armed=${armed.has(instanceId)}`
+        `[routines] frame ${shortId(instanceId)} ${neutral.type} armed=${armed.has(instanceId)}`
       );
     }
     if (neutral.type === "result") {
@@ -2379,32 +2347,38 @@ export const createRoutines = ({
     row: RoutineRow,
     then: (open: RoutineRow | undefined) => void
   ): void => {
-    if (asking.has(row.id) || !row.taskId) {
+    const { taskId } = row;
+    if (asking.has(row.id) || !taskId) {
       return;
     }
     asking.add(row.id);
-    tasks()
-      .get(row.projectId, row.taskId)
-      .then((task) => {
-        const fresh = store.get(row.id);
-        const shut =
-          task instanceof ElysiaStatus
-            ? task.status === 404
-            : task.kind === "done" || task.kind === "dropped";
-        if (shut) {
-          closed.add(row.id);
-        }
-        then(fresh && firing(fresh) && !shut ? fresh : undefined);
-      })
-      .catch((error: unknown) =>
-        console.warn(
-          `[routines] ${row.name}: its task did not read: ${error instanceof Error ? error.message : String(error)}`
-        )
+    lifetime.fork(
+      "routine task open",
+      Effect.tryPromise(() =>
+        tasks()
+          .get(row.projectId, taskId)
+          .then((task) => {
+            const fresh = store.get(row.id);
+            const shut =
+              task instanceof ElysiaStatus
+                ? task.status === 404
+                : task.kind === "done" || task.kind === "dropped";
+            if (shut) {
+              closed.add(row.id);
+            }
+            then(fresh && firing(fresh) && !shut ? fresh : undefined);
+          })
+          .catch((error: unknown) =>
+            console.warn(
+              `[routines] ${row.name}: its task did not read: ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
+          .finally(() => {
+            asking.delete(row.id);
+            schedule();
+          })
       )
-      .finally(() => {
-        asking.delete(row.id);
-        schedule();
-      });
+    );
   };
 
   /** Routines whose due slot waits on whether its task is open. */
@@ -2421,32 +2395,37 @@ export const createRoutines = ({
     }
     asking.add(routine.id);
     const { nextSlot: due, taskId } = routine;
-    tasks()
-      .get(routine.projectId, taskId)
-      .then((task) => {
-        const now = Date.now();
-        const fresh = store.get(routine.id);
-        if (
-          !(fresh && firing(fresh)) ||
-          fresh.nextSlot?.getTime() !== due.getTime()
-        ) {
-          return;
-        }
-        if (openFor(task)) {
-          fireDue(fresh, now);
-          return;
-        }
-        store.update(fresh.id, { nextSlot: nextFrom(fresh, now) });
-      })
-      .catch((error: unknown) =>
-        console.warn(
-          `[routines] ${routine.name}: its task did not read: ${error instanceof Error ? error.message : String(error)}`
-        )
+    lifetime.fork(
+      "routine due run",
+      Effect.tryPromise(() =>
+        tasks()
+          .get(routine.projectId, taskId)
+          .then((task) => {
+            const now = Date.now();
+            const fresh = store.get(routine.id);
+            if (
+              !(fresh && firing(fresh)) ||
+              fresh.nextSlot?.getTime() !== due.getTime()
+            ) {
+              return;
+            }
+            if (openFor(task)) {
+              fireDue(fresh, now);
+              return;
+            }
+            store.update(fresh.id, { nextSlot: nextFrom(fresh, now) });
+          })
+          .catch((error: unknown) =>
+            console.warn(
+              `[routines] ${routine.name}: its task did not read: ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
+          .finally(() => {
+            asking.delete(routine.id);
+            schedule();
+          })
       )
-      .finally(() => {
-        asking.delete(routine.id);
-        schedule();
-      });
+    );
   };
 
   /** Whether a read of a routine's task lets it fire: it is there, open, and waits on nothing unsettled. */
@@ -2507,16 +2486,18 @@ export const createRoutines = ({
     if (!carry.due()) {
       return;
     }
-    detach(
-      carry.carry().then((count) => {
-        if (count.filed > 0) {
-          console.log(
-            `[routines] carried over: ${count.filed} filed, ${count.waiting} waiting, ${count.waitsRewritten} task files' waits rewritten`
-          );
-          schedule();
-        }
-      }),
-      "routines carried over"
+    lifetime.fork(
+      "routines carried over",
+      Effect.tryPromise(() =>
+        carry.carry().then((count) => {
+          if (count.filed > 0) {
+            console.log(
+              `[routines] carried over: ${count.filed} filed, ${count.waiting} waiting, ${count.waitsRewritten} task files' waits rewritten`
+            );
+            schedule();
+          }
+        })
+      )
     );
   };
 
@@ -2909,7 +2890,7 @@ export const createRoutines = ({
     return updated ?? fresh;
   };
 
-  /** Why a change of target cannot go: the curator's and the trim's stay the hub's. */
+  /** Why a change of target cannot go: the trim's stays the hub's. */
   const hubTargetStays = (row: RoutineRow, patch: RoutinePatch) => {
     const to = patch.target;
     if (
@@ -2922,10 +2903,7 @@ export const createRoutines = ({
     }
     return problem(400, {
       code: "routine-hub-target",
-      detail:
-        row.target === "curator" || to === "curator"
-          ? routineToolWords.curatorStays
-          : routineToolWords.trimStays,
+      detail: routineToolWords.trimStays,
     });
   };
 
@@ -3095,7 +3073,7 @@ export const createRoutines = ({
         });
   };
 
-  /** An inbound event's run (ingress.ts): the routine once, with the event as its input; nothing when it is gone or not firing. */
+  /** An inbound event's run (event-routes.ts): the routine once, with the event as its input; nothing when it is gone or not firing. */
   const runForEvent = (
     id: string,
     eventId: string
@@ -3181,7 +3159,7 @@ export const createRoutines = ({
   const commandChanged = (routine: RoutineRow, by: InstanceRow): void => {
     onThread(
       routine,
-      `${by.id.slice(0, 8)} changed its check`,
+      `${shortId(by.id)} changed its check`,
       checkWords.changedNote,
       checkWords.changedBody(routine.command ?? "")
     );
@@ -3195,92 +3173,76 @@ export const createRoutines = ({
 
   // --- the hub's own ---------------------------------------------------------------------
 
-  /** The project's routine of hub target `target`, when it has one (filed, or carried and waiting). */
-  const ownOf = (projectId: string, target: "curator" | "trim") =>
-    store.list(projectId, true).find((row) => row.target === target) ??
+  /** The project's trim routine, when it has one (filed, or carried and waiting). */
+  const trimOf = (projectId: string) =>
+    store.list(projectId, true).find((row) => row.target === "trim") ??
     store
       .carried()
-      .find((row) => row.projectId === projectId && row.target === target);
+      .find((row) => row.projectId === projectId && row.target === "trim");
 
-  /** Hub's own routines being filed now, by project and target: one at a time. */
+  /** Projects whose trim routine is being filed now: one at a time. */
   const filing = new Set<string>();
 
   /**
-   * Files a routine of the hub's own in `projectId` once: on, kept, landing
-   * nothing, in the hub's own zone; only in a project that is set up, so a
-   * project never set up gets no folder from it.
+   * Files the trim routine in `projectId` once: on, kept, landing nothing,
+   * in the hub's own zone; only in a project that is set up, so a project
+   * never set up gets no folder from it.
    */
-  const fileOwn = (projectId: string, target: "curator" | "trim"): void => {
-    const key = `${projectId}\0${target}`;
+  const fileTrim = (projectId: string): void => {
     const project = db.project(projectId);
     if (
-      filing.has(key) ||
+      filing.has(projectId) ||
       !project ||
       !isSetUp(project) ||
-      ownOf(projectId, target)
+      trimOf(projectId)
     ) {
       return;
     }
-    filing.add(key);
+    filing.add(projectId);
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const made = create(
-      target === "curator"
-        ? {
-            projectId,
-            title: CURATOR_NAME,
-            description: CURATOR_SAID,
-            target,
-            on: { cron: CURATOR_CRON, zone },
-            budget: CURATOR_BUDGET,
-            dailyCapUsd: CURATOR_DAILY_USD,
-            keep: true,
-          }
-        : {
-            projectId,
-            title: TRIM_NAME,
-            description: routineToolWords.trimSaid,
-            target,
-            on: { cron: TRIM_CRON, zone },
-            keep: true,
-          },
+      {
+        projectId,
+        title: TRIM_NAME,
+        description: routineToolWords.trimSaid,
+        target: "trim",
+        on: { cron: TRIM_CRON, zone },
+        keep: true,
+      },
       "hub"
     );
-    detach(
-      made
-        .then((done) => {
-          if (done instanceof ElysiaStatus) {
-            console.warn(
-              `[routines] the hub's ${target} routine was not filed in ${projectId}: ${done.response.detail}`
+    lifetime.fork(
+      "hub routine filed",
+      Effect.tryPromise(() =>
+        made
+          .then((done) => {
+            if (done instanceof ElysiaStatus) {
+              console.warn(
+                `[routines] the hub's trim routine was not filed in ${projectId}: ${done.response.detail}`
+              );
+              return;
+            }
+            console.log(
+              `[routines] the hub's trim routine filed in ${projectId} as ${done.task.id}`
             );
-            return;
-          }
-          console.log(
-            `[routines] the hub's ${target} routine filed in ${projectId} as ${done.task.id}`
-          );
-        })
-        .finally(() => filing.delete(key)),
-      "hub routine filed"
+          })
+          .finally(() => filing.delete(projectId))
+      )
     );
   };
 
-  /** Each project's Memory curator, and, while the fleet switch is on, each project's trim: filed where due. */
+  /** While the fleet switch is on, each project's trim: filed where due. */
   const hubOwn = (): void => {
     const fleetOn = fleetTrim();
     for (const project of db.listProjects()) {
       if (isFleetProject(project.id)) {
         continue;
       }
-      fileOwn(project.id, "curator");
-      if (fleetOn && !ownOf(project.id, "trim")) {
+      if (fleetOn && !trimOf(project.id)) {
         db.trim.answer(project.id, "on");
-        fileOwn(project.id, "trim");
+        fileTrim(project.id);
       }
     }
-  };
-
-  /** Makes the project's nightly memory run when it has none (the project's start, memory.ts); filed once it is set up. */
-  const ensureCurator = (projectId: string): undefined => {
-    fileOwn(projectId, "curator");
   };
 
   /** Whether Caw suggests the trim routine in `projectId`: never answered there and none made. */
@@ -3289,7 +3251,7 @@ export const createRoutines = ({
     if (project instanceof ElysiaStatus) {
       return project;
     }
-    return !(db.trim.answerOf(projectId) || ownOf(projectId, "trim"));
+    return !(db.trim.answerOf(projectId) || trimOf(projectId));
   };
 
   /** The person's answer to Caw's suggestion: Turn on files the routine; Not now waves it away. */
@@ -3300,14 +3262,14 @@ export const createRoutines = ({
     }
     db.trim.answer(projectId, picked);
     if (picked === "on") {
-      fileOwn(projectId, "trim");
+      fileTrim(projectId);
     }
     return null;
   };
 
   /** The fleet switch: on while the Fleet project's trim routine is. */
   const fleetTrim = (): boolean => {
-    const fleet = ownOf(FLEET_PROJECT_ID, "trim");
+    const fleet = trimOf(FLEET_PROJECT_ID);
     return !!fleet && fleet.enabled;
   };
 
@@ -3317,12 +3279,12 @@ export const createRoutines = ({
    * project's, and each project's stays its own.
    */
   const setFleetTrim = (on: boolean) => {
-    const fleet = ownOf(FLEET_PROJECT_ID, "trim");
+    const fleet = trimOf(FLEET_PROJECT_ID);
     if (fleet) {
       store.update(fleet.id, { enabled: on, disabledReason: null });
       schedule();
     } else if (on) {
-      fileOwn(FLEET_PROJECT_ID, "trim");
+      fileTrim(FLEET_PROJECT_ID);
     }
     if (on) {
       hubOwn();
@@ -3373,10 +3335,10 @@ export const createRoutines = ({
 
   /** What a routine's view says of its trigger, as its task stands: its ids, name and schedule, its runs ahead (none once its task ended it, whose next slot is gone). */
   const triggerView = (row: RoutineRow) => {
-    const nextRuns =
+    const ahead =
       row.cron && row.timeZone && row.nextSlot
         ? nextRunsOf(row.cron, row.timeZone, Date.now())
-        : [];
+        : { cut: false, runs: [] };
     return {
       id: row.id,
       taskId: row.taskId,
@@ -3385,7 +3347,8 @@ export const createRoutines = ({
       cron: row.cron ?? "",
       timeZone: row.timeZone ?? "",
       target: row.target ?? "delegate",
-      nextRuns: nextRuns instanceof ElysiaStatus ? [] : nextRuns,
+      nextRuns: ahead instanceof ElysiaStatus ? [] : ahead.runs,
+      nextRunsCut: ahead instanceof ElysiaStatus ? false : ahead.cut,
       nextSlot: row.nextSlot?.getTime() ?? 0,
     };
   };
@@ -3635,7 +3598,6 @@ export const createRoutines = ({
     createApproved,
     createdFor,
     drop,
-    ensureCurator,
     fleetTrim,
     get,
     itemEnded,

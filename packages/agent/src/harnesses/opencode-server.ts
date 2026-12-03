@@ -2,12 +2,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { fetchHeard, readWhileLive } from "@cawco/core/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
 import {
   opencodeV1Sessions,
   opencodeV1Statuses,
 } from "@cawco/core/harness/opencode-wire";
+import { makeLock } from "@cawco/core/keyed-lock";
 import {
   commandLines,
   listeningPorts,
@@ -15,11 +18,13 @@ import {
   processArgs,
   processStartMs,
 } from "@cawco/core/process-identity";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
   type ProcSpec,
   sessiondEndpoint,
   sessiondHomePath,
 } from "@cawco/core/sessiond";
+import { shortId } from "@cawco/core/short-id";
 import {
   identifiedPid,
   signalGroup,
@@ -28,13 +33,45 @@ import {
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { Effect } from "effect";
+import { runFork, runPromise } from "../daemon-runtime";
 import { launchGateForm } from "../gate-form";
 import { readJson } from "../json-file";
 import { OPENCODE_SERVER_PROC_ID } from "../proc-id";
+import { fromPromise, type Rejected } from "../rejected";
 import type { SessiondClient } from "../sessiond-client";
 import { OpencodeServerRecordSchema } from "../stored-shapes";
 
-const SERVER_CUTOVER_TIMEOUT_MS = 60_000;
+import { readOpencodeWhile, type ServerLife } from "./opencode-client";
+
+/**
+ * Generation `procId`'s signs of life as its keeper hears them: each line
+ * it writes to the keeper's ring, from now, and with `cpu` each beat its
+ * process tree (from `pid`) spends CPU time; `gone` once the keeper says it
+ * exited or holds it no more. A wait that asks the server something on a
+ * loop takes no `cpu`: its own asking spends the server's.
+ */
+export const serverLife =
+  (
+    keeper: SessiondClient,
+    procId: string,
+    pid: number | undefined,
+    cpu: boolean
+  ): ServerLife =>
+  ({ alive, gone }, signal) => {
+    if (signal.aborted) {
+      return;
+    }
+    const stop = keeper.subscribe(procId, {
+      line: () => alive(),
+      exit: () => gone(),
+      gone: () => gone(),
+    });
+    if (cpu && pid !== undefined) {
+      watchTreeCpu(pid, alive, signal);
+    }
+    signal.addEventListener("abort", stop, { once: true });
+  };
 
 /**
  * The environment variable an OpenCode 2.0 server takes its password from
@@ -98,9 +135,6 @@ export type V1Activity =
 /** The `x-next-cursor` of a 1.x session inventory page. */
 const NEXT_CURSOR = "x-next-cursor";
 
-/** How long one read of a 1.x server may take. Ours: it boots each directory it reads, which can take a while on a cold one. */
-const V1_READ_TIMEOUT_MS = 60_000;
-
 /**
  * What an OpenCode 1.x server runs, by its own API (1.18.34): a turn there is
  * a directory's (`GET /session/status?directory=`, a session not `idle` is
@@ -110,7 +144,10 @@ const V1_READ_TIMEOUT_MS = 60_000;
  * `x-next-cursor`): a turn updates its session as it starts. Reading only
  * those keeps the read from booting every directory the database ever saw.
  * An answer that is no answer (401, an error) is `refused`; a request that
- * never reached it is `unreachable`; none within {@link V1_READ_TIMEOUT_MS}
+ * never reached it is `unreachable`. It boots each directory it reads, which
+ * can take a while on a cold one, so the read is waited on while the server
+ * shows life: each byte of its answers, and each beat it spends CPU time
+ * (core bounded.ts `readWhileLive`); one quiet for the fleet's quiet spell
  * is `unanswered`.
  */
 export const readV1Activity = async (
@@ -125,11 +162,12 @@ export const readV1Activity = async (
         authorization: `Basic ${Buffer.from(`opencode:${identity.password}`).toString("base64")}`,
       }
     : {};
-  const read = await readWithin(
-    V1_READ_TIMEOUT_MS,
-    async (signal): Promise<V1Activity> => {
-      const get = async (path: string): Promise<Response> =>
-        await fetch(new URL(path, identity.url), { headers, signal });
+  const read = await readWhileLive(
+    async (signal, alive): Promise<V1Activity> => {
+      const get = (path: string): Promise<Response> =>
+        fetchHeard(new URL(path, identity.url), { headers, signal }, alive);
+      const working = new AbortController();
+      watchTreeCpu(identity.pid, alive, working.signal);
       try {
         const directories = await v1Directories(get, born);
         if (typeof directories === "string") {
@@ -159,6 +197,8 @@ export const readV1Activity = async (
           kind: "unreachable",
           reason: error instanceof Error ? error.message : String(error),
         };
+      } finally {
+        working.abort();
       }
     }
   );
@@ -260,28 +300,13 @@ const startRefused = (error: unknown, whose: string): Error => {
 };
 
 /**
- * A start that did not answer within its time: no refusal, so nothing holds
- * the next start back.
+ * A start whose server went quiet before it answered: no refusal, so
+ * nothing holds the next start back.
  */
 const startUnanswered = (what: string, after: number, whose: string): Error =>
   new Error(
     `${whose} did not answer ${what} within ${secondsOf(after)} s. Its next start is tried at the next OpenCode session or message.`
   );
-
-/** The server a start launched, or {@link startUnanswered} when it did not answer in time. */
-const startedServer = (
-  launched: Bounded<ServerIdentity>,
-  whose: string
-): ServerIdentity => {
-  switch (launched.kind) {
-    case "answered":
-      return launched.value;
-    case "unanswered":
-      throw startUnanswered("its start", launched.after, whose);
-    default:
-      unhandled("read", launched);
-  }
-};
 
 /** What a keeper's record file says of the servers it keeps: the one current, and the ones retired that may still run. */
 export interface OpencodeServerRecord {
@@ -297,7 +322,7 @@ type Attach = (
   client: SessiondClient,
   procId: string,
   spec: ProcSpec,
-  signal: AbortSignal
+  signal?: AbortSignal
 ) => Promise<string>;
 
 /** OS start identity plus sessiond epoch/procId/pid prevents signalling a reused PID. */
@@ -308,6 +333,7 @@ const processStart = async (pid: number): Promise<string> =>
  * The record files' common start: one keeper (sessiond endpoint, as it lies
  * on disk, whichever name reached it), one file per server it keeps.
  */
+// @limit measured: 16 hex characters are 64 bits of SHA-256; the record stems one machine holds, so two collide after about 2^32 names
 const recordStem = (): string =>
   `opencode-server-${createHash("sha256")
     .update(
@@ -348,8 +374,8 @@ const serverWords = (
 ): { name: string; whose: string } => {
   if (view !== undefined) {
     return {
-      name: `workspace ${view.slice(0, 8)}'s view's`,
-      whose: `Workspace ${view.slice(0, 8)}'s OpenCode server`,
+      name: `workspace ${shortId(view)}'s view's`,
+      whose: `Workspace ${shortId(view)}'s OpenCode server`,
     };
   }
   return account === undefined
@@ -443,6 +469,7 @@ const strayServer = async (
   return {
     epoch: "",
     pid,
+    // @limit measured: 12 hex characters are 48 bits of SHA-256; the stray server process ids one machine holds, so two collide after about 2^24 names
     procId: `${OPENCODE_SERVER_PROC_ID}-stray-${pid}-${createHash("sha256").update(startedAt).digest("hex").slice(0, 12)}`,
     startedAt,
     url: `http://127.0.0.1:${port}`,
@@ -506,8 +533,9 @@ export class OpencodeServerOwner {
   #record: OpencodeServerRecord | null = null;
   #transition: Promise<ServerIdentity> | null = null;
   #candidateProcId: string | null = null;
-  #writes = Promise.resolve();
-  readonly #retiring = new Map<string, Promise<void>>();
+  readonly #writes = makeLock();
+  /** Each retired generation being ended, by procId: one end at a time each, an end asked meanwhile sharing it. */
+  readonly #retiring = makeJoin<string, void, Rejected>();
   readonly #retryAt = new Map<string, number>();
   /**
    * The last start of this server that failed, and what it was started
@@ -643,9 +671,7 @@ export class OpencodeServerOwner {
 
   #save(): Promise<void> {
     const record = this.#record;
-    const written = this.#writes.then(() => writeRecord(this.#path, record));
-    this.#writes = written.catch(() => undefined);
-    return written;
+    return this.#writes.run(() => writeRecord(this.#path, record));
   }
 
   /**
@@ -658,8 +684,8 @@ export class OpencodeServerOwner {
     if (record.active || record.retired.length > 0) {
       return;
     }
-    await this.#writes;
-    await rm(this.#path, { force: true });
+    // In the writes' turn: after every write asked for before it, never inside one.
+    await this.#writes.run(() => rm(this.#path, { force: true }));
     this.#record = null;
   }
 
@@ -719,16 +745,16 @@ export class OpencodeServerOwner {
    */
   async #launch(
     launch: ServerLaunch,
-    signal: AbortSignal
+    signal?: AbortSignal
   ): Promise<ServerIdentity> {
     const client = await this.#sessiond();
     let kind = this.account === undefined ? "" : `account-${this.account}-`;
     if (this.view !== undefined) {
-      kind = `view-${this.view.slice(0, 8)}-`;
+      kind = `view-${shortId(this.view)}-`;
     }
     const procId = `${OPENCODE_SERVER_PROC_ID}-${kind}${crypto.randomUUID()}`;
     const password = randomBytes(24).toString("base64url");
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     try {
       // A view's server is entered into the view as it starts (`#enter`).
       const url = await this.#attach(
@@ -749,7 +775,7 @@ export class OpencodeServerOwner {
         ...(await identify(client, procId, url, password)),
         launch: launchOf(launch),
       };
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       return identity;
     } catch (error) {
       // A timed-out announcement may leave a real candidate. Capture it for
@@ -831,11 +857,11 @@ export class OpencodeServerOwner {
       if (!start.attempt && this.#refused?.inputs === start.inputs) {
         throw this.#refused.error;
       }
-      let launched: Bounded<ServerIdentity>;
+      // Its announce is waited on while the new server writes or works
+      // (opencode.ts `serverAnnounced`), and its exit ends the wait.
+      let identity: ServerIdentity;
       try {
-        launched = await readWithin(SERVER_CUTOVER_TIMEOUT_MS, (signal) =>
-          this.#launch(launch, signal)
-        );
+        identity = await this.#launch(launch);
       } catch (error) {
         this.#refused = {
           error: startRefused(error, this.#words.whose),
@@ -843,7 +869,6 @@ export class OpencodeServerOwner {
         };
         throw this.#refused.error;
       }
-      const identity = startedServer(launched, this.#words.whose);
       this.#refused = null;
       const current = await this.#load();
       this.#record = {
@@ -880,14 +905,10 @@ export class OpencodeServerOwner {
       }
       const record = await this.#load();
       const old = record.active;
-      // One time for the whole cutover: the launch and the candidate's verification share it.
-      const started = performance.now();
-      const left = () =>
-        Math.max(0, SERVER_CUTOVER_TIMEOUT_MS - (performance.now() - started));
-      const launched = await readWithin(left(), (signal) =>
-        this.#launch(launch, signal)
-      );
-      const candidate = startedServer(launched, this.#words.whose);
+      // The candidate's announce is waited on while it writes or works
+      // (opencode.ts `serverAnnounced`); its verification while it writes,
+      // works or answers, and its exit ends either.
+      const candidate = await this.#launch(launch);
       this.#candidateProcId = candidate.procId;
       try {
         // An unselected candidate is durable cleanup work if the agent crashes.
@@ -897,8 +918,12 @@ export class OpencodeServerOwner {
           retired: [...preparing.retired, candidate],
         };
         await this.#save();
-        const verified = await readWithin(left(), (signal) =>
-          verify(candidate, signal)
+        const keeper = await this.#keeperOf(candidate.epoch);
+        const verified = await readOpencodeWhile(
+          keeper
+            ? serverLife(keeper, candidate.procId, candidate.pid, true)
+            : undefined,
+          ({ signal }) => verify(candidate, signal)
         );
         switch (verified.kind) {
           case "answered":
@@ -906,7 +931,7 @@ export class OpencodeServerOwner {
           case "unanswered":
             throw startUnanswered(
               "its verification",
-              SERVER_CUTOVER_TIMEOUT_MS,
+              verified.after,
               this.#words.whose
             );
           default:
@@ -989,14 +1014,10 @@ export class OpencodeServerOwner {
     }
     const left: string[] = [];
     for (const identity of this.#record?.retired ?? []) {
-      const ending =
-        this.#retiring.get(identity.procId) ??
-        this.#retire(identity).finally(() =>
-          this.#retiring.delete(identity.procId)
-        );
-      this.#retiring.set(identity.procId, ending);
       try {
-        await ending;
+        await this.#retiring.runPromise(identity.procId, () =>
+          this.#retire(identity)
+        );
       } catch (error) {
         left.push(`${identity.procId}/${identity.pid}: ${String(error)}`);
       }
@@ -1086,20 +1107,30 @@ export class OpencodeServerOwner {
     for (const identity of this.#record?.retired ?? []) {
       if (
         identity.procId === this.#candidateProcId ||
-        this.#retiring.has(identity.procId) ||
+        this.#retiring.isRunning(identity.procId) ||
         Date.now() < (this.#retryAt.get(identity.procId) ?? 0)
       ) {
         continue;
       }
-      const retiring = this.#retire(identity)
-        .catch((error: unknown) => {
-          this.#retryAt.set(identity.procId, Date.now() + 5000);
-          console.warn(
-            `[opencode] retired generation ${identity.procId}: ${error}; retry in 5s`
-          );
-        })
-        .finally(() => this.#retiring.delete(identity.procId));
-      this.#retiring.set(identity.procId, retiring);
+      // Let go: the next maintain after its retry time ends it again.
+      runFork(
+        this.#retiring.run(
+          identity.procId,
+          fromPromise(() => this.#retire(identity)).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                this.#retryAt.set(identity.procId, Date.now() + 5000);
+              }).pipe(
+                Effect.andThen(
+                  Effect.logWarning(
+                    `[opencode] retired generation ${identity.procId}: ${error.cause}; retry in 5s`
+                  )
+                )
+              )
+            )
+          )
+        )
+      );
     }
   }
 
@@ -1180,28 +1211,60 @@ export class OpencodeServerOwner {
     console.info(
       `[opencode] retire ${identity.procId}/${identity.pid} start=${identity.startedAt}${whose}, ${why}: SIGTERM`
     );
-    await send("SIGTERM");
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && (await present())) {
-      await Bun.sleep(200);
-    }
-    // dd1e4ca1 protects active work and live procId reuse. This generation is
-    // retired, has no bound sessions, and its unique procId is never reused.
-    if (this.active?.procId !== identity.procId && (await present())) {
-      await send("SIGKILL");
-      console.info(
-        `[opencode] retire ${identity.procId}/${identity.pid}${whose}: retired-only SIGKILL after grace`
-      );
-      const killDeadline = Date.now() + 5000;
-      while (Date.now() < killDeadline && (await present())) {
-        await Bun.sleep(100);
-      }
-      if (await present()) {
-        throw new Error("Retired generation remained alive after SIGKILL.");
-      }
-    }
+    // The promise edge of processEnd.
+    await runPromise(
+      processEnd({
+        present: fromPromise(present),
+        send: (sig) => fromPromise(() => send(sig)),
+        // dd1e4ca1 protects active work and live procId reuse. This
+        // generation is retired, has no bound sessions, and its unique
+        // procId is never reused: only while it is not the active one may
+        // it be killed.
+        mayKill: () => this.active?.procId !== identity.procId,
+        killed: () =>
+          console.info(
+            `[opencode] retire ${identity.procId}/${identity.pid}${whose}: retired-only SIGKILL after grace`
+          ),
+      })
+    );
   }
 }
+
+/** How long a retired server is given to end after SIGTERM, and how often it is looked at meanwhile. Ours. */
+const TERM_GRACE = { deadlineMs: 15_000, every: 200 } as const;
+/** How long a retired server is given to end after SIGKILL, and how often it is looked at meanwhile. Ours. */
+const KILL_GRACE = { deadlineMs: 5000, every: 100 } as const;
+
+/**
+ * A process ended: SIGTERM, {@link TERM_GRACE} for it to go, then, while
+ * `mayKill` holds, SIGKILL and {@link KILL_GRACE} more. One still there
+ * after that fails the end.
+ */
+const processEnd = Effect.fnUntraced(function* (end: {
+  /** Signals the process. */
+  readonly send: (sig: NodeJS.Signals) => Effect.Effect<void, unknown>;
+  /** Whether the process is still there. */
+  readonly present: Effect.Effect<boolean, unknown>;
+  /** Whether it may be killed, read once its grace is over. */
+  readonly mayKill: () => boolean;
+  /** Said once it was sent SIGKILL. */
+  readonly killed: () => void;
+}) {
+  const gone = (present: boolean) => !present;
+  yield* end.send("SIGTERM");
+  const termed = yield* lookUntil({ ...TERM_GRACE, until: gone }, end.present);
+  if (termed.kind === "found" || !end.mayKill()) {
+    return;
+  }
+  yield* end.send("SIGKILL");
+  end.killed();
+  const killed = yield* lookUntil({ ...KILL_GRACE, until: gone }, end.present);
+  if (killed.kind === "deadline") {
+    return yield* Effect.fail(
+      new Error("Retired generation remained alive after SIGKILL.")
+    );
+  }
+});
 
 /**
  * The same process still runs, whoever holds it: its pid, with the start the

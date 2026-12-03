@@ -9,7 +9,7 @@
  * need cgroups of their own. macOS has no cgroups, and needs none: it limits
  * threads per process, so children cannot take the keeper's.
  *
- * Why per child (2026-10-13, obelisk, 188 GB): one OpenCode session's gate
+ * Why per child (2026-10-13, build-box, 188 GB): one OpenCode session's gate
  * check recursed until about 13,000 processes and 92,000 threads, 185 of
  * 188 GB, and a load of 14,800. Every child shared `children`, whose cap
  * (214,923) protected only the keeper: workspace boundaries stopped starting
@@ -26,7 +26,7 @@
  * A workspace's own processes (its boundary and its judge: core `ProcSpec`
  * `workspace`) start in {@link WORKSPACES_GROUP} inside `children`, under one
  * memory ceiling, `memory.high` at {@link WORKSPACES_MEMORY_SHARE} of the
- * machine, when the unit delegates memory. Why (2026-10-25, obelisk, 188 GB,
+ * machine, when the unit delegates memory. Why (2026-10-25, build-box, 188 GB,
  * no swap): delegates' builds and probes held 121 GB, the machine's free
  * memory sat at its minimum, and every task that allocated went into the
  * kernel's direct reclaim, where one shrinker of the NVIDIA driver's takes a
@@ -109,13 +109,13 @@ const WORKSPACES_GROUP = "workspaces";
  * under heavy reclaim pressure", which, unlike `memory.max`, invokes no OOM
  * killer (https://docs.kernel.org/admin-guide/cgroup-v2.html, memory.high).
  * The rest is the person's own sessions and apps and CawCo's services: on
- * obelisk (188 GB) those held about 37 GB on 2026-10-25, and 15% is 28 GB
+ * build-box (188 GB) those held about 37 GB on 2026-10-25, and 15% is 28 GB
  * with the services' page cache reclaimable. Our call.
  */
 const WORKSPACES_MEMORY_SHARE = 0.85;
 /**
  * Each child's task ceiling: about 17 times the largest child tree measured
- * on obelisk (469 tasks, 2026-10-13; the largest Claude session was 199, an
+ * on build-box (469 tasks, 2026-10-13; the largest Claude session was 199, an
  * OpenCode server 117), and far below the 92,000 threads the runaway that day
  * reached. Threads count: the kernel's pids controller counts TIDs.
  */

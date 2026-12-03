@@ -11,11 +11,12 @@
  * Owner (2026-11-11): "don't u think that the machine's list that is
  * outside of cawco rarely changes? esp old ones?"
  */
+
 import { projectAt } from "@cawco/core/project-membership";
 import { personsOwn, type StoredTranscript } from "@cawco/core/protocol";
 import { CAWCO_SCRATCH_TAG } from "@cawco/core/scratch-tag";
+import { isHubParent } from "@cawco/core/triggers";
 import { withAncestors } from "../board-ancestors";
-import { isHubParent } from "../work-item-state";
 import type { Catalogs } from "./catalogs";
 import { sessionKey } from "./find-index";
 import type { ViewProject, ViewsDb, WrapRow } from "./read";
@@ -137,7 +138,11 @@ export const createStoredList = (deps: StoredDeps) => {
     return out;
   };
 
-  /** The list as it stands. */
+  /**
+   * The list as it stands, each part in key order: a transcript placed
+   * again (a catalog's move re-inserts it, and its wrapping, at the end of
+   * their maps) moves nothing the list says ({@link moved}).
+   */
   const held = (): StoredHeld => {
     const wrapping = [...wraps.values()].flatMap((byId) => [...byId.values()]);
     const wrapped = new Set(wrapping.map((row) => row.sessionId));
@@ -163,11 +168,15 @@ export const createStoredList = (deps: StoredDeps) => {
     return {
       candidates: [...nested.values()]
         .filter((row) => personsOwn(topOf(row)))
-        .map((row) => row.id),
-      transcripts: [...placed.values()].filter(
-        (one) =>
-          one.info.startedBy === "person" && !wrapped.has(one.info.sessionId)
-      ),
+        .map((row) => row.id)
+        .sort(),
+      transcripts: [...placed.entries()]
+        .filter(
+          ([, one]) =>
+            one.info.startedBy === "person" && !wrapped.has(one.info.sessionId)
+        )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, one]) => one),
     };
   };
 

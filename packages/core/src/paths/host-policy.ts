@@ -18,18 +18,23 @@ import {
   xdgConfigHome,
   xdgDataHome,
 } from "./roots";
-import { workspaceCacheDir } from "./workspace";
+import { appleBuildsDir, heavySlotsDir } from "./workspace";
 
 /**
- * The caches a workspace writes besides its clone and scratch dir: the
- * workspaces' own cache, and on macOS the provisioning profile folders
- * automatic signing fills. Every host cache is read-only to a workspace: a
- * host process runs what is in them.
+ * What every workspace on this machine writes besides its clone, its scratch
+ * dir and the stores its view lays over the host's: the machine's
+ * heavy-work slots, and on macOS the iOS Simulator builds' root with the
+ * Mac's build and simulator slots, and the provisioning profile folders
+ * automatic signing fills. None holds a package or anything else a host
+ * process runs from a workspace's write: every host store and cache is
+ * read-only to a workspace, which writes only its own layer over it
+ * (workspace-stores.ts).
  */
-export const workspaceCaches = (): string[] => [
-  workspaceCacheDir(),
+export const sharedWorkspaceWrites = (): string[] => [
+  heavySlotsDir(),
   ...(process.platform === "darwin"
     ? [
+        appleBuildsDir(),
         join(
           homedir(),
           "Library",
@@ -88,26 +93,43 @@ export const darwinUserDirs = async (): Promise<string[]> =>
       )
     : [];
 
+/** The host's cache dir: `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` (default `~/.cache`) elsewhere. */
+export const hostCacheDir = (): string =>
+  process.platform === "darwin"
+    ? join(homedir(), "Library", "Caches")
+    : (process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"));
+
 /**
  * The host's tool caches that skills and their commands run binaries from,
  * which every workspace reads at the same path, read-only (workspace-policy.ts
- * `workspacePolicy`): Playwright's browsers. The home dir stays hidden around
+ * `workspacePolicy`): Playwright's browsers, and CawCo's Office tools
+ * ({@link officeToolsDir}). The home dir stays hidden around
  * them, so each host installs what its skills pin. A tool whose launcher
- * fetches its own binary into a folder an env var names goes in the
- * workspaces' cache instead ({@link workspaceCacheEnv}), as impeccable's
- * engines do. A dir that holds a tool's keys or settings (`~/.heygen`,
+ * fetches its own binary into a folder an env var names fetches it into
+ * the workspace's cache home instead (agent boundary-env.ts
+ * `workspaceStoreEnv`), as impeccable's engines do. A dir that holds a tool's keys or settings (`~/.heygen`,
  * `~/.media`) is never one of these; a new cache joins by being added here.
  */
-export const hostToolCaches = (): string[] => [hostPlaywrightBrowsers()];
+export const hostToolCaches = (): string[] => [
+  hostPlaywrightBrowsers(),
+  officeToolsDir(),
+];
+
+/**
+ * CawCo's Office tools on this machine (agent office/tools.ts): the Python
+ * environment uv makes with Paper's packages in it (`venv/`), the Python uv
+ * fetched for it when the machine had none (`python/`), and the record of
+ * the last setup and its doctors (`status.json`). The daemon writes it on
+ * the host; an agent's workspace runs its Python from here, read-only. It
+ * holds no credential and no project's file: a calculated workbook is kept
+ * in the data dir, which no workspace reads.
+ */
+export const officeToolsDir = (): string =>
+  join(hostCacheDir(), "cawco-office");
 
 /** Where Playwright's browsers are on the host: a workspace runs them from there, read-only. */
 export const hostPlaywrightBrowsers = (): string =>
-  process.platform === "darwin"
-    ? join(homedir(), "Library", "Caches", "ms-playwright")
-    : join(
-        process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
-        "ms-playwright"
-      );
+  join(hostCacheDir(), "ms-playwright");
 
 /**
  * The user's own git config dir, `~/.config/git` (`config`, `ignore`,
@@ -321,8 +343,8 @@ export const credentialStores = (): string[] => {
     ...HARNESS_PLUGINS.flatMap((plugin) =>
       plugin.credentialPlaces.flatMap(credentialPaths)
     ),
-    // Other agents' logins: Gemini, GitHub Copilot.
-    join(home, ".gemini"),
+    // Other agents' logins: GitHub Copilot. (Gemini CLI's `~/.gemini` is
+    // agy's too, held by agy's descriptor.)
     join(xdgConfigHome(), "github-copilot"),
     // Coding agents a person keeps beside CawCo ({@link OTHER_AGENT_CREDENTIALS}).
     ...Object.values(OTHER_AGENT_CREDENTIALS).flatMap((stores) => stores()),
@@ -349,6 +371,18 @@ export const credentialStores = (): string[] => {
     join(home, ".cloudflared"),
     join(home, ".wrangler"),
     join(xdgConfigHome(), ".wrangler"),
+    // What sits in the host's cache home, which every Linux workspace reads
+    // as its own cache home's lower layer (agent host-stores.ts), and holds
+    // a login or a harness's log: Hugging Face's token ("the token is saved
+    // to `$HF_HOME/token`", default `~/.cache/huggingface`,
+    // huggingface.co/docs/huggingface_hub/package_reference/environment_variables),
+    // Claude Code's MCP server logs (env-paths' `claude-cli` cache, its
+    // `mcp-logs-<server>/`), and OpenCode's cache.
+    join(hostCacheDir(), "huggingface", "token"),
+    ...(process.env.HF_TOKEN_PATH ? [process.env.HF_TOKEN_PATH] : []),
+    ...(process.env.HF_HOME ? [join(process.env.HF_HOME, "token")] : []),
+    join(hostCacheDir(), "claude-cli-nodejs"),
+    join(hostCacheDir(), "opencode"),
     // SSH: every private key, and the agent sockets a tool may leave there.
     // A workspace reaches another machine only through CawCo, never by ssh.
     join(home, ".ssh"),

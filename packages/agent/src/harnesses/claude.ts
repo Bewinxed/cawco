@@ -69,9 +69,14 @@ import {
   isClaudeImageMediaType,
   type TurnImage,
 } from "@cawco/core/attachments";
-import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import type { RestartHold } from "@cawco/core/binary-updates";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import {
+  type Bounded,
+  Gone,
+  readWhileLive,
+  readWithin,
+} from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { PROJECT_SKILLS, projectClaudeRelative } from "@cawco/core/claude-dirs";
 import {
@@ -93,6 +98,7 @@ import {
   PERSON_AND_READ_TOOLS,
 } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import type { SessionInstruction } from "@cawco/core/fleet";
 import {
   INSPECT_CONFIG,
@@ -125,6 +131,8 @@ import type { OfferedMode, PermissionMode } from "@cawco/core/harness/modes";
 import { CLAUDE_SETTINGS_REFUSED } from "@cawco/core/harness-config";
 import type { ClaudeHookHandler } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
+import { makeLock } from "@cawco/core/keyed-lock";
+import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import {
   accountConfigDir,
   accountIds,
@@ -139,6 +147,7 @@ import { fleetMemoriesDir } from "@cawco/core/paths/fleet";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import type {
   EndedTask,
   FleetMcpChange,
@@ -210,6 +219,7 @@ import {
   newStats,
   parseRecords,
 } from "@cawco/jsonl-parser";
+import { Deferred, Duration, Effect, Exit, Schedule } from "effect";
 import {
   accountEnv,
   accountReports,
@@ -243,6 +253,7 @@ import {
   INITIALIZE_SAYS_VERSION_FROM,
   versionRefusal,
 } from "../claude-version";
+import { letGo, runPromise } from "../daemon-runtime";
 import { reportDamaged } from "../damaged-records";
 import { delegationMcp, MCP_SERVER_NAME, openItemsText } from "../delegation";
 import { sessionFleetDenials } from "../denied-tools";
@@ -310,6 +321,7 @@ import { probeStarted } from "../probe-count";
 import { parseProcId, procIdFor } from "../proc-id";
 import { withAccountReads } from "../provider-usage";
 import { redactText } from "../redaction";
+import { fromPromise, type Rejected } from "../rejected";
 import {
   acknowledgeSessionCredential,
   CredentialUnknown,
@@ -377,9 +389,6 @@ const signalOfExit = ({ code, signal }: ProcessExit): string | undefined => {
   )?.[0];
 };
 
-/** How much of what a CLI said on stderr its row quotes: its last lines, up to this many characters. Ours: a sentence or three. */
-const STDERR_QUOTED_CHARS = 600;
-
 /**
  * A session's CawCo MCP slot dialled again while it reads `failed`: from 1
  * s, doubling to 30 s, for as long as the child lives ({@link ClaudeSession.#dialCawco}).
@@ -396,7 +405,7 @@ const CAWCO_DIALS: BackoffPolicy = {
 /**
  * What a CLI that ended said last on stderr, as its row quotes it: the tail
  * its keeper kept (sessiond server.ts `STDERR_TAIL_BYTES`), its last lines
- * up to {@link STDERR_QUOTED_CHARS}, on one line, and redacted as everything
+ * up to {@link OUTPUT_TAIL_KEPT}, on one line, and redacted as everything
  * the agent says is (redaction.ts `redactText`). Undefined when it said
  * nothing there.
  */
@@ -408,13 +417,13 @@ const stderrSaid = (stderr: string | undefined): string | undefined => {
   const kept: string[] = [];
   let length = 0;
   for (const line of lines.reverse()) {
-    if (kept.length > 0 && length + line.length > STDERR_QUOTED_CHARS) {
+    if (kept.length > 0 && length + line.length > OUTPUT_TAIL_KEPT) {
       break;
     }
     kept.unshift(line);
     length += line.length + 1;
   }
-  const said = kept.join(" ").slice(-STDERR_QUOTED_CHARS);
+  const said = lastOutput(kept.join(" "));
   const cut = lines.join(" ").length - said.length;
   if (!said) {
     return undefined;
@@ -1194,7 +1203,8 @@ function withExtras(
  */
 class InputStream implements AsyncIterable<SDKUserMessage> {
   readonly #queue: SDKUserMessage[] = [];
-  #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
+  /** The SDK's pull waiting for the next turn, when none was queued. */
+  #waiting: Deferred.Deferred<IteratorResult<SDKUserMessage>> | null = null;
   #endedValue = false;
   get #ended(): boolean {
     return this.#endedValue;
@@ -1212,7 +1222,10 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
     const waiting = this.#waiting;
     if (waiting) {
       this.#waiting = null;
-      waiting({ done: false, value: message });
+      Deferred.doneUnsafe(
+        waiting,
+        Exit.succeed({ done: false, value: message })
+      );
       return;
     }
     this.#queue.push(message);
@@ -1231,7 +1244,12 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
   end(): void {
     this.#closedValue = true;
     this.#endedValue = true;
-    this.#waiting?.({ done: true, value: undefined });
+    if (this.#waiting) {
+      Deferred.doneUnsafe(
+        this.#waiting,
+        Exit.succeed({ done: true, value: undefined })
+      );
+    }
     this.#waiting = null;
   }
 
@@ -1254,9 +1272,10 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
         if (this.#ended) {
           return Promise.resolve({ done: true, value: undefined });
         }
-        return new Promise((resolve) => {
-          this.#waiting = resolve;
-        });
+        const waiting = Deferred.makeUnsafe<IteratorResult<SDKUserMessage>>();
+        this.#waiting = waiting;
+        // The promise edge of the SDK's pull: the next turn, or the end.
+        return runPromise(Deferred.await(waiting));
       },
     };
   }
@@ -1327,9 +1346,6 @@ const shellCommandOf = (block: {
 const tempRootOf = (env: Record<string, string | undefined>): string =>
   env.CLAUDE_CODE_TMPDIR || env.TMPDIR || tmpdir();
 
-/** How much of a cut command's output is kept: its end, as a terminal shows the last of it. */
-const CUT_OUTPUT_CHARS = 4000;
-
 /**
  * The end of what task `taskId` of session `sessionId` printed, from the
  * CLI's spool under `root` (`claude-<uid>/<project>/<session>/tasks/`); empty
@@ -1346,8 +1362,8 @@ const spooledOutput = async (
     const file = join(user, project, sessionId, "tasks", `${taskId}.output`);
     const said = await readFile(file, "utf8").catch(() => undefined);
     if (said !== undefined) {
-      return said.length > CUT_OUTPUT_CHARS
-        ? `… (${said.length - CUT_OUTPUT_CHARS} chars cut) ${said.slice(-CUT_OUTPUT_CHARS)}`
+      return said.length > OUTPUT_TAIL_KEPT
+        ? `… (${said.length - OUTPUT_TAIL_KEPT} chars cut) ${lastOutput(said)}`
         : said;
     }
   }
@@ -1379,7 +1395,8 @@ class Turn {
   get running(): boolean {
     return this.#running;
   }
-  #ended = Promise.withResolvers<void>();
+  /** Done when the turn in flight ends; a fresh one for each turn. */
+  #ended = Deferred.makeUnsafe<void>();
 
   start(): void {
     this.#busy = true;
@@ -1393,21 +1410,33 @@ class Turn {
   end(): void {
     this.#busy = false;
     this.#running = false;
-    this.#ended.resolve();
-    this.#ended = Promise.withResolvers<void>();
+    Deferred.doneUnsafe(this.#ended, Exit.void);
+    this.#ended = Deferred.makeUnsafe<void>();
   }
 
-  /** The end of the turn in flight, given `ms`: `unanswered` while it still runs after them. */
-  settle(ms: number): Promise<Bounded<void>> {
-    if (!this.busy) {
-      return Promise.resolve({ kind: "answered", value: undefined });
-    }
-    const ended = this.#ended.promise;
-    return readWithin(ms, () => ended);
+  /** The end of the turn in flight: at once when none is. */
+  settled(): Promise<void> {
+    return this.busy
+      ? Effect.runPromise(Deferred.await(this.#ended))
+      : Promise.resolve();
   }
 }
 
-const SETTLE_TIMEOUT_MS = 5000;
+/** How soon a launch reads its CawCo slot again while it is still connecting. */
+const CONNECTING_LOOK_MS = 250;
+/** How soon a launch reads its CawCo slot again once it was dialled again. */
+const DIALLED_LOOK_MS = 1000;
+
+/**
+ * One reading of a session's CawCo slot ({@link ClaudeSession}'s
+ * `#readCawcoSlot`): connected, refused, again (still connecting, or dialled
+ * again), or off.
+ */
+type CawcoSlot =
+  | { slot: "connected"; servers: McpServerStatus[] }
+  | { slot: "refused" }
+  | { slot: "again"; why: string }
+  | { slot: "off"; status: string };
 
 /**
  * Why a held child the hub no longer knows was stopped, in the error formula
@@ -1881,8 +1910,8 @@ const SESSION_SETTINGS = { totalTokensReminder: "off" } as const;
 const SESSION_DEFAULTS = { autoCompactWindow: 1_000_000 } as const;
 
 /**
- * Flag settings a fenced session (a memory curator or fleet-watch triage
- * run, {@link SpawnPayload.fence}) launches with besides: no claude.ai
+ * Flag settings a fenced session (a trim or fleet-watch triage run,
+ * {@link SpawnPayload.fence}) launches with besides: no claude.ai
  * account connectors. `strictMcpConfig` keeps every other MCP source out
  * ("Only use MCP servers passed via the `mcpServers` option … ignoring all
  * other MCP configurations: project `.mcp.json`, user settings, plugins, and
@@ -1989,8 +2018,8 @@ const compactionHooks = (
       };
 
 /**
- * Every session's environment: no auto memory, so what lasts goes through
- * CawCo's `memory_note`. The env var outranks every settings layer ("Set to
+ * Every session's environment: no auto memory, so a project's memory is its
+ * rules file alone (AGENTS.md, which CawCo loads at launch). The env var outranks every settings layer ("Set to
  * `1` to disable auto memory. Set to `0` to force auto memory on even when
  * `--bare` mode or `autoMemoryEnabled: false` would otherwise disable it",
  * code.claude.com/docs/en/env-vars), so it is set last, over the caller's.
@@ -2351,17 +2380,18 @@ const fleetLaunchOptions = (
  * The fleet's MCP servers a session in `workdir` loads, from the set the
  * machine's fleet sync wrote (fleet-mcp-set.ts; in no file the person's own
  * `claude` reads): the fleet's own and a project's placed copies over them.
- * Every one with a command comes through the session's gate on the agent's
- * gateway (`ctx.mcpGate`, mcp-gate.ts), which answers its handshake and
- * lists from the server's last listing and starts its process at the first
- * call, chrome-devtools through the gate's browser door. Claude Code starts
+ * Every one with a command or a streamable HTTP URL comes through the
+ * session's gate on the agent's gateway (`ctx.mcpGate`, mcp-gate.ts): a
+ * remote one relayed with its headers, which the gate alone holds; one with
+ * a command answered from the server's last listing, its process started
+ * at the first call, chrome-devtools through the gate's browser door. Claude Code starts
  * a stdio server with the session and defers only "a remote server with a
  * cached tool list" ("connects on its first tool call",
  * https://code.claude.com/docs/en/agent-sdk/mcp, "Connection timing"), and a
  * workspace session's CLI would start one inside its boundary, where no
  * fleet server reaches its install, its door or the owner's machines. A
  * project's own `.mcp.json` servers still start with the session. A
- * session with no gate (a fenced one) takes the remote servers alone.
+ * context with no gate (none the supervisor runs) takes none.
  */
 const fleetMcpFor = async (
   ctx: HarnessContext,
@@ -2369,11 +2399,7 @@ const fleetMcpFor = async (
   set: StartingSet | undefined
 ): Promise<Record<string, McpServerConfig>> => {
   const all = inStartingSet(await fleetMcpAt(workdir), set);
-  return ctx.mcpGate
-    ? throughMcpGate(all, ctx.mcpGate)
-    : Object.fromEntries(
-        Object.entries(all).filter(([, config]) => !("command" in config))
-      );
+  return ctx.mcpGate ? throughMcpGate(all, ctx.mcpGate) : {};
 };
 
 /**
@@ -2675,10 +2701,8 @@ class ClaudeSession implements HarnessSession {
   /** The supplied header is ACKable only when this handle launched the child. */
   readonly #launchCredential: string | undefined;
   readonly #input: InputStream;
-  readonly #delivery = new Map<
-    string,
-    ReturnType<typeof Promise.withResolvers<void>>
-  >();
+  /** Each send not yet taken in by the CLI, by uuid: done once it is (or withdrawn, or the process ends). */
+  readonly #delivery = new Map<string, Deferred.Deferred<void>>();
   readonly #turn: Turn;
   readonly #pump: Promise<void>;
   readonly #ctx: HarnessContext;
@@ -2843,7 +2867,7 @@ class ClaudeSession implements HarnessSession {
   /** The config dir its CLI runs in (`CLAUDE_CONFIG_DIR`): its account's, or none for the machine's own. */
   readonly #configDir: string | undefined;
   /** One fleet MCP change taken at a time, in the order they came. */
-  #fleetMcp: Promise<unknown> = Promise.resolve();
+  readonly #fleetMcp = makeLock();
 
   constructor(
     instanceId: string,
@@ -3095,47 +3119,53 @@ class ClaudeSession implements HarnessSession {
             matchedAskRule,
           }
         ) =>
-          new Promise<PermissionResult>((resolve) => {
-            // Full Send answers here what the CLI still asks in bypass ({@link SessionMode}); plain bypass does not.
-            const answered = this.#mode.answersHostSide(toolName);
-            console.log(
-              askLine(
+          // The promise edge of the ask: answered here, by the person, or
+          // withdrawn (its answer then never comes, as the CLI let it go).
+          runPromise(
+            Effect.callback<PermissionResult>((resolve) => {
+              // Full Send answers here what the CLI still asks in bypass ({@link SessionMode}); plain bypass does not.
+              const answered = this.#mode.answersHostSide(toolName);
+              console.log(
+                askLine(
+                  toolName,
+                  { decisionReason, blockedPath, matchedAskRule },
+                  answered
+                )
+              );
+              if (answered) {
+                resolve(
+                  Effect.succeed({
+                    behavior: "allow",
+                    updatedInput: toolInput,
+                  })
+                );
+                return;
+              }
+              this.#permissions.set(requestId, {
+                resolve: (result) => resolve(Effect.succeed(result)),
                 toolName,
-                { decisionReason, blockedPath, matchedAskRule },
-                answered
-              )
-            );
-            if (answered) {
-              resolve({
-                behavior: "allow",
-                updatedInput: toolInput,
+                input: toolInput,
               });
-              return;
-            }
-            this.#permissions.set(requestId, {
-              resolve,
-              toolName,
-              input: toolInput,
-            });
-            // The CLI withdrew the ask (an interrupt mid-ask): nobody can
-            // answer it any more, and the hub hears it was withdrawn.
-            signal.addEventListener(
-              "abort",
-              () => {
-                if (this.#permissions.delete(requestId)) {
-                  ctx.permissionResolved?.(requestId, "cancelled");
-                }
-              },
-              { once: true }
-            );
-            ctx.permission({
-              requestId,
-              toolName,
-              input: toolInput,
-              suggestions,
-              toolUseId: toolUseID,
-            });
-          }),
+              // The CLI withdrew the ask (an interrupt mid-ask): nobody can
+              // answer it any more, and the hub hears it was withdrawn.
+              signal.addEventListener(
+                "abort",
+                () => {
+                  if (this.#permissions.delete(requestId)) {
+                    ctx.permissionResolved?.(requestId, "cancelled");
+                  }
+                },
+                { once: true }
+              );
+              ctx.permission({
+                requestId,
+                toolName,
+                input: toolInput,
+                suggestions,
+                toolUseId: toolUseID,
+              });
+            })
+          ),
       },
     });
 
@@ -3265,6 +3295,43 @@ class ClaudeSession implements HarnessSession {
   /** The effort reads not yet answered ({@link #readEffort}). Each settles: its failure is said, never thrown. */
   readonly #effortReads = new Set<Promise<void>>();
 
+  /** Who hears each SDK message the CLI sends, as it comes ({@link #whileLive}). */
+  readonly #hearers = new Set<() => void>();
+
+  /**
+   * `wait` for as long as the CLI shows life (core bounded.ts
+   * `readWhileLive`): each SDK message it sends, and each beat its process
+   * (as its keeper lists it) or anything it started spends CPU time. Its
+   * stream's end, the CLI gone, answers `unanswered` "dead".
+   */
+  #whileLive<T>(wait: () => Promise<T>): Promise<Bounded<T>> {
+    return readWhileLive(async (_signal, alive) => {
+      const watching = new AbortController();
+      this.#hearers.add(alive);
+      try {
+        const pid = await this.processId();
+        if (pid !== undefined) {
+          watchTreeCpu(pid, alive, watching.signal);
+        }
+        // The stream's end, however it ended (its own error is the pump's
+        // to say): the CLI is gone.
+        const gone = this.#pump.then(
+          () => Promise.reject(new Gone("the CLI's stream ended")),
+          (error: unknown) =>
+            Promise.reject(
+              new Gone(
+                `the CLI's stream ended: ${error instanceof Error ? error.message : String(error)}`
+              )
+            )
+        );
+        return await Promise.race([wait(), gone]);
+      } finally {
+        watching.abort();
+        this.#hearers.delete(alive);
+      }
+    });
+  }
+
   async #readEffortNow(): Promise<void> {
     try {
       // A function of the `Query` at runtime that its type does not
@@ -3298,6 +3365,9 @@ class ClaudeSession implements HarnessSession {
   ): Promise<void> {
     try {
       for await (const message of handle) {
+        for (const hear of this.#hearers) {
+          hear();
+        }
         if (
           message.type === "system" &&
           message.subtype === "status" &&
@@ -3320,8 +3390,7 @@ class ClaudeSession implements HarnessSession {
           if (lifecycle.state === "cancelled") {
             this.#notes.delete(lifecycle.command_uuid);
           }
-          this.#delivery.get(lifecycle.command_uuid)?.resolve();
-          this.#delivery.delete(lifecycle.command_uuid);
+          this.#delivered(lifecycle.command_uuid);
           const said = toNeutral(message);
           if (said) {
             ctx.frame(said);
@@ -3350,8 +3419,7 @@ class ClaudeSession implements HarnessSession {
             turn.ran();
             started = true;
           }
-          this.#delivery.get(uuid)?.resolve();
-          this.#delivery.delete(uuid);
+          this.#delivered(uuid);
         }
         // A turn the CLI starts on its own — a background task's notification,
         // a message it held from the last turn — is a turn all the same: the
@@ -3522,10 +3590,9 @@ class ClaudeSession implements HarnessSession {
       );
     } finally {
       this.#transcriptWatch?.();
-      for (const delivery of this.#delivery.values()) {
-        delivery.resolve();
+      for (const uuid of [...this.#delivery.keys()]) {
+        this.#delivered(uuid);
       }
-      this.#delivery.clear();
       // Gone with the process: the supervisor hands back what it never read.
       this.#unread.clear();
       ctx.closed?.();
@@ -4167,7 +4234,7 @@ class ClaudeSession implements HarnessSession {
       extras.attachments,
       images
     );
-    this.#delivery.set(message.uuid, Promise.withResolvers<void>());
+    this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
     if (note) {
       this.#notes.add(message.uuid);
       this.#input.push(outgoing);
@@ -4322,17 +4389,12 @@ class ClaudeSession implements HarnessSession {
       () => this.#verifyHeldCredential()
     ),
     [CONTROL_WITHDRAW_SEND]: (uuid) => this.#withdraw(uuid),
-    [CONTROL_MCP_FLEET_CHANGED]: (changes) => {
-      const taking = this.#fleetMcp.then(() => this.#takeFleetMcp(changes));
-      this.#fleetMcp = taking.catch(() => undefined);
-      return taking;
-    },
+    [CONTROL_MCP_FLEET_CHANGED]: (changes) =>
+      this.#fleetMcp.run(() => this.#takeFleetMcp(changes)),
     [CONTROL_FLEET_SETTINGS]: () => this.#takeFleetSettings(),
     [CONTROL_MCP_FLEET_HEAL]: (names) => {
       const named = names ?? undefined;
-      const healing = this.#fleetMcp.then(() => this.#healFleetMcp(named));
-      this.#fleetMcp = healing.catch(() => undefined);
-      return healing;
+      return this.#fleetMcp.run(() => this.#healFleetMcp(named));
     },
     // Effort is the one neutral verb with no `Query` method behind it: it is a
     // flag setting, applied over user/project/local settings and never written
@@ -4363,7 +4425,7 @@ class ClaudeSession implements HarnessSession {
     // CLI's background tasks too ({@link interrupt}). Passed through to
     // `Query.interrupt`, a background shell the agent then ended in its
     // workspace (session.ts `#endWork`) was one the CLI read as failed, and
-    // its notice woke the interrupted session (delegate-kill i2, obelisk,
+    // its notice woke the interrupted session (delegate-kill i2, build-box,
     // 2026-10-20).
     [CONTROL_INTERRUPT]: () => this.interrupt(),
     // A model switch moves the effort with it: onto a model without effort,
@@ -4401,18 +4463,21 @@ class ClaudeSession implements HarnessSession {
     if (!fleetMcp || Object.keys(fleetMcp).length === 0) {
       return;
     }
-    this.#fleetMcp = this.#handle.setMcpServers(fleetMcp).then(
-      ({ errors }) => {
-        for (const [name, error] of Object.entries(errors)) {
+    // The first turn: nothing is under way yet, so it starts at once.
+    this.#fleetMcp.run(() =>
+      this.#handle.setMcpServers(fleetMcp).then(
+        ({ errors }) => {
+          for (const [name, error] of Object.entries(errors)) {
+            console.warn(
+              `[claude] ${this.instanceId}: fleet MCP ${name} did not connect: ${error}`
+            );
+          }
+        },
+        (error: unknown) =>
           console.warn(
-            `[claude] ${this.instanceId}: fleet MCP ${name} did not connect: ${error}`
-          );
-        }
-      },
-      (error: unknown) =>
-        console.warn(
-          `[claude] ${this.instanceId}: the fleet's MCP servers were not set: ${error instanceof Error ? error.message : String(error)}`
-        )
+            `[claude] ${this.instanceId}: the fleet's MCP servers were not set: ${error instanceof Error ? error.message : String(error)}`
+          )
+      )
     );
   }
 
@@ -4698,10 +4763,18 @@ class ClaudeSession implements HarnessSession {
     };
   }
 
+  /** Send `uuid` is the CLI's now (or withdrawn, or gone with the process): a wait for its receipt ends. */
+  #delivered(uuid: string): void {
+    const delivery = this.#delivery.get(uuid);
+    if (delivery) {
+      Deferred.doneUnsafe(delivery, Exit.void);
+      this.#delivery.delete(uuid);
+    }
+  }
+
   async #withdraw(uuid: string): Promise<"withdrawn" | "started"> {
     if (this.#input.withdraw(uuid)) {
-      this.#delivery.get(uuid)?.resolve();
-      this.#delivery.delete(uuid);
+      this.#delivered(uuid);
       this.#unread.delete(uuid);
       if (!this.#turn.running && this.#delivery.size === 0) {
         this.#turn.end();
@@ -4712,7 +4785,11 @@ class ClaudeSession implements HarnessSession {
     // A control write can overtake the SDK's async input iterator. Wait for
     // the CLI's receipt of this send before asking it to cancel; no send is
     // delayed or held here. The CLI's cancellation still decides the race.
-    await this.#delivery.get(uuid)?.promise;
+    const delivery = this.#delivery.get(uuid);
+    if (delivery) {
+      // The promise edge of the wait for the CLI's receipt.
+      await runPromise(Deferred.await(delivery));
+    }
     // https://raw.githubusercontent.com/anthropics/claude-agent-sdk-typescript/main/CHANGELOG.md
     // 0.2.76: cancel_async_message drops a queued user message by UUID.
     // Query has no public typed method (0.3.296); use its own correlated
@@ -4751,30 +4828,33 @@ class ClaudeSession implements HarnessSession {
    * stops the session and says why ({@link #credentialRefused}); one that
    * reads anything else (`disabled`) is not dialled again.
    */
-  async #dialCawco(credential: string): Promise<void> {
+  #dialCawco(credential: string): Effect.Effect<void, Rejected | "again"> {
     let over = false;
     // Its end, however it ends: the pump reports its own failure.
-    const ended = () => {
-      over = true;
-    };
-    this.#pump.then(ended, ended);
-    const tries = new Backoff(CAWCO_DIALS);
-    while (!over) {
-      try {
-        if ((await this.#dialOnce(credential)) === "done") {
-          return;
-        }
-      } catch (error) {
-        if (over) {
-          return;
-        }
-        console.warn(
-          `[claude] ${this.instanceId}: its CawCo MCP is still connecting: ${error instanceof Error ? error.message : String(error)}`
-        );
-      }
-      const step = tries.failed();
-      await Bun.sleep(step.kind === "wait" ? step.ms : CAWCO_DIALS.mostMs);
-    }
+    const pumpEnded = Effect.exit(fromPromise(() => this.#pump)).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          over = true;
+        })
+      )
+    );
+    const dial = fromPromise(() => this.#dialOnce(credential)).pipe(
+      Effect.tapError((error) =>
+        over
+          ? Effect.void
+          : Effect.logWarning(
+              `[claude] ${this.instanceId}: its CawCo MCP is still connecting: ${error.message}`
+            )
+      ),
+      Effect.flatMap((dialled) =>
+        dialled === "done" ? Effect.void : Effect.fail("again" as const)
+      )
+    );
+    // Its policy never gives up: it dials at its cap until the child ends.
+    return Effect.raceFirst(
+      Effect.retry(dial, backoffSchedule(CAWCO_DIALS)),
+      pumpEnded
+    );
   }
 
   /** One reading of the cawco slot for {@link #dialCawco}: whether the dial is done. */
@@ -4811,12 +4891,7 @@ class ClaudeSession implements HarnessSession {
    * Claude Code does not dial a server again whose first connect failed.
    * `off`: a status nothing dials (`disabled`, or no slot at all).
    */
-  async #readCawcoSlot(): Promise<
-    | { slot: "connected"; servers: McpServerStatus[] }
-    | { slot: "refused" }
-    | { slot: "again"; why: string }
-    | { slot: "off"; status: string }
-  > {
+  async #readCawcoSlot(): Promise<CawcoSlot> {
     const servers = await this.#handle.mcpServerStatus();
     const cawco = servers.find((server) => server.name === MCP_SERVER_NAME);
     switch (cawco?.status) {
@@ -4875,41 +4950,65 @@ class ClaudeSession implements HarnessSession {
    * refusal of the credential (`needs-auth`) fails it at once.
    */
   async #connectedCawcoSnapshot(): Promise<McpServerStatus[]> {
-    const deadline = Date.now() + HUB_AWAY_BOUND_MS;
     let said = "connecting";
-    for (;;) {
-      const read = await this.#readCawcoSlot();
-      if (read.slot === "connected") {
-        if (said !== "connecting") {
-          console.info(
-            `[claude] ${this.instanceId}: its CawCo MCP connected on its launch credential after it was dialled again`
+    // One reading: connected ends the wait; refused or off fails the launch.
+    const look = fromPromise(() => this.#readCawcoSlot()).pipe(
+      Effect.flatMap((read) => {
+        if (read.slot === "refused") {
+          return Effect.fail(
+            new Error(
+              "This session didn't start: the hub refused its sign-in to CawCo's tools (needs-auth). Start it again; a fresh start signs in afresh."
+            )
           );
         }
-        return read.servers;
-      }
-      if (read.slot === "again" && read.why !== said) {
-        said = read.why;
+        if (read.slot === "off") {
+          return Effect.fail(
+            new Error(
+              `This session didn't start: its connection to CawCo's tools is off (${read.status}). Start it again.`
+            )
+          );
+        }
+        if (read.slot === "again" && read.why !== said) {
+          said = read.why;
+          return Effect.logInfo(
+            `[claude] ${this.instanceId}: its CawCo MCP reads ${read.why} at launch; dialled again on its launch credential`
+          ).pipe(Effect.as(read));
+        }
+        return Effect.succeed(read);
+      })
+    );
+    // Read again until it connects or {@link HUB_AWAY_BOUND_MS} passes: soon
+    // while it is still connecting, a second apart once it was dialled again.
+    const spacing = Schedule.spaced(CONNECTING_LOOK_MS).pipe(
+      Schedule.setInputType<CawcoSlot>(),
+      Schedule.passthrough,
+      Schedule.while(
+        ({ input, elapsed }) =>
+          input.slot !== "connected" && elapsed < HUB_AWAY_BOUND_MS
+      ),
+      Schedule.modifyDelay(({ input }) =>
+        Effect.succeed(
+          Duration.millis(
+            input.slot === "again" && input.why !== "connecting"
+              ? DIALLED_LOOK_MS
+              : CONNECTING_LOOK_MS
+          )
+        )
+      )
+    );
+    // The promise edge of the launch's wait for its CawCo slot.
+    const last = await runPromise(Effect.repeat(look, spacing));
+    if (last.slot === "connected") {
+      if (said !== "connecting") {
         console.info(
-          `[claude] ${this.instanceId}: its CawCo MCP reads ${read.why} at launch; dialled again on its launch credential`
+          `[claude] ${this.instanceId}: its CawCo MCP connected on its launch credential after it was dialled again`
         );
       }
-      if (read.slot === "refused") {
-        throw new Error(
-          "This session didn't start: the hub refused its sign-in to CawCo's tools (needs-auth). Start it again; a fresh start signs in afresh."
-        );
-      }
-      if (read.slot === "off") {
-        throw new Error(
-          `This session didn't start: its connection to CawCo's tools is off (${read.status}). Start it again.`
-        );
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `This session didn't start: its connection to CawCo's tools didn't come up within ${HUB_AWAY_BOUND_MS / 1000} seconds (${read.why}). Start it again.`
-        );
-      }
-      await Bun.sleep(read.why === "connecting" ? 250 : 1000);
+      return last.servers;
     }
+    throw new Error(
+      `This session didn't start: its connection to CawCo's tools didn't come up within ${HUB_AWAY_BOUND_MS / 1000} seconds (${last.slot === "again" ? last.why : last.slot}). Start it again.`
+    );
   }
 
   async #installSessionCredential(
@@ -5012,7 +5111,7 @@ class ClaudeSession implements HarnessSession {
       console.info(
         `[claude] ${this.instanceId}: attached while its CawCo MCP is ${cawco.status === "pending" ? "connecting" : "reconnecting"}; it is dialled until it connects`
       );
-      detach(this.#dialCawco(credential), "dialCawco");
+      letGo("dialCawco", this.#dialCawco(credential));
     } else if (cawco?.status === "needs-auth") {
       // The refusal stops it and says why; what asked hears it was refused.
       this.#credentialRefused();
@@ -5094,34 +5193,21 @@ class ClaudeSession implements HarnessSession {
     this.#permissions.clear();
     // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
     await this.#handle.interrupt().catch(() => {});
-    const settled = await this.#turn.settle(SETTLE_TIMEOUT_MS);
-    switch (settled.kind) {
-      case "answered":
-        break;
-      case "unanswered":
-        console.warn(
-          `[claude] ${this.instanceId}: its turn still ran ${settled.after} ms after the interrupt; the stop closes it`
-        );
-        break;
-      default:
-        unhandled("read", settled);
+    // The interrupted turn's end, waited on while the CLI shows life.
+    const ended = await this.#whileLive(() => this.#turn.settled());
+    if (ended.kind === "unanswered") {
+      console.warn(
+        `[claude] ${this.instanceId}: its turn did not end ${ended.after} ms after the interrupt (${ended.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+      );
     }
     // The interrupted turn's end read the effort: it lands while the query
-    // is open. A CLI that answers nothing within the turn's own wait gets
-    // the close, and the read says it failed.
-    const read = await readWithin(SETTLE_TIMEOUT_MS, () =>
-      Promise.all(this.#effortReads)
-    );
-    switch (read.kind) {
-      case "answered":
-        break;
-      case "unanswered":
-        console.warn(
-          `[claude] ${this.instanceId}: its effort read was still unanswered ${read.after} ms into the stop; the stop closes it`
-        );
-        break;
-      default:
-        unhandled("read", read);
+    // is open. A CLI that goes quiet or exits first gets the close, and the
+    // read says it failed.
+    const read = await this.#whileLive(() => Promise.all(this.#effortReads));
+    if (read.kind === "unanswered") {
+      console.warn(
+        `[claude] ${this.instanceId}: its effort read was still unanswered ${read.after} ms into the stop (${read.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+      );
     }
     this.#input.end();
     this.#handle.close();

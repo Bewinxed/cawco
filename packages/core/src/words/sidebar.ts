@@ -87,6 +87,15 @@ export const sidebarWords = {
   byProject: "Project",
   byArea: "Area",
   byMachine: "Machine",
+  /** The filter menu beside the groupings on Recent: its button's name, its heading, and its two switches. */
+  filterSessions: "Filter sessions",
+  filterShow: "Show",
+  showDelegates: "Delegates",
+  showUnattended: "Automatic sessions",
+  /** The mark on a session the hub or Caw started on their own: what started it, for screen readers. */
+  startedByEvent: "Started by an event",
+  startedByTask: "Started by a task",
+  startedByRoutine: "Started by a routine",
   /** The day groups: a session falls in the day the person last wrote to it or started it. */
   today: "Today",
   yesterday: "Yesterday",

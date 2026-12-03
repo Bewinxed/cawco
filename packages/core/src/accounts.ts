@@ -24,8 +24,16 @@ import {
   type PlacementStrategy,
 } from "./accounts/kinds";
 import { everyOf } from "./every-of";
-import type { HarnessKind } from "./harness/kinds";
-import { traitsOf } from "./harness/traits";
+import {
+  AGY_METHODS,
+  AGY_MODEL_GROUPS,
+  AGY_PROVIDER,
+  type AgyAccountRecord,
+  type AgyMethod,
+  agyMethodKind,
+} from "./harness/agy-account";
+import { HARNESSES, type HarnessKind } from "./harness/kinds";
+import { harnessesWith, traitsOf } from "./harness/traits";
 import type { LimitWindow } from "./usage/types";
 import { accountsWords } from "./words/accounts";
 
@@ -108,43 +116,90 @@ export type HomeStore = Extract<import("./harness/kinds").HarnessKind, string>;
  */
 type SigninKind = "paste-code" | "device-code" | "api-key";
 
+/** ChatGPT's provider: pi-ai's `openai-codex`, a ChatGPT plan signed in with OAuth, the only way it signs in. */
+export const CHATGPT_PROVIDER: AccountProvider = "openai-codex";
+
 /**
  * The providers whose limits CawCo reads: Claude's from Anthropic's
  * `api/oauth/usage` (usage/anthropic.ts) and, between those reads, its
  * sessions' `rate_limit_event`s; ChatGPT's from `wham/usage` (usage/chatgpt.ts),
- * OpenCode Go's from `zen/go/v1/usage` (usage/opencode-go.ts). Every other
- * provider exposes none CawCo can read (Copilot included: neither pi-ai's
- * github-copilot.js nor OpenCode's copilot.ts reads a quota), so it has no
- * windows, no dials and no at-limit moves; placement still works.
+ * OpenCode Go's from `zen/go/v1/usage` (usage/opencode-go.ts), Antigravity's
+ * from agy's own `/usage` (agent usage/agy.ts). Every other provider exposes
+ * none CawCo can read (Copilot included: neither pi-ai's github-copilot.js
+ * nor OpenCode's copilot.ts reads a quota), so it has no windows, no dials
+ * and no at-limit moves; placement still works.
  */
 export const LIMITED_PROVIDERS: readonly AccountProvider[] = [
   CLAUDE_PROVIDER,
-  "openai-codex",
+  CHATGPT_PROVIDER,
   "opencode-go",
+  AGY_PROVIDER,
 ];
 
 /**
- * Whether an account is a ChatGPT plan: pi-ai's `openai-codex` signed in
- * with OAuth, the only way it signs in. A provider alone (a routing, a
- * rebalance pass) reads as its OAuth accounts. CawCo never puts a ChatGPT
- * session on another ChatGPT plan by itself: OpenAI's Sign in with ChatGPT
- * terms (2026-11-04) bar an app from "splitting usage, rotating accounts,
- * or otherwise bypassing usage limits". A session that reaches its plan's
- * limit, or loses its account, waits on its own plan and offers to continue
- * on the person's OpenAI API key ({@link isOpenaiKey}) or on another agent
- * or model; only the person moves it. Every rule that keeps a ChatGPT
- * session on its plan reads this, and the native app reads the same rule
- * from `ACCOUNT_RULES.onePlanProviders`.
+ * The limit-reading providers whose sessions CawCo carries at a limit: one
+ * that hits it waits on its reset there or moves to another account, and a
+ * rebalance moves sessions between their accounts. Antigravity's are left
+ * where they run: no account move ever takes one (tsk-340, after Google's
+ * FAQ: "automating account rotation, is not supported under consumer
+ * plans"), and a turn at its limit says when it resets (agent
+ * harnesses/agy-outcome.ts).
  */
-export const isChatgptPlan = (account: {
-  kind?: AccountKind;
-  provider: AccountProvider;
-}): boolean =>
-  ONE_PLAN_PROVIDERS.includes(account.provider) &&
-  (account.kind ?? "oauth") === "oauth";
+export const AT_LIMIT_PROVIDERS: readonly AccountProvider[] =
+  LIMITED_PROVIDERS.filter((provider) => provider !== AGY_PROVIDER);
 
-/** The providers whose sessions run on one plan alone ({@link isChatgptPlan}). */
-const ONE_PLAN_PROVIDERS: readonly AccountProvider[] = ["openai-codex"];
+/**
+ * Whether an account is one plan: a consumer sign-in whose terms bar an
+ * app from rotating sessions across a person's plans, so CawCo never puts
+ * a session of one on another by itself. Two are:
+ *
+ * - ChatGPT ({@link CHATGPT_PROVIDER}): OpenAI's Sign in with ChatGPT terms
+ *   (2026-11-04) bar an app from "splitting usage, rotating accounts, or
+ *   otherwise bypassing usage limits".
+ * - Antigravity signed in with a Google account (`oauth-personal`, core
+ *   harness/agy-account.ts; one with no record yet signs in so too): Google's
+ *   Antigravity FAQ forbids "sharing, pooling, or reselling individual
+ *   entitlements", and Google names automated multi-account rotation as a
+ *   cause of suspension. Gemini Enterprise, a Gemini API key and Agent
+ *   Platform bill a Google Cloud project or a key, and are not one plan.
+ *
+ * A new session goes on such a plan only as the one its routing pins (hub
+ * placement.ts), a session at its plan's limit waits on that plan's reset,
+ * and one its plan's removal or sign-out left on no account goes back on
+ * that plan alone; only the person moves it. ChatGPT's also offers to
+ * continue on the person's OpenAI API key ({@link isOpenaiKey}, hub
+ * chatgpt-offer.ts).
+ */
+export const isOnePlan = (account: {
+  agy?: { method: AgyMethod };
+  kind: AccountKind;
+  provider: AccountProvider;
+}): boolean => {
+  if (account.kind !== "oauth") {
+    return false;
+  }
+  if (account.provider === AGY_PROVIDER) {
+    return account.agy?.method !== "oauth-business";
+  }
+  return account.provider === CHATGPT_PROVIDER;
+};
+
+/**
+ * Whether `provider` has one-plan accounts ({@link isOnePlan}), so its
+ * routing places on one plan: Pinned alone, never rebalanced, and a session
+ * a sign-in of it left on no account (which only a one-plan account of
+ * these leaves, as their harnesses keep no account folder) goes back on that
+ * plan alone. The native app reads the same list from
+ * `ACCOUNT_RULES.onePlanProviders`.
+ */
+export const routesOnePlan = (provider: AccountProvider): boolean =>
+  ONE_PLAN_PROVIDERS.includes(provider);
+
+/** The providers with one-plan accounts ({@link routesOnePlan}). */
+const ONE_PLAN_PROVIDERS: readonly AccountProvider[] = [
+  CHATGPT_PROVIDER,
+  AGY_PROVIDER,
+];
 
 /** Whether an account is an OpenAI API key: provider `openai`, a key, billed per token. */
 export const isOpenaiKey = (account: {
@@ -153,11 +208,44 @@ export const isOpenaiKey = (account: {
 }): boolean => account.provider === "openai" && account.kind === "api_key";
 
 /**
+ * The harness whose own provider `provider` is (its descriptor's
+ * `soleProvider`): Claude Code's Claude, agy's Antigravity. Undefined for a
+ * provider no harness owns.
+ */
+const ownerOf = (provider: AccountProvider): HarnessKind | undefined =>
+  harnessesWith((one) => one.soleProvider === provider)[0];
+
+/**
+ * Whether an account of `provider` runs in `harness`, by what each is: a
+ * provider a harness owns ({@link ownerOf}) in that harness alone, and any
+ * other in every harness that owns none (pi, OpenCode, Codex), each where a
+ * machine lists it. The one rule the picker's rows name their harnesses by
+ * ({@link providerChoices}) and every reader of an account's credential
+ * selects by ({@link providersOpenedBy}): an Antigravity key never reaches
+ * pi or OpenCode.
+ */
+export const accountRunsIn = (
+  harness: string,
+  provider: AccountProvider
+): boolean => {
+  const owner = ownerOf(provider);
+  return owner === undefined
+    ? traitsOf(harness).soleProvider === null
+    : owner === harness;
+};
+
+/** Every harness an account of `provider` runs in ({@link accountRunsIn}), before any machine's list. */
+const harnessesTaking = (provider: AccountProvider): HarnessKind[] =>
+  HARNESSES.filter((harness) => accountRunsIn(harness, provider));
+
+/**
  * One row of the account picker: a provider and one way its accounts sign
  * in. A provider that takes both OAuth and a key is two rows, as Claude is
  * (a subscription, and a Console organization).
  */
 export interface ProviderChoice {
+  /** An Antigravity row: the sign-in method its account runs on (core harness/agy-account.ts); absent for every other provider. */
+  agy?: AgyMethod;
   /** The harnesses that use an account of it. */
   harnesses: import("./harness/kinds").HarnessKind[];
   /** The account kind this row adds. */
@@ -192,7 +280,7 @@ export const providerChoices = (
       kind: "subscription",
       name: "Claude",
       signin: "paste-code",
-      harnesses: ["claude"],
+      harnesses: harnessesTaking(CLAUDE_PROVIDER),
       limits: true,
     },
     {
@@ -200,16 +288,22 @@ export const providerChoices = (
       kind: "console",
       name: "Claude Console",
       signin: "paste-code",
-      harnesses: ["claude"],
+      harnesses: harnessesTaking(CLAUDE_PROVIDER),
       limits: false,
     },
   ];
   const rest = providers.flatMap((one): ProviderChoice[] => {
-    const harnesses: import("./harness/kinds").HarnessKind[] = [
-      ...(one.pi ? (["pi"] as const) : []),
-      ...(one.opencode ? (["opencode"] as const) : []),
-      ...(CODEX_PROVIDERS.includes(one.id) ? (["codex"] as const) : []),
-    ];
+    // Those that list it, of those that take it at all ({@link accountRunsIn}).
+    const harnesses = (
+      [
+        ...(one.pi ? (["pi"] as const) : []),
+        ...(one.opencode ? (["opencode"] as const) : []),
+        ...(CODEX_PROVIDERS.includes(one.id) ? (["codex"] as const) : []),
+      ] satisfies HarnessKind[]
+    ).filter((harness) => accountRunsIn(harness, one.id));
+    if (harnesses.length === 0) {
+      return [];
+    }
     const limits = LIMITED_PROVIDERS.includes(one.id);
     const base = { provider: one.id, name: one.name, harnesses, limits };
     return [
@@ -221,8 +315,31 @@ export const providerChoices = (
         : []),
     ];
   });
-  return [...claude, ...rest];
+  // Antigravity: a row per sign-in method of agy's ACP, each its own
+  // account's for good (tsk-340). A Google sign-in's plan limits are read
+  // (agent usage/agy.ts); a key or a Google Cloud project has none.
+  const agy = AGY_METHODS.map((method): ProviderChoice => ({
+    provider: AGY_PROVIDER,
+    kind: agyMethodKind(method),
+    name: accountsWords.agyMethods[method],
+    signin: agyMethodKind(method) === "oauth" ? "paste-code" : "api-key",
+    harnesses: harnessesTaking(AGY_PROVIDER),
+    limits: agyMethodKind(method) === "oauth",
+    agy: method,
+  }));
+  return [...claude, ...agy, ...rest];
 };
+
+/**
+ * The key a picker row is told apart by, and an account's row found by:
+ * its provider, its kind, and an Antigravity row's method.
+ */
+export const choiceKey = (choice: {
+  agy?: AgyMethod;
+  kind: AccountKind;
+  provider: AccountProvider;
+}): string =>
+  `${choice.provider}:${choice.kind}${choice.agy ? `:${choice.agy}` : ""}`;
 
 /**
  * Who an account is: an email in an organization, the organization known by
@@ -268,6 +385,13 @@ export interface AccountIdentity {
 export type AtPlanLimit = "price" | "move" | "extra-usage";
 
 export interface Account {
+  /**
+   * An Antigravity account's sign-in: its method and the Google Cloud place
+   * it names (core harness/agy-account.ts), never a key. Set when it is
+   * made and kept for good: each machine it is signed in on runs it on this
+   * method alone. Absent for every other provider.
+   */
+  agy?: AgyAccountRecord;
   /** What its sessions do at a plan limit while its extra usage is on ({@link AtPlanLimit}). */
   atPlanLimit: AtPlanLimit;
   createdAt: number;
@@ -450,8 +574,11 @@ export interface AtLimit {
 
 export const DEFAULT_AT_LIMIT: AtLimit = {
   move: true,
+  // @limit external: a wait the person adjusts in Settings before meeting it, over any range (WCAG 2.2 SC 2.2.1, https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)
   waitMinutes: 15,
+  // @limit external: a time limit longer than 20 hours, and adjustable in Settings (WCAG 2.2 SC 2.2.1, https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)
   staleAfterHours: 24,
+  // @limit external: 200k tokens is the smallest context window a Claude model has, so a smaller context fits whole on any target (https://platform.claude.com/docs/en/build-with-claude/context-windows)
   moveWholeUnderK: 200,
   compaction: DEFAULT_COMPACTION,
 };
@@ -474,7 +601,9 @@ export const DEFAULT_AT_LIMIT: AtLimit = {
  */
 export const RESTRICTIVE_AT_LIMIT: AtLimit = {
   move: false,
+  // @limit measured: the stale cutoff counts whole hours, so one hour is the least Settings saves, and the wait is that hour in minutes
   waitMinutes: 60,
+  // @limit measured: the stale cutoff counts whole hours, so one hour is the least Settings saves
   staleAfterHours: 1,
   moveWholeUnderK: 0,
   compaction: {
@@ -490,14 +619,15 @@ export const RESTRICTIVE_AT_LIMIT: AtLimit = {
  * long each account lasts and Soonest reset when its windows reset, both
  * read from the account's limits; a provider whose limits CawCo doesn't read
  * ({@link LIMITED_PROVIDERS}) has neither, so for it they would only ever
- * place as Fill first does. It offers Pinned and Fill first. ChatGPT
- * ({@link isChatgptPlan}) offers Pinned alone: every other strategy spreads
- * new sessions across plans, which OpenAI's terms bar.
+ * place as Fill first does. It offers Pinned and Fill first. A provider
+ * with one-plan accounts ({@link routesOnePlan}: ChatGPT, Antigravity)
+ * offers Pinned alone: every other strategy spreads new sessions across
+ * plans, which their terms bar.
  */
 export const strategiesFor = (
   provider: AccountProvider
 ): readonly PlacementStrategy[] => {
-  if (isChatgptPlan({ provider })) {
+  if (routesOnePlan(provider)) {
     return ACCOUNT_RULES.onePlanStrategies;
   }
   return LIMITED_PROVIDERS.includes(provider)
@@ -508,7 +638,7 @@ export const strategiesFor = (
 /**
  * A provider's routing until it is saved: a person's sessions pinned and a
  * session's delegates on the soonest reset where CawCo reads its limits;
- * both Fill first where it doesn't; both pinned for ChatGPT
+ * both Fill first where it doesn't; both pinned for a one-plan provider
  * ({@link strategiesFor}).
  */
 export const defaultRouting = (provider: AccountProvider): ProviderRouting => {
@@ -523,7 +653,7 @@ export const defaultRouting = (provider: AccountProvider): ProviderRouting => {
 
 /** The strategies a provider's routing starts from ({@link defaultRouting}). */
 const defaultsOf = (provider: AccountProvider): StrategyDefaults => {
-  if (isChatgptPlan({ provider })) {
+  if (routesOnePlan(provider)) {
     return ACCOUNT_RULES.onePlanDefaults;
   }
   return LIMITED_PROVIDERS.includes(provider)
@@ -537,7 +667,7 @@ const defaultsOf = (provider: AccountProvider): StrategyDefaults => {
  * when a provider's routing is offered, which providers' limits CawCo reads
  * (their accounts have a Limits section, an At the limit step and every
  * strategy), what the others offer, which run each session on one plan
- * (ChatGPT: Pinned alone, and no move at the limit), the routing each starts
+ * (ChatGPT and Antigravity: Pinned alone, and no move at the limit), the routing each starts
  * from, and the at-limit policy a routing starts with.
  */
 /** The strategy a routing starts from, for your own sessions and for delegates. */
@@ -558,7 +688,7 @@ const UNLIMITED_DEFAULTS: StrategyDefaults = {
   yours: "fill-first",
   delegates: "fill-first",
 };
-/** ChatGPT's one strategy, and its routing's start ({@link isChatgptPlan}). */
+/** A one-plan provider's one strategy, and its routing's start ({@link routesOnePlan}). */
 const ONE_PLAN_STRATEGIES: readonly PlacementStrategy[] = ["pinned"];
 const ONE_PLAN_DEFAULTS: StrategyDefaults = {
   yours: "pinned",
@@ -1219,12 +1349,17 @@ const OPENCODE_IDS: Readonly<Record<AccountProvider, string>> = {
 /**
  * The providers an account of `provider` opens in `harness`, by the
  * harness's own ids ({@link PROVIDERS_OPENED}, and for OpenCode
- * {@link OPENCODE_IDS}): its own id unless the table names more.
+ * {@link OPENCODE_IDS}): its own id unless the table names more, and none
+ * in a harness the account does not run in ({@link accountRunsIn}), so
+ * that harness never reads, lists or serves its credential.
  */
 export const providersOpenedBy = (
   harness: string,
   provider: AccountProvider
 ): readonly string[] => {
+  if (!accountRunsIn(harness, provider)) {
+    return [];
+  }
   const opened = PROVIDERS_OPENED[provider] ?? [provider];
   return traitsOf(harness).ownProviderIds
     ? opened.map((one) => OPENCODE_IDS[one] ?? one)
@@ -1334,7 +1469,7 @@ export const joinProviders = (
   const joined: ProviderInfo[] = pi
     .filter((one) => one.id !== CLAUDE_PROVIDER)
     .map((one) => {
-      const chatgpt = isChatgptPlan({ provider: one.id });
+      const chatgpt = one.id === CHATGPT_PROVIDER;
       const [alias] = providersOpenedBy("opencode", one.id);
       return {
         ...one,
@@ -1377,6 +1512,28 @@ export const modelScope = (model: string | null | undefined): string | null => {
     : null;
 };
 
+/**
+ * Whether a window or a bench scoped `scope` bears on a session of `model`:
+ * one over every model (`null`) always; one of agy's model groups' when the
+ * model is in the group (core harness/agy-account.ts `AGY_MODEL_GROUPS`);
+ * any other when it is the model's family ({@link modelScope}). A session of
+ * no model (`null`) bears only the windows over every model. The groups'
+ * scopes are no family's, so one rule reads every provider's windows.
+ */
+export const scopeBears = (
+  scope: string | null,
+  model: string | null
+): boolean => {
+  if (scope === null) {
+    return true;
+  }
+  if (model === null) {
+    return false;
+  }
+  const group = AGY_MODEL_GROUPS.find((one) => one.scope === scope);
+  return group ? group.holds(model) : scope === modelScope(model);
+};
+
 /** What an account is called: its nickname, else the email it is signed in as. */
 const accountName = (
   account: Pick<Account, "email" | "id" | "label">
@@ -1387,7 +1544,7 @@ const accountName = (
  * {@link accountName}, and for an account with no nickname whose email
  * another account of its provider also signs in as (a personal plan and a
  * Team seat on one email), its organization after it, so each reading says
- * whose it is: "bewinxed@petralab.ai (Petralab)".
+ * whose it is: "you@example.com (Heronworks)".
  */
 export const accountNames = (
   accounts: readonly NameableAccount[]
@@ -1457,7 +1614,7 @@ export type WaitReason =
 /**
  * Why another account didn't take a session held at its limit, or, for one
  * that could, that it could (`fits`). In order of the hub's rules: another
- * ChatGPT plan than the one the session is on (`plan`: {@link isChatgptPlan},
+ * one-plan account than the one the session is on (`plan`: {@link isOnePlan},
  * never a target), not signed
  * in on its machine, not one its project or task allows, benched, past its
  * reserve, its limits never read, at its own limit, kept out of the pinned

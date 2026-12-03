@@ -21,11 +21,12 @@ import { membershipName } from "./boundary-policy";
 import { leastRoom } from "./machine-room";
 
 /** The most previews live at once on one machine, whatever its memory: the owner's pick. */
+// @limit asked: cawco:session/05ac0229-deca-496e-97f9-3717c46cc929 (the owner's pick on "What stays running on a machine", 2026-11-19: "Up to 8, oldest put to sleep")
 export const MAX_LIVE = 8;
 
 /**
  * What a preview is expected to take before any of its kind was measured on
- * this machine. Ours, set high on purpose: obelisk's one reading of pins'
+ * this machine. Ours, set high on purpose: build-box's one reading of pins'
  * servers (19 Nov, boundary/servers.ts) was eight Vite servers and a
  * headless Chromium in 2.3 GB, about 290 MB each, and a project the size of
  * the dashboard takes several times a starter's. 1 GiB holds either until
@@ -34,6 +35,7 @@ export const MAX_LIVE = 8;
 const STARTING_BYTES = 1024 ** 3;
 
 /** The share of the machine's memory kept free: earlyoom's line, `-m` "default 10 %" of MemAvailable, under which it starts killing (github.com/rfjakob/earlyoom README). */
+// @limit external: earlyoom's default, 10 percent of available memory (https://github.com/rfjakob/earlyoom)
 const KEPT_SHARE = 0.1;
 
 /**
@@ -98,6 +100,31 @@ const boundaryPids = async (
   return answering(inBoundaries(seen), membershipName(id));
 };
 
+/** Those of `pids` that carry stage `key`'s mark (`CAWCO_STAGE_SERVER=<key>`, stage.ts `start`). */
+const markedBy = async (
+  key: string,
+  pids: readonly number[]
+): Promise<number[]> => {
+  const mark = `${CAWCO_ENV.stageServer}=${key}`;
+  const each = await Promise.all(
+    pids.map(async (pid) =>
+      ((await processArgs(pid))?.env ?? []).includes(mark) ? [pid] : []
+    )
+  );
+  return each.flat();
+};
+
+/**
+ * The processes of stage `key`, in workspace `boundary`'s boundaries: its
+ * server and all it started, which carry its mark. One read of the process
+ * table.
+ */
+export const stagePids = async (
+  boundary: string,
+  key: string
+): Promise<number[]> =>
+  markedBy(key, await boundaryPids(boundary, await processLineage()));
+
 /**
  * Measures each of `live` as it runs, one read of the process table for
  * all: the sum of {@link proportionalBytes} (Linux PSS, the Mac's physical
@@ -111,22 +138,21 @@ export const measure = async (live: readonly LivePreview[]): Promise<void> => {
     return;
   }
   const seen = await processLineage();
-  const byBoundary = new Map<string, Promise<number[]>>();
-  for (const one of live) {
-    if (!byBoundary.has(one.boundary)) {
-      byBoundary.set(one.boundary, boundaryPids(one.boundary, seen));
-    }
-  }
+  // Each boundary's processes read once, however many previews run in it.
+  const boundaries = [...new Set(live.map((one) => one.boundary))];
+  const byBoundary = new Map(
+    await Promise.all(
+      boundaries.map(
+        async (boundary) =>
+          [boundary, await boundaryPids(boundary, seen)] as const
+      )
+    )
+  );
   await Promise.all(
     live.map(async (one) => {
-      const mark = `${CAWCO_ENV.stageServer}=${one.key}`;
-      const pids = (await byBoundary.get(one.boundary)) ?? [];
+      const pids = await markedBy(one.key, byBoundary.get(one.boundary) ?? []);
       const each = await Promise.all(
-        pids.map(async (pid) =>
-          ((await processArgs(pid))?.env ?? []).includes(mark)
-            ? ((await proportionalBytes(pid)) ?? 0)
-            : 0
-        )
+        pids.map(async (pid) => (await proportionalBytes(pid)) ?? 0)
       );
       const bytes = each.reduce((sum, part) => sum + part, 0);
       if (bytes > 0) {

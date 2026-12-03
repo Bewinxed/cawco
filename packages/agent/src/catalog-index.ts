@@ -23,7 +23,10 @@ import { catalogIndexPath } from "@cawco/core/paths/cawco";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { NeutralSessionInfoSchema } from "@cawco/core/stored-shapes";
+import { Effect, type Fiber } from "effect";
 import { z } from "zod";
+import { runFork, runPromise } from "./daemon-runtime";
+import { fromPromise } from "./rejected";
 
 /** One file as the index holds it: what it was when read, and what was read of it (null: nothing to list). */
 interface Indexed {
@@ -48,14 +51,14 @@ const IndexShape = z.record(
  * How many transcripts a listing reads at once. Each read holds a
  * transcript's two 64 KiB ends as bytes, as text and as parsed lines; read
  * all at once, one listing of 1,500 transcripts took the agent to 977 MB RSS,
- * and it kept 932 MB after (measured on a rig at obelisk's scale).
+ * and it kept 932 MB after (measured on a rig at build-box's scale).
  */
 const LISTING_READS = 8;
 
 /**
  * How many transcripts {@link storedTranscripts} stats at once, on the
  * stores thread. A stat holds nothing past its answer, so the reads' memory
- * bound ({@link LISTING_READS}) is not its: at that width, obelisk's 4,083
+ * bound ({@link LISTING_READS}) is not its: at that width, build-box's 4,083
  * transcripts took about 510 rounds to stat (2026-11-19). Ours.
  */
 const LISTING_STATS = 64;
@@ -100,31 +103,42 @@ const loadIndex = (): Promise<Map<string, Indexed>> => {
  * every change made meanwhile. Ours: the index only spares reads, and a
  * change lost with the process is a file read again by the next listing, by
  * its mtime and size. Written at each change, the whole index (every
- * transcript of the machine: 4,083 on obelisk) was serialised and flushed
+ * transcript of the machine: 4,083 on build-box) was serialised and flushed
  * every few seconds while any session wrote its transcript
  * ({@link readMoved}).
  */
 const SAVE_AFTER_MS = 60_000;
 
 /** The index's next write, while one waits. */
-let saving: ReturnType<typeof setTimeout> | undefined;
+let saving: Fiber.Fiber<void> | undefined;
 
 /** Writes `index` as it stands {@link SAVE_AFTER_MS} on, once for every change until then. */
 const saveIndex = (index: Map<string, Indexed>): void => {
   if (saving) {
     return;
   }
-  saving = setTimeout(() => {
-    const text = JSON.stringify(Object.fromEntries(index));
-    writeStateFile(catalogIndexPath(), text)
-      .catch((error: unknown) => {
-        console.warn(`[catalog] the index could not be kept: ${error}`);
-      })
-      .finally(() => {
-        saving = undefined;
-      });
-  }, SAVE_AFTER_MS);
-  saving.unref();
+  saving = runFork(
+    Effect.sleep(SAVE_AFTER_MS).pipe(
+      Effect.andThen(
+        fromPromise(() =>
+          writeStateFile(
+            catalogIndexPath(),
+            JSON.stringify(Object.fromEntries(index))
+          )
+        )
+      ),
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `[catalog] the index could not be kept: ${error.cause}`
+        )
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          saving = undefined;
+        })
+      )
+    )
+  );
 };
 
 /** What one listing found: the sessions, and how many files it read again. */
@@ -164,7 +178,7 @@ const entriesOf = async (
  * transcript folders, a transcript `<session>.jsonl` one folder down), or
  * only in each root's folder `only`, with its mtime and size. Run on the
  * stores thread (stores/ops.ts `catalog.transcripts`): the agent's own
- * profile of a start on obelisk (2026-11-19) had this walk on the loop, its
+ * profile of a start on build-box (2026-11-19) had this walk on the loop, its
  * listing of every project folder 3.1 s of the loop's own time and the
  * listing 8.9 s in all.
  */
@@ -307,7 +321,7 @@ export function onCatalogMoved(
  * (oven-sh/bun `path_watcher.zig` `walk_and_add`, no thread): every
  * session's own folders and their `subagents` and `tool-results`, none of
  * which holds a transcript the listing reads. It was 5,355 ms of the loop at
- * obelisk's start (the agent's profile, 2026-11-19). A watch of one folder
+ * build-box's start (the agent's profile, 2026-11-19). A watch of one folder
  * is one `inotify_add_watch` (about 18 µs, measured). On macOS a watch is a
  * path in the process's one FSEventStream, recursive by nature with no
  * walk, and the stream is built anew on each watch added or closed
@@ -404,7 +418,8 @@ const watchFolders = async (
     for (const folder of names.slice(at, at + FOLDER_WATCHES_AT_ONCE)) {
       watchFolder(dir, folder, reader, folders);
     }
-    await new Promise((turn) => setImmediate(turn));
+    // A turn of the event loop (the scheduler's setImmediate) between batches.
+    await runPromise(Effect.yieldNow);
   }
 };
 

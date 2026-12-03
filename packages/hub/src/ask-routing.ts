@@ -1,5 +1,5 @@
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
-import type { ArrivingAsk } from "@cawco/core/frames";
+import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
 import { DELEGATE_WAIT_ORIGIN } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { DelegateWaitAbout } from "@cawco/core/injected";
@@ -316,23 +316,54 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       if (routedRecipient(parked) !== recipientId) {
         continue;
       }
-      ctx.pending.unroute(parked.requestId ?? "");
       console.log(
         `[hub] ask ${parked.requestId} of ${parked.instanceId} was routed to ${recipientId}, which ended: it is the person's now`
       );
-      ctx.registry.broadcast(AskCard.of(parked));
-      ctx.push.onAsk(parked);
-      // Its parent, if it can still be woken, hears it is the person's now.
-      ctx.delegateWaits.asked(parked, true);
+      makePersons(parked);
     }
   };
 
   /**
-   * The parent a delegate's ask goes to: the session that started its work,
-   * and no other (work-items.ts `reportees`), live, or asleep with a
-   * conversation to wake from, and whose own work is not finished; none
-   * leaves the ask the person's.
+   * The parked ask routed to a delegate's parent made the person's: its
+   * routing taken off, on every screen and push, and the sessions above
+   * told it is the person's now. Its parent's forward ({@link forward}) and
+   * its parent's end ({@link escalateRoutedAsks}) both come here.
    */
+  const makePersons = (parked: ParkedAsk): void => {
+    ctx.pending.unroute(parked.requestId ?? "");
+    ctx.registry.broadcast(AskCard.of(parked));
+    ctx.push.onAsk(parked);
+    // Its parent, if it can still be woken, hears it is the person's now.
+    ctx.delegateWaits.asked(parked, true);
+  };
+
+  /**
+   * `parent` forwards the ask `requestId` its delegate's ask routed to it to
+   * the person ({@link makePersons}): `answer_delegate` with `forward`.
+   * Answers what the tool says; throws a sentence when it can't.
+   */
+  const forward = (parent: InstanceRow, requestId: string): string => {
+    const parked = ctx.pending.get(requestId);
+    if (!parked) {
+      throw new Error(
+        `${requestId} waits on no one now: it was answered or closed.`
+      );
+    }
+    if (parked.payload.routedTo !== "parent") {
+      throw new Error(`${requestId} is the person's already.`);
+    }
+    if (routedRecipient(parked) !== parent.id) {
+      throw new Error(
+        `${requestId} was routed to another session; that session forwards it.`
+      );
+    }
+    console.log(
+      `[hub] ask ${requestId} of ${parked.instanceId} forwarded to the person by ${parent.id}`
+    );
+    makePersons(parked);
+    return `Forwarded ${requestId} to the person: their answer reaches your delegate, and you hear how it ended.`;
+  };
+
   const delegateAskParent = (
     sender: InstanceRow,
     { unknown = false }: { unknown?: boolean } = {}
@@ -355,12 +386,6 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     );
   };
 
-  /**
-   * Delivers a delegate's ask to its parent as a queued peer message, in the
-   * same shape the auto-report block uses: the parent reads it when its current
-   * turn ends and answers with the `answer_delegate` tool. The final line is
-   * machine-readable so the parent's model can copy the ids verbatim.
-   */
   /**
    * The context line a send for a delegate's report or question opens with
    * when `parent` is its project's conversation (caw.ts `eventContext`):
@@ -385,22 +410,54 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     card: AskCard
   ): void => {
     const { ask } = card;
+    const { toolName } = ask.payload;
+    const question =
+      ask.payload.requestKind === "question" || toolName === ASK_USER_QUESTION;
+    askParent(delegate, parent, {
+      body: renderDelegateAsk(ask.payload),
+      instruction: question
+        ? "Answer it from what you know with answer_delegate(target, requestId, answers): answers keyed by the exact question text, each the chosen option's label. When only the person can answer it, forward it as it stands: answer_delegate(target, requestId, forward=true)."
+        : "Answer it with answer_delegate(target, requestId): allowed as asked, or deny=true to refuse it. When only the person can decide it, forward it: answer_delegate(target, requestId, forward=true).",
+      input: ask.payload.input,
+      requestId: String(ask.requestId),
+      requestKind: question ? "question" : "tool",
+      toolName,
+    });
+  };
+
+  /**
+   * THE ROUTE A DELEGATE'S ASK TAKES TO ITS PARENT: a queued peer message,
+   * in the same shape the auto-report block uses, which the parent reads
+   * when its current turn ends and answers with `answer_delegate`, its
+   * final line machine-readable so the parent's model copies the ids
+   * verbatim; and the hub's record of the ask (delegate_events), which
+   * every dashboard draws and the answer settles. A parked ask
+   * ({@link deliverDelegateAsk}) and a delegate's `reach_ask`
+   * (reach-calls.ts) both go this way.
+   */
+  const askParent = (
+    delegate: InstanceRow,
+    parent: { id: string; machineId: string },
+    ask: {
+      body: string;
+      input: Record<string, unknown>;
+      instruction: string;
+      requestId: string;
+      requestKind: "question" | "tool";
+      toolName: string;
+    }
+  ): void => {
     const { name, tag: label } = sessionLabel(delegate);
-    const body = renderDelegateAsk(ask.payload);
-    const instruction =
-      "Answer it with the answer_delegate tool: answer_delegate(target, requestId, answers) — " +
-      "answers are keyed by the exact question text and the value is the chosen option label " +
-      "(pass deny=true to refuse it).";
     const sent = ctx.deliverSend(
       sessionWord(
         parent,
         withContext(
           delegateAskText({
             label,
-            body,
+            body: ask.body,
             instance: delegate.id,
-            request: String(ask.requestId),
-            instruction,
+            request: ask.requestId,
+            instruction: ask.instruction,
           }),
           conversationContext(
             parent,
@@ -421,7 +478,6 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         `[asks] a delegate's question was not handed to its parent: ${sent.response.detail}`
       );
     }
-    const { toolName } = ask.payload;
     ctx.publishDelegateEvent(
       delegate.machineId,
       ctx.db.recordDelegateEvent({
@@ -429,13 +485,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         parentInstanceId: parent.id,
         kind: "ask",
         requestId: ask.requestId,
-        toolName,
-        requestKind:
-          ask.payload.requestKind === "question" ||
-          toolName === ASK_USER_QUESTION
-            ? "question"
-            : "tool",
-        payload: { input: ask.payload.input },
+        toolName: ask.toolName,
+        requestKind: ask.requestKind,
+        payload: { input: ask.input },
         status: "pending",
       })
     );
@@ -595,7 +647,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     askRefusal,
     ownsPermission,
     escalateRoutedAsks,
+    forward,
     delegateAskParent,
+    askParent,
     deliverDelegateAsk,
     tellParentOfWait,
     reportToParent,

@@ -17,7 +17,7 @@
  * folders, the machine key, browser profiles and session records: each root
  * and everything made in it is its user's alone, 0700, but for each
  * scratch dir (below). On 2026-11-13
- * obelisk-of-light's `~/.cawco` and `~/.cawco/tmp` were 0775, the mode
+ * build-box's `~/.cawco` and `~/.cawco/tmp` were 0775, the mode
  * Ubuntu's umask 002 gave a folder made without one, and microsandbox refused
  * to keep its home beneath a group-writable folder. {@link keepFoldersPrivate}
  * brings an install made before this to these modes as the agent and the hub
@@ -81,6 +81,7 @@ const PRIVATE = 0o700;
 const WORKING = 0o755;
 
 /** How deep below a root {@link keepFoldersPrivate} looks: as deep as {@link folderMode} names a mode of its own (a scratch dir, `~/.cawco/tmp/<id8>`). */
+// @limit measured: as deep as folderMode names a mode of its own (a scratch dir is two below its root)
 const KEPT_DEPTH = 2;
 
 /**

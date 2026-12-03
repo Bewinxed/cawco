@@ -19,6 +19,7 @@ import { MINUTE_MS } from "./time";
 export const THING_KINDS = [
   "artifact",
   "card",
+  "cause",
   "connection",
   "event",
   "project",
@@ -38,13 +39,133 @@ export interface Thing {
 /** What a fresh session's work item names as its parent: `thing:<kind>:<id>`, which no session's row has. */
 const THING_PARENT = "thing:";
 
+/** What a routine's runs name as their parent: `routine:<id>`, which no session's row has. */
+export const ROUTINE_PARENT = "routine:";
+
+/**
+ * What a design check's verifier names as its parent: `verifier:<the
+ * builder's item>`, then `:<the builder's session>` where it was known as
+ * the check started (the rails nest the verifier there), which no session's
+ * row has.
+ */
+const VERIFIER_PARENT = "verifier:";
+
 /** The parent id a fresh session for `thing` carries on its work item and its row. */
 export const thingParentId = (thing: Thing): string =>
   `${THING_PARENT}${thing.kind}:${thing.id}`;
 
+/** The parent id a design check's verifier carries: its builder's item, and the builder's session when one runs it. */
+export const verifierParentId = (
+  itemId: string,
+  builder: string | undefined
+): string => `${VERIFIER_PARENT}${itemId}${builder ? `:${builder}` : ""}`;
+
+/**
+ * A parent id that is the hub's own, no session's: a routine's run, a
+ * design check's verifier, or a fresh session for a thing ({@link
+ * thingParentId}). The item reports to no session, and the hub reads how it
+ * ended.
+ */
+export type HubParent =
+  | { kind: "routine"; routineId: string }
+  | { builder?: string; itemId: string; kind: "verifier" }
+  | { kind: "thing"; thing: Thing };
+
+const isThingKind = (kind: string): kind is ThingKind =>
+  THING_KINDS.some((one) => one === kind);
+
+/** THE parser of the hub's own parent ids ({@link HubParent}); undefined for a session's id or none. */
+export const hubParentOf = (
+  id: string | null | undefined
+): HubParent | undefined => {
+  if (!id) {
+    return;
+  }
+  if (id.startsWith(ROUTINE_PARENT)) {
+    return { kind: "routine", routineId: id.slice(ROUTINE_PARENT.length) };
+  }
+  if (id.startsWith(VERIFIER_PARENT)) {
+    const [itemId = "", builder] = id.slice(VERIFIER_PARENT.length).split(":");
+    return builder
+      ? { kind: "verifier", itemId, builder }
+      : { kind: "verifier", itemId };
+  }
+  if (!id.startsWith(THING_PARENT)) {
+    return;
+  }
+  const rest = id.slice(THING_PARENT.length);
+  const at = rest.indexOf(":");
+  const kind = at < 0 ? rest : rest.slice(0, at);
+  return isThingKind(kind)
+    ? { kind: "thing", thing: { kind, id: at < 0 ? "" : rest.slice(at + 1) } }
+    : undefined;
+};
+
+/** Whether a parent id is the hub's own ({@link hubParentOf}). */
+export const isHubParent = (id: string | null | undefined): boolean =>
+  hubParentOf(id) !== undefined;
+
 /** Whether a parent id is a thing's ({@link thingParentId}): its session is a fresh session for that thing. */
 export const isThingParent = (id: string | null | undefined): boolean =>
-  !!id?.startsWith(THING_PARENT);
+  hubParentOf(id)?.kind === "thing";
+
+/** Whether a parent id is a routine's: routines.ts reads their end and sends the report. */
+export const isRoutineParent = (id: string | null | undefined): boolean =>
+  hubParentOf(id)?.kind === "routine";
+
+/** Whether a parent id is a design check's: its session is that check's verifier. */
+export const isVerifierParent = (id: string | null | undefined): boolean =>
+  hubParentOf(id)?.kind === "verifier";
+
+/**
+ * The session a run the hub started stands under in the rails, by its
+ * parent id: a fresh session's whose thing is a session ({@link
+ * sessionThingOf}), a design check's verifier's builder.
+ */
+export const standsUnderOf = (
+  id: string | null | undefined
+): string | undefined => {
+  const parent = hubParentOf(id);
+  return parent?.kind === "verifier" ? parent.builder : sessionThingOf(id);
+};
+
+/** The session a fresh session's parent id names when its thing is a session ({@link thingParentId}): what it is about. */
+export const sessionThingOf = (
+  id: string | null | undefined
+): string | undefined => {
+  const parent = hubParentOf(id);
+  return parent?.kind === "thing" && parent.thing.kind === "session"
+    ? parent.thing.id
+    : undefined;
+};
+
+/** What started a session the hub or Caw started on their own for a project, as the rails mark it. */
+export type StartedBy = "event" | "task" | "routine";
+
+/**
+ * What started a session whose parent id is the hub's own ({@link
+ * hubParentOf}) and that stands under its project: a routine's run, a
+ * task's trigger, else an event (a webhook, an inbound event, a comment on
+ * an artifact or a card). Undefined for any other session: one a trigger
+ * on a session started stands under that session ({@link sessionThingOf}),
+ * and a design check's verifier is its builder's item's.
+ */
+export const startedByOf = (
+  parentId: string | null | undefined
+): StartedBy | undefined => {
+  const parent = hubParentOf(parentId);
+  if (parent?.kind === "routine") {
+    return "routine";
+  }
+  if (parent?.kind !== "thing" || parent.thing.kind === "session") {
+    return;
+  }
+  const { kind } = parent.thing;
+  if (kind === "task" || kind === "routine") {
+    return kind;
+  }
+  return "event";
+};
 
 /**
  * How long a fresh session may sit idle with nothing pending before the hub

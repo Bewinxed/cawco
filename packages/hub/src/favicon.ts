@@ -22,24 +22,27 @@ import { readFile } from "node:fs/promises";
 import { get as httpsGet } from "node:https";
 import type { LookupFunction } from "node:net";
 import { dirname, join } from "node:path";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { boundedWhileLive, type Unanswered } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import { isPublicDestination } from "@cawco/core/public-address";
 import { parseRecord, writeStateFile } from "@cawco/core/state-file";
 import { DAY_MS, secondsOf } from "@cawco/core/time";
 import { faviconReachable } from "@cawco/core/tool-presentation";
-import { unhandled } from "@cawco/core/unhandled";
+import { Effect, Result } from "effect";
 import { Elysia, problem, t } from "elysia";
 import { z } from "zod";
 import { DB_PATH } from "./config";
+import type { HubLifetimeShape } from "./lifetime";
 
 const DIR = join(dirname(DB_PATH), "favicons");
 
 const ICON_KEPT_MS = 7 * DAY_MS;
 const MISS_KEPT_MS = DAY_MS;
-const TIMEOUT_MS = 5000;
 const PAGE_CAP = 256 * 1024;
+// @limit measured: the largest favicon kept is 16.6 KiB of 27 (build-box, 2026-11-26)
 const ICON_CAP = 128 * 1024;
-const MAX_HOPS = 3;
+// @limit external: the Fetch standard follows at most 20 redirects (https://fetch.spec.whatwg.org/#http-redirect-fetch)
+const MAX_HOPS = 20;
 
 /** A DNS name: dot-separated labels, no port, no address literal. */
 const HOST =
@@ -96,21 +99,25 @@ type Answer =
   | { kind: "body"; bytes: Buffer; type: string }
   | { kind: "redirect"; location: string };
 
-/** One GET through {@link publicLookup} within {@link TIMEOUT_MS}; the body is read up to `cap` bytes. */
+/** One GET through {@link publicLookup}, waited on while its bytes arrive (its head, then each chunk); the body is read up to `cap` bytes. */
 const getOnce = (
   url: URL,
   cap: number,
   accept: string
-): Promise<Bounded<Answer | undefined>> =>
-  readWithin(TIMEOUT_MS, (signal) => fetchOnce(url, cap, accept, signal));
+): Effect.Effect<Answer | undefined, Unanswered> =>
+  boundedWhileLive((alive) => fetchOnce(url, cap, accept, alive));
 
+/** One GET, as {@link getOnce} has it read; interrupted, the request is let go. */
 const fetchOnce = (
   url: URL,
   cap: number,
   accept: string,
-  signal: AbortSignal
-): Promise<Answer | undefined> =>
-  new Promise((resolve) => {
+  alive: () => void
+): Effect.Effect<Answer | undefined> =>
+  Effect.callback<Answer | undefined>((resume, signal) => {
+    const done = (answer: Answer | undefined): void => {
+      resume(Effect.succeed(answer));
+    };
     const request = httpsGet(
       url,
       {
@@ -119,11 +126,12 @@ const fetchOnce = (
         headers: { accept, "user-agent": "CawCo hub (site icon)" },
       },
       (response) => {
+        alive();
         const code = response.statusCode ?? 0;
         const { location } = response.headers;
         if (code >= 300 && code < 400 && location) {
           response.destroy();
-          resolve({ kind: "redirect", location });
+          done({ kind: "redirect", location });
           return;
         }
         if (
@@ -131,31 +139,32 @@ const fetchOnce = (
           Number(response.headers["content-length"] ?? 0) > cap
         ) {
           response.destroy();
-          resolve(undefined);
+          done(undefined);
           return;
         }
         const chunks: Buffer[] = [];
         let size = 0;
         response.on("data", (chunk: Buffer) => {
+          alive();
           size += chunk.byteLength;
           if (size > cap) {
             response.destroy();
-            resolve(undefined);
+            done(undefined);
             return;
           }
           chunks.push(chunk);
         });
         response.on("end", () =>
-          resolve({
+          done({
             kind: "body",
             bytes: Buffer.concat(chunks),
             type: response.headers["content-type"] ?? "",
           })
         );
-        response.on("error", () => resolve(undefined));
+        response.on("error", () => done(undefined));
       }
     );
-    request.on("error", () => resolve(undefined));
+    request.on("error", () => done(undefined));
   });
 
 /**
@@ -163,39 +172,28 @@ const fetchOnce = (
  * {@link fetchable}. Answered undefined for anything but a 200 within `cap`;
  * unanswered when a hop did not answer in time.
  */
-const fetchCapped = async (
+const fetchCapped = Effect.fnUntraced(function* (
   url: URL,
   cap: number,
   accept: string,
   hops = MAX_HOPS
-): Promise<Bounded<{ bytes: Buffer; type: string; url: URL } | undefined>> => {
+): Effect.fn.Return<
+  { bytes: Buffer; type: string; url: URL } | undefined,
+  Unanswered
+> {
   if (!fetchable(url)) {
-    return { kind: "answered", value: undefined };
+    return;
   }
-  const asked = await getOnce(url, cap, accept);
-  switch (asked.kind) {
-    case "answered":
-      break;
-    case "unanswered":
-      return asked;
-    default:
-      unhandled("read", asked);
-  }
-  const answer = asked.value;
+  const answer = yield* getOnce(url, cap, accept);
   if (answer?.kind === "body") {
-    return {
-      kind: "answered",
-      value: { bytes: answer.bytes, type: answer.type, url },
-    };
+    return { bytes: answer.bytes, type: answer.type, url };
   }
   if (answer?.kind !== "redirect" || hops === 0) {
-    return { kind: "answered", value: undefined };
+    return;
   }
   const next = URL.parse(answer.location, url);
-  return next
-    ? await fetchCapped(next, cap, accept, hops - 1)
-    : { kind: "answered", value: undefined };
-};
+  return next ? yield* fetchCapped(next, cap, accept, hops - 1) : undefined;
+});
 
 /** The raster type `bytes` begin with; never SVG or anything a browser could run. */
 const sniff = (bytes: Uint8Array): string | undefined => {
@@ -263,21 +261,20 @@ interface Icon {
  * unanswered when no icon was found and a read did not answer in time, as
  * the site's icon is then not known.
  */
-const fetchIcon = async (host: string): Promise<Bounded<Icon | undefined>> => {
+const fetchIcon = Effect.fnUntraced(function* (
+  host: string
+): Effect.fn.Return<Icon | undefined, Unanswered> {
   const home = new URL(`https://${host}/`);
   /** The first read that went unanswered, if one did. */
-  let silent: Bounded<never> | undefined;
-  const pageRead = await fetchCapped(home, PAGE_CAP, "text/html");
+  let silent: Unanswered | undefined;
+  const pageRead = yield* Effect.result(
+    fetchCapped(home, PAGE_CAP, "text/html")
+  );
   let page: { bytes: Buffer; type: string; url: URL } | undefined;
-  switch (pageRead.kind) {
-    case "answered":
-      page = pageRead.value;
-      break;
-    case "unanswered":
-      silent = pageRead;
-      break;
-    default:
-      unhandled("read", pageRead);
+  if (Result.isSuccess(pageRead)) {
+    page = pageRead.success;
+  } else {
+    silent = pageRead.failure;
   }
   const candidates = page?.type.includes("html")
     ? iconLinks(new TextDecoder().decode(page.bytes), page.url)
@@ -289,25 +286,21 @@ const fetchIcon = async (host: string): Promise<Bounded<Icon | undefined>> => {
       continue;
     }
     tried.add(candidate.href);
-    const iconRead = await fetchCapped(candidate, ICON_CAP, "image/*");
-    switch (iconRead.kind) {
-      case "answered": {
-        const icon = iconRead.value;
-        const type = icon ? sniff(icon.bytes) : undefined;
-        if (icon && type) {
-          return { kind: "answered", value: { bytes: icon.bytes, type } };
-        }
-        break;
-      }
-      case "unanswered":
-        silent ??= iconRead;
-        break;
-      default:
-        unhandled("read", iconRead);
+    const iconRead = yield* Effect.result(
+      fetchCapped(candidate, ICON_CAP, "image/*")
+    );
+    if (Result.isFailure(iconRead)) {
+      silent ??= iconRead.failure;
+      continue;
+    }
+    const icon = iconRead.success;
+    const type = icon ? sniff(icon.bytes) : undefined;
+    if (icon && type) {
+      return { bytes: icon.bytes, type };
     }
   }
-  return silent ?? { kind: "answered", value: undefined };
-};
+  return silent ? yield* silent : undefined;
+});
 
 const MetaSchema = z.object({
   at: z.number(),
@@ -350,51 +343,48 @@ const remember = async (host: string, icon: Icon | undefined) => {
 };
 
 /** Reads in flight, by host: a board of chips for one site is one fetch. */
-const inFlight = new Map<string, Promise<Bounded<Icon | null>>>();
+const inFlight = makeJoin<string, Icon | null, Unanswered>();
 
 /**
  * The site's icon, or null when it has none. A site that did not answer in
  * time is kept as it was: nothing is written, and the read is unanswered.
  */
-const iconFor = (host: string): Promise<Bounded<Icon | null>> => {
-  const running = inFlight.get(host);
-  if (running !== undefined) {
-    return running;
-  }
-  const read = (async (): Promise<Bounded<Icon | null>> => {
-    const hit = await cached(host);
-    if (hit !== undefined) {
-      return { kind: "answered", value: hit };
-    }
-    const fetched = await fetchIcon(host).catch(
-      (): Bounded<Icon | undefined> => ({ kind: "answered", value: undefined })
-    );
-    switch (fetched.kind) {
-      case "answered":
-        break;
-      case "unanswered":
-        console.warn(
-          `[favicon] ${host}: did not answer within ${secondsOf(fetched.after)} s; nothing kept`
-        );
-        return fetched;
-      default:
-        unhandled("read", fetched);
-    }
-    const icon = fetched.value;
-    await remember(host, icon).catch((error: unknown) =>
-      console.warn(
-        `[favicon] ${host}: not kept — ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
-    return { kind: "answered", value: icon ?? null };
-  })().finally(() => inFlight.delete(host));
-  inFlight.set(host, read);
-  return read;
-};
+const iconFor = (host: string): Effect.Effect<Icon | null, Unanswered> =>
+  inFlight.run(
+    host,
+    Effect.gen(function* () {
+      const hit = yield* Effect.promise(() => cached(host));
+      if (hit !== undefined) {
+        return hit;
+      }
+      const icon = yield* fetchIcon(host).pipe(
+        Effect.catchDefect(() => Effect.succeed(undefined)),
+        Effect.tapError((unanswered) =>
+          Effect.sync(() =>
+            console.warn(
+              `[favicon] ${host}: did not answer within ${secondsOf(unanswered.after)} s; nothing kept`
+            )
+          )
+        )
+      );
+      // Its two files written together: an interrupted read keeps both or neither.
+      yield* Effect.uninterruptible(
+        Effect.promise(() =>
+          remember(host, icon).catch((error: unknown) =>
+            console.warn(
+              `[favicon] ${host}: not kept — ${error instanceof Error ? error.message : String(error)}`
+            )
+          )
+        )
+      );
+      return icon ?? null;
+    })
+  );
 
-export const faviconRoutes = () =>
+export const faviconRoutes = (lifetime: HubLifetimeShape) =>
   new Elysia().get(
     "/api/favicon",
+    // @limit external: a DNS name is 255 octets on the wire (RFC 1035 section 3.1; RFC 2181 section 11), which is 253 characters written with dots
     { query: t.Object({ host: t.String({ minLength: 1, maxLength: 253 }) }) },
     async ({ query, set }) => {
       const host = query.host.trim().toLowerCase().replace(TRAILING_DOT, "");
@@ -404,24 +394,19 @@ export const faviconRoutes = () =>
           detail: "That host is not a public site name.",
         });
       }
-      const read = await iconFor(host);
+      const read = await lifetime.run(Effect.result(iconFor(host)));
       let icon: Icon | null | undefined;
-      switch (read.kind) {
-        case "answered":
-          icon = read.value;
-          break;
-        case "unanswered":
-          // The last icon kept for it stands, however old.
-          icon = await cached(host, true);
-          if (icon === undefined) {
-            return problem(504, {
-              code: "site-did-not-answer",
-              detail: `That site did not answer within ${secondsOf(read.after)} s.`,
-            });
-          }
-          break;
-        default:
-          unhandled("read", read);
+      if (Result.isSuccess(read)) {
+        icon = read.success;
+      } else {
+        // The last icon kept for it stands, however old.
+        icon = await cached(host, true);
+        if (icon === undefined) {
+          return problem(504, {
+            code: "site-did-not-answer",
+            detail: `That site did not answer within ${secondsOf(read.failure.after)} s.`,
+          });
+        }
       }
       if (!icon) {
         return problem(404, {

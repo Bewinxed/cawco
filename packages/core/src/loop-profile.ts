@@ -1,6 +1,6 @@
 /**
  * A PROCESS PROFILES ITSELF, AND SAYS EACH MINUTE WHAT IT COST. On
- * 2026-11-18/19 obelisk's hub sat at 100% of a core for hours, and its
+ * 2026-11-18/19 build-box's hub sat at 100% of a core for hours, and its
  * agent at 0.9 to 1.5 cores all day, and neither could be profiled from
  * outside: the host forbids `perf` (kernel.perf_event_paranoid 4) and ptrace
  * (kernel.yama.ptrace_scope 1), and the compiled binary carries no
@@ -51,14 +51,14 @@ const HOLD_WINDOW_MS = MINUTE_MS;
 /**
  * A minute's main-thread CPU, as a share of one core, from which the process
  * profiles by itself. Work cut into short jobs holds the loop in no hold the
- * tick says: obelisk's hub ran its main thread at 84 to 98% for ten minutes
+ * tick says: build-box's hub ran its main thread at 84 to 98% for ten minutes
  * on 2026-11-19 in jobs of 3 to 96 ms, and profiled none of it.
  */
 const BUSY_MAIN_PERCENT = 70;
 /**
  * The least time between two profiles the process takes by itself. At an
  * hour, the one a restart's holds took was the only one for the hour after:
- * on 2026-11-19 obelisk's hub held 2 to 4 s at a time from 12:30 on and wrote
+ * on 2026-11-19 build-box's hub held 2 to 4 s at a time from 12:30 on and wrote
  * no profile of them, its 12:22 one all start-up.
  */
 const AUTO_GAP_MS = 15 * MINUTE_MS;

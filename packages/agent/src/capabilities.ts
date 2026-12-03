@@ -28,6 +28,7 @@ import {
 } from "./browser/runtime";
 import { nativeEnv } from "./codex-native";
 import type { HarnessCliRead } from "./harness-cli";
+import { officeToolsItem } from "./office/tools";
 import { probeStarted } from "./probe-count";
 import { installAdvice, resolveBin } from "./tools";
 
@@ -269,7 +270,10 @@ export async function probeCapabilities(
     "missing" in runtime
       ? { reason: runtimeMissing() }
       : await foundRuntimeFacts(runtime);
-  const reach = await publicAddressItem();
+  const [reach, office] = await Promise.all([
+    publicAddressItem(),
+    officeToolsItem(),
+  ]);
   // Each harness CLI, in its adapters' order among the items, with what the
   // install action runs here for it (tools.ts `installAdvice`): the way its
   // copy got here, or the first way this machine can run, or why there is
@@ -318,6 +322,9 @@ export async function probeCapabilities(
         : `${node ? "node --version" : nodeInstall} && npx --yes playwright install --with-deps chromium`,
       ...(node ? {} : { reason: "Browser tools also require Node/npm" }),
     },
+    // CawCo's Python environment of Paper's packages, which agents edit
+    // Office files with, as its last setup left it (office/tools.ts).
+    office,
     {
       // The browser's container runtime (browser/runtime.ts); without one the
       // browser runs as a local Chromium (`browser` above).

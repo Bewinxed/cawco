@@ -8,15 +8,15 @@
  * canvas host page, its socket marked `?screen=1`) sees it and claims it,
  * the first claim the hub hears wins (sync.ts `holdClaims`), and the holder
  * converts, writes the elements (`by: "agent"`) and writes the result on
- * the request. The tool waits {@link CANVAS_LIMITS.convertMs} for it. A
+ * the request. The tool waits for it while the canvas's doc is heard from
+ * (a screen claiming it, converting it, writing it), and lets it go once
+ * the doc has been quiet for the fleet's quiet spell. A
  * canvas no screen shows is drawn by the hub machine's own headless screen
  * (service `draw`): the published Excalidraw does not load outside a browser
  * (`window is not defined` as its module loads), and Mermaid renders SVG.
  */
 
-import { readWithin } from "@cawco/core/bounded";
 import {
-  CANVAS_LIMITS,
   type CanvasEntry,
   type CanvasRequestKind,
   type CanvasRequestPayload,
@@ -25,16 +25,16 @@ import {
   NO_SCREEN,
 } from "@cawco/core/canvas";
 import { docMeta, setMeta } from "@cawco/core/doc-meta";
+import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import { secondsOf } from "@cawco/core/time";
-import { unhandled } from "@cawco/core/unhandled";
-import { until } from "@cawco/core/until";
+import { canvasWaitWords } from "@cawco/core/words/canvas-waits";
 import { injectOverlay } from "@cawco/preview/proxy";
+import { Deferred, Effect } from "effect";
 import { problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { Map as YMap } from "yjs";
 import { z } from "zod";
 import { CANVAS_ASSETS, canvasHostFile, canvasHostPage } from "../canvas-host";
-
 import { elementIdOf, elementsOf } from "./doc-parts";
 import type { ArtifactDocs } from "./docs";
 
@@ -135,17 +135,6 @@ export const canvasEntries = (
       return a.pos > b.pos ? 1 : -1;
     });
 
-/** Waits until a screen has joined the canvas, at most `ms`; whether one has. */
-export const screenJoined = async (
-  docs: ArtifactDocs,
-  artifactId: string,
-  ms: number
-): Promise<boolean> =>
-  until(() => docs.screens(artifactId) > 0, {
-    deadline: Date.now() + ms,
-    every: 100,
-  });
-
 /**
  * The agent's write changed the scene now (`meta.wroteAt`): the
  * picture is owed until a screen posts one after it. Stamped by the hub's
@@ -178,51 +167,67 @@ export const pictureShowsWrite = (
     : canvasEntries(docs, artifactId).every((entry) => entry.el.isDeleted);
 };
 
+/** What can be watched for a change: a Yjs type. */
+interface Observed {
+  observe: (listener: () => void) => void;
+  unobserve: (listener: () => void) => void;
+}
+
+/**
+ * What `answer` reads once `target` changes and it reads something: the
+ * first answer after the wait starts. Its observer is removed however the
+ * wait ends: answered, or let go.
+ */
+const heardOn = Effect.fnUntraced(function* <A>(
+  target: Observed,
+  answer: () => A | undefined
+): Effect.fn.Return<A> {
+  const answered = yield* Deferred.make<A>();
+  const listener = () => {
+    const value = answer();
+    if (value !== undefined) {
+      Deferred.doneUnsafe(answered, Effect.succeed(value));
+    }
+  };
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() => target.observe(listener)),
+    () => Deferred.await(answered),
+    () => Effect.sync(() => target.unobserve(listener))
+  );
+});
+
 /**
  * Waits for the picture owed after the agent's last write, from whichever
- * screen draws it (a person's, or the hub machine's headless one), until
- * `screenHoldMs` after that write: the hold the headless screen keeps for
- * the same picture. Whether the picture shows the write once it returns.
+ * screen draws it (a person's, or the hub machine's headless one), while
+ * the canvas's doc is heard from (core effect/bounded.ts
+ * `boundedWhileLive`: each change to it a sign of life), as the headless
+ * screen is held on for the same picture (kinds/canvas.ts). Whether the
+ * picture shows the write once it returns.
  */
-export const pictureOfWrite = async (
+export const pictureOfWrite = Effect.fnUntraced(function* (
   docs: ArtifactDocs,
   artifactId: string
-): Promise<boolean> => {
+): Effect.fn.Return<boolean> {
   if (pictureShowsWrite(docs, artifactId)) {
     return true;
   }
-  const meta = docMeta(docs.doc(artifactId));
-  const wroteAt = meta.get("wroteAt");
+  const doc = docs.doc(artifactId);
+  const meta = docMeta(doc);
   // No write: the picture shows it ({@link pictureShowsWrite}).
-  if (!wroteAt) {
+  if (!meta.get("wroteAt")) {
     return true;
   }
-  const wrote = Date.parse(wroteAt);
-  const left = wrote + CANVAS_LIMITS.screenHoldMs - Date.now();
-  if (left <= 0) {
-    return false;
-  }
-  let observer: (() => void) | undefined;
-  try {
-    const waited = await readWithin(
-      left,
+  return yield* boundedWhileLive((alive) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => doc.on("update", alive)),
       () =>
-        new Promise<true>((resolve) => {
-          observer = () => {
-            if (pictureShowsWrite(docs, artifactId)) {
-              resolve(true);
-            }
-          };
-          meta.observe(observer);
-        })
-    );
-    return waited.kind === "answered";
-  } finally {
-    if (observer) {
-      meta.unobserve(observer);
-    }
-  }
-};
+        heardOn(meta, () =>
+          pictureShowsWrite(docs, artifactId) ? true : undefined
+        ),
+      () => Effect.sync(() => doc.off("update", alive))
+    )
+  ).pipe(Effect.catchTag("Unanswered", () => Effect.succeed(false)));
+});
 
 /** The refusal of a write no screen could convert, or that the hub refused before any did: why, in words a session acts on. */
 export const unconverted = (why: string) =>
@@ -233,16 +238,18 @@ export const unconverted = (why: string) =>
 
 /**
  * Hands the agent's write to a screen and waits for it: the ids it wrote.
- * Refused with {@link NO_SCREEN} when the screen it was handed to has left,
- * when none takes it in time, or with the screen's own word when it could
- * not convert.
+ * Waited on while the canvas's doc is heard from (core effect/bounded.ts
+ * `boundedWhileLive`: each change to it a sign of life). Refused with
+ * {@link NO_SCREEN} when the screen it was handed to has left, when none is
+ * heard for the quiet spell, or with the screen's own word when it could
+ * not convert. The request leaves the doc however the wait ends.
  */
-export const convertOnScreen = async (
+export const convertOnScreen = Effect.fnUntraced(function* (
   docs: ArtifactDocs,
   artifactId: string,
   kind: CanvasRequestKind,
   payload: CanvasRequestPayload
-) => {
+) {
   if (docs.screens(artifactId) === 0) {
     return problem(503, {
       code: "artifact-canvas-no-screen",
@@ -261,46 +268,35 @@ export const convertOnScreen = async (
     request.set("at", new Date().toISOString());
     requests.set(id, request);
   });
-  let observer: (() => void) | undefined;
-  try {
-    const drawn = await readWithin(
-      CANVAS_LIMITS.convertMs,
+  return yield* boundedWhileLive((alive) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => doc.on("update", alive)),
       () =>
-        new Promise<CanvasRequestResult>((resolve) => {
-          const answered = () => {
-            const value = REQUEST_RESULT.safeParse(request.get("result"));
-            if (value.success) {
-              resolve(value.data);
-            }
-          };
-          observer = answered;
-          request.observe(answered);
-        })
-    );
-    let result: CanvasRequestResult;
-    switch (drawn.kind) {
-      case "answered":
-        result = drawn.value;
-        break;
-      case "unanswered":
-        return problem(504, {
+        heardOn(request, () => {
+          const value = REQUEST_RESULT.safeParse(request.get("result"));
+          return value.success ? value.data : undefined;
+        }),
+      () => Effect.sync(() => doc.off("update", alive))
+    )
+  ).pipe(
+    Effect.map((result) =>
+      "error" in result ? unconverted(result.error) : result.ids
+    ),
+    Effect.catchTag("Unanswered", (unanswered) =>
+      Effect.succeed(
+        problem(504, {
           code: "artifact-canvas-undrawn",
-          detail: `The canvas wasn't changed: no screen drew it within ${secondsOf(drawn.after)} s. Try again.`,
-        });
-      default:
-        unhandled("read", drawn);
-    }
-    if ("error" in result) {
-      return unconverted(result.error);
-    }
-    return result.ids;
-  } finally {
-    if (observer) {
-      request.unobserve(observer);
-    }
-    docs.transact(artifactId, "hub", () => requests.delete(id));
-  }
-};
+          detail: canvasWaitWords.undrawn(secondsOf(unanswered.after)),
+        })
+      )
+    ),
+    Effect.ensuring(
+      Effect.sync(() => {
+        docs.transact(artifactId, "hub", () => requests.delete(id));
+      })
+    )
+  );
+});
 
 /**
  * Deletes elements by id on the hub, with the labels bound inside them (no

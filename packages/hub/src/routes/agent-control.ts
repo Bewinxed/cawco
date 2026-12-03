@@ -2,6 +2,7 @@
  * What a machine is asked to do: whether it is busy, updating it, and reading its folder's configuration and commands.
  */
 
+import type { Bounded } from "@cawco/core/bounded";
 import { INSPECT_CONFIG } from "@cawco/core/fleet";
 import { maskInspection } from "@cawco/core/fleet-secrets";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -12,22 +13,15 @@ import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
 import { machineAccount } from "../accounts";
 import type { HubContext } from "../hub-context";
-import { awayProblem, silentProblem } from "../machine-answers";
-import { BUSY_TIMEOUT_MS, READ_TIMEOUT_MS } from "../machine-read-timeouts";
+import {
+  awayProblem,
+  type CallAnswer,
+  silentProblem,
+} from "../machine-answers";
 import type { MachineReadsContext } from "../machine-reads";
 import { unansweredProblem } from "../machine-reads";
 import { unreachable } from "../unreachable";
 import { harnessSchema } from "./harness-schema";
-
-/** An update is a pull, an install and a dashboard build — minutes, not seconds. */
-const UPDATE_TIMEOUT_MS = 10 * 60_000;
-
-/**
- * A folder's `/` menu read before a session: a harness started without a
- * turn (Claude Code answers its initialize in 0.3–2.4 s, measured
- * 2026-11-05), with room for a cold start on a busy machine.
- */
-const FOLDER_COMMANDS_TIMEOUT_MS = 30_000;
 
 /** What an update is asked with. */
 export const agentUpdateBody = t.Object({
@@ -45,15 +39,13 @@ export const agentUpdateBody = t.Object({
  * machine not connected is `awayProblem`.
  */
 export const agentUpdate =
-  (ctx: Pick<HubContext, "callAgent" | "machineName"> & MachineReadsContext) =>
+  (
+    ctx: Pick<HubContext, "machineCalls" | "machineName"> & MachineReadsContext
+  ) =>
   async (machineId: string, body: Static<typeof agentUpdateBody>) => {
-    const { callAgent, machineName } = ctx;
-    const answer = await callAgent(
-      machineId,
-      UPDATE_CAWCO,
-      [body],
-      UPDATE_TIMEOUT_MS
-    );
+    const { machineName } = ctx;
+    const { callAgent } = ctx.machineCalls;
+    const answer = await callAgent(machineId, UPDATE_CAWCO, [body]);
     switch (answer.kind) {
       case "unanswered":
         // A machine that restarts the hub as part of its update answers
@@ -79,38 +71,43 @@ export const agentUpdate =
 export const agentControlRoutes = (
   ctx: Pick<
     HubContext,
-    | "callAgent"
-    | "db"
-    | "machineFault"
-    | "machineName"
-    | "readAgent"
-    | keyof MachineReadsContext
+    "db" | "machineFault" | "machineName" | keyof MachineReadsContext
   >
 ) => {
-  const { db, machineName, readAgent } = ctx;
+  const { db, machineName } = ctx;
+  const { readStoppable } = ctx.machineCalls;
   const update = agentUpdate(ctx);
+  /** A read's result, or what the route answers: its machine silent or away, or its refusal as `code`, in the machine's words or `detail`. */
+  const resultOr = <T, const Code extends string>(
+    machineId: string,
+    answer: Bounded<CallAnswer<T>>,
+    code: Code,
+    detail: string
+  ) => {
+    switch (answer.kind) {
+      case "unanswered":
+        return unansweredProblem(ctx, machineId, answer);
+      case "answered":
+        return answer.value.ok
+          ? answer.value.result
+          : problem(502, { code, detail: answer.value.error ?? detail });
+      default:
+        throw unreachable(answer);
+    }
+  };
   return (
     new Elysia()
-      .get("/api/agents/:machineId/busy", async ({ params }) => {
-        const answer = await readAgent(
+      .get("/api/agents/:machineId/busy", async ({ params, request }) => {
+        const answer = await readStoppable(params.machineId, AGENT_BUSY, [], {
+          caller: "a machine's busy probe",
+          signal: request.signal,
+        });
+        return resultOr(
           params.machineId,
-          AGENT_BUSY,
-          [],
-          BUSY_TIMEOUT_MS
+          answer,
+          "busy-probe-failed",
+          "the busy probe failed"
         );
-        switch (answer.kind) {
-          case "unanswered":
-            return unansweredProblem(ctx, params.machineId, answer);
-          case "answered":
-            return answer.value.ok
-              ? answer.value.result
-              : problem(502, {
-                  code: "busy-probe-failed",
-                  detail: answer.value.error ?? "the busy probe failed",
-                });
-          default:
-            throw unreachable(answer);
-        }
       })
       // And the update itself: the machine pulls, installs, rebuilds and restarts
       // what it serves, then says what it actually did.
@@ -125,12 +122,12 @@ export const agentControlRoutes = (
       .post(
         "/api/agents/:machineId/inspect",
         { body: t.Object({ cwd: t.Optional(t.String()) }) },
-        async ({ params, body }) => {
-          const answer = await readAgent(
+        async ({ params, body, request }) => {
+          const answer = await readStoppable(
             params.machineId,
             INSPECT_CONFIG,
             [body.cwd],
-            READ_TIMEOUT_MS
+            { caller: "a machine's inspection", signal: request.signal }
           );
           switch (answer.kind) {
             case "unanswered":
@@ -166,32 +163,26 @@ export const agentControlRoutes = (
             model: t.Optional(t.String()),
           }),
         },
-        async ({ params, query }) => {
+        async ({ params, query, request }) => {
           const account = traitsOf(query.harness).accountDir
             ? (query.account ?? machineAccount(db, params.machineId))
             : undefined;
-          const answer = await readAgent(
+          const answer = await readStoppable(
             params.machineId,
             CONTROL_FOLDER_COMMANDS,
             [query.cwd, account, query.model],
-            FOLDER_COMMANDS_TIMEOUT_MS,
-            query.harness
+            {
+              caller: "a folder's commands",
+              harness: query.harness,
+              signal: request.signal,
+            }
           );
-          switch (answer.kind) {
-            case "unanswered":
-              return unansweredProblem(ctx, params.machineId, answer);
-            case "answered":
-              return answer.value.ok
-                ? answer.value.result
-                : problem(502, {
-                    code: "config-not-written",
-                    detail:
-                      answer.value.error ??
-                      `${machineName(params.machineId)} could not list the commands of ${query.cwd}`,
-                  });
-            default:
-              throw unreachable(answer);
-          }
+          return resultOr(
+            params.machineId,
+            answer,
+            "config-not-written",
+            `${machineName(params.machineId)} could not list the commands of ${query.cwd}`
+          );
         }
       )
   );

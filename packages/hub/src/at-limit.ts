@@ -5,15 +5,16 @@ import {
   type AccountSignin,
   accountNameAmong,
   type HeldReason,
-  isChatgptPlan,
+  isOnePlan,
   keepsGoingOnExtraUsage,
   namedAccount,
   type WaitReason,
 } from "@cawco/core/accounts";
 import { WORK_IN_FLIGHT } from "@cawco/core/binary-updates";
-import { detach } from "@cawco/core/detach";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { OVER_STATUSES } from "@cawco/core/protocol";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import {
   openedAt,
@@ -25,9 +26,9 @@ import {
 import { clockWords, dayWords } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { configurePage } from "@cawco/core/words/configure";
-import AsyncLock from "async-lock";
+import { Deferred, Effect, Schema } from "effect";
 import type { KeptOff } from "./account-marks";
-import { type Admission, usdWords } from "./admission";
+import { type AdmissionShape, usdWords } from "./admission";
 import { stoppedByCawOff } from "./caw-own";
 import type { DbShape } from "./db";
 import type { HeldMove, LimitHold } from "./db/at-limit";
@@ -173,9 +174,10 @@ type Cause = "limit" | "refused-credential" | "extra-usage";
 
 /**
  * Why `row` (placement's row of an account) can't take a session whatever
- * the price: another ChatGPT plan, not signed in on its machine, not allowed
- * by its project or task, refused its model by its provider, benched, its
- * limits never read, at its limit, or out of the pinned strategy's backups.
+ * the price: another plan of its provider (core `isOnePlan`), not signed
+ * in on its machine, not allowed by its project or task, refused its model
+ * by its provider, benched, its limits never read, at its limit, or out of
+ * the pinned strategy's backups.
  * Null when it can: what it has left is the floor test's (decide.ts).
  */
 const outOf = (
@@ -225,7 +227,7 @@ const outOf = (
  */
 export const accountsRead = (
   db: DbShape,
-  admission: Pick<Admission, "arrivals" | "ledger">,
+  admission: Pick<AdmissionShape, "arrivals" | "ledger">,
   row: LimitRow,
   leaving: string,
   how: {
@@ -237,15 +239,15 @@ export const accountsRead = (
     machineName: string;
     owed: ReadonlyMap<string, string>;
     provenSince: number;
-    /** The sign-ins `row`'s harness can run on (placement.ts `harnessSignins`). */
+    /** The sign-ins `row`'s harness can run on (core accounts/harness-signins.ts `harnessSignins`). */
     signins: AccountSignin[];
     window: number | null;
   }
 ): AccountsRead => {
   const from = db.accounts.get(leaving);
   const provider = from?.provider;
-  // A ChatGPT plan is left for no other plan (core `isChatgptPlan`).
-  const onePlan = from !== undefined && isChatgptPlan(from);
+  // A one plan is left for no other plan (core `isOnePlan`).
+  const onePlan = from !== undefined && isOnePlan(from);
   const now = Date.now();
   const accounts = db.accounts
     .list()
@@ -327,7 +329,7 @@ export const accountsRead = (
       out: outOf(
         one,
         {
-          otherPlan: onePlan && account !== undefined && isChatgptPlan(account),
+          otherPlan: onePlan && account !== undefined && isOnePlan(account),
           pinned: strategy.pinned,
           strategy: strategy.kind,
         },
@@ -362,6 +364,12 @@ const actionWords = (
   accounts: readonly Account[]
 ): string =>
   `move from ${accountNameAmong(current, accounts)} to ${accountNameAmong(target, accounts)}`;
+
+/** A decision on its provider's turn threw: `what` names it in the log ({@link createAtLimit}'s `serially`). */
+class DecisionFailed extends Schema.TaggedError<DecisionFailed>()(
+  "DecisionFailed",
+  { what: Schema.String, cause: Schema.Defect() }
+) {}
 
 /** What a failure said, as a line quotes it. */
 const messageOf = (error: unknown): string =>
@@ -771,13 +779,13 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         settling.delete(row.id);
         return;
       }
-      detach(
+      lifetime.fork(
+        "at-limit settle",
         serially(current.provider, "a settling session's look", () =>
           act(fresh, current, cause).catch((error: unknown) => {
             console.error(failedWords(fresh, current, error));
           })
-        ),
-        "at-limit settle"
+        )
       );
     });
     settling.set(row.id, { timer: next, until });
@@ -1047,13 +1055,13 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         if (!fresh || over(fresh)) {
           return;
         }
-        detach(
+        lifetime.fork(
+          "at-limit notice",
           serially(current.provider, "an announced move", () =>
             act(fresh, current, cause).catch((error: unknown) => {
               console.error(failedWords(fresh, current, error));
             })
-          ),
-          "at-limit notice"
+          )
         );
       })
     );
@@ -1674,7 +1682,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * dropped. Read as it stands when its turn comes ({@link serially}): one an
    * earlier decision ended (it moved the session, or carried it on at its
    * reset) is not looked at. Two looks side by side once each moved the
-   * same session (obelisk, 2026-11-05 12:40:30: a move re-reading 1,000k
+   * same session (build-box, 2026-11-05 12:40:30: a move re-reading 1,000k
    * tokens cold, 3 s after the first).
    */
   const lookAt = async (
@@ -1816,21 +1824,32 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     (accountId ? db.accounts.get(accountId)?.provider : undefined) ?? "";
 
   /** Each provider's decisions, one at a time: the next starts once the one before it ended. */
-  const chains = new AsyncLock({ maxPending: Number.POSITIVE_INFINITY });
+  const chains = makeKeyedLock();
 
   /**
    * Runs `work` once every decision of `provider` before it has ended, so
    * decisions of one provider are taken one at a time, in the order their
    * events came. A failure is logged as `what`'s and ends only that work.
+   * On a free provider `work` starts as this runs, before its first wait.
    */
-  const serially = (
-    provider: string,
-    what: string,
-    work: () => Promise<void>
-  ): Promise<void> =>
-    chains.acquire(provider, work).catch((error: unknown) => {
-      console.error(`[at-limit] ${what} failed: ${messageOf(error)}`);
-    });
+  const serially = Effect.fnUntraced(
+    function* (provider: string, what: string, work: () => Promise<void>) {
+      yield* chains.withLock(
+        provider,
+        Effect.tryPromise({
+          try: work,
+          catch: (cause) => new DecisionFailed({ what, cause }),
+        })
+      );
+    },
+    Effect.catchTag("DecisionFailed", (failed) =>
+      Effect.sync(() => {
+        console.error(
+          `[at-limit] ${failed.what} failed: ${messageOf(failed.cause)}`
+        );
+      })
+    )
+  );
 
   /**
    * One look at every hold of `provider`, one decision each in admission
@@ -1863,12 +1882,13 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
-   * The look queued for each provider's holds ({@link lookAgain}), and
-   * whether only a change of the accounts asked for it.
+   * The look queued for each provider's holds ({@link lookAgain}), whether
+   * only a change of the accounts asked for it, and its end, which every
+   * caller it took waits on.
    */
   const looksQueued = new Map<
     string,
-    { accountsMoved: boolean; look: Promise<void> }
+    { accountsMoved: boolean; looked: Deferred.Deferred<void> }
   >();
 
   /**
@@ -1877,31 +1897,37 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * caller waits on that look). `accountsMoved`: only a change of the
    * accounts asks; any other cause (a hold's moment) looks at every hold.
    */
-  const lookAgain = (
+  const lookAgain = Effect.fnUntraced(function* (
     provider: string,
     why: string,
     accountsMoved: boolean
-  ): Promise<void> => {
+  ) {
     const queued = looksQueued.get(provider);
     if (queued !== undefined) {
       queued.accountsMoved &&= accountsMoved;
-      return queued.look;
+      return yield* Deferred.await(queued.looked);
     }
-    const entry = { accountsMoved, look: Promise.resolve() };
+    // Made in place, not yielded, so nothing runs between the read above
+    // and the claim below.
+    const entry = { accountsMoved, looked: Deferred.makeUnsafe<void>() };
     // Queued before its turn is asked for: a turn nothing holds begins at
     // once, and takes it off the queue as it begins.
     looksQueued.set(provider, entry);
-    entry.look = serially(
-      provider,
-      `the look at the holds (${why})`,
-      async () => {
-        looksQueued.delete(provider);
-        await lookAtHolds(provider, entry.accountsMoved);
-        plan();
-      }
+    yield* serially(provider, `the look at the holds (${why})`, async () => {
+      looksQueued.delete(provider);
+      await lookAtHolds(provider, entry.accountsMoved);
+      plan();
+    }).pipe(
+      Effect.onExit((exit) => {
+        // Cut before its turn began (the hub closed): a later ask queues
+        // a look of its own rather than waiting on this one.
+        if (looksQueued.get(provider) === entry) {
+          looksQueued.delete(provider);
+        }
+        return Deferred.done(entry.looked, exit);
+      })
     );
-    return entry.look;
-  };
+  });
 
   /** Whether any hold is carried on by the hub now: one not stale. */
   const anyHeld = (): boolean =>
@@ -1940,13 +1966,14 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         came: one,
         held: rebalancer.heldOn(one.provider, one.machineId),
       }));
-      detach(
-        lookAgain(provider, "its accounts changed", true).then(() => {
+      lifetime.fork(
+        "at-limit look",
+        Effect.gen(function* () {
+          yield* lookAgain(provider, "its accounts changed", true);
           for (const one of before) {
             rebalancer.notify(one.came, one.held);
           }
-        }),
-        "at-limit look"
+        })
       );
     }
   };
@@ -1995,9 +2022,9 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     const { provider } = soonest;
     timer = lifetime.after("at-limit hold's moment", soonest.at - now, () => {
       timer = undefined;
-      detach(
-        lookAgain(provider, "a hold's moment came", false),
-        "at-limit look"
+      lifetime.fork(
+        "at-limit look",
+        lookAgain(provider, "a hold's moment came", false)
       );
     });
   };
@@ -2143,18 +2170,18 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * Past the cutoff it is carried on only when `asked`: the message is a
    * person's or its parent's, or a Continue's ({@link goneStale}).
    */
-  const lookNow = (
+  const lookAtNow = Effect.fnUntraced(function* (
     instanceId: string,
     why: string,
     asked?: TakenUpBy
-  ): Promise<void> => {
+  ) {
     const held = db.atLimit.hold(instanceId);
     if (!held) {
-      return Promise.resolve();
+      return;
     }
-    return serially(
+    yield* serially(
       providerOf(held.accountId),
-      `the look at ${instanceId.slice(0, 8)}'s hold`,
+      `the look at ${shortId(instanceId)}'s hold`,
       async () => {
         const now = db.atLimit.hold(instanceId);
         if (
@@ -2172,7 +2199,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         plan();
       }
     );
-  };
+  });
 
   // The sign-ins and benches as they stand, learnt; the holds' next moment armed.
   rebalancer.came();
@@ -2235,17 +2262,18 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         db.atLimit.hold(instanceId) !== undefined
       );
     },
-    lookNow,
+    /** {@link lookAtNow}, for a caller outside this file. */
+    lookNow: lookAtNow,
     /**
      * `instanceId`'s process said its background work changed (cut-turns.ts
      * `keepTasks`): a hold whose move waits for that work is decided again
-     * now ({@link lookNow}); anything else is left as it is.
+     * now ({@link lookAtNow}); anything else is left as it is.
      */
     workChanged(instanceId: string): void {
       if (db.atLimit.heldMove(instanceId)) {
-        detach(
-          lookNow(instanceId, "the work its move waits for changed"),
-          "at-limit look"
+        lifetime.fork(
+          "at-limit look",
+          lookAtNow(instanceId, "the work its move waits for changed")
         );
       }
     },
@@ -2277,7 +2305,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       }
       if (held || was) {
         console.info(
-          `[at-limit] ${instanceId.slice(0, 8)} was continued in a new session, so its ${held ? `hold${held.until === null ? "" : ` until ${clockWords(held.until)}`}` : "look at its turn's end"} is dropped: nothing resumes it.`
+          `[at-limit] ${shortId(instanceId)} was continued in a new session, so its ${held ? `hold${held.until === null ? "" : ` until ${clockWords(held.until)}`}` : "look at its turn's end"} is dropped: nothing resumes it.`
         );
       }
       ports.changed();
@@ -2370,39 +2398,41 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       return decision?.kind === "move" ? decision.moves[0]?.to : undefined;
     },
     /** A turn of `instanceId` was refused at its account's limit, and has ended. */
-    turnRefused(instanceId: string): Promise<void> {
-      const row = rowOf(instanceId);
-      return serially(
-        providerOf(row?.accountId),
-        `the answer to ${instanceId.slice(0, 8)}'s refused turn`,
-        () => answerRefused(instanceId)
-      );
-    },
+    turnRefused: (instanceId: string): Effect.Effect<void> =>
+      // The answer, in its provider's turn.
+      Effect.suspend(() =>
+        serially(
+          providerOf(rowOf(instanceId)?.accountId),
+          `the answer to ${shortId(instanceId)}'s refused turn`,
+          () => answerRefused(instanceId)
+        )
+      ),
     /**
      * A turn of `instanceId` ended on Claude Code refusing its account's
      * credential for good, and the account is signed out on its machine:
      * it moves whole to another account and carries on there; with none to
      * take it, it is held ({@link holdRefused}).
      */
-    signedOut(instanceId: string): Promise<void> {
-      const row = rowOf(instanceId);
-      return serially(
-        providerOf(row?.accountId),
-        `the answer to ${instanceId.slice(0, 8)}'s refused sign-in`,
-        async () => {
-          const fresh = rowOf(instanceId);
-          const current = fresh ? currentOf(fresh) : undefined;
-          if (!(fresh && current)) {
-            return;
+    signedOut: (instanceId: string): Effect.Effect<void> =>
+      // The answer, in its provider's turn.
+      Effect.suspend(() =>
+        serially(
+          providerOf(rowOf(instanceId)?.accountId),
+          `the answer to ${shortId(instanceId)}'s refused sign-in`,
+          async () => {
+            const fresh = rowOf(instanceId);
+            const current = fresh ? currentOf(fresh) : undefined;
+            if (!(fresh && current)) {
+              return;
+            }
+            const named = accountNameAmong(current, db.accounts.list());
+            console.info(
+              `[at-limit] ${ports.named(fresh)}'s turn ended because Claude Code refused ${named}'s sign-in, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
+            );
+            await act(fresh, current, "refused-credential");
           }
-          const named = accountNameAmong(current, db.accounts.list());
-          console.info(
-            `[at-limit] ${ports.named(fresh)}'s turn ended because Claude Code refused ${named}'s sign-in, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
-          );
-          await act(fresh, current, "refused-credential");
-        }
-      );
-    },
+        )
+      ),
     /**
      * A turn of `instanceId` ended as any turn does, after the decisions of
      * its provider queued before: one its account's extra usage answered
@@ -2412,16 +2442,16 @@ export const createAtLimit = (ports: AtLimitPorts) => {
      */
     turnEnded(instanceId: string): void {
       const row = rowOf(instanceId);
-      detach(
+      lifetime.fork(
+        "at-limit turn's end",
         serially(
           providerOf(row?.accountId),
-          `the decision at ${instanceId.slice(0, 8)}'s turn's end`,
+          `the decision at ${shortId(instanceId)}'s turn's end`,
           async () => {
             await extraUsageTurn(instanceId);
             await rebalancer.turnEnded(instanceId);
           }
-        ),
-        "at-limit turn's end"
+        )
       );
     },
     accountsChanged,

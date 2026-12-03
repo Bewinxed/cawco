@@ -15,15 +15,17 @@
  * machine away, silent or with no home folder recorded leaves its rows as
  * they stand, for its next register.
  */
+
 import { join } from "node:path";
-import { detach } from "@cawco/core/detach";
 import { workspacesDirUnder } from "@cawco/core/paths/workspace";
+import { shortId } from "@cawco/core/short-id";
 import { previewWords } from "@cawco/core/words/preview";
+import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ArtifactsDb } from "../db/artifacts";
-import type { createDesignFiles } from "./design-files";
+import type { HubLifetimeShape } from "../lifetime";
+import type { MachineFiles } from "./design-files";
 import type { DesignFile } from "./design-folder";
-import { FOLDER_LIMITS } from "./preview-folder";
 
 /** Where a pin's copy stood in its state dir (agent stage-clone.ts). */
 const PINNED_FOLDER = "folder";
@@ -33,13 +35,15 @@ const REFUSED = 400;
 
 export interface FolderMoveDeps {
   db: Pick<ArtifactsDb, "folderMoved" | "foldersOn" | "foldersToMove">;
-  folderFiles: ReturnType<typeof createDesignFiles>;
+  folderFiles: MachineFiles["folder"];
   /** Folder preview `id` can't be shown again, `why` in the person's words; null: it can. */
   gone: (id: string, why: string | null) => void;
   /** Machine `machineId` told the pins still to move: it lets every other go (core `STAGE_PINS`). */
   keepPins: (machineId: string, pins: string[]) => void;
   /** Whether folder preview `id` has its files where the hub serves them (page-store.ts `hasFolder`). */
   kept: (id: string) => boolean;
+  /** The hub's lifetime: a machine's move runs on it as named work let go. */
+  lifetime: Pick<HubLifetimeShape, "fork">;
   machineHome: (machineId: string) => string | null;
   /** Machine `machineId`'s name as the person reads it. */
   machineName: (machineId: string) => string;
@@ -83,17 +87,17 @@ export const createFolderMove = (deps: FolderMoveDeps) => {
     let lost = 0;
     for (const { id, pin } of home === null ? [] : rows) {
       const copy = join(workspacesDirUnder(home ?? ""), pin, PINNED_FOLDER);
-      const files = await deps.folderFiles({ machineId }, copy, FOLDER_LIMITS);
+      const files = await deps.folderFiles({ machineId }, copy);
       if (files instanceof ElysiaStatus) {
         if (files.status !== REFUSED) {
           // Away, silent or failing: the next register tries again.
           console.warn(
-            `[artifacts] folder preview ${id.slice(0, 8)}'s files were not moved in from ${deps.machineName(machineId)} now: ${String(files.response.detail)}`
+            `[artifacts] folder preview ${shortId(id)}'s files were not moved in from ${deps.machineName(machineId)} now: ${String(files.response.detail)}`
           );
           break;
         }
         console.warn(
-          `[artifacts] folder preview ${id.slice(0, 8)} can't be shown again: its pin ${pin.slice(0, 8)} on ${deps.machineName(machineId)} wasn't read (${String(files.response.detail)})`
+          `[artifacts] folder preview ${shortId(id)} can't be shown again: its pin ${shortId(pin)} on ${deps.machineName(machineId)} wasn't read (${String(files.response.detail)})`
         );
         deps.gone(
           id,
@@ -130,9 +134,11 @@ export const createFolderMove = (deps: FolderMoveDeps) => {
         return;
       }
       moving.add(machineId);
-      detach(
-        moveOn(machineId).finally(() => moving.delete(machineId)),
-        "folder previews moved in"
+      deps.lifetime.fork(
+        "folder previews moved in",
+        Effect.tryPromise(() =>
+          moveOn(machineId).finally(() => moving.delete(machineId))
+        )
       );
     },
   };

@@ -176,25 +176,25 @@
     sessionReservePct: null,
   });
   const ACCOUNTS: Account[] = [
-    account("jude", "jude@petralab.ai", "amber", null, 0),
-    account("bewinxed", "bewinxed@gmail.com", "blue", null, 1),
+    account("jude", "jude@example.com", "amber", null, 0),
+    account("robin", "robin@example.com", "blue", null, 1),
     account(
       "research",
-      "research-operations@petralab-industries.com",
+      "research-operations@example.com",
       "green",
       "Research ops",
       2
     ),
     account(
       "design",
-      "design-studio-shared-workspace@petralab-industries.com",
+      "design-studio-shared-workspace@example.com",
       "cyan",
       "Design studio and brand experiments",
       3
     ),
     account(
       "billing",
-      "ops-billing+claude-max-shared@petralab-industries.com",
+      "ops-billing+claude-max-shared@example.com",
       "violet",
       null,
       4
@@ -213,7 +213,7 @@
     model("claude-haiku-5-5", "Haiku 5.5"),
     model("claude-fable-5-2", "Fable 5.2"),
   ];
-  /** bewinxed is a Pro plan: no Fable. */
+  /** robin is a Pro plan: no Fable. */
   const PRO_MODELS = MAX_MODELS.filter(
     (one) => one.value !== "claude-fable-5-2"
   );
@@ -253,7 +253,7 @@
     subscription: "max",
     windows,
   });
-  /** Each account's windows: bewinxed at its 5-hour limit until 15:40-ish, jude at its weekly Fable limit. */
+  /** Each account's windows: robin at its 5-hour limit until 15:40-ish, jude at its weekly Fable limit. */
   function readings(age: number, roomy: string[]) {
     const at = (id: string, windows: LimitWindow[]) => ({
       accountId: id,
@@ -267,8 +267,8 @@
           win("weekly", 100, 2 * 24 * HOUR_MS, "Fable"),
         ]),
         at(
-          "bewinxed",
-          roomy.includes("bewinxed")
+          "robin",
+          roomy.includes("robin")
             ? [win("session", 12, 4 * HOUR_MS)]
             : [win("session", 100, 2 * HOUR_MS + 18 * MINUTE_MS)]
         ),
@@ -366,7 +366,7 @@
       catalogs: ACCOUNTS.map((one) => ({
         accountId: one.id,
         defaultEfforts: {},
-        models: one.id === "bewinxed" ? PRO_MODELS : MAX_MODELS,
+        models: one.id === "robin" ? PRO_MODELS : MAX_MODELS,
         readAt: NOW - HOUR_MS,
       })),
       pending: [],

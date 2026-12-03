@@ -1,4 +1,7 @@
-import { ARTIFACT_PICTURE, PICTURE_LIMITS } from "@cawco/core/artifact-picture";
+import {
+  ARTIFACT_PICTURE,
+  type PictureAsk,
+} from "@cawco/core/artifact-picture";
 import { isRecord } from "@cawco/core/is-record";
 import {
   placeAtLink,
@@ -8,6 +11,7 @@ import {
 import type { InstanceRow } from "@cawco/core/protocol";
 import { designOf, designPages } from "@cawco/core/stage";
 import { secondsOf } from "@cawco/core/time";
+import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactWords } from "@cawco/core/words/artifacts";
 import { CONTROL_WORKSPACE_SAVE } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
@@ -24,19 +28,13 @@ import { unreachable } from "./unreachable";
 const NOT_NAME = /[^a-z0-9]+/gu;
 const NAME_ENDS = /^-+|-+$/gu;
 const NAME_TAIL = /-+$/u;
-/**
- * Workspace controls other than create/archive: enough for their boundary work.
- * Create and its discard share the longer git-plus-boundary budget; archive
- * may be queued behind the create it must remove.
- */
-export const WORKSPACE_TIMEOUT_MS = 60_000;
 
 export type PreviewBrowseContext = Pick<
   HubContext,
   | "artifacts"
-  | "callAgent"
   | "db"
   | "embedKeyOf"
+  | "machineCalls"
   | "machineName"
   | "originKeyOf"
   | "ownMachineId"
@@ -96,6 +94,7 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
         : "diagram";
     const name = `${page.name}-${of}`
       .replaceAll(NAME_ENDS, "")
+      // @limit external: a DNS label, 63 characters (RFC 1035 §2.3.4)
       .slice(0, 63)
       .replace(NAME_TAIL, "");
     const made = await ctx.artifacts.create(instanceId, {
@@ -247,7 +246,19 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
   const pictureOf = async (
     instance: InstanceRow,
     row: ArtifactRow,
-    { link, width }: { link?: string; width: number }
+    {
+      link,
+      scheme,
+      screen,
+      width,
+    }: {
+      link?: string;
+      scheme?: "light" | "dark";
+      screen?: boolean;
+      width: number;
+    },
+    /** Its asker's: the draw is let go where it runs once it aborts. */
+    signal: AbortSignal
   ) => {
     const machineId = await ctx.ownMachineId;
     if (!ctx.registry.agent(machineId)) {
@@ -261,7 +272,7 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
       return entered;
     }
     const { address, path, entry } = entered;
-    const asked = await ctx.callAgent(
+    const asked = await ctx.machineCalls.readStoppable(
       machineId,
       ARTIFACT_PICTURE,
       [
@@ -272,11 +283,12 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
             link === undefined ? path : placeAtLink(path, link)
           ),
           width,
+          ...withoutUndefined({ scheme, screen }),
           artifact: { id: row.id, kind: row.kind, name: row.name },
           sync: `/__cawco/artifact/${row.id}`,
-        },
+        } satisfies PictureAsk,
       ],
-      PICTURE_LIMITS.askMs
+      { caller: "an artifact's picture", signal }
     );
     switch (asked.kind) {
       case "unanswered":
@@ -326,11 +338,10 @@ export const createPreviewBrowse = (ctx: PreviewBrowseContext) => {
           "save keeps a picture in your workspace, and this session runs in none; read it without save.",
       });
     }
-    const asked = await ctx.callAgent(
+    const asked = await ctx.machineCalls.callAgent(
       instance.machineId,
       CONTROL_WORKSPACE_SAVE,
-      [workspace, path, png],
-      WORKSPACE_TIMEOUT_MS
+      [workspace, path, png]
     );
     switch (asked.kind) {
       case "unanswered":

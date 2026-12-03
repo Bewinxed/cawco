@@ -1,6 +1,6 @@
 # PLAN — session truth, sessiond, deploy-from-main
 
-Repo /home/bewinxed/cawco. Base commit 4cd9dbb (main == fleet). Chair: Fable 5.
+Repo /home/you/cawco. Base commit 4cd9dbb (main == fleet). Chair: Fable 5.
 
 ## The operator's question, answered (this is the plan's spine)
 
@@ -18,7 +18,7 @@ being violated:
 - **UI** = renders derived truth, never invents state, every action rides the ledger.
 - The one split still owed is **sessiond**: process custody out of the churny agent, so agent
   deploys stop costing sessions. Built in wave D per
-  `/tmp/claude-1000/-home-bewinxed-cawco/1f058869-e130-41f4-98cc-8db5aa6003d5/scratchpad/sessiond-design.md`
+  `/tmp/claude-1000/-home-you-cawco/1f058869-e130-41f4-98cc-8db5aa6003d5/scratchpad/sessiond-design.md`
   (the design doc IS the spec; leaves cite its sections).
 
 ## Contracts (frozen before fan-out; leaves build against these exactly)
@@ -107,7 +107,7 @@ being violated:
 | D5 | opencode process-keeping under sessiond | Opus 5 | D2, D4 |
 | C1 | deploy clone: `cawco deploy init`, marker guard, agent poller, update-flow trigger | Opus 5 | D4, B2 |
 | C2 | convergence surfaced: behind-main badge, fleet-sync failures, update-pending | Sonnet 5 | A3, D3 |
-| F1 | THE CUTOVER (one destructive event, operator-timed): push main, deploy init on obelisk, flip units, verify survival; then mac | Opus 5 | all above |
+| F1 | THE CUTOVER (one destructive event, operator-timed): push main, deploy init on build-box, flip units, verify survival; then mac | Opus 5 | all above |
 | E  | close: full suites, all typechecks, security pass on the deploy/update surface, gate re-run | Opus 5 | F1 |
 
 Concurrency: start A1 + A4 + B2 together. After A1: A2 ∥ B1 ∥ D0. After A2: A3 (∥ D1 after

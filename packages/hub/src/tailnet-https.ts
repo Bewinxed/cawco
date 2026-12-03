@@ -37,11 +37,11 @@
  * nothing of Tailscale's.
  */
 import { hostname, userInfo } from "node:os";
-import { detach } from "@cawco/core/detach";
+import { failureOf } from "@cawco/core/detach";
 import type {
-  TailnetHttps,
   TailnetHttpsTodo,
   TailnetOrigin,
+  TailnetHttps as TailnetState,
 } from "@cawco/core/tailnet-https";
 import { secondsOf } from "@cawco/core/time";
 import {
@@ -53,6 +53,7 @@ import {
   proxyHeaders,
   upgradePreview,
 } from "@cawco/preview/proxy";
+import { Context, Effect, Schedule } from "effect";
 import { problemResponse } from "elysia/error";
 import { z } from "zod";
 import type { HubLifetimeShape } from "./lifetime";
@@ -146,10 +147,12 @@ export const createTailnetHttps = ({
   lifetime,
 }: TailnetHttpsDeps) => {
   const run = (args: string[]) => runTailscale(bin, args, CALL_MS);
-  let state: TailnetHttps = { state: "absent", host };
+  let state: TailnetState = { state: "absent", host };
   /** The dashboard's port's HTTPS (tailnet-doors.ts); the preview ports' are the preview server's, handed {@link TailnetLive} on each change. */
-  const doors = createTailnetDoors();
-  const listeners: ((state: TailnetHttps) => void)[] = [];
+  const doors = createTailnetDoors((what, work) => {
+    lifetime.fork(what, work);
+  });
+  const listeners: ((state: TailnetState) => void)[] = [];
 
   /** `tailscale status --json`, read. */
   const readStatus = async (): Promise<
@@ -311,7 +314,7 @@ export const createTailnetHttps = ({
   };
 
   /** The wire state a reading stands for, `unread` keeping what stood. */
-  const stateOf = (reading: Reading): TailnetHttps => {
+  const stateOf = (reading: Reading): TailnetState => {
     switch (reading.state) {
       case "absent":
       case "signed-out":
@@ -371,38 +374,47 @@ export const createTailnetHttps = ({
     }
   };
 
-  /** One check at a time: a slow certificate order never overlaps the next. */
-  let checking: Promise<void> | null = null;
-  const checkOnce = (): Promise<void> => {
-    checking ??= check().finally(() => {
-      checking = null;
-    });
-    return checking;
-  };
+  /** One check, its failure said and let go: the next goes on all the same. */
+  const checked = Effect.tryPromise({
+    try: check,
+    catch: (error) => error,
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        console.warn(`[tailnet check] failed: ${failureOf(error)}`);
+      })
+    )
+  );
+  /** Whether the checks run: one loop, so a slow certificate order never overlaps the next. */
+  let checking = false;
 
   return {
     /** Reads Tailscale now, then every {@link NEEDS_CHECK_MS} while a step stands, else every {@link CHECK_MS}. */
     start(): void {
-      const tick = (): void => {
-        detach(
-          checkOnce().finally(() => {
-            lifetime.after(
-              "tailnet https check",
-              state.state === "needs" ? NEEDS_CHECK_MS : CHECK_MS,
-              tick
-            );
-          }),
-          "tailnet check"
-        );
-      };
-      tick();
+      if (checking) {
+        return;
+      }
+      checking = true;
+      lifetime.fork(
+        "tailnet https check",
+        Effect.repeat(
+          checked,
+          Schedule.spaced(CHECK_MS).pipe(
+            Schedule.modifyDelay(() =>
+              Effect.succeed(
+                state.state === "needs" ? NEEDS_CHECK_MS : CHECK_MS
+              )
+            )
+          )
+        )
+      );
     },
 
     /** Where it stands now, as `GET /api/tailnet-https` answers. */
-    state: (): TailnetHttps => state,
+    state: (): TailnetState => state,
 
     /** Hears every change of state. */
-    onChange(listener: (state: TailnetHttps) => void): void {
+    onChange(listener: (state: TailnetState) => void): void {
       listeners.push(listener);
     },
 
@@ -451,7 +463,7 @@ const RELAY_HOP = "tailnet dashboard relay";
 const UNCARRIED_HEADERS = ["forwarded", "x-forwarded-for"];
 const LIST_SEPARATOR = /\s*,\s*/u;
 
-/** `headers`' first hop of `name`, as public-origin.js reads it. */
+/** `headers`' first hop of `name`, as public-origin.ts reads it. */
 const firstHop = (headers: Headers, name: string): string | undefined =>
   headers.get(name)?.split(LIST_SEPARATOR)[0]?.trim() || undefined;
 
@@ -496,7 +508,7 @@ export const asReached = (request: Request): Request => {
  * dashboard's own server on loopback, saying this hop came over HTTPS at the
  * Host the browser named (`X-Forwarded-Proto`, `X-Forwarded-Host`) after any
  * hop before it, whose first the dashboard's server reads as its origin
- * (apps/dashboard public-origin.js) for its gate, its CSRF check and the
+ * (apps/dashboard public-origin.ts) for its gate, its CSRF check and the
  * page origin it tells the hub: a browser on the name is `https://<name>`,
  * one on the agent's relay `http://localhost:<port>`, as each page's Origin
  * says. Answers go back as they came, compressed or not, each chunk as it
@@ -574,3 +586,13 @@ export const dashboardRelay =
         }
       },
     });
+
+/**
+ * {@link createTailnetHttps}'s door as one of the hub's services. Its layer
+ * is in hub-layer.ts: the preview server loads this file, and loads nothing
+ * of the hub's lifetime.
+ */
+export class TailnetHttps extends Context.Service<
+  TailnetHttps,
+  TailnetHttpsService
+>()("TailnetHttps") {}

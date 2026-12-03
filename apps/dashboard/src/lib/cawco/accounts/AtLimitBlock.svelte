@@ -15,7 +15,7 @@
    * `AtLimit.staleAfterHours`). While the provider's saved policy can't be
    * read (`unread`), a warning heads the block: the settings shown are the
    * restrictive policy the hub acts on, and a save here clears it. For
-   * ChatGPT (`onePlan`, core `isChatgptPlan`) no session moves at its limit:
+   * ChatGPT (`onePlan`, core `routesOnePlan`) no session moves at its limit:
    * a note says it waits on its own plan and what its line offers, in the
    * move settings' place.
    */
@@ -28,6 +28,11 @@
   } from "@cawco/core/accounts/kinds";
   import { HARNESSES } from "@cawco/core/harness/kinds";
   import { accountsWords } from "@cawco/core/words/accounts";
+
+  import {
+    installedOn,
+    offeredOnAny,
+  } from "#lib/cawco/harness-offer.svelte.js";
   import ModelSection from "#lib/cawco/spawn/ModelSection.svelte";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -82,13 +87,14 @@
   );
   const installed = $derived(
     HARNESSES.filter((kind) =>
-      online.some((machine) =>
-        machine.harnesses?.some(
-          (entry) => entry.harness === kind && entry.installed
-        )
-      )
+      online.some((machine) => installedOn(machine).includes(kind))
     )
   );
+  /** Installed, with no account signed in for it on any of them (harness-offer.svelte.ts). */
+  const unsigned = $derived.by(() => {
+    const offered = offeredOnAny(online);
+    return installed.filter((kind) => !offered.includes(kind));
+  });
 
   /** A field's number: whole, at least 0; empty reads as 0. */
   function whole(value: string): number {
@@ -213,6 +219,7 @@
           <ModelSection
             harness={atLimit.compaction.summarizer.harness}
             {installed}
+            {unsigned}
             label={words.summarizer}
             machineIds={online.map((machine) => machine.machineId)}
             machineName={online[0]?.hostname ?? ""}

@@ -33,6 +33,7 @@ import {
   setupLanding,
 } from "@cawco/core/artifact-needs";
 import { PICTURE_VIEW } from "@cawco/core/artifact-picture";
+import type { QuestionInput } from "@cawco/core/asks";
 import {
   BLOCK_STILL_SCHEMES,
   blockStillKey,
@@ -40,7 +41,6 @@ import {
   designDrawings,
   drawingOf,
 } from "@cawco/core/block-stills";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
 import { type CanvasAuthor, canvasOutline } from "@cawco/core/canvas";
 import { dataUrlBytes, deskCaptures } from "@cawco/core/captures";
 import {
@@ -82,7 +82,6 @@ import {
   type SetupDrawn,
 } from "@cawco/core/decisions";
 import type { PictureSize } from "@cawco/core/decisions-library";
-import { detach } from "@cawco/core/detach";
 import {
   type ArtifactAsked,
   type ChangedItem,
@@ -92,6 +91,11 @@ import {
   type SentBy,
   setMeta,
 } from "@cawco/core/doc-meta";
+import {
+  boundedWhileLive,
+  Gone,
+  type Unanswered,
+} from "@cawco/core/effect/bounded";
 import {
   excerptOf,
   field,
@@ -133,6 +137,7 @@ import type {
   SessionQuestion,
   SessionQuestionsRead,
 } from "@cawco/core/session-questions";
+import { shortId } from "@cawco/core/short-id";
 import {
   type CanvasDirection,
   type CanvasSpec,
@@ -146,13 +151,14 @@ import {
   type StageState,
 } from "@cawco/core/stage";
 import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
+import type { TuneAsk } from "@cawco/core/stage-tune";
 import { DAY_MS } from "@cawco/core/time";
-import { unhandled } from "@cawco/core/unhandled";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
 import { decidesWords } from "@cawco/core/words/decides";
 import { designArtifactOf, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
+import { Effect, Option } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Doc } from "yjs";
 import type { BlockShown } from "../block-stills";
@@ -185,12 +191,20 @@ import {
   directionsStaged,
   errorsSaid,
   pagesAsked,
+  type StateAsk,
   specOf,
   stageSaid,
 } from "./component";
 import type { ArtifactServiceDeps, HandedArtifactFile } from "./deps";
+import type { FolderReader } from "./design-files";
 import type { DesignFile } from "./design-folder";
-import { createFacts, metaOf, stateOf, stillThere } from "./facts";
+import {
+  createFacts,
+  directionsOf,
+  metaOf,
+  stateOf,
+  stillThere,
+} from "./facts";
 import { createFolderMove } from "./folder-move";
 import { createCanvasKind } from "./kinds/canvas";
 import { createComponentKind } from "./kinds/component";
@@ -215,8 +229,8 @@ import {
 } from "./needs";
 import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
-import { FOLDER_LIMITS, folderProblem, folderWeight } from "./preview-folder";
-import { type Question, stillAsked } from "./questions";
+import { folderProblem, folderWeight } from "./preview-folder";
+import { CARD_KEY, type Question, stillAsked } from "./questions";
 import { servedOf, serverOf, sheetOf } from "./served";
 import {
   type ArtifactInput,
@@ -251,11 +265,15 @@ import {
   type SheetChange,
   type Shown,
   type ShownAck,
+  type ShownTaking,
   type ShowStep,
+  type StoryChange,
+  type WorkFolder,
 } from "./shapes";
 import { routeOf } from "./sync";
 import { LIST_PAGE } from "./tools";
 import { createVersions } from "./versions";
+import { warned } from "./warned";
 
 /** `statements` merged into `existing` (decision-program.ts `mergeProgram`), or its refusal; what lang-core could not merge (it throws) is refused, nothing changed. */
 const merging = (existing: string, statements: string) => {
@@ -271,16 +289,17 @@ const merging = (existing: string, statements: string) => {
 /** The fields each kind takes, and what its refusal says it takes. */
 const KIND_FIELDS = {
   page: {
-    fields: ["program", "html", "dir", "pick", "inline"],
-    takes: "program, html or dir, pick with cards, and inline for a reply",
+    fields: ["program", "html", "dir", "at", "pick", "inline"],
+    takes:
+      "program, html or dir (read at at), pick with cards, and inline for a reply",
   },
   preview: {
-    fields: ["port", "dir", "path", "machine", "workspace", "serve"],
+    fields: ["port", "dir", "path", "at", "serve"],
     takes: "port or dir",
   },
   canvas: { fields: ["elements", "mermaid"], takes: "elements or mermaid" },
   component: {
-    fields: ["file", "html", "dir", "pick", "inline"],
+    fields: ["file", "html", "dir", "at", "pick", "inline"],
     takes:
       "file (live stories), or html or dir (an HTML design), pick with directions, and inline for a reply",
   },
@@ -293,8 +312,7 @@ const INPUT_FIELDS = [
   "dir",
   "port",
   "path",
-  "machine",
-  "workspace",
+  "at",
   "serve",
   "elements",
   "mermaid",
@@ -468,8 +486,7 @@ const LINK_DESTINATION = /\]\((cawco:[^)\s]+)\)\s*$/u;
 
 /**
  * The artifact and question key `asked` names (`question_close`): a card's
- * link or `<page>#<card>` (`card:<id>`), a pin's link (`pin:<number>`, its
- * number read to its id by the caller), else an artifact's link, name or
+ * link or `<page>#<card>` (`card:<id>`), else an artifact's link, name or
  * handle (`judge`). A link is read bare or as its markdown.
  */
 const questionKeyOf = (asked: string): [artifact: string, key: string] => {
@@ -480,10 +497,6 @@ const questionKeyOf = (asked: string): [artifact: string, key: string] => {
     if (card) {
       return [card.artifact, `card:${card.card}`];
     }
-  }
-  if (ref?.kind === "pin") {
-    const slash = ref.id.lastIndexOf("/");
-    return [ref.id.slice(0, slash), `pin:${ref.id.slice(slash + 1)}`];
   }
   if (ref?.kind === "artifact") {
     return [ref.id, "judge"];
@@ -534,15 +547,12 @@ const pageOf = (rows: ArtifactRow[], cursor: string | undefined) => {
   };
   return listed;
 };
-/** How long a show waits for a view to say it has the artifact on screen. The spec's number. */
-export const SHOWN_WAIT_MS = 10_000;
-
 /** No view follows the session, so none could show the artifact. DESIGN.md's error formula. */
 const NO_VIEW =
   "No open dashboard is showing this session. The artifact is in the session's panel and opens when one is.";
 
-/** A view follows the session and none said it put the artifact on screen in time. */
-const NOT_PUT_ON_SCREEN = `A dashboard is showing this session, but none put the artifact on screen within ${SHOWN_WAIT_MS / 1000} s. It stays in the session's panel.`;
+/** A view follows the session and none said it put the artifact on screen while it waited. */
+const NOT_PUT_ON_SCREEN = artifactToolWords.notPutOnScreen;
 
 /** A Not now's notice id (core `notNowId`): the artifact, and the raise it put away. */
 const NOT_NOW = /^artifact-not-now:([0-9a-f-]{36}):(\d+)$/u;
@@ -789,13 +799,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     deletable,
     embeds,
     holder,
-    holdersInTree,
+    holdersInLine,
     inItsSession,
     leftInProject,
     nameable,
     namedFor,
     namedIn,
-    ofTree,
+    ofLine,
     own,
     panelHeld,
     projectPage,
@@ -870,6 +880,104 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     string,
     { at: string; width: number; height: number }
   >();
+  /**
+   * `light` and `dark` kept as an artifact's thumbnail, the latest only; one
+   * of them alone stands for both (`single`) until the other is kept.
+   */
+  const keepShot = (
+    id: string,
+    shot: { light: Uint8Array | null; dark: Uint8Array | null }
+  ) => {
+    const light = shot.light ?? shot.dark;
+    const size = light ? pngSize(light) : null;
+    if (!(light && size)) {
+      return problem(422, {
+        code: "artifact-thumbnail-empty",
+        detail: "A thumbnail needs a picture.",
+      });
+    }
+    const single = !(shot.light && shot.dark);
+    store.keepThumbnail(id, "light", light);
+    if (single || !shot.dark) {
+      store.dropDark(id);
+    } else {
+      store.keepThumbnail(id, "dark", shot.dark);
+    }
+    const kept: ArtifactThumbnail = {
+      at: new Date().toISOString(),
+      single,
+      ...size,
+    };
+    store.keepThumbnail(id, "json", JSON.stringify(kept));
+    thumbnails.set(id, kept);
+    return kept;
+  };
+
+  /** Each artifact's latest thumbnail draw asked here: a draw that ends after a newer one began keeps nothing. */
+  const thumbnailDraws = new Map<string, number>();
+
+  /**
+   * Page `row`'s thumbnail drawn here in each of `schemes`: its first
+   * screen, at the width the pane shows it at a desk ({@link PICTURE_VIEW}),
+   * greeted in that scheme, in the hub machine's Chromium as artifact_read's
+   * `png` draws it (`deps.picture`). Each scheme drawn is kept beside the
+   * one kept already; the record answered, or the refusal of the first
+   * scheme that could not be drawn.
+   */
+  const drawThumbnail = async (
+    owner: InstanceRow,
+    row: ArtifactRow,
+    schemes: readonly ("light" | "dark")[]
+  ) => {
+    const draw = (thumbnailDraws.get(row.id) ?? 0) + 1;
+    thumbnailDraws.set(row.id, draw);
+    const drawn: { light: Uint8Array | null; dark: Uint8Array | null } = {
+      light: null,
+      dark: null,
+    };
+    for (const scheme of schemes) {
+      const picture = await deps.picture(
+        owner,
+        row,
+        { width: PICTURE_VIEW.width, scheme, screen: true },
+        new AbortController().signal
+      );
+      if (picture instanceof ElysiaStatus) {
+        return picture;
+      }
+      drawn[scheme] = Buffer.from(picture.png, "base64");
+    }
+    if (thumbnailDraws.get(row.id) !== draw) {
+      return keptThumbnail(row.id);
+    }
+    const kept = (scheme: "light" | "dark") => {
+      const record = keptThumbnail(row.id);
+      if (!record || (record.single && scheme === "dark")) {
+        return null;
+      }
+      try {
+        return store.thumbnail(row.id, scheme);
+      } catch {
+        return null;
+      }
+    };
+    return keepShot(row.id, {
+      light: drawn.light ?? kept("light"),
+      dark: drawn.dark ?? kept("dark"),
+    });
+  };
+
+  /** {@link drawThumbnail} once the pane's own keep is answered: what it can't draw stays as the pane kept it. */
+  const drawSoon = (
+    owner: InstanceRow,
+    row: ArtifactRow,
+    schemes: readonly ("light" | "dark")[]
+  ): void => {
+    drawThumbnail(owner, row, schemes).catch((error: unknown) => {
+      console.error(`[artifacts] ${row.name}'s thumbnail wasn't drawn`, error);
+    });
+  };
+
   /** A canvas's own picture, else the thumbnail a screen took. */
   const thumbnailOf = (row: ArtifactRow): ArtifactThumbnail | null => {
     if (row.kind !== "canvas") {
@@ -980,7 +1088,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     get mediaSeen() {
       return mediaSeen;
     },
-    ofTree,
+    ofLine,
     get ownerFor() {
       return ownerFor;
     },
@@ -1099,6 +1207,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return letGoHeadless;
     },
     namedFor,
+    parks: (row) => parkedOn(row).length > 0,
     get programOf() {
       return programOf;
     },
@@ -1156,10 +1265,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * A create into another session's panel ({@link ownerFor}) that would
    * land on an artifact of that kind and name: refused when it is its
    * holder's own reading (`meta.reading`), or its maker is still at work
-   * outside the creating session's delegation tree, so two trees sharing
-   * one panel (a project's Caw's) never write over each other's. It lands
-   * on one this maker made, one any session of its delegation tree made,
-   * at work or ended ({@link sharesWith}: the later write wins, and the
+   * outside the holder's line, so two trees sharing one panel (a project's
+   * Caw's) never write over each other's. It lands on one this maker made,
+   * one made by any session that stands in the holder's line as the
+   * creating session does (siblings writing to their parent's panel), at
+   * work or ended ({@link sharesWith}: the later write wins, and the
    * earlier writer hears it on its next read, {@link movedSince}), one
    * whose maker acts no more ({@link actsNoMore}), or a project's page
    * (the project's by its name); a name is the artifact's identity in a
@@ -1185,7 +1295,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ),
       });
     }
-    if (!by || actsNoMore(by) || deps.tree(maker).has(by.id)) {
+    const holders = deps.line(owner);
+    if (
+      !by ||
+      actsNoMore(by) ||
+      (holders.has(by.id) && holders.has(maker.id))
+    ) {
       return;
     }
     return problem(409, {
@@ -1312,6 +1427,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
   const folderMove = createFolderMove({
     db,
+    lifetime: deps.lifetime,
     folderFiles: deps.folderFiles,
     gone: sourceSeen,
     keepPins: deps.keepPins,
@@ -1328,7 +1444,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * Artifact `row`'s version moved (a next version held, opened or let go,
-   * or it was made again): every decision page of its delegation tree or
+   * or it was made again): every decision page of its holder's line or
    * its project that shows it as a Canvas or Preview piece hears it (doc
    * `meta.mediaAt`), and one open takes its media again in place,
    * its picks and notes kept (preview overlay/page.ts).
@@ -1342,7 +1458,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     const pages = new Map(
       [
-        ...(writer ? db.ofInstances([...deps.tree(writer)]) : []),
+        ...(writer ? db.ofInstances([...deps.line(writer)]) : []),
         ...(artifact.projectId ? db.ofProject(artifact.projectId) : []),
       ]
         .filter((page) => page.kind === "page" && mediaOf(page).includes(id))
@@ -1562,13 +1678,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     });
   };
   const {
+    argDialsRefused,
     askVerify,
+    comparedStill,
     componentHash,
     componentWritten,
     createDesign,
     createSheet,
     readSheet,
     shapesOf,
+    traceTune,
     updateDesign,
     writeSheet,
     writeStage,
@@ -1582,6 +1701,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     docs,
     handOver,
     heldId,
+    holder,
     inPanel,
     get marked() {
       return marked;
@@ -1711,6 +1831,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     };
   };
 
+  /**
+   * The agent's closes of a page's cards (`question_close`), by card id:
+   * a card taken or withdrawn asks no one, a member of Who decides
+   * included.
+   */
+  const cardCloses = (doc: Doc): Record<string, QuestionClose> =>
+    Object.fromEntries(
+      Object.entries(closesOf(doc)).flatMap(([key, close]) =>
+        key.startsWith(CARD_KEY) ? [[key.slice(CARD_KEY.length), close]] : []
+      )
+    );
+
   /** Each of `cards` (of all `all` on artifact `id`), routed by Who decides and said as a line ({@link ArtifactServiceDeps.decides}). */
   const routedOn = async (
     asker: InstanceRow,
@@ -1720,9 +1852,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   ) => {
     const row = db.get(id);
     const none: Record<string, string> = {};
-    return row
-      ? await deps.decides.routed(asker, row, cards, all, stateOf(docs.doc(id)))
-      : none;
+    if (!row) {
+      return none;
+    }
+    const doc = docs.doc(id);
+    return await deps.decides.routed(asker, row, {
+      all,
+      cards,
+      closes: cardCloses(doc),
+      state: stateOf(doc),
+    });
   };
 
   /** What a create answers of a decision page's cards' routes ({@link routedOn}); nothing when none is said. */
@@ -2036,37 +2175,67 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   /*
    * A view's word that it has an artifact on screen. Each show publishes a
    * fresh revision and waits for a view to say it loaded that revision; a
-   * word that came before the wait began (a fast page) is kept here for it.
+   * word that came before the wait began (a fast page) is kept here for it,
+   * by artifact, until a show of its revision takes it or a show of a newer
+   * revision of that artifact begins.
    */
   const heard = new Map<string, ShownAck>();
-  const waiting = new Map<string, (ack: ShownAck) => void>();
+  /** Each show waiting, by artifact and revision: its view's words go to it. */
+  const waiting = new Map<
+    string,
+    { alive: () => void; answer: (ack: ShownAck) => void }
+  >();
   const shownKey = (id: string, revision: string) => `${id}:${revision}`;
 
-  /** The first view's word on `revision` of artifact `id`, within {@link SHOWN_WAIT_MS}. */
-  const shownBy = (
+  /**
+   * The first view's word on `revision` of artifact `id`, waited on while a
+   * view that follows `panel`'s session takes it in (each `taking` word,
+   * `taking`, is its sign of life) and let go a quiet
+   * spell after the last, failing with `Unanswered`; "dead" when no view
+   * follows `panel` or once the last lets it go. A word heard already is
+   * taken as it starts, before anything else runs.
+   */
+  const shownBy = Effect.fnUntraced(function* (
     id: string,
-    revision: string
-  ): Promise<Bounded<ShownAck>> => {
-    const key = shownKey(id, revision);
-    const early = heard.get(key);
-    if (early) {
-      heard.delete(key);
-      return Promise.resolve({ kind: "answered", value: early });
+    revision: string,
+    panel: string
+  ): Effect.fn.Return<ShownAck, Unanswered> {
+    const early = heard.get(id);
+    heard.delete(id);
+    if (early?.revision === revision) {
+      return early;
     }
-    return readWithin(
-      SHOWN_WAIT_MS,
-      (signal) =>
-        new Promise<ShownAck>((done) => {
-          waiting.set(key, (ack) => {
+    const key = shownKey(id, revision);
+    return yield* boundedWhileLive<ShownAck, never, never>((alive) =>
+      Effect.callback<ShownAck, Gone>((resume) => {
+        const waiter = {
+          alive,
+          answer: (ack: ShownAck) => {
             waiting.delete(key);
-            done(ack);
-          });
-          signal.addEventListener("abort", () => waiting.delete(key), {
-            once: true,
-          });
-        })
+            resume(Effect.succeed(ack));
+          },
+        };
+        const gone = () =>
+          resume(
+            Effect.fail(new Gone({ what: "the last view of its session" }))
+          );
+        // No view follows the session: none can put it on screen.
+        if (!deps.followed(panel)) {
+          gone();
+          return;
+        }
+        waiting.set(key, waiter);
+        const stop = deps.unfollowed(panel, gone);
+        // Let go unanswered: a later show's wait on the key stays.
+        return Effect.sync(() => {
+          stop();
+          if (waiting.get(key) === waiter) {
+            waiting.delete(key);
+          }
+        });
+      })
     );
-  };
+  });
 
   /** Why a view could not load the artifact, in DESIGN.md's error formula: what failed, and why. */
   const notLoaded = (row: Placed, failure: ShownFailure): string => {
@@ -2077,7 +2246,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ? artifactToolWords.serverOnPort(
             source.port,
             source.workspace && workspaceIdKindOf(source.workspace) !== "place"
-              ? `in workspace ${source.workspace.slice(0, 8)}`
+              ? `in workspace ${shortId(source.workspace)}`
               : `on ${machine}`
           )
         : `${named(row)[0]?.toUpperCase()}${named(row).slice(1)}`;
@@ -2176,25 +2345,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       "shown wait",
       row,
       panel,
-      () => shownBy(row.id, published.revision),
-      (waited) => waited.kind === "answered"
+      () =>
+        deps.lifetime.run(
+          Effect.option(shownBy(row.id, published.revision, panel ?? ""))
+        ),
+      Option.isSome
     );
-    let ack: ShownAck;
-    switch (shown.kind) {
-      case "answered":
-        ack = shown.value;
-        break;
-      case "unanswered":
-        // Not known yet, not failed: it is in the panel. Said as it stands:
-        // no view follows the session, or one does and drew nothing of it.
-        return {
-          opened: false,
-          why: deps.followed(panel ?? "") ? NOT_PUT_ON_SCREEN : NO_VIEW,
-          started: true,
-        };
-      default:
-        unhandled("read", shown);
+    if (Option.isNone(shown)) {
+      // Not known yet, not failed: it is in the panel. Said as it stands:
+      // no view follows the session, or one does and drew nothing of it.
+      return {
+        opened: false,
+        why: deps.followed(panel ?? "") ? NOT_PUT_ON_SCREEN : NO_VIEW,
+        started: true,
+      };
     }
+    const ack = shown.value;
     if (!ack.ok) {
       return {
         opened: false,
@@ -2703,13 +2869,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * `versionMoved`).
    */
   const folderStamped = (id: string): void => {
-    detach(
-      store.folderKey(id).then((key) => {
-        if (key !== null && getMeta(docs.doc(id), "folderKey") !== key) {
-          docs.transact(id, "hub", (doc) => docMeta(doc).set("folderKey", key));
-        }
-      }),
-      "telling a folder preview's pages its files moved"
+    deps.lifetime.fork(
+      "telling a folder preview's pages its files moved",
+      Effect.tryPromise(() =>
+        store.folderKey(id).then((key) => {
+          if (key !== null && getMeta(docs.doc(id), "folderKey") !== key) {
+            docs.transact(id, "hub", (doc) =>
+              docMeta(doc).set("folderKey", key)
+            );
+          }
+        })
+      )
     );
   };
 
@@ -2881,7 +3051,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     row: ArtifactRow,
     since: number | undefined,
     drawn: boolean,
-    { link, ...ask }: PictureAsk
+    { link, ...ask }: PictureAsk,
+    signal: AbortSignal
   ) => {
     const ownersRead = readsForOwner(instance, row);
     const now = newestVersion(row);
@@ -2889,16 +3060,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return heldAnswer(await canvasNow(row, now, since, drawn, ownersRead));
     }
     if (row.kind !== "component") {
-      return await pageReadOf(instance, row, now, since, ownersRead, {
-        drawn,
-        link,
-        width: ask.width,
-      });
+      return await pageReadOf(
+        instance,
+        row,
+        now,
+        since,
+        ownersRead,
+        { drawn, link, width: ask.width },
+        signal
+      );
     }
-    return await sheetReadOf(instance, row, since, ownersRead, {
-      ...ask,
-      png: drawn,
-    });
+    return await sheetReadOf(
+      instance,
+      row,
+      since,
+      ownersRead,
+      { ...ask, png: drawn },
+      signal
+    );
   };
 
   /**
@@ -2912,7 +3091,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     instance: InstanceRow,
     row: ArtifactRow,
     width: number,
-    link: string | undefined
+    link: string | undefined,
+    /** Its asker's: the picture's draw is let go once it aborts. */
+    signal: AbortSignal
   ) => {
     const served = servedOf(row);
     if (
@@ -2922,7 +3103,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row.source.serve
     ) {
       return deps.servedPicture(
-        { workspace: served.workspace },
+        served.workspace,
         {
           name: row.name,
           path:
@@ -2931,13 +3112,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
               : placeAtLink(row.source.path ?? "/", link),
           serve: { ...row.source.serve, port: row.source.port },
           width,
-        }
+        },
+        signal
       );
     }
-    return deps.picture(instance, row, {
-      width,
-      ...(link === undefined ? {} : { link }),
-    });
+    return deps.picture(
+      instance,
+      row,
+      { width, ...(link === undefined ? {} : { link }) },
+      signal
+    );
   };
 
   /** A page's or a preview's read ({@link pageNow}), its picture drawn first when `drawn`, which the read then says it shows. */
@@ -2951,10 +3135,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       drawn,
       link,
       width,
-    }: { drawn: boolean; link: string | undefined; width: number | undefined }
+    }: { drawn: boolean; link: string | undefined; width: number | undefined },
+    signal: AbortSignal
   ) => {
     const picture = drawn
-      ? await pictureFor(instance, now, width ?? PICTURE_VIEW.width, link)
+      ? await pictureFor(
+          instance,
+          now,
+          width ?? PICTURE_VIEW.width,
+          link,
+          signal
+        )
       : undefined;
     return picture instanceof ElysiaStatus
       ? picture
@@ -2983,7 +3174,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     row: ArtifactRow,
     since: number | undefined,
     ownersRead: boolean,
-    ask: Omit<PictureAsk, "link"> & { png: boolean }
+    ask: Omit<PictureAsk, "link"> & { png: boolean },
+    signal: AbortSignal
   ) => {
     if (ask.render || ask.state || ask.story || ask.verify) {
       return problem(400, {
@@ -2991,10 +3183,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         detail: artifactToolWords.designFolderRead(row.name),
       });
     }
-    const answer = await readSheet(row, since, ownersRead, {
-      ...ask,
-      png: false,
-    });
+    const answer = await readSheet(
+      row,
+      since,
+      ownersRead,
+      { ...ask, png: false },
+      signal
+    );
     if (answer instanceof ElysiaStatus || !ask.png) {
       return answer;
     }
@@ -3002,7 +3197,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       instance,
       newestVersion(row),
       ask.width ?? PICTURE_VIEW.width,
-      undefined
+      undefined,
+      signal
     );
     if (picture instanceof ElysiaStatus) {
       return picture;
@@ -3020,12 +3216,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     row: ArtifactRow,
     since: number | undefined,
     ownersRead: boolean,
-    ask: Omit<PictureAsk, "link"> & { png: boolean }
+    ask: Omit<PictureAsk, "link"> & { png: boolean },
+    signal: AbortSignal
   ) => {
     if (designOf(row)) {
-      return await designReadOf(instance, row, since, ownersRead, ask);
+      return await designReadOf(instance, row, since, ownersRead, ask, signal);
     }
-    const answer = await readSheet(row, since, ownersRead, ask);
+    const answer = await readSheet(row, since, ownersRead, ask, signal);
     if (answer instanceof ElysiaStatus || !ask.verify) {
       return answer;
     }
@@ -3064,7 +3261,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       instance,
       newestVersion(row),
       blockStillWidth(true),
-      undefined
+      undefined,
+      new AbortController().signal
     );
     return BLOCK_STILL_SCHEMES.flatMap((scheme) => {
       const why = stillKept(row, key, scheme, drawn);
@@ -3101,12 +3299,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
                   width,
                 },
               };
-        const drawn = await sheetReadOf(instance, row, undefined, false, {
-          render: true,
-          png: true,
-          width,
-          ...state,
-        });
+        const drawn = await sheetReadOf(
+          instance,
+          row,
+          undefined,
+          false,
+          { render: true, png: true, width, ...state },
+          new AbortController().signal
+        );
         const why = stillKept(row, key, scheme, drawn);
         if (why) {
           unkept.push(`${row.name} ${drawing.file} (${why})`);
@@ -3335,7 +3535,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * under it: the newest write by another session after the newest one
    * the reader knows of (doc `meta.writers`), said once. Nothing for a
    * session that never wrote it, or when nothing moved since. Sessions of
-   * one tree write one artifact in turn (access.ts `sharesWith`): the later
+   * one line write one artifact in turn (access.ts `sharesWith`): the later
    * write wins, and the earlier writer hears of it here before it writes
    * again.
    */
@@ -3376,6 +3576,47 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       deps.close(row.instanceId);
     } else {
       relistOf(row);
+    }
+  };
+
+  /**
+   * Whether `row` is put to the person to pick or judge and holds no pick:
+   * no card, and fewer than two directions. It waits on no one (needs.ts),
+   * and its create or show says so to the agent.
+   */
+  const asksNothing = (row: ArtifactRow): boolean =>
+    (row.does === "pick" || row.does === "judge") &&
+    choicesAsked(row).length === 0 &&
+    directionsOf(row) < 2;
+
+  /** An agent's show's answer, marked when what it showed holds no pick ({@link asksNothing}). */
+  const markPickless = (
+    row: ArtifactRow,
+    shown: Shown,
+    by: PanelHand
+  ): Shown =>
+    by === "agent" && asksNothing(row)
+      ? { ...shown, asksNothing: true }
+      : shown;
+
+  /** A create's answer, marked when what it made holds no pick ({@link asksNothing}). */
+  const pickless = <Made extends { id: string }>(
+    made: Made
+  ): Made | (Made & { asksNothing: true }) => {
+    const row = db.get(made.id);
+    return row && asksNothing(row) ? { ...made, asksNothing: true } : made;
+  };
+
+  /** A preview's create refused (its folder missing, a home folder its copy refuses, a server that didn't start), said once in the journal. */
+  const previewRefused = (
+    instance: InstanceRow,
+    input: ArtifactInput,
+    why: string
+  ): void => {
+    if (input.kind === "preview") {
+      console.warn(
+        `[artifacts] preview ${input.name} of session ${shortId(instance.id)} (${sessionLabel(instance).name}) refused: ${why}`
+      );
     }
   };
 
@@ -3463,13 +3704,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return;
     }
     delivering.add(row.id);
-    sendAnswered(row.id)
-      .catch((error: unknown) => {
-        console.warn(
-          `[artifacts] ${row.id}: the person's answers did not go by themselves: ${error instanceof Error ? error.message : String(error)}`
-        );
-      })
-      .finally(() => delivering.delete(row.id));
+    deps.lifetime.fork(
+      "artifact answers sent",
+      warned(
+        () => sendAnswered(row.id),
+        `[artifacts] ${row.id}: the person's answers did not go by themselves`
+      ).pipe(Effect.ensuring(Effect.sync(() => delivering.delete(row.id))))
+    );
   };
 
   /**
@@ -3608,7 +3849,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     const facts = withMedia(row, factsOf(row));
     const mine = !(facts.draft || facts.handed || facts.media);
-    // A working canvas (`draw`) is the agent's drawing for the next agent: it asks him nothing.
     const doc = docs.doc(row.id);
     return stillAsked(
       questionsFrom(
@@ -3621,7 +3861,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             facts.gone === null &&
             (row.does === "pick" || row.does === "judge") &&
             row.ask.trim() !== "",
-          pinsMayAsk: mine && row.does !== "draw",
         }
       )
     );
@@ -3635,13 +3874,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * part newest first.
    */
   const askedBy = (instance: InstanceRow): AskedOf[] => {
-    const holders = holdersInTree(instance);
+    const holders = holdersInLine(instance);
     const mine = [...db.ofInstance(instance.id), ...db.ofMaker(instance.id)];
     const seen = new Set<string>();
     const rows = [
       ...mine.sort(newestFirst),
       ...[
-        ...ofTree(instance, holders),
+        ...ofLine(instance, holders),
         ...answerable(instance, holders).filter(
           (row) => row.instanceId !== instance.id
         ),
@@ -3686,8 +3925,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * The question `asked` names for `instance` (`question_close`): a card's
-   * link or `<page>#<card>`, a pin's link, an artifact's link, name or
-   * handle (its judgement), on an artifact it reads ({@link readable}).
+   * link or `<page>#<card>`, an artifact's link, name or handle (its
+   * judgement), on an artifact it reads ({@link readable}).
    * Refused in words when it names none of its questions.
    */
   const questionNamed = (instance: InstanceRow, asked: string) => {
@@ -3698,15 +3937,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     const doc = docs.doc(row.id);
     const pins = [...readPins(doc).values()];
-    // A pin's link names it by number; its key is its id.
-    const pinKey = key.startsWith("pin:")
-      ? `pin:${pins.find((pin) => String(pin.number) === key.slice(4))?.id ?? key.slice(4)}`
-      : key;
-    const questions = questionsFrom(row, doc, pins, {
-      asked: true,
-      pinsMayAsk: true,
-    });
-    const question = questions.find((one) => one.key === pinKey);
+    const questions = questionsFrom(row, doc, pins, { asked: true });
+    const question = questions.find((one) => one.key === key);
     if (!question) {
       return problem(404, {
         code: "artifact-question-unknown",
@@ -3817,6 +4049,27 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     createPickUnsaid(input, made.program);
 
   /**
+   * A folder preview's files ({@link folderRead}), read as the place its
+   * create named reads them (preview.ts `previewSource`), else as
+   * `instance` reads its own machine; none for a source that is no folder.
+   */
+  const folderOf = (
+    instance: InstanceRow,
+    previewed: Awaited<ReturnType<typeof previewSource>> | undefined,
+    source: PreviewSource,
+    machineId: string | null
+  ) => {
+    if (!("dir" in source && machineId)) {
+      return Promise.resolve(undefined);
+    }
+    const readsThere =
+      previewed && !(previewed instanceof ElysiaStatus)
+        ? previewed.reader
+        : undefined;
+    return folderRead(readsThere ?? { instance, machineId }, source);
+  };
+
+  /**
    * What a page's or a preview's create is made from: its page built
    * ({@link createdPage}) or its source named ({@link previewSource}), a
    * folder's files read off its machine and weighed ({@link folderRead}),
@@ -3827,10 +4080,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     making: Making,
     input: ArtifactInput
   ) => {
-    const from =
-      input.kind === "page"
-        ? await createdPage(making, input)
-        : await previewSource(instance, input);
+    const previewed =
+      input.kind === "page" ? undefined : await previewSource(instance, input);
+    const from = previewed ?? (await createdPage(making, input));
     if (from instanceof ElysiaStatus) {
       return from;
     }
@@ -3844,10 +4096,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (offGraph) {
       return offGraph;
     }
-    const folder =
-      "dir" in source && machineId
-        ? await folderRead(instance, machineId, source)
-        : undefined;
+    const folder = await folderOf(instance, previewed, source, machineId);
     if (folder instanceof ElysiaStatus) {
       return folder;
     }
@@ -3864,6 +4113,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       program: BuiltProgram | undefined;
       source: PreviewSource;
       weight: FolderWeight | undefined;
+      work: WorkFolder | undefined;
     } = {
       broken: page?.broken,
       folder: folder?.files,
@@ -3872,26 +4122,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       program,
       source,
       weight,
+      work: page?.work,
     };
     return made;
   };
 
   /**
-   * A folder preview's files as session `instance` hands them, read off
-   * machine `machineId` from its `dir` (design-files.ts, within
-   * preview-folder.ts `FOLDER_LIMITS`), with their weight; refused in words
-   * when they can't be read, or hold no page at its `path`.
+   * A folder preview's files as `reader` reads them from its `dir`
+   * (design-files.ts), with their weight; refused in words when they can't
+   * be read, or hold no page at its `path`.
    */
   const folderRead = async (
-    instance: InstanceRow,
-    machineId: string,
+    reader: FolderReader,
     source: { dir: string; path?: string }
   ) => {
-    const files = await deps.folderFiles(
-      { instance, machineId },
-      source.dir,
-      FOLDER_LIMITS
-    );
+    const files = await deps.folderFiles(reader, source.dir);
     if (files instanceof ElysiaStatus) {
       return files;
     }
@@ -3920,7 +4165,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (from instanceof ElysiaStatus) {
       return from;
     }
-    const { broken, folder, html, machineId, program, source, weight } = from;
+    const { broken, folder, html, machineId, program, source, weight, work } =
+      from;
     const served = await servedAndPlaced(making, input, {
       folder,
       source,
@@ -3938,7 +4184,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return unanswered;
     }
     letGo(movedFrom, row);
-    const made = writtenPlaced(row, making, input.dir, {
+    const made = writtenPlaced(row, making, work, {
       html,
       program,
       stage,
@@ -3984,7 +4230,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const writtenPlaced = (
     row: ArtifactRow,
     making: Making,
-    dir: string | undefined,
+    work: WorkFolder | undefined,
     {
       html,
       program,
@@ -3997,7 +4243,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   ) => {
     const made = html === null ? [] : writeMade(row, html, program);
     stampMeta(row, pageHashOf(html, program));
-    keepPublishedSources(row, program, dir, making.maker);
+    keepPublishedSources(row, program, work, making.maker);
     if (stage) {
       writeStage(row, stage);
     }
@@ -4044,13 +4290,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * parked.ts), its own artifacts alone, oldest first: each design graph it
    * opened with two or more directions to judge, and each card of its
    * decision pages that Who decides gives the person, where its agent
-   * judged the pick quick (`pick`) (a card the hub sent to
+   * judged the pick quick (`pick`), or every pick (`every`: the composer of
+   * the conversation above it parks its enlarged ones too, tsk-521) (a card
+   * the hub sent to
    * another member is that member's: settling.ts). Each is read whatever its
    * state, so the transcript can keep an answered one where it was opened;
    * one not put to the person (a draft, handed up or held, an option's
    * media, its folder gone) is none.
    */
-  const parkedOf = (instance: InstanceRow): ParkedRead => {
+  const parkedOf = (instance: InstanceRow, every = false): ParkedRead => {
     const seen = new Set<string>();
     const rows = [...db.ofInstance(instance.id), ...db.ofMaker(instance.id)]
       .filter((row) => {
@@ -4059,8 +4307,19 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return first && row.heldFor === null;
       })
       .sort((a, b) => -newestFirst(a, b));
-    return { items: rows.flatMap(parkedOn) };
+    return { items: rows.flatMap((row) => parkedOn(row, every)) };
   };
+
+  /** `artifact_show`'s show ({@link show}): a quick pick waits in the composer alone, so the agent's show of one leaves the panel as it is. */
+  const shownOrParked = async (
+    row: ArtifactRow,
+    panel: string,
+    card: string | null,
+    by: PanelHand
+  ): ReturnType<typeof show> =>
+    by === "agent" && parkedOn(row).length > 0
+      ? { opened: false, started: true, why: artifactToolWords.inComposer }
+      : await show(row, panel, card);
 
   /** Whether `row` is put to the person (needs.ts `asks`): not a draft, handed up or held, an option's media or gone, a pick or a judgement with its ask. */
   const putToPerson = (row: ArtifactRow): boolean => {
@@ -4074,7 +4333,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /** The picks artifact `row` puts to the person ({@link parkedOf}): its graph's directions, or its cards he decides. */
-  const parkedOn = (row: ArtifactRow): ParkedItem[] => {
+  const parkedOn = (row: ArtifactRow, every = false): ParkedItem[] => {
     const spec =
       row.kind === "component" && "path" in row.source
         ? canvasOf(row.source.path ?? "").spec
@@ -4085,17 +4344,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     );
     if (
       pickOpened(directions.length, cards.length) === null ||
-      row.pick !== "quick" ||
+      (row.pick !== "quick" && !every) ||
       !putToPerson(row)
     ) {
       return [];
     }
     const doc = docs.doc(row.id);
     const state = stateOf(doc);
-    const asked = questionsFrom(row, doc, [], {
-      asked: true,
-      pinsMayAsk: false,
-    });
+    const asked = questionsFrom(row, doc, [], { asked: true });
     const at = {
       artifact: { id: row.id, name: row.name, title: row.title },
       askedAt: row.createdAt.toISOString(),
@@ -4118,7 +4374,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     stateOf: (key: string) => ParkedState;
   }
 
-  /** His dismissal of a pick, as `entry` keeps it (core choices.ts `dismissedEntry`); null while it is none. */
+  /** His dismissal of a pick, as `entry` keeps it (core choices.ts `ChoiceEntry.dismissed`); null while it is none. */
   const dismissedOf = (
     entry: ChoiceEntry | undefined
   ): ParkedItem["dismissed"] =>
@@ -4246,10 +4502,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return kept;
     }
     const sheet = sheetOf(row);
-    const sheetRead = await readSheet(row, undefined, false, {
-      render: true,
-      png: true,
-    });
+    // Drawn as it is handed up, by the hub itself: the hub holds the draw.
+    const sheetRead = await readSheet(
+      row,
+      undefined,
+      false,
+      { render: true, png: true },
+      deps.lifetime.signal
+    );
     if (sheetRead instanceof ElysiaStatus) {
       return sheetRead;
     }
@@ -4495,6 +4755,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     /** Every decision page showing artifact `row` takes its media again when what it draws moved ({@link versionMoved}). */
     versionMoved,
 
+    /** The artifacts a session can name by a name or a handle (access.ts `nameable`): what places.ts reads a handle among. */
+    nameable,
+
     /** Folder preview `id`'s files: kept where the hub serves them, or why they can't be shown again (doc `meta.sourceGone`, {@link sourceSeen}). */
     folderFiles: (id: string): { gone: string | null; kept: boolean } => {
       if (store.hasFolder(id)) {
@@ -4629,7 +4892,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const key = server && `${machineId}:${server.workspace}@${server.port}`;
         if (key && !servers.has(key)) {
           servers.add(key);
-          letGoServer(machineId, source, `${name} (${id.slice(0, 8)}) deleted`);
+          letGoServer(machineId, source, `${name} (${shortId(id)}) deleted`);
         }
       }
     },
@@ -4695,7 +4958,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       for (const [key, keep] of up) {
         if (now - (keptUpAt.get(key) ?? 0) >= KEEP_UP_MS) {
           keptUpAt.set(key, now);
-          detach(keep(), "keeping a waiting stage up");
+          deps.lifetime.fork(
+            "keeping a waiting stage up",
+            Effect.tryPromise(() => keep())
+          );
         }
       }
     },
@@ -4905,10 +5171,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const picked = !!asked && pickMade(asked.card, entry);
       let value: string | null = null;
       if (picked && entry) {
-        value =
-          entry.options.length > 0
-            ? entry.options.join(", ")
-            : JSON.stringify(entry.value);
+        if (entry.ownWords) {
+          value = entry.note ?? "";
+        } else {
+          value =
+            entry.options.length > 0
+              ? entry.options.join(", ")
+              : JSON.stringify(entry.value);
+        }
       }
       return {
         page: page.name,
@@ -5069,8 +5339,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * A screen's thumbnail of a page or preview (the dashboard's pane takes
-     * one per revision): kept beside the artifact's files, the latest only,
-     * and named by the list from then on. A canvas keeps its own picture.
+     * one per revision, from the page as it stands): kept beside the
+     * artifact's files, the latest only, and named by the list from then on.
+     * A canvas keeps its own picture. A page drawn in both schemes whose
+     * screen sent the scheme it shows alone stands as that one picture until
+     * the other is drawn here ({@link drawThumbnail}); the person's browser
+     * never loads a copy of the page to draw it.
      */
     keepThumbnail: (
       instanceId: string,
@@ -5085,35 +5359,72 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (reached instanceof ElysiaStatus) {
         return reached;
       }
-      const { row } = reached;
+      const { owner, row } = reached;
       if (row.kind === "canvas") {
         return problem(409, {
           code: "artifact-thumbnail-canvas",
           detail: `${row.name} is a canvas: it keeps its own picture.`,
         });
       }
-      const light = shot.light ?? (shot.single ? null : shot.dark);
-      const size = light ? pngSize(light) : null;
-      if (!(light && size)) {
-        return problem(422, {
-          code: "artifact-thumbnail-empty",
-          detail: "A thumbnail needs a picture.",
+      const kept = keepShot(id, {
+        light: shot.light,
+        dark: shot.single ? null : shot.dark,
+      });
+      if (kept instanceof ElysiaStatus) {
+        return kept;
+      }
+      const missing = shot.single
+        ? []
+        : (["light", "dark"] as const).filter((scheme) => !shot[scheme]);
+      if (missing.length > 0) {
+        drawSoon(owner, row, missing);
+      }
+      return kept;
+    },
+
+    /**
+     * The state the panel's Compare compares the person's live drawing
+     * with, drawn by the stage's own render ({@link comparedStill}): its
+     * picture and its parts. Only a component's.
+     */
+    comparedStill: async (
+      instanceId: string,
+      id: string,
+      state: StateAsk,
+      signal: AbortSignal
+    ) => {
+      const reached = panelHeld(instanceId, id);
+      if (reached instanceof ElysiaStatus) {
+        return reached;
+      }
+      const { row } = reached;
+      if (row.kind !== "component") {
+        return problem(409, {
+          code: "artifact-compare-unfit",
+          detail: `${row.name} is a ${row.kind}: only a component compares its states.`,
         });
       }
-      store.keepThumbnail(id, "light", light);
-      if (shot.single || !shot.dark) {
-        store.dropDark(id);
-      } else {
-        store.keepThumbnail(id, "dark", shot.dark);
+      return await comparedStill(row, state, signal);
+    },
+
+    /**
+     * Files' word that a page has no thumbnail: drawn here in both schemes
+     * ({@link drawThumbnail}), never by loading the page in the person's
+     * browser. Answers once it is kept, with its record, or the refusal.
+     */
+    drawThumbnail: async (instanceId: string, id: string) => {
+      const reached = panelHeld(instanceId, id);
+      if (reached instanceof ElysiaStatus) {
+        return reached;
       }
-      const kept: ArtifactThumbnail = {
-        at: new Date().toISOString(),
-        single: shot.single || !shot.dark,
-        ...size,
-      };
-      store.keepThumbnail(id, "json", JSON.stringify(kept));
-      thumbnails.set(id, kept);
-      return kept;
+      const { owner, row } = reached;
+      if (row.kind === "canvas") {
+        return problem(409, {
+          code: "artifact-thumbnail-canvas",
+          detail: `${row.name} is a canvas: it keeps its own picture.`,
+        });
+      }
+      return await drawThumbnail(owner, row, ["light", "dark"]);
     },
 
     /**
@@ -5322,13 +5633,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const ownWay = madeOwnWay(making, input);
       if (ownWay === null) {
         const created = await createShown(instance, making, input);
-        // A preview's create refused (its folder missing, a home folder its copy refuses, a server that didn't start) is said once in the journal.
-        if (created instanceof ElysiaStatus && input.kind === "preview") {
-          console.warn(
-            `[artifacts] preview ${input.name} of session ${instance.id.slice(0, 8)} (${sessionLabel(instance).name}) refused: ${String(created.response.detail)}`
-          );
+        if (created instanceof ElysiaStatus) {
+          previewRefused(instance, input, String(created.response.detail));
+          return created;
         }
-        return created;
+        return pickless(created);
       }
       const made = await ownWay;
       if (made instanceof ElysiaStatus) {
@@ -5337,7 +5646,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const shown = linked(made);
       askedNow(instance, shown.id);
       wroteNow(instance, shown.id);
-      return shown;
+      return pickless(shown);
     },
 
     /**
@@ -5430,7 +5739,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             ? { path: row.source.path }
             : {}),
         };
-        const folder = await folderRead(instance, instance.machineId, source);
+        const folder = await folderRead(
+          { instance, machineId: instance.machineId },
+          source
+        );
         if (folder instanceof ElysiaStatus) {
           return folder;
         }
@@ -5463,9 +5775,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
-     * Page `artifactId`'s cards among `cards` that are still open, with all
-     * its cards and its picks, as a Who decides brief reads them
-     * (settling.ts); undefined when the page or its program is gone.
+     * Page `artifactId`'s cards among `cards` that are still open (no pick,
+     * not taken or withdrawn by the agent), with all its cards, its picks
+     * and its closes, as a Who decides brief reads them (settling.ts);
+     * undefined when the page or its program is gone.
      */
     pageCards: (artifactId: string, cards: readonly string[]) => {
       const row = db.get(artifactId);
@@ -5474,18 +5787,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return;
       }
       const all = readKept(program).cards;
-      const state = stateOf(docs.doc(row.id));
+      const doc = docs.doc(row.id);
+      const state = stateOf(doc);
+      const closes = cardCloses(doc);
       return {
         row,
         all,
+        closes,
         state,
         cards: all.filter(
-          (card) => cards.includes(card.id) && !pickMade(card, state[card.id])
+          (card) =>
+            cards.includes(card.id) &&
+            !closes[card.id] &&
+            !pickMade(card, state[card.id])
         ),
       };
     },
 
-    /** The open decision pages' cards filed under kind `kind` with no pick yet, by page (Who decides' kinds). */
+    /** The open decision pages' cards filed under kind `kind` with no pick yet and not closed by the agent, by page (Who decides' kinds). */
     waitingUnder: (
       kind: string
     ): { cards: string[]; program: string; row: ArtifactRow }[] =>
@@ -5494,10 +5813,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         if (program === undefined) {
           return [];
         }
-        const state = stateOf(docs.doc(row.id));
+        const doc = docs.doc(row.id);
+        const state = stateOf(doc);
+        const closes = cardCloses(doc);
         const cards = readKept(program)
           .cards.filter(
-            (card) => card.kind === kind && !pickMade(card, state[card.id])
+            (card) =>
+              card.kind === kind &&
+              !closes[card.id] &&
+              !pickMade(card, state[card.id])
           )
           .map((card) => card.id);
         return cards.length > 0 ? [{ row, program, cards }] : [];
@@ -5828,6 +6152,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * ({@link mediaSeen}): its origin then serves that artifact inside it, a
      * delegate's as its own.
      */
+    /**
+     * A page's Tune on its own origin (core stage-tune.ts `TuneAsk`): its
+     * clicked element traced by the stage of the workspace the artifact is
+     * served from. The origin serves the artifact; its page asks.
+     */
+    tuneTrace: async (id: string, ask: TuneAsk) => {
+      const row = db.get(id);
+      if (!row) {
+        return problem(404, {
+          code: "artifact-not-found",
+          detail: `No artifact ${id}.`,
+        });
+      }
+      return await traceTune(row, ask);
+    },
+
     pageShows: (pageId: string, id: string): boolean => {
       const page = db.get(pageId);
       const piece = db.get(id)?.heldFor ?? id;
@@ -5850,10 +6190,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      */
     read: async (
       instanceId: string,
-      id?: string,
-      since?: number,
-      png = false,
-      ask: PictureAsk = {}
+      id: string | undefined,
+      since: number | undefined,
+      png: boolean,
+      ask: PictureAsk,
+      /** Its asker's: what the read draws on a machine is let go once it aborts. */
+      signal: AbortSignal
     ) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
@@ -5874,7 +6216,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (unfit) {
         return unfit;
       }
-      const answered = await readOf(instance, row, since, drawn, ask);
+      const answered = await readOf(instance, row, since, drawn, ask, signal);
       if (answered instanceof ElysiaStatus) {
         return answered;
       }
@@ -5895,7 +6237,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     sheetUpdate: async (
       instanceId: string,
       id: string,
-      change: SheetChange
+      change: StoryChange
     ) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
@@ -5911,7 +6253,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const written = await writeSheet(
           target,
           change,
-          "agent",
+          instance,
           target.instanceId === instance.id
         );
         if (written instanceof ElysiaStatus) {
@@ -5955,11 +6297,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         stage?: StageState;
       };
       if (sheet && first !== undefined) {
-        const staged = await deps.stage(
-          { workspace: to.id },
-          first,
-          sheet.files
-        );
+        const staged = await deps.stage(to.id, first, sheet.files);
         if (staged instanceof ElysiaStatus) {
           return staged;
         }
@@ -5996,7 +6334,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         writeStage(next, moved.stage);
       }
       console.log(
-        `[artifacts] ${row.name} (${row.id.slice(0, 8)}): moved to workspace ${to.id.slice(0, 8)}, where its workspace's work went on and landed`
+        `[artifacts] ${row.name} (${shortId(row.id)}): moved to workspace ${shortId(to.id)}, where its workspace's work went on and landed`
       );
       return next;
     },
@@ -6027,6 +6365,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const asked = canvasAsked(row, input);
       if (asked instanceof ElysiaStatus) {
         return asked;
+      }
+      // An arg dial a story's component doesn't take would never draw: refused naming it.
+      const unset = await argDialsRefused(row, input.dials);
+      if (unset) {
+        return unset;
       }
       const { files, spec } = asked;
       // Its new address on the same live stage (served.ts `sheetOf`).
@@ -6126,9 +6469,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * graph or a decision page puts to them, written on it and on
      * a next version held for it, so opening that version keeps it
      * (versions.ts `promote`); the composer's list ({@link parkedOf}) is
-     * read again.
+     * read again. It stands in one place: made quick, a panel showing it
+     * closes; made enlarged from quick, its panel shows it.
      */
-    pickUpdate: (instanceId: string, id: string, pick: ArtifactPick) => {
+    pickUpdate: async (instanceId: string, id: string, pick: ArtifactPick) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
         return instance;
@@ -6153,6 +6497,19 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       // Whether it parks moved: the composer reads its list again.
       deps.needsMoved();
       wroteNow(instance, row.id);
+      const panel = row.instanceId;
+      const updated = stillThere(db.get(row.id), row.id);
+      const showing = panel !== null && deps.showing(panel) === row.id;
+      if (pick === "quick" && showing && parkedOn(updated).length > 0) {
+        deps.close(panel);
+      } else if (
+        pick === "enlarged" &&
+        row.pick === "quick" &&
+        !showing &&
+        putToPerson(updated)
+      ) {
+        await show(updated);
+      }
       const picked: { id: string; pick: ArtifactPick } = { id: row.id, pick };
       return picked;
     },
@@ -6177,12 +6534,30 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         : await askVerify(reached.owner, reached.row);
     },
 
-    /** `design_map`: the session's workspace's components, paged, or one component's card (agent stage.ts `stageComponents`). */
-    designMap: async (instanceId: string, ask: DesignQuery) => {
+    /**
+     * `design_map`: the components of the place `at` names (the session's
+     * own when absent, places.ts), paged, or one component's card (agent
+     * stage.ts `stageComponents`), when the session reaches it to see.
+     */
+    designMap: async (
+      instanceId: string,
+      ask: DesignQuery,
+      at?: string | undefined
+    ) => {
       const session = sessionOf(instanceId);
-      return session instanceof ElysiaStatus
-        ? session
-        : await deps.stageComponents({ session }, ask);
+      if (session instanceof ElysiaStatus) {
+        return session;
+      }
+      const place = deps.places.reachedPlace(session, at, "see");
+      if (place instanceof ElysiaStatus) {
+        return place;
+      }
+      return place.kind === "machine"
+        ? problem(400, {
+            code: "design-map-unplaced",
+            detail: `${place.said} has no component library: name a workspace or a session in at, or leave it out for yours.`,
+          })
+        : await deps.stageComponents(place.id, ask);
     },
 
     /**
@@ -6419,7 +6794,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         },
         {
           author: { name: sessionLabel(instance).name },
-          message: `Promote ${row.kind} ${row.name} from session ${instance.id.slice(0, 8)}`,
+          message: `Promote ${row.kind} ${row.name} from session ${shortId(instance.id)}`,
         }
       );
       if (changed instanceof ElysiaStatus) {
@@ -6498,7 +6873,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (row instanceof ElysiaStatus) {
         return row;
       }
-      const shown = await show(row, instance.id, "card" in at ? at.card : null);
+      const shown = await shownOrParked(
+        row,
+        instance.id,
+        "card" in at ? at.card : null,
+        by
+      );
       if (!shown.started) {
         return openProblem(shown.stop, "artifact-show-unstarted", shown.why);
       }
@@ -6508,7 +6888,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
       // Its link: what the agent names it by, and its tool row draws.
       const opened: Shown = { ...openedOf(shown), link };
-      return opened;
+      return markPickless(row, opened, by);
     },
 
     /**
@@ -6681,17 +7061,33 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         deps.looked(row.id);
         deps.needsMoved();
       }
-      const key = shownKey(row.id, ack.revision);
-      const waiter = waiting.get(key);
+      const waiter = waiting.get(shownKey(row.id, ack.revision));
       if (waiter) {
-        waiter(ack);
-      } else if (!heard.has(key)) {
-        heard.set(key, ack);
-        // Kept as long as a show could still come to wait for it.
-        deps.lifetime.after("artifact shown ack forgotten", SHOWN_WAIT_MS, () =>
-          heard.delete(key)
-        );
+        waiter.answer(ack);
+      } else if (heard.get(row.id)?.revision !== ack.revision) {
+        // Kept for a show that starts waiting on it: the first word on a
+        // revision, until a show takes it or a newer revision is shown.
+        heard.set(row.id, ack);
       }
+      const said: { heard: true } = { heard: true };
+      return said;
+    },
+
+    /**
+     * A view's word that its frame takes the artifact in at `revision`
+     * still (mounted, or at a load event): the show waiting on that
+     * revision waits on, its quiet counted from now.
+     */
+    taking: (instanceId: string, id: string, word: ShownTaking) => {
+      const instance = sessionOf(instanceId);
+      if (instance instanceof ElysiaStatus) {
+        return instance;
+      }
+      const row = viewable(instance, id);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      waiting.get(shownKey(row.id, word.revision))?.alive();
       const said: { heard: true } = { heard: true };
       return said;
     },
@@ -6770,18 +7166,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return comments;
     },
 
-    /** The agent answers a pin: an entry in its thread, by the agent, shown at once wherever the artifact is open. */
     /**
-     * The agent answers a pin in its thread. One that `asks` waits on the
-     * person in Needs you (core `pinAsks`) and pushes; one that doesn't
-     * stays on the page.
+     * The agent answers a pin in its thread, shown at once wherever the
+     * artifact is open. A reply that needs the person's choice carries its
+     * `question` in the shape `ask` takes: it is recorded as the session's
+     * question standing on the pin (deps `pinQuestion`), which reaches the
+     * person (or, from a delegate, its parent) as any of its questions
+     * does, and the entry names it. Any other reply is a reply: it stays on
+     * the page and waits on nobody.
      */
     commentReply: (
       instanceId: string,
       pinId: string,
-      reply: { asks?: boolean; files?: string[]; text: string }
+      reply: { files?: string[]; question?: QuestionInput; text: string }
     ) => {
-      const { asks, files, text } = reply;
+      const { files, question, text } = reply;
       const found = pinIn(instanceId, pinId);
       if (found instanceof ElysiaStatus) {
         return found;
@@ -6793,7 +7192,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         text,
         at: new Date().toISOString(),
         ...(files && files.length > 0 ? { files: [...new Set(files)] } : {}),
-        ...(asks ? { asks: true as const } : {}),
       };
       const heldBytes = threadBytes(readPins(docs.doc(row.id)).values());
       if (heldBytes + entryBytes(entry) > COMMENT_LIMITS.bytes) {
@@ -6802,16 +7200,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: commentsFull(heldBytes, COMMENT_LIMITS.bytes, "reply"),
         });
       }
+      const asker = deps.instance(instanceId);
+      const asked =
+        question && asker
+          ? deps.pinQuestion(asker, {
+              kind: "question",
+              ...question,
+              pin: { artifact: row.id, id: pin.id, number: pin.number },
+            })
+          : undefined;
+      const written: ThreadEntry = asked ? { ...entry, ask: asked.id } : entry;
       // An answer means everything before it was heard (core `pinHeard`).
       docs.transact(row.id, "hub", (doc) => {
-        stampHeard(doc, pin, pin, entry.at);
-        writeEntry(doc, pin.id, entry);
-        answeredHere(doc, pin.id, entry.at);
+        stampHeard(doc, pin, pin, written.at);
+        writeEntry(doc, pin.id, written);
+        answeredHere(doc, pin.id, written.at);
       });
-      if (asks) {
-        deps.pinAsked(row.id, text);
-      }
       const replied: {
+        asked?: string;
         entry: ThreadEntry;
         link: string;
         number: number;
@@ -6820,9 +7226,34 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         pin: pin.id,
         number: pin.number,
         link: linkOfPin(row.id, pin),
-        entry,
+        entry: written,
+        ...(asked ? { asked: asked.words } : {}),
       };
       return replied;
+    },
+
+    /**
+     * Artifact `id`'s doc moved by the person's hand: each agent's reply on
+     * its pins that carries a question still open is answered by his reply
+     * after it in the thread, in his words, or dismissed by his resolve
+     * (deps `pinAnswered`; one no longer open is left as it is).
+     */
+    pinThreadsMoved: (id: string): void => {
+      for (const pin of readPins(docs.doc(id)).values()) {
+        pin.thread.forEach((entry, at) => {
+          if (entry.by !== "agent" || entry.ask === undefined) {
+            return;
+          }
+          const reply = pin.thread
+            .slice(at + 1)
+            .find((after) => after.by === "person");
+          if (reply) {
+            deps.pinAnswered(entry.ask, { reply: reply.text });
+          } else if (pin.resolvedAt && pin.resolvedBy === "person") {
+            deps.pinAnswered(entry.ask, { resolved: "person" });
+          }
+        });
+      }
     },
 
     /** The agent resolves a pin, with a last reply when given; the person can reopen it. */
@@ -6870,6 +7301,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           });
         }
       });
+      // Its resolve closes what its replies asked there.
+      for (const entry of pin.thread) {
+        if (entry.by === "agent" && entry.ask !== undefined) {
+          deps.pinAnswered(entry.ask, { resolved: "agent" });
+        }
+      }
       const done: {
         link: string;
         number: number;
@@ -6894,9 +7331,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /** What session `instanceId` put to the person outside a tool call, its own artifacts' (core parked.ts, {@link parkedOf}). */
-    parked: (instanceId: string) => {
+    parked: (instanceId: string, every = false) => {
       const instance = sessionOf(instanceId);
-      return instance instanceof ElysiaStatus ? instance : parkedOf(instance);
+      return instance instanceof ElysiaStatus
+        ? instance
+        : parkedOf(instance, every);
     },
 
     /** The same questions as session `instanceId`'s own screen lists them (core session-questions.ts). */
@@ -6944,6 +7383,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       console.log(
         `[artifacts] ${row.name} ${question.key} ${close.as} by ${instance.id}`
       );
+      if (close.as === "withdrawn" && question.kind === "card") {
+        // Its member of Who decides has it no more (db decides.ts `holds`).
+        deps.decides.withdrawn(
+          row.id,
+          question.key.slice(CARD_KEY.length),
+          new Date(close.at)
+        );
+      }
       deps.needsMoved();
       deps.questionsMoved(row.id);
       const closed: QuestionClosed = {

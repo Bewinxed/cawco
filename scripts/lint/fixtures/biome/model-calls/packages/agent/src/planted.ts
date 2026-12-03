@@ -2,13 +2,20 @@
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 export { default as Anthropic } from "@anthropic-ai/sdk";
-export const later = () => import("@openrouter/ai-sdk-provider");
+export const later = () => import("@openrouter/sdk");
 
-// Left alone: the AI SDK's provider, and the harness Claude Code runs on.
+// Left alone: the AI SDK's providers, and the harness Claude Code runs on.
 import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
-export const used = [GoogleGenAI, OpenAI, createOpenAI, query];
+export const used = [
+  GoogleGenAI,
+  OpenAI,
+  createOpenAI,
+  createOpenRouter,
+  query,
+];
 
 // Planted: a model's inference path on its vendor's host, sent now or kept
 // to send later, and Codex's on a host joined elsewhere.

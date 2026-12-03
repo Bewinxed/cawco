@@ -45,13 +45,14 @@
    * The stage is the content and shows it directly, to the card's edges
    * with no frame round it (Liquid Glass: the content runs beneath the
    * floating controls); the room beside it on a desk is an inspector.
-   * The stage holds its drawing and no more (the page's `laid`), so the room takes
-   * what a form held to its measure leaves. Under the line where the
+   * The stage takes the width the split gives it, and the drawing follows
+   * that width in the same layout: nothing waits on the page. Under the line where the
    * surface holds both whole the room is the kit's bottom drawer, its stops
    * head, half and whole, the stage whole above it at the head stop.
    */
   import type { MadeView } from "@cawco/core/comments/made-view";
   import { detach } from "@cawco/core/detach";
+  import type { ViewScreen } from "@cawco/core/page-wire";
   import {
     type CanvasSpec,
     GRAPH_WIDTHS,
@@ -644,14 +645,22 @@
   const content = $derived(spec.content !== undefined);
   /** Under this the drawing is said to stand scaled: a scale a pixel's rounding short of 1:1 is 1:1. */
   const SCALED_UNDER = 0.995;
-  /** The stage's own width, px: what Adapt draws at. */
+  /** The stage's own width, px: what Adapt draws at, the tools fold by, and a comment's view is read against. */
   let stageAcross = $state(0);
-  const width = $derived.by(() => {
-    if (widthPick !== "adapt" && !content) {
-      return widthPick;
-    }
-    return stageAcross > 0 ? stageAcross : null;
-  });
+  /**
+   * A device's width he picked; null under Adapt and for content, which
+   * draw at the page's own window (stage.ts `roomWidth`): the page lays
+   * itself out in its own resize, in the frame the panel moves in. Said as
+   * the stage's width each frame of a split's drag, every width queued
+   * behind the panel's, and the drawing stepped through them after it.
+   */
+  const device = $derived(widthPick !== "adapt" && !content ? widthPick : null);
+  /**
+   * The screen the drawing's viewport lengths answer: a device's picked
+   * (its `screenHeight`), else the stage's own, Adapt fitting the panel's
+   * height as it fits its width.
+   */
+  const screen = $derived<ViewScreen>(device === null ? "window" : "device");
   let scheme = $state<"light" | "dark">(
     typeof document !== "undefined" &&
       document.documentElement.classList.contains("dark")
@@ -760,7 +769,7 @@
       }
       if (found.width !== undefined) {
         widthPick = found.width ?? "adapt";
-      } else if (refOf(on, found.pick, width).story !== wish.story) {
+      } else if (refOf(on, found.pick, device).story !== wish.story) {
         // At a width it has a story of its own for, the state as written is that story: back to Adapt.
         widthPick = "adapt";
       }
@@ -773,8 +782,6 @@
 
   // --- The stage brought to the kept state -------------------------------------
 
-  /** The width the stage asks of its column, px (StagePane `need`): the drawing and its panel; 0 until laid out. */
-  let stageNeed = $state(0);
   /**
    * The stage is on its way to the kept state; the surface says so as
    * `data-arriving`, so a read of the page (the probe kit's `--wait-for`)
@@ -799,7 +806,8 @@
   $effect(() => {
     const view = {
       scheme: content ? theme.resolved : scheme,
-      width,
+      screen,
+      width: device,
       motion: reduce ? "reduce" : "on",
       fit: !actual,
     } as const;
@@ -882,7 +890,7 @@
     const pick = kept;
     const { loads } = link;
     const again = reachAgain;
-    const to = on && pick ? refOf(on, pick, width) : null;
+    const to = on && pick ? refOf(on, pick, device) : null;
     untrack(() => {
       // Every way a state comes to be kept (a row's press, a step, the
       // ask's state, a new ask, a state saved as new, a width's own story,
@@ -1182,7 +1190,7 @@
     const asked = comparing ? against : null;
     const id = againstId;
     const other = againstReview;
-    const atWidth = width;
+    const atWidth = device;
     const show = flipped ? "compared" : "kept";
     const { loads } = link;
     untrack(() => {
@@ -1325,11 +1333,15 @@
   });
   /** The room the stage's floating head takes over the stage page's top, px (StagePane). */
   let stageRoom = $state(0);
-  // The page pads its top by it: told as it changes, and again as the page
-  // lays a drawing out (a frame loaded afresh has heard nothing yet).
+  /** The page has laid a drawing out since it loaded: its stage listens by then. */
+  const pageLaid = $derived(link.laid !== null);
+  // The page pads its top by it: told as it changes, as a page loads, and
+  // again once it lays its first drawing out (a frame loaded afresh has
+  // heard nothing yet). Told on each of the page's layouts, a split's drag
+  // said it every frame.
   $effect(() => {
     const px = stageRoom;
-    track(link.laid);
+    track(link.loads, pageLaid);
     if (px > 0) {
       untrack(() => link.room(px));
     }
@@ -1355,7 +1367,7 @@
       return;
     }
     // The page stands at its from state first, whatever stood (stage.ts `standFor`).
-    const ref = refOf(review, { state: fromId, variant: null }, width);
+    const ref = refOf(review, { state: fromId, variant: null }, device);
     chosenFrom = { id: fromId, ref };
     if (kept?.state === toId && kept.variant === null) {
       reachAgain += 1;
@@ -2004,7 +2016,6 @@
       )}
     >
       <StagePane
-        bind:need={stageNeed}
         compare={againstState
           ? {
               name: comparedName,
@@ -2014,7 +2025,6 @@
           : null}
         {frame}
         {lang}
-        laid={link.laid}
         bind:room={stageRoom}
         ondifference={showDifference}
         onflip={() => {

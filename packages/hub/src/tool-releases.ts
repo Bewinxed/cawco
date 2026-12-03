@@ -14,7 +14,7 @@
  * stream-json process on pipes, which is never interactive ("return
  * n||t||o||!process.stdout.isTTY", 2.1.311's bundle). Nothing turns the
  * updater off; it is simply never reached, so a machine where nobody opens
- * `claude` in a terminal stays on its build (niftybot on 2.1.308).
+ * `claude` in a terminal stays on its build (edge-runner on 2.1.308).
  *
  * The hub reads each kept CLI's release (upstreams.ts `TOOL_RELEASES`, the
  * catalog's URLs) as it starts and every {@link RELEASE_READ_MS}, and each
@@ -35,12 +35,12 @@
  * `failures`).
  */
 
-import { type Bounded, readWithin } from "@cawco/core/bounded";
-import { detach } from "@cawco/core/detach";
+import { fetchLive, QUIET_MS } from "@cawco/core/bounded";
 import { MINUTE_MS, secondsOf } from "@cawco/core/time";
 import type { ToolPolicy, ToolSpec } from "@cawco/core/tools";
 import { versionSaid } from "@cawco/core/version-said";
 import { cutShort } from "@cawco/core/words/helpers";
+import { Cause, Effect, Schedule } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
 
 /**
@@ -50,54 +50,50 @@ import type { HubLifetimeShape } from "./lifetime";
  */
 const RELEASE_READ_MS = 30 * MINUTE_MS;
 
-/** How long one read of a release URL may take before it is let go. */
-const RELEASE_WAIT_MS = 20_000;
-
 /** What a release URL said when last read: the newest release, or why it said none. */
 export type ReleaseRead =
   { at: number; version: string } | { at: number; failed: string };
 
-/** Reads one release URL, within {@link RELEASE_WAIT_MS}. */
-const readRelease = async (
-  url: string,
-  options: { fetcher?: typeof fetch; signal?: AbortSignal } = {}
-): Promise<ReleaseRead> => {
-  const fetcher = options.fetcher ?? fetch;
-  let read: Bounded<{ body: string; status: number }>;
-  try {
-    read = await readWithin(
-      RELEASE_WAIT_MS,
-      async (signal) => {
-        const response = await fetcher(url, { signal });
-        return { status: response.status, body: await response.text() };
-      },
-      options.signal ? { signal: options.signal } : {}
-    );
-  } catch (error) {
+/** Reads one release URL while its bytes arrive (core `fetchLive`); a read that failed says why. */
+const readRelease = (url: string): Effect.Effect<ReleaseRead> =>
+  Effect.tryPromise(async () => {
+    const read = await fetchLive(url);
+    if (read.kind === "unanswered") {
+      return read;
+    }
     return {
-      at: Date.now(),
-      failed: error instanceof Error ? error.message : String(error),
+      kind: "answered" as const,
+      status: read.value.status,
+      body: await read.value.text(),
     };
-  }
-  if (read.kind === "unanswered") {
-    return {
-      at: Date.now(),
-      failed: `no answer within ${secondsOf(read.after)} s`,
-    };
-  }
-  const { status, body } = read.value;
-  const version = status === 200 ? versionSaid(body) : undefined;
-  if (!version) {
-    return {
-      at: Date.now(),
-      failed:
-        status === 200
-          ? `it answered no version (“${cutShort(body.trim(), 80)}”)`
-          : `it answered ${status}`,
-    };
-  }
-  return { at: Date.now(), version };
-};
+  }).pipe(
+    Effect.map((read): ReleaseRead => {
+      if (read.kind === "unanswered") {
+        return {
+          at: Date.now(),
+          failed: `it went silent for ${secondsOf(QUIET_MS)} s`,
+        };
+      }
+      const { status, body } = read;
+      const version = status === 200 ? versionSaid(body) : undefined;
+      if (!version) {
+        return {
+          at: Date.now(),
+          failed:
+            status === 200
+              ? `it answered no version (“${cutShort(body.trim(), 80)}”)`
+              : `it answered ${status}`,
+        };
+      }
+      return { at: Date.now(), version };
+    }),
+    Effect.catch(({ cause }) =>
+      Effect.succeed<ReleaseRead>({
+        at: Date.now(),
+        failed: cause instanceof Error ? cause.message : String(cause),
+      })
+    )
+  );
 
 /**
  * The release a copy of `spec` is kept at or past, for a tool CawCo keeps
@@ -141,8 +137,7 @@ export const keptReleases = (fleet: {
 
 /** What {@link ToolReleases} reads with and tells. */
 export interface ToolReleasesDeps {
-  fetcher?: typeof fetch;
-  lifetime: Pick<HubLifetimeShape, "every" | "signal">;
+  lifetime: Pick<HubLifetimeShape, "fork">;
   /** The catalog's name for a tool id, for the log. */
   name: (toolId: string) => string;
   /** Runs after each read: the hub sends every machine what it is owed. */
@@ -171,27 +166,32 @@ export class ToolReleases {
     if (Object.keys(this.#deps.urls).length === 0) {
       return;
     }
-    detach(this.readAll(), "tool releases");
-    this.#deps.lifetime.every("tool releases read", RELEASE_READ_MS, () =>
-      detach(this.readAll(), "tool releases")
+    // A read that failed fails that read alone; the next is on time.
+    const once = this.#readAll().pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          console.error(
+            `[hub] a read of the tool releases failed: ${Cause.pretty(cause)}`
+          );
+        })
+      )
+    );
+    this.#deps.lifetime.fork(
+      "tool releases read",
+      Effect.repeat(once, Schedule.fixed(RELEASE_READ_MS))
     );
   }
 
-  /** Reads every release once, then runs `read`. */
-  async readAll(): Promise<void> {
-    await Promise.all(
-      Object.entries(this.#deps.urls).map(async ([toolId, url]) => {
-        const read = await readRelease(url, {
-          signal: this.#deps.lifetime.signal,
-          ...(this.#deps.fetcher ? { fetcher: this.#deps.fetcher } : {}),
-        });
-        this.#took(toolId, url, read);
-      })
-    );
-    // A hub that closed meanwhile sends nothing.
-    if (!this.#deps.lifetime.signal.aborted) {
-      this.#deps.read();
-    }
+  /** Reads every release once, then runs `read`; a hub that closed meanwhile has interrupted it. */
+  #readAll(): Effect.Effect<void> {
+    return Effect.forEach(
+      Object.entries(this.#deps.urls),
+      ([toolId, url]) =>
+        readRelease(url).pipe(
+          Effect.map((read) => this.#took(toolId, url, read))
+        ),
+      { concurrency: "unbounded", discard: true }
+    ).pipe(Effect.andThen(Effect.sync(() => this.#deps.read())));
   }
 
   /** Keeps a read, and says in the log what moved: a new release, or a read that failed. */

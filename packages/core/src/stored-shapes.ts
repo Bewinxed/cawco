@@ -3,7 +3,8 @@
  * from the types CawCo stores as JSON: never edited by hand. Each schema's
  * output is proved to be its type exactly in stored-shapes.proof.ts beside it.
  */
-import { PROVIDER_IDS } from "@cawco/providers/provider";
+import { HOOK_SCHEMES } from "@cawco/providers/connection/descriptor";
+import { LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { z } from "zod";
 import type {
   AccountKind as AccountKindType,
@@ -34,7 +35,7 @@ import type {
   ConnectAccess as ConnectAccessType,
   ProjectOfferReason as ProjectOfferReasonType,
 } from "./frames";
-import { HARNESSES } from "./harness/kinds";
+import { HARNESS_TOOLS, HARNESSES } from "./harness/kinds";
 import { WIRE_PERMISSION_MODES } from "./harness/modes";
 import {
   COMPACT_NAMED_HARNESSES,
@@ -1288,12 +1289,7 @@ const FilingStageShape = declared(
 export type FilingStageOutput = z.output<typeof FilingStageShape>;
 
 const FilingWroteShape = declared(
-  z.object({
-    notes: z.number(),
-    steps: z.number(),
-    tasks: z.number(),
-    todos: z.number(),
-  }),
+  z.object({ steps: z.number(), tasks: z.number(), todos: z.number() }),
   "FilingWrote",
   "packages/core/src/context-filing.ts"
 );
@@ -2033,14 +2029,13 @@ const ExternalActorShape = declared(
     url: z.string().nullable(),
   }),
   "ExternalActor",
-  "packages/core/src/external-items.ts"
+  "packages/providers/src/provider.ts"
 );
 export const ExternalActorSchema = ExternalActorShape;
 export type ExternalActorOutput = z.output<typeof ExternalActorShape>;
 
 const FiledRecordsShape = declared(
   z.object({
-    notes: z.array(z.string()),
     steps: z.array(z.string()),
     tasks: z.array(z.string()),
     todos: z.array(z.string()),
@@ -2743,57 +2738,143 @@ const FolderRemovedShape = declared(
 export const FolderRemovedSchema = FolderRemovedShape;
 export type FolderRemovedOutput = z.output<typeof FolderRemovedShape>;
 
-const ForgeWriteShape = declared(
+const ItemKeyShape = declared(
+  z.object({ key: z.string(), kind: z.enum(["issue", "pr"]) }),
+  "ItemKey",
+  "packages/providers/src/provider.ts"
+);
+export type ItemKeyOutput = z.output<typeof ItemKeyShape>;
+
+const BoardAtShape = declared(
+  z.object({ field: z.string(), id: z.string(), title: z.string() }),
+  "BoardAt",
+  "packages/providers/src/provider.ts"
+);
+export type BoardAtOutput = z.output<typeof BoardAtShape>;
+
+const WriteOpShape = declared(
   z.union([
-    z.object({ body: z.string(), op: z.literal("issue"), title: z.string() }),
     z.object({
       body: z.string(),
-      marker: z.string(),
-      op: z.literal("issue_once"),
-      search: z.string(),
+      labels: z.array(z.string()).readonly().optional(),
+      op: z.literal("issue.create"),
+      stateToken: z.string().optional(),
       title: z.string(),
+    }),
+    z.object({
+      body: z.string().optional(),
+      key: z.string(),
+      labels: z.array(z.string()).readonly().optional(),
+      op: z.literal("issue.update"),
+      stateToken: z.string().optional(),
+      title: z.string().optional(),
+    }),
+    z.object({
+      body: z.string(),
+      on: ItemKeyShape,
+      op: z.literal("comment.create"),
+      saidBy: z.string().optional(),
     }),
     z.object({
       base: z.string(),
       body: z.string(),
       head: z.string(),
-      op: z.literal("pull_request"),
+      op: z.literal("change-request.open"),
       title: z.string(),
     }),
     z.object({
-      body: z.string(),
-      number: z.number(),
-      on: z.enum(["issue", "pull_request"]),
-      op: z.literal("comment"),
+      marker: z.string(),
+      op: z.literal("issue.find-marked"),
+      search: z.string(),
+    }),
+    z.object({
+      board: BoardAtShape,
+      boardItem: z.string().nullable(),
+      key: z.string(),
+      op: z.literal("board.place"),
+      option: z.string(),
+    }),
+    z.object({
+      board: BoardAtShape,
+      names: z.array(z.string()).readonly(),
+      op: z.literal("board.columns"),
+    }),
+    z.object({
+      name: z.string(),
+      op: z.literal("repo.create"),
+      private: z.boolean(),
     }),
   ]),
-  "ForgeWrite",
-  "packages/core/src/forge-post.ts"
+  "WriteOp",
+  "packages/providers/src/provider.ts"
 );
-export type ForgeWriteOutput = z.output<typeof ForgeWriteShape>;
+export type WriteOpOutput = z.output<typeof WriteOpShape>;
 
 const ForgeAskShape = declared(
-  z.object({ repo: z.string(), write: ForgeWriteShape }),
+  z.object({ op: WriteOpShape, repo: z.string() }),
   "ForgeAsk",
   "packages/core/src/forge-post.ts"
 );
 export const ForgeAskSchema = ForgeAskShape;
 export type ForgeAskOutput = z.output<typeof ForgeAskShape>;
 
-const PostMadeShape = declared(
-  z.object({
-    existing: z.boolean().optional(),
-    ok: z.boolean(),
-    said: z.string(),
-    url: z.string().optional(),
-  }),
-  "PostMade",
-  "packages/core/src/forge-post.ts"
+const MadeCommentShape = declared(
+  z.object({ at: z.number(), id: z.string(), url: z.string() }),
+  "MadeComment",
+  "packages/providers/src/provider.ts"
 );
+export type MadeCommentOutput = z.output<typeof MadeCommentShape>;
+
+const LinkKindShape = declared(
+  z.enum(LINK_KINDS),
+  "LinkKind",
+  "packages/providers/src/provider.ts"
+);
+export type LinkKindOutput = z.output<typeof LinkKindShape>;
+
+const UrlItemKindShape = declared(
+  z.union([LinkKindShape, z.literal("run")]),
+  "UrlItemKind",
+  "packages/providers/src/provider.ts"
+);
+
+const ItemRefShape = declared(
+  z.object({
+    container: z.string(),
+    host: z.string(),
+    key: z.string(),
+    kind: UrlItemKindShape,
+    provider: ProviderIdShape,
+    ref: z.string(),
+    url: z.string(),
+  }),
+  "ItemRef",
+  "packages/providers/src/provider.ts"
+);
+export type ItemRefOutput = z.output<typeof ItemRefShape>;
+
+const WriteMadeShape = declared(
+  z.object({
+    closedAt: z.number().optional(),
+    comment: MadeCommentShape.optional(),
+    events: z.array(z.string()).readonly().optional(),
+    existing: z.boolean().optional(),
+    item: ItemRefShape.nullable(),
+  }),
+  "WriteMade",
+  "packages/providers/src/provider.ts"
+);
+export type WriteMadeOutput = z.output<typeof WriteMadeShape>;
 
 const ForgeVerdictShape = declared(
   z.union([
-    z.object({ kind: z.literal("made"), made: PostMadeShape }),
+    z.object({
+      container: z.string(),
+      host: z.string(),
+      kind: z.literal("written"),
+      made: WriteMadeShape,
+      provider: ProviderIdShape,
+    }),
     z.object({ kind: z.literal("refused"), why: z.string() }),
   ]),
   "ForgeVerdict",
@@ -2945,7 +3026,7 @@ const GitChangesShape = declared(
       repo: z.literal("unread"),
       command: z.enum(["status", "log"]),
       exitCode: z.number(),
-      limitMs: z.number().optional(),
+      quiet: z.literal(true).optional(),
     }),
   ]),
   "GitChanges",
@@ -3345,9 +3426,16 @@ export type InstanceStatusOutput = z.output<typeof InstanceStatusShape>;
 export const ExternalStateShape = declared(
   z.enum(["open", "draft", "merged", "closed", "canceled"]),
   "ExternalState",
-  "packages/core/src/external-items.ts"
+  "packages/providers/src/provider.ts"
 );
 export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
+
+const HarnessToolShape = declared(
+  z.enum(HARNESS_TOOLS),
+  "HarnessTool",
+  "packages/core/src/harness/kinds.ts"
+);
+export type HarnessToolOutput = z.output<typeof HarnessToolShape>;
 
 const WorkspaceToolShape = declared(
   z.object({
@@ -3368,9 +3456,10 @@ const MachineCapabilityShape = declared(
     available: z.boolean(),
     id: z.union([
       z.literal("git"),
-      HarnessKindShape,
+      HarnessToolShape,
       z.literal("node"),
       z.literal("browser"),
+      z.literal("office-tools"),
       z.literal("container-runtime"),
       z.literal("passkey-relay"),
       z.literal("public-address"),
@@ -3880,26 +3969,6 @@ const NamedMoveRequestShape = declared(
 export const NamedMoveRequestSchema = NamedMoveRequestShape;
 export type NamedMoveRequestOutput = z.output<typeof NamedMoveRequestShape>;
 
-const ToolSigninShape = declared(
-  z.object({
-    at: z.number(),
-    detail: z.string().optional(),
-    state: z.enum(["signed-in", "signed-out", "unknown"]),
-  }),
-  "ToolSignin",
-  "packages/core/src/tools.ts"
-);
-export const ToolSigninSchema = ToolSigninShape;
-export type ToolSigninOutput = z.output<typeof ToolSigninShape>;
-
-const NamedToolSigninShape = declared(
-  ToolSigninShape.omit({ state: true }).extend({ state: z.string() }),
-  "NamedToolSignin",
-  "packages/core/src/tools.ts"
-);
-export const NamedToolSigninSchema = NamedToolSigninShape;
-export type NamedToolSigninOutput = z.output<typeof NamedToolSigninShape>;
-
 const NeutralSessionInfoShape = declared(
   z.object({
     createdAt: z.number().optional(),
@@ -4132,12 +4201,12 @@ export type PermissionRequestFrameOutput = z.output<
 const HubAskFieldsShape = declared(
   z.object({
     designProposal: z.string().optional(),
-    memoryProposal: z.string().optional(),
     move: z
       .object({ details: z.array(z.string()), jobId: z.string() })
       .optional(),
     projectId: z.string().optional(),
     proposer: z.string().optional(),
+    typeProposal: z.string().optional(),
   }),
   "HubAskFields",
   "packages/core/src/frames.ts"
@@ -4667,6 +4736,33 @@ export const ProviderSigninResultSchema = ProviderSigninResultShape;
 export type ProviderSigninResultOutput = z.output<
   typeof ProviderSigninResultShape
 >;
+
+const ChatRoomShape = declared(
+  z.object({
+    composerPx: z.number().optional(),
+    fullPx: z.number(),
+    measurePx: z.number(),
+    sessionId: z.string(),
+  }),
+  "ChatRoom",
+  "packages/core/src/notifications.ts"
+);
+export type ChatRoomOutput = z.output<typeof ChatRoomShape>;
+
+const DeviceFormShape = declared(
+  z.enum(["phone", "tablet", "desk"]),
+  "DeviceForm",
+  "packages/core/src/notifications.ts"
+);
+export type DeviceFormOutput = z.output<typeof DeviceFormShape>;
+
+const ReadingRoomShape = declared(
+  z.object({ chats: z.array(ChatRoomShape).readonly(), form: DeviceFormShape }),
+  "ReadingRoom",
+  "packages/core/src/notifications.ts"
+);
+export const ReadingRoomSchema = ReadingRoomShape;
+export type ReadingRoomOutput = z.output<typeof ReadingRoomShape>;
 
 const RefusalReachShape = declared(
   z.enum(["machine", "account"]),
@@ -5381,6 +5477,15 @@ const StoryOpShape = declared(
 );
 export type StoryOpOutput = z.output<typeof StoryOpShape>;
 
+const TuneKeepShape = declared(
+  z.object({
+    changes: z.array(z.object({ plan: z.string(), step: z.string() })),
+  }),
+  "TuneKeep",
+  "packages/core/src/stage-tune.ts"
+);
+export type TuneKeepOutput = z.output<typeof TuneKeepShape>;
+
 const SheetWriteShape = declared(
   z.union([
     z.object({
@@ -5392,6 +5497,7 @@ const SheetWriteShape = declared(
       files: z.array(z.string()),
     }),
     z.object({ files: z.array(z.string()), story: StoryOpShape }),
+    z.object({ dir: z.string(), tune: TuneKeepShape }),
   ]),
   "SheetWrite",
   "packages/core/src/stage.ts"
@@ -5520,14 +5626,7 @@ const LayoutReadShape = declared(
   z.object({
     groups: z.array(LayoutGroupShape),
     height: z.number(),
-    leftOut: z
-      .object({
-        groups: z.number().optional(),
-        nearMisses: z.number().optional(),
-        sheets: z.number().optional(),
-        spacing: z.number().optional(),
-      })
-      .optional(),
+    leftOut: z.object({ sheets: z.number().optional() }).optional(),
     nearMisses: z.array(NearMissShape),
     spacing: z.array(SpacingReadShape),
     tokens: z.record(z.string(), z.number()),
@@ -5730,6 +5829,31 @@ const MeasureReadShape = declared(
 );
 export type MeasureReadOutput = z.output<typeof MeasureReadShape>;
 
+const DrawingBoxShape = declared(
+  z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
+  "DrawingBox",
+  "packages/core/src/stage-graph.ts"
+);
+export type DrawingBoxOutput = z.output<typeof DrawingBoxShape>;
+
+const PartReadShape = declared(
+  z.object({
+    box: DrawingBoxShape,
+    disabled: z.boolean(),
+    holders: z.array(z.number()),
+    ident: z.string(),
+    key: z.string(),
+    name: z.string(),
+    partName: z.string(),
+    radius: z.string(),
+    text: z.string(),
+    value: z.string(),
+  }),
+  "PartRead",
+  "packages/core/src/stage-graph.ts"
+);
+export type PartReadOutput = z.output<typeof PartReadShape>;
+
 const SweepStepShape = declared(
   z.enum(["load", "draw", "probe", "move", "post"]),
   "SweepStep",
@@ -5764,6 +5888,8 @@ const StageRenderedShape = declared(
   z.object({
     layout: LayoutReadShape.optional(),
     measured: MeasureReadShape.optional(),
+    parts: z.array(PartReadShape).optional(),
+    pictured: z.object({ h: z.number(), w: z.number() }).optional(),
     plansUnread: z.literal(true).optional(),
     png: z.string().optional(),
     report: RenderReportShape,
@@ -5904,16 +6030,6 @@ const ToolCopyShape = declared(
 export const ToolCopySchema = ToolCopyShape;
 export type ToolCopyOutput = z.output<typeof ToolCopyShape>;
 
-const ToolSigninChallengeShape = declared(
-  z.object({ expiresAt: z.number(), url: z.string() }),
-  "ToolSigninChallenge",
-  "packages/core/src/tools.ts"
-);
-export const ToolSigninChallengeSchema = ToolSigninChallengeShape;
-export type ToolSigninChallengeOutput = z.output<
-  typeof ToolSigninChallengeShape
->;
-
 const ToolWantsShape = declared(
   z.object({ orNewer: z.boolean(), version: z.string() }),
   "ToolWants",
@@ -5978,6 +6094,7 @@ const TranscriptAnswerShape = declared(
     conversations: z.array(TranscriptConversationShape),
     dropped: z.string().optional(),
     indexedThrough: z.number(),
+    matched: z.number().optional(),
     queryMs: z.number(),
     syncMs: z.number(),
     unreadTranscripts: z.number().optional(),
@@ -6130,6 +6247,20 @@ export const GithubStatusStagesShape = declared(
   "packages/core/src/trackers.ts"
 );
 export type GithubStatusStagesOutput = z.output<typeof GithubStatusStagesShape>;
+
+export const HookSchemeShape = declared(
+  z.enum(HOOK_SCHEMES),
+  "HookScheme",
+  "packages/providers/src/connection/descriptor.ts"
+);
+export type HookSchemeOutput = z.output<typeof HookSchemeShape>;
+
+export const WatchSyncModeShape = declared(
+  z.enum(["off", "inbound", "both"]),
+  "WatchSyncMode",
+  "packages/providers/src/provider.ts"
+);
+export type WatchSyncModeOutput = z.output<typeof WatchSyncModeShape>;
 
 const WorkInFlightShape = declared(
   z.object({ since: z.number().nullable(), why: z.string() }),

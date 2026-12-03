@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics: 
 p0_count: 2
 p1_count: 4
-target_identity: "file:/home/bewinxed/.worktrees/cockpit-76e43507/apps/dashboard/src/routes/(app)/project/new/+page.svelte"
+target_identity: "file:/home/you/.worktrees/cockpit-76e43507/apps/dashboard/src/routes/(app)/project/new/+page.svelte"
 target_fingerprint: "sha256:b500469a36b3b63bbf92465616125700fee58e691588824e7831e041e39fd26c"
-target_path: /home/bewinxed/.worktrees/cockpit-76e43507/apps/dashboard/src/routes/(app)/project/new/+page.svelte
+target_path: /home/you/.worktrees/cockpit-76e43507/apps/dashboard/src/routes/(app)/project/new/+page.svelte
 timestamp: 2026-11-04T04-40-34Z
 slug: src-routes-app-project-new-page-svelte
 ---
@@ -114,7 +114,7 @@ board.
 full height; Caw says what to do first. This beat works; the jump from list to board is the cost
 paid in step 4.
 
-**6. First run on the fleet board.** "obelisk joined. Caw runs here now." over a card "Your first
+**6. First run on the fleet board.** "build-box joined. Caw runs here now." over a card "Your first
 project / Onboarding · 1 of 4 done" whose steps are sign in to a harness (coral Sign in), the
 stream relay (Set up / Later), make your first project. The title promises a project; three of
 four steps are fleet setup. It holds as a checklist and the person passed it ("Looks right").

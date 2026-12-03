@@ -31,6 +31,8 @@ export interface VersionsContext {
     kind: ArtifactRow["kind"],
     name: string
   ) => ArtifactRow | undefined;
+  /** Whether `row` waits on the person in its session's composer: a pick its agent judged quick, put to him (service `parkedOn`). */
+  parks: (row: ArtifactRow) => boolean;
   programOf: (row: ArtifactRow) => string | undefined;
   /** Whether a session writes `row` as one of its delegation tree (access.ts `sharesWith`). */
   sharesWith: (instance: InstanceRow, row: ArtifactRow) => boolean;
@@ -90,8 +92,9 @@ export const createVersions = (ctx: VersionsContext) => {
    * A create into its maker's own panel, marked as its maker's own reading
    * (`meta.reading`) or not, anew by each create: a reading is readied and
    * never shown; one made for its maker's reply (`inline`) is readied and
-   * not shown, a block's Preview showing it; any other is shown, then
-   * readied ({@link handOver}).
+   * not shown, a block's Preview showing it; a quick pick waits in the
+   * composer alone, never the panel too; any other is shown, then readied
+   * ({@link handOver}).
    */
   const ownShown = async <Unready>(
     row: ArtifactRow,
@@ -115,6 +118,8 @@ export const createVersions = (ctx: VersionsContext) => {
       kept = artifactToolWords.keptForReading;
     } else if (inline) {
       kept = artifactToolWords.keptInline(row.name);
+    } else if (ctx.parks(row)) {
+      kept = artifactToolWords.inComposer;
     }
     const shown = kept
       ? ({ opened: false, started: true, why: kept } as const)
@@ -248,7 +253,7 @@ export const createVersions = (ctx: VersionsContext) => {
     }
     if (holding.fresh) {
       ctx.versionMoved(row);
-      await deps.handedUp(owner, maker, row, holding.next);
+      deps.handedUp(owner, maker, row, holding.next);
     }
   };
   /**
@@ -294,7 +299,7 @@ export const createVersions = (ctx: VersionsContext) => {
     }
     if (holding.fresh) {
       ctx.versionMoved(row);
-      await deps.handedUp(owner, instance, row, holding.next);
+      deps.handedUp(owner, instance, row, holding.next);
     }
     return changed;
   };
@@ -346,7 +351,7 @@ export const createVersions = (ctx: VersionsContext) => {
       return unready;
     }
     if (!waiting) {
-      await deps.handedUp(making.owner, making.maker, row);
+      deps.handedUp(making.owner, making.maker, row);
     }
     return {
       opened: false,

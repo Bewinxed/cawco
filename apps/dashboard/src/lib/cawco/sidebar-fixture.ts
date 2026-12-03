@@ -96,6 +96,7 @@ const project = (
     lfsUrl: null,
     links: [],
     name,
+    outsiders: "hold",
     places: [
       {
         createdAt,

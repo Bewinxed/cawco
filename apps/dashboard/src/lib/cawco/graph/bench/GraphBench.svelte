@@ -540,13 +540,13 @@
   const benchDraft = new ComposerDraft();
   /** The drawing's height as laid out, px, for the box its scale stands in. */
   let tall = $state(0);
-  // The drawing laid out: its measure the stage's split gives it, as the page says it.
+  // The drawing laid out: its scale, its height and its width, as the page says them.
   $effect(() => {
-    const at = fixed ?? measure;
     const scale = fit;
     const height = tall;
+    const across = width;
     untrack(() => {
-      link.laid = { fit: null, need: at + gutter, scale, tall: height };
+      link.heardLaid({ scale, tall: height, width: across });
     });
   });
 
@@ -674,9 +674,12 @@
      the card fills the frame edge to edge. -->
 <!-- In the artifact panel as a person meets it: the panel's card and its
      floating head (SideSurface), beside the page on a desk and a sheet's
-     on a phone, the graph under the head as PreviewPane hosts it. -->
+     on a phone, the graph under the head as PreviewPane hosts it. Drawn
+     as a whole screen on the design graph's stage, its card stands below
+     the stage's head (`--stage-room`, its top inset there). -->
 <div
-  class="flex h-dvh min-h-0 bg-bg p-space-2 in-data-cawco-headed:p-0 max-phone:p-0 [&>*]:flex-1"
+  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px) in-data-cawco-headed:p-0"
+  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
 >
   <SideSurface
     label="Preview"

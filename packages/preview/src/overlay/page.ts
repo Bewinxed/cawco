@@ -11,6 +11,7 @@ import {
   nameOn,
   onAnchor,
 } from "@cawco/core/anchor-names";
+import { readWhileLive } from "@cawco/core/bounded";
 import type { ChoiceChange } from "@cawco/core/choices";
 import {
   ANCHOR_IDENTITIES,
@@ -24,7 +25,6 @@ import {
   stableSelector,
 } from "@cawco/core/comments/anchor";
 import {
-  COMMENT_LIMITS,
   type CommentAttachment,
   type CommentTarget,
   commentOn,
@@ -43,6 +43,7 @@ import {
 import type { DocMap } from "@cawco/core/doc-maps";
 import { readFileSpot } from "@cawco/core/file-spot";
 import type { InkGroup } from "@cawco/core/ink";
+import { VIEW_SCREENS } from "@cawco/core/page-wire";
 import { pinName, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import type { PreviewElement } from "@cawco/core/preview/protocol";
 import {
@@ -92,7 +93,20 @@ import {
   stageRoomOf,
   stageSeekOf,
 } from "@cawco/core/stage-graph";
+import {
+  TUNE_CLEAR,
+  TUNE_KEPT,
+  TUNE_PICK,
+  TUNE_PREVIEW,
+  TUNE_SELECT,
+  tuneClearOf,
+  tuneKeptOf,
+  tunePickOf,
+  tunePreviewOf,
+  tuneSelectOf,
+} from "@cawco/core/stage-tune";
 import { cutShort } from "@cawco/core/words/helpers";
+import { quote } from "@cawco/providers/quote";
 import { artifact, type Link, NO_ARTIFACT, type State } from "./artifact";
 import { here, mark, markOf } from "./boot";
 import { type Changes, startChanges } from "./changes";
@@ -146,9 +160,11 @@ import { cropPicture } from "./picture";
 import { padded, startPins } from "./pins";
 import type { DraftTarget, Pins } from "./pins-types";
 import { inkChrome } from "./radial";
-import { drawInScheme, type Scheme } from "./schemes";
+import { reactStackPlaces } from "./react-stack";
 import { scrollerRound } from "./scrollers";
 import { spotName } from "./spot-name";
+import { setResizing, steadyFrame } from "./steady-frame";
+import { startTune } from "./tune";
 
 const INSPECTOR_PATH = /^(.*):(\d+):(\d+)$/u;
 /** A page hash: sha256, hex. */
@@ -258,7 +274,7 @@ sheet.textContent = `
   .rect[data-bare] { outline-offset:calc(var(--spacing) * 0.5); }
   .rect[data-rest] { outline-style:none; }
   .rect[data-root] { outline-style:dashed; outline-offset:calc(-1 * (var(--spacing-space-1) + 1px)); background:none; }
-  .label { position:fixed; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-float-shadow); }
+  .label { position:fixed; top:0; left:0; pointer-events:none; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:var(--spacing-space-1) var(--spacing-space-2); border-radius:var(--radius-xs); background:var(--color-bg); color:var(--color-tx); font:var(--font-weight-normal) var(--text-sm) / var(--leading-sm) var(--font-sans); box-shadow:var(--edge-float-shadow); }
 `;
 const layer = document.createElement("div");
 layer.className = "layer";
@@ -403,7 +419,47 @@ function drawsBox(el: Element): boolean {
   );
 }
 
-/** The one target drawn: the chosen pin's element, else the element under the pointer in Comment mode; and its label in Comment mode. */
+/**
+ * What {@link paint} read of the target it drew last, kept while that
+ * target stands: whether it draws a box of its own, its four corners (none
+ * for the page's root or body, which keeps the sheet's own), and the
+ * label's words once asked. A move over the same element, a scroll and a
+ * frame that moved draw it again from these: each read of them is a
+ * computed style, and read after a write it made the page compute its
+ * style again, once per move.
+ */
+let looked: {
+  bare: boolean;
+  corners: string[] | null;
+  el: Element;
+  words: string | null;
+} | null = null;
+
+/** `el`'s look as the outline takes it ({@link looked}), read once while it stands; `rect` its box on screen. */
+function lookOf(el: Element, rect: DOMRect): NonNullable<typeof looked> {
+  if (looked?.el === el) {
+    return looked;
+  }
+  const doc = el.ownerDocument;
+  const root = el === doc.body || el === doc.documentElement;
+  looked = {
+    el,
+    bare: !(root || drawsBox(el)),
+    corners: root
+      ? null
+      : (embeds.read(el)?.remote.corners ?? cornersOf(el, rect)),
+    words: null,
+  };
+  return looked;
+}
+
+/**
+ * The one target drawn: the chosen pin's element, else the element under
+ * the pointer in Comment mode; and its label in Comment mode. Everything it
+ * reads (the target's box, its look, the anchor name it holds of its own)
+ * is read before anything is written, so the page lays out and computes its
+ * style at most once for it, on the layout the frame has already.
+ */
 function paint() {
   // The draft's element as the page holds it now: drawn again, the one there takes its outline.
   const drafted = drafting && !drafting.parked ? draftEl() : null;
@@ -413,31 +469,45 @@ function paint() {
       : null;
   const chosen = drafted?.isConnected ? drafted : pinned;
   const target = chosen ?? (commenting() && !composing() ? hovered : null);
-  highlight.hidden = !target;
-  const doc = target?.ownerDocument;
-  const root =
-    !!target && (target === doc?.body || target === doc?.documentElement);
-  // The label names what rests under the pointer; a chosen target carries none.
-  label.hidden = !(target && commenting() && !chosen);
   if (!target) {
+    looked = null;
     anchorTarget(null);
+    highlight.hidden = true;
+    label.hidden = true;
     return;
   }
-  const rect = outlineOver(target);
+  // Reads.
+  const rect = rectOf(target);
+  const look = lookOf(target, rect);
+  // The label names what rests under the pointer; a chosen target carries none.
+  const named = commenting() && !chosen;
+  if (named) {
+    look.words ??= labelOf(target);
+  }
+  const anchored = anchorable(target);
+  // Writes. The anchor first: a new anchor reads its own names (anchor-names.ts) before any write of this paint.
+  anchorTarget(anchored ? target : null);
+  const doc = target.ownerDocument;
+  const root = target === doc.body || target === doc.documentElement;
+  highlight.hidden = false;
   highlight.toggleAttribute("data-root", root);
-  highlight.toggleAttribute("data-bare", !(root || drawsBox(target)));
+  highlight.toggleAttribute("data-bare", look.bare);
   highlight.toggleAttribute("data-rest", !(root || chosen));
-  if (label.hidden) {
+  outlineAt(anchored, rect, look.corners);
+  label.hidden = !named;
+  if (!named) {
     return;
   }
-  label.textContent = labelOf(target);
+  label.textContent = look.words;
   // The label stays at a measured place, drawn again with every move of the
   // pointer it follows: above its target, held inside the viewport. An
   // anchored label held no such place: the anchor's scroll compensation
   // moves it after layout, past any clamp, and Chromium and Firefox left it
-  // above the viewport's top.
-  label.style.left = `${Math.max(0, Math.min(rect.x, innerWidth - label.offsetWidth))}px`;
-  label.style.top = `${Math.max(0, rect.y - label.offsetHeight)}px`;
+  // above the viewport's top. It stands at the viewport's origin and is moved
+  // by `translate`, whose percentages are its own box's: clamped against its
+  // own width and height there, its place is laid out with it, never read
+  // back from it.
+  label.style.translate = `max(0px, min(${rect.x}px, calc(100vw - 100%))) max(0px, calc(${rect.y}px - 100%))`;
 }
 
 const CORNERS = [
@@ -450,40 +520,40 @@ const CORNERS = [
 /** The element of this page's document the highlight stands on by its anchor; none while it stands at a measured box, or nowhere. */
 let targetOn: Anchorable | null = null;
 
-/** The highlight's anchor moved to `el`, or let go of. */
+/** The highlight's anchor moved to `el`, or let go of: the new element named before the old one lets its name go, so the new one reads its own names on the style as it stood. */
 function anchorTarget(el: Anchorable | null) {
   if (el === targetOn) {
     return;
   }
-  if (targetOn) {
-    nameOff(targetOn, TARGET_ANCHOR);
-  }
+  const was = targetOn;
   targetOn = el;
   if (el) {
     nameOn(el, TARGET_ANCHOR);
+  }
+  if (was) {
+    nameOff(was, TARGET_ANCHOR);
   }
   highlight.part.toggle(TARGET_PART, !!el);
 }
 
 /**
- * Lays the highlight over `el`, its corners concentric with `el`'s: each
- * corner takes `el`'s own computed radius (scaled as a frame or a transform
- * draws it), `--radius-xs` its floor, so a square block is never a hard
- * square; the line, at offset 0 on the border box, follows those corners
- * exactly. The page as a whole (its root or body) keeps the sheet's own
- * corners. Returns the box, in the top viewport's px.
+ * Lays the highlight over its target, its corners concentric with the
+ * target's (`corners`, {@link cornersOf}; none for the page as a whole,
+ * which keeps the sheet's own corners): the line, at offset 0 on the border
+ * box, follows those corners exactly.
  *
  * An element of this page's document (an embed's stand-in among them) is
- * the highlight's anchor, so it stays on it as the page loads, lays out and
- * scrolls. One of a same-origin frame's document is out of reach of this
- * document's names: the highlight stands at its box, measured through the
- * frames, and is laid again as they scroll, resize and load
- * (`framesChanged`).
+ * the highlight's anchor (`anchored`), so it stays on it as the page loads,
+ * lays out and scrolls. One of a same-origin frame's document is out of
+ * reach of this document's names: the highlight stands at its box (`rect`,
+ * in the top viewport's px), measured through the frames, and is laid again
+ * as they scroll, resize and load (`framesChanged`).
  */
-function outlineOver(el: Element): DOMRect {
-  const rect = rectOf(el);
-  const anchored = anchorable(el);
-  anchorTarget(anchored ? el : null);
+function outlineAt(
+  anchored: boolean,
+  rect: DOMRect,
+  corners: string[] | null
+): void {
   Object.assign(
     highlight.style,
     anchored
@@ -495,18 +565,9 @@ function outlineOver(el: Element): DOMRect {
           height: `${rect.height}px`,
         }
   );
-  const doc = el.ownerDocument;
-  if (el === doc.body || el === doc.documentElement) {
-    for (const corner of CORNERS) {
-      highlight.style[corner] = "";
-    }
-    return rect;
-  }
-  const corners = embeds.read(el)?.remote.corners ?? cornersOf(el, rect);
   for (const [i, corner] of CORNERS.entries()) {
-    highlight.style[corner] = corners[i] ?? "";
+    highlight.style[corner] = corners?.[i] ?? "";
   }
-  return rect;
 }
 
 /**
@@ -556,6 +617,7 @@ const changes: Changes = startChanges({
   interacting: () => modeNow === "interact",
   locate,
   outline: (el) => outline(el),
+  placedOn: (id) => pins.placedOn(id),
   post,
 });
 
@@ -625,7 +687,6 @@ const ink = startInk({
   ended: (id) => requestAnimationFrame(() => groupPicture(id)),
   pageSized,
   freehand,
-  shapes: () => shapesNow(document),
   textOf,
   locate,
   judges: (anchor) => judges(anchor, documentOf(anchor)),
@@ -1005,6 +1066,8 @@ artifact.watch({
 });
 
 /** The host's theme, once it said one: "light" or "dark". */
+/** A scheme the page draws in. */
+type Scheme = "light" | "dark";
 let hostTheme: Scheme | null = null;
 /** The scheme the pills were last drawn in by {@link takeTheme}. */
 let drawnIn: Scheme | null = null;
@@ -1092,7 +1155,7 @@ function groundLight(root: HTMLElement) {
 }
 
 /**
- * `root` (this page's, or its copy's in schemes.ts) set to draw in `scheme`.
+ * `root` (this page's) set to draw in `scheme`.
  * A page artifact written for light only ({@link drawsDark}) draws light
  * whatever the host's theme: it keeps the canvas its colours were chosen on.
  */
@@ -1123,6 +1186,9 @@ function takeTheme(said: unknown) {
     // The tokens' dark values that no colour carries (the breath's floor)
     // stand on `:host(.dark)` (tokens.ts).
     host.classList.toggle("dark", said === "dark");
+    if (said !== drawnIn) {
+      chrome.forgetTokens();
+    }
     themed();
     // What the overlay paints with tokens read as it is drawn, the pills
     // (pins.ts paintOf: their inks and their breath's floor), the ink's
@@ -1176,6 +1242,7 @@ function takeInset(said: unknown) {
 }
 
 /** The most room a host's head may take over the page's top, px: a floating bar's, never a page's. */
+// @limit measured: a floating host bar's height on screen, in px; a box taller than that is the host's page, not its bar
 const HEAD_ROOM_MOST = 200;
 
 /**
@@ -1450,6 +1517,8 @@ declare global {
         option: string | string[] | null
       ) => Promise<void>;
       note: (choice: string, text: string) => Promise<void>;
+      /** His answer to card `choice` in his own words, with no pick (its Other line). */
+      words: (choice: string, text: string) => Promise<void>;
       set: (key: string, value: unknown) => Promise<void>;
       /** The person's Send: the session hears it has new responses to read; `text` is kept with them; `control` names what was pressed (core `SEND_CONTROLS`). */
       send: (text?: string, control?: string) => Promise<void>;
@@ -1506,6 +1575,8 @@ Object.defineProperty(window, "cawco", {
     choose,
     note: (choice: string, text: string) =>
       change({ choice, pageHash, note: text }),
+    words: (choice: string, text: string) =>
+      change({ choice, pageHash, words: text }),
     set: (key: string, value: unknown) =>
       change({ choice: key, pageHash, value }),
     send: async (text = "", control?: string) => {
@@ -1590,12 +1661,15 @@ function mode(next: PreviewMode, again: string | null = null) {
 
 interface Fiber {
   _debugOwner?: Fiber;
+  /** React 18 and before: where its element is written. */
   _debugSource?: {
     fileName: string;
     lineNumber: number;
     columnNumber?: number;
   };
-  type?: { name?: string };
+  /** React 19: an Error captured where its element was created (./react-stack.ts). */
+  _debugStack?: unknown;
+  type?: { name?: string } | string;
 }
 
 /** One entry of Svelte's dev stack (`__svelte_meta.parent`): a block or a component's call site, its column 0-based. */
@@ -1715,30 +1789,66 @@ function sheetChain(el: Element): Pick<PageAnchor, "chain" | "sheet"> | null {
   };
 }
 /** The widest frame a pane may ask a canvas for, px. Ours: past a desk's. */
+// @limit external: the widest display standard, UHD at 3840 pixels (ITU-R BT.2020, https://www.itu.int/rec/R-REC-BT.2020)
 const CANVAS_WIDTH_MAX = 3840;
 
+/**
+ * React 19 elements' places, by their stacks' source maps. As maps arrive,
+ * whatever named an element by one while it loaded reads it again: the
+ * hover label, the page's sources by line, and the pins, whose anchors take
+ * the place read now (pins.ts `reanchor`).
+ */
+const stackPlace = reactStackPlaces(() => {
+  sourcesRead = new WeakMap();
+  if (looked) {
+    looked.words = null;
+  }
+  paint();
+  pins.draw();
+});
+
+/**
+ * Where a React element is written: its fiber's place, else the place its
+ * owners' are, innermost first. React 18 gives it as `_debugSource`, React
+ * 19 as `_debugStack` mapped through its module's source map. Its place is
+ * unknown (`file` null, its component named where one is) where React
+ * captured none, and while a map it waits on loads.
+ */
 function reactSource(
   el: Element
 ): Omit<NonNullable<PreviewElement["source"]>, "of"> | null {
   const key = Object.keys(el).find((name) => name.startsWith("__reactFiber$"));
   let fiber = key ? (el as unknown as Record<string, Fiber>)[key] : undefined;
-  let component: string | undefined;
-  while (fiber) {
-    if (fiber._debugSource) {
-      const loc = fiber._debugSource;
-      return {
-        file: loc.fileName,
-        line: loc.lineNumber,
-        column: loc.columnNumber ?? null,
-        framework: "react",
-      };
-    }
-    component ??= fiber.type?.name;
-    fiber = fiber._debugOwner;
+  if (!fiber) {
+    return null;
   }
-  return component
-    ? { file: null, line: null, column: null, framework: "react", component }
-    : null;
+  let component: string | undefined;
+  for (; fiber; fiber = fiber._debugOwner) {
+    const loc = fiber._debugSource;
+    const place = loc
+      ? {
+          file: loc.fileName,
+          line: loc.lineNumber,
+          column: loc.columnNumber ?? null,
+        }
+      : stackPlace(fiber._debugStack);
+    if (place === "pending") {
+      break;
+    }
+    if (place) {
+      return { ...place, framework: "react" };
+    }
+    if (typeof fiber.type !== "string") {
+      component ??= fiber.type?.name;
+    }
+  }
+  return {
+    file: null,
+    line: null,
+    column: null,
+    framework: "react",
+    ...(component ? { component } : {}),
+  };
 }
 
 type Source = NonNullable<PreviewElement["source"]>;
@@ -1783,6 +1893,9 @@ function sourceAt(el: DevElement, of: Source["of"]): Source | null {
   return null;
 }
 
+/** A file in dependency code: from the project's root (a React 19 place) or absolute. */
+const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
+
 /**
  * The nearest source the agent can actually edit. A leaf often belongs to a
  * library component — a text-morph glyph, an icon's path — whose file sits in
@@ -1801,7 +1914,7 @@ function sourceOf(element: Element): PreviewElement["source"] {
     // Only a real file outside dependency code ends the walk; a component
     // name with no file, or a file in node_modules, is kept in case nothing
     // better is on the way up.
-    if (found.file && !found.file.includes("/node_modules/")) {
+    if (found.file && !DEPENDENCY_FILE.test(found.file)) {
       return found;
     }
     fallback ??= found;
@@ -2039,44 +2152,58 @@ const NAMED_BY = [
   "src",
 ] as const;
 
-/**
- * The element's text as a pin keeps it: its words in order, white space
- * run together, cut to the anchor's bound; with none, its name
- * ({@link NAMED_BY}). Read from its text nodes until the bound is reached,
- * so a page-sized element costs what a paragraph does.
- */
-function textOf(el: Element): string {
-  const words = wordsOf(el);
-  if (words) {
-    return words;
-  }
+/** Any element given a name ({@link NAMED_BY}). */
+const NAMED_ANY = NAMED_BY.map((name) => `[${name}]`).join(",");
+
+/** The name an element is given, the first of {@link NAMED_BY} it carries, white space run together; "" for none. */
+function givenName(el: Element): string {
   for (const attribute of NAMED_BY) {
     const name = el.getAttribute(attribute)?.replace(/\s+/gu, " ").trim();
     if (name) {
-      return name.slice(0, COMMENT_LIMITS.anchorText);
+      return name;
     }
   }
   return "";
 }
 
+/**
+ * The element's text as a pin keeps it: its words in order, white space
+ * run together; with none, its name ({@link NAMED_BY}).
+ */
+function textOf(el: Element): string {
+  return wordsOf(el) || givenName(el);
+}
+
 /** The element's words, as {@link textOf} reads them. */
 function wordsOf(el: Element): string {
+  return readWords(el, Number.POSITIVE_INFINITY) ?? "";
+}
+
+/**
+ * The element's words ({@link wordsOf}), read no further than `most`
+ * characters: null once they run longer, so a look for words of a known
+ * length reads no more of a long element than those.
+ */
+function readWords(el: Element, most: number): string | null {
   const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   let parent: Node | null = null;
-  for (
-    let node = walker.nextNode();
-    node && text.length <= COMMENT_LIMITS.anchorText;
-    node = walker.nextNode()
-  ) {
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (UNSHOWN.has(node.parentElement?.localName ?? "")) {
       continue;
     }
     // Words of another element than the last are words apart.
     text += `${parent && node.parentNode !== parent ? " " : ""}${node.textContent ?? ""}`;
     parent = node.parentNode;
+    if (text.length > most) {
+      text = text.replace(/\s+/gu, " ").trimStart();
+      // One space past `most` may yet be trimmed from the end.
+      if (text.length > most + 1) {
+        return null;
+      }
+    }
   }
-  return text.replace(/\s+/gu, " ").trim().slice(0, COMMENT_LIMITS.anchorText);
+  return text.replace(/\s+/gu, " ").trim();
 }
 
 /**
@@ -2263,21 +2390,11 @@ const ANCHOR_READS: MutationObserverInit = {
  * document {@link locate} reads (the page's, each same-origin frame's) is
  * watched from its first read, the overlay's own nodes left out, and the
  * window's width counts too (a kept box read as the page's own, core
- * `pageOf`). What {@link locate} found is kept while the count stands, so a
- * draw the page's scroll, a resize of a box or a timer asked for reads none
- * of it again.
+ * `pageOf`). While the count stands, what {@link locate} found stands
+ * unread, so a draw the page's scroll, a resize of a box or a timer asked
+ * for reads none of it again.
  */
 let changesSeen = 0;
-/**
- * Of {@link changesSeen}, those that changed more than words: an element put
- * in, taken out or renamed, or the window's width. Words alone (a text
- * node's own, or text nodes put in or taken out) never change which element
- * a selector names, nor put one under another, so the ink's draw reads only
- * whether each mark still finds its element and its words (ink.ts
- * `whereNow`): a page writing a counter on every scroll frame draws no mark
- * again for it.
- */
-let shapesSeen = 0;
 /** Whether a change wrote words alone: a text node's data, or text nodes alone put in or taken out. */
 const wordsAlone = (record: MutationRecord): boolean =>
   record.type === "characterData" ||
@@ -2285,21 +2402,21 @@ const wordsAlone = (record: MutationRecord): boolean =>
     ![...record.addedNodes, ...record.removedNodes].some(
       (node) => node.nodeType === Node.ELEMENT_NODE
     ));
-/** The page's own changes among `records`, counted ({@link changesSeen}, {@link shapesSeen}). */
+/**
+ * The page's own changes among `records`, counted ({@link changesSeen}), and
+ * read for what they may make an anchor find ({@link heardChanges}).
+ */
 const tally = (records: MutationRecord[]) => {
   const page = records.filter((record) => !ownNode(record.target));
   if (page.length > 0) {
     changesSeen += 1;
-  }
-  if (page.some((record) => !wordsAlone(record))) {
-    shapesSeen += 1;
+    heardChanges(page);
   }
 };
 const anchorReads = new MutationObserver(tally);
 const readDocs = new WeakSet<Document>();
 addEventListener("resize", () => {
   changesSeen += 1;
-  shapesSeen += 1;
 });
 
 /** Whether a change may change an element's computed style: anything but words, and words in a stylesheet. */
@@ -2375,12 +2492,20 @@ function pageFootNow(): number {
 }
 let pageFootTold = -1;
 let pageFootAsked = false;
+/**
+ * The page's foot read and told in the next frame the window's size holds
+ * in (steady-frame.ts): read on each frame of a drag, it laid the page out
+ * ahead of the frame's own layout. Read only once a host has said hello:
+ * on a page no host frames, it laid the whole page out as it mounted, for
+ * no one.
+ */
 function tellPageFoot() {
-  if (pageFootAsked) {
+  // No host has said hello: none floats anything over the page's foot to tell.
+  if (pageFootAsked || !greeted) {
     return;
   }
   pageFootAsked = true;
-  requestAnimationFrame(() => {
+  steadyFrame(() => {
     pageFootAsked = false;
     const px = pageFootNow();
     if (px !== pageFootTold) {
@@ -2418,19 +2543,22 @@ function changesNow(doc: Document): number {
   return changesSeen;
 }
 
-/** The count of the page's changes of more than words as they stand now ({@link shapesSeen}). */
-function shapesNow(doc: Document): number {
-  tallyNow(doc);
-  return shapesSeen;
-}
-
-/** What {@link locate} found, in which document, at which count of the page's changes; null where nothing was. */
+/**
+ * What {@link locate} found for an anchor, in which document, at which count
+ * of the page's changes ({@link changesSeen}); null where nothing was. One
+ * that found nothing keeps the element its selector named then
+ * ({@link namedBy}), and is looked for again only once a change may make it
+ * find something (`stale`, {@link mayFind}).
+ */
 interface Kept {
+  anchor: PageAnchor;
   doc: Document;
   found: AnchorFound<Element> | null;
+  named: Element | null;
   seen: number;
+  stale: boolean;
 }
-/** What each anchor found, by the anchor as kept: its frames, its selector and its words. */
+/** What each anchor found, by the anchor as kept: its frames, its selector, its words and its source. */
 const foundBy = new Map<string, Kept>();
 const foundKey = (anchor: PageAnchor) =>
   JSON.stringify([
@@ -2438,11 +2566,13 @@ const foundKey = (anchor: PageAnchor) =>
     anchor.selector,
     anchor.text ?? "",
     anchor.page ?? "",
+    anchorSource(anchor) ?? "",
   ]);
 
 /** Forgets what every anchor found: the page was drawn again in place (a morph, an HMR update), its nodes holding other parts now. */
 function forgetFound() {
   foundBy.clear();
+  sourcesRead = new WeakMap();
 }
 
 /** The document `anchor` stands in: down its frames from this page's; null when one is not there or not of this origin. */
@@ -2483,11 +2613,15 @@ function stillThere(
  * Where a page's anchor stands now (core `findAnchor`: down its frames, then
  * file:line, then selector, then text, else the element it last found, still
  * at its place: {@link stillThere}); one that leads into a frame of another
- * origin, where its embed found it (embeds.ts). Read again only once the
- * page changed ({@link changesNow}): until then what it found, or that it
- * found nothing, stands, and a pin no anchor finds costs no draw a look
- * through the page. What it finds is how a pin's anchor is written again
- * with its element's words as they read now (pins.ts `reanchor`).
+ * origin, where its embed found it (embeds.ts). What it found stands while
+ * it still answers the anchor ({@link stillFinds}): the page changing
+ * elsewhere (an animation, a toast, a streamed reply) moves no mark and
+ * reads nothing of the page, and only an anchor whose element left, or no
+ * longer reads as it was found by, is looked for afresh. What found nothing
+ * is looked for again once a change may make it find something
+ * ({@link mayFind}), or the page grew to its kept box (core `pageOf`). What
+ * it finds is how a pin's anchor is written again with its element's words
+ * as they read now (pins.ts `reanchor`).
  */
 function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   const remote = embeds.find(anchor);
@@ -2501,16 +2635,20 @@ function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   const seen = changesNow(doc);
   const key = foundKey(anchor);
   const was = foundBy.get(key);
-  if (
-    was?.doc === doc &&
-    was.seen === seen &&
-    (was.found === null || was.found.el.isConnected)
-  ) {
+  if (was?.doc === doc && stands(was, seen)) {
+    was.seen = seen;
     return was.found;
   }
   const found = findAnchorHere(anchor) ?? stillThere(anchor, was);
   foundBy.delete(key);
-  foundBy.set(key, { doc, found, seen });
+  foundBy.set(key, {
+    anchor,
+    doc,
+    found,
+    named: found ? null : namedBy(doc, anchor.selector),
+    seen,
+    stale: false,
+  });
   if (foundBy.size > FOUND_MOST) {
     const [oldest] = foundBy.keys();
     if (oldest !== undefined) {
@@ -2520,65 +2658,483 @@ function locate(anchor: PageAnchor): AnchorFound<Element> | null {
   return found;
 }
 
-/**
- * A document's own elements (the page's, or a frame's), any overlay's left
- * out, with each one's own source and words as an anchor finds them by:
- * read once while the page's changes stand ({@link changesNow}), however
- * many anchors look, each part only once one asks for it.
- */
-interface PageRead {
-  elements: Element[];
-  /** The elements by their own source's `file:line`. */
-  sources?: Map<string, Element[]>;
-  /** The elements by their words ({@link textOf}). */
-  words?: Map<string, Element[]>;
-}
-let pageReads = new WeakMap<Document, PageRead>();
-let readAt = -1;
-
-/** `doc` read as {@link PageRead} says, at the count of the page's changes now. */
-function pageRead(doc: Document): PageRead {
-  const seen = changesNow(doc);
-  if (readAt !== seen) {
-    pageReads = new WeakMap();
-    readAt = seen;
+/** Whether what `entry` found stands at the page's count of changes `seen`. */
+function stands(entry: Kept, seen: number): boolean {
+  const { anchor, doc, found } = entry;
+  if (entry.seen === seen) {
+    return found === null || found.el.isConnected;
   }
-  let read = pageReads.get(doc);
-  if (!read) {
-    read = {
-      elements: [...(doc.body?.querySelectorAll("*") ?? [])].filter(
-        (el) => !el.closest(OVERLAY_OWN)
-      ),
-    };
-    pageReads.set(doc, read);
+  if (found) {
+    return stillFinds(anchor, found, doc);
+  }
+  return !(
+    entry.stale ||
+    (anchor.box &&
+      !stableSelector(anchor.selector) &&
+      pageSizedBox(doc, anchor.box))
+  );
+}
+
+/** Whether words `now` hold an anchor's `text` (core `findAnchor`'s `holds`): the same, or those and more as they stream on. */
+const holdsWords = (now: string, text: string): boolean =>
+  now === text || (text !== "" && now.startsWith(text));
+
+/** Whether `el` is one `selector` names; false for a selector the browser cannot read. */
+function matchesSelector(el: Element, selector: string): boolean {
+  try {
+    return el.matches(selector);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the element `found` names still answers `anchor` by what it was
+ * found by, in `doc`, read off that element alone: by its source, still
+ * written at the anchor's line; by its selector, an identity it still
+ * carries, or the anchor's words it still reads; by its words, those words;
+ * by its place, a selector that still names it; the page, still the body. A
+ * mark in the file viewer stands on a spot the viewer lays out again, and
+ * is looked for afresh.
+ */
+function stillFinds(
+  anchor: PageAnchor,
+  found: AnchorFound<Element>,
+  doc: Document
+): boolean {
+  const { by, el } = found;
+  if (
+    !el.isConnected ||
+    el.ownerDocument !== doc ||
+    (!anchor.frames?.length && readFileSpot(anchor.file))
+  ) {
+    return false;
+  }
+  const text = anchor.text?.trim() ?? "";
+  switch (by) {
+    case "page":
+      return el === doc.body;
+    case "source":
+      return sourceKeyOf(el) === anchorSource(anchor);
+    case "selector":
+      return stableSelector(anchor.selector)
+        ? matchesSelector(el, anchor.selector)
+        : holdsWords(textOf(el), text);
+    case "text":
+      return textOf(el) === text;
+    case "place":
+      return matchesSelector(el, anchor.selector);
+    default:
+      return false;
+  }
+}
+
+/** `file:line`, as a document's sources key one ({@link sourcesRead}). */
+const sourceKey = (file: string, line: number) => `${file}:${line}`;
+
+/** `el`'s own source ({@link ownSource}) by its key; null where it has none with a line. */
+function sourceKeyOf(el: Element): string | null {
+  const own = ownSource(el);
+  return own?.file && own.line !== null ? sourceKey(own.file, own.line) : null;
+}
+
+/** The source an anchor finds its element by (core `findAnchor`: its own, with a line), by its key; null for none. */
+const anchorSource = ({ source }: PageAnchor): string | null =>
+  source?.file && source.line !== null && source.of === "self"
+    ? sourceKey(source.file, source.line)
+    : null;
+
+/**
+ * A document's elements by their own source ({@link sourceKeyOf}): what core
+ * `findAnchor` asks `bySource`. Read whole once, as the first anchor asks,
+ * then kept as the page's changes put elements in, take them out or write
+ * their inspector's path ({@link heardChanges}), so a look costs the
+ * elements one line writes, never the page's.
+ */
+interface SourcesRead {
+  by: Map<string, Set<Element>>;
+  keyOf: WeakMap<Element, string>;
+}
+let sourcesRead = new WeakMap<Document, SourcesRead>();
+
+/** `root` and each element under it, the overlay's own left out. */
+function eachPageElement(root: Element, visit: (el: Element) => void) {
+  if (ownNode(root)) {
+    return;
+  }
+  visit(root);
+  let own: Element | null = null;
+  for (const el of root.querySelectorAll("*")) {
+    if (own?.contains(el)) {
+      continue;
+    }
+    if (el.matches(OVERLAY_OWN)) {
+      own = el;
+      continue;
+    }
+    visit(el);
+  }
+}
+
+/** `doc`'s sources as they stand now ({@link SourcesRead}): changes not yet delivered taken first. */
+function sourcesOf(doc: Document): SourcesRead {
+  tallyNow(doc);
+  const held = sourcesRead.get(doc);
+  if (held) {
+    return held;
+  }
+  const read: SourcesRead = { by: new Map(), keyOf: new WeakMap() };
+  sourcesRead.set(doc, read);
+  for (const el of doc.body?.children ?? []) {
+    eachPageElement(el, (one) => indexSource(read, one));
   }
   return read;
 }
 
-/** Each of `elements` under its `keyOf` (none where it gives null), in page order. */
-function byKey(
-  elements: Element[],
-  keyOf: (el: Element) => string | null
-): Map<string, Element[]> {
-  const all = new Map<string, Element[]>();
-  for (const el of elements) {
-    const key = keyOf(el);
-    if (key !== null) {
-      const same = all.get(key);
-      if (same) {
-        same.push(el);
-      } else {
-        all.set(key, [el]);
+/** `el` kept under its own source now, and under no other. */
+function indexSource(read: SourcesRead, el: Element) {
+  const key = sourceKeyOf(el);
+  const was = read.keyOf.get(el) ?? null;
+  if (was === key) {
+    return;
+  }
+  if (was !== null) {
+    dropSource(read, el, was);
+  }
+  if (key !== null) {
+    const same = read.by.get(key);
+    if (same) {
+      same.add(el);
+    } else {
+      read.by.set(key, new Set([el]));
+    }
+    read.keyOf.set(el, key);
+  }
+}
+
+/** `el` kept under no source: taken out of the page. */
+function unindexSource(read: SourcesRead, el: Element) {
+  const was = read.keyOf.get(el);
+  if (was !== undefined) {
+    dropSource(read, el, was);
+  }
+}
+
+function dropSource(read: SourcesRead, el: Element, key: string) {
+  const same = read.by.get(key);
+  same?.delete(el);
+  if (same?.size === 0) {
+    read.by.delete(key);
+  }
+  read.keyOf.delete(el);
+}
+
+/** `els` in the order the page holds them. */
+function inPageOrder(els: Element[]): Element[] {
+  return els.length < 2
+    ? els
+    : els.sort((a, b) =>
+        // biome-ignore lint/suspicious/noBitwiseOperators: compareDocumentPosition answers a bitmask
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+      );
+}
+
+/** The elements of `doc`'s body whose own source is `file` at `line`, in page order. */
+function writtenAt(doc: Document, file: string, line: number): Element[] {
+  const same = sourcesOf(doc).by.get(sourceKey(file, line));
+  return same
+    ? inPageOrder(
+        [...same].filter(
+          (el) => el.ownerDocument === doc && !!doc.body?.contains(el)
+        )
+      )
+    : [];
+}
+
+/**
+ * Each text node in `doc`'s body that shows words, with those words (white
+ * space run together), read once per count of the page's changes: where a
+ * look for an anchor's words starts ({@link readingAs}).
+ */
+const textsRead = new WeakMap<
+  Document,
+  { seen: number; texts: [Text, string][] }
+>();
+function textsOf(doc: Document): [Text, string][] {
+  const seen = changesNow(doc);
+  const held = textsRead.get(doc);
+  if (held?.seen === seen) {
+    return held.texts;
+  }
+  const texts: [Text, string][] = [];
+  if (doc.body) {
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = UNSHOWN.has(node.parentElement?.localName ?? "")
+        ? ""
+        : (node.textContent ?? "").replace(/\s+/gu, " ").trim();
+      if (words) {
+        texts.push([node as Text, words]);
       }
     }
   }
-  return all;
+  textsRead.set(doc, { seen, texts });
+  return texts;
 }
 
-/** `file:line`, as {@link PageRead} keys a source. */
-const sourceKey = (file: string, line: number) => `${file}:${line}`;
+/**
+ * Each element from `from` up, below the body, whose words are `text`,
+ * added to `matches`. Each is read no further than `text`'s length, and
+ * words only lengthen upward, so the climb ends at the first that reads
+ * longer, or at one `read` already holds (another climb read it and what
+ * stands over it).
+ */
+function wordsUp(
+  from: Element | null,
+  text: string,
+  read: Set<Element>,
+  matches: Element[]
+) {
+  for (
+    let el = from;
+    el && el !== el.ownerDocument.body;
+    el = el.parentElement
+  ) {
+    if (read.has(el)) {
+      return;
+    }
+    read.add(el);
+    const words = readWords(el, text.length);
+    if (words === null) {
+      return;
+    }
+    if (words === text) {
+      matches.push(el);
+    }
+  }
+}
 
-/** {@link locate} in this page and its same-origin frames: core `findAnchor` alone, over the page read once ({@link pageRead}). */
+/**
+ * The deepest element of `doc`'s body whose text ({@link textOf}) is
+ * `text`, the first in page order where several are: its words, climbed to
+ * from each text node they could start with; or, with no words, its name.
+ * Reads the page's text nodes and the elements that start reading as
+ * `text`, never each element's whole subtree.
+ */
+function readingAs(doc: Document, text: string): Element | null {
+  const read = new Set<Element>();
+  const matches: Element[] = [];
+  for (const [node, words] of textsOf(doc)) {
+    if (text.startsWith(words) && !ownNode(node)) {
+      wordsUp(node.parentElement, text, read, matches);
+    }
+  }
+  for (const el of doc.body?.querySelectorAll(NAMED_ANY) ?? []) {
+    if (givenName(el) === text && !ownNode(el) && readWords(el, 0) === "") {
+      matches.push(el);
+    }
+  }
+  const ordered = inPageOrder(matches);
+  return (
+    ordered.find(
+      (el) => !ordered.some((other) => other !== el && el.contains(other))
+    ) ?? null
+  );
+}
+
+/** A step of a selector of places ({@link selectorOf}): a tag and its place among its kind. */
+const PLACE_STEP = /^(.+):nth-of-type\((\d+)\)$/u;
+
+/** The first element `selector` names in `doc`; null for none, or a selector the browser cannot read. */
+function firstNamed(doc: Document, selector: string): Element | null {
+  try {
+    return doc.querySelector(selector);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The element `selector` names in `doc`. One {@link selectorOf} writes (the
+ * body, the root or an identity, then places) is walked down from its root
+ * child by child, reading the children along its path and never the
+ * page's; any other is asked of `querySelector`. Null when none.
+ */
+function namedBy(doc: Document, selector: string): Element | null {
+  const [root = "", ...steps] = selector.split(" > ");
+  if (PLACE_STEP.test(root)) {
+    return firstNamed(doc, selector);
+  }
+  let at: Element | null;
+  if (root === "body") {
+    at = doc.body;
+  } else if (root === "html") {
+    at = doc.documentElement;
+  } else {
+    at = firstNamed(doc, root);
+  }
+  for (const step of steps) {
+    const place = step.match(PLACE_STEP);
+    if (!place) {
+      return firstNamed(doc, selector);
+    }
+    let left = Number(place[2]);
+    let next: Element | null = null;
+    for (
+      let child = at?.firstElementChild ?? null;
+      child && !next;
+      child = child.nextElementSibling
+    ) {
+      if (CSS.escape(child.localName) === place[1]) {
+        left -= 1;
+        next = left === 0 ? child : null;
+      }
+    }
+    at = next;
+  }
+  return at;
+}
+
+/**
+ * What a batch of the page's changes did in one document: the elements put
+ * in (each under every element it brought) or renamed (`put`), the elements
+ * whose words may read otherwise now (`worded`), and whether an element was
+ * put in, taken out or renamed, which may change what a selector of places
+ * names (`shaped`).
+ */
+interface Changed {
+  put: Element[];
+  shaped: boolean;
+  worded: Element[];
+}
+
+/** `record` read into `changed`, and into `sources` where the document keeps them. */
+function noteChange(
+  record: MutationRecord,
+  changed: Changed,
+  sources: SourcesRead | undefined
+) {
+  const { target } = record;
+  if (record.type === "attributes") {
+    const el = target as Element;
+    changed.put.push(el);
+    changed.shaped = true;
+    if (sources) {
+      indexSource(sources, el);
+    }
+    return;
+  }
+  if (record.type === "characterData") {
+    if (target.parentElement) {
+      changed.worded.push(target.parentElement);
+    }
+    return;
+  }
+  if (target.nodeType === Node.ELEMENT_NODE) {
+    changed.worded.push(target as Element);
+  }
+  for (const node of record.removedNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      changed.shaped = true;
+      if (sources) {
+        unindexSource(sources, node as Element);
+        for (const el of (node as Element).querySelectorAll("*")) {
+          unindexSource(sources, el);
+        }
+      }
+    }
+  }
+  for (const node of record.addedNodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      changed.shaped = true;
+      eachPageElement(node as Element, (el) => {
+        changed.put.push(el);
+        if (sources) {
+          indexSource(sources, el);
+        }
+      });
+    }
+  }
+}
+
+/**
+ * The page's changes `records` taken in (each record in the order it was
+ * made): the elements they put in or take out kept in each document's
+ * sources ({@link sourcesRead}), and each anchor that found nothing marked
+ * to be looked for again where they may make it find something
+ * ({@link mayFind}). Reads the elements the records name and those over
+ * them, never the page's.
+ */
+function heardChanges(records: MutationRecord[]) {
+  const unfound = [...foundBy.values()].filter(
+    (entry) => entry.found === null && !entry.stale
+  );
+  const byDoc = new Map<Document, Changed>();
+  for (const record of records) {
+    const doc = record.target.ownerDocument ?? (record.target as Document);
+    const sources = sourcesRead.get(doc);
+    if (!(sources || unfound.some((entry) => entry.doc === doc))) {
+      continue;
+    }
+    let changed = byDoc.get(doc);
+    if (!changed) {
+      changed = { put: [], shaped: false, worded: [] };
+      byDoc.set(doc, changed);
+    }
+    noteChange(record, changed, sources);
+  }
+  for (const entry of unfound) {
+    const changed = byDoc.get(entry.doc);
+    if (changed && mayFind(entry, changed)) {
+      entry.stale = true;
+    }
+  }
+}
+
+/**
+ * Whether `changed` may make an anchor that found nothing find something
+ * (core `findAnchor`'s parts, each read off what changed alone): an element
+ * put in or renamed that its source, its selector or its name names; the
+ * element its selector names changing, or that element's words; an
+ * element whose words changed or came, or one over it, reading its words.
+ * A mark in the file viewer is looked for after any change, as the viewer
+ * lays its spots out.
+ */
+function mayFind(entry: Kept, changed: Changed): boolean {
+  const { anchor, doc } = entry;
+  const namedThen = entry.named;
+  if (!anchor.frames?.length && readFileSpot(anchor.file)) {
+    return true;
+  }
+  const text = anchor.text?.trim() ?? "";
+  const source = anchorSource(anchor);
+  if (
+    changed.put.some(
+      (el) =>
+        (source !== null && sourceKeyOf(el) === source) ||
+        matchesSelector(el, anchor.selector) ||
+        (text !== "" && givenName(el) === text)
+    ) ||
+    (namedThen && changed.worded.some((el) => namedThen.contains(el))) ||
+    (changed.shaped && namedBy(doc, anchor.selector) !== namedThen)
+  ) {
+    return true;
+  }
+  if (text === "") {
+    return false;
+  }
+  const read = new Set<Element>();
+  const matches: Element[] = [];
+  for (const el of [...changed.worded, ...changed.put]) {
+    wordsUp(el, text, read, matches);
+    if (matches.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** {@link locate} in this page and its same-origin frames: core `findAnchor` alone, over the elements its source names ({@link writtenAt}) and those that read its words ({@link readingAs}). */
 function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
   // A mark in the viewer's file stands on its spot there: a PDF's page, a
   // text's line, the image, the file as a whole.
@@ -2594,35 +3150,10 @@ function findAnchorHere(anchor: PageAnchor): AnchorFound<Element> | null {
     pageSized: pageSizedBox,
     samePage: ({ page }, within) => !!page && page === documentHash(within),
     content: isContent,
-    bySource: (within, file, line) => {
-      const read = pageRead(within);
-      read.sources ??= byKey(read.elements, (el) => {
-        const own = ownSource(el);
-        return own?.file && own.line !== null
-          ? sourceKey(own.file, own.line)
-          : null;
-      });
-      return read.sources.get(sourceKey(file, line)) ?? [];
-    },
-    bySelector: (within, selector) => {
-      try {
-        return within.querySelector(selector);
-      } catch {
-        return null;
-      }
-    },
+    bySource: writtenAt,
+    bySelector: firstNamed,
     textOf,
-    byText: (within, text) => {
-      const read = pageRead(within);
-      read.words ??= byKey(read.elements, (el) => textOf(el) || null);
-      const matches = read.words.get(text) ?? [];
-      // The deepest: the one holding no other match.
-      return (
-        matches.find(
-          (el) => !matches.some((other) => other !== el && el.contains(other))
-        ) ?? null
-      );
-    },
+    byText: readingAs,
   });
 }
 
@@ -2671,63 +3202,70 @@ function describe(el: Element): PinnedElement {
  */
 const THUMB_AREA = 200_000;
 
-/**
- * How long a thumbnail waits for a page that has drawn nothing but its
- * ground to draw something: an app behind a port is still starting when the
- * overlay, in its head, says ready. Our call, inside the 15 s Files gives an
- * unseen page (files/page-thumbs.ts `PAGE_MS`).
- */
-const THUMB_WAIT_MS = 10_000;
 /** After the page changes, how long it settles before it is drawn again: the pane's own wait (PreviewPane `CAPTURE_AFTER_MS`). */
 const THUMB_SETTLE_MS = 1000;
 
-/** Resolves true at the page's next change outside the overlay, false once `ms` pass with none. */
-function pageChanges(ms: number): Promise<boolean> {
-  return new Promise((done) => {
+/**
+ * The viewport's picture once the page has drawn something of its own: a
+ * crop of its bare ground is none (picture.ts), so it is drawn again each
+ * time the page changes and settles. An app behind a port is still
+ * starting when the overlay, in its head, says ready, so the wait lasts
+ * while the page shows life (core bounded.ts `readWhileLive`): each
+ * mutation record outside the overlay, each resource it finishes
+ * (`PerformanceObserver`). A page that stood a quiet spell with only its
+ * ground is drawn as it stands. Null when it never drew, or when a part's
+ * failure was heard (`failedYet`).
+ */
+async function pageDrawn(
+  heard: (message: string) => void,
+  failedYet: () => boolean
+): Promise<string | null> {
+  const draw = () =>
+    cropPicture(
+      { x: scrollX, y: scrollY, w: innerWidth, h: innerHeight },
+      heard,
+      { area: THUMB_AREA, thumbnail: true }
+    );
+  const read = await readWhileLive(async (signal, alive) => {
     const ours = document.querySelector("cawco-overlay");
+    // The next change waited on, told at each sign of the page's life.
+    let changed: (() => void) | undefined;
+    const moved = () => {
+      alive();
+      changed?.();
+    };
     const seen = new MutationObserver((records) => {
       if (records.some((record) => !ours?.contains(record.target))) {
-        finish(true);
+        moved();
       }
     });
-    const bound = setTimeout(() => finish(false), ms);
-    function finish(changed: boolean) {
-      clearTimeout(bound);
-      seen.disconnect();
-      done(changed);
-    }
     seen.observe(document.documentElement, {
       attributes: true,
       characterData: true,
       childList: true,
       subtree: true,
     });
-  });
-}
-
-/**
- * The viewport's picture once the page has drawn something of its own: a
- * crop of its bare ground is none (picture.ts), so it is drawn again each
- * time the page changes and settles, until {@link THUMB_WAIT_MS} pass. Null
- * when it never drew, or when a part's failure was heard (`failedYet`).
- */
-async function pageDrawn(
-  heard: (message: string) => void,
-  failedYet: () => boolean
-): Promise<string | null> {
-  const until = performance.now() + THUMB_WAIT_MS;
-  for (;;) {
-    const png = await cropPicture(
-      { x: scrollX, y: scrollY, w: innerWidth, h: innerHeight },
-      heard,
-      { area: THUMB_AREA, thumbnail: true }
-    );
-    const left = until - performance.now();
-    if (png || failedYet() || left <= 0 || !(await pageChanges(left))) {
-      return png;
+    const loads = new PerformanceObserver(moved);
+    loads.observe({ type: "resource" });
+    try {
+      for (;;) {
+        const png = await draw();
+        if (png || failedYet() || signal.aborted) {
+          return png;
+        }
+        await new Promise<void>((next) => {
+          changed = next;
+          signal.addEventListener("abort", () => next(), { once: true });
+        });
+        changed = undefined;
+        await new Promise((settle) => setTimeout(settle, THUMB_SETTLE_MS));
+      }
+    } finally {
+      seen.disconnect();
+      loads.disconnect();
     }
-    await new Promise((settle) => setTimeout(settle, THUMB_SETTLE_MS));
-  }
+  });
+  return read.kind === "answered" ? read.value : await draw();
 }
 
 /**
@@ -2737,14 +3275,13 @@ async function pageDrawn(
  * the frame sharing its process).
  *
  * `png` is drawn in `scheme`, the one the page shows. A page that draws in
- * the host's theme is drawn in the other scheme too, from an unpainted copy
- * (schemes.ts), as `other`; `single` says the page looks the same in both (a
- * page with no dark styles, or a preview, which keeps its own scheme), and
+ * the host's theme says it is not `single`: the hub draws it in the other
+ * scheme in its own machine's browser (hub artifacts `keepThumbnail`), so
+ * this page is never copied to draw it. A preview keeps its own scheme, and
  * its one picture stands for both.
  */
 async function thumbnail(): Promise<{
   error?: string;
-  other: string | null;
   png: string | null;
   scheme: Scheme;
   single: boolean;
@@ -2756,38 +3293,19 @@ async function thumbnail(): Promise<{
   };
   const png = await pageDrawn(heard, () => error !== undefined);
   const shown = themesWithHost() ? hostTheme : null;
-  if (!(png && shown)) {
-    return {
-      png,
-      scheme:
-        shown ??
-        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
-      other: null,
-      single: !!png,
-      // A page that drew nothing but its ground is said by no picture alone.
-      ...(png || error === undefined ? {} : { error }),
-    };
-  }
-  // The other scheme undrawn leaves that scheme without a thumbnail, never this one's picture in its place.
-  const drawn = await drawInScheme(shown === "dark" ? "light" : "dark", {
-    area: THUMB_AREA,
-    into: shadow,
-    theme: themeRoot,
-    failed: heard,
-  });
   return {
     png,
-    scheme: shown,
-    other: drawn.same ? null : drawn.png,
-    single: drawn.same,
+    scheme:
+      shown ??
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+    single: !!png && !shown,
+    // A page that drew nothing but its ground is said by no picture alone.
+    ...(png || error === undefined ? {} : { error }),
   };
 }
 
 /** The page's root's tag in Comment mode: the word the design and the commenting page use. */
 const WHOLE_PAGE = "Whole page";
-
-/** The most of an element's words its hover label quotes, characters. Our call: a button's or a heading's whole, a paragraph's start. */
-const LABEL_WORDS = 40;
 
 /** Whether `el` draws words of its own: a text node of its own that says something, not only its children's. */
 const drawsWords = (el: Element): boolean =>
@@ -2824,16 +3342,19 @@ function labelOf(el: Element): string {
     return `${named} — ${frameOrigin(el)}`;
   }
   const words = drawsWords(el) ? wordsOf(el) : "";
-  const quoted = words
-    ? ` "${words.length > LABEL_WORDS ? `${words.slice(0, LABEL_WORDS - 1).trimEnd()}…` : words}"`
-    : "";
+  const quoted = words ? ` "${quote(words)}"` : "";
   const source = sourceOf(el);
   return `${named}${quoted}${source?.file ? ` — ${source.file}:${source.line ?? "?"}` : ""}`;
 }
 
 /** The element under the pointer in Comment mode, drawn at rest unless a chosen one stands ({@link paint}); none clears it. */
 function hover(el: Element | null) {
-  hovered = el?.isConnected ? el : null;
+  const next = el?.isConnected ? el : null;
+  // The same element under a pointer that moved on it: drawn as it stands.
+  if (next === hovered) {
+    return;
+  }
+  hovered = next;
   paint();
 }
 
@@ -2865,34 +3386,53 @@ function pointed(
   });
 }
 
+/** Where the pointer last moved in Comment mode, viewport px, while a frame to look there is asked for. */
+let pointerAt: { x: number; y: number } | null = null;
+
+/**
+ * What the pointer rests on in Comment mode, looked for once a frame at
+ * its latest place ({@link pointerAt}): the hit test and the outline's
+ * reads take the layout the frame has, and moves between two frames are
+ * one look. Looked for in each move, every move laid the page out and
+ * computed its style again, the outline's writes of the last one between.
+ */
+function lookWherePointed() {
+  const at = pointerAt;
+  pointerAt = null;
+  if (!(at && commenting())) {
+    return;
+  }
+  const el = contentAt(at.x, at.y);
+  // Over an option's pick a press picks, so nothing stands to be pinned there.
+  const picking = !!el && !!optionOf(el);
+  layer.classList.toggle("picking", picking);
+  if (picking) {
+    pointing += 1;
+    hover(null);
+    return;
+  }
+  // Over an embed, nothing of this page's stands while its answer comes:
+  // the target its last answer named stays, or none.
+  if (embeds.bridged(el) && !(hovered && embeds.read(hovered)?.frame === el)) {
+    hover(null);
+  }
+  pointed(el, at.x, at.y, (found) => {
+    if (commenting()) {
+      hover(found);
+    }
+  });
+}
+
 window.addEventListener(
   "mousemove",
   (event) => {
     if (!commenting()) {
       return;
     }
-    const el = contentAt(event.clientX, event.clientY);
-    // Over an option's pick a press picks, so nothing stands to be pinned there.
-    const picking = !!el && !!optionOf(el);
-    layer.classList.toggle("picking", picking);
-    if (picking) {
-      pointing += 1;
-      hover(null);
-      return;
+    if (!pointerAt) {
+      requestAnimationFrame(lookWherePointed);
     }
-    // Over an embed, nothing of this page's stands while its answer comes:
-    // the target its last answer named stays, or none.
-    if (
-      embeds.bridged(el) &&
-      !(hovered && embeds.read(hovered)?.frame === el)
-    ) {
-      hover(null);
-    }
-    pointed(el, event.clientX, event.clientY, (found) => {
-      if (commenting()) {
-        hover(found);
-      }
-    });
+    pointerAt = { x: event.clientX, y: event.clientY };
   },
   true
 );
@@ -3656,19 +4196,16 @@ let picturesTimer: ReturnType<typeof setTimeout> | undefined;
 /** The pictures of what is unheard, to the hub now. */
 async function postPictures(): Promise<void> {
   const pictures = await markPictures();
-  // One post carries at most COMMENT_LIMITS.pictures: the rest follow in posts of their own, so no mark goes without its picture here.
-  for (let at = 0; at < pictures.length; at += COMMENT_LIMITS.pictures) {
-    await artifact
-      .pictures({
-        pictures: pictures.slice(at, at + COMMENT_LIMITS.pictures),
-        url: location.href,
-      })
-      .catch((error: unknown) => {
-        console.warn(
-          `[cawco] the marks' pictures did not reach the hub: ${error instanceof Error ? error.message : String(error)}`
-        );
-      });
+  if (pictures.length === 0) {
+    return;
   }
+  await artifact
+    .pictures({ pictures, url: location.href })
+    .catch((error: unknown) => {
+      console.warn(
+        `[cawco] the marks' pictures did not reach the hub: ${error instanceof Error ? error.message : String(error)}`
+      );
+    });
 }
 
 /** The person marked this page: once they pause, its pictures of what is unheard go to the hub. A canvas's picture is its own. */
@@ -3682,36 +4219,30 @@ function picturesLater() {
 
 type HostMessage = Record<string, unknown>;
 
-/** The most boxes a host says it covers the page with. Our call: a list and a card. */
-const COVERED_MOST = 4;
-
 /** The host's covered boxes, the viewport's px; each finite and sized, or left out. */
 /** The most room the host may keep under the page's foot, px: a floating bar's, never a page's. */
+// @limit measured: a floating host bar's height on screen, in px; a box taller than that is the host's page, not its bar
 const FOOT_ROOM_MOST = 200;
 
 function coveredOf(value: unknown): Box[] {
-  return (Array.isArray(value) ? value.slice(0, COVERED_MOST) : []).flatMap(
-    (raw) => {
-      const box = raw as Partial<Record<keyof Box, unknown>> | null;
-      const [x, y, w, h] = [box?.x, box?.y, box?.w, box?.h].map((n) =>
-        typeof n === "number" && Number.isFinite(n) ? n : Number.NaN
-      );
-      return [x, y, w, h].some(Number.isNaN) || w <= 0 || h <= 0
-        ? []
-        : [{ x, y, w, h }];
-    }
-  );
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const box = raw as Partial<Record<keyof Box, unknown>> | null;
+    const [x, y, w, h] = [box?.x, box?.y, box?.w, box?.h].map((n) =>
+      typeof n === "number" && Number.isFinite(n) ? n : Number.NaN
+    );
+    return [x, y, w, h].some(Number.isNaN) || w <= 0 || h <= 0
+      ? []
+      : [{ x, y, w, h }];
+  });
 }
 
 const idOf = (message: HostMessage) =>
   typeof message.id === "string" ? message.id : null;
 
-/** A host's list of strings, its other entries left out; none when it is no list. Our bound: 200. */
+/** A host's list of strings, its other entries left out; none when it is no list. */
 const strings = (value: unknown): string[] =>
   Array.isArray(value)
-    ? value
-        .filter((one): one is string => typeof one === "string")
-        .slice(0, 200)
+    ? value.filter((one): one is string => typeof one === "string")
     : [];
 
 /**
@@ -3770,8 +4301,57 @@ function stageAsks(): Record<string, (message: HostMessage) => void> {
   );
 }
 
+/** Tune (core stage-tune.ts): the element the person clicks, read, traced, drawn and checked once kept. */
+const tune = startTune({
+  own: (node) =>
+    !!(
+      node.nodeType === Node.ELEMENT_NODE
+        ? (node as Element)
+        : node.parentElement
+    )?.closest(OVERLAY_OWN),
+  post,
+});
+
+/** Tune's asks of the page, each read by its own reader. */
+function tuneAsks(): Record<string, (message: HostMessage) => void> {
+  return {
+    [TUNE_PICK]: (message) => {
+      const said = tunePickOf(message);
+      if (said) {
+        tune.pick(said.on);
+      }
+    },
+    [TUNE_SELECT]: (message) => {
+      const said = tuneSelectOf(message);
+      if (said) {
+        tune.select(said.x, said.y, said.ask);
+      }
+    },
+    [TUNE_PREVIEW]: (message) => {
+      const said = tunePreviewOf(message);
+      if (said) {
+        tune.preview(said.id, said.changes, said.ask);
+      }
+    },
+    [TUNE_CLEAR]: (message) => {
+      const said = tuneClearOf(message);
+      if (said) {
+        tune.clear(said.id);
+      }
+    },
+    [TUNE_KEPT]: (message) => {
+      const said = tuneKeptOf(message);
+      if (said) {
+        tune.kept(said.id, said.changes, said.ask);
+      }
+    },
+  };
+}
+
 const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
   {
+    // Tune: an element chosen by a click or a point, its changes drawn, cleared, kept.
+    ...tuneAsks(),
     "cawco:hello": (message) => {
       greeted = true;
       ready();
@@ -3844,12 +4424,13 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         })
       );
     },
-    // A component artifact's stage view from the design graph's view card: its scheme, the width he picked, motion.
+    // A component artifact's stage view from the design graph's view card: its scheme, the width he picked and the screen it stands for, motion.
     "cawco:canvas-view": (message) => {
       const view = message.view as Record<string, unknown> | undefined;
       if (!view || typeof view !== "object") {
         return;
       }
+      const screen = VIEW_SCREENS.find((one) => one === view.screen);
       const widths = Array.isArray(view.widths)
         ? view.widths.filter(
             (one): one is number =>
@@ -3862,6 +4443,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
             ...(PREVIEW_SCHEMES.some((scheme) => scheme === view.scheme)
               ? { scheme: view.scheme }
               : {}),
+            ...(screen ? { screen } : {}),
             ...("widths" in view
               ? { widths: widths?.length ? widths : null }
               : {}),
@@ -4049,12 +4631,19 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     "cawco:covered": (message) => pins.cover(coveredOf(message.boxes)),
     // What the host's chrome floats over the page's foot (Changed since you
     // looked), px: the page scrolls that much further, so its last line
-    // comes clear of it.
+    // comes clear of it. Fit to the page in the next frame the window's size
+    // holds in (steady-frame.ts), and only for a room that changed: drawn
+    // here, every frame of a split's drag laid the page out mid-resize.
     "cawco:foot-room": (message) => {
       const px = typeof message.px === "number" ? message.px : 0;
-      keepFoot(Number.isFinite(px) ? Math.min(px, FOOT_ROOM_MOST) : 0);
-      pins.draw();
+      if (keepFoot(Number.isFinite(px) ? Math.min(px, FOOT_ROOM_MOST) : 0)) {
+        steadyFrame(pins.draw);
+      }
     },
+    // The host's split is dragged across the page's window (`resizing`), or
+    // let go: what reads the page after a resize waits for the drag's end
+    // (steady-frame.ts).
+    "cawco:resizing": (message) => setResizing(message.resizing === true),
     // Asked as `cawco:capture`, answered as `cawco:captured`: a host in this
     // same window hears its ask and this answer, and neither is the other.
     // A picture that throws is answered too, with why: unanswered, the host

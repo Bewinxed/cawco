@@ -28,6 +28,12 @@ import { SESSION_ROLES } from "@cawco/core/delegate-types";
 import { everyOf } from "@cawco/core/every-of";
 import { MEMORY_ROLES } from "@cawco/core/fleet";
 import {
+  CAUSE_KINDS,
+  FLEET_WATCH_SIGNALS,
+  HIT_CLOSES,
+} from "@cawco/core/fleet-watch";
+import { AGY_METHODS } from "@cawco/core/harness/agy-account";
+import {
   EFFORT_LEVELS,
   HARNESSES,
   type HarnessKind,
@@ -40,6 +46,7 @@ import { HARNESS_CONFIG_KINDS } from "@cawco/core/harness-config";
 import { IMAGE_PROVIDERS } from "@cawco/core/image-generation";
 import { type CheckoutMove, LANDS_MODES } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
+import { OUTSIDER_RULES } from "@cawco/core/outsiders";
 import { HELPERS, STEP_LISTS } from "@cawco/core/own-tools";
 import {
   PLAN_EDIT_KINDS,
@@ -52,7 +59,8 @@ import {
   type SendPayload,
   type SpawnPayload,
 } from "@cawco/core/protocol";
-import { RELAY_PROVIDERS, RELAY_STATES } from "@cawco/core/relays";
+import { REACH_RIGHTS } from "@cawco/core/reach-rights";
+import { RELAY_STATES } from "@cawco/core/relays";
 import {
   CHECK_OUTCOMES,
   ROUTINE_OUTCOMES,
@@ -116,6 +124,7 @@ import {
   ParkedAskShape,
   ProjectNoteSchema,
   ProjectOfferReasonSchema,
+  ReadingRoomSchema,
   RefusalReachSchema,
   RelayReachSchema,
   RoutineMadeBySchema,
@@ -178,7 +187,6 @@ import {
   AttemptAskSchema,
   AuthorizationServerMetadataSchema,
   CacheTtlSchema,
-  CommentDirectionSchema,
   CompactionMoveBodySchema,
   ContinueRequestSchema,
   DelegateRequestKindSchema,
@@ -186,7 +194,9 @@ import {
   DesignFindingSchema,
   DesignOfferAnswerSchema,
   DesignProposalFileSchema,
+  ExternalWriteKindSchema,
   FolderMoveStateSchema,
+  InboundOriginSchema,
   InboundViaSchema,
   InstanceKindSchema,
   InstanceTitleSourceSchema,
@@ -452,22 +462,6 @@ export const agentTools = sqliteTable(
     version: text("version"),
     method: text("method"),
     detail: text("detail"),
-    /**
-     * For a tool with its own sign-in: whether it is signed in there, as the
-     * machine last read it, in its own word (core `NamedToolSignin.state`);
-     * null when the machine said nothing of it.
-     */
-    signinState: text("signin_state"),
-    /** When that sign-in was read (core `ToolSignin.at`). */
-    signinAt: timestamp("signin_at"),
-    /** What that read said when it said neither (core `ToolSignin.detail`). */
-    signinDetail: text("signin_detail"),
-    /**
-     * The sign-in as migration 0424 found it stored, kept as it was when it
-     * did not read (db/machine-columns-unread.ts): read as signed out until
-     * the machine says it again.
-     */
-    signinUnread: text("signin_unread"),
     /** Whose the copy there is, as the machine judged it (core `ToolCopy`); null from an older machine, or with no copy. */
     copy: storedJson(ToolCopySchema)("copy"),
     /** While the copy there is one its CawCo does not run: the version it runs (core `ToolWants`). */
@@ -631,7 +625,7 @@ export const projects = sqliteTable("projects", {
   /**
    * Where the project's tasks live (§5.2 of the Projects spec): CawCo's own
    * files in the project folder, alone or with GitHub Issues or Linear as
-   * the record of each task's issue fields (tracker.ts, its watch that syncs: `watches`).
+   * the record of each task's issue fields (sync.ts, its watch that syncs: `watches`).
    */
   tracker: storedEnum(z.enum(TRACKERS))("tracker").notNull().default("cawco"),
   /**
@@ -665,6 +659,15 @@ export const projects = sqliteTable("projects", {
   attemptsHearComments: integer("attempts_hear_comments", { mode: "boolean" })
     .notNull()
     .default(true),
+  /**
+   * What an event from someone the outside service does not vouch for does
+   * (core outsiders.ts): `hold` it on its task or item in Needs you until
+   * the person moves it on, nothing started; or `start` a session as for
+   * anyone's, their words inside the untrusted-data block.
+   */
+  outsiders: storedEnum(z.enum(OUTSIDER_RULES))("outsiders")
+    .notNull()
+    .default("hold"),
   /**
    * Whether the project's sessions, Caw among them, may change what his
    * chat and each kind of trigger run as (project-settings.ts `set_caw`,
@@ -788,7 +791,7 @@ export const projects = sqliteTable("projects", {
   createdAt: stampedNow("created_at"),
 });
 
-/** Where a project's tasks live: CawCo's files alone, or an outside tracker beside them (tracker.ts). */
+/** Where a project's tasks live: CawCo's files alone, or an outside tracker beside them (sync.ts). */
 export type Tracker = import("@cawco/core/trackers").Tracker;
 
 /**
@@ -1150,7 +1153,7 @@ export const projectPlaces = sqliteTable(
  * (server.ts `learnRemote`), set by `link_repo`, or made by publishing a
  * folder (`create_repo`). A checkout of a linked repository on any machine
  * is known as the project by it, and GitHub events and pull requests of
- * every linked repository reach the project (ingress.ts, relay.ts).
+ * every linked repository reach the project (clock.ts, relay.ts).
  */
 export const projectLinks = sqliteTable(
   "project_links",
@@ -1646,6 +1649,10 @@ export const delegateTypes = sqliteTable("delegate_types", {
   startsWithAll: integer("starts_with_all", { mode: "boolean" })
     .notNull()
     .default(false),
+  /** Its sessions start from fresh context by design (core `DelegateType.freshContext`); false: it builds. */
+  freshContext: integer("fresh_context", { mode: "boolean" })
+    .notNull()
+    .default(false),
   createdAt: timestamp("created_at").notNull(),
 });
 
@@ -2079,8 +2086,6 @@ export const workItems = sqliteTable(
     /** A declared wait on work the delegate started; the hub wakes it at this time. */
     waitUntil: timestamp("wait_until"),
     waitReason: text("wait_reason"),
-    /** Deadline plus grace while awaiting the harness's next turn read. */
-    waitResumeBy: timestamp("wait_resume_by"),
     /**
      * When an interrupt stopped its turn, or the sweep found its session
      * asleep past its limit, while that holds it: nothing the hub sends on
@@ -2578,10 +2583,6 @@ export const sentMessages = sqliteTable(
       table.originKind,
       table.acceptedAt
     ),
-    // The person's words over every session in a time window (db/sends.ts
-    // `personSaidIn`, a project's nightly memory run): with only the index
-    // above, SQLite walked every send's entry of it to find his.
-    index("sent_messages_origin_time").on(table.originKind, table.acceptedAt),
     // The sends still pending, oldest first, fleet-wide (db/sends.ts
     // `pendingSends`, `owedSessionsHeld`, `unkeptSends`): a handful of rows,
     // where `state` alone named every send the hub ever kept.
@@ -3168,6 +3169,15 @@ export const accounts = sqliteTable(
     /** Where its unfinished setup stands (core `AccountSetupStep`); null once done. */
     setupStep: storedEnum(z.enum(ACCOUNT_SETUP_STEPS))("setup_step"),
     /**
+     * An Antigravity account's sign-in method (core `Account.agy`), set when
+     * it is made; null for every other provider.
+     */
+    agyMethod: storedEnum(z.enum(AGY_METHODS))("agy_method"),
+    /** The Google Cloud project its method names (Gemini Enterprise, Agent Platform); null when none. */
+    agyGcpProject: text("agy_gcp_project"),
+    /** The Google Cloud location beside {@link agyGcpProject}. */
+    agyGcpLocation: text("agy_gcp_location"),
+    /**
      * When the hub last checked, with one turn as the account, whether
      * Claude Code still refuses it account-wide (hub accounts.ts
      * `checkRefusal`); null when never. Kept here so a hub restart keeps
@@ -3233,8 +3243,8 @@ export const strandedSessions = sqliteTable("stranded_sessions", {
   since: stampedNow("since"),
   /**
    * The account that left it, by id, and that account's provider; null on a
-   * row stranded before 0444. A session left by a ChatGPT plan (core
-   * `isChatgptPlan`) goes back on that plan alone, once it is signed in on
+   * row stranded before 0444. A session left by a one plan (core
+   * `isOnePlan`) goes back on that plan alone, once it is signed in on
    * its machine again, and on no other (launch-accounts.ts `accountLaunch`).
    * No reference: a removed account's id stays named here.
    */
@@ -3448,8 +3458,8 @@ export const accountWindows = sqliteTable(
 );
 
 /**
- * Each account's model catalog, as its Claude Code answered a probe's
- * initialize (hub accounts.ts `refreshCatalog`), and the effort each model ran at when a
+ * Each account's model catalog, as its harness answered a probe
+ * (hub accounts.ts `refreshCatalog`), the agent build that read it, and the effort each model ran at when a
  * session asked for none. Kept so a picker has the account's models with
  * nothing running, across agent and hub restarts.
  */
@@ -3459,6 +3469,14 @@ export const accountCatalogs = sqliteTable("account_catalogs", {
     .references(() => accounts.id, { onDelete: "cascade" }),
   models: storedJson(z.array(ModelInfoSchema))("models").notNull(),
   readAt: timestamp("read_at").notNull(),
+  /**
+   * The agent build that read it, as its machine registered (core
+   * `BuildInfo`): a machine on a newer build reads it again at once (hub
+   * accounts.ts `readByOlder`). Null for one read before builds were kept,
+   * or on a machine that named none.
+   */
+  readByVersion: text("read_by_version"),
+  readByCommit: text("read_by_commit"),
 });
 
 /** The effort a model ran at on an account when a session asked for none, one row per model; kept as the catalog is read again. */
@@ -4066,7 +4084,7 @@ export const turnCuts = sqliteTable(
       .references(() => instances.id, { onDelete: "cascade" }),
     /** When the hub sent the interrupt. */
     at: timestamp("at").notNull(),
-    /** Its cause as a line reads it: "your Stop", "obelisk's pause until 20:53". */
+    /** Its cause as a line reads it: "your Stop", "build-box's pause until 20:53". */
     cause: text("cause").notNull(),
     /** The calls running as it came, by their harness's id: a failed answer to one is the cut's. */
     calls: storedJson(z.array(z.string()))("calls").notNull(),
@@ -4613,6 +4631,8 @@ export const cardSettlings = sqliteTable(
     signed: text("signed"),
     settledAt: timestamp("settled_at"),
     takenBackAt: timestamp("taken_back_at"),
+    /** When its writer withdrew the card (`question_close` as withdrawn): the member has it no more, for good. */
+    withdrawnAt: timestamp("withdrawn_at"),
     /** The kind it was filed under. */
     kind: text("kind"),
   },
@@ -4663,6 +4683,71 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
   body: text("body").notNull(),
   at: timestamp("at").notNull(),
 });
+
+/**
+ * Fleet watch's causes (fleet-watch.ts): every episode with one fingerprint
+ * (core usability-feedback.ts `feedbackFingerprint`) in one project, and the
+ * overseer's verdict on it. Kept once a session moves on, so a recurrence is
+ * counted, a verdict is remembered (a model slip leaves nothing else), and a
+ * cause that needs work files one task.
+ */
+export const fleetWatchCauses = sqliteTable(
+  "fleet_watch_causes",
+  {
+    projectId: projectKey(),
+    fingerprint: text("fingerprint").notNull(),
+    /** The signal that first opened it (core `FleetWatchSignal`). */
+    signal: text("signal", { enum: FLEET_WATCH_SIGNALS }).notNull(),
+    /** The tool, as the fingerprint names it: a CawCo tool's own name, another lowercased, `harness:<kind>`. */
+    tool: text("tool").notNull(),
+    /** Its identity, the normalised clause or refusal: what a title quotes. */
+    identity: text("identity").notNull(),
+    /** The overseer's class of it (core `CAUSE_KINDS`); null until decided. */
+    verdict: text("verdict", { enum: CAUSE_KINDS }),
+    /** What happens and why, with the evidence, as the overseer wrote it. */
+    finding: text("finding"),
+    decidedAt: timestamp("decided_at"),
+    /** The task filed for it, set once. */
+    taskId: text("task_id"),
+    /** The issue its task's filing made, when one posted. */
+    issueUrl: text("issue_url"),
+    firstAt: stampedNow("first_at"),
+    lastAt: stampedNow("last_at"),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.fingerprint] })]
+);
+
+/**
+ * Fleet watch's hits (fleet-watch.ts): one row per episode that has a
+ * fingerprint, its cause's record of which sessions it reached and how far
+ * each was told. Each rung's time is written once; open hits are read back
+ * at the hub's start, so a restart tells nobody twice.
+ */
+export const fleetWatchHits = sqliteTable(
+  "fleet_watch_hits",
+  {
+    id: text("id").primaryKey(),
+    projectId: projectKey(),
+    fingerprint: text("fingerprint").notNull(),
+    instanceId: sessionColumn("instance_id")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    harness: text("harness").notNull(),
+    openedAt: stampedNow("opened_at"),
+    /** The signal's words as its line said them. */
+    line: text("line").notNull(),
+    toldSelfAt: timestamp("told_self_at"),
+    toldStewardAt: timestamp("told_steward_at"),
+    toldPersonAt: timestamp("told_person_at"),
+    closedAt: timestamp("closed_at"),
+    /** Why it closed: `progress`, `steered`, `left`, `ended`. */
+    closedBy: text("closed_by", { enum: HIT_CLOSES }),
+  },
+  (table) => [
+    index("fleet_watch_hits_cause").on(table.projectId, table.fingerprint),
+    index("fleet_watch_hits_open").on(table.instanceId, table.closedAt),
+  ]
+);
 /** The one row of {@link openrouterConnection}. */
 export const OPENROUTER_CONNECTION_ID = "openrouter";
 
@@ -5294,6 +5379,8 @@ export const presenceClients = sqliteTable("presence_clients", {
   lockedAt: timestamp("locked_at"),
   /** What read a machine's desktop, for the log. */
   source: text("source"),
+  /** The room the person reads in there (core `ReadingRoom`), as its last beat said it; null when it measures none. */
+  room: storedJson(ReadingRoomSchema)("room"),
   /** The client's own clock when it said this, epoch ms. */
   saidAt: integer("said_at").notNull(),
   /** When the hub heard it. */
@@ -5788,7 +5875,7 @@ export const artifacts = sqliteTable(
     pick: storedEnum(z.enum(ARTIFACT_PICKS))("pick"),
     /** The panel head's one line under its name: what the person does here, in their words. Empty on a row made before it, and on the person's own composer canvas. */
     ask: text("ask").notNull().default(""),
-    /** What every surface names it by to the person: the panel head, the artifacts menu, Needs you, chips, push text. Written by its agent in plain words (core `ARTIFACT_TITLE_LIMIT`); empty on a row made before titles were kept. `name` stays its slug for agents and URLs. */
+    /** What every surface names it by to the person: the panel head, the artifacts menu, Needs you, chips, push text. Written by its agent in plain words; empty on a row made before titles were kept. `name` stays its slug for agents and URLs. */
     title: text("title").notNull().default(""),
     /**
      * The person's own canvas, opened in the composer (artifacts service.ts
@@ -6198,6 +6285,21 @@ export const artifactUpdates = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.artifactId, table.seq] })]
 );
+
+/**
+ * What the hub let go each time it replaced an artifact's doc with one
+ * holding its live content alone (artifacts/shed.ts, core doc-swap.ts
+ * `Retired`): every client and deletion the replaced docs held, and the
+ * client that wrote the doc now. A device whose copy names one of those
+ * clients holds a replaced doc, and is told to take the new one. None for
+ * an artifact whose doc was never replaced.
+ */
+export const artifactRetired = sqliteTable("artifact_retired", {
+  artifactId: text("artifact_id")
+    .primaryKey()
+    .references(() => artifacts.id, { onDelete: "cascade" }),
+  retired: yjsUpdate("retired").notNull(),
+});
 
 /**
  * A page's store (artifacts/page-stores.ts): the Yjs document a page on
@@ -6637,23 +6739,39 @@ export const connectionAreas = sqliteTable(
 );
 
 /**
- * One event from outside (Projects spec §5.5 Ingress, ingress.ts), stored
- * once under (source, delivery key) however many paths bring it in: a
- * GitHub poll and a webhook of one change carry the same natural key
- * (`pr:12:merged`), so the second insert finds the row and does nothing.
+ * One event from outside (provider spec §2.5, hub intake.ts), stored once
+ * per project under (source, delivery key) however many paths bring it in:
+ * a GitHub poll and a webhook of one change carry the same natural key
+ * (`pr:12:merged`), so the second insert finds the row and does nothing;
+ * a second project that watches the same repository stores its own. The
+ * door's subscribers (links, sync, lifecycle, routing) run for it in its
+ * project's turn, then mark it `processed_at`; one a stopped hub left
+ * unprocessed runs again at start.
  */
 export const inboundEvents = sqliteTable(
   "inbound_events",
   {
     id: text("id").primaryKey(),
-    /** `github:<owner>/<repo>`, or `conn:<connection>:<tool>`. */
+    /** `github:<owner>/<repo>`, `conn:<connection>:<tool>`, or `hook:<relay id>`. */
     source: text("source").notNull(),
-    /** Natural, never a transport's delivery id: `pr:12:merged`, `comment:991`, `<id>:<version>`. */
+    /** Natural, never a transport's delivery id: `pr:12:merged`, `issue:4:closed@1764050000000`, `comment:991`, `<id>:<version>`. */
     deliveryKey: text("delivery_key").notNull(),
-    /** `pr.opened`, `pr.merged`, `pr.closed`, `issue.opened`, `issue.closed`, `issue.labeled`, `comment.created`, `discussion.created`, `discussion_comment.created`, `item`. */
+    /** `pr.opened`, `pr.merged`, `pr.closed`, `pr.reopened`, `issue.opened`, `issue.closed`, `issue.reopened`, `issue.labeled`, `comment.created`, `discussion.created`, `discussion_comment.created`, `item`, or a relay's own type. */
     kind: text("kind").notNull(),
     projectId: projectKey(),
-    /** The event as ingress.ts normalised it, JSON, at most 64 KB (cut with a marker). */
+    /** The watch it came through; null for a relay's generic delivery, or a watch since gone. */
+    watchId: text("watch_id").references(() => watches.id, {
+      onDelete: "set null",
+    }),
+    /** The mirror row of the item it happened to; null when it names none, or for an event stored before the mirror. */
+    itemId: text("item_id").references(() => externalItems.id, {
+      onDelete: "set null",
+    }),
+    /** Who caused it; null on an event stored before the door read it. */
+    origin: storedEnum(InboundOriginSchema)("origin"),
+    /** The task it is about: the one linking its item, or the one a merge moved; null while none. */
+    taskId: text("task_id"),
+    /** The event as the door normalised it, JSON, at most 64 KB (cut with a marker). */
     payload: text("payload").notNull(),
     receivedAt: timestamp("received_at").notNull(),
     via: storedEnum(InboundViaSchema)("via").notNull(),
@@ -6665,21 +6783,31 @@ export const inboundEvents = sqliteTable(
     }),
     /** When it was handed on: its routine's run filed, or the conversation's wake that carried it. */
     handledAt: timestamp("handled_at"),
+    /** When its subscribers last ran to the end; null while they have not. */
+    processedAt: timestamp("processed_at"),
   },
   (table) => [
-    uniqueIndex("inbound_events_delivery").on(table.source, table.deliveryKey),
+    uniqueIndex("inbound_events_delivery").on(
+      table.projectId,
+      table.source,
+      table.deliveryKey
+    ),
     index("inbound_events_project").on(table.projectId, table.receivedAt),
     index("inbound_events_inbox").on(table.projectId, table.routedTo),
     // A route's delete sets its events' `route_id` null by key.
     index("inbound_events_route")
       .on(table.routeId)
       .where(sql`${table.routeId} is not null`),
+    // What a stopped hub left: read at start.
+    index("inbound_events_unprocessed")
+      .on(table.receivedAt)
+      .where(sql`${table.processedAt} is null`),
   ]
 );
 
 /**
  * A rule that sends a project's matching inbound events to a routine
- * (ingress.ts). Every condition set must hold; the oldest enabled route
+ * (event-routes.ts). Every condition set must hold; the oldest enabled route
  * that matches takes the event.
  */
 export const eventRoutes = sqliteTable(
@@ -6727,32 +6855,21 @@ export const eventRouteKinds = sqliteTable(
   (table) => [primaryKey({ columns: [table.routeId, table.kind] })]
 );
 
-/** Where one GitHub resource's poll stands: its ETag, its high-water mark, and its counts. */
-export interface GitHubCursor {
-  etag: string | null;
-  /** 304s answered: polls that cost nothing. */
-  notModified: number;
-  polls: number;
-  /** The newest `updated_at` taken in, ms: events at or after it are looked for. */
-  since: number;
-}
-
 /**
  * A watch (provider spec §2.4): one container of one outside service a
  * project follows through one connection. `provider` is `github` (a
  * repository, `owner/repo`, on `host` github.com), `linear` (a team, by
  * its id, on linear.app) or `connection` (a connector poll, its container
- * its own id). It replaces the project's GitHub poller (ingress.ts), its
- * tracker binding (tracker.ts: `sync` not `off`) and its connector polls.
+ * its own id). It replaces the project's GitHub poller (clock.ts), its
+ * tracker binding (sync.ts: `sync` not `off`) and its connector polls.
  *
- * Until the tracker sync reads the event poll's revisions, two polls read
- * a GitHub watch that syncs: the event poll, whose state is the row's
- * `reason`, `polled_at` and `resume_at` and whose streams are the
- * resources (github.ts), and the sync's own, whose state is in
- * `settings` (`sync*`) and whose streams are `sync:issues` and
- * `sync:comments`. `enabled`: the event poll reads it (a GitHub watch the
- * project follows, a connector poll switched on); a watch made only by
- * binding a tracker is not, and the sync reads it all the same.
+ * One poll reads a watch (clock.ts), its state the row's `reason`,
+ * `polled_at` and `resume_at`, its streams its provider's (providers
+ * github/ingest.ts, linear/ingest.ts); a watch that syncs (`sync` not
+ * `off`) has the tracker sync read the revisions and comments that poll
+ * hands the door (sync.ts). `enabled`: the poll reads it (a GitHub watch
+ * the project follows, every watch that syncs, a connector poll switched
+ * on).
  */
 export const watches = sqliteTable(
   "watches",
@@ -6779,9 +6896,9 @@ export const watches = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
     /** Where its sync stands (core `TrackerSyncState`); null while it does not sync. */
     state: storedEnum(TrackerSyncStateSchema)("state"),
-    /** Why its event poll stopped short, or null. */
+    /** Why its poll stopped short, or null. */
     reason: text("reason"),
-    /** The service's rate limit holds its event poll back until then. */
+    /** The service's rate limit holds its poll back until then. */
     resumeAt: timestamp("resume_at"),
     polledAt: timestamp("polled_at"),
     /** `owner`, or the id of the session that made it. */
@@ -6805,8 +6922,8 @@ export const watches = sqliteTable(
 /**
  * Where one stream of a watch stands ({@link WatchCursor}): a GitHub
  * resource's (`issues`, `pulls`, `comments`, `issueEvents`,
- * `discussions`), the tracker sync's own (`sync:issues`, `sync:comments`),
- * or a connector poll's (`items`: there once it has looked, its items its
+ * `discussions`, a syncing watch's `board:<project id>`), a Linear team's
+ * (`issues`, `comments`), or a connector poll's (`items`: there once it has looked, its items its
  * `external_items` of kind `record`).
  */
 export const watchCursors = sqliteTable(
@@ -6826,7 +6943,7 @@ export const watchCursors = sqliteTable(
 );
 
 /**
- * A task linked to its issue by the tracker sync (tracker.ts): what the
+ * A task linked to its issue by the tracker sync (sync.ts): what the
  * two last agreed on (the baseline of their three-way merge: the `synced_`
  * columns and the {@link trackerLinkSyncedLabels} rows), and who opened
  * the issue. The issue itself is the task's record link (`task_links`,
@@ -6851,7 +6968,7 @@ export const trackerLinks = sqliteTable(
     syncedDescription: text("synced_description"),
     /** The stage the task stood in when they agreed. */
     syncedStage: text("synced_stage"),
-    /** The issue's state, as tracker.ts names it (`open`, `closed:completed`, a Linear state's id). */
+    /** The issue's state, as sync.ts names it (`open`, `closed:completed`, a Linear state's id). */
     syncedState: text("synced_state"),
     /** GitHub: the Status option its Project item stood in; null when not on the Project, no Status, or no Project. */
     syncedStatus: text("synced_status"),
@@ -6865,6 +6982,13 @@ export const trackerLinks = sqliteTable(
      * never put its task where an agent takes it: they wait for you.
      */
     unvouched: text("unvouched"),
+    /**
+     * Why the sync's last round of this task and its issue stopped short
+     * (an update or a comment the tracker refused, a move the task
+     * refused), in words; null when it all went through. The issue's own
+     * read problems stay on its mirror row.
+     */
+    problem: text("problem"),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.taskId] })]
 );
@@ -7002,12 +7126,12 @@ export const taskLinks = sqliteTable(
 );
 
 /**
- * A comment carried between a task and an outside source, both ways
- * (core external-items.ts `ExternalComment`): keyed by the source's own id,
- * so one comment is never filed twice, and an edit on the source rewrites
- * its entry in place. `in` was written on the source and added to the task
- * (its entry's heading names the source and this URL); `out` was written on
- * the task and posted to the source.
+ * A comment written on an outside source and carried onto a task (core
+ * external-items.ts `ExternalComment`, links.ts `fileComment`): keyed by
+ * the source's own id, so one comment is never filed twice, and an edit on
+ * the source rewrites its entry in place (its entry's heading names the
+ * source and this URL). A comment CawCo posted is the write ledger's
+ * ({@link externalWrites}).
  */
 export const externalComments = sqliteTable(
   "external_comments",
@@ -7018,13 +7142,12 @@ export const externalComments = sqliteTable(
     externalId: text("external_id").notNull(),
     taskId: text("task_id").notNull(),
     url: text("url").notNull(),
-    direction: storedEnum(CommentDirectionSchema)("direction").notNull(),
     author: storedJson(ExternalActorSchema)("author").notNull(),
     /** When it was written on the source, ms. */
     at: integer("at").notNull(),
     /** The source's last edit, ms; null when never. */
     editedAt: integer("edited_at"),
-    /** The task entry's heading time, ms: how an `out` row finds its entry. */
+    /** The task entry's heading time, ms. */
     entryAt: integer("entry_at").notNull(),
   },
   (table) => [
@@ -7032,6 +7155,70 @@ export const externalComments = sqliteTable(
       columns: [table.projectId, table.source, table.externalId],
     }),
     index("external_comments_task").on(table.projectId, table.taskId),
+  ]
+);
+
+/**
+ * What CawCo wrote to an outside service (provider spec §2.8, writes.ts):
+ * every write that makes or changes something, through the one write door,
+ * whoever made it (the tracker sync with its watch's connection, a
+ * session's `forge_post` or landing on its machine, usability feedback,
+ * `create_repo`). The door (intake.ts) reads it to know CawCo's own: an
+ * event on an item or comment named here is `ours` (db/intake.ts
+ * `originOf`), so a comment CawCo posted is never filed back as someone
+ * else's and wakes no one, and an issue a task's attempt opened is linked
+ * to that task, never filed as a second.
+ *
+ * - `kind`: `issue` or `pr`, an item it made (`key` its key); `comment`,
+ *   a comment it posted on item `key` (`comment_id` its own id); `update`,
+ *   an issue it changed; `repo`, a repository made (`key` its `owner/name`).
+ * - `events`: the natural keys of the events the write itself caused, read
+ *   off what the service answered (its opening, the close at the
+ *   `closed_at` it set, each label it put on, a reopen at the version it
+ *   left): the close or label a person makes after is a key of its own.
+ * - `by`: `sync:<watch id>`, `session:<session id>`, `work:<work item id>`
+ *   (a landing's pull request), or `hub` (usability feedback, `create_repo`).
+ * - `entry_at`: a comment the sync carried out from a task, its entry's
+ *   heading time, ms: what `carryOut` finds carried by.
+ */
+export const externalWrites = sqliteTable(
+  "external_writes",
+  {
+    id: text("id").primaryKey(),
+    /** The project it was written for; null for the hub's own (usability feedback). */
+    projectId: projectColumn("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    provider: storedEnum(z.enum(PROVIDER_IDS))("provider").notNull(),
+    /** `github.com`, `linear.app`; empty for a repository made. */
+    host: text("host").notNull(),
+    /** `owner/repo` in lower case, the Linear workspace: as the mirror keys its items ({@link externalItems}). */
+    container: text("container").notNull(),
+    kind: storedEnum(ExternalWriteKindSchema)("kind").notNull(),
+    /** The item's key (`12`, `ENG-123`), or a repository's `owner/name`. */
+    key: text("key").notNull(),
+    /** A comment's own id on its service: GitHub's comment number, Linear's uuid. */
+    commentId: text("comment_id"),
+    url: text("url").notNull(),
+    by: text("by").notNull(),
+    /** The task it was written for (the session's attempt's, the sync's); null when none. */
+    taskId: text("task_id"),
+    entryAt: integer("entry_at"),
+    /** The natural keys of the events the write itself caused (providers event-keys.ts): an event is CawCo's own only when its key is one of these. */
+    events: storedJson(z.array(z.string()))("events").notNull().default([]),
+    at: timestamp("at").notNull(),
+  },
+  (table) => [
+    index("external_writes_item").on(
+      table.provider,
+      table.host,
+      table.container,
+      table.key
+    ),
+    uniqueIndex("external_writes_comment")
+      .on(table.provider, table.commentId)
+      .where(sql`${table.commentId} is not null`),
+    index("external_writes_task").on(table.projectId, table.taskId),
   ]
 );
 
@@ -7132,17 +7319,17 @@ export const actions = sqliteTable(
   ]
 );
 
-/** Who signs a relay's deliveries (relay.ts). */
-export type RelayProvider = import("@cawco/core/relays").RelayProvider;
 /** Where a relay is (relay.ts): asked for, live, waiting on one step of yours, or turned off. */
 export type RelayState = import("@cawco/core/relays").RelayState;
 
 /**
  * A relay (Projects spec §5.5 Relay, relay.ts): one public path,
- * `/hooks/<id>`, through Tailscale Funnel to the hub's receiver, for one
- * project and one provider. The row is the wanted state; the hub host applies
- * it at start and whenever a relay comes or goes. `secret` is sealed and no
- * route or tool answers it.
+ * `/hooks/<id>`, through Tailscale Funnel to the hub's receiver, into one
+ * watch (provider spec §2.4: "A relay belongs to a watch"): a GitHub
+ * repository's, a Linear team's, or a `connection` watch that only holds
+ * how a sender signs (its settings' `scheme`, its id the relay's). The row
+ * is the wanted state; the hub host applies it at start and whenever a
+ * relay comes or goes. `secret` is sealed and no route or tool answers it.
  */
 export const relays = sqliteTable(
   "relays",
@@ -7150,22 +7337,16 @@ export const relays = sqliteTable(
     /** 128 random bits, base64url: the path's last part. */
     id: text("id").primaryKey(),
     projectId: projectKey(),
-    provider: storedEnum(z.enum(RELAY_PROVIDERS))("provider").notNull(),
+    /** The watch its deliveries go into, through that watch's provider's webhook. */
+    watchId: text("watch_id")
+      .notNull()
+      .references(() => watches.id, { onDelete: "cascade" }),
     /** What deliveries are signed with: minted for a webhook the hub registers, else the owner's (`cawco relay set-secret`). */
     secret: sealedText("secret"),
     /** `minted` (the hub made it and gave it to the provider), `owner` (set from the owner's terminal), or null: none yet. */
     secretFrom: storedEnum(RelaySecretFromSchema)("secret_from"),
-    /** The connection the webhook is registered through (GitHub). */
-    connection: text("connection"),
-    /** GitHub: the repository, `owner/repo`, one of the project's links, whose webhook it is. */
-    repo: text("repo"),
-    /** GitHub's id for the webhook the hub registered, so removing the relay deletes it. */
+    /** The service's id for the webhook the hub registered, so removing the relay deletes it. */
     hookId: text("hook_id"),
-    /** generic: the header carrying the hex HMAC-SHA256, and an optional timestamp header. */
-    signatureHeader: text("signature_header"),
-    timestampHeader: text("timestamp_header"),
-    /** generic: a dot path to the event's id in the body; the body's SHA-256 without one. */
-    idPath: text("id_path"),
     /** The machine whose Tailscale serves the path: the hub's. */
     host: text("host").notNull(),
     /** `https://<machine>.<tailnet>.ts.net:10000/hooks/<id>`, once Funnel says it is live. */
@@ -7180,7 +7361,10 @@ export const relays = sqliteTable(
     createdBy: sessionColumn("created_by").notNull(),
     createdAt: timestamp("created_at").notNull(),
   },
-  (table) => [index("relays_project").on(table.projectId)]
+  (table) => [
+    index("relays_project").on(table.projectId),
+    index("relays_watch").on(table.watchId),
+  ]
 );
 
 /**
@@ -7367,4 +7551,57 @@ export const heldTriggers = sqliteTable(
     at: timestamp("at").notNull(),
   },
   (table) => [index("held_triggers_project").on(table.projectId, table.at)]
+);
+
+/**
+ * What one session may reach of work outside its own delegation tree's
+ * (hub reach.ts `reaches`): `grantee` and the sessions of its delegation
+ * tree see `thing` (`see`), or `grantee` and the sessions under it copy it
+ * or run there too (`copy`), from `at` until `revokedAt`. Written when a
+ * message the hub carries names the thing by its link and its sender sees
+ * it (hub reach.ts `handed`), right `see`, the sender its grantor; null
+ * when the person sent it. `thing` is its key, `<kind>:<id>` (hub reach.ts
+ * `Reachable.keys`).
+ */
+export const reachGrants = sqliteTable(
+  "reach_grants",
+  {
+    id: text("id").primaryKey(),
+    grantor: sessionColumn("grantor").references(() => instances.id, {
+      onDelete: "cascade",
+    }),
+    grantee: sessionColumn("grantee")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    thing: text("thing").notNull(),
+    right: text("right", { enum: REACH_RIGHTS }).notNull(),
+    at: stampedNow("at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (table) => [index("reach_grants_thing").on(table.thing, table.grantee)]
+);
+
+/**
+ * A write the hub made into a tree's files (a clone workspace, or the
+ * folder a session works in) for someone other than a session working
+ * there (hub artifacts/kinds/component.ts `writeSheet`: the person's Save,
+ * another session's `artifact_update`), owed to each other session working
+ * there: the next message handed to that session says it (core injected.ts
+ * `withWrittenLine`), and its rows go.
+ */
+export const untoldWrites = sqliteTable(
+  "untold_writes",
+  {
+    id: text("id").primaryKey(),
+    /** The session it is owed to. */
+    instanceId: sessionColumn("instance_id")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    /** The file written, from the tree's root. */
+    file: text("file").notNull(),
+    /** Who it was written for, as the line names them: "the person", or a session's link. */
+    by: text("by").notNull(),
+    at: stampedNow("at"),
+  },
+  (table) => [index("untold_writes_session").on(table.instanceId)]
 );

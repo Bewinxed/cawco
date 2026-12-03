@@ -10,7 +10,9 @@ language js
 // - an import, re-export, dynamic `import()` or `require` of a model
 //   vendor's SDK (Google's, OpenAI's, Anthropic's API SDK, OpenRouter's,
 //   Mistral's, Groq's, Cohere's, Together's, Replicate's, fal's, Ollama's,
-//   Hugging Face's inference client). `@anthropic-ai/claude-agent-sdk` and
+//   Hugging Face's inference client). `@openrouter/ai-sdk-provider` is
+//   OpenRouter's AI SDK provider, called through `ai` like any `@ai-sdk/*`
+//   one, and stands; `@anthropic-ai/claude-agent-sdk` and
 //   `@anthropic-ai/sandbox-runtime` run Claude Code, not a model API, and
 //   stand;
 // - a string or template naming a model-inference path on a model vendor's
@@ -41,7 +43,8 @@ or {
   } where {
     $filename <: or { includes "packages/", includes "apps/dashboard/" },
     $source <: r"[\"'](?:@google/genai|@google/generative-ai|@google-cloud/vertexai|openai|@openai/[^\"']+|@anthropic-ai/(?:sdk|bedrock-sdk|vertex-sdk)|@openrouter/[^\"']+|@mistralai/[^\"']+|groq-sdk|cohere-ai|together-ai|replicate|@fal-ai/[^\"']+|ollama|@huggingface/inference)(?:/[^\"']*)?[\"']",
-    register_diagnostic(span=$hit, message="A model's API is called through the AI SDK (`ai` and its `@ai-sdk/*` provider), never a vendor's own SDK (scripts/lint/model-calls.grit).")
+    $source <: not r"[\"']@openrouter/ai-sdk-provider(?:/[^\"']*)?[\"']",
+    register_diagnostic(span=$hit, message="A model's API is called through the AI SDK (`ai` and its `@ai-sdk/*` provider), never a vendor's own SDK; OpenRouter's is `@openrouter/ai-sdk-provider` (scripts/lint/model-calls.grit).")
   },
   or { JsStringLiteralExpression(), JsTemplateExpression() } as $literal where {
     $filename <: or { includes "packages/", includes "apps/dashboard/" },

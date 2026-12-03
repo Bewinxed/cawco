@@ -1,6 +1,5 @@
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import type { AskAnswer } from "@cawco/core/asks";
-import { detach } from "@cawco/core/detach";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { INSPECT_CONFIG } from "@cawco/core/fleet";
 import type { ArrivingAsk } from "@cawco/core/frames";
@@ -14,6 +13,7 @@ import {
   CONTROL_SET_MODEL,
 } from "@cawco/core/session/controls";
 import type { PermissionResult } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import {
   STAGE_COMPONENTS,
   STAGE_DESIGN,
@@ -49,12 +49,12 @@ import {
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
 } from "@cawco/core/workspace/controls";
+import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { answeredWithOriginal } from "./ask-presentation";
 import type { ClosureContext } from "./closure-context";
 import type { PublicInstanceRow } from "./db/instances";
 import type { ControlResult } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { AnswerFrom } from "./pending";
 import { answerPermission } from "./pending";
 import { PERSON_CONTROLS } from "./person-acts";
@@ -155,17 +155,18 @@ export type RelayControlContext = Pick<
   | "answeringPermissions"
   | "browserAsks"
   | "byIdNow"
-  | "callAgent"
   | "claimAccount"
   | "connectAsks"
   | "cutTurn"
   | "db"
   | "designSystem"
+  | "machineCalls"
   | "pickAsks"
   | "endSession"
   | "forward"
   | "hubAsks"
   | "installArgs"
+  | "lifetime"
   | "installAsk"
   | "machineFault"
   | "moves"
@@ -176,7 +177,6 @@ export type RelayControlContext = Pick<
   | "pickWithMove"
   | "pending"
   | "pendingInstalls"
-  | "memoryRun"
   | "recordDelegateAnswer"
   | "registry"
   | "relaunchOnAccount"
@@ -242,7 +242,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     console.log(
       `[hub] send -> ${message.payload.instanceId} (${taken})${
         provenance
-          ? ` client ${provenance.clientId ?? "?"} presence ${provenance.presenceId?.slice(0, 8) ?? "?"}`
+          ? ` client ${provenance.clientId ?? "?"} presence ${provenance.presenceId ? shortId(provenance.presenceId) : "?"}`
           : ""
       }`
     );
@@ -356,11 +356,10 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         ctx.pending.resolve(requestId, "cancelled");
         throw new Error("That request is no longer pending.");
       }
-      const delivered = await ctx.callAgent(
+      const delivered = await ctx.machineCalls.callAgent(
         parked.machineId,
         RESOLVE_PERMISSION,
         [requestId, result],
-        READ_TIMEOUT_MS,
         undefined,
         instanceId
       );
@@ -399,11 +398,10 @@ export const createRelayControl = (ctx: RelayControlContext) => {
   const allowGranted = async (ask: ArrivingAsk): Promise<void> => {
     const requestId = ask.requestId ?? "";
     const { input } = ask.payload;
-    const allowed = await ctx.callAgent(
+    const allowed = await ctx.machineCalls.callAgent(
       ask.machineId,
       RESOLVE_PERMISSION,
       [requestId, { behavior: "allow", updatedInput: input }],
-      READ_TIMEOUT_MS,
       undefined,
       ask.instanceId
     );
@@ -437,11 +435,10 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     const requestId = ask.requestId ?? "";
     const { toolName, input } = ask.payload;
     const question = questionsOf(toolName, input) !== null;
-    const withdrawn = await ctx.callAgent(
+    const withdrawn = await ctx.machineCalls.callAgent(
       ask.machineId,
       WITHDRAW_PERMISSION,
       [requestId, unshownAskMessage(question, why)],
-      READ_TIMEOUT_MS,
       undefined,
       ask.instanceId
     );
@@ -674,33 +671,37 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     }
     // The receipt is sent when the pick is decided, or when deciding it
     // threw: a pick that failed says so on the command that asked for it.
-    const decided = pick.then(
-      (taken) => {
-        receipt(
-          typeof taken === "string"
-            ? { kind: "control_result", requestId, ok: true }
-            : {
-                kind: "control_result",
-                requestId,
-                ok: false,
-                error: taken.refusal,
-              }
-        );
-      },
-      (error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.error(
-          `[hub] dashboard ${payload.method} for ${instanceId} failed: ${reason}`
-        );
-        receipt({
-          kind: "control_result",
-          requestId,
-          ok: false,
-          error: reason,
-        });
-      }
+    ctx.lifetime.fork(
+      "setting pick",
+      Effect.tryPromise({ try: () => pick, catch: (error) => error }).pipe(
+        Effect.match({
+          onSuccess: (taken) =>
+            receipt(
+              typeof taken === "string"
+                ? { kind: "control_result", requestId, ok: true }
+                : {
+                    kind: "control_result",
+                    requestId,
+                    ok: false,
+                    error: taken.refusal,
+                  }
+            ),
+          onFailure: (error) => {
+            const reason =
+              error instanceof Error ? error.message : String(error);
+            console.error(
+              `[hub] dashboard ${payload.method} for ${instanceId} failed: ${reason}`
+            );
+            receipt({
+              kind: "control_result",
+              requestId,
+              ok: false,
+              error: reason,
+            });
+          },
+        })
+      )
     );
-    detach(decided, "setting pick");
     return true;
   };
 
@@ -766,22 +767,8 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         .sessionOwnership(message.machineId)
         .filter((row) => row.sessionId === deleted);
       // The person purges the session: an agent's find no longer answers
-      // with it, and every note it wrote is proposed withdrawn (memory.ts
-      // `purged`), whether or not the hub held it.
+      // with it.
       ctx.db.find.purge(message.machineId, [deleted]);
-      for (const row of rows) {
-        if (row.projectId) {
-          const what = `memory: notes of purged session ${row.id}`;
-          detach(
-            ctx.memoryRun.purged(row.projectId, row.id).then((purged) => {
-              if (purged instanceof ElysiaStatus) {
-                console.warn(`[${what}] failed: ${purged.response.detail}`);
-              }
-            }),
-            what
-          );
-        }
-      }
       if (rows.length > 0) {
         for (const row of rows) {
           ctx.endSession(row.id, "delete-transcript", { kind: "person" });
@@ -901,7 +888,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         provenance
           ? turnWords.fromScreenBy(
               provenance.clientId ?? "?",
-              provenance.presenceId?.slice(0, 8) ?? "?"
+              provenance.presenceId ? shortId(provenance.presenceId) : "?"
             )
           : turnWords.fromScreen
       );

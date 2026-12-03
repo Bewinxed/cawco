@@ -1,10 +1,8 @@
 import { CONTINUATION_CANCELLED } from "@cawco/core/continuation";
-import type { ForgeWrite } from "@cawco/core/forge-post";
-import { readForgeAsk } from "@cawco/core/forge-post";
+import { isMachineWrite, readForgeAsk } from "@cawco/core/forge-post";
 import {
   effectiveImageChoice,
   GENERATE_IMAGE,
-  IMAGE_GENERATION_TIMEOUT_MS,
   type ImageGenerationRequest,
   imageProviderOf,
 } from "@cawco/core/image-generation";
@@ -16,10 +14,17 @@ import type {
 import type { WorkInFlight } from "@cawco/core/session/controls";
 import { secondsOf } from "@cawco/core/time";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { Effect, Result } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Static } from "typebox";
 import { artifactTools } from "./artifacts/calls";
 import type { Artifacts } from "./artifacts/service";
+import {
+  type CloseAsked,
+  createAskCloses,
+  type RecordAsked,
+} from "./ask-closes";
+import type { Asks } from "./asks";
 import type { DbShape } from "./db";
 import type { ContinuationRow, ContinuationSlip } from "./db/continuations";
 import type { DelegateTypesShape } from "./db/delegate-types";
@@ -28,15 +33,16 @@ import type {
   ContinueRequest,
   PreparedContinuation,
 } from "./db/stored-types";
-import type { createForgePosts } from "./forge-posts";
 import type {
   ContinuationUnfound,
   ContinuationUnplaced,
   ContinueOutcome,
 } from "./hub-shapes";
 import type { KeepAliveRow, TurnReading } from "./keep-alive";
-import type { AgentCall, Unanswered } from "./machine-answers";
+import type { HubLifetimeShape } from "./lifetime";
+import type { Unanswered } from "./machine-answers";
 import { awayProblem, silentProblem } from "./machine-answers";
+import type { MachineCalls } from "./machine-calls";
 import type { MachinePause, PauseCaller } from "./machine-pause";
 import type { createOpenItems } from "./open-items";
 import {
@@ -44,14 +50,15 @@ import {
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
 import type { continueBody } from "./routes/session-bodies";
+import type { Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
 import type { Unlanded } from "./workspaces";
+import { madeWords, type Writes } from "./writes";
 
 /** What the session calls act through (server.ts's hub context holds each). */
 export interface SessionCallsDeps {
   readonly artifacts: Artifacts;
-  readonly callAgent: AgentCall;
   readonly cloneForContinuation: (
     sourceId: string
   ) => Promise<(() => void) | ContinuationUnplaced>;
@@ -80,10 +87,16 @@ export interface SessionCallsDeps {
     lastTurnAt: string | null;
     activityBound: boolean;
   };
-  readonly forgePosts: ReturnType<typeof createForgePosts>;
+  /** A parent's forward of the ask its delegate routed to it, to the person (ask-routing.ts `forward`). */
+  readonly forwardRouted: (parent: InstanceRow, requestId: string) => string;
+  /** The asks the hub owns (asks.ts). */
+  readonly hubAsks: Asks;
   readonly inFlightFor: (
     sourceId: string
   ) => Promise<{ work?: WorkInFlight | undefined } | { refusal: string }>;
+  /** The hub's lifetime: a session's `forge_post` runs its write on it. */
+  readonly lifetime: HubLifetimeShape;
+  readonly machineCalls: Pick<MachineCalls["Service"], "callAgent">;
   readonly machinePause: MachinePause;
   readonly machineRow: (machineId: string) => AgentRow | undefined;
   readonly openItems: ReturnType<typeof createOpenItems>;
@@ -95,10 +108,13 @@ export interface SessionCallsDeps {
   ) => Promise<PreparedContinuation | ContinuationUnfound>;
   readonly projectTypes: ProjectDelegateTypes;
   readonly reportedContextOf: (
-    row: KeepAliveRow
+    row: KeepAliveRow,
+    signal: AbortSignal
   ) => Promise<
     { tokens: number; readAt: number } | { reason: string } | Unanswered
   >;
+  /** A session as its notes name it. */
+  readonly sessionName: (row: InstanceRow) => string;
   readonly sessionWorkspace: (row: InstanceRow) => WorkspaceRef | undefined;
   readonly settledContinuation: (
     id: string
@@ -109,6 +125,10 @@ export interface SessionCallsDeps {
     askedBy: ContinuationAsker,
     inFlight?: WorkInFlight | undefined
   ) => ContinuationRow;
+  /** The project's tasks (tasks.ts), as an overtaken question's evidence reads them. */
+  readonly tasks: Pick<Tasks, "get">;
+  /** The write door (writes.ts): a session's `forge_post` goes through it. */
+  readonly writes: Writes;
 }
 
 /** What `POST /api/followup-state` takes: the session or the workspace to read, and the message a Jev may weigh. */
@@ -149,7 +169,7 @@ export const contextSizeCalls = ({
    * A session's context size as its machine reports it, or the problem when
    * the hub has no such session: what the cold-session refusal of a send reads.
    */
-  contextSize: async (id: string) => {
+  contextSize: async (id: string, signal: AbortSignal) => {
     const [row] = db.getInstancesByIds([id]);
     if (!row) {
       return problem(404, {
@@ -157,7 +177,7 @@ export const contextSizeCalls = ({
         detail: "Session not found",
       });
     }
-    const reported = await reportedContextOf(row);
+    const reported = await reportedContextOf(row, signal);
     // The answer's own words for a machine that did not answer.
     return "kind" in reported
       ? { reason: reported.reason === "dead" ? "offline" : "timeout" }
@@ -234,6 +254,54 @@ export const openItemsCalls = ({
     return text instanceof ElysiaStatus ? text : { text };
   },
 });
+
+/**
+ * A question to the person settled by a session of its project
+ * (ask-closes.ts): his words elsewhere recorded, its asker's withdrawal, or
+ * another session's close with evidence that its work moved on; and a
+ * parent's forward of its delegate's question to the person.
+ */
+const askCalls = ({
+  db,
+  forwardRouted,
+  hubAsks,
+  sessionName,
+  tasks,
+}: Pick<
+  SessionCallsDeps,
+  "db" | "forwardRouted" | "hubAsks" | "sessionName" | "tasks"
+>) => {
+  const closes = createAskCloses({
+    asks: hubAsks,
+    db,
+    name: sessionName,
+    task: async (projectId, id) => {
+      const task = await tasks.get(projectId, id);
+      return task instanceof ElysiaStatus
+        ? undefined
+        : { kind: task.kind, todos: task.todos };
+    },
+  });
+  /** The session `id` names, as the hub holds it; throws when it holds none. */
+  const actorOf = (id: string): InstanceRow => {
+    const [actor] = db.getInstancesByIds([db.instanceIdOf(id)]);
+    if (!actor) {
+      throw new Error(`No session ${id} on this hub.`);
+    }
+    return actor;
+  };
+  return {
+    /** `record_pick` naming a question to the person (ask-closes.ts `record`). */
+    recordAsked: (id: string, ask: string, asked: RecordAsked): string =>
+      closes.record(actorOf(id), ask, asked),
+    /** `question_close` naming a question to the person (ask-closes.ts `close`). */
+    closeAsked: (id: string, ask: string, closing: CloseAsked) =>
+      closes.close(actorOf(id), ask, closing),
+    /** `answer_delegate` with `forward`: the ask its delegate routed to it goes to the person (ask-routing.ts `forward`). */
+    forwardAsked: (id: string, ask: string): string =>
+      forwardRouted(actorOf(id), ask),
+  };
+};
 
 /** Continuing a session in a new one. */
 export const continuationCalls = ({
@@ -344,104 +412,144 @@ export const outcomeCalls = ({
 
 /** A session's forge_post and generate_image. */
 export const mediaCalls = ({
-  callAgent,
   db,
-  forgePosts,
+  lifetime,
+  machineCalls: { callAgent },
   sessionWorkspace,
+  writes,
 }: Pick<
   SessionCallsDeps,
-  "callAgent" | "db" | "forgePosts" | "sessionWorkspace"
->) => ({
-  /**
-   * A session's `forge_post` (forge-posts.ts): what it says is the tool's
-   * answer; a write that did not go is a problem in its words.
-   */
-  forgePost: async (
-    id: string,
-    body: { repo?: string | undefined; write: unknown }
-  ) => {
-    const [row] = db.listedInstancesByIds([id]);
-    const write: ForgeWrite | undefined = readForgeAsk({
-      repo: "-",
-      write: body.write,
-    })?.write;
-    if (!(row && write)) {
-      return problem(row ? 400 : 404, {
+  "db" | "lifetime" | "machineCalls" | "sessionWorkspace" | "writes"
+>) => {
+  /** The repository a session posts to: the one it names, else its project's only one; refused in words when there is none to take. */
+  const repoFor = (projectId: string | null, named: string | undefined) => {
+    const links = (projectId ? db.project(projectId)?.links : undefined) ?? [];
+    const repo = named ?? (links.length === 1 ? links[0] : undefined);
+    return (
+      repo ??
+      problem(422, {
         code: "forge-post-refused",
-        detail: row
-          ? "forge_post takes one write."
-          : "Unknown calling session.",
-      });
-    }
-    const answer = await forgePosts.post(row, {
-      write,
-      ...(body.repo ? { repo: body.repo } : {}),
-    });
-    return answer.ok
-      ? answer.text
-      : problem(422, { code: "forge-post-refused", detail: answer.text });
-  },
+        detail:
+          links.length === 0
+            ? "cawco: nothing was posted: this session's project has no repository of its own, so name one with repo."
+            : `cawco: nothing was posted. This session's project has several repositories, so pass one as repo: ${links.join(", ")}.`,
+      })
+    );
+  };
+  /** The task a session's attempt is on, when it is its project's. */
+  const taskOf = (row: InstanceRow): string | null => {
+    const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
+    return item?.projectId === (row.projectId ?? null)
+      ? (item?.taskId ?? null)
+      : null;
+  };
+  return {
+    /**
+     * A session's `forge_post`, through the write door (writes.ts): made on
+     * its machine with its own sign-in there, on the repository it names,
+     * else its project's only one, recorded for its project and its attempt's
+     * task. What it says is the tool's answer; a write that did not go is a
+     * problem in its words.
+     */
+    forgePost: async (
+      id: string,
+      body: { op: unknown; repo?: string | undefined }
+    ) => {
+      const [row] = db.listedInstancesByIds([id]);
+      const asked = readForgeAsk({ repo: "-", op: body.op })?.op;
+      const op = asked && isMachineWrite(asked) ? asked : undefined;
+      if (!(row && op)) {
+        return problem(row ? 400 : 404, {
+          code: "forge-post-refused",
+          detail: row
+            ? "forge_post takes one write."
+            : "Unknown calling session.",
+        });
+      }
+      const projectId = row.projectId ?? null;
+      const repo = repoFor(projectId, body.repo);
+      if (typeof repo !== "string") {
+        return repo;
+      }
+      const outcome = await lifetime.run(
+        Effect.result(
+          writes.post({
+            by: { session: row.id },
+            target: { machine: row.machineId, repo },
+            op,
+            projectId,
+            taskId: taskOf(row),
+          })
+        )
+      );
+      return Result.isSuccess(outcome)
+        ? madeWords(op, outcome.success)
+        : problem(422, {
+            code: "forge-post-refused",
+            detail: outcome.failure.words,
+          });
+    },
 
-  /**
-   * A session's `generate_image`, made on its machine with the sign-in
-   * there.
-   */
-  generateImage: async (id: string, body: ImageGenerationRequest) => {
-    const [row] = db.listedInstancesByIds([id]);
-    if (!row) {
-      return problem(404, {
-        code: "unknown-calling-session",
-        detail: "Unknown calling session.",
-      });
-    }
-    // The provider the call names wins; else the fleet's default,
-    // which with nothing set is ChatGPT on its own model.
-    const { provider: named, model, ...asked } = body;
-    const provider = named ? imageProviderOf(named) : undefined;
-    const chosen = effectiveImageChoice(
-      {
-        ...(provider ? { provider } : {}),
-        ...(model ? { model } : {}),
-      },
-      db.imageSettings()
-    );
-    const answer = await callAgent(
-      row.machineId,
-      GENERATE_IMAGE,
-      // Its boundary, when it runs in one: the output lands in its clone or
-      // $TMPDIR alone, and its references are read from those and its
-      // project's folder alone.
-      [
-        row.id,
-        row.cwd,
-        { ...asked, ...chosen },
-        sessionWorkspace(row) ?? null,
-        row.projectId ?? null,
-      ],
-      IMAGE_GENERATION_TIMEOUT_MS + 30_000
-    );
-    switch (answer.kind) {
-      case "unanswered":
-        return answer.reason === "dead"
-          ? awayProblem(
-              row.machineId,
-              "The session's machine is offline; image generation was not started."
-            )
-          : silentProblem(
-              `Image generation did not finish within ${secondsOf(answer.after)} s. Check the output path before retrying; do not submit a duplicate automatically.`
-            );
-      case "answered":
-        return answer.value.ok
-          ? answer.value.result
-          : problem(502, {
-              code: "image-not-generated",
-              detail: answer.value.error ?? "Image generation failed.",
-            });
-      default:
-        throw unreachable(answer);
-    }
-  },
-});
+    /**
+     * A session's `generate_image`, made on its machine with the sign-in
+     * there.
+     */
+    generateImage: async (id: string, body: ImageGenerationRequest) => {
+      const [row] = db.listedInstancesByIds([id]);
+      if (!row) {
+        return problem(404, {
+          code: "unknown-calling-session",
+          detail: "Unknown calling session.",
+        });
+      }
+      // The provider the call names wins; else the fleet's default,
+      // which with nothing set is ChatGPT on its own model.
+      const { provider: named, model, ...asked } = body;
+      const provider = named ? imageProviderOf(named) : undefined;
+      const chosen = effectiveImageChoice(
+        {
+          ...(provider ? { provider } : {}),
+          ...(model ? { model } : {}),
+        },
+        db.imageSettings()
+      );
+      const answer = await callAgent(
+        row.machineId,
+        GENERATE_IMAGE,
+        // Its boundary, when it runs in one: the output lands in its clone or
+        // $TMPDIR alone, and its references are read from those and its
+        // project's folder alone.
+        [
+          row.id,
+          row.cwd,
+          { ...asked, ...chosen },
+          sessionWorkspace(row) ?? null,
+          row.projectId ?? null,
+        ]
+      );
+      switch (answer.kind) {
+        case "unanswered":
+          return answer.reason === "dead"
+            ? awayProblem(
+                row.machineId,
+                "The session's machine is offline; image generation was not started."
+              )
+            : silentProblem(
+                `Image generation did not finish within ${secondsOf(answer.after)} s. Check the output path before retrying; do not submit a duplicate automatically.`
+              );
+        case "answered":
+          return answer.value.ok
+            ? answer.value.result
+            : problem(502, {
+                code: "image-not-generated",
+                detail: answer.value.error ?? "Image generation failed.",
+              });
+        default:
+          throw unreachable(answer);
+      }
+    },
+  };
+};
 
 /** A session naming itself. */
 export const titleCalls = ({ db }: Pick<SessionCallsDeps, "db">) => ({
@@ -540,13 +648,15 @@ export const sessionCalls = (deps: SessionCallsDeps) => ({
   ...contextSizeCalls(deps),
   ...followupCalls(deps),
   ...openItemsCalls(deps),
+  ...askCalls(deps),
   ...continuationCalls(deps),
   ...outcomeCalls(deps),
   ...mediaCalls(deps),
   ...titleCalls(deps),
   ...machinePauseCalls(deps),
   /** The artifact tools of session `instanceId` (artifacts/calls.ts). */
-  artifacts: (instanceId: string) => artifactTools(deps.artifacts, instanceId),
+  artifacts: (instanceId: string, signal: AbortSignal) =>
+    artifactTools(deps.artifacts, instanceId, signal),
 });
 
 /** What a session's tools call directly. */

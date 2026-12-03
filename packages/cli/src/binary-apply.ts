@@ -130,7 +130,8 @@ import { installedHubDbPath, type ServiceAction, service } from "./service";
 
 /** How long a keeper handed over to gets to answer at its own endpoint. */
 const HEALTH_MS = 45_000;
-const MIGRATION_CAP_MS = 30 * 60_000;
+// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on build-box (apply.log, 2026-10-06 to 2026-11-26); three times the longest
+const MIGRATION_CAP_MS = 504_000;
 const SERVICE_TIMEOUT_MS = 120_000;
 /** How long a build has to become healthy, from the swap or from a resumed helper's start, before it is rolled back (core {@link UPDATE_TRIAL_MS}). */
 const TRIAL_WINDOW_S = timerMs(UPDATE_TRIAL_MS) / 1000;
@@ -1146,7 +1147,7 @@ class TrialWatch {
       this.#migrating = running;
       await say(
         running
-          ? `verify ${this.trial.version}: the hub is migrating its database; the deadline moves with it (at most ${MIGRATION_CAP_MS / 60_000} minutes)`
+          ? `verify ${this.trial.version}: the hub is migrating its database; the deadline moves with it (at most ${MIGRATION_CAP_MS / 1000} seconds)`
           : `verify ${this.trial.version}: the migration ended at ${this.#elapsed()}`
       );
     }
@@ -1154,7 +1155,7 @@ class TrialWatch {
       return undefined;
     }
     if (this.#awake.awakeNow() > this.#started + MIGRATION_CAP_MS) {
-      return "The hub's migration did not end in 30 minutes";
+      return `The hub's migration did not end in ${MIGRATION_CAP_MS / 1000} seconds`;
     }
     const decideBy = Math.floor(this.#awake.now() / 1000) + TRIAL_WINDOW_S;
     if (decideBy - (this.trial.decideBy ?? 0) >= 10) {

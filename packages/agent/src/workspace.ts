@@ -21,7 +21,6 @@ import {
   open,
   readdir,
   readFile,
-  readlink,
   realpath,
   rm,
   stat,
@@ -30,9 +29,10 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlArgs } from "@cawco/core/control-table";
-import { lockBy, openDirLock, unlock } from "@cawco/core/flock";
+import { lockWhenFree, openDirLock, unlock } from "@cawco/core/flock";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { processesWithin } from "@cawco/core/live-processes";
 import {
   type CreateRecord,
@@ -42,8 +42,7 @@ import {
 import { ownCommitsShell } from "@cawco/core/own-commits";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import {
-  forgetWorkspaceTmp,
-  workspaceCacheDir,
+  appleBuildsDir,
   workspaceCarriesDir,
   workspaceCreateFile,
   workspaceScratchDir,
@@ -60,6 +59,7 @@ import {
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import {
   isDamagedRecord,
@@ -89,20 +89,19 @@ import {
   type CONTROL_WORKSPACE_CREATE,
   CutCommitGone,
   holdsNothing,
-  WORKSPACE_GIT_TIMEOUT_MS,
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import {
-  refuseShortOfWorkspace,
-  systemProgram,
-} from "@cawco/core/workspace-needs";
+import { refuseShortOfWorkspace } from "@cawco/core/workspace-needs";
 import { excludedPaths, IGNORED_STATUS } from "@cawco/core/workspace-policy";
+import { namedAndMore } from "@cawco/providers/names";
+import { quote } from "@cawco/providers/quote";
+import { Effect } from "effect";
 import { stopWorkspaceBoundary, whileBoundaryClosed } from "./boundary/control";
 import { addAccount, addSpill } from "./boundary/decisions";
 import { ensureBoundary } from "./boundary/ensure";
 import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
-import { closeBoundary } from "./boundary/stop";
+import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { heldBy, runsIn } from "./boundary/watch";
 import {
   type CarrySource,
@@ -113,11 +112,13 @@ import {
   ownFilesOnly,
 } from "./carry";
 import { poolSourceOf, prepareClone } from "./clone";
+import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
+import { keepBothIn } from "./git/keep-both";
 import {
   type DeclaredLfs,
   declaredPins,
@@ -130,7 +131,7 @@ import {
   type CopyRunner,
   type Git,
   GitExited,
-  gitUntil,
+  gitLive,
   hostGit,
 } from "./git/run";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
@@ -141,6 +142,7 @@ import {
   undeclaredEndpoint,
 } from "./host-lfs";
 import { outputsOf } from "./host-scratch";
+import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
   createdAt,
@@ -169,6 +171,7 @@ import {
   viewArgv,
   viewPath,
 } from "./layer";
+import { watchEveryWorkspace } from "./lockfile-watch";
 import {
   borrowFromPool,
   conversionOf,
@@ -176,11 +179,12 @@ import {
   reclaimPools,
 } from "./object-pool";
 import { PACKAGE_TREES } from "./package-trees";
+import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
+import { retireWorkspaceCache } from "./retired-cache";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
-import { workspaceModulesRoot } from "./workspace-modules";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
@@ -222,7 +226,6 @@ const marksLfs = (git: Git, repo: string, treeish: string): Promise<boolean> =>
  * repository left a workspace cut after it with pointers).
  */
 const lfsCheckout = async ({
-  deadline,
   declared,
   hub,
   path,
@@ -230,7 +233,6 @@ const lfsCheckout = async ({
   projectId,
   start,
 }: {
-  deadline: number;
   declared: DeclaredLfs | undefined;
   hub: string | undefined;
   path: string;
@@ -250,7 +252,7 @@ const lfsCheckout = async ({
     ? { GIT_LFS_SKIP_SMUDGE: "1" }
     : {};
   if (hub) {
-    return gitUntil(deadline, {
+    return gitLive({
       ...hubGitEnv(hub, LFS_FILTERS, declared),
       ...skip,
     });
@@ -261,7 +263,7 @@ const lfsCheckout = async ({
   } else if (urlOrigin(origin)?.startsWith("http")) {
     pins = lfsPins(own, await hostSigns(own));
   }
-  return gitUntil(deadline, {
+  return gitLive({
     ...hostEnvironment(),
     ...configEnv(pins),
     ...skip,
@@ -325,7 +327,7 @@ const hubBase = async (
 };
 
 /** Each source repository's {@link inSource} work in flight: the last of its queue. */
-const sourcing = new Map<string, Promise<unknown>>();
+const sourcing = makeKeyedLock<string>();
 
 /**
  * `work` on source repository `repo`, one at a time per repository, by
@@ -342,35 +344,21 @@ const sourcing = new Map<string, Promise<unknown>>();
  * on one computer are: link-under-load lane 2, 2026-10-20) is waited for on
  * the lock of the repository's git directory ({@link holdingSource}).
  */
-const inSource = <T>(
-  repo: string,
-  deadline: number,
-  work: () => Promise<T>
-): Promise<T> => {
-  const mine = (sourcing.get(repo) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => holdingSource(repo, deadline, work));
-  sourcing.set(repo, mine);
-  const forget = () => {
-    if (sourcing.get(repo) === mine) {
-      sourcing.delete(repo);
-    }
-  };
-  mine.then(forget, forget);
-  return mine;
-};
+const inSource = <T>(repo: string, work: () => Promise<T>): Promise<T> =>
+  sourcing.run(repo, () => holdingSource(repo, work));
 
 /**
  * `work` holding the lock of source repository `repo`'s git directory
  * (`flock(2)` on the directory itself, so nothing is written into it), once
- * any other process holding it lets it go, by the create's `deadline`.
+ * any other process holding it lets it go: the kernel lets a holder's lock
+ * go as its process ends, and a holder's git runs only while it writes or
+ * works (git/run.ts `gitLive`), so the wait ends.
  */
 const holdingSource = async <T>(
   repo: string,
-  deadline: number,
   work: () => Promise<T>
 ): Promise<T> => {
-  const gitDir = await gitUntil(deadline)(
+  const gitDir = await gitLive()(
     repo,
     "rev-parse",
     "--path-format=absolute",
@@ -378,11 +366,7 @@ const holdingSource = async <T>(
   );
   const fd = openDirLock(gitDir);
   try {
-    if (!(await lockBy(fd, deadline))) {
-      throw new Error(
-        `${repo} was still being readied for a workspace by another process on this computer when this create's ${WORKSPACE_GIT_TIMEOUT_MS / 1000} s ran out.`
-      );
-    }
+    await lockWhenFree(fd);
     return await work();
   } finally {
     unlock(fd);
@@ -404,11 +388,10 @@ const readySource = (
   repoRoot: string,
   projectId: string | undefined,
   fromClone: boolean,
-  deadline: number,
   declared: () => Promise<DeclaredLfs | undefined>
 ): Promise<{ hub: string | undefined; known: string | undefined }> =>
-  inSource(repoRoot, deadline, async () => {
-    const plain = gitUntil(deadline);
+  inSource(repoRoot, async () => {
+    const plain = gitLive();
     // A workspace starts from origin's default branch and lands there.
     let origin = await plain(repoRoot, "remote", "get-url", "origin").catch(
       () => undefined
@@ -419,11 +402,17 @@ const readySource = (
           `${repoRoot} has no origin remote and belongs to no project, so it has no hub remote to cut a workspace from. Delegate from a session in a project, or add a remote with \`git remote add origin <url>\`, and delegate again.`
         );
       }
-      origin = hubRepo(await hubRepoOf(repoRoot, projectId, deadline));
+      origin = hubRepo(await hubRepoOf(repoRoot, projectId));
       await plain(repoRoot, "remote", "add", "origin", origin);
       console.info(
         `[workspace] ${repoRoot} had no origin: ${origin}, the hub's remote of it in project ${projectId}, is its origin now`
       );
+    }
+    // The person's own checkout keeps both copies of a binary file two
+    // sides changed (git/keep-both.ts); another workspace's clone is that
+    // workspace's own.
+    if (!fromClone) {
+      await keepBothIn(repoRoot, { config: true });
     }
     // A clone of a workspace's clone reaches the hub as that workspace does.
     const hub = isHubRemote(origin) ? origin : undefined;
@@ -431,8 +420,8 @@ const readySource = (
       useHubCredentialHelper(repoRoot);
     }
     const known = hub
-      ? await hubBase(gitUntil(deadline, hubGitEnv(hub)), repoRoot, async () =>
-          gitUntil(deadline, hubGitEnv(hub, [], await declared()))
+      ? await hubBase(gitLive(hubGitEnv(hub)), repoRoot, async () =>
+          gitLive(hubGitEnv(hub, [], await declared()))
         )
       : undefined;
     return { hub, known };
@@ -548,6 +537,23 @@ export const clearUnfinished = (): Promise<void> => {
 const sweepUnfinished = async (): Promise<void> => {
   await clearEachUnfinished();
   await reclaimPools();
+  // The host's stores filled from each repository's default branch, then
+  // every workspace's lockfiles watched, each filling from what it holds
+  // now: in the background, as a fill may download (host-store-fill.ts).
+  fillEveryPool()
+    .then(() => watchEveryWorkspace())
+    .catch((error: unknown) =>
+      console.warn(
+        `[stores] the host's stores were not filled as the agent started: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
+  // The package cache workspaces shared before, once nothing binds it: in
+  // the background, as it may hold tens of gigabytes.
+  retireWorkspaceCache().catch((error: unknown) =>
+    console.warn(
+      `[workspace] the package cache workspaces shared before could not be removed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
 };
 
 /** Each workspace's unfinished create cleared ({@link clearUnfinished}); never throws. */
@@ -699,7 +705,7 @@ const clearUnmarked = async (id: string): Promise<void> => {
     return;
   }
   const path = await createdAt(id);
-  const id8 = id.slice(0, 8);
+  const id8 = shortId(id);
   const name = path ? basename(path) : "";
   if (
     !path ||
@@ -885,7 +891,6 @@ export const createWorkspace = async (
 ): Promise<WorkspaceCheckout> => {
   // What this machine lacks first, before the folder is read at all.
   refuseShortOfWorkspace();
-  const deadline = Date.now() + WORKSPACE_GIT_TIMEOUT_MS;
   const cut = at ?? undefined;
   const asked: CreateAsked = {
     account: account ?? null,
@@ -894,9 +899,9 @@ export const createWorkspace = async (
     projectId: projectId || undefined,
   };
   await unfinishedCleared;
-  const found = await kindAt(dir, deadline);
+  const found = await kindAt(dir);
   return found.kind === "repo"
-    ? await cutClone(id, found.folder, deadline, cut, asked)
+    ? await cutClone(id, found.folder, cut, asked)
     : await makeFolderLayer(id, found.folder, cut, asked);
 };
 
@@ -912,20 +917,19 @@ const realFolder = (path: string): Promise<string> =>
  * level is what is cloned; a folder git finds in no repository is a folder,
  * itself at its real path. Refused for a path that is no folder, and for a
  * folder in a repository git does not read as a checkout (its config says
- * bare, its `.git` unreadable) or that git could not answer for in time:
+ * bare, its `.git` unreadable) or that git could not answer for (it went quiet):
  * none of those is a plain folder, whose workspace is a view of the live
  * folder itself.
  */
 const kindAt = async (
-  dir: string,
-  deadline: number
+  dir: string
 ): Promise<{ folder: string; kind: WorkspaceKind }> => {
   const real = await realFolder(dir);
   const info = await stat(real).catch(() => undefined);
   if (!info?.isDirectory()) {
     throw new Error(`${dir} is not a folder, so it cannot have a workspace`);
   }
-  const top = await repoTop(real, deadline);
+  const top = await repoTop(real);
   return top ? { kind: "repo", folder: top } : { kind: "folder", folder: real };
 };
 
@@ -951,11 +955,10 @@ const kindAt = async (
 const cutClone = async (
   id: string,
   repoRoot: string,
-  deadline: number,
   cut: WorkspaceCut | undefined,
   { account, first, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
-  const plain = gitUntil(deadline);
+  const plain = gitLive();
   // A workspace cut from another workspace's clone: that clone's config is
   // the other workspace's to write. A place is a person's own repo,
   // whose config is theirs.
@@ -981,12 +984,11 @@ const cutClone = async (
     repoRoot,
     projectId,
     Boolean(source),
-    deadline,
     declared
   );
   const remoteEnv = hub ? hubGitEnv(hub) : hostEnvironment();
-  const authed = hub ? gitUntil(deadline, remoteEnv) : plain;
-  const id8 = id.slice(0, 8);
+  const authed = hub ? gitLive(remoteEnv) : plain;
+  const id8 = shortId(id);
   const path = expandHome(`~/.worktrees/${basename(repoRoot)}-${id8}`);
   const branch = `ws/${id8}`;
   const state = join(workspacesDir(), id);
@@ -1016,9 +1018,17 @@ const cutClone = async (
       pooled,
       path,
       plain,
-      gitUntil(deadline, poolGitEnv(remoteEnv)),
-      known,
-      deadline
+      gitLive(poolGitEnv(remoteEnv)),
+      known
+    );
+    // The host's bun store filled from the default branch's lockfile the
+    // pool just fetched, so this workspace and the next link what it holds:
+    // in the background, as an install may download.
+    fillFromPool(pooled.pool, `refs/remotes/origin/${base}`).catch(
+      (error: unknown) =>
+        console.warn(
+          `[stores] the host's bun store was not filled from ${repoRoot}'s ${base}: ${error instanceof Error ? error.message : String(error)}`
+        )
     );
     // The origin it was cut from, as this host read it from the source: the
     // one URL an archive refreshes the base from ({@link refreshBase}).
@@ -1039,7 +1049,6 @@ const cutClone = async (
     const start = startOf(cut, carried, base);
     const checkout = (await marksLfs(authed, path, start))
       ? await lfsCheckout({
-          deadline,
           declared: await declared(),
           hub,
           path,
@@ -1110,7 +1119,7 @@ const makeFolderLayer = async (
   const path =
     process.platform === "linux"
       ? folder
-      : expandHome(`~/.worktrees/${basename(folder)}-${id.slice(0, 8)}`);
+      : expandHome(`~/.worktrees/${basename(folder)}-${shortId(id)}`);
   const state = join(workspacesDir(), id);
   await clearStaleLayer(id, path, Boolean(cut));
   try {
@@ -1227,9 +1236,6 @@ const startOf = (
   base: string
 ): string => carried?.commits?.head ?? cut?.commit ?? `origin/${base}`;
 
-/** How many of `git apply`'s lines a refusal names. */
-const APPLY_LINES = 12;
-
 /**
  * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
  * untracked file against its HEAD) laid on the clone cut again at that HEAD:
@@ -1259,7 +1265,7 @@ const applyCarried = async (
     const applied = await runHubCommand(
       workspace.path,
       `${SAFE_GIT_SHELL}git apply --whitespace=nowarn "$TMPDIR"/${name}`,
-      WORKSPACE_GIT_TIMEOUT_MS,
+      undefined,
       workspace
     );
     if (applied.exitCode === 0) {
@@ -1269,11 +1275,13 @@ const applyCarried = async (
       return { applied: patch };
     }
     const why =
-      (applied.stderr || applied.stdout)
-        .trim()
-        .split("\n")
-        .slice(0, APPLY_LINES)
-        .join("; ") || `git apply exited ${applied.exitCode}`;
+      namedAndMore(
+        (applied.stderr || applied.stdout)
+          .trim()
+          .split("\n")
+          .filter((line) => line.trim() !== "")
+          .map(quote)
+      ) || `git apply exited ${applied.exitCode}`;
     console.warn(
       `[workspace] ${workspace.id}: its carry's uncommitted diff ${patch} did not apply, and stays in the carry: ${why}`
     );
@@ -1320,7 +1328,7 @@ const fetchCut = async (
 ): Promise<void> => {
   const gone = (cause: Error, why: string) =>
     new CutCommitGone(
-      `workspace ${id} is not cut again: ${cut.commit.slice(0, 9)}, the commit its clone was on when it retired, is not on origin (${why}), and a cut anywhere else would leave its commits behind`,
+      `workspace ${id} is not cut again: ${shortSha(cut.commit)}, the commit its clone was on when it retired, is not on origin (${why}), and a cut anywhere else would leave its commits behind`,
       { cause }
     );
   if (cut.branch !== base) {
@@ -1396,6 +1404,7 @@ export const copyOwnSecrets = async (
 };
 
 /** The largest bundle of a workspace's commits another machine takes. */
+// @limit measured: the largest pack of a landed workspace's commits is 2.2 MiB of 258 (cockpit, 2026-11-26)
 const BUNDLE_LIMIT = 256 * 1024 * 1024;
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 
@@ -1406,7 +1415,7 @@ const insideGit =
     const result: CommandResult = await runHubCommand(
       workspace.path,
       `${SAFE_GIT_SHELL}${cmd}`,
-      WORKSPACE_GIT_TIMEOUT_MS,
+      undefined,
       workspace
     );
     if (result.exitCode !== 0) {
@@ -1516,7 +1525,7 @@ export const workspaceAt = async (
   const own = await ownConfigChanges(workspace, [head]);
   if (own.length > 0) {
     throw new Error(
-      `workspace ${workspace.id} was not moved to ${head.slice(0, 9)}, the commit of workspace ${String(source)}: ${ownConfigWords(own)}`
+      `workspace ${workspace.id} was not moved to ${shortSha(head)}, the commit of workspace ${String(source)}: ${ownConfigWords(own)}`
     );
   }
   const large =
@@ -1541,7 +1550,7 @@ export const workspaceAt = async (
     await git("git lfs pull");
   }
   console.info(
-    `[workspace] ${workspace.id}: at ${head.slice(0, 9)}, the commit of workspace ${String(source)}`
+    `[workspace] ${workspace.id}: at ${shortSha(head)}, the commit of workspace ${String(source)}`
   );
 };
 
@@ -1617,8 +1626,7 @@ const refreshBase = async (
     return;
   }
   await closedCloneGit(workspace, access);
-  const git = gitUntil(
-    Date.now() + WORKSPACE_GIT_TIMEOUT_MS,
+  const git = gitLive(
     isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment(),
     access
   );
@@ -1936,7 +1944,7 @@ const headOnOrigin = async (
     ));
   if (!(base && tip)) {
     throw new Error(
-      `Workspace ${workspace.id} was not archived: its HEAD ${commit.slice(0, 9)} is on no branch of origin, so its clone could not be cut again there, and nothing was deleted.`
+      `Workspace ${workspace.id} was not archived: its HEAD ${shortSha(commit)} is on no branch of origin, so its clone could not be cut again there, and nothing was deleted.`
     );
   }
   return { branch: base, commit: tip };
@@ -1966,113 +1974,23 @@ const carriedFrom = async (
   return COMMIT.test(commit) ? { branch: base, commit } : undefined;
 };
 
-/** Trees a search for a clone's Swift packages passes over: never a package of the clone's own. */
-const NOT_PACKAGES = new Set([
-  ...PACKAGE_TREES,
-  ".git",
-  ".build",
-  ".swiftpm",
-  "DerivedData",
-]);
-
-/** The folders of the clone that hold a `Package.swift`, down to `depth` levels. */
-const swiftPackages = async (dir: string, depth = 6): Promise<string[]> => {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const found = entries.some(
-    (entry) => entry.isFile() && entry.name === "Package.swift"
-  )
-    ? [dir]
-    : [];
-  if (depth === 0) {
-    return found;
-  }
-  const below = await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory() && !NOT_PACKAGES.has(entry.name))
-      .map((entry) => swiftPackages(join(dir, entry.name), depth - 1))
-  );
-  return [...found, ...below.flat()];
-};
-
 /**
- * The folders in the workspaces' cache (paths/workspace.ts `workspaceCacheDir`) that
- * belong to workspace `id` alone, its copy at `clone`, each built from it and
- * read by nothing else:
- * - on Linux, the folder its `node_modules` links to, `modules/<id>`
- *   (workspace-modules.ts): a view's only one, since a view's path is the
- *   person's folder, which names nothing of the workspace's; and for a copy,
- *   the folder of `modules/` its `node_modules` link leads into, whatever it
- *   is named (a clone linked before the folders were named by workspace has
- *   `modules/<clone's folder name>`);
- * - its Apple build root, `xdg/cawco-apple.noindex/<clone's folder name>`,
- *   where build-both.sh syncs, builds (DerivedData) and logs (~5 GB), and
- *   its lock;
- * - on macOS, Xcode's DerivedData folders whose `info.plist` names a project
- *   inside the clone (the boundary's xcodebuild puts every build's in
- *   `DerivedData.noindex/`), and SwiftPM's build dirs for each of the clone's
- *   packages, `swiftpm/build/<md5 of the package dir>` (boundary/'s swift
- *   shim names them so).
- * Read before the copy goes: its packages are found in it.
+ * The folders workspace `id` alone owns outside its clone, scratch and state
+ * dirs, each built from its copy at `clone` and read by nothing else: on
+ * macOS its iOS Simulator build root in the Apple builds' root
+ * (paths/workspace.ts `appleBuildsDir`), `<clone's folder name>`, where
+ * build-both.sh syncs, builds (DerivedData) and logs (~5 GB), and its lock
+ * there. None for a Linux view, whose path is the person's folder, nor
+ * elsewhere: everything else a workspace caches is its own, in its scratch
+ * dir (`workspaceCacheHome`) or its view's uppers (host-stores.ts), and goes
+ * with them.
  */
-const cacheOfWorkspace = async (
-  id: string,
-  clone: string,
-  form: LayerForm
-): Promise<string[]> => {
-  const modules = workspaceModulesRoot(id);
-  if (form === "overlay") {
-    return [modules];
+const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
+  if (process.platform !== "darwin" || form === "overlay") {
+    return [];
   }
-  const cache = workspaceCacheDir();
-  const apple = join(cache, "xdg", "cawco-apple.noindex");
   const name = basename(clone);
-  const linked = await readlink(join(clone, "node_modules")).catch(() => "");
-  const linkedModules =
-    dirname(dirname(linked)) === join(cache, "modules") &&
-    basename(linked) === "node_modules"
-      ? [dirname(linked)]
-      : [];
-  const owned = [
-    join(apple, name),
-    join(apple, ".locks", name),
-    ...new Set([modules, ...linkedModules]),
-  ];
-  if (process.platform !== "darwin") {
-    return owned;
-  }
-  const derived = join(cache, "DerivedData.noindex");
-  const builds = await readdir(derived).catch(() => []);
-  const ofClone = await Promise.all(
-    builds.map(async (build) => {
-      const plutil = Bun.spawn(
-        [
-          systemProgram("plutil"),
-          "-extract",
-          "WorkspacePath",
-          "raw",
-          "-o",
-          "-",
-          join(derived, build, "info.plist"),
-        ],
-        { env: hostEnvironment(), stdout: "pipe", stderr: "ignore" }
-      );
-      const [named] = await Promise.all([
-        new Response(plutil.stdout).text(),
-        plutil.exited,
-      ]);
-      const project = named.trim();
-      return project.startsWith(`${clone}/`) ? [join(derived, build)] : [];
-    })
-  );
-  const packages = (await swiftPackages(clone)).map((dir) =>
-    join(
-      cache,
-      "swiftpm",
-      "build",
-      new Bun.CryptoHasher("md5").update(dir).digest("hex")
-    )
-  );
-  return [...owned, ...ofClone.flat(), ...packages];
+  return [join(appleBuildsDir(), name), join(appleBuildsDir(), ".locks", name)];
 };
 
 /**
@@ -2187,10 +2105,11 @@ const carryChanged = (
  * the clone holds that is nowhere else is read on this host
  * ({@link holding}, {@link WorkspaceUnlanded}). Anything there keeps the
  * clone, its state and scratch dirs, and answers `held`: nothing is
- * deleted. Holding nothing, the clone is deleted with what it owns in the
- * workspaces' cache ({@link cacheOfWorkspace}), the files a tracked
+ * deleted. Holding nothing, the clone is deleted with what it owns outside
+ * it ({@link cacheOfWorkspace}), the files a tracked
  * `.gitignore` covers with it;
- * `closeBoundary` takes its state and scratch dirs.
+ * `closeBoundary` takes its state and scratch dirs and its module folder
+ * (boundary/stop.ts `removeWorkspaceDirs`).
  */
 export const archiveWorkspace = (
   asked: WorkspaceArchive
@@ -2311,10 +2230,7 @@ const whoseLeft = async (
 };
 
 /** A command's first three words, with "…" where more followed. */
-const firstWords = (cmd: string): string => {
-  const words = cmd.split(" ");
-  return words.length > 3 ? `${words.slice(0, 3).join(" ")}…` : cmd;
-};
+const firstWords = (cmd: string): string => quote(cmd);
 
 /** Processes in words: `pid 12 (vite preview)`, each command cut short. */
 const processWords = (left: readonly LeftInside[]): string =>
@@ -2323,16 +2239,14 @@ const processWords = (left: readonly LeftInside[]): string =>
     .join("; ");
 
 /**
- * A Linux view's processes, every process in its namespace, ended whole
- * (layer.ts `endView`), each named in the log as {@link endLeftInside}
- * names what it ends: its path is the person's folder, whose own processes
- * run outside the view and are never the workspace's.
+ * A Linux workspace's view's processes, every process in its namespace,
+ * ended whole (layer.ts `endView`; every Linux workspace has a view, which
+ * lays its overlays over the host's stores), each named in the log as
+ * {@link endLeftInside} names what it ends: a folder's view's path is the
+ * person's folder, whose own processes run outside the view and are never
+ * the workspace's. Nothing for a workspace whose view is not running.
  */
 const endViewProcesses = async (workspace: WorkspaceRef): Promise<void> => {
-  const layer = await readLayer(workspace.id).catch(() => undefined);
-  if (layer?.form !== "overlay") {
-    return;
-  }
   const { ended, left } = await endView(workspace.id);
   if (ended.length > 0) {
     console.info(
@@ -2377,19 +2291,30 @@ const endLeftInside = async (workspace: WorkspaceRef): Promise<void> => {
       (await processesWithin(roots)).filter((one) => one.pid !== process.pid)
     );
   const killed = new Map<number, string>();
-  for (let pass = 0; pass < LEFT_INSIDE_PASSES; pass += 1) {
-    const fresh = (await read()).filter(
+  // One pass: what is CawCo's and not killed yet, killed and given time to
+  // leave; whether it found any. Up to LEFT_INSIDE_PASSES, while each finds some.
+  const pass = Effect.gen(function* () {
+    const fresh = (yield* fromPromise(read)).filter(
       (one) => !(one.owner || killed.has(one.pid))
     );
     if (fresh.length === 0) {
-      break;
+      return false;
     }
     for (const one of fresh) {
       signalPid(listedPid(one.pid), "SIGKILL");
       killed.set(one.pid, one.command);
     }
-    await Bun.sleep(LEFT_INSIDE_SETTLE_MS);
-  }
+    yield* Effect.sleep(LEFT_INSIDE_SETTLE_MS);
+    return true;
+  });
+  await runPromise(
+    pass.pipe(
+      Effect.repeat({
+        times: LEFT_INSIDE_PASSES - 1,
+        while: (found) => found,
+      })
+    )
+  );
   if (killed.size > 0) {
     console.info(
       `[workspace] ${workspace.id}: ended ${killed.size} process(es) left running from its clone or scratch dir once its boundary was stopped: ${[...killed].map(([pid, command]) => `pid ${pid} (${cutShort(command, 200)})`).join("; ")}`
@@ -2521,16 +2446,8 @@ const closeCloneNow = async (
   carryHeld: boolean
 ): Promise<WorkspaceArchived> => {
   const path = request.path ?? (await createdPath(request.id));
-  const forget = async () => {
-    await Promise.all(
-      [join(workspacesDir(), request.id), workspaceScratchDir(request.id)].map(
-        removeTree
-      )
-    );
-    forgetWorkspaceTmp(request.id);
-  };
   if (!path) {
-    await forget();
+    await removeWorkspaceDirs(request.id);
     return { carry: null };
   }
   const workspace: WorkspaceRef = { id: request.id, path };
@@ -2541,12 +2458,13 @@ const closeCloneNow = async (
   await endLeftInside(workspace);
   const layer = await layerOf(workspace.id, workspace.path);
   if (!layer) {
-    // No layer there (a create cut short before it made one): nothing of the
-    // folder is the workspace's.
+    // No layer there (a create cut short before it made one, or a clone
+    // already gone from its path): nothing of the folder is the workspace's,
+    // and what it has here by its id goes as for any close
+    // (boundary/stop.ts `removeWorkspaceDirs`).
     await closeBoundary(workspace);
-    await forget();
     console.info(
-      `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state and scratch dir are gone`
+      `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state, scratch dir and module folder are gone`
     );
     return { carry: null };
   }
@@ -2565,12 +2483,11 @@ const closeCloneNow = async (
       skip,
     });
   } finally {
-    // A Linux view the reads above ran in (`accessTo` starts it again) ends
-    // with them: a workspace kept holds nothing running, and one removed
-    // ended it already.
-    if (layer.form === "overlay") {
-      await endView(request.id).catch(() => undefined);
-    }
+    // A Linux view the reads above ran in (`accessTo` starts a folder's
+    // again) ends with them, and so does a clone's view over the host's
+    // stores: a workspace kept holds nothing running, and one removed ended
+    // it already.
+    await endView(request.id).catch(() => undefined);
   }
 };
 
@@ -2643,14 +2560,14 @@ const readAndClose = async (
                 )
               : undefined,
         };
-  const cached = await cacheOfWorkspace(request.id, path, layer.form);
+  const cached = cacheOfWorkspace(path, layer.form);
   await removeLayer(request.id, layer);
   await closeBoundary(workspace);
   // Its place's file goes with it (fleet-place-set.ts): nothing else of the
   // fleet's moves for an archive.
   await Promise.all([...cached.map(removeTree), dropPlaceSet(workspace.path)]);
   console.info(
-    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir and ${cached.length} cache folders of its own are gone${head ? `; it is made again at ${head.commit.slice(0, 9)} on origin's ${head.branch}${carry ? ", its carry's commits on top" : ""}` : ""}`
+    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached.length} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${carry ? ", its carry's commits on top" : ""}` : ""}`
   );
   return head ? { carry, head } : { carry };
 };

@@ -5,10 +5,15 @@
 import { madeViewOf, type Unplaced } from "@cawco/core/comments/made-view";
 import type { Pin } from "@cawco/core/comments/model";
 import { canvasOf } from "@cawco/core/stage";
-import { shownName, stageDialsOf, stageLeftOut } from "@cawco/core/stage-graph";
+import {
+  shownName,
+  stageDialsOf,
+  stageLeftOut,
+  storyOf,
+} from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { untrack } from "svelte";
-import { writeSheet } from "../artifact-api";
+import { comparedStill, writeSheet } from "../artifact-api";
 import type { GraphHead } from "../graph/graph-head";
 import { inspectKept, StageLink } from "../graph/stage-link.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
@@ -125,17 +130,31 @@ export class PaneSheet {
     return this.#deps.paneSubject.isSheet && session
       ? untrack(
           () =>
-            new StageLink((message) => {
-              // What the page's readers will drop from it for its length: said on the pane's line.
-              const left = stageLeftOut(message.type, message);
-              if (left) {
-                this.#deps.paneNotice.say({
-                  again: null,
-                  message: graphWords.leftOut(left),
-                });
+            new StageLink(
+              (message) => {
+                // What the page's readers will drop from it for its length: said on the pane's line.
+                const left = stageLeftOut(message.type, message);
+                if (left) {
+                  this.#deps.paneNotice.say({
+                    again: null,
+                    message: graphWords.leftOut(left),
+                  });
+                }
+                this.#deps.previewFrame.post(message);
+              },
+              (against, at, signal) => {
+                // The state compared with, drawn by the hub's own render: never a second instance here.
+                const id = this.#deps.paneSubject.artifact?.id;
+                return id
+                  ? comparedStill(
+                      session,
+                      id,
+                      { ...at, story: `${against.file}:${storyOf(against)}` },
+                      signal
+                    )
+                  : Promise.resolve(null);
               }
-              this.#deps.previewFrame.post(message);
-            })
+            )
         )
       : null;
   });

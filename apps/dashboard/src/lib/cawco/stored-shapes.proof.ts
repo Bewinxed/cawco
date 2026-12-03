@@ -52,9 +52,7 @@ import type {
   ResultArtifact as ResultArtifactType,
 } from "@cawco/core/deliverables";
 import type {
-  ExternalActor as ExternalActorType,
   ExternalRef as ExternalRefType,
-  ExternalState as ExternalStateType,
   LinkMode as LinkModeType,
   TaskLinkSummary as TaskLinkSummaryType,
 } from "@cawco/core/external-items";
@@ -75,6 +73,11 @@ import type {
   BrowserAskFrame as BrowserAskFrameType,
   PreviewFrame as PreviewFrameType,
 } from "@cawco/core/frames";
+import type {
+  AgyAccountRecord as AgyAccountRecordType,
+  AgyMethod as AgyMethodType,
+  GcpPlace as GcpPlaceType,
+} from "@cawco/core/harness/agy-account";
 import type {
   EffortLevel as EffortLevelType,
   HarnessKind as HarnessKindType,
@@ -180,6 +183,8 @@ import type {
 import type { WaitKind as WaitKindType } from "@cawco/core/wait-targets";
 import type { WorkItemState as WorkItemStateType } from "@cawco/core/work-items";
 import type {
+  ExternalActor as ExternalActorType,
+  ExternalState as ExternalStateType,
   LinkKind as LinkKindType,
   ProviderId as ProviderIdType,
 } from "@cawco/providers/provider";
@@ -246,6 +251,8 @@ import type {
   AccountOutput,
   AccountProviderOutput,
   AccountSetupStepOutput,
+  AgyAccountRecordOutput,
+  AgyMethodOutput,
   ArtifactKindOutput,
   ArtifactSessionFrameOutput,
   ArtifactSessionHeardOutput,
@@ -290,6 +297,7 @@ import type {
   FleetPlacementOutput,
   FleetScopeOutput,
   ForkSourceOutput,
+  GcpPlaceOutput,
   GraphKeptOutput,
   HarnessBlockTypeOutput,
   HarnessKindOutput,
@@ -459,6 +467,9 @@ const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
 /** Every schema of an exported type, proved against that type. */
 prove<
   [
+    Same<GcpPlaceOutput, GcpPlaceType>,
+    Same<AgyMethodOutput, AgyMethodType>,
+    Same<AgyAccountRecordOutput, AgyAccountRecordType>,
     Same<AtPlanLimitOutput, AtPlanLimitType>,
     Same<AccountHueOutput, AccountHueType>,
     Same<AccountIdentityOutput, AccountIdentityType>,

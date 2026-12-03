@@ -494,7 +494,7 @@ const PRIMITIVE: Partial<Record<ts.SyntaxKind, string>> = {
 
 const refuse = (node: ts.Node, what: string): never => {
   throw new Error(
-    `stored-shapes: ${where(node)}: no schema is made from ${what} (${node.getText().slice(0, 80)})`
+    `stored-shapes: ${where(node)}: no schema is made from ${what} (${node.getText()})`
   );
 };
 
@@ -518,7 +518,7 @@ const ownClosedSet = (node: ts.Node, provider: ts.Node): void => {
       ? provider.name.getText()
       : (declaration?.name.text ?? "?");
   throw new Error(
-    `stored-shapes: the stored type ${stored}, at ${[...trail, ...path].join(".") || "its root"}, holds ${name} from the package ${declaredInOf(provider)} as a closed set (${node.getText().replace(LEADING_BAR, "").slice(0, 80)}), which refuses the provider's next value. Hold the provider's value as \`unknown\` or \`string\` and narrow where it is read.`
+    `stored-shapes: the stored type ${stored}, at ${[...trail, ...path].join(".") || "its root"}, holds ${name} from the package ${declaredInOf(provider)} as a closed set (${node.getText().replace(LEADING_BAR, "")}), which refuses the provider's next value. Hold the provider's value as \`unknown\` or \`string\` and narrow where it is read.`
   );
 };
 
@@ -948,7 +948,7 @@ const DECLARED = join(CORE_SRC, "stored-types.ts");
  * repository's root. A package's file is never named from the root: Bun's
  * isolated linker keeps it in the install cache, whose place beside the
  * checkout differs on each machine and workspace
- * (`../../.cawco/workspace-cache/bun/links/@types+node@…/node_modules/@types/node/process.d.ts`).
+ * (`../../.bun/install/cache/links/@types+node@…/node_modules/@types/node/process.d.ts`).
  */
 const declaredInOf = (declaration: ts.Node): string => {
   const file = declaration.getSourceFile().fileName;

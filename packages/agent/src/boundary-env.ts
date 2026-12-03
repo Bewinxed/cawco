@@ -5,11 +5,16 @@ import { join } from "node:path";
 import { hostPlaywrightBrowsers } from "@cawco/core/paths/host-policy";
 import { xdgDataHome } from "@cawco/core/paths/roots";
 import {
-  workspaceCacheDir,
+  workspaceCacheHome,
+  workspaceRuntimeDir,
   workspaceScratchDir,
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
 import { hostJavaHome } from "@cawco/core/workspace-needs";
+import {
+  type StoreName,
+  workspaceStoresSync,
+} from "@cawco/core/workspace-stores";
 
 /**
  * Where the host's operating system keeps its trusted CA certificates: the
@@ -78,9 +83,9 @@ export const workspaceXdgDirs = (
 
 /**
  * The environment every command of workspace `id` runs with for its XDG base
- * dirs: its own config, data and state homes ({@link workspaceXdgDirs}). The
- * cache home stays the workspaces' shared one ({@link workspaceCacheEnv}),
- * where the Apple build root and every tool's cache already are. Two readers
+ * dirs: its own config, data and state homes ({@link workspaceXdgDirs}). Its
+ * cache home is the host's, under its view's overlay, or its own
+ * ({@link workspaceStoreEnv}). Two readers
  * of the host's data home keep reading it, read-only as before: uv's managed
  * Pythons and its tools (`uv python dir`, `uv tool dir` follow
  * `XDG_DATA_HOME`), so `uv` finds the interpreters it found before and never
@@ -134,12 +139,74 @@ export const workspaceMaestroEnv = (id: string): Record<string, string> => {
   };
 };
 
-/** The environment every workspace command runs with, pointing each tool at {@link workspaceCacheDir}. */
-export const workspaceCacheEnv = (): Record<string, string> => {
-  const cache = workspaceCacheDir();
+/**
+ * Where workspace `id` reaches store `name` (core workspace-stores.ts): the
+ * host's own path under its view's overlay on Linux, its own clone on
+ * macOS; none when it reaches no such store.
+ */
+export const storeAt = (id: string, name: StoreName): string | undefined =>
+  workspaceStoresSync(id)?.stores.find((store) => store.name === name)?.at;
+
+/**
+ * The environment every command of workspace `id` runs with for the stores
+ * and caches its tools keep, each tool pointed at the host store the
+ * workspace reaches (core workspace-stores.ts), or at its own cache home
+ * (`workspaceCacheHome`) for what is the workspace's alone. Each is turned on
+ * here or in the workspace's own config home (boundary/package-managers.ts),
+ * never in the project's files, so a project's own setting still wins where
+ * the tool lets it:
+ *
+ * - `XDG_CACHE_HOME`: on Linux the host's cache home, so Grype's database,
+ *   Hugging Face's models and Playwright's browsers are the host's, and what
+ *   a tool adds is the workspace's, in its view's upper; on macOS its own.
+ * - Bun: `BUN_INSTALL_CACHE_DIR`, the host's bun store; the isolated linker
+ *   and the global virtual store in its global bunfig
+ *   (package-managers.ts `writeBunConfig`).
+ * - uv: `UV_CACHE_DIR`, the host's uv cache, and on Linux
+ *   `UV_LINK_MODE=symlink`: across the overlay's mount uv's default
+ *   (hardlink) "falling back to full copy" of every file into each
+ *   environment, and a symlink links to the host's unpacked wheel. On macOS
+ *   uv clones from the workspace's own clone of the cache, its default.
+ * - npm: `npm_config_cache`, the host's npm cache: nothing it holds is
+ *   downloaded again, and npm copies it into the project.
+ * - pnpm and Yarn: their stores in the workspace's config and data homes
+ *   (package-managers.ts `writePnpmConfig`, `linkYarnFolder`).
+ * - Go: `GOMODCACHE`, the host's module cache, read in place; `GOCACHE`, the
+ *   build cache, the workspace's own: Go touches each entry's mtime as it
+ *   uses it ("We set the mtime on a cache file on each use",
+ *   src/cmd/go/internal/cache/cache.go), which over an overlay would copy
+ *   every entry it touches up.
+ * - Cargo: `CARGO_HOME`, the host's, read in place, its credentials denied
+ *   (core paths/host-policy.ts `credentialStores`). Maven reads the host's
+ *   `~/.m2/repository` at its own path, under its overlay.
+ * - Gradle: `GRADLE_RO_DEP_CACHE`, the host's dependency cache, Gradle's own
+ *   read-only cache it reads in place and never writes
+ *   (docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache),
+ *   and `GRADLE_USER_HOME`, the workspace's own, where it writes the rest.
+ * - node-gyp's headers and impeccable's engines and hook state, in the cache
+ *   home.
+ */
+export const workspaceStoreEnv = (id: string): Record<string, string> => {
+  const own = workspaceCacheHome(id);
+  const at = (name: StoreName) => storeAt(id, name);
+  const cache = at("cache") ?? own;
+  const named = (
+    name: StoreName,
+    variable: string,
+    path = at(name)
+  ): Record<string, string> => (path ? { [variable]: path } : {});
   return {
-    BUN_INSTALL_CACHE_DIR: join(cache, "bun"),
-    npm_config_cache: join(cache, "npm"),
+    ...named("bun", "BUN_INSTALL_CACHE_DIR"),
+    ...named("uv", "UV_CACHE_DIR"),
+    ...(process.platform === "linux" && at("uv")
+      ? { UV_LINK_MODE: "symlink" }
+      : {}),
+    ...named("npm", "npm_config_cache"),
+    ...named("go", "GOMODCACHE"),
+    GOCACHE: join(own, "go-build"),
+    ...named("cargo", "CARGO_HOME"),
+    ...named("gradle", "GRADLE_RO_DEP_CACHE"),
+    GRADLE_USER_HOME: join(own, "gradle"),
     // node-gyp's headers. Its default is env-paths' cache dir (bin/node-gyp.js:
     // `prog.devDir = envPaths('node-gyp', { suffix: '' }).cache`): on Linux
     // `$XDG_CACHE_HOME/node-gyp`, on macOS `~/Library/Caches/node-gyp`, a host
@@ -149,24 +216,24 @@ export const workspaceCacheEnv = (): Record<string, string> => {
     // - `npm_config_<key>`: `bun install` passes inherited `npm_config_*` to a
     //   dependency's install script and drops every inherited `npm_package_*`
     //   (it fills those from the package being installed), so this is the one
-    //   a native dependency's node-gyp sees under bun (socket-activation on a
-    //   Node with no prebuilt). npm 11 warns of it ("Unknown env config").
+    //   a native dependency's node-gyp sees under bun (one whose install
+    //   script builds when no prebuilt fits). npm 11 warns of it ("Unknown
+    //   env config").
     // - `npm_package_config_node_gyp_<key>`: "the preferred way to set options
     //   for node-gyp since npm v11", which npm passes through (run-script
     //   make-spawn-args.js: `...process.env`) and keeps once it drops the other.
     npm_config_devdir: join(cache, "node-gyp"),
     npm_package_config_node_gyp_devdir: join(cache, "node-gyp"),
-    XDG_CACHE_HOME: join(cache, "xdg"),
-    XDG_RUNTIME_DIR: workspaceRuntimeDir(),
-    UV_CACHE_DIR: join(cache, "uv"),
+    XDG_CACHE_HOME: cache,
+    XDG_RUNTIME_DIR: workspaceRuntimeDir(id),
     // The impeccable skill's engines, one folder per version. Its launcher
     // runs `$IMPECCABLE_HOME/bin/<version>/impeccable` for the version its
     // skill pins, and else downloads it there, checked against the release's
     // .sha256 (skills/impeccable/scripts/impeccable: `cache_root=
     // "${IMPECCABLE_HOME:-${HOME:-/nonexistent}/.impeccable}"`). Its default,
     // `~/.impeccable`, is read-only inside a boundary ("cannot create cache
-    // directory: …/.impeccable/bin/0.1.17"), so every workspace fetches each
-    // version once, here, and the next runs it from here.
+    // directory: …/.impeccable/bin/0.1.17"), so a workspace fetches each
+    // version into its cache home, and the next command runs it from there.
     IMPECCABLE_HOME: join(cache, "impeccable"),
     // impeccable's hook state (`hook.cache.json`, `hook.pending.json`), which
     // its hook otherwise writes into the clone's `.impeccable/`, hidden only
@@ -181,29 +248,6 @@ export const workspaceCacheEnv = (): Record<string, string> => {
     PLAYWRIGHT_BROWSERS_PATH: hostPlaywrightBrowsers(),
   };
 };
-
-/**
- * Every workspace command's `XDG_RUNTIME_DIR`: `run/` in the workspaces'
- * cache, mode 0700 (boundary/package-managers.ts `makeDirs`), one for all workspaces. pnpm 12
- * keeps the locks that coordinate processes sharing a store outside the
- * store, in `$XDG_RUNTIME_DIR/pnpm-store-operation-locks-<uid>`, else under
- * `/tmp` ("A sandbox that blocks writes to `/tmp` can set `XDG_RUNTIME_DIR` to
- * a directory it allows. Processes that use the same store should see the
- * same `XDG_RUNTIME_DIR`", pnpm/docs/settings/store.md at v12.14.0). It takes
- * the runtime dir only when the user owns it and other users cannot write to
- * it (crates/fs/src/secure_temp_lock.rs `xdg_runtime_dir`), so it is never
- * made group-writable. Without it a boundary had no lock dir it shared: on
- * Linux `/run` and `/tmp` are each an empty read-only tmpfs of the
- * boundary's own (boundary-policy.ts `srtSettings`); a runtime dir the boundary
- * shows read-only (the scratch fleet's, under home) failed every install
- * ("Failed to open the store operation lock at \"pnpm-store-operation-locks\":
- * Read-only file system"); and on macOS Seatbelt refuses writes to `/tmp`.
- * Here every workspace takes its locks beside the others', for the store they
- * share (boundary/package-managers.ts `writePnpmConfig`). Like everything else in the cache, a
- * socket one workspace binds here another can reach.
- */
-export const workspaceRuntimeDir = (): string =>
-  join(workspaceCacheDir(), "run");
 
 /**
  * The variables that name a key agent's socket: ssh-agent's, GPG's, the

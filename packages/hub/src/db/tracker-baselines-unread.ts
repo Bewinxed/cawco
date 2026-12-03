@@ -17,6 +17,7 @@
  * keep them off a value that is not JSON.
  */
 import type { Database } from "bun:sqlite";
+import { shown } from "./json-reads";
 
 /** `synced` is a JSON object. */
 const OBJECT =
@@ -75,9 +76,6 @@ interface Row {
   title: string | null;
 }
 
-/** A value as the log shows it: cut short, on one line. */
-const shown = (raw: string): string => JSON.stringify(raw.slice(0, 160));
-
 /** The fields of a baseline 0407 places, in its columns' order. */
 const placedOf = (row: Row): string[] => [
   ...TEXT_FIELDS.filter((key) => row[key] === "text"),
@@ -135,7 +133,7 @@ export const trackerBaselinesKept = (client: Database): Kept[] =>
  * Every task with no baseline yet, by `project/task`: a record link
  * (`issue:`) in a project bound to a tracker with no `tracker_links` row.
  * 0407 changes nothing of them; the next sync links each again from the
- * task as it stands, as before (tracker.ts `relink`).
+ * task as it stands, as before (sync.ts `relink`).
  */
 export const baselinesUnset = (client: Database): string[] =>
   client

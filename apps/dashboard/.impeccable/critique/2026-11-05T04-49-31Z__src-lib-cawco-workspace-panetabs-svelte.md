@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics: 
 p0_count: 2
 p1_count: 3
-target_identity: "file:/home/bewinxed/.worktrees/cockpit-cbddd9e9/apps/dashboard/src/lib/cawco/workspace/PaneTabs.svelte"
+target_identity: "file:/home/you/.worktrees/cockpit-cbddd9e9/apps/dashboard/src/lib/cawco/workspace/PaneTabs.svelte"
 target_fingerprint: "sha256:b146c72c18c3a41debb6472895e8098e563b4ae5f75f1554b8666fcb7488d180"
-target_path: /home/bewinxed/.worktrees/cockpit-cbddd9e9/apps/dashboard/src/lib/cawco/workspace/PaneTabs.svelte
+target_path: /home/you/.worktrees/cockpit-cbddd9e9/apps/dashboard/src/lib/cawco/workspace/PaneTabs.svelte
 timestamp: 2026-11-05T04-49-31Z
 slug: src-lib-cawco-workspace-panetabs-svelte
 ---

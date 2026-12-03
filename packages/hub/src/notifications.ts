@@ -60,8 +60,6 @@ import { networkInterfaces } from "node:os";
 import { machineLabel } from "@cawco/core/machine-names";
 import {
   AWAY_AFTER_DEFAULT_MS,
-  AWAY_AFTER_MAX_MS,
-  AWAY_AFTER_MIN_MS,
   DEVICE_TTL_MS,
   type DeskAck,
   type DismissVia,
@@ -76,8 +74,10 @@ import {
   type PresenceBeat,
   type PresenceClient,
   type PresenceDevice,
+  type ReadingRoom,
 } from "@cawco/core/notifications";
 import { plainAddress } from "@cawco/core/public-address";
+import { shortId } from "@cawco/core/short-id";
 import { MachineStateSchema } from "@cawco/core/stored-shapes";
 import { DAY_MS, HOUR_MS } from "@cawco/core/time";
 import { presenceLogWords } from "@cawco/core/words/presence-log";
@@ -107,6 +107,7 @@ const CLIENT_KEPT_MS = DAY_MS;
 const FRONT_KEPT_MS = 10 * 60_000;
 /** How far back a push's `cawco.cleared` reaches, and how many it carries. */
 const CARRIED_MS = DAY_MS;
+// @limit external: APNs takes a payload of 4,096 bytes and a collapse id of 64 bytes (https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification); 50 ids of 64 bytes with their quotes and commas are 3,350 bytes of it, leaving 746 for the alert
 const CARRIED_IDS = 50;
 /** How long sends and clears are kept. */
 const KEPT_MS = 3 * DAY_MS;
@@ -119,9 +120,10 @@ const DEVICE_SKEW_MS = 120_000;
 
 /** A collapse id fits APNs' 64 bytes: long ids go as their hash. */
 const collapseOf = (prefix: string, id: string): string =>
+  // @limit external: APNs' apns-collapse-id, 64 bytes (developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)
   `${prefix}-${id}`.length <= 64
     ? `${prefix}-${id}`
-    : `${prefix}-${createHash("sha256").update(id).digest("hex").slice(0, 40)}`;
+    : `${prefix}-${createHash("sha256").update(id).digest("hex").slice(0, /* @limit measured: 40 hex characters are 160 bits of a hash; collapse ids share one namespace, so two collide after about 2^80 names */ 40)}`;
 
 /** An ask's collapse id, the same on every device. */
 export const askCollapseId = (requestId: string): string =>
@@ -199,6 +201,8 @@ interface Client {
   readonly machine: MachineState | null;
   /** The machine it runs on, as the hub ties its address (`machineAt`); null when no one machine is. */
   readonly machineId: string | null;
+  /** The room the person reads in there, as its last beat said it; null when it measures none. */
+  readonly room: ReadingRoom | null;
   /** The client's own clock when it said this beat. */
   readonly saidAt: number;
   readonly sessionId: string | null;
@@ -241,6 +245,8 @@ export interface DeviceFacts {
   readonly machine: MachineState | null;
   /** The machine it is, or runs on; null when no one machine is known. */
   readonly machineId: string | null;
+  /** The room the person reads in there; null for a device that measures none. */
+  readonly room: ReadingRoom | null;
   /** The chats it draws where the person can see them; a send from no device, the one it went to. */
   readonly showing: readonly string[];
 }
@@ -253,6 +259,12 @@ export interface Rolled extends Person {
   readonly inUse: DeviceFacts | null;
   /** The newest input on any device, the lock aside; null when none ever said. */
   readonly lastInputAt: number | null;
+  /**
+   * While here, the room of the device they read on last (the client with
+   * the newest input, a computer's desktop aside): null when away, or when
+   * that device measures none (the apps, an older tab, a send from none).
+   */
+  readonly room: ReadingRoom | null;
   /** Why, in words, for the log. */
   readonly why: string;
 }
@@ -340,7 +352,7 @@ const lockSince = (
 const labelOf = (device: DeviceFacts): string =>
   device.kind === "send"
     ? "a send from no device that beats"
-    : `${device.kind} ${device.id.slice(0, 8)}`;
+    : `${device.kind} ${shortId(device.id)}`;
 
 /** The device with the newest input, or null when none has said any. */
 const newestOf = (devices: readonly DeviceFacts[]): DeviceFacts | null =>
@@ -427,6 +439,7 @@ const rollup = (
     since,
     inUse: null,
     lastInputAt,
+    room: null,
     why,
   });
   if (manualAt !== null) {
@@ -485,6 +498,7 @@ const rollup = (
     since: null,
     inUse: newest,
     lastInputAt,
+    room: reader?.room ?? null,
     why: `the newest input was on ${labelOf(newest)}, ${Math.round(quiet / 1000)}s ago, ${where}`,
   };
 };
@@ -578,6 +592,7 @@ export const createNotifications = ({
       machineId: client.machineId,
       lockedAt: client.lockedAt === null ? null : new Date(client.lockedAt),
       source: null,
+      room: client.room,
       saidAt: client.saidAt,
       at: new Date(client.at),
     });
@@ -599,6 +614,7 @@ export const createNotifications = ({
       machineId,
       lockedAt: word.lockedAt === null ? null : new Date(word.lockedAt),
       source: word.source,
+      room: null,
       saidAt: word.at,
       at: new Date(word.at),
     });
@@ -624,6 +640,7 @@ export const createNotifications = ({
       machineId: null,
       lockedAt: null,
       source: null,
+      room: null,
       saidAt: at,
       at: new Date(at),
     });
@@ -673,6 +690,7 @@ export const createNotifications = ({
         lockedAt,
         machine: row.machine,
         machineId: row.machineId,
+        room: row.room,
         saidAt: row.saidAt,
         at,
       });
@@ -704,6 +722,7 @@ export const createNotifications = ({
           lockedAt: client.lockedAt,
           machine: client.machine,
           machineId: client.machineId,
+          room: client.room,
         },
         ...(client.deskInputAt === null
           ? []
@@ -718,6 +737,7 @@ export const createNotifications = ({
                 lockedAt: client.lockedAt,
                 machine: client.machine,
                 machineId: client.machineId,
+                room: null,
               },
             ]),
       ]),
@@ -733,6 +753,7 @@ export const createNotifications = ({
           lockedAt: word.lockedAt,
           machine: word.state,
           machineId: id,
+          room: null,
         })),
       ...(spokeAt === null
         ? []
@@ -747,6 +768,7 @@ export const createNotifications = ({
               lockedAt: null,
               machine: null,
               machineId: null,
+              room: null,
             },
           ]),
     ];
@@ -824,6 +846,7 @@ export const createNotifications = ({
           chats: [],
           since: stretch.awaySince.getTime(),
           inUse: null,
+          room: null,
           why: presenceLogWords.openStretch(
             stretch.awaySince.toISOString(),
             person.why
@@ -966,7 +989,7 @@ export const createNotifications = ({
       : `input ${Math.round((now - at) / 1000)}s ago`;
 
   const said = (clientId: string, client: Client, now: number): string =>
-    `[presence] ${client.client} ${clientId.slice(0, 8)}: ${client.active && client.sessionId ? `active on ${client.sessionId}` : `inactive (${client.sessionId ?? "no session"} in front)`}, ${ago(client.inputAt, now)}${client.machine ? `, machine ${client.machine}` : ""}${client.handheld ? ", handheld" : ""}`;
+    `[presence] ${client.client} ${shortId(clientId)}: ${client.active && client.sessionId ? `active on ${client.sessionId}` : `inactive (${client.sessionId ?? "no session"} in front)`}, ${ago(client.inputAt, now)}${client.machine ? `, machine ${client.machine}` : ""}${client.handheld ? ", handheld" : ""}`;
 
   /**
    * A beat worth a log line: a new client, another session or state, one
@@ -1012,7 +1035,7 @@ export const createNotifications = ({
       lapsed.add(clientId);
       if (client.active && client.sessionId) {
         console.log(
-          `[presence] ${client.client} ${clientId.slice(0, 8)}: lapsed, no beat for ${PRESENCE_TTL_MS / 1000}s while active on ${client.sessionId}`
+          `[presence] ${client.client} ${shortId(clientId)}: lapsed, no beat for ${PRESENCE_TTL_MS / 1000}s while active on ${client.sessionId}`
         );
       }
     }
@@ -1063,7 +1086,7 @@ export const createNotifications = ({
       // Said before the beat already kept: it landed late, and is over.
       if (before !== undefined && beat.saidAt < before.saidAt) {
         console.log(
-          `[presence] ${beat.client} ${beat.clientId.slice(0, 8)}: a beat said ${before.saidAt - beat.saidAt}ms before the one kept landed late; dropped`
+          `[presence] ${beat.client} ${shortId(beat.clientId)}: a beat said ${before.saidAt - beat.saidAt}ms before the one kept landed late; dropped`
         );
         return;
       }
@@ -1085,6 +1108,7 @@ export const createNotifications = ({
         deskInputAt: deskInputOf(beat, before, now),
         machine,
         machineId: beat.client === "web" ? machineId : null,
+        room: beat.room ?? null,
         inputAt,
         lockedAt: lockSince(before, machine, now),
         saidAt: beat.saidAt,
@@ -1127,12 +1151,12 @@ export const createNotifications = ({
         const [clientId, client] = found;
         keepClient(clientId, { ...client, inputAt: now, at: now });
         console.log(
-          `[presence] ${client.client} ${clientId.slice(0, 8)}: the person's send to ${instanceId.slice(0, 8)}, counted as input there`
+          `[presence] ${client.client} ${shortId(clientId)}: the person's send to ${shortId(instanceId)}, counted as input there`
         );
       } else {
         keepSpoke(now, instanceId);
         console.log(
-          `[presence] the person's send to ${instanceId.slice(0, 8)} from no device that beats on it: counted as input`
+          `[presence] the person's send to ${shortId(instanceId)} from no device that beats on it: counted as input`
         );
       }
       reroll();
@@ -1157,7 +1181,7 @@ export const createNotifications = ({
       // states this hub reads.
       if (!MachineStateSchema.safeParse(activity.state).success) {
         console.log(
-          `[presence] machine ${machineId.slice(0, 8)}: a state this hub does not know, ${JSON.stringify(activity.state)}; dropped`
+          `[presence] machine ${shortId(machineId)}: a state this hub does not know, ${JSON.stringify(activity.state)}; dropped`
         );
         return;
       }
@@ -1172,7 +1196,7 @@ export const createNotifications = ({
       });
       if (before?.state !== activity.state) {
         console.log(
-          `[presence] machine ${machineId.slice(0, 8)}: ${activity.state} (${activity.source}, idle ${Math.round(activity.idleMs / 1000)}s)`
+          `[presence] machine ${shortId(machineId)}: ${activity.state} (${activity.source}, idle ${Math.round(activity.idleMs / 1000)}s)`
         );
       }
       reroll();
@@ -1256,7 +1280,7 @@ export const createNotifications = ({
         db.presence.dropClient(machineId);
       }
       console.log(
-        `[presence] machine ${machineId.slice(0, 8)}: ${on ? "counts" : "does not count"} toward the person`
+        `[presence] machine ${shortId(machineId)}: ${on ? "counts" : "does not count"} toward the person`
       );
       reroll();
       return viewOf(told, Date.now());
@@ -1421,7 +1445,7 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
       "/api/presence",
       {
         body: t.Object({
-          clientId: t.String({ minLength: 1, maxLength: 200 }),
+          clientId: t.String({ minLength: 1 }),
           client: t.Union([
             t.Literal("web"),
             t.Literal("ios"),
@@ -1443,6 +1467,23 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
               t.Literal("asleep"),
             ])
           ),
+          room: t.Optional(
+            t.Object({
+              form: t.Union([
+                t.Literal("phone"),
+                t.Literal("tablet"),
+                t.Literal("desk"),
+              ]),
+              chats: t.Array(
+                t.Object({
+                  sessionId: t.String({ minLength: 1 }),
+                  measurePx: t.Integer({ minimum: 0 }),
+                  fullPx: t.Integer({ minimum: 0 }),
+                  composerPx: t.Optional(t.Integer({ minimum: 0 })),
+                })
+              ),
+            })
+          ),
         }),
       },
       ({ body, request, server }) => {
@@ -1459,7 +1500,8 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
       "/api/presence/desk-ack",
       {
         body: t.Object({
-          clientId: t.String({ minLength: 1, maxLength: 200 }),
+          clientId: t.String({ minLength: 1 }),
+          // @limit external: APNs' apns-collapse-id, 64 bytes (developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)
           collapseId: t.String({ minLength: 1, maxLength: 64 }),
           how: t.Union([
             t.Literal("notification"),
@@ -1488,10 +1530,7 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
       "/api/person/away-clock",
       {
         body: t.Object({
-          awayAfterMs: t.Integer({
-            minimum: AWAY_AFTER_MIN_MS,
-            maximum: AWAY_AFTER_MAX_MS,
-          }),
+          awayAfterMs: t.Integer({ minimum: 1 }),
         }),
       },
       ({ body }) => notifications.setAwayAfter(body.awayAfterMs)
@@ -1508,9 +1547,8 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
       "/api/notifications/dismiss",
       {
         body: t.Object({
-          collapseIds: t.Array(t.String({ minLength: 1, maxLength: 64 }), {
-            maxItems: 200,
-          }),
+          // @limit external: APNs' apns-collapse-id, 64 bytes (developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)
+          collapseIds: t.Array(t.String({ minLength: 1, maxLength: 64 })),
           via: t.Union([
             t.Literal("open"),
             t.Literal("action"),
@@ -1518,6 +1556,7 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
           ]),
           deliveredAt: t.Optional(
             t.Record(
+              // @limit external: APNs' apns-collapse-id, 64 bytes (developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)
               t.String({ minLength: 1, maxLength: 64 }),
               t.Number({ minimum: 0 })
             )

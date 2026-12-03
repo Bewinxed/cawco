@@ -18,6 +18,7 @@ typeOverrides:
     AgentHereWay: OpenEnums.AgentHereWay
     AgentMemberHear: OpenEnums.AgentMemberHear
     AgentMemberPose: OpenEnums.AgentMemberPose
+    AgyMethod: OpenEnums.AgyMethod
     ArtifactDoes: OpenEnums.ArtifactDoes
     ArtifactKind: OpenEnums.ArtifactKind
     ArtifactReadSentBy: OpenEnums.ArtifactReadSentBy
@@ -66,6 +67,7 @@ typeOverrides:
     ConnectionTransport: OpenEnums.ConnectionTransport
     ContinuationJobStage: OpenEnums.ContinuationJobStage
     ContinueStep: OpenEnums.ContinueStep
+    ControlResultFrameReason: OpenEnums.ControlResultFrameReason
     DamagedRowRemedy: OpenEnums.DamagedRowRemedy
     DecisionSentTo: OpenEnums.DecisionSentTo
     DecisionState: OpenEnums.DecisionState
@@ -82,7 +84,6 @@ typeOverrides:
     ErrorSaidKind: OpenEnums.ErrorSaidKind
     Exclude: OpenEnums.Exclude
     ExternalActorKind: OpenEnums.ExternalActorKind
-    ExternalCommentDirection: OpenEnums.ExternalCommentDirection
     ExternalRefState: OpenEnums.ExternalRefState
     FindConversationOutcome: OpenEnums.FindConversationOutcome
     FindConversationRole: OpenEnums.FindConversationRole
@@ -97,12 +98,13 @@ typeOverrides:
     FleetScope: OpenEnums.FleetScope
     FolderEntryKind: OpenEnums.FolderEntryKind
     FolderMoveProgressFramePhase: OpenEnums.FolderMoveProgressFramePhase
+    ForgePollViewProvider: OpenEnums.ForgePollViewProvider
     FormName: OpenEnums.FormName
     FrameState: OpenEnums.FrameState
     FsEntryKind: OpenEnums.FsEntryKind
     GetApiAccountsPlacement200Strategy: OpenEnums.GetApiAccountsPlacement200Strategy
     GetApiRulesByIdActivity200Status: OpenEnums.GetApiRulesByIdActivity200Status
-    GhRepoOwnerKind: OpenEnums.GhRepoOwnerKind
+    GetApiWorkItemsById200LandingPhase: OpenEnums.GetApiWorkItemsById200LandingPhase
     HarnessBlockType: OpenEnums.HarnessBlockType
     HarnessConfigKind: OpenEnums.HarnessConfigKind
     HarnessKind: OpenEnums.HarnessKind
@@ -132,6 +134,7 @@ typeOverrides:
     InstanceStatus: OpenEnums.InstanceStatus
     Interaction: OpenEnums.Interaction
     IssueTracker: OpenEnums.IssueTracker
+    ItemBlockKind: OpenEnums.ItemBlockKind
     KeepAliveTtl: OpenEnums.KeepAliveTtl
     LandsMode: OpenEnums.LandsMode
     LinkKind: OpenEnums.LinkKind
@@ -147,12 +150,14 @@ typeOverrides:
     MoveProgressFrameStage: OpenEnums.MoveProgressFrameStage
     MoveStage: OpenEnums.MoveStage
     MoveStep: OpenEnums.MoveStep
+    NeedsRowTaskWaits: OpenEnums.NeedsRowTaskWaits
     NeutralOriginLive: OpenEnums.NeutralOriginLive
     NeutralOriginSubkind: OpenEnums.NeutralOriginSubkind
     NeutralSessionInfoStartedBy: OpenEnums.NeutralSessionInfoStartedBy
     NeutralStatus: OpenEnums.NeutralStatus
     NeutralUserMessageRole: OpenEnums.NeutralUserMessageRole
     OnCap: OpenEnums.OnCap
+    OutsiderRule: OpenEnums.OutsiderRule
     OwedMoveWait: OpenEnums.OwedMoveWait
     OwnToolsChosenHelpers: OpenEnums.OwnToolsChosenHelpers
     OwnToolsChosenStepLists: OpenEnums.OwnToolsChosenStepLists
@@ -225,14 +230,15 @@ typeOverrides:
     StarterSourceKind: OpenEnums.StarterSourceKind
     StreamRelayState: OpenEnums.StreamRelayState
     SweepStep: OpenEnums.SweepStep
+    SyncTargetKind: OpenEnums.SyncTargetKind
     TailnetHttpsState: OpenEnums.TailnetHttpsState
     TailnetHttpsStep: OpenEnums.TailnetHttpsStep
+    TaskAttemptBy: OpenEnums.TaskAttemptBy
     TaskCommentAuthorMover: OpenEnums.TaskCommentAuthorMover
     TaskHistoryKind: OpenEnums.TaskHistoryKind
     TaskHistoryState: OpenEnums.TaskHistoryState
     ToolBehindMachineStartedBy: OpenEnums.ToolBehindMachineStartedBy
     ToolPlatform: OpenEnums.ToolPlatform
-    ToolSigninState: OpenEnums.ToolSigninState
     ToolState: OpenEnums.ToolState
     ToolUpdates: OpenEnums.ToolUpdates
     Tracker: OpenEnums.Tracker
@@ -246,11 +252,16 @@ typeOverrides:
     TriggerSourced.From_1: OpenEnums.TriggerSourced.From_1
     TriggerSourced.T: OpenEnums.TriggerSourced.T
     TriggerSourced.T_1: OpenEnums.TriggerSourced.T_1
+    TuneProperty: OpenEnums.TuneProperty
+    TuneRefusalOffers: OpenEnums.TuneRefusalOffers
+    TuneScope: OpenEnums.TuneScope
+    TuneWroteSides: OpenEnums.TuneWroteSides
     Verb: OpenEnums.Verb
     WaitKind: OpenEnums.WaitKind
     WaitReason: OpenEnums.WaitReason
     WaitingKind: OpenEnums.WaitingKind
     WorkItemState: OpenEnums.WorkItemState
+    WorkOrigin: OpenEnums.WorkOrigin
     WorkspaceKind: OpenEnums.WorkspaceKind
     WorkspaceState: OpenEnums.WorkspaceState
     WorkspaceToolNeed: OpenEnums.WorkspaceToolNeed

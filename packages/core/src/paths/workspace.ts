@@ -3,19 +3,57 @@
 import { readlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { shortId } from "../short-id";
 import { shortLink } from "../socket-root";
 import { darwinSocketRoot, workspaceScratchRoot } from "./roots";
 
 /**
- * The one cache every workspace on this machine shares, and no host process
- * ever reads: bun's and npm's package caches, the XDG cache, uv's, and on
- * macOS Xcode's DerivedData and SwiftPM's. Every host cache is read-only
- * inside a workspace, so nothing a workspace writes reaches a file the host
- * runs; bun links a workspace's `node_modules` to the files here, never to the
- * host's.
+ * The machine's heavy-work slots and their queue (heavy-slots.ts): the one
+ * folder every workspace's boundary and the host's own shells write, as
+ * every heavy run on the machine takes a slot there. It holds only lock
+ * files and who holds each, which no host process runs.
  */
-export const workspaceCacheDir = (): string =>
-  join(homedir(), ".cawco", "workspace-cache");
+export const heavySlotsDir = (): string =>
+  join(homedir(), ".cawco", "heavy-slots");
+
+/**
+ * macOS: the root of every iOS Simulator build a workspace on this Mac makes,
+ * one folder per workspace (apps/apple/scripts/build-both.sh `APPLE_ROOT`),
+ * and the Mac's one build slot and two simulator slots in its `.locks`
+ * (build-both.sh, mac-slot.sh), which every caller shares: every workspace
+ * on the Mac writes it, and the person's own shell reads the app a probe
+ * finds there. Its name ends in `.noindex`, so Spotlight indexes nothing a
+ * build writes.
+ */
+export const appleBuildsDir = (): string =>
+  join(homedir(), ".cawco", "apple-builds.noindex");
+
+/**
+ * A workspace's record of the host's package stores it reaches
+ * (workspace-stores.ts `WorkspaceStores`): in its state dir, written by the
+ * agent alone.
+ */
+export const workspaceStoresFile = (id: string): string =>
+  join(workspaceStateDir(id), "stores.json");
+
+/**
+ * A workspace's own cache dir, in its scratch dir, so made with it and gone
+ * with it: Go's build cache on every OS (it touches each entry it uses,
+ * which over an overlay would copy every entry up), Gradle's own home, and
+ * on macOS its `XDG_CACHE_HOME` and Xcode's and SwiftPM's caches and build
+ * dirs (agent boundary-env.ts `workspaceStoreEnv`, boundary/shims.ts).
+ */
+export const workspaceCacheHome = (id: string): string =>
+  join(workspaceScratchDir(id), "cache");
+
+/**
+ * A workspace's `XDG_RUNTIME_DIR`, in its scratch dir, mode 0700 (agent
+ * boundary/exec.ts `makeRuntimeDir`): pnpm 12 keeps the locks of the
+ * processes sharing a store there, and every process sharing a workspace's
+ * store is that workspace's own (agent boundary-env.ts `workspaceStoreEnv`).
+ */
+export const workspaceRuntimeDir = (id: string): string =>
+  join(workspaceScratchDir(id), "run");
 
 /**
  * Where a workspace's unlanded work is saved when a person archives it
@@ -50,13 +88,13 @@ const SCRATCH_SOCKET_SUFFIX = "org.chromium.Chromium.XXXXXX/SingletonSocket";
  * A workspace's scratch dir, its `TMPDIR`: in {@link workspaceScratchRoot},
  * named by the id's first 8 characters, as its clone (`<repo>-<id8>`),
  * branch (`ws/<id8>`) and door dir are. `~/.cawco/tmp/<id8>` is 34 bytes
- * under `/home/bewinxed`, so a socket at {@link SCRATCH_SOCKET_SUFFIX} in it
+ * under `/home/you`, so a socket at {@link SCRATCH_SOCKET_SUFFIX} in it
  * fits {@link UNIX_SOCKET_PATH_MAX} with room for a HOME 28 bytes longer.
  * Never inside the state dir: under it the path took 71 bytes and every
  * Chromium launch in a workspace aborted.
  */
 export const workspaceScratchDir = (id: string): string =>
-  join(workspaceScratchRoot(), id.slice(0, 8));
+  join(workspaceScratchRoot(), shortId(id));
 
 /**
  * A session with no work item's own scratch dir, where what another session
@@ -66,7 +104,7 @@ export const workspaceScratchDir = (id: string): string =>
  * forgets the session (agent session.ts `#stop`).
  */
 export const sessionScratchDir = (instanceId: string): string =>
-  join(workspaceScratchRoot(), `s-${instanceId.slice(0, 8)}`);
+  join(workspaceScratchRoot(), `s-${shortId(instanceId)}`);
 
 /**
  * The name a workspace's commands are given for its scratch dir, their
@@ -138,7 +176,7 @@ export const workspaceClaudeTmpDir = (id: string): string =>
   join(workspaceReadOnlyDir(id), "claude-tmp");
 
 /** The short name of workspace `id`'s scratch dir on macOS ({@link shortLink}). */
-const scratchLinkName = (id: string): string => `t-${id.slice(0, 8)}`;
+const scratchLinkName = (id: string): string => `t-${shortId(id)}`;
 
 /**
  * Where a workspace's unix sockets are: its tool door, its git door and its
@@ -161,7 +199,7 @@ const scratchLinkName = (id: string): string => `t-${id.slice(0, 8)}`;
 export const workspaceDoorDir = (id: string): string => {
   const runtime = process.env.XDG_RUNTIME_DIR;
   if (process.platform === "linux" && runtime) {
-    return join(runtime, "cawco-ws", id.slice(0, 8));
+    return join(runtime, "cawco-ws", shortId(id));
   }
   if (process.platform === "darwin") {
     return join(darwinSocketRoot(), id);
@@ -175,6 +213,7 @@ export const workspaceDoorDir = (id: string): string => {
  * whoever packs it (perl's `pack_sockaddr_un` among them), so a listener
  * and a caller never meet.
  */
+// @limit external: sun_path is 108 bytes on Linux (unix(7)) and 104 on macOS (xnu bsd/sys/un.h, https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/un.h)
 const UNIX_SOCKET_PATH_MAX = process.platform === "darwin" ? 103 : 107;
 
 /**
@@ -221,6 +260,17 @@ export const workspaceAccountsFile = (id: string): string =>
  */
 export const workspaceSpillsFile = (id: string): string =>
   join(workspaceStateDir(id), "spills.json");
+
+/**
+ * The harnesses whose instruction files a workspace holds read-only, a JSON
+ * list of harness kinds the agent adds to as a session of one whose files
+ * are held spawns there (`boundaryFor`; core workspace-judge.ts
+ * `heldInstructions`), so the workspace's denies hold them
+ * (`workspaceDenies`) for the rest of its life. In the state dir, which
+ * nothing inside the boundary writes.
+ */
+export const workspaceInstructionHoldsFile = (id: string): string =>
+  join(workspaceStateDir(id), "instruction-holds.json");
 
 /** The dir in a workspace's state dir that holds each {@link workspaceSpillDir}. */
 export const SPILLS_DIR_NAME = "spills";

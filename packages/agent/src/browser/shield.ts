@@ -38,7 +38,7 @@
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import { readWithin } from "@cawco/core/bounded";
 import {
   type BrowserAskedPage,
@@ -51,10 +51,14 @@ import {
   isBrowserKey,
   TAKEOVER_UNWATCHED_MS,
 } from "@cawco/core/browser";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { browserAskWords, browserFaultWords } from "@cawco/core/words/browser";
+import { Duration, Effect, Fiber, Schedule } from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "../agent-ports";
+import { every, runFork } from "../daemon-runtime";
+import { fromPromise, type Rejected } from "../rejected";
 import {
   browserRows,
   browsersChanged,
@@ -92,7 +96,7 @@ const WATCH_MS = 5000;
  * from 5 s, doubling to a minute, six times in a row (about three minutes);
  * then it gives up, and the browser is stopped ({@link giveUpHandBack}). It
  * used to try again at every count, every 5 s, for ever: on 2026-11-19
- * obelisk's agent logged a failed hand-back of one project's browser 120
+ * build-box's agent logged a failed hand-back of one project's browser 120
  * times in 10 minutes, its Chromium down inside its running container. Our
  * call.
  */
@@ -102,8 +106,17 @@ const HAND_BACK: BackoffPolicy = {
   giveUp: { afterTries: 6 },
 };
 
-/** Each take-over whose own hand-back failed: its failures in a row ({@link HAND_BACK}), and when the next try is due. */
-const handBacks = new Map<BrowserKey, { backoff: Backoff; nextAt: number }>();
+/** Each take-over the daemon is handing back itself: its tries on {@link HAND_BACK} ({@link handBackUnwatched}). */
+const handBacks = new Map<BrowserKey, Fiber.Fiber<void, Rejected>>();
+
+/** `key`'s own hand-back let go: a view came back, or the take-over ended. */
+const dropHandBack = (key: BrowserKey): void => {
+  const handing = handBacks.get(key);
+  handBacks.delete(key);
+  if (handing) {
+    runFork(Fiber.interrupt(handing));
+  }
+};
 
 /** How long neko has to answer a control or clipboard call. */
 const NEKO_MS = 5000;
@@ -744,7 +757,7 @@ const release = async (
   const take = held.get(key);
   tellHub(ports, answer, said);
   held.delete(key);
-  handBacks.delete(key);
+  dropHandBack(key);
   if (take) {
     await endView(take);
   }
@@ -822,21 +835,22 @@ export const cdpView = async (
   };
 };
 
-let watching: ReturnType<typeof setInterval> | undefined;
+/** The count of every take-over's views, every {@link WATCH_MS} while one stands ({@link watch}); its stop. */
+let watching: (() => void) | undefined;
 
 /** Counts every take-over's views; one unwatched for two minutes, or whose browser stopped, is handed back. */
 const watch = (ports: ShieldPorts): void => {
-  watching ??= setInterval(() => {
-    watchOnce(ports).catch((error: unknown) =>
-      console.warn(`[browser] take-overs not counted: ${why(error)}`)
-    );
-  }, WATCH_MS);
-  watching.unref?.();
+  watching ??= every(
+    "take-over watch",
+    WATCH_MS,
+    fromPromise(() => watchOnce(ports)),
+    (error) => `[browser] take-overs not counted: ${why(error)}`
+  );
 };
 
 const watchOnce = async (ports: ShieldPorts): Promise<void> => {
   if (held.size === 0 && watching) {
-    clearInterval(watching);
+    watching();
     watching = undefined;
     return;
   }
@@ -863,51 +877,56 @@ const watchOnce = async (ports: ShieldPorts): Promise<void> => {
     const views = Math.max(take.hubViewers, (await take.cdp)?.viewers ?? 0);
     if (views > 0) {
       take.unwatchedSince = undefined;
+      // A view came back: the daemon's own hand-back stops trying.
+      dropHandBack(key);
       continue;
     }
     take.unwatchedSince ??= now;
-    if (now - take.unwatchedSince < TAKEOVER_UNWATCHED_MS) {
-      continue;
-    }
-    const failing = handBacks.get(key);
-    if (failing && now < failing.nextAt) {
+    if (
+      now - take.unwatchedSince < TAKEOVER_UNWATCHED_MS ||
+      handBacks.has(key)
+    ) {
       continue;
     }
     console.info(
       `[browser] ${key}: no view of its take-over for ${TAKEOVER_UNWATCHED_MS / 60_000} minutes: handed back`
     );
-    // A step that fails leaves the gate closed (handBackBrowser says which),
-    // and the hand-back is tried again on its backoff, until it gives up.
-    await handBackBrowser(ports, key, "unwatched").catch((error: unknown) =>
-      handBackFailed(ports, key, error)
-    );
+    handBacks.set(key, runFork(handBackUnwatched(ports, key)));
   }
 };
 
 /**
- * The daemon's own hand-back of `key` failed: tried again after its wait
- * ({@link HAND_BACK}), or, past its tries, given up ({@link giveUpHandBack}).
+ * The daemon's own hand-back of `key`, unwatched: a step that fails leaves
+ * the gate closed (handBackBrowser says which), and it is tried again on
+ * {@link HAND_BACK}, or, past its tries, given up ({@link giveUpHandBack}).
  */
-const handBackFailed = async (
-  ports: ShieldPorts,
-  key: BrowserKey,
-  error: unknown
-): Promise<void> => {
-  const failing = handBacks.get(key) ?? {
-    backoff: new Backoff(HAND_BACK),
-    nextAt: 0,
-  };
-  handBacks.set(key, failing);
-  const step = failing.backoff.failed();
-  if (step.kind === "wait") {
-    failing.nextAt = Date.now() + step.ms;
-    console.info(
-      `[browser] ${key}: its hand-back is tried again in ${Math.round(step.ms / 1000)} s`
-    );
-    return;
-  }
-  await giveUpHandBack(ports, key, step.tries, step.failingMs, error);
-};
+const handBackUnwatched = (ports: ShieldPorts, key: BrowserKey) =>
+  Effect.retryOrElse(
+    fromPromise(() => handBackBrowser(ports, key, "unwatched")),
+    backoffSchedule(HAND_BACK).pipe(
+      Schedule.tap(({ duration }) =>
+        Effect.logInfo(
+          `[browser] ${key}: its hand-back is tried again in ${Math.round(Duration.toMillis(duration) / 1000)} s`
+        )
+      )
+    ),
+    (error, tries) =>
+      fromPromise(() =>
+        giveUpHandBack(ports, key, tries.tries, tries.failingMs, error.cause)
+      )
+  ).pipe(
+    Effect.asVoid,
+    // Its end, however it ended, lets the next count start another.
+    Effect.ensuring(
+      Effect.withFiber((fiber) =>
+        Effect.sync(() => {
+          if (handBacks.get(key) === fiber) {
+            handBacks.delete(key);
+          }
+        })
+      )
+    )
+  );
 
 /**
  * A hand-back given up: the browser does not answer the steps that end the

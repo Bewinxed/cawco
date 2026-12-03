@@ -19,6 +19,7 @@ import { closeWorkspaceBrowsers } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
 import { closeGitDoor } from "../hub-git";
 import { ownFolderSync } from "../layer";
+import { unwatchLockfiles } from "../lockfile-watch";
 import { boundaryProcId, isBoundaryOf, isJudgeOf } from "../proc-id";
 import { removeTree } from "../remove-tree";
 import { endSandbox } from "../sandbox-end";
@@ -193,7 +194,7 @@ const signalHeld = async (
  *    asleep or ended (workspaces.ts `holdsOf`, `archiveNow`), so a CLI still
  *    in the clone is one whose session the hub filed gone; left there, its
  *    judge gone, every call it made was refused, and the agent's next start
- *    revived the boundary for it. On obelisk (2026-10-18) a `from` cut of
+ *    revived the boundary for it. On build-box (2026-10-18) a `from` cut of
  *    held workspace bb4af2c9 closed it so, under such a CLI, and the beat
  *    exited the agent twice;
  *  - looks.ts `repairJudge`, when a judge started again still does not answer.
@@ -289,9 +290,9 @@ export const stopNow = async (ref: WorkspaceRef): Promise<number[]> => {
 /**
  * control.ts `stopWorkspaceBoundary`, then the rest of the workspace on this
  * machine but its clone: on Linux, once its sandboxes are gone, the deny
- * stand-ins in its clone go (`stand-ins.ts`). Then its state and its scratch
- * dir go, and on Linux srt's temp dirs with the sockets srt leaves there
- * (REPORT.md §5o); then the dir its sockets were in. All of it in one hold
+ * stand-ins in its clone go (`stand-ins.ts`). Then what it has here by its id
+ * goes ({@link removeWorkspaceDirs}), and on Linux srt's temp dirs with the
+ * sockets srt leaves there (REPORT.md §5o). All of it in one hold
  * against starts ({@link closedWhile}): no start runs on in a state dir it
  * takes away.
  */
@@ -324,13 +325,25 @@ const closeAll = async (ref: WorkspaceRef): Promise<void> => {
       );
     }
   }
-  await removeTree(stateDir(ref.id));
-  // Its scratch dir, with whatever its commands left there, and its short
-  // name on macOS when it names that dir (the link alone).
-  await removeTree(scratchOf(ref.id));
-  forgetWorkspaceTmp(ref.id);
-  // Its sockets' dir, once nothing listens there (`workspaceDoorDir`).
-  await removeTree(workspaceDoorDir(ref.id));
+  await removeWorkspaceDirs(ref.id);
+};
+
+/**
+ * THE ONE REMOVAL OF WHAT WORKSPACE `id` HAS ON THIS MACHINE BY ITS ID ALONE,
+ * as it ends for good, whatever its copy is or whether it still stands: its
+ * state dir; its scratch dir, with whatever its commands left there, and its
+ * short name on macOS when it names that dir (the link alone); its sockets'
+ * dir, once nothing listens there (`workspaceDoorDir`). Its state dir holds
+ * its view's private layers over the host's stores (host-stores.ts), so
+ * they go with it. Every close for good runs it: {@link closeBoundary}, and
+ * a close that finds no copy to close (workspace.ts `closeCloneNow`).
+ */
+export const removeWorkspaceDirs = async (id: string): Promise<void> => {
+  unwatchLockfiles(id);
+  await removeTree(stateDir(id));
+  await removeTree(scratchOf(id));
+  forgetWorkspaceTmp(id);
+  await removeTree(workspaceDoorDir(id));
 };
 
 /** Waits for each sandbox init in `inners` to be gone, up to {@link STOP_TIMEOUT_MS}; answers whether all are. */

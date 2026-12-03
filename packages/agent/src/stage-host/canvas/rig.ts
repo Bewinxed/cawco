@@ -34,6 +34,7 @@ import {
 } from "@cawco/core/stage";
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { firstNames } from "@cawco/providers/names";
 import { stillPage } from "./held-scroll";
 import {
   deltaOf,
@@ -85,15 +86,12 @@ const REPORT_QUIET_MS = 200;
 /** The gap between two stories' boxes in a section's read, px: their places in the report, one under another. */
 const ROW_GAP = 24;
 
-/** What the canvas could not force, the first 20 and a notice of how many more there were. */
+/** What the canvas could not force, the first few and a notice of how many more there were. */
 const notForcedSaid = (refused: ReadonlySet<string>): string[] => {
-  const all = [...refused];
-  return all.length > 20
-    ? [
-        ...all.slice(0, 20),
-        stageRenderWords.andMore(all.length - 20, "not forced"),
-      ]
-    : all;
+  const { more, shown } = firstNames([...refused]);
+  return more > 0
+    ? [...shown, stageRenderWords.andMore(more, "not forced")]
+    : shown;
 };
 
 /** A probe step run as one task, named for the page's timeline (`cawco probe`, its interaction and phase in its detail). */
@@ -193,6 +191,9 @@ export function readerOf(page: Page): Reader {
     const width = page.widthOf(story, slot);
     if (width === null) {
       return "fit";
+    }
+    if (width === "window") {
+      return "window";
     }
     const preset = Object.entries(FORMS).find(([, one]) => one === width)?.[0];
     return `${preset ?? "width"} ${width}`;

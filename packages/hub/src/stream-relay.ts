@@ -59,11 +59,13 @@ import {
 } from "@cawco/core/stream-relay";
 import { DAY_MS } from "@cawco/core/time";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
+import { Effect, Schedule } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { getPublicIP } from "turn-server";
 import type { StoredRelay, StreamRelayDb } from "./db/stream-relay";
 import type { HubLifetimeShape } from "./lifetime";
 import {
+  type AgentAsk,
   type AgentCall,
   type AwayProblem,
   awayProblem,
@@ -79,12 +81,6 @@ const STUN_MS = 3000;
 const HEALTH_MS = 60_000;
 /** How often a relay with a DNS name is asked to renew its certificate (certbot decides). */
 const RENEW_MS = DAY_MS;
-/** How long a relay start may take: a pull of coturn's image and its bind. */
-const START_MS = 240_000;
-/** How long a certificate's issue may take: certbot's pull and its challenge. */
-const CERTIFY_MS = 240_000;
-const STOP_MS = 30_000;
-const RENEW_CALL_MS = 240_000;
 
 /** One TURN REST API password: base64 of HMAC-SHA1 over the username, keyed by the shared secret. */
 const turnCredential = (secret: string, username: string): string =>
@@ -137,6 +133,8 @@ export interface RelayFleetMachine {
 }
 
 export interface StreamRelayDeps {
+  /** A control asked of a machine, as an Effect (machine-calls.ts `askMachine`); {@link call} is its promise edge. */
+  ask: AgentAsk;
   call: AgentCall;
   /** The record changed: the journey's view follows. */
   changed: () => void;
@@ -215,24 +213,28 @@ export const candidateOf = (
 };
 
 /** One port's STUN binding: answered within {@link STUN_MS}, or why not. */
-const bind = (url: string): Promise<{ up: boolean; error?: string }> =>
-  new Promise((resolve) => {
+const bind = (url: string): Effect.Effect<{ up: boolean; error?: string }> =>
+  Effect.callback((resume) => {
     try {
       getPublicIP(url, { timeout: STUN_MS }, (error, address) => {
-        if (error || !address) {
-          resolve({
-            up: false,
-            error: error?.message ?? "answered with no mapped address",
-          });
-          return;
-        }
-        resolve({ up: true });
+        resume(
+          Effect.succeed(
+            error || !address
+              ? {
+                  up: false,
+                  error: error?.message ?? "answered with no mapped address",
+                }
+              : { up: true }
+          )
+        );
       });
     } catch (error) {
-      resolve({
-        up: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      resume(
+        Effect.succeed({
+          up: false,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      );
     }
   });
 
@@ -240,7 +242,7 @@ const bind = (url: string): Promise<{ up: boolean; error?: string }> =>
 const probeRelay = (
   address: string,
   tlsName: string | null
-): Promise<RelayPortHealth[]> => {
+): Effect.Effect<RelayPortHealth[]> => {
   const host = address.includes(":") ? `[${address}]` : address;
   const on = STREAM_RELAY_PORT;
   const ports: [RelayPortName, string][] = [
@@ -255,8 +257,11 @@ const probeRelay = (
         ]
       : []),
   ];
-  return Promise.all(
-    ports.map(async ([port, url]) => ({ port, ...(await bind(url)) }))
+  return Effect.all(
+    ports.map(([port, url]) =>
+      bind(url).pipe(Effect.map((bound) => ({ port, ...bound })))
+    ),
+    { concurrency: "unbounded" }
   );
 };
 
@@ -384,7 +389,8 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
     return refused;
   };
 
-  const send = async (relay: StoredRelay) => {
+  /** The relay started on its machine, its start step said as it goes. */
+  const send = Effect.fnUntraced(function* (relay: StoredRelay) {
     update({
       wanted: true,
       state: "starting",
@@ -395,7 +401,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
     if (args instanceof ElysiaStatus) {
       return failed(args);
     }
-    const read = await call(relay.machineId, RELAY_START, [args], START_MS);
+    const read = yield* deps.ask(relay.machineId, RELAY_START, [args]);
     const frame = answered(
       read,
       relay.machineId,
@@ -408,8 +414,8 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       return failed(frame);
     }
     heard(frame);
-    await check();
-  };
+    yield* check;
+  });
 
   const heard = (frame: RelayFrame): void => {
     const relay = db.read();
@@ -444,17 +450,17 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
   };
 
   /** Each port asked, while the relay should be running. */
-  const check = async (): Promise<void> => {
+  const check = Effect.gen(function* () {
     const relay = db.read();
     if (!(relay?.wanted && relay.state === "live")) {
       return;
     }
-    probed = await probeRelay(
+    probed = yield* probeRelay(
       relay.address,
       relay.ports?.tls && relay.hostname ? relay.hostname : null
     );
     changed();
-  };
+  });
 
   /** `stream-relay-renew`: the certificate renewed when certbot says it is due, by DNS with the token the journey keeps. */
   const renew = async () => {
@@ -472,12 +478,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       return;
     }
     const args: RelayRenewArgs = { cloudflareToken: token };
-    const read = await call(
-      relay.machineId,
-      RELAY_RENEW,
-      [args],
-      RENEW_CALL_MS
-    );
+    const read = await call(relay.machineId, RELAY_RENEW, [args]);
     const done = answered(
       read,
       relay.machineId,
@@ -521,7 +522,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       );
     },
     certify: async (machineId, args) => {
-      const read = await call(machineId, RELAY_CERTIFY, [args], CERTIFY_MS);
+      const read = await call(machineId, RELAY_CERTIFY, [args]);
       const certified = answered(
         read,
         machineId,
@@ -537,7 +538,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       if (before && before.machineId !== machineId) {
         // One relay for the fleet: the one before goes from its own machine,
         // its certificate volume and router mappings with it.
-        await call(before.machineId, RELAY_REMOVE, [], STOP_MS);
+        await call(before.machineId, RELAY_REMOVE, []);
       }
       probed = [];
       db.set({
@@ -553,7 +554,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       });
       changed();
       const relay = db.read();
-      return relay ? await send(relay) : undefined;
+      return relay ? await deps.lifetime.run(send(relay)) : undefined;
     },
     start: async () => {
       const relay = db.read();
@@ -563,7 +564,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
           detail: "The fleet has no stream relay to start.",
         });
       }
-      return await send(relay);
+      return await deps.lifetime.run(send(relay));
     },
     stop: async () => {
       const relay = db.read();
@@ -573,7 +574,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
           detail: "The fleet has no stream relay to stop.",
         });
       }
-      const read = await call(relay.machineId, RELAY_STOP, [], STOP_MS);
+      const read = await call(relay.machineId, RELAY_STOP, []);
       const frame = answered(
         read,
         relay.machineId,
@@ -593,7 +594,7 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
       }
       // Its container, its certificate volume and its router mappings go
       // from the machine.
-      const read = await call(relay.machineId, RELAY_REMOVE, [], STOP_MS);
+      const read = await call(relay.machineId, RELAY_REMOVE, []);
       // A machine that is gone holds nothing the hub could remove; the record
       // goes either way, and every credential minted from it lapses.
       if (read.kind === "answered" && !read.value.ok) {
@@ -617,46 +618,66 @@ export const createStreamRelay = (deps: StreamRelayDeps): StreamRelay => {
         console.warn(
           `[stream-relay] not started again on ${machineName(machineId)}: ${why}`
         );
-      send(relay)
-        .then((sent) => {
-          if (sent instanceof ElysiaStatus) {
-            notStarted(sent.response.detail);
-          }
-        })
-        .catch((error: unknown) =>
-          notStarted(error instanceof Error ? error.message : String(error))
-        );
+      deps.lifetime.fork(
+        "stream relay started again",
+        send(relay).pipe(
+          Effect.tap((sent) =>
+            Effect.sync(() => {
+              if (sent instanceof ElysiaStatus) {
+                notStarted(sent.response.detail);
+              }
+            })
+          ),
+          Effect.catchDefect((cause) =>
+            Effect.sync(() =>
+              notStarted(cause instanceof Error ? cause.message : String(cause))
+            )
+          )
+        )
+      );
     },
     watch: () => {
       const said = (what: string) => (error: unknown) =>
         console.warn(
           `[stream-relay] ${what}: ${error instanceof Error ? error.message : String(error)}`
         );
-      const health = deps.lifetime.every(
+      // Each runs one spell after it is watched, then a spell after each
+      // run ends, as the timers it replaces waited first.
+      const health = deps.lifetime.fork(
         "stream relay health",
-        HEALTH_MS,
-        () => {
-          check().catch(said("health not checked"));
-        }
+        check.pipe(
+          Effect.catchDefect((error) =>
+            Effect.sync(() => said("health not checked")(error))
+          ),
+          Effect.repeat(Schedule.spaced(HEALTH_MS)),
+          Effect.delay(HEALTH_MS)
+        )
       );
-      const renewal = deps.lifetime.every(
+      const renewOnce = Effect.tryPromise(() => renew()).pipe(
+        Effect.match({
+          onSuccess: (renewed) => {
+            if (renewed instanceof ElysiaStatus) {
+              said("stream-relay-renew failed")(
+                new Error(renewed.response.detail)
+              );
+            }
+          },
+          onFailure: ({ cause }) => said("stream-relay-renew failed")(cause),
+        }),
+        Effect.catchDefect((error) =>
+          Effect.sync(() => said("stream-relay-renew failed")(error))
+        )
+      );
+      const renewal = deps.lifetime.fork(
         "stream relay renewal",
-        RENEW_MS,
-        () => {
-          renew()
-            .then((renewed) => {
-              if (renewed instanceof ElysiaStatus) {
-                said("stream-relay-renew failed")(
-                  new Error(renewed.response.detail)
-                );
-              }
-            })
-            .catch(said("stream-relay-renew failed"));
-        }
+        renewOnce.pipe(
+          Effect.repeat(Schedule.spaced(RENEW_MS)),
+          Effect.delay(RENEW_MS)
+        )
       );
       return () => {
-        deps.lifetime.cancel(health);
-        deps.lifetime.cancel(renewal);
+        health.interruptUnsafe();
+        renewal.interruptUnsafe();
       };
     },
   };

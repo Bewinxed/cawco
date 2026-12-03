@@ -40,6 +40,15 @@ export interface DelegateType {
   description: string;
   /** How hard the model thinks: the same {@link EffortLevel} scale every other effort control uses. */
   effort?: EffortLevel;
+  /**
+   * Its sessions earn their worth by starting from fresh context: a blind
+   * review, an advisor, a browser check, a reader or research sweep. A
+   * `delegate` call of it always starts a new session, where a call of a
+   * type that builds is refused while a warm session already owns its
+   * files and its next turn costs less (hub work-items.ts `warmOwner`).
+   * Absent: it builds.
+   */
+  freshContext?: boolean;
   harness: HarnessKind;
   /**
    * The delegate types its sessions may start, by name ({@link MayStart}):
@@ -282,7 +291,7 @@ export const QUESTION_TOOL_DENIED: readonly string[] =
  * (opencode.ts `STATIC_POLICY`), and pi raises no permission prompt.
  *
  * A tool that writes anything (an artifact, a title, a task, a wait, a
- * memory note) is not here: it asks as the session's mode says.
+ * rule) is not here: it asks as the session's mode says.
  */
 export const PERSON_AND_READ_TOOLS = [
   // Reach the person: an ask the hub parks, a line or a picture in the
@@ -306,7 +315,6 @@ export const PERSON_AND_READ_TOOLS = [
   "artifact_read",
   "comment_read",
   "design_map",
-  "memory_read",
   // Ends the turn. A prompt in front of it would ask the person about a turn
   // that has nothing for them; refused, Claude Code's nudge comes back.
   NO_REPLY_TOOL,
@@ -317,8 +325,7 @@ export const PERSON_AND_READ_TOOLS = [
  * toolset per role). A session's credential names its row, and the row its
  * role: `web-facing` a session that reads the outside world and so gets no
  * posting or admin tools, `overseer` fleet-watch
- * triage, `curator` a project's memory curator run (the hub starts it, never
- * a type), `trimmer` a run of the unused skills and servers routine (the hub
+ * triage, `trimmer` a run of the unused skills and servers routine (the hub
  * starts it too, never a type). A row with none is a `delegate` when something delegated it, else
  * a `worker` (a session you or another session started).
  */
@@ -327,7 +334,6 @@ export const SESSION_ROLES = [
   "delegate",
   "overseer",
   "web-facing",
-  "curator",
   "trimmer",
 ] as const;
 export type SessionRole = (typeof SESSION_ROLES)[number];
@@ -381,6 +387,8 @@ export const SPAWNING_TOOLS: ReadonlySet<string> = new Set([
   "stop_delegate",
   "interrupt_delegate",
   "answer_delegate",
+  // Its delegates' reach into other agents' work (hub reach-calls.ts).
+  "reach_grant",
   "discard_workspace",
   // It stops every turn on a machine: an orchestrator's, never a leaf's.
   "machine_pause",
@@ -390,12 +398,13 @@ export const SPAWNING_TOOLS: ReadonlySet<string> = new Set([
 /**
  * The {@link SPAWNING_TOOLS} a leaf whose list names a type keeps: starting
  * a delegate of a type it may start, answering what that delegate asks
- * it (its asks route to its parent), and seeing and moving the account it
+ * it (its asks route to its parent) and granting it reach, and seeing and moving the account it
  * runs on.
  */
 const LEAF_STARTING_TOOLS: ReadonlySet<string> = new Set([
   "delegate",
   "answer_delegate",
+  "reach_grant",
   ...ACCOUNT_TOOL_NAMES,
 ]);
 
@@ -450,8 +459,17 @@ export const mcpServerDeniedBy = (
 export const deniedToolsOn = (
   harness: HarnessKind,
   names: readonly string[]
+): { tools: string[]; unmapped: string[] } =>
+  deniedToolsBy(descriptorOf(harness).deniedTools, names);
+
+/**
+ * {@link deniedToolsOn} by the map itself: a harness's `deniedTools` as its
+ * descriptor or plugin holds it, the same reading for every map.
+ */
+export const deniedToolsBy = (
+  map: DeniedToolNames,
+  names: readonly string[]
 ): { tools: string[]; unmapped: string[] } => {
-  const map: DeniedToolNames = descriptorOf(harness).deniedTools;
   if (map.by === "own-settings") {
     return { tools: [...names], unmapped: [] };
   }
@@ -559,6 +577,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-fable-5-2",
     effort: "high",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
@@ -568,6 +587,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-sonnet-5-5",
     effort: "medium",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
   },
   {
@@ -577,6 +597,7 @@ export const DEFAULT_DELEGATE_TYPES: DelegateType[] = [
     harness: "claude",
     model: "claude-sonnet-5-5",
     effort: "low",
+    freshContext: true,
     denyTools: ["mcp__claude-in-chrome__*"],
     mayStart: [],
   },

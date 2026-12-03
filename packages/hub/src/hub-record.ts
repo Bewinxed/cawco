@@ -20,12 +20,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { hubDbPath } from "@cawco/core/paths/hub";
 import { writeStateFile } from "@cawco/core/state-file";
+import { Context, Effect, Layer, Semaphore } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
+import { HubLifetime } from "./lifetime";
 
 /** The file beside the hub's database that holds {@link HubEvent}s. */
 const HUB_RECORD_FILE = "hub-record.json";
 
 /** How many of the latest events the record keeps. Ours: a run's worth of refusals, a beat's every 15 s for an hour. */
+// @limit measured: 512 events held 12.7 days of the hub's refusals and holds on build-box (hub-record.json, 2026-11-13 to 2026-11-26)
 const EVENTS_KEPT = 512;
 
 /** How soon an event reaches the disk. Ours: a burst of refused frames is one write. */
@@ -69,13 +72,17 @@ export type RecordHubEvent = (event: HubEvent) => void;
 /**
  * The hub's record, written on its lifetime: each event added is written
  * soon ({@link WRITE_AFTER_MS}); a write that fails is said, never thrown.
+ * The timer gathers a burst into one write, and its run forks that write;
+ * writes go one at a time in the order their timers ran, so the newest
+ * text is the last to land.
  */
-export const createHubRecord = (
-  lifetime: Pick<HubLifetimeShape, "after">
+const make = (
+  lifetime: Pick<HubLifetimeShape, "after" | "fork">
 ): RecordHubEvent => {
   let events: (HubEvent & { readonly at: number })[] | undefined;
   let writing = false;
-  let written: Promise<void> = Promise.resolve();
+  /** One write at a time, first asked first written. */
+  const writes = Semaphore.makeUnsafe(1);
   return (event) => {
     events ??= earlier();
     events.push({ ...event, at: Date.now() });
@@ -90,13 +97,39 @@ export const createHubRecord = (
       writing = false;
       const text = `${JSON.stringify(events)}\n`;
       const path = recordPath();
-      written = written
-        .then(() => writeStateFile(path, text))
-        .catch((error: unknown) => {
-          console.warn(
-            `[hub] ${path} could not be written: ${error instanceof Error ? error.message : String(error)}`
-          );
-        });
+      lifetime.fork(
+        "hub record written",
+        writes
+          .withPermit(
+            Effect.tryPromise({
+              try: () => writeStateFile(path, text),
+              catch: (error) => error,
+            })
+          )
+          .pipe(
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                console.warn(
+                  `[hub] ${path} could not be written: ${error instanceof Error ? error.message : String(error)}`
+                )
+              )
+            )
+          )
+      );
     });
   };
 };
+
+/**
+ * What `make` makes, as one of the hub's services: built once, from its
+ * layer, by `createServer` (hub-layer.ts).
+ */
+export class HubRecord extends Context.Service<HubRecord, RecordHubEvent>()(
+  "HubRecord"
+) {}
+
+export const HubRecordLayer = Layer.effect(HubRecord)(
+  Effect.gen(function* () {
+    return make(yield* HubLifetime);
+  })
+);

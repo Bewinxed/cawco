@@ -36,7 +36,6 @@ import {
   browserMount,
   isBrowserKey,
 } from "@cawco/core/browser";
-import { detach } from "@cawco/core/detach";
 import { stunServer } from "@cawco/core/env-ports";
 import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
 import { HOUR_MS } from "@cawco/core/time";
@@ -50,6 +49,7 @@ import {
   proxyHeaders,
   RELAY_HEADER,
 } from "@cawco/preview/proxy";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { ElysiaWS } from "elysia/ws";
@@ -58,15 +58,11 @@ import { answered } from "./browser-answered";
 import type { ArtifactRow } from "./db/artifacts";
 import { hidden } from "./hidden";
 import type { Caller } from "./hub-auth";
-import type { AgentCall, AwayProblem } from "./machine-answers";
+import type { HubLifetimeShape } from "./lifetime";
+import type { AgentAsk, AgentCall, AwayProblem } from "./machine-answers";
 
 /** How long a viewer's stream relay credential lasts (Projects spec item 4). */
 const VIEWER_RELAY_TTL_MS = 12 * HOUR_MS;
-
-/** How long a viewer's session may take: its browser may be woken, its image built first. */
-const VIEWER_MS = 15 * 60_000;
-const LISTEN_MS = 30_000;
-const VIEWERS_MS = 30_000;
 
 /** What the routes' path is under, before the artifact's own part. */
 const BASE = "/ws/browser";
@@ -79,6 +75,8 @@ const REASON_BYTES = 123;
 export interface BrowserStreamDeps {
   /** The artifact `id`, when there is one. */
   artifact: (id: string) => ArtifactRow | undefined;
+  /** A control asked of a machine, as an Effect (machine-calls.ts `askMachine`); {@link call} is its promise edge. */
+  ask: AgentAsk;
   call: AgentCall;
   /** An HTTP route's caller, as the hub's gate classified its request (hub-auth.ts `callerOf`). */
   callerOf: (request: Request) => Caller;
@@ -91,6 +89,8 @@ export interface BrowserStreamDeps {
   ) => Caller;
   /** The browsers a machine has reported (db browsers). */
   keysOf: (machineId: string) => BrowserKey[];
+  /** The hub's lifetime: a daemon told its views is told on it. */
+  lifetime: HubLifetimeShape;
   machineName: (machineId: string) => string;
   /** A credential of the fleet's stream relay, or null while it has none (stream-relay.ts). */
   mint: (userId: string, ttlMs: number) => BrowserRelay | null;
@@ -259,7 +259,7 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
   const listenOn = async (machineId: string) => {
     const token = randomUUID();
     const listened = answered(
-      await deps.call(machineId, BROWSER_LISTEN, [{ token }], LISTEN_MS),
+      await deps.call(machineId, BROWSER_LISTEN, [{ token }]),
       machineId,
       deps.machineName(machineId),
       "be reached"
@@ -316,12 +316,9 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
   /** A neko session of `place`'s browser for one viewer, or its machine's refusal. */
   const sessionOf = async (place: Place) =>
     answered(
-      await deps.call(
-        place.machineId,
-        BROWSER_VIEWER_TOKEN,
-        [{ key: place.key }],
-        VIEWER_MS
-      ),
+      await deps.call(place.machineId, BROWSER_VIEWER_TOKEN, [
+        { key: place.key },
+      ]),
       place.machineId,
       deps.machineName(place.machineId),
       "be viewed"
@@ -355,24 +352,24 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
   };
 
   /** `place`'s daemon told it has `now` views (core `BROWSER_VIEWERS`). */
-  const tell = (place: Place, now: number): void =>
-    detach(
+  const tell = (place: Place, now: number): void => {
+    deps.lifetime.fork(
+      "browser viewers",
       deps
-        .call(
-          place.machineId,
-          BROWSER_VIEWERS,
-          [{ key: place.key, count: now }],
-          VIEWERS_MS
+        .ask(place.machineId, BROWSER_VIEWERS, [{ key: place.key, count: now }])
+        .pipe(
+          Effect.flatMap((read) =>
+            Effect.sync(() => {
+              if (read.kind === "unanswered" || !read.value.ok) {
+                console.warn(
+                  `[browser] ${deps.machineName(place.machineId)} was not told ${place.key} has ${now} view${now === 1 ? "" : "s"}: ${read.kind === "unanswered" ? read.reason : (read.value.error ?? "refused")}`
+                );
+              }
+            })
+          )
         )
-        .then((read) => {
-          if (read.kind === "unanswered" || !read.value.ok) {
-            console.warn(
-              `[browser] ${deps.machineName(place.machineId)} was not told ${place.key} has ${now} view${now === 1 ? "" : "s"}: ${read.kind === "unanswered" ? read.reason : (read.value.error ?? "refused")}`
-            );
-          }
-        }),
-      "browser viewers"
     );
+  };
 
   /** One more (or one fewer) view of `place`: the daemon told the count. */
   const count = (place: Place, by: 1 | -1): void => {

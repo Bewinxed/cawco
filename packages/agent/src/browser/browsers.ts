@@ -45,9 +45,16 @@ import type {
   BrowserViewerSession,
 } from "@cawco/core/browser";
 import { isBrowserKey } from "@cawco/core/browser";
+import { makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { openLockFile, tryLock, unlock } from "@cawco/core/flock";
 import { makeFolder } from "@cawco/core/folders";
+import { makeLock } from "@cawco/core/keyed-lock";
+import { namedAndMore } from "@cawco/providers/names";
+import { Deferred, Effect } from "effect";
 import type { AgentPorts } from "../agent-ports";
+import { every, runPromise } from "../daemon-runtime";
+import { fromPromise } from "../rejected";
 import {
   ContainerHost,
   keepAdapter,
@@ -83,6 +90,7 @@ import {
   readBrowser,
   recordFor,
   slotted,
+  type TraceBrowser,
   withBrowser,
   writeBrowser,
 } from "./state";
@@ -372,6 +380,45 @@ export const viewerSession = async (
   return { session: id, token };
 };
 
+/**
+ * A browser of its own for one trace of `key`'s (gate.ts `Link`): launched
+ * by the host that runs `key`'s, as that host launches it, and given a copy
+ * of its sign-ins, read from it and written into the new one by the carry a
+ * move into a container makes (sign-ins.ts): its cookies, and the
+ * localStorage and IndexedDB of every origin they name. Its close removes it
+ * and the copy with it.
+ */
+const traceBrowserOf = async (key: BrowserKey): Promise<TraceBrowser> => {
+  const record = await readBrowser(key);
+  const host = record?.state === "live" ? await hostOf(record) : undefined;
+  if (!(record && host && (await host.running(record)))) {
+    throw new Error(`${key} does not run.`);
+  }
+  const [read, launched] = await Promise.allSettled([
+    readSignIns(host.devtoolsUrl(record)),
+    host.traceBrowser(record),
+  ]);
+  if (launched.status === "rejected") {
+    throw launched.reason;
+  }
+  const trace = launched.value;
+  let signIns: SignIns;
+  try {
+    if (read.status === "rejected") {
+      throw read.reason;
+    }
+    signIns = read.value;
+    await writeSignIns(trace.devtools, signIns);
+  } catch (error) {
+    await trace.close();
+    throw error;
+  }
+  console.info(
+    `[browser] ${key}: a trace's browser of its own launched on the ${host.kind} host, ${signIns.cookies.length} cookie(s), ${signIns.storage.length} origin(s)' localStorage and ${signIns.databases.length} origin(s)' IndexedDB copied into it`
+  );
+  return trace;
+};
+
 /** Serves `record`'s gate behind the machine's one gate port, when this process serves gates. */
 const gateFor = (record: BrowserRecord, ports: BrowserPorts): void => {
   if (!servingGates) {
@@ -385,6 +432,7 @@ const gateFor = (record: BrowserRecord, ports: BrowserPorts): void => {
     // browser, the remake waits for its release.
     devtools: (wake, alone) =>
       devtoolsOf(ports, key, wake, alone ? "match" : "defer"),
+    traceBrowser: () => traceBrowserOf(key),
     used: (held) => {
       used(key, ports);
       if (!held) {
@@ -696,19 +744,31 @@ const reserved = async (key: BrowserKey): Promise<BrowserRecord> => {
   }
   await makeFolder(browserDir(key), { mode: 0o700 });
   const fd = openLockFile(join(browserDir(key), "lock"), true);
-  const until = Date.now() + RESERVE_MS;
   try {
-    while (!tryLock(fd)) {
-      await Bun.sleep(RESERVE_POLL_MS);
-      const made = await readBrowser(key);
-      if (made) {
-        return made;
-      }
-      if (Date.now() > until) {
-        throw new Error(
-          `The browser ${key} is held by another process of this machine, which made no record of it in ${RESERVE_MS / 1000} s.`
-        );
-      }
+    // The lock taken, or the record another process made while it held it.
+    const looked = await runPromise(
+      lookUntil(
+        { every: RESERVE_POLL_MS, deadlineMs: RESERVE_MS },
+        fromPromise(
+          async (): Promise<
+            { locked: true } | { made: BrowserRecord } | undefined
+          > => {
+            if (tryLock(fd)) {
+              return { locked: true };
+            }
+            const made = await readBrowser(key);
+            return made ? { made } : undefined;
+          }
+        )
+      )
+    );
+    if (looked.kind === "deadline") {
+      throw new Error(
+        `The browser ${key} is held by another process of this machine, which made no record of it in ${RESERVE_MS / 1000} s.`
+      );
+    }
+    if ("made" in looked.value) {
+      return looked.value.made;
     }
     return (
       (await readBrowser(key)) ??
@@ -845,7 +905,7 @@ const readBack = async (ports: BrowserPorts): Promise<void> => {
 };
 
 /** Each browser's revival under way ({@link reviveBrowser}), by key. */
-const reviving = new Map<BrowserKey, Promise<void>>();
+const reviving = makeJoin<BrowserKey, void>();
 
 /**
  * `key`'s browser checked on its host, as its record says it is live but
@@ -860,12 +920,12 @@ const reviving = new Map<BrowserKey, Promise<void>>();
  * why. One that no longer runs is asleep. Settles once that is done, and
  * never rejects: a failure is said in the log. One revival at a time each.
  */
-const reviveBrowser = (ports: BrowserPorts, key: BrowserKey): Promise<void> => {
-  const under = reviving.get(key);
-  if (under) {
-    return under;
-  }
-  const revival = withBrowser(key, async () => {
+const reviveBrowser = (ports: BrowserPorts, key: BrowserKey): Promise<void> =>
+  reviving.runPromise(key, () => revive(ports, key));
+
+/** {@link reviveBrowser}'s one revival of `key`: it never rejects. */
+const revive = (ports: BrowserPorts, key: BrowserKey): Promise<void> =>
+  withBrowser(key, async () => {
     const record = await readBrowser(key);
     if (record?.state !== "live") {
       return;
@@ -888,14 +948,9 @@ const reviveBrowser = (ports: BrowserPorts, key: BrowserKey): Promise<void> => {
     );
     const held = (await host.heldSlots?.()) ?? new Set<number>();
     await launch(ports, record, host, undefined, held);
-  })
-    .catch((error: unknown) =>
-      console.warn(`[browser] ${key} was not revived: ${why(error)}`)
-    )
-    .finally(() => reviving.delete(key));
-  reviving.set(key, revival);
-  return revival;
-};
+  }).catch((error: unknown) =>
+    console.warn(`[browser] ${key} was not revived: ${why(error)}`)
+  );
 
 /**
  * Stops the browsers nobody has used for {@link BROWSER_IDLE_MS}, and those
@@ -958,7 +1013,8 @@ const atRest = (record: BrowserRecord): boolean =>
   !starting.has(record.key);
 
 /** The move under way, if one is: aborted, and awaited, as the agent stops ({@link stopBrowsers}). */
-let moving: { abort: AbortController; done: Promise<void> } | undefined;
+let moving:
+  { abort: AbortController; done: Deferred.Deferred<void> } | undefined;
 /** The agent is stopping: no move starts. */
 let stopping = false;
 
@@ -975,13 +1031,15 @@ const goOn = (signal: AbortSignal): void => {
  * awaited, so the container and volume it made are removed before the agent
  * exits. A step under way (an image build among them) runs to its end first.
  */
-export const stopBrowsers = async (): Promise<void> => {
+export const stopBrowsers: Effect.Effect<void> = Effect.suspend(() => {
   stopping = true;
-  if (moving) {
-    moving.abort.abort();
-    await moving.done;
+  const under = moving;
+  if (!under) {
+    return Effect.void;
   }
-};
+  under.abort.abort();
+  return Deferred.await(under.done);
+});
 
 /**
  * The container `into` names made on `container`, `signIns` written into its
@@ -1016,7 +1074,7 @@ const intoContainer = async (
     const missing = await missingSignIns(at, signIns);
     if (missing.length > 0) {
       throw new Error(
-        `the container's Chromium does not hold ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}`
+        `the container's Chromium does not hold ${namedAndMore(missing)}`
       );
     }
     goOn(signal);
@@ -1059,13 +1117,8 @@ const moveIntoContainer = (
     }
     const container = new ContainerHost(answering);
     const abort = new AbortController();
-    let settle = noop;
-    moving = {
-      abort,
-      done: new Promise<void>((resolve) => {
-        settle = resolve;
-      }),
-    };
+    const done = Deferred.makeUnsafe<void>();
+    moving = { abort, done };
     starting.set(key, { state: "starting" });
     told(ports);
     try {
@@ -1116,13 +1169,11 @@ const moveIntoContainer = (
       );
     } finally {
       moving = undefined;
-      settle();
+      Deferred.doneUnsafe(done, Effect.void);
       starting.delete(key);
       told(ports);
     }
   });
-
-const noop = (): void => undefined;
 
 /** Every local browser moved into a container now that `answering` answers, each at rest, a failed one a recheck later. */
 const moveLocals = async (
@@ -1214,7 +1265,7 @@ const followNetwork = (
   }: NetworkFollowing = {}
 ): NetworkFollower => {
   let last = "";
-  let queue: Promise<void> = Promise.resolve();
+  const queue = makeLock();
   const once = async (always: boolean): Promise<void> => {
     const now = await read();
     const said = JSON.stringify(now);
@@ -1235,23 +1286,18 @@ const followNetwork = (
       }
     }
   };
-  const look = (always: boolean): Promise<void> => {
-    const next = queue.then(() => once(always));
-    queue = next.catch(() => undefined);
-    return next;
-  };
-  const polls = setInterval(() => {
-    look(false).catch((error: unknown) =>
-      console.warn(
-        `[browser] the machine's network was not read: ${why(error)}`
-      )
-    );
-  }, pollMs);
-  polls.unref();
-  look(true).catch((error: unknown) =>
-    console.warn(`[browser] the machine's network was not read: ${why(error)}`)
+  const look = (always: boolean): Promise<void> =>
+    queue.run(() => once(always));
+  const unread = (error: unknown): string =>
+    `[browser] the machine's network was not read: ${why(error)}`;
+  const stop = every(
+    "browser network",
+    pollMs,
+    fromPromise(() => look(false)),
+    unread
   );
-  return { sweep: () => look(true), stop: () => clearInterval(polls) };
+  look(true).catch((error: unknown) => console.warn(unread(error)));
+  return { sweep: () => look(true), stop };
 };
 
 /** The daemon's {@link followNetwork}, while {@link watchBrowsers} runs on a runtime that places containers in a namespace of their own. */
@@ -1334,12 +1380,12 @@ export const watchBrowsers = async (
     }
   });
   records.unref();
-  let ticks: ReturnType<typeof setInterval> | undefined;
+  let ticks: (() => void) | undefined;
   const stop = (): void => {
     records.close();
     following?.stop();
     following = undefined;
-    clearInterval(ticks);
+    ticks?.();
   };
   try {
     const found = await browserRuntime(true);
@@ -1363,21 +1409,12 @@ export const watchBrowsers = async (
     throw error;
   }
   // A tick waits on a browser's lock while a start holds it (an image build
-  // takes minutes): the next one is skipped rather than stacked behind it.
-  let ticking = false;
-  ticks = setInterval(() => {
-    if (ticking) {
-      return;
-    }
-    ticking = true;
-    tick(ports)
-      .catch((error: unknown) =>
-        console.warn(`[browser] tick failed: ${why(error)}`)
-      )
-      .finally(() => {
-        ticking = false;
-      });
-  }, TICK_MS);
-  ticks.unref();
+  // takes minutes): the next one waits for it rather than stacking behind it.
+  ticks = every(
+    "browser tick",
+    TICK_MS,
+    fromPromise(() => tick(ports)),
+    (error) => `[browser] tick failed: ${why(error)}`
+  );
   return stop;
 };

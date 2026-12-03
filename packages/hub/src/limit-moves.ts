@@ -1,14 +1,15 @@
 import type { Account, AccountMark, AccountMove } from "@cawco/core/accounts";
 import {
+  AT_LIMIT_PROVIDERS,
   accountNameAmong,
   accountProvidersOf,
   CLAUDE_PROVIDER,
   DEFAULT_COMPACTION,
-  isChatgptPlan,
-  LIMITED_PROVIDERS,
+  isOnePlan,
   namedAccount,
+  routesOnePlan,
 } from "@cawco/core/accounts";
-import { detach } from "@cawco/core/detach";
+import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { COMPACTION_ORIGIN } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -16,6 +17,7 @@ import { doing } from "@cawco/core/loop-watch";
 import { modelAdmitted, modelListingOn } from "@cawco/core/model-names";
 import type { InstanceStatus } from "@cawco/core/protocol";
 import type { MoveEnded } from "@cawco/core/session/controls";
+import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS } from "@cawco/core/time";
 import {
   accountMoveSentence,
@@ -23,10 +25,11 @@ import {
   markWords,
 } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
 import { configurePage } from "@cawco/core/words/configure";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { owedMoveWords } from "@cawco/core/words/owed-moves";
 import { relaunchWords } from "@cawco/core/words/relaunch";
+import { Effect, Schema } from "effect";
 import { ElysiaStatus } from "elysia";
 import { type KeptOff, keptOffIn, markOn } from "./account-marks";
 import { machineAccount } from "./accounts";
@@ -80,6 +83,15 @@ const AT_REST: ReadonlySet<InstanceStatus> = new Set([
 /** A sentence's closing stop, dropped so it sits inside another. */
 const SENTENCE_STOP = /\.$/u;
 
+/**
+ * Work an account move let go on the hub's lifetime failed; the fork's
+ * name says which, and its log line the cause.
+ */
+class AccountMoveFailed extends Schema.TaggedError<AccountMoveFailed>()(
+  "AccountMoveFailed",
+  { cause: Schema.Defect() }
+) {}
+
 /** A session's row as a mover reads it. */
 type MoverRow = ReturnType<DbShape["getInstancesByIds"]>[number];
 
@@ -109,6 +121,7 @@ export type LimitMovesContext = Pick<
   | "launchClaims"
   | "launchInFlight"
   | "lastRequestContext"
+  | "lifetime"
   | "machineName"
   | "modelRefusal"
   | "moveRowsToAccount"
@@ -716,7 +729,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * The rule before read the status alone (`notRunning`: anything but
    * sleeping, stopped or failed), so a row the register's restore had just
    * filed `starting`, or one still `unknown` or `running` from before the
-   * boot, was relaunched as it owed a move, beside its own launch: obelisk,
+   * boot, was relaunched as it owed a move, beside its own launch: build-box,
    * 2026-10-23 20:16:32, 19 September sessions "relaunches on …, its
    * conversation resumed" in one second.
    */
@@ -764,7 +777,13 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const going = takeUpOwedMove(instanceId, carry);
     if (going !== undefined) {
       // The carry runs on its own; the relaunch follows it.
-      detach(going, "account move");
+      ctx.lifetime.fork(
+        "account move",
+        Effect.tryPromise({
+          try: () => going,
+          catch: (cause) => new AccountMoveFailed({ cause }),
+        })
+      );
       return;
     }
     const [stored] = ctx.db.getInstancesByIds([instanceId]);
@@ -780,7 +799,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     // turn its limit or sign-in cut is that wake: its carry-on goes now,
     // whatever its process's state, as any send does (it starts one at
     // rest, and waits for one starting to be up). Dropped here, nothing
-    // sent it again until a person wrote (obelisk, 2026-11-05 12:40).
+    // sent it again until a person wrote (build-box, 2026-11-05 12:40).
     if (!(live ?? processWorks(row))) {
       console.log(
         relaunchWords.atRest(
@@ -1061,7 +1080,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * ({@link owedOn} reads its session as on no account).
    * Deciding asks the send gate whether the session takes the compaction's
    * words (`factsFor` `compactable`), and that gate asks this: a question
-   * that decided would ask itself again without end (obelisk, 2026-11-24:
+   * that decided would ask itself again without end (build-box, 2026-11-24:
    * every reader of 593 sessions' gates recursed to the stack's limit, and
    * the hub grew to 80 GB until its watch ended it, at every start).
    */
@@ -1102,7 +1121,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * goes, as it next launches, where the decision carries it. Read from the
    * sign-ins, never written per session: a session at rest is not moved
    * before something wakes it, and an account signed out under a thousand
-   * resting sessions costs nothing until one of them does (obelisk,
+   * resting sessions costs nothing until one of them does (build-box,
    * 2026-11-24: a refusal wrote 593 such moves, and every machine's
    * register carried them all at once). Not one that runs on its machine's
    * own login while that moves into its account (`homeLoginMoveOf`): it
@@ -1261,7 +1280,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * A leave not yet decided is never one: it waits for its session's next
    * launch, which decides it ({@link owedNow}). They are taken up one at a
    * time, each carry landed before the next begins: a register never starts
-   * a carry per owed move at once (obelisk, 2026-11-24: 593 at once, each
+   * a carry per owed move at once (build-box, 2026-11-24: 593 at once, each
    * reading its session, held the hub past its watch at every start).
    * This is also how a hub restart carries out what {@link owedMoves}
    * holds: every machine registers again. A link that dropped and came
@@ -1283,12 +1302,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
           machineId
       );
     for (const held of heldHere) {
-      detach(
+      ctx.lifetime.fork(
+        "at-limit look",
         ctx.atLimit.lookNow(
           held.instanceId,
           `${ctx.machineName(machineId)} is connected again`
-        ),
-        "at-limit look"
+        )
       );
     }
     const heldIds = new Set(heldHere.map((one) => one.instanceId));
@@ -1311,7 +1330,13 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       takenUp.push({ id, waited: true });
     }
     if (takenUp.length > 0) {
-      detach(takeUpInTurn(takenUp), "owed moves on register");
+      ctx.lifetime.fork(
+        "owed moves on register",
+        Effect.tryPromise({
+          try: () => takeUpInTurn(takenUp),
+          catch: (cause) => new AccountMoveFailed({ cause }),
+        })
+      );
     }
   };
 
@@ -1344,7 +1369,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
         }
       } catch (error) {
         console.warn(
-          `[accounts] ${id.slice(0, 8)}'s owed move was not taken up: ${error instanceof Error ? error.message : String(error)}`
+          `[accounts] ${shortId(id)}'s owed move was not taken up: ${error instanceof Error ? error.message : String(error)}`
         );
       }
     }
@@ -1532,7 +1557,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
 
   /**
    * The account a waking `row` may be moved off: a Claude conversation the
-   * hub carries, on a limited provider's account, not a fork, owing no move,
+   * hub carries, on the account of a provider CawCo carries sessions of at
+   * a limit (core `AT_LIMIT_PROVIDERS`), not a fork, owing no move,
    * held by no limit, and not one {@link keptAtWake} keeps. Undefined when
    * it stays.
    */
@@ -1540,7 +1566,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const from = row.accountId ? ctx.db.accounts.get(row.accountId) : undefined;
     return from &&
       traitsOf(row.harness).accountDir &&
-      LIMITED_PROVIDERS.includes(from.provider) &&
+      AT_LIMIT_PROVIDERS.includes(from.provider) &&
       row.forkedFrom === null &&
       !ctx.owedMoves.has(row.id) &&
       !ctx.db.atLimit.hold(row.id) &&
@@ -1690,7 +1716,13 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       `${woke.head} The message waits at the hub until its conversation is copied there.`
     );
     movingAtMessage.add(row.id);
-    detach(carryAtMessage(row, from, woke), "move at a message");
+    ctx.lifetime.fork(
+      "move at a message",
+      Effect.tryPromise({
+        try: () => carryAtMessage(row, from, woke),
+        catch: (cause) => new AccountMoveFailed({ cause }),
+      })
+    );
     return true;
   };
 
@@ -2183,11 +2215,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     if (!(left && row) || ctx.processMayRun(row)) {
       return undefined;
     }
-    // One a ChatGPT plan left waits for that plan alone (core
-    // `isChatgptPlan`); its stall carries the offer (chatgpt-offer.ts).
+    // One a plan left waits for that plan alone (core `isOnePlan`,
+    // `routesOnePlan`); a ChatGPT plan's stall carries the offer
+    // (chatgpt-offer.ts).
     const words =
-      left.provider && isChatgptPlan({ provider: left.provider })
-        ? chatgptPlanWords
+      left.provider && routesOnePlan(left.provider)
+        ? onePlanWords(left.provider)
         : accountsWords.stalled;
     return {
       words:
@@ -2384,11 +2417,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     for (const row of rows) {
       if (goesOff(row, account.id, why)) {
         moving += 1;
-      } else if (traitsOf(row.harness).accountDir || isChatgptPlan(account)) {
+      } else if (traitsOf(row.harness).accountDir || isOnePlan(account)) {
         // Its next send is refused for want of an account (placement's
         // `noAccountRefusal`): its line says it stopped, and why. One on a
-        // ChatGPT plan goes back on that plan alone, and offers to continue
-        // elsewhere meanwhile (launch-accounts.ts `accountLaunch`).
+        // plan (core `isOnePlan`) goes back on that plan alone, and a
+        // ChatGPT plan's offers to continue elsewhere meanwhile
+        // (launch-accounts.ts `accountLaunch`).
         strandedIds.push(row.id);
       }
     }
@@ -2450,13 +2484,19 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    */
   const carryBetweenTurns = (live: readonly PublicInstanceRow[]): void => {
     for (const row of live) {
-      detach(
-        (async () => {
-          if (ctx.owedMoves.has(row.id) && (await ctx.sessionIdle(row))) {
+      ctx.lifetime.fork(
+        "account move between turns",
+        Effect.gen(function* () {
+          if (
+            ctx.owedMoves.has(row.id) &&
+            (yield* Effect.tryPromise({
+              try: () => ctx.sessionIdle(row),
+              catch: (cause) => new AccountMoveFailed({ cause }),
+            }))
+          ) {
             relaunchOnAccount(row.id);
           }
-        })(),
-        "account move between turns"
+        })
       );
     }
   };
@@ -2474,7 +2514,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * sessions there are left as they are while its Codex home there stays
    * signed in: the machine keeps that home through this sign-out (agent
    * provider-accounts.ts `removeAccount`), and Codex runs on it alone
-   * (placement.ts `harnessSignins`).
+   * (core accounts/harness-signins.ts `harnessSignins`).
    */
   const signOutMachine = (
     account: Account,
@@ -2532,7 +2572,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       account,
       "signed-out",
       machineId,
-      { of: (row) => row.harness === "codex", strand: "codex-signed-out" }
+      { of: (row) => row.harness === CODEX.kind, strand: "codex-signed-out" }
     );
     if (leaves) {
       carryBetweenTurns(live);
@@ -2560,7 +2600,9 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     ctx.noteCodexSignin(account.id, machineId, true);
     const rows = ctx.db
       .instancesOnAccount(account.id)
-      .filter((row) => row.machineId === machineId && row.harness === "codex");
+      .filter(
+        (row) => row.machineId === machineId && row.harness === CODEX.kind
+      );
     for (const row of rows) {
       const owed = ctx.owedMoves.get(row.id);
       if (

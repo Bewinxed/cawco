@@ -8,7 +8,7 @@
  *
  * Our call (no source sets it): two minutes is eight of the agent's 15 s
  * pings (agent daemon.ts `HEARTBEAT_INTERVAL`) missed in a row, far past
- * one slow moment on a loaded machine (2026-10-23, obelisk: reads of the
+ * one slow moment on a loaded machine (2026-10-23, build-box: reads of the
  * hub's own machine missed their 10 s deadline for an hour while it
  * answered its heartbeats).
  */
@@ -18,7 +18,7 @@ export const contactWords = {
   /**
    * Needs you's item, and its push's title. `hub`: the machine the hub runs
    * on, which is up while the hub is, so what stopped is its agent
-   * (2026-10-25, obelisk: "obelisk-of-light stopped answering" reached the
+   * (2026-10-25, build-box: "build-box stopped answering" reached the
    * owner while he worked on it; its agent's loop was held 45 min).
    */
   lostTitle: (machine: string, hub: boolean) =>

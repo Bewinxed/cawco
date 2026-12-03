@@ -59,9 +59,8 @@ import {
 } from "@cawco/core/comments/anchor";
 import { buryPin, newId, readPins } from "@cawco/core/comments/model";
 import type { DocMap } from "@cawco/core/doc-maps";
-import { INK_LIMITS, type InkGroup, type InkPoint } from "@cawco/core/ink";
+import type { InkGroup, InkPoint } from "@cawco/core/ink";
 import { boxOf } from "@cawco/core/shapes";
-import { previewWords } from "@cawco/core/words/preview";
 import { getStroke } from "perfect-freehand";
 import { absences } from "./absent";
 import { artifact, PLACED } from "./artifact";
@@ -84,6 +83,7 @@ import { drawnHere } from "./made-view";
 import type { Pins } from "./pins-types";
 import type { InkChrome, Pick } from "./radial";
 import { scrollerRound, scrollsContent } from "./scrollers";
+import { steadyFrame } from "./steady-frame";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -100,8 +100,6 @@ const STROKE = {
   last: true,
 } as const;
 
-/** Elements a group names it marks, at most (core `INK_LIMITS`). */
-const MARKED_MAX = INK_LIMITS.elementsPerGroup;
 /** A stroke whose ends come this close, as a share of its box's longer side, is a loop. Our call. */
 const LOOP_GAP = 0.35;
 /** A loop's box is at least this big each way, px; a smaller one is a line or a tap. Our call. */
@@ -214,8 +212,6 @@ export interface InkDeps {
   pageSized: (el: Element) => boolean;
   /** The pins, drawn after the ink when what they stand on changed (never for a scroll: each pill stands on its element by CSS, pins.ts). */
   pins: () => Pins;
-  /** The count of the page's changes of more than words: an element put in, taken out or renamed, or the window's width (page.ts `shapesNow`). */
-  shapes: () => number;
   /** Whether this view shows the sheet's story the mark on `anchor` was made on (made-view.ts `showsStory`): a group on another story stands nowhere here. */
   showsStory: (anchor: PageAnchor) => boolean;
   /** `el`'s words as an anchor reads them (page.ts `textOf`). */
@@ -450,17 +446,15 @@ let footRoom = 0;
 /** The room the host keeps under the page's foot, px ({@link keepFoot}): what its chrome floats over the page's foot. */
 let keptRoom = 0;
 
+/** What hears the page's root and body change size while a layer holds a mark ({@link sizeHolding}); null while none does. */
+let pageResized: ResizeObserver | null = null;
+/** The body {@link pageResized} watches: a page that puts a new body in place is watched again. */
+let watchedBody: HTMLElement | null = null;
+
 /**
  * The overlay's layers at the page's origin, each holding a mark as big as
  * the page's scroll, and each holding none folded away. `layer`, about to
- * be drawn, says whether it `holds` a mark. The scroll is read with every
- * layer folded away first: a layer stands in the scroll it measures, so
- * read as it is, one sized for a taller layout (the page before it reflowed
- * wider) would hold the page at that height for good. While no layer holds
- * a mark nothing is read: reading the scroll lays the whole page out there
- * and then, before the browser would (a page of 300 sections: 50 ms of its
- * style and layout as it opened, preview-bound 12), for nothing to draw.
- * Each runs past the page's foot by the room {@link insetFoot} keeps there.
+ * be drawn, says whether it `holds` a mark ({@link sizeHolding}).
  */
 export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
   if (holds) {
@@ -468,6 +462,28 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
   } else {
     holding.delete(layer);
   }
+  sizeHolding();
+};
+
+/**
+ * Each layer that holds a mark sized to the page's scroll, and past it by
+ * the room {@link insetFoot} or {@link keepFoot} keeps there; every other
+ * folded away. The scroll is read with every layer folded away first: a
+ * layer stands in the scroll it measures, so read as it is, one sized for a
+ * taller layout would hold the page at that height for good. While no
+ * layer holds a mark nothing is read: reading the scroll lays the whole
+ * page out there and then, before the browser would (a page of 300
+ * sections: 50 ms of its style and layout as it opened, preview-bound 12),
+ * for nothing to draw.
+ *
+ * The page's size is watched while a layer holds ({@link pageResized}), and
+ * the layers sized again as it changes: sized only as a mark was drawn, a
+ * layer kept the height the page had then. A board laid out 17,728px tall
+ * while its sheets loaded, then 982px once its own `h-dvh` held it, kept
+ * the stage's page 17,728px tall, and the browser's scroll stood far below
+ * the drawing.
+ */
+const sizeHolding = () => {
   const layers = document.querySelectorAll<SVGSVGElement>(
     "svg[data-cawco-ink], svg[data-cawco-pins]"
   );
@@ -476,8 +492,11 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
     one.setAttribute("height", "0");
   }
   if (holding.size === 0) {
+    pageResized?.disconnect();
+    pageResized = null;
     return;
   }
+  watchPageSize();
   const root = document.documentElement;
   const width = String(
     Math.max(root.scrollWidth, document.body?.scrollWidth ?? 0)
@@ -490,6 +509,29 @@ export const fitToPage = (layer: SVGSVGElement, holds: boolean) => {
     one.setAttribute("width", width);
     one.setAttribute("height", height);
   }
+};
+
+/**
+ * The page's root and body watched for their size. The layers stand at the
+ * root's origin, positioned, so sizing them changes neither box and no
+ * delivery follows its own write. Sized in the next frame the window's size
+ * holds in (steady-frame.ts), as changes.ts draws: written inside the
+ * delivery, the layout it forces is one the delivery had already passed;
+ * sized on each frame of a window's resize, the page was laid out twice a
+ * frame, folded and unfolded, for layers that hold where they stand.
+ */
+const watchPageSize = () => {
+  const { body } = document;
+  if (pageResized && (!body || watchedBody === body)) {
+    return;
+  }
+  pageResized?.disconnect();
+  pageResized = new ResizeObserver(() => steadyFrame(sizeHolding));
+  pageResized.observe(document.documentElement);
+  if (body) {
+    pageResized.observe(body);
+  }
+  watchedBody = body;
 };
 
 /**
@@ -509,10 +551,16 @@ export const insetFoot = (px: number) => {
  * (`cawco:foot-room`: Changed since you looked at the well's foot), as iOS
  * insets a scroll view under a floating bottom bar, so the page's last line
  * scrolls clear of it; 0 when nothing floats there. The page's own layout is
- * never touched. Takes hold at the next {@link fitToPage}.
+ * never touched. Takes hold at the next {@link fitToPage}. Whether the
+ * room kept changed: the same room told again needs no new fit.
  */
-export const keepFoot = (px: number) => {
-  keptRoom = Math.max(0, px);
+export const keepFoot = (px: number): boolean => {
+  const room = Math.max(0, px);
+  if (room === keptRoom) {
+    return false;
+  }
+  keptRoom = room;
+  return true;
 };
 
 /** Whether the host keeps room under the page's foot: the layer then holds the page's height with no pin on it. */
@@ -621,8 +669,65 @@ export function startInk(deps: InkDeps): Ink {
   };
   /** Watches what {@link boxesToWatch} names: the boxes for their size, the marks' own elements for the viewport too. */
   const watchBoxes = ({ boxes, marks }: ReturnType<typeof boxesToWatch>) => {
-    watchSet(watched, boxes, (doc) => sizesIn(doc, later));
-    watchSet(seen, marks, (doc) => seenIn(doc, later));
+    watchSet(watched, boxes, (doc) => sizesIn(doc, boxesChanged));
+    watchSet(seen, marks, (doc) => seenIn(doc, boxesChanged));
+  };
+
+  /**
+   * Whether each element a mark's anchor found is drawn here, as last read
+   * ({@link drawnHere}): kept until what can draw or undraw it changes, so
+   * a frame of the page's changes elsewhere reads no layout for it. Let go
+   * of whole when a watched box resizes or comes into or out of view
+   * ({@link boxesChanged}), a stylesheet changes, or the window resizes;
+   * one by one when a change lands on the element or on one over it (a
+   * class, a style, `hidden`, the element moved), read by {@link moves}.
+   * Kept only while {@link moves} hears the page: with no mark held, each
+   * read is afresh.
+   */
+  const drawnKnown = new Map<Element, boolean>();
+  const drawnNow = (el: Element): boolean => {
+    const known =
+      watchingMoves && el.isConnected ? drawnKnown.get(el) : undefined;
+    if (known !== undefined) {
+      return known;
+    }
+    const isDrawn = drawnHere(el);
+    if (watchingMoves) {
+      drawnKnown.set(el, isDrawn);
+    }
+    return isDrawn;
+  };
+  /** A watched box resized, or came into or out of view: what is drawn is read again, on the next frame. */
+  function boxesChanged() {
+    drawnKnown.clear();
+    later();
+  }
+  addEventListener("resize", () => drawnKnown.clear());
+  /** Whether `record` changed a stylesheet: a `<style>` or `<link>` put in, taken out or rewritten, which may draw or undraw anything. */
+  const restyles = (record: MutationRecord): boolean =>
+    [record.target, ...record.addedNodes, ...record.removedNodes].some(
+      (node) => {
+        const name =
+          node.nodeType === Node.ELEMENT_NODE
+            ? (node as Element).localName
+            : node.parentElement?.localName;
+        return name === "style" || name === "link";
+      }
+    );
+  /** What {@link drawnKnown} holds let go of where `records` may have drawn or undrawn it. */
+  const forgetDrawnBy = (records: MutationRecord[]) => {
+    if (drawnKnown.size === 0) {
+      return;
+    }
+    if (records.some(restyles)) {
+      drawnKnown.clear();
+      return;
+    }
+    for (const el of drawnKnown.keys()) {
+      if (records.some((record) => record.target.contains(el))) {
+        drawnKnown.delete(el);
+      }
+    }
   };
 
   /**
@@ -633,7 +738,9 @@ export function startInk(deps: InkDeps): Ink {
    * again on the next frame; with none, nothing is watched.
    */
   const moves = new MutationObserver((records) => {
-    if (records.some((record) => !ownNode(record.target))) {
+    const page = records.filter((record) => !ownNode(record.target));
+    if (page.length > 0) {
+      forgetDrawnBy(page);
       later();
     }
   });
@@ -643,6 +750,7 @@ export function startInk(deps: InkDeps): Ink {
       if (watchingMoves) {
         moves.disconnect();
         watchingMoves = false;
+        drawnKnown.clear();
       }
       return;
     }
@@ -750,7 +858,6 @@ export function startInk(deps: InkDeps): Ink {
         );
         if (left.length > 0) {
           const kept = regroup(group, left, at);
-          sayLeftOut(left.at(-1)?.points.at(-1) as Point);
           ink.set(id, {
             ...kept,
             ...(group.sentAt ? { sentAt: group.sentAt } : {}),
@@ -943,22 +1050,7 @@ export function startInk(deps: InkDeps): Ink {
     return (past === -1 ? holders.at(-1) : holders[past - 1]) ?? el;
   };
 
-  /** How many elements the last read of marks left out past what a group names. */
-  let leftOut = 0;
-
-  /** Says what the last regroup left out past what a group names, at `at` (the page's px). */
-  const sayLeftOut = (at: Point) => {
-    if (leftOut > 0) {
-      chrome.say(
-        previewWords.inkMarksLeftOut(MARKED_MAX, leftOut),
-        at[0] - scrollX,
-        at[1] - scrollY
-      );
-    }
-  };
-
   const marksOf = (strokes: Point[][], named: Element[][]): Marks | null => {
-    leftOut = 0;
     const boxes = new Map<Element, Box>();
     const boxed = (el: Element) => {
       const known = boxes.get(el);
@@ -990,10 +1082,8 @@ export function startInk(deps: InkDeps): Ink {
       const el = overNothing(centre, x, y);
       return { anchor: el, onOwnScroll: scrollsContent(el), over: [el] };
     }
-    const marked = over.slice(0, MARKED_MAX);
-    leftOut = over.length - marked.length;
-    const first = marked[0] as Element;
-    const common = marked.length > 1 ? containerOf(marked) : null;
+    const first = over[0] as Element;
+    const common = over.length > 1 ? containerOf(over) : null;
     const anchor =
       common &&
       movesWith(common, first) &&
@@ -1004,7 +1094,7 @@ export function startInk(deps: InkDeps): Ink {
     return {
       anchor,
       onOwnScroll: !enclosed.has(anchor) && scrollsContent(anchor),
-      over: marked,
+      over,
     };
   };
 
@@ -1032,24 +1122,6 @@ export function startInk(deps: InkDeps): Ink {
       holder.ownerDocument === el.ownerDocument &&
       (!scroller || (holder !== scroller && scroller.contains(holder)))
     );
-  };
-
-  /** Why a stroke may not be kept (DESIGN.md's error formula), or null: the bounds the hub keeps. */
-  const refusal = (
-    points: Point[],
-    open: InkGroup | undefined
-  ): string | null => {
-    if (points.length > INK_LIMITS.pointsPerStroke) {
-      return `This stroke has more than ${INK_LIMITS.pointsPerStroke.toLocaleString()} points, so it wasn't kept. Draw it as two strokes.`;
-    }
-    const { ink, moved } = maps();
-    if (!open && ink.size + moved.size >= INK_LIMITS.groups) {
-      return `This artifact keeps ${INK_LIMITS.groups} stroke groups, so this stroke wasn't kept. Erase a group, then draw again.`;
-    }
-    if (open && open.strokes.length >= INK_LIMITS.strokesPerGroup) {
-      return `This group keeps ${INK_LIMITS.strokesPerGroup} strokes, so this stroke wasn't kept. Start a new group away from it.`;
-    }
-    return null;
   };
 
   /** The group `open` with `points` added (a new one when there is none). */
@@ -1182,7 +1254,6 @@ export function startInk(deps: InkDeps): Ink {
       }
       const page = strokesInPage(now);
       const moved = regroup(now, page, now.at, inside);
-      sayLeftOut(page.at(-1)?.points.at(-1) as Point);
       doc.transact(
         () =>
           ink.set(id, {
@@ -1209,14 +1280,8 @@ export function startInk(deps: InkDeps): Ink {
       recent && recentBox && touches(recentBox, strokeBox(points))
         ? recent
         : undefined;
-    const refused = refusal(points, open);
-    if (refused) {
-      chrome.say(refused, end[0] - scrollX, end[1] - scrollY);
-      return;
-    }
     const group = groupOf(open, points, new Date(now).toISOString());
     doc.transact(() => ink.set(group.id, group));
-    sayLeftOut(end);
     last = { id: group.id, at: now };
     deps.ended(group.id);
     reachIn(group.id);
@@ -1276,11 +1341,11 @@ export function startInk(deps: InkDeps): Ink {
     const { by, el } = found;
     const doc = el.ownerDocument;
     const whole = el === doc.body || el === doc.documentElement;
-    const drawnNow = drawnHere(el);
-    if (!drawnNow) {
+    const isDrawn = drawnNow(el);
+    if (!isDrawn) {
       unshown.add(el);
     }
-    return [el === on, by, whole ? "" : deps.textOf(el), drawnNow];
+    return [el === on, by, whole ? "" : deps.textOf(el), isDrawn];
   };
 
   /** The elements marks' anchors find but drawn in no box here, as the last {@link whereNow} read them. */
@@ -1341,17 +1406,17 @@ export function startInk(deps: InkDeps): Ink {
 
   /**
    * Where the marks stand, read and nothing written, the ink's apart from
-   * the pins'. The ink's: the count of the page's changes of more than
-   * words, the page's extent, the box in the page of each element a group
-   * stands on as the last draw placed it, and what each group's anchor
-   * finds now ({@link foundNow}). The pins': what each pin's anchor finds
-   * now, and nothing of where it is: a pill stands on its element by CSS
-   * anchor positioning (pins.ts), so the browser moves it with every scroll
-   * and layout, and a pin is drawn again only when what it stands on is
-   * another element, reads otherwise, or is drawn or undrawn. Two reads
-   * alike mean a draw would place those marks where they stand: words the
-   * page writes elsewhere (a counter, a clock, a progress label on every
-   * scroll frame) draw nothing again.
+   * the pins'. The ink's: the page's extent, the box in the page of each
+   * element a group stands on as the last draw placed it, and what each
+   * group's anchor finds now ({@link foundNow}). The pins': what each pin's
+   * anchor finds now, and nothing of where it is: a pill stands on its
+   * element by CSS anchor positioning (pins.ts), so the browser moves it
+   * with every scroll and layout, and a pin is drawn again only when what it
+   * stands on is another element, reads otherwise, or is drawn or undrawn.
+   * Two reads alike mean a draw would place those marks where they stand:
+   * what the page puts in, takes out or writes elsewhere (a counter, a
+   * toast, an animation's elements) draws nothing again, and with no ink
+   * on the page reads none of its layout ({@link drawnNow}).
    */
   const whereNow = (): Where => {
     unshown = new Set();
@@ -1376,7 +1441,6 @@ export function startInk(deps: InkDeps): Ink {
         placed.size + inkFound.length === 0
           ? ""
           : JSON.stringify([
-              deps.shapes(),
               document.body?.scrollWidth ?? 0,
               document.body?.scrollHeight ?? 0,
               [...placed.values()].map(({ anchor }) =>
@@ -1390,31 +1454,32 @@ export function startInk(deps: InkDeps): Ink {
   /** {@link whereNow} as the last draw left the marks. */
   let drawnWhere: Where = { ink: "", pins: "" };
 
-  let frame = 0;
   /** A draw is due on the next frame whatever {@link whereNow} reads ({@link drawSoon}). */
   let wanted = false;
+  /** The marks drawn again where what they stand on moved ({@link later}). */
+  const placeAgain = () => {
+    const now = whereNow();
+    const pinsDue = wanted || now.pins !== drawnWhere.pins;
+    const inkDue = wanted || now.ink !== drawnWhere.ink;
+    wanted = false;
+    if (pinsDue || inkDue) {
+      draw(pinsDue);
+    }
+  };
   /**
-   * Placed again on the next frame, once, if what the marks stand on moved
+   * Placed again on the next frame the window's size holds in
+   * (steady-frame.ts), once, if what the marks stand on moved
    * ({@link whereNow}). A change anywhere in the page asks: a class, a
    * style, an attribute, a transition's end. Most move nothing a mark stands
    * on (a hover's colour, a control's state). The ink is drawn again when
    * its groups' elements moved; the pins only when what they stand on
    * changed, never for a move alone (a pin on a group is moved with it,
-   * `draw(true)`).
+   * `draw(true)`). Read on each frame of a resize, every pin's anchor was
+   * looked for afresh (a resize counts as a change of the page, page.ts
+   * `changesSeen`) while the browser moved each pill by its anchor already.
    */
   function later() {
-    if (!frame) {
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const now = whereNow();
-        const pinsDue = wanted || now.pins !== drawnWhere.pins;
-        const inkDue = wanted || now.ink !== drawnWhere.ink;
-        wanted = false;
-        if (pinsDue || inkDue) {
-          draw(pinsDue);
-        }
-      });
-    }
+    steadyFrame(placeAgain);
   }
   /** A draw on the next frame wherever the marks stand: the overlay wrote where a mark stands itself, a write that wakes no draw of its own. */
   function drawSoon() {
@@ -1772,9 +1837,7 @@ export function startInk(deps: InkDeps): Ink {
     const marked = (group.over ?? [])
       .map((anchor) => deps.locate(anchor)?.el ?? null)
       .filter((el): el is Element => el !== null);
-    return (marked.length > 0 ? marked : [at.anchor])
-      .slice(0, MARKED_MAX)
-      .map(deps.describe);
+    return (marked.length > 0 ? marked : [at.anchor]).map(deps.describe);
   };
 
   /** What a pick does to the group `id`. */
@@ -1813,15 +1876,7 @@ export function startInk(deps: InkDeps): Ink {
     if (!(onCanvas() && artifact.keeps() && detail?.id)) {
       return;
     }
-    const { doc, ink, moved } = maps();
-    if (!ink.has(detail.id) && ink.size + moved.size >= INK_LIMITS.groups) {
-      chrome.say(
-        `This canvas keeps ${INK_LIMITS.groups} stroke groups, so this stroke has no options. Erase a group, then draw again.`,
-        detail.x,
-        detail.y
-      );
-      return;
-    }
+    const { doc, ink } = maps();
     const at = new Date().toISOString();
     doc.transact(() =>
       ink.set(detail.id, {

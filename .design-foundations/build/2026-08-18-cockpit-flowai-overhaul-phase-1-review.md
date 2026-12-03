@@ -3,9 +3,9 @@
 ## Rendered Evidence (Step 0)
 - Screenshot: none — spec-only phase, no rendered surface exists. Structure-level critique only; no pixel-level contrast/spacing/hierarchy claims are made or possible.
 - Surface reviewed:
-  - `/home/bewinxed/cockpit/JOURNEY.md` (81 lines, read in full)
-  - `/home/bewinxed/cockpit/CLAUDE.md` (read in full)
-  - Ground truth: `/home/bewinxed/cockpit/apps/dashboard/src/routes/` (route tree enumerated on disk)
+  - `/home/you/cockpit/JOURNEY.md` (81 lines, read in full)
+  - `/home/you/cockpit/CLAUDE.md` (read in full)
+  - Ground truth: `/home/you/cockpit/apps/dashboard/src/routes/` (route tree enumerated on disk)
 - Doctrine read before reviewing: `references/journey/journey.md`, `references/journey/references/journey-stack.md`, `references/journey/references/journey-caveats.md`
 
 ## Assessment B — Deterministic Detector
@@ -40,7 +40,7 @@
 
 ### DW-1.1
 PREMISE:  "`JOURNEY.md` exists at repo root with `## Job`, `## Journey`, `## IA` each complete."
-EVIDENCE: File present at `/home/bewinxed/cockpit/JOURNEY.md`. `grep -n "^#"` returns exactly: `1:# JOURNEY.md`, `8:## Job`, `28:## Journey`, `53:## IA`, `78:## Marketing spine`. All three required sections present and populated — Job carries job story + functional/emotional/social + four forces + school declaration; Journey carries actor + scenario + scope + a 6-row table + decision model + emotion curve + research basis + owner; IA carries organization scheme + structure type + sitemap + global nav labels + navigation model + validation. No section is a stub or placeholder.
+EVIDENCE: File present at `/home/you/cockpit/JOURNEY.md`. `grep -n "^#"` returns exactly: `1:# JOURNEY.md`, `8:## Job`, `28:## Journey`, `53:## IA`, `78:## Marketing spine`. All three required sections present and populated — Job carries job story + functional/emotional/social + four forces + school declaration; Journey carries actor + scenario + scope + a 6-row table + decision model + emotion curve + research basis + owner; IA carries organization scheme + structure type + sitemap + global nav labels + navigation model + validation. No section is a stub or placeholder.
 VERDICT:  **PASS**
 
 ### DW-1.2
@@ -75,7 +75,7 @@ VERDICT:  **FAIL**
 
 ### DW-1.8
 PREMISE:  "CLAUDE.md **exists at repo root** and its `## Design Context` block contains `- **Journey spec**: JOURNEY.md`."
-EVIDENCE: `ls -la /home/bewinxed/cockpit/CLAUDE.md` → present, 1171 bytes. File contains a `## Design Context` heading whose first bullet is verbatim `- **Journey spec**: JOURNEY.md`. Requirement is existence at repo root, which is satisfied on disk. (Untracked in git — recorded as a non-blocking Note, not charged against this item.)
+EVIDENCE: `ls -la /home/you/cockpit/CLAUDE.md` → present, 1171 bytes. File contains a `## Design Context` heading whose first bullet is verbatim `- **Journey spec**: JOURNEY.md`. Requirement is existence at repo root, which is satisfied on disk. (Untracked in git — recorded as a non-blocking Note, not charged against this item.)
 VERDICT:  **PASS**
 
 **All requirements met:** NO — DW-1.2 and DW-1.7 fail.

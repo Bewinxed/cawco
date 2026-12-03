@@ -4,7 +4,7 @@
  *
  * Every timer, socket read and answer of this process runs on one loop, so
  * synchronous work that holds it holds them all: on 2026-10-23 19:33,
- * obelisk's agent was held ~75 s (its 10 s bounds said "within 84 s") as it
+ * build-box's agent was held ~75 s (its 10 s bounds said "within 84 s") as it
  * came up with 369 OpenCode reattaches and a wave of transcript reads, and
  * nothing it wrote said what held it.
  *

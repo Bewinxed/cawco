@@ -50,6 +50,7 @@
   import { isFailed } from "../stores/board.svelte";
   import TreeLine from "../TreeLine.svelte";
   import { type FlatRow, flatTree, lineAttrs } from "../tree-lines";
+  import FilterMenu from "./FilterMenu.svelte";
   import GroupMenu from "./GroupMenu.svelte";
   import GroupParent from "./GroupParent.svelte";
   import { grouping, inForce, RECENT_OPTIONS } from "./grouping.svelte";
@@ -362,7 +363,7 @@
 {/snippet}
 
 <!-- A section of the rail: a hairline seam and room above it, its name in
-     strong ink, its one control (the groupings) at its end. -->
+     strong ink, its controls (the groupings, the filter) at its end. -->
 <Sidebar.Group
   bind:ref={section}
   aria-label={sidebarWords.recent}
@@ -382,6 +383,7 @@
       onpick={pick}
       options={RECENT_OPTIONS}
     />
+    <FilterMenu />
   </Sidebar.GroupLabel>
   <SkeletonOf
     count={entries.length}

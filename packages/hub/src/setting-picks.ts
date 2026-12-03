@@ -30,7 +30,6 @@ import {
 } from "@cawco/core/session/controls";
 import type { ClosureContext } from "./closure-context";
 import type { createLaunches } from "./launches";
-import { BUSY_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { HeldPicks, SettingPick } from "./setting-pick-shapes";
 import { unreachable } from "./unreachable";
 
@@ -47,8 +46,8 @@ const MAY_RUN: ReadonlySet<string> = new Set([
 
 export type SettingPicksContext = Pick<
   ClosureContext,
-  | "callAgent"
   | "db"
+  | "machineCalls"
   | "machineName"
   | "modelRefusal"
   | "owedMoves"
@@ -157,11 +156,10 @@ export const createSettingPicks = (ctx: SettingPicksContext) => {
       method: K,
       args: ControlArgs<K>
     ) =>
-      ctx.callAgent(
+      ctx.machineCalls.callAgent(
         row.machineId,
         method,
         args,
-        BUSY_TIMEOUT_MS,
         undefined,
         row.id
       );

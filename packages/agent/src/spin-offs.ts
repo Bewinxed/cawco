@@ -14,8 +14,8 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { CAWCO_SCRATCH_TAG } from "@cawco/core/scratch-tag";
 import type { SpinOffHeld } from "@cawco/core/session/controls";
 import { CONTROL_SPIN_OFF_HELD } from "@cawco/core/session/controls";
+import { shortId } from "@cawco/core/short-id";
 import { holdingWords } from "@cawco/core/words/workspace-holding";
-import { WORKSPACE_GIT_TIMEOUT_MS } from "@cawco/core/workspace/controls";
 import { carryWorktree, worktreeHeld } from "./carry";
 import { hashText } from "./fleet";
 import type { FrameSink } from "./frame-sink";
@@ -220,7 +220,7 @@ export class SpinOffs {
       this.#recordWorktree(instanceId, processGeneration, recorded);
       return recorded.dir;
     }
-    const root = await repoTop(baseCwd, Date.now() + WORKSPACE_GIT_TIMEOUT_MS);
+    const root = await repoTop(baseCwd);
     if (root === undefined) {
       return baseCwd;
     }
@@ -231,7 +231,7 @@ export class SpinOffs {
     }
     const [prefix = ""] = at.text().split("\n");
     const path = expandHome(
-      `~/.worktrees/${basename(root)}-${instanceId.slice(0, 8)}`
+      `~/.worktrees/${basename(root)}-${shortId(instanceId)}`
     );
     // A relaunch after a daemon restart finds its worktree already there.
     const listed = (

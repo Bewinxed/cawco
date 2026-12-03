@@ -134,7 +134,7 @@ export const RefusedShared = {
     fromDisk: true,
     refusal: projectTrashWords.placeShared(
       NAME,
-      "/home/bewinxed/office",
+      "/home/you/office",
       "build-box",
       "Cawco"
     ),

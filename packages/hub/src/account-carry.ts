@@ -6,9 +6,10 @@ import {
   CONTROL_FORGET_PROVIDER_ACCOUNT,
 } from "@cawco/core/accounts/controls";
 import { RESTART_WAIT_CAP_MS, waitedOut } from "@cawco/core/binary-updates";
-import { detach } from "@cawco/core/detach";
+import { lookUntil } from "@cawco/core/effect/poll";
+import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
-import { traitsOf } from "@cawco/core/harness/traits";
+import { APART_SIGNIN_HARNESSES, traitsOf } from "@cawco/core/harness/traits";
 import type {
   CarrySessionOutcome,
   CarrySessionRequest,
@@ -22,14 +23,12 @@ import {
 } from "@cawco/core/session/controls";
 import { noticeWords } from "@cawco/core/words/notices";
 import { workWords } from "@cawco/core/words/work";
+import { Effect, type Fiber } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { AccountLeave } from "./db/accounts";
 import { MOVE_ENDED_ORIGIN } from "./hub-words";
-import type { HubTimer } from "./lifetime";
 import type { Kept } from "./limit-decision";
-import { SIGNIN_TIMEOUT_MS } from "./login-moves";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { createSends } from "./sends";
 import { sessionWord } from "./session-word";
 import { unreachable } from "./unreachable";
@@ -45,13 +44,12 @@ type CarryOutcome =
 export type AccountCarryContext = Pick<
   ClosureContext,
   | "MOVE_TICK_MS"
-  | "SLEEP_TIMEOUT_MS"
   | "awayWords"
-  | "callAgent"
   | "db"
   | "keepCodexLeave"
   | "launchInFlight"
   | "lifetime"
+  | "machineCalls"
   | "machineName"
   | "mayRun"
   | "noteCodexSignin"
@@ -60,7 +58,6 @@ export type AccountCarryContext = Pick<
   | "pendingCodexLeaves"
   | "publishStalls"
   | "publishUsage"
-  | "readAgent"
   | "registry"
   | "reportedMachinePath"
   | "sessionName"
@@ -71,9 +68,6 @@ export type AccountCarryContext = Pick<
   Pick<ReturnType<typeof createSends>, "deliverSend">;
 
 export const createAccountCarry = (ctx: AccountCarryContext) => {
-  /** How long a machine gets to carry sessions' data: a few folders moved within one disk. */
-  const CARRY_TIMEOUT_MS = 120_000;
-
   /**
    * `instanceId` is placed on an account: whatever left it on none
    * (`strandedStall`) is over.
@@ -176,7 +170,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
         }
         continue;
       }
-      ctx.lifetime.cancel(laterWaits.get(row.id)?.timer);
+      laterWaits.get(row.id)?.wait.interruptUnsafe();
       laterWaits.delete(row.id);
       if (outcome?.state === "carried") {
         keepEnded(row.id, outcome.ended, ended);
@@ -208,13 +202,16 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   /**
    * The moves held only by work a session's process holds for later (a
    * background task, a one-time wake-up: {@link Kept.later}), by instance id:
-   * since when each was first held, and its timer. Once it has waited out the
+   * since when each was first held, and its wait. Once it has waited out the
    * restart bound (core `waitedOut`, the rule auto-update waits by) it is
    * tried again with `endLater` ({@link endLaterNow}), which ends that work
    * with the process. A completion before then starts the turn whose end the
    * move takes, as it always has.
    */
-  const laterWaits = new Map<string, { since: number; timer: HubTimer }>();
+  const laterWaits = new Map<
+    string,
+    { since: number; wait: Fiber.Fiber<void> }
+  >();
   /** The rows whose next carry ends what their process holds for later: their wait is over. */
   const endLaterNow = new Set<string>();
 
@@ -227,21 +224,23 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     if (laterWaits.has(instanceId)) {
       return;
     }
-    laterWaits.set(instanceId, {
-      since,
-      timer: ctx.lifetime.after(
-        "account carry restart wait",
-        Math.max(0, since + RESTART_WAIT_CAP_MS - Date.now()),
-        () => {
-          laterWaits.delete(instanceId);
-          if (waitedOut(since)) {
-            detach(retryLaterMove(instanceId), "move past its wait");
-          } else {
-            waitForLater(instanceId, since);
-          }
-        }
-      ),
-    });
+    // Waited again while the clock says it is not yet out (a timer that
+    // ran early), then the move is carried.
+    const waitOut = Effect.suspend(() =>
+      Effect.sleep(Math.max(0, since + RESTART_WAIT_CAP_MS - Date.now()))
+    ).pipe(Effect.repeat({ until: () => waitedOut(since) }));
+    const wait = ctx.lifetime.fork(
+      "account carry restart wait",
+      waitOut.pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            laterWaits.delete(instanceId);
+          })
+        ),
+        Effect.andThen(Effect.promise(() => retryLaterMove(instanceId)))
+      )
+    );
+    laterWaits.set(instanceId, { since, wait });
   };
 
   /**
@@ -430,11 +429,10 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     if (requests.length === 0) {
       return new Map();
     }
-    const answer = await ctx.callAgent(
+    const answer = await ctx.machineCalls.callAgent(
       machineId,
       CONTROL_CARRY_SESSIONS,
-      [requests],
-      CARRY_TIMEOUT_MS
+      [requests]
     );
     // Unanswered or refused, every row stays where it is (moveRowsToAccount
     // `kept`), with why in the outcome's words.
@@ -513,12 +511,16 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     for (let at = 0; at < rows.length; at += 8) {
       await Promise.all(
         rows.slice(at, at + 8).map(async (row) => {
-          const answer = await ctx.readAgent(
+          // Asked at register, by the hub itself: the hub holds the read.
+          const answer = await ctx.machineCalls.readStoppable(
             machineId,
             CONTROL_GET_SESSION_INFO,
             [row.sessionId],
-            READ_TIMEOUT_MS,
-            row.harness
+            {
+              caller: "a session's launch dir",
+              harness: row.harness,
+              signal: ctx.lifetime.signal,
+            }
           );
           // Unanswered or refused: the launch dir stays unread (nothing is
           // written), and the machine is asked again at its next register.
@@ -562,19 +564,15 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     into: string | null = null
   ) =>
     account.provider === CLAUDE_PROVIDER
-      ? ctx.callAgent(
+      ? ctx.machineCalls.callAgent(
           machineId,
           CONTROL_FORGET_ACCOUNT,
           [account.id, into],
-          SIGNIN_TIMEOUT_MS,
           "claude"
         )
-      : ctx.callAgent(
-          machineId,
-          CONTROL_FORGET_PROVIDER_ACCOUNT,
-          [account.id],
-          SIGNIN_TIMEOUT_MS
-        );
+      : ctx.machineCalls.callAgent(machineId, CONTROL_FORGET_PROVIDER_ACCOUNT, [
+          account.id,
+        ]);
 
   /**
    * {@link forgetOn} on each of `machineIds`, one at a time: the machines
@@ -650,22 +648,29 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
 
   /**
    * Which of `accountId`'s rows on `machineId` ran on the store its sign-out
-   * there takes away. A Codex session runs on the account's Codex home,
-   * which the machine keeps through that sign-out while Codex is signed in
-   * there (agent provider-accounts.ts `removeAccount`): while it is, and
-   * the account is still the hub's, its Codex sessions are none of that
-   * sign-out's. A removed account's go with it, Codex's too.
+   * there takes away. A session of a harness whose sign-in is a home of its
+   * own (core traits.ts `signsInApart`) runs on the account's home for it,
+   * which the machine keeps through that sign-out while the harness is
+   * signed in there (agent provider-accounts.ts `removeAccount`, Codex's):
+   * while it is, and the account is still the hub's, that harness's
+   * sessions are none of that sign-out's. A removed account's go with it,
+   * those too.
    */
   const outOfStore = (accountId: string, machineId: string) => {
-    const codexStays =
-      ctx.db.accounts.get(accountId) !== undefined &&
-      ctx
-        .signinsFor("codex")
-        .some(
-          (one) => one.accountId === accountId && one.machineId === machineId
-        );
-    return (row: { harness: HarnessKind }): boolean =>
-      !(codexStays && row.harness === "codex");
+    const kept = ctx.db.accounts.get(accountId) !== undefined;
+    const stays = new Set<HarnessKind>(
+      APART_SIGNIN_HARNESSES.filter(
+        (harness) =>
+          kept &&
+          ctx
+            .signinsFor(harness)
+            .some(
+              (one) =>
+                one.accountId === accountId && one.machineId === machineId
+            )
+      )
+    );
+    return (row: { harness: HarnessKind }): boolean => !stays.has(row.harness);
   };
 
   /**
@@ -724,7 +729,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
         .filter(
           (row) =>
             row.accountId === accountId &&
-            row.harness === "codex" &&
+            row.harness === CODEX.kind &&
             processMayRun(row)
         );
       const waitKey = `${accountId}\u0000${machineId}`;
@@ -736,11 +741,10 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
         sleepUnmoved(machineId, running);
         continue;
       }
-      const answer = await ctx.callAgent(
+      const answer = await ctx.machineCalls.callAgent(
         machineId,
         CONTROL_FORGET_CODEX_LOGIN,
-        [accountId],
-        SIGNIN_TIMEOUT_MS
+        [accountId]
       );
       if (answer.kind !== "answered" || !answer.value.ok) {
         continue;
@@ -799,50 +803,56 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
       ) {
         continue;
       }
-      detach(
-        ctx.callAgent(
+      ctx.lifetime.fork(
+        "sleep request",
+        ctx.machineCalls.askMachine(
           machineId,
           CONTROL_SLEEP,
           [],
-          ctx.SLEEP_TIMEOUT_MS,
           undefined,
           row.id
-        ),
-        "sleep request"
+        )
       );
     }
   };
-  /** Whether {@link leaveAccounts} is running: one at a time. */
-  let leavingNow = false;
-  let leaveTicker: HubTimer | undefined;
+  /** The tick that signs removed accounts out, while one is left ({@link tickLeaves}). */
+  let leaveTicker: Fiber.Fiber<unknown> | undefined;
   /**
    * Starts the tick that signs removed accounts out where processes kept
-   * them ({@link leaveAccounts}); it stops once none is left. A hub that
-   * starts with one in its database starts it at once.
+   * them ({@link leaveAccounts}): every `MOVE_TICK_MS` after the last pass
+   * ended, one pass at a time, the first a tick from now; it stops once
+   * none is left. A hub that starts with one in its
+   * database starts it at once.
    */
   const tickLeaves = (): void => {
-    leaveTicker ??= ctx.lifetime.every(
-      "account carry leaves tick",
-      ctx.MOVE_TICK_MS,
-      () => {
-        if (
-          ctx.db.accounts.leaves().length === 0 &&
-          ctx.pendingCodexLeaves().length === 0
-        ) {
-          ctx.lifetime.cancel(leaveTicker);
-          leaveTicker = undefined;
-          return;
-        }
-        if (leavingNow) {
-          return;
-        }
-        leavingNow = true;
-        leaveAccounts()
-          .catch(console.error)
-          .finally(() => {
-            leavingNow = false;
-          });
+    const pass = Effect.suspend(() => {
+      if (
+        ctx.db.accounts.leaves().length === 0 &&
+        ctx.pendingCodexLeaves().length === 0
+      ) {
+        return Effect.succeed(true);
       }
+      return Effect.tryPromise({
+        try: () => leaveAccounts(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) => Effect.sync(() => console.error(error))),
+        Effect.as(undefined)
+      );
+    });
+    if (leaveTicker !== undefined) {
+      return;
+    }
+    leaveTicker = ctx.lifetime.fork(
+      "account carry leaves tick",
+      Effect.sleep(ctx.MOVE_TICK_MS).pipe(
+        Effect.andThen(lookUntil({ every: ctx.MOVE_TICK_MS }, pass)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            leaveTicker = undefined;
+          })
+        )
+      )
     );
   };
 

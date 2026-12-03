@@ -1,5 +1,6 @@
-import { accountNameAmong, modelScope } from "@cawco/core/accounts";
+import { accountNameAmong } from "@cawco/core/accounts";
 import { OVER_STATUSES } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
 import type { LimitWindow } from "@cawco/core/usage/types";
 import {
   bearing,
@@ -9,7 +10,9 @@ import {
   windowOpen,
   windowUsed,
 } from "@cawco/core/usage/windows";
+import { Context, Effect, Layer } from "effect";
 import type { DbShape } from "./db";
+import { Db } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
 import { readPeriods, usdPerPercent } from "./forecast";
 import type { Arrival } from "./placement";
@@ -25,7 +28,7 @@ import type { Arrival } from "./placement";
  * (core `bearing`), each measured in dollars per percent from that
  * account's own periods of it (forecast.ts `usdPerPercent`, over the usage
  * summary). A charge also carries the session's burn, so the run-out test
- * counts it arriving on its target ({@link Admission} `arrivals`) until its
+ * counts it arriving on its target ({@link AdmissionShape} `arrivals`) until its
  * cost shows there. The ledger of
  * each window is what the one decision reads of an account here (decide.ts,
  * its floor test): nothing here refuses a move.
@@ -85,22 +88,22 @@ export const usdWords = (usd: number | null): string =>
   usd === null ? "an unpriced amount" : `$${usd.toFixed(2)}`;
 
 /**
- * The windows of `accountId`'s reading that bear on a session of model
- * scope `scope` at `now` (core `bearing`, a lapsed one its window set names
+ * The windows of `accountId`'s reading that bear on a session of `model`
+ * at `now` (core `bearing`, a lapsed one its window set names
  * read fresh), and the reset each was reported with while it is still open:
  * a fresh window's is null, as nothing has opened it yet.
  */
 const bearingWindows = (
   db: DbShape,
   accountId: string,
-  scope: string | null,
+  model: string | null,
   now: number
 ) => {
   const reading = db.accounts
     .readings()
     .find((one) => one.accountId === accountId);
   const held = reading?.windows ?? [];
-  const windows = bearing(held, scope, now, reading?.windowKinds ?? null);
+  const windows = bearing(held, model, now, reading?.windowKinds ?? null);
   const reported = new Map(
     held
       .filter((one) => windowOpen(one, now))
@@ -109,7 +112,7 @@ const bearingWindows = (
   return { reading, reported, windows };
 };
 
-export const createAdmission = (db: DbShape) => {
+const make = (db: DbShape) => {
   /** Each session's standing charge, by session. */
   const charges = new Map<string, Charge>();
 
@@ -144,7 +147,7 @@ export const createAdmission = (db: DbShape) => {
     charges.delete(id);
     const [row] = db.getInstancesByIds([id]);
     console.info(
-      `[admission] ${row?.title ? `${row.title} (${id.slice(0, 8)})` : id.slice(0, 8)}: its charge on ${nameOf(charge.accountId)} goes, ${why}.`
+      `[admission] ${row?.title ? `${row.title} (${shortId(id)})` : shortId(id)}: its charge on ${nameOf(charge.accountId)} goes, ${why}.`
     );
   };
 
@@ -170,12 +173,7 @@ export const createAdmission = (db: DbShape) => {
         release(id, "as the session is over");
         continue;
       }
-      const { windows } = bearingWindows(
-        db,
-        charge.accountId,
-        modelScope(row.model),
-        now
-      );
+      const { windows } = bearingWindows(db, charge.accountId, row.model, now);
       const open = new Map(windows.map((one) => [windowKey(one), one]));
       // A window period is its reset minute (core `resetMinute`): a reset
       // reported a second apart is the same window, not a new one.
@@ -257,12 +255,7 @@ export const createAdmission = (db: DbShape) => {
     const pendingUsd = standing.some((one) => one.usd === null)
       ? null
       : standing.reduce((sum, one) => sum + (one.usd ?? 0), 0);
-    const { reading, windows } = bearingWindows(
-      db,
-      accountId,
-      modelScope(model),
-      now
-    );
+    const { reading, windows } = bearingWindows(db, accountId, model, now);
     return {
       pendingMoves: standing.length,
       windows: windows.map((window) => {
@@ -335,7 +328,7 @@ export const createAdmission = (db: DbShape) => {
       const { windows, reported } = bearingWindows(
         db,
         accountId,
-        modelScope(session.model),
+        session.model,
         now
       );
       charges.set(session.id, {
@@ -378,4 +371,18 @@ export const createAdmission = (db: DbShape) => {
   };
 };
 
-export type Admission = ReturnType<typeof createAdmission>;
+export type AdmissionShape = ReturnType<typeof make>;
+
+/**
+ * What `make` makes, as one of the hub's services: built once, from its
+ * layer, by `createServer` (hub-layer.ts).
+ */
+export class Admission extends Context.Service<Admission, AdmissionShape>()(
+  "Admission"
+) {}
+
+export const AdmissionLayer = Layer.effect(Admission)(
+  Effect.gen(function* () {
+    return make(yield* Db);
+  })
+);

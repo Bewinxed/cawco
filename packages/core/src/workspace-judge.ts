@@ -27,7 +27,14 @@
  * call whose input is not an object, a policy file it cannot read.
  */
 
-import { readFileSync, realpathSync } from "node:fs";
+import {
+  type Dirent,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarnessKind } from "./harness/kinds";
@@ -110,6 +117,14 @@ export interface Call {
   readonly cwd: string;
   readonly harness: HarnessKind;
   readonly input: unknown;
+  /**
+   * agy: its conversation's own dir in its home (`<app-data>/brain/<id>`),
+   * where it saves a command's output too large for the model and each
+   * background command's log, and tells the model to read them there. Named
+   * by the session's host from the conversation agy opened for it, never by
+   * the model.
+   */
+  readonly ownOutputs?: string;
   readonly tool: string;
   /**
    * OpenCode: the dir its server saves a truncated tool output to
@@ -366,6 +381,20 @@ const opencodeSession = (policy: Policy, call: Call): Policy => ({
     : policy.denyRead,
 });
 
+/**
+ * The policy an agy session judges by: the workspace's, with its own
+ * conversation's dir in its home readable ({@link Call.ownOutputs}), and
+ * nothing else of the home: no other conversation's, and not its settings,
+ * sign-in or hook.
+ */
+const agySession = (policy: Policy, call: Call): Policy =>
+  call.ownOutputs && isAbsolute(call.ownOutputs)
+    ? {
+        ...policy,
+        allowRead: [...policy.allowRead, resolveReal(call.ownOutputs)],
+      }
+    : policy;
+
 /** What each harness adds to the policy for its own sessions; see {@link sessionPolicy}. */
 const SESSION_POLICY: Record<
   HarnessKind,
@@ -375,6 +404,7 @@ const SESSION_POLICY: Record<
   opencode: opencodeSession,
   pi: undefined,
   codex: undefined,
+  agy: agySession,
 };
 
 /**
@@ -382,7 +412,8 @@ const SESSION_POLICY: Record<
  * itself keeps for the session to read back. Claude: {@link claudeSession}.
  * OpenCode: {@link opencodeSession}. pi keeps its saved outputs in the
  * session's own folder, which the policy already reads. Codex saves none
- * (it keeps a large output's head and tail).
+ * (it keeps a large output's head and tail). agy: {@link agySession}; its
+ * commands, which run in the boundary, read none of the home.
  */
 const sessionPolicy = (policy: Policy, call: Call): Policy => {
   const session = SESSION_POLICY[call.harness];
@@ -399,6 +430,12 @@ interface Field {
   readonly key: string;
   /** OpenCode's and Codex's patch: the paths its patch text names. */
   readonly patch?: boolean;
+  /**
+   * The tool always names this path: a call without it is refused, so a
+   * field the table misnames refuses the tool rather than lets it pass
+   * unjudged. agy's, whose schemas the binary does not publish.
+   */
+  readonly required?: boolean;
 }
 
 const read = (key: string, extra: Partial<Field> = {}): Field => ({
@@ -417,10 +454,13 @@ const write = (key: string, extra: Partial<Field> = {}): Field => ({
  * document. Claude Code: code.claude.com/docs/en/tools-reference. OpenCode
  * 2.0.28: the input schemas its server sends the model (`patch` replaces
  * `edit` and `write` for `gpt-` models). pi 1.0.1: dist/core/tools/*.d.ts.
+ * agy 1.5.18: the arguments its `PreToolUse` hook is handed (`Path`,
+ * absolute), each required (core harness/agy.ts `AGY_TOOLS` holds every
+ * tool and its class).
  * A shell tool is judged by the boundary its command runs in, never here.
  * Every tool not in its harness's table is judged by {@link argumentPaths}.
  */
-const BUILT_INS: Record<Call["harness"], Record<string, readonly Field[]>> = {
+const BUILT_INS: Record<HarnessKind, Record<string, readonly Field[]>> = {
   claude: {
     Bash: [],
     Monitor: [],
@@ -470,6 +510,12 @@ const BUILT_INS: Record<Call["harness"], Record<string, readonly Field[]>> = {
     Bash: [],
     apply_patch: [write("command", { patch: true })],
     view_image: [read("path")],
+  },
+  agy: {
+    run_command: [],
+    read_file: [read("Path", { required: true })],
+    write_file: [write("Path", { required: true })],
+    edit_file: [write("Path", { required: true })],
   },
 };
 
@@ -569,12 +615,13 @@ const handedToHub = (policy: Policy, path: string): boolean => {
   }
 };
 
-/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`. */
-const CAWCO_PREFIX: Record<Call["harness"], string | undefined> = {
+/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`, agy's `mcp_cawco_<tool>`; none for pi's bare names. Its own copy of core cawco-tools.ts `cawcoToolPrefix`, as this file runs alone; scripts/cawco-prefix-check.ts holds the two alike. */
+export const CAWCO_PREFIX: Record<HarnessKind, string | undefined> = {
   claude: "mcp__cawco__",
   opencode: "cawco_",
   pi: undefined,
   codex: "mcp__cawco__",
+  agy: "mcp_cawco_",
 };
 
 const cawcoTool = (call: Call): string | undefined => {
@@ -749,6 +796,9 @@ const targets = (policy: Policy, call: Call): Target[] => {
   return fields.flatMap((field) => {
     const value = input[field.key];
     if (typeof value !== "string" || value === "") {
+      if (field.required) {
+        throw new Error(`it names no ${field.key}`);
+      }
       return field.defaultsToCwd
         ? [{ path: call.cwd, access: field.access }]
         : [];
@@ -798,5 +848,409 @@ export const judgeCall = (policy: Policy, call: Call): Verdict => {
       );
     }
   }
-  return ALLOWED;
+  // A nested harness reads the instruction files of each folder down to a
+  // file it reads, edits or writes, as the call runs: a link made since the
+  // turn began is judged before the call reads through it.
+  return judgeInstructions(session, {
+    harness: call.harness,
+    cwd: call.cwd,
+    reading: named.map((target) => target.path),
+    refusing: call.tool,
+  });
+};
+
+/**
+ * Where a harness reads its instruction files from a folder: on the host,
+ * outside any boundary, and through any link they are (an include-time
+ * realpath is the harness's own business; the file's own read follows the
+ * link). Each instruction file the harness would read from inside the
+ * workspace's clone is judged as a read of the session's own
+ * ({@link judgeInstructions}), so a link a command makes, or one the
+ * repository arrives with, never takes a file the workspace does not read
+ * into the model's context. Host probe 2026-11-26 (Claude Code 2.1.326,
+ * OpenCode 2.3.0, pi 1.5.2, Codex 0.169.0; the project's
+ * `assets/tsk-528/`): each read an instruction file that is a link to a
+ * file outside the clone, and none expanded an include out of it: Claude
+ * Code refuses an `@path` import whose real path is outside the project
+ * until the person approves external imports there, which no workspace's
+ * clone has; the others take none.
+ */
+interface InstructionFiles {
+  /**
+   * Its instruction files at the clone's root, and every file of the
+   * workspace's they include, are held read-only in a workspace one of its
+   * sessions ran in ({@link heldInstructions}): it builds a prompt from them
+   * on turns it starts itself (agy: when a background command ends, at a
+   * one-time wake-up), which no check of CawCo's comes before, so what they
+   * name is fixed from the launch's check on.
+   */
+  readonly held: boolean;
+  /**
+   * The include it expands while it reads one, the included path in group
+   * 1: agy's `@[label](path)` (the project's `assets/cc1d4173/REPORT.md`),
+   * each included file judged as the instruction file is, and read for its
+   * own includes.
+   */
+  readonly includes?: RegExp;
+  /** Each name it reads from a folder, as a path from that folder. */
+  readonly names: readonly string[];
+  /**
+   * It also reads them from each folder below the clone's root that a file
+   * it reads lies under, mid-turn: Claude Code's nested `CLAUDE.md`, loaded
+   * when a tool reads, edits or writes a file there; OpenCode 2.3's read
+   * tool, which hands back each `AGENTS.md` from the clone's root down to
+   * the file it read.
+   */
+  readonly nested: boolean;
+}
+
+/**
+ * Each harness's instruction files. Claude Code: `CLAUDE.md`,
+ * `CLAUDE.local.md` and `.claude/CLAUDE.md` (code.claude.com/docs/en/memory);
+ * its `.claude/rules` keeps a linked rule from outside the project out on its
+ * own (the probe's `cc-rules-symlink`, `cc-rules-dirlink`), as it does an
+ * import. OpenCode 2.3.0: `AGENTS.md` alone (its instruction plugin's
+ * `projectSource`, `targets:["AGENTS.md"]`), reread when it changes, mid-turn
+ * (the probe's `oc-midturn-watch`). pi 1.5.2: the first of its candidates in
+ * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.169.0:
+ * `AGENTS.override.md`, then `AGENTS.md`, from the repository's root down to
+ * its folder. agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its
+ * includes, from the session's folder up to the repository's root alone
+ * (the project's `assets/cc1d4173/REPORT.md` and its include-controls
+ * probe), read as each prompt is built, its own turns' included.
+ */
+const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
+  claude: {
+    names: ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
+    nested: true,
+    held: false,
+  },
+  opencode: { names: ["AGENTS.md"], nested: true, held: false },
+  pi: {
+    names: [
+      "AGENTS.override.md",
+      "AGENTS.md",
+      "AGENTS.MD",
+      "CLAUDE.md",
+      "CLAUDE.MD",
+    ],
+    nested: false,
+    held: false,
+  },
+  codex: {
+    names: ["AGENTS.override.md", "AGENTS.md"],
+    nested: false,
+    held: false,
+  },
+  agy: {
+    names: ["AGENTS.md", "GEMINI.md"],
+    nested: false,
+    includes: /@\[[^\]\n]*\]\(([^)\n]+)\)/gu,
+    held: true,
+  },
+};
+
+/** Whether `harness`'s instruction files are held read-only where its sessions run ({@link InstructionFiles.held}). */
+export const instructionsHeld = (harness: HarnessKind): boolean =>
+  INSTRUCTIONS[harness].held;
+
+/** `path` without `.` or `..` parts, as written: the folders a harness names on its way to it. */
+const lexical = (path: string): string => {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "..") {
+      parts.pop();
+    } else if (part && part !== ".") {
+      parts.push(part);
+    }
+  }
+  return `/${parts.join("/")}`;
+};
+
+/** The folders from the clone's root down to `dir`, as written; none when `dir` lies outside the clone. */
+const foldersDownTo = (clone: string, dir: string): string[] => {
+  const at = lexical(dir);
+  if (!within(at, clone)) {
+    return [];
+  }
+  const below = at.slice(clone.length).split("/").filter(Boolean);
+  return [
+    clone,
+    ...below.map((_, index) => join(clone, ...below.slice(0, index + 1))),
+  ];
+};
+
+/** Every folder in the clone, links to folders not followed (each is judged where a harness reads through it, {@link foldersDownTo}), `.git` left out. */
+const everyFolder = (clone: string): string[] => {
+  const found = [clone];
+  // A for-of over an array reaches what is pushed onto it as it runs.
+  for (const dir of found) {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name !== ".git") {
+        found.push(join(dir, entry.name));
+      }
+    }
+  }
+  return found;
+};
+
+/** Whether anything is at `path`, a link that leads nowhere included. */
+const present = (path: string): boolean => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** `path`'s real path, or how it fails to resolve. */
+const realOrWhy = (path: string): string => {
+  try {
+    return resolveReal(path);
+  } catch (error) {
+    return `nowhere it can be resolved (${error instanceof Error ? error.message : String(error)})`;
+  }
+};
+
+/**
+ * The first file of `files` (instruction files, or what one includes) that
+ * `policy` does not let the session read, as the instruction file that led
+ * to it and where it resolves; reading each it does read for its includes.
+ */
+const firstUnread = (
+  policy: Policy,
+  harness: InstructionFiles,
+  files: readonly { file: string; from: string }[],
+  seen: Set<string>
+): { file: string; from: string; real: string } | undefined => {
+  for (const { file, from } of files) {
+    if (seen.has(file) || !present(file)) {
+      continue;
+    }
+    seen.add(file);
+    if (!judge(policy, file, "read").ok) {
+      return { file, from, real: realOrWhy(file) };
+    }
+    if (!harness.includes) {
+      continue;
+    }
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const included = [...text.matchAll(harness.includes)].flatMap((match) =>
+      against(match[1].trim(), [dirname(file)], policy.home)
+    );
+    const unread = firstUnread(
+      policy,
+      harness,
+      included.map((path) => ({ file: path, from })),
+      seen
+    );
+    if (unread) {
+      return unread;
+    }
+  }
+};
+
+/**
+ * Whether a harness may put instruction file `file`, which it found, in the
+ * model's context: one outside the workspace's clone (a folder above it) is
+ * the host's own, and one inside it must be a file the workspace reads
+ * ({@link judgeInstructions}). A place's folder is its person's own.
+ */
+export const instructionRead = (policy: Policy, file: string): boolean =>
+  policy.protectConfig !== undefined ||
+  !within(lexical(file), policy.clone) ||
+  judge(policy, file, "read").ok;
+
+/** What {@link judgeInstructions} judges. */
+export interface InstructionsAt {
+  /** The session's folder: its harness reads instruction files from the clone's root down to it. */
+  readonly cwd: string;
+  readonly harness: HarnessKind;
+  /**
+   * The paths a tool call names: a nested harness reads the instruction
+   * files of each folder down to each as the call runs
+   * ({@link InstructionFiles.nested}). Absent at a launch or a turn, when
+   * every folder in the clone is judged for a nested harness.
+   */
+  readonly reading?: readonly string[];
+  /** What is refused, as the refusal begins: `this turn`, a tool's name. */
+  readonly refusing: string;
+}
+
+/**
+ * Whether the instruction files `at.harness` reads from the workspace's
+ * clone are files the workspace reads: each, and each file it includes, at
+ * its real path, by {@link judge}. The first that is not refuses, in one
+ * sentence naming it and where it leads. Judged at a session's launch and
+ * before each of its turns (agent session.ts), and for a nested harness
+ * before each file call ({@link judgeCall}) and, on OpenCode, before each
+ * model request (opencode-plugin-module.ts), so no read of the harness's
+ * own takes a file the workspace does not read into the model's context.
+ * A place's own folder is its person's, whose instruction files are theirs
+ * to link anywhere: a place's policy alone has `protectConfig`
+ * (workspace-policy.ts), and nothing is judged for it.
+ */
+export const judgeInstructions = (
+  policy: Policy,
+  at: InstructionsAt
+): Verdict => {
+  if (policy.protectConfig !== undefined) {
+    return ALLOWED;
+  }
+  const harness = INSTRUCTIONS[at.harness];
+  const folders = new Set(foldersDownTo(policy.clone, at.cwd));
+  if (harness.nested) {
+    const below =
+      at.reading?.flatMap((dir) => foldersDownTo(policy.clone, dir)) ??
+      everyFolder(policy.clone);
+    for (const dir of below) {
+      folders.add(dir);
+    }
+  }
+  const files = [...folders].flatMap((dir) =>
+    harness.names.map((name) => {
+      const file = join(dir, name);
+      return { file, from: file };
+    })
+  );
+  const unread = firstUnread(policy, harness, files, new Set());
+  if (!unread) {
+    const [link] = heldInstructions(policy, at.harness).links;
+    return link === undefined
+      ? ALLOWED
+      : refused(
+          `cawco: blocked ${at.refusing} because ${link} is a symlink on the path to a read-only ${at.harness} instruction file. Replace the symlink with the file it points to.`
+        );
+  }
+  const what =
+    unread.file === unread.from
+      ? `${unread.file} is an instruction file ${at.harness} reads on the host`
+      : `${unread.from}, an instruction file ${at.harness} reads on the host, includes ${unread.file}`;
+  return refused(
+    `cawco: ${at.refusing} was refused: ${what}, and it leads to ${unread.real}, which this workspace does not read, so remove it or point it inside the clone (${policy.clone}).`
+  );
+};
+
+/** What {@link heldInstructions} reads a clone's instruction files by: the workspace's clone, the home `~` names, and every root it writes. */
+export type HeldBy = Pick<Policy, "allowWrite" | "clone" | "home">;
+
+/**
+ * Every file `files` names at the clone's root, and every file they
+ * include, read for its own includes in turn, each as the harness names it
+ * (joined and cleaned as written, as agy's Go joins a path). Only a regular
+ * file is read for its includes.
+ */
+const instructionClosure = (by: HeldBy, files: InstructionFiles): string[] => {
+  const found = files.names.map((name) => join(by.clone, name));
+  // A for-of over an array reaches what is pushed onto it as it runs.
+  for (const file of found) {
+    if (!files.includes) {
+      break;
+    }
+    let text: string;
+    try {
+      if (!statSync(file).isFile()) {
+        continue;
+      }
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(files.includes)) {
+      for (const path of against(match[1].trim(), [dirname(file)], by.home)) {
+        const named = lexical(path);
+        if (!found.includes(named)) {
+          found.push(named);
+        }
+      }
+    }
+  }
+  return found;
+};
+
+/** The first part of `path`, from the root down, that is a link in a dir the workspace writes, which a command could swap for another; none when it has none. */
+const writableLink = (by: HeldBy, path: string): string | undefined => {
+  let at = "";
+  for (const part of path.split("/").filter(Boolean)) {
+    at = `${at}/${part}`;
+    let link: boolean;
+    try {
+      link = lstatSync(at).isSymbolicLink();
+    } catch {
+      return;
+    }
+    if (link) {
+      try {
+        if (deepest(by.allowWrite, resolveReal(dirname(at))) !== undefined) {
+          return at;
+        }
+      } catch {
+        return at;
+      }
+    }
+  }
+};
+
+/** The files a workspace holds read-only for a harness ({@link heldInstructions}), and the links on the way to them it cannot hold. */
+export interface HeldInstructions {
+  /** Each instruction file and include the workspace writes, at its real path, there or not. */
+  readonly files: readonly string[];
+  /**
+   * Each link in a dir the workspace writes on the way to one of them: a
+   * bind holds what a link leads to, never the link, so a command could put
+   * another in its place ({@link judgeInstructions} refuses a launch and a
+   * turn while there is one).
+   */
+  readonly links: readonly string[];
+}
+
+/**
+ * What a workspace holds read-only while `harness` runs in it, when its
+ * instruction files are held ({@link InstructionFiles.held}): every file it
+ * reads as instructions at the clone's root and every file they include,
+ * read for its own includes in turn, that the workspace writes (`allowWrite`,
+ * at its real path), whether it is there or not, so no command or file
+ * tool changes what it names between the checks of each launch and turn
+ * ({@link judgeInstructions}) and a turn the harness starts itself. A file
+ * the workspace does not write is not its to change; one it does not read
+ * is refused by {@link judgeInstructions}. Nothing for any other harness.
+ */
+export const heldInstructions = (
+  by: HeldBy,
+  harness: HarnessKind
+): HeldInstructions => {
+  const files = INSTRUCTIONS[harness];
+  if (!files.held) {
+    return { files: [], links: [] };
+  }
+  const held = new Set<string>();
+  const links = new Set<string>();
+  for (const path of instructionClosure(by, files)) {
+    const link = writableLink(by, path);
+    if (link !== undefined) {
+      links.add(link);
+    }
+    let real: string;
+    try {
+      real = resolveReal(path);
+    } catch {
+      continue;
+    }
+    if (deepest(by.allowWrite, real) !== undefined) {
+      held.add(real);
+    }
+  }
+  return { files: [...held], links: [...links] };
 };

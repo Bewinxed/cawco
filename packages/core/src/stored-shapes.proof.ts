@@ -8,7 +8,20 @@ import type {
   DocAuthor as DocAuthorType,
   PlaceKind as PlaceKindType,
 } from "@cawco/jsonl-parser";
-import type { ProviderId as ProviderIdType } from "@cawco/providers/provider";
+import type { HookScheme as HookSchemeType } from "@cawco/providers/connection/descriptor";
+import type {
+  BoardAt as BoardAtType,
+  ExternalActor as ExternalActorType,
+  ExternalState as ExternalStateType,
+  ItemKey as ItemKeyType,
+  ItemRef as ItemRefType,
+  LinkKind as LinkKindType,
+  MadeComment as MadeCommentType,
+  ProviderId as ProviderIdType,
+  WatchSyncMode as WatchSyncModeType,
+  WriteMade as WriteMadeType,
+  WriteOp as WriteOpType,
+} from "@cawco/providers/provider";
 import type {
   AccountCheck as AccountCheckType,
   AccountIdentity as AccountIdentityType,
@@ -129,11 +142,7 @@ import type {
   AttemptResult as AttemptResultType,
   ResultArtifact as ResultArtifactType,
 } from "./deliverables";
-import type {
-  ExternalActor as ExternalActorType,
-  ExternalState as ExternalStateType,
-  LinkMode as LinkModeType,
-} from "./external-items";
+import type { LinkMode as LinkModeType } from "./external-items";
 import type {
   TranscriptAnswer as TranscriptAnswerType,
   TranscriptPlaces as TranscriptPlacesType,
@@ -200,7 +209,6 @@ import type {
 import type {
   ForgeAsk as ForgeAskType,
   ForgeVerdict as ForgeVerdictType,
-  ForgeWrite as ForgeWriteType,
 } from "./forge-post";
 import type {
   BrowserAskFrame as BrowserAskFrameType,
@@ -222,6 +230,7 @@ import type {
 import type {
   EffortLevel as EffortLevelType,
   HarnessKind as HarnessKindType,
+  HarnessTool as HarnessToolType,
   ModelInfo as ModelInfoType,
 } from "./harness/kinds";
 import type { PermissionMode as PermissionModeType } from "./harness/modes";
@@ -296,9 +305,12 @@ import type {
   NamedMoveRequest as NamedMoveRequestType,
 } from "./move";
 import type {
+  ChatRoom as ChatRoomType,
+  DeviceForm as DeviceFormType,
   MachineActivity as MachineActivityType,
   MachineState as MachineStateType,
   PresenceClient as PresenceClientType,
+  ReadingRoom as ReadingRoomType,
 } from "./notifications";
 import type {
   Helpers as HelpersType,
@@ -463,6 +475,10 @@ import type {
   TokenKind as TokenKindType,
 } from "./stage";
 import type {
+  DrawingBox as DrawingBoxType,
+  PartRead as PartReadType,
+} from "./stage-graph";
+import type {
   ForcedLayout as ForcedLayoutType,
   FrameCall as FrameCallType,
   FrameRestyle as FrameRestyleType,
@@ -477,6 +493,7 @@ import type {
   MeasureTrend as MeasureTrendType,
   NonComposited as NonCompositedType,
 } from "./stage-measure";
+import type { TuneKeep as TuneKeepType } from "./stage-tune";
 import type { StarterOutcome as StarterOutcomeType } from "./starters";
 import type {
   AccountCheckOutput,
@@ -502,6 +519,7 @@ import type {
   BinaryUpdatePhaseOutput,
   BinaryUpdatePolicyOutput,
   BinaryUpdateStateOutput,
+  BoardAtOutput,
   BrowserAskedPageOutput,
   BrowserAskFrameOutput,
   BrowserFrameOutput,
@@ -524,6 +542,7 @@ import type {
   CarrySessionRequestOutput,
   ChangedPathOutput,
   ChangeVersionOutput,
+  ChatRoomOutput,
   CheckoutMoveOutput,
   ChildLimitOutput,
   ClaudeModelUsageOutput,
@@ -554,11 +573,13 @@ import type {
   DesignLinkOutput,
   DesignMapOutput,
   DesignOpenedOutput,
+  DeviceFormOutput,
   DeviceKindOutput,
   DiscoveredMcpOutput,
   DiscoveredSkillOutput,
   DocAuthorOutput,
   DownloadProgressOutput,
+  DrawingBoxOutput,
   EdgeKindOutput,
   EffortLevelOutput,
   EndedByOutput,
@@ -619,7 +640,6 @@ import type {
   ForcedLayoutOutput,
   ForgeAskOutput,
   ForgeVerdictOutput,
-  ForgeWriteOutput,
   FormNameOutput,
   FormOutput,
   FrameCallOutput,
@@ -648,6 +668,7 @@ import type {
   HarnessKindOutput,
   HarnessNoteOutput,
   HarnessReportOutput,
+  HarnessToolOutput,
   HeartbeatAckPayloadOutput,
   HeldAccountOutput,
   HeldReasonOutput,
@@ -664,6 +685,7 @@ import type {
   HookMatchTestOutput,
   HookMcpToolHandlerOutput,
   HookPromptHandlerOutput,
+  HookSchemeOutput,
   HostOutputListedOutput,
   HostOutputsListedOutput,
   HostOutputsOutput,
@@ -691,6 +713,8 @@ import type {
   InstanceStatusOutput,
   InteractionOutput,
   ItemEndOutput,
+  ItemKeyOutput,
+  ItemRefOutput,
   KeptMachineCapabilitiesOutput,
   KeptProcessOutput,
   LandsModeOutput,
@@ -701,6 +725,7 @@ import type {
   LayoutPlaceOutput,
   LayoutReadOutput,
   LimitWindowOutput,
+  LinkKindOutput,
   LinkModeOutput,
   MachineActivityOutput,
   MachineCapabilityOutput,
@@ -710,6 +735,7 @@ import type {
   MachinePathOutput,
   MachineProviderListsOutput,
   MachineStateOutput,
+  MadeCommentOutput,
   MayStartOutput,
   McpHttpServerConfigOutput,
   McpPlatformOutput,
@@ -747,7 +773,6 @@ import type {
   NamedHarnessReportOutput,
   NamedMachineCapabilitiesOutput,
   NamedMoveRequestOutput,
-  NamedToolSigninOutput,
   NearMissOutput,
   NeutralContentBlockOutput,
   NeutralHarnessBlockOutput,
@@ -766,6 +791,7 @@ import type {
   PagesLookedOutput,
   PairingOffAnswerOutput,
   ParkedAskOutput,
+  PartReadOutput,
   PartUseOutput,
   PasskeyAdvertFrameOutput,
   PasskeyRelayCapabilityOutput,
@@ -797,6 +823,7 @@ import type {
   ProviderIdOutput,
   ProviderSigninChallengeOutput,
   ProviderSigninResultOutput,
+  ReadingRoomOutput,
   RefusalReachOutput,
   RegisterAckPayloadOutput,
   RelayCertifiedOutput,
@@ -892,8 +919,6 @@ import type {
   TextAttachmentOutput,
   TokenKindOutput,
   ToolCopyOutput,
-  ToolSigninChallengeOutput,
-  ToolSigninOutput,
   ToolWantsOutput,
   TrackerSyncStateOutput,
   TranscriptAnswerOutput,
@@ -902,6 +927,7 @@ import type {
   TranscriptTurnOutput,
   TranscriptTurnsOutput,
   TranscriptWindowOutput,
+  TuneKeepOutput,
   TurnImageOutput,
   UnmanagedReasonOutput,
   UpdateReportOutput,
@@ -913,6 +939,7 @@ import type {
   UserQuestionResultOutput,
   VerbOutput,
   WaitReasonOutput,
+  WatchSyncModeOutput,
   WorkInFlightOutput,
   WorkItemStateOutput,
   WorkspaceAppliedOutput,
@@ -928,6 +955,8 @@ import type {
   WorkspaceRefOutput,
   WorkspaceSavedOutput,
   WorkspaceToolOutput,
+  WriteMadeOutput,
+  WriteOpOutput,
 } from "./stored-shapes";
 import type {
   CommandAckStage as CommandAckStageType,
@@ -945,10 +974,7 @@ import type {
 } from "./stream-relay";
 import type { TailnetServing as TailnetServingType } from "./tailnet-https";
 import type {
-  NamedToolSignin as NamedToolSigninType,
   ToolCopy as ToolCopyType,
-  ToolSigninChallenge as ToolSigninChallengeType,
-  ToolSignin as ToolSigninType,
   ToolWants as ToolWantsType,
 } from "./tools";
 import type {
@@ -1217,8 +1243,14 @@ prove<
     Same<MachinePathOutput, MachinePathType>,
     Same<FolderMoveProgressFrameOutput, FolderMoveProgressFrameType>,
     Same<FolderRemovedOutput, FolderRemovedType>,
-    Same<ForgeWriteOutput, ForgeWriteType>,
+    Same<ItemKeyOutput, ItemKeyType>,
+    Same<BoardAtOutput, BoardAtType>,
+    Same<WriteOpOutput, WriteOpType>,
     Same<ForgeAskOutput, ForgeAskType>,
+    Same<MadeCommentOutput, MadeCommentType>,
+    Same<LinkKindOutput, LinkKindType>,
+    Same<ItemRefOutput, ItemRefType>,
+    Same<WriteMadeOutput, WriteMadeType>,
     Same<ForgeVerdictOutput, ForgeVerdictType>,
     Same<FsMediaOutput, FsMediaType>,
     Same<FsPayloadOutput, FsPayloadType>,
@@ -1264,6 +1296,7 @@ prove<
     Same<InstallOutput, InstallType>,
     Same<InstanceStatusOutput, InstanceStatusType>,
     Same<ExternalStateOutput, ExternalStateType>,
+    Same<HarnessToolOutput, HarnessToolType>,
     Same<WorkspaceToolOutput, WorkspaceToolType>,
     Same<MachineCapabilityOutput, MachineCapabilityType>,
     Same<NamedMachineCapabilitiesOutput, NamedMachineCapabilitiesType>,
@@ -1302,8 +1335,6 @@ prove<
     Same<NamedHarnessReportOutput, NamedHarnessReportType>,
     Same<MoveRequestOutput, MoveRequestType>,
     Same<NamedMoveRequestOutput, NamedMoveRequestType>,
-    Same<ToolSigninOutput, ToolSigninType>,
-    Same<NamedToolSigninOutput, NamedToolSigninType>,
     Same<NeutralSessionInfoOutput, NeutralSessionInfoType>,
     Same<OnCapOutput, OnCapType>,
     Same<LimitWindowOutput, LimitWindowType>,
@@ -1355,6 +1386,9 @@ prove<
     Same<ProviderAccountReadingOutput, ProviderAccountReadingType>,
     Same<ProviderSigninChallengeOutput, ProviderSigninChallengeType>,
     Same<ProviderSigninResultOutput, ProviderSigninResultType>,
+    Same<ChatRoomOutput, ChatRoomType>,
+    Same<DeviceFormOutput, DeviceFormType>,
+    Same<ReadingRoomOutput, ReadingRoomType>,
     Same<RefusalReachOutput, RefusalReachType>,
     Same<HubPreviewOriginsOutput, HubPreviewOriginsType>,
     Same<CarrySessionRequestOutput, CarrySessionRequestType>,
@@ -1406,6 +1440,7 @@ prove<
     Same<SheetImportOutput, SheetImportType>,
     Same<SheetWeightOutput, SheetWeightType>,
     Same<StoryOpOutput, StoryOpType>,
+    Same<TuneKeepOutput, TuneKeepType>,
     Same<SheetWriteOutput, SheetWriteType>,
     Same<SheetWrittenOutput, SheetWrittenType>,
     Same<StageOpenedOutput, StageOpenedType>,
@@ -1431,6 +1466,8 @@ prove<
     Same<MeasurePressOutput, MeasurePressType>,
     Same<NonCompositedOutput, NonCompositedType>,
     Same<MeasureReadOutput, MeasureReadType>,
+    Same<DrawingBoxOutput, DrawingBoxType>,
+    Same<PartReadOutput, PartReadType>,
     Same<SweepStepOutput, SweepStepType>,
     Same<SweepAtOutput, SweepAtType>,
     Same<SectionUndrawnOutput, SectionUndrawnType>,
@@ -1444,7 +1481,6 @@ prove<
     Same<SupportedCommandsOutput, SupportedCommandsType>,
     Same<TaskOutputOutput, TaskOutputType>,
     Same<ToolCopyOutput, ToolCopyType>,
-    Same<ToolSigninChallengeOutput, ToolSigninChallengeType>,
     Same<ToolWantsOutput, ToolWantsType>,
     Same<TrackerSyncStateOutput, TrackerSyncStateType>,
     Same<DocAuthorOutput, DocAuthorType>,
@@ -1460,6 +1496,8 @@ prove<
     Same<GithubProjectOutput, GithubProjectType>,
     Same<GithubStatusesAddedOutput, GithubStatusesAddedType>,
     Same<GithubStatusStagesOutput, GithubStatusStagesType>,
+    Same<HookSchemeOutput, HookSchemeType>,
+    Same<WatchSyncModeOutput, WatchSyncModeType>,
     Same<WorkInFlightOutput, WorkInFlightType>,
     Same<ChangeVersionOutput, ChangeVersionType>,
     Same<WorkspaceConflictOutput, WorkspaceConflictType>,

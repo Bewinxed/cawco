@@ -37,13 +37,20 @@ export interface TranscriptQuery {
    */
   before?: string;
   /**
+   * The asker is one call (an agent's `find`), not a keystroke: the machine
+   * answers it from a reader of its own (agent search/index.ts), so a search
+   * that runs for seconds, which the hub waits out while the machine's
+   * beats name it, never holds the reader a person's typing waits on.
+   */
+  call?: true;
+  /**
    * Each moment carries the words around its snippet (`TranscriptMoment.context`;
    * a listing's, the start of its words): the person's Find asks while it
    * hides secrets, and an agent's find always, for the hub's filter to read.
    */
   context?: boolean;
   /** How many conversations to answer with; for a listing (no words), how many documents. */
-  limit?: number;
+  limit: number;
   /**
    * Only these conversations, by their harness session ids: a find narrowed
    * to a project asks for its sessions alone, so their matches are not cut
@@ -95,24 +102,51 @@ interface TranscriptConversation {
   sidechain: boolean;
 }
 
+/** Who waits on a find (hub views/find-engine.ts `FindRequest.asker`): a person typing, a query a keystroke, or an agent's one call. */
+export type FindAsker = "typing" | "call";
+
 /**
- * How long the hub waits on each machine's transcript search, ms (hub
- * find.ts): one query per keystroke, so a slow machine is named as one that
- * didn't answer rather than holding every other machine's moments back.
- * Chosen from what a current index answers within
- * ({@link TRANSCRIPT_QUERY_MS}), with room for the sync a search may wait on
- * first (agent search/index.ts `SYNC_WAIT_MS`).
+ * The window a machine's transcript search answers a person's typing in
+ * (Find, Jump, a mention; hub find.ts), ms: one query per keystroke. Chosen
+ * from what a current index answers within ({@link TRANSCRIPT_QUERY_MS}),
+ * with room for the sync a search may wait on first
+ * ({@link TRANSCRIPT_SYNC_WAIT_MS}), which is what is left of it.
  */
-export const TRANSCRIPT_ANSWER_MS = 1500;
+// @limit measured: what build-box's index took to answer the person's Find as the hub saw it (GET /api/find, each machine's tookMs, 2026-11-26, a load average of 90 to 200 on 48 cores): "the" 571 to 1,117 ms, two or three words 104 to 315 ms, a rare word 9 ms
+const TRANSCRIPT_ANSWER_MS = 1500;
 
 /**
  * The longest a query of a current index takes on the machine, ms: what
  * {@link TRANSCRIPT_ANSWER_MS} is chosen from. Measured on a copy of
- * obelisk's index (1.47M documents, 2026-10-25): the 34-word query an
+ * build-box's index (1.47M documents, 2026-10-25): the 34-word query an
  * agent's `find` asked answered in 552 ms, the 16- to 20-word ones in
  * 111–318 ms, a word or two in tens of ms. Our call: the worst of those, with room.
  */
-export const TRANSCRIPT_QUERY_MS = 800;
+const TRANSCRIPT_QUERY_MS = 800;
+
+/**
+ * What the wire and the hub take of a machine's window, ms, besides its
+ * sync and its query. Our call.
+ */
+const TRANSCRIPT_WIRE_MS = 200;
+
+/**
+ * How long a search waits for the sync it starts on the machine, ms (agent
+ * search/index.ts `#fresh`): what is left of the person's window
+ * ({@link TRANSCRIPT_ANSWER_MS}) once the query ({@link TRANSCRIPT_QUERY_MS})
+ * and the wire ({@link TRANSCRIPT_WIRE_MS}) have theirs.
+ */
+export const TRANSCRIPT_SYNC_WAIT_MS =
+  TRANSCRIPT_ANSWER_MS - TRANSCRIPT_QUERY_MS - TRANSCRIPT_WIRE_MS;
+
+/**
+ * How long a question of a machine's transcript index is given there, ms,
+ * from its ask (agent search/process.ts): past it, it is refused, and
+ * stopped where it runs. It bounds every asker: the hub tells the machine
+ * when it stops waiting sooner. A search of build-box's 1.47M-document index
+ * answers in under 0.8 s (jsonl-parser fts5.ts `MARKED_CHARS`). Our call.
+ */
+export const TRANSCRIPT_READ_LIMIT_MS = 5000;
 
 /** A machine's answer to a {@link TranscriptQuery}. */
 export interface TranscriptAnswer {
@@ -135,6 +169,8 @@ export interface TranscriptAnswer {
    * transcript last written before then). 0 when it can say no time yet.
    */
   indexedThrough: number;
+  /** How many conversations the words match on this machine in all, of which `conversations` holds the page asked for: said when the page filled, absent otherwise, from a listing and from an agent that does not say. */
+  matched?: number;
   /** What the query itself took on the machine, ms. */
   queryMs: number;
   /** What bringing the index up to date took before the query (0 when it was fresh, or a sync was already running), ms. */
@@ -355,8 +391,9 @@ export type FindSessionsAnswer = Record<string, FindConversation | null>;
  * of the places list, so a scroll or a step reads the next one before it
  * reaches its end. The machine finds every place once a find and holds
  * them (jsonl-parser fts5.ts `PLACE_LISTS`); a window is only its records
- * read and cut. Our call.
+ * read and cut.
  */
+// @limit measured: a page; the next window's offset rides the find. 50 is the places one window returns
 export const PLACES_WINDOW = 50;
 
 /** Whose words a place is (`FindPlace.whose`): the person's, the agent's, what its tools returned, a delegate's report. */

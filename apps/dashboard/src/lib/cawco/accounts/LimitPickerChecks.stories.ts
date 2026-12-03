@@ -33,7 +33,7 @@ interface Play {
 }
 
 const ACCOUNT = /Account:/u;
-const BEWINXED = /bewinxed/u;
+const ROBIN = /robin@/u;
 const MODEL = /Opus 5.5/u;
 const FABLE = /Fable/u;
 const MOVE_ANYWAY = /Move anyway/u;
@@ -57,23 +57,23 @@ const presses =
 /** The account list open. */
 export const AccountsOpen = { from: "Rest", play: presses(ACCOUNT, []) };
 
-/** bewinxed picked, still being checked. */
+/** robin picked, still being checked. */
 export const Checking = {
   from: "Rest",
-  play: presses(ACCOUNT, [BEWINXED], 300),
+  play: presses(ACCOUNT, [ROBIN], 300),
 };
 
 /** The check answered: still at its limit, Move anyway on its row. */
 export const Held = {
   from: "Rest",
-  play: presses(ACCOUNT, [BEWINXED], ANSWERED_MS),
+  play: presses(ACCOUNT, [ROBIN], ANSWERED_MS),
 };
 
 /** Move anyway pressed: the card says the move waits for the turn. */
 export const MovedAnyway = {
   from: "Rest",
   play: async (play: Play) => {
-    await presses(ACCOUNT, [BEWINXED], ANSWERED_MS)(play);
+    await presses(ACCOUNT, [ROBIN], ANSWERED_MS)(play);
     await play.userEvent.click(
       play.canvas.getByRole("button", { name: MOVE_ANYWAY })
     );

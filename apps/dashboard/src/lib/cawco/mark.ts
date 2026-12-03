@@ -6,7 +6,7 @@
  *
  * This file is the one place a hue becomes a colour token
  * (`markColour`, `markTint`); every mark, face, ring and tile
- * paints through them (house/mark-colour, scripts/lint/design/mark-colour.mjs).
+ * paints through them.
  */
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { Component } from "svelte";

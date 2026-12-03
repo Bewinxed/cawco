@@ -16,11 +16,9 @@ import {
 } from "@cawco/core/keepers";
 import type { SessiondProcInfo } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
-import {
-  ensureSessiond,
-  KEEPER_WELCOME_MS,
-  SessiondClient,
-} from "./sessiond-client";
+import { Cache, Duration, Effect, Exit, Option } from "effect";
+import { runFork, runPromise, runSync } from "./daemon-runtime";
+import { ensureSessiond, SessiondClient } from "./sessiond-client";
 
 /** A dial that found no keeper there: a file left by one that is gone, or none at all. */
 const NOBODY_THERE = new Set(["ECONNREFUSED", "ENOENT"]);
@@ -89,10 +87,25 @@ const keeperWord = (reading: KeeperReading): KeeperWord =>
  * the build before held every session, and while each one's ring was read
  * for its attach, its listing took more than the two seconds the reading
  * gave it. Its sessions were read as held by nobody, started afresh, and
- * the starts failed with the item each one ran (obelisk, 2026-10-16 18:43).
+ * the starts failed with the item each one ran (build-box, 2026-10-16 18:43).
  */
 export class KeeperPool {
-  readonly #clients = new Map<string, Promise<SessiondClient>>();
+  /**
+   * The connection held per keeper endpoint: one dial, shared by every
+   * caller asking meanwhile; kept once it answers, until its keeper retires
+   * it; a dial that failed is not kept, and the next caller dials again.
+   */
+  readonly #clients = runSync(
+    Cache.makeWith(
+      (endpoint: string) =>
+        // Waits on the keeper's welcome or its end, as every reading here does.
+        SessiondClient.dial(endpoint),
+      {
+        capacity: Number.POSITIVE_INFINITY,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0),
+      }
+    )
+  );
 
   /**
    * The connection new work goes to: the current keeper's, the one the
@@ -102,9 +115,13 @@ export class KeeperPool {
    */
   async current(): Promise<SessiondClient> {
     const machine = machineEndpoint();
-    const known = await this.#clients
-      .get(await currentEndpoint(machine))
-      ?.catch(() => undefined);
+    const endpoint = await currentEndpoint(machine);
+    const known = await runPromise(
+      Cache.getOption(this.#clients, endpoint).pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.orElseSucceed(() => undefined)
+      )
+    );
     if (known && !known.retired) {
       return known;
     }
@@ -302,41 +319,41 @@ export class KeeperPool {
 
   /** Closes every connection; the keepers, and what they hold, are untouched. */
   close(): void {
-    for (const dialled of this.#clients.values()) {
-      dialled.then(
-        (client) => client.close(),
-        () => undefined
+    // Each connection held or still dialled is read before it is let go,
+    // and closed once it answers.
+    for (const endpoint of [...runSync(Cache.keys(this.#clients))]) {
+      runFork(
+        Cache.getOption(this.#clients, endpoint).pipe(
+          Effect.map(Option.map((client) => client.close())),
+          Effect.ignore
+        )
       );
     }
-    this.#clients.clear();
+    runSync(Cache.invalidateAll(this.#clients));
   }
 
-  /** The keeper's connection: the one held, while it may carry work; otherwise one dial, shared by every caller asking meanwhile. */
+  /**
+   * The keeper's connection: the one held, while it may carry work;
+   * otherwise one dial, shared by every caller asking meanwhile. The promise
+   * edge of the connections' cache.
+   */
   #client(endpoint: string): Promise<SessiondClient> {
-    const known = this.#clients.get(endpoint);
-    if (!known) {
-      return this.#dial(endpoint);
-    }
-    const again = (): Promise<SessiondClient> =>
-      this.#clients.get(endpoint) === known
-        ? this.#dial(endpoint)
-        : this.#client(endpoint);
-    return known.then(
-      (client) => (client.retired ? again() : client),
-      () => again()
+    const clients = this.#clients;
+    return runPromise(
+      Cache.get(clients, endpoint).pipe(
+        Effect.flatMap((client) =>
+          client.retired
+            ? // Retired: let go, unless another caller has already, and
+              // dialled again (or joined the dial in flight).
+              Cache.invalidateWhen(
+                clients,
+                endpoint,
+                (held) => held === client
+              ).pipe(Effect.andThen(Cache.get(clients, endpoint)))
+            : Effect.succeed(client)
+        )
+      )
     );
-  }
-
-  #dial(endpoint: string): Promise<SessiondClient> {
-    // Waits on the keeper's welcome or its end, as every reading here does.
-    const dialled = SessiondClient.dial(endpoint);
-    this.#clients.set(endpoint, dialled);
-    dialled.catch(() => {
-      if (this.#clients.get(endpoint) === dialled) {
-        this.#clients.delete(endpoint);
-      }
-    });
-    return dialled;
   }
 }
 
@@ -362,8 +379,8 @@ export interface UnansweredKeeper {
  * A fresh connection to every keeper there, the current one first, for one
  * reading, each keeper's word its own; each connection is closed once `use`
  * has finished. An endpoint nothing answers on is a keeper that is gone, and
- * is left out. One that is there and gives no welcome within
- * {@link KEEPER_WELCOME_MS}, ends before it, or refuses the dial for another
+ * is left out. One that is there and gives no welcome for the fleet's quiet
+ * spell (sessiond-client.ts `dialKeeper`), ends before it, or refuses the dial for another
  * reason is `unanswered`, with why: never a keeper read as holding nothing.
  * For what decides each keeper by its own reading (the updater's tending of
  * the retiring keepers); a reading that needs the whole machine is
@@ -381,7 +398,7 @@ export async function withEachKeeper<T>(
       try {
         return {
           ...one,
-          read: await SessiondClient.connect(one.endpoint, KEEPER_WELCOME_MS),
+          read: await SessiondClient.connect(one.endpoint),
         };
       } catch (error) {
         return { ...one, refused: error };

@@ -10,7 +10,7 @@
  * One rule for what a record is, for every reader of a transcript: the text
  * between two separators, where a separator is a newline or a NUL byte. A
  * file that was being appended to when its machine stopped uncleanly can
- * come back with a range of NUL bytes where the lost write was (obelisk's
+ * come back with a range of NUL bytes where the lost write was (build-box's
  * 45 MB transcript of a long session held a line of 1,651 NULs and then the
  * last 861 bytes of a record). No JSON holds a raw NUL, so a NUL never
  * splits a good record, and a record written after the range, even with

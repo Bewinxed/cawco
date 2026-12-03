@@ -72,8 +72,10 @@ export const TASKS_CUT_ORIGIN = "tasks-cut";
 export const MOVE_ENDED_ORIGIN = "move-ended";
 /** The hub's word that a delegate handed its artifact up, not opened (artifact-events.ts `handArtifactUp`). */
 export const ARTIFACT_HANDED_ORIGIN = "artifact-handed";
-/** Fleet watch's word to the steward of a delegate it judged (fleet-watch.ts `nudge`), and its triage run's brief. */
+/** Fleet watch's word to a stuck session's steward, and its overseer's steer (fleet-watch.ts). */
 export const FLEET_WATCH_ORIGIN = "fleet-watch";
+/** Fleet watch's word to a stuck session about its own loop (fleet-watch.ts rung 1). */
+export const FLEET_WATCH_SELF_ORIGIN = "fleet-watch-self";
 /** The hub's word to a live attempt that a wait of its task moved (server.ts, tasks.ts `tell`). */
 export const TASK_WAITS_ORIGIN = "task-waits";
 /** The hub's word to a sender that its message did not arrive (sends.ts). */
@@ -121,8 +123,11 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   [TASK_WAITS_ORIGIN]: FINISH,
   // Its looping delegate, to it as that delegate's steward: the delegate is
   // its live work, spending now (the owner's pick: wake the session that
-  // started it); and the triage run's brief, to the session just started.
+  // started it); and the overseer's steer, to the stuck session.
   [FLEET_WATCH_ORIGIN]: FINISH,
+  // Its own loop, told to it: read inside its running turn, or with its
+  // next one; never a turn of its own.
+  [FLEET_WATCH_SELF_ORIGIN]: NOTE,
   // A process it started left running or climbing in memory: the session
   // that started it is told, cold or not (the owner's pick: the session
   // itself), so it judges whether that is normal.

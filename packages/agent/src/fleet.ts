@@ -11,7 +11,7 @@
 
 import { lstat, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
 import { TREE_STORE_DIR } from "@cawco/core/claude-dirs";
 import {
   installedPluginsOf,
@@ -46,7 +46,6 @@ import type {
 import {
   memoryDocProblem,
   NO_SKILL,
-  SKILL_FOLDER_LIMIT_BYTES,
   SKILL_SKIPPED_DIRS,
   skillDescription,
 } from "@cawco/core/fleet";
@@ -60,6 +59,7 @@ import {
   hookProblem,
   hookWorkspaceNote,
 } from "@cawco/core/hooks";
+import { makeLock } from "@cawco/core/keyed-lock";
 import type { OwnTools } from "@cawco/core/own-tools";
 import {
   claudeHomeJson,
@@ -82,8 +82,10 @@ import {
   fleetPlacedDir,
   fleetPlacesDir,
 } from "@cawco/core/paths/fleet";
+import { type Ran as LiveRan, runLive } from "@cawco/core/run-captured";
 import { writeStateFile } from "@cawco/core/state-file";
 import { FleetMcpConfigSchema } from "@cawco/core/stored-shapes";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { versionSaid } from "@cawco/core/version-said";
 import { lastLines } from "@cawco/core/words/helpers";
@@ -134,6 +136,11 @@ import {
   removeTree,
 } from "./tree-swap";
 import { cloneHolding } from "./workspace-records";
+
+/** A plugin's or a file's revision as a message names it: the first 7 hex characters of its digest. */
+const revisionOf = (hash: string): string =>
+  // @limit measured: 7 hex characters are 28 bits of SHA-256; a revision is named in a message, never looked up, so two collide after about 2^14 revisions
+  hash.slice(0, 7);
 
 /**
  * User-scope MCP servers live at the top level of this file — not in
@@ -249,9 +256,6 @@ const INSTALLED_PLUGINS = join(PLUGINS_DIR, "installed_plugins.json");
 
 /** Where the local installer puts the CLI when it is not on any PATH. */
 const LOCAL_CLAUDE = userLayerPath("local", "claude");
-
-/** How long one `claude plugin …` gets: a first clone of a marketplace is slow. */
-const CLI_TIMEOUT_MS = 120_000;
 
 /** The end of a command's output: enough to name what happened, not a wall of it. */
 const TAIL_LINES = 4;
@@ -806,42 +810,20 @@ const CLAUDE_ELSEWHERE = [
   "/usr/local/bin/claude",
 ];
 
-/**
- * How long one `claude --version` gets. Our choice, because: this is a probe
- * run for diagnostics beside a sync that already takes minutes, and a CLI that
- * will not print a version string in five seconds is one whose version is not
- * worth holding the report open for. A probe that times out reports the path
- * with no version, which is still the fact that matters.
- */
-const VERSION_TIMEOUT_MS = 5000;
-
 /** An install's version, or undefined when it is not known (it printed none, could not run, or did not answer in time, which is logged). */
 const askVersion = async (path: string): Promise<string | undefined> => {
-  let read: Bounded<string | undefined>;
+  let read: Bounded<LiveRan>;
   try {
-    read = await readWithin(VERSION_TIMEOUT_MS, async (signal) => {
-      const child = Bun.spawn([path, "--version"], {
-        env: toolEnv(),
-        stdout: "pipe",
-        stderr: "pipe",
-        signal,
-      });
-      const [out, err] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      await child.exited;
-      return versionSaid(`${out}${err}`);
-    });
+    read = await runLive([path, "--version"], { env: toolEnv() });
   } catch {
     return undefined;
   }
   switch (read.kind) {
     case "answered":
-      return read.value;
+      return versionSaid(`${read.value.stdout}${read.value.stderr}`);
     case "unanswered":
       console.info(
-        `[fleet] ${path} --version did not answer in ${VERSION_TIMEOUT_MS / 1000} s; its version is not known`
+        `[fleet] ${path} --version wrote nothing and did no work for ${secondsOf(QUIET_MS)} s; its version is not known`
       );
       return undefined;
     default:
@@ -921,7 +903,7 @@ interface Ran {
   output: string;
   /** Everything it printed on stdout, for a command whose answer is its output. */
   stdout: string;
-  /** It did not answer within {@link CLI_TIMEOUT_MS}, and was killed. */
+  /** It went a quiet spell with no output and no work, and was ended. */
   timedOut?: true;
 }
 
@@ -935,38 +917,28 @@ const runClaude = async (
   args: string[],
   cwd?: string
 ): Promise<Ran> => {
-  const ran = await readWithin(CLI_TIMEOUT_MS, async (signal) => {
-    const child = Bun.spawn([bin, ...args], {
-      // A project or local scope is the project the command runs in.
-      ...(cwd ? { cwd } : {}),
-      // `$HOME/.claude`, the dir every path in this file names, whatever
-      // config dir the daemon itself was started in.
-      env: claudeHomeEnv(),
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
-    });
-    const [stdout, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    const code = await child.exited;
-    if (child.signalCode) {
-      return { code: null, output: `was ended by ${child.signalCode}`, stdout };
-    }
-    return {
-      code,
-      output: tail(stderr) || tail(stdout) || `exited ${code}`,
-      stdout,
-    };
+  // A project or local scope is the project the command runs in; its
+  // environment names the home's own Claude dir, the one every path in this
+  // file names, whatever config dir the daemon itself was started in.
+  const ran = await runLive([bin, ...args], {
+    ...(cwd ? { cwd } : {}),
+    env: claudeHomeEnv(),
   });
   switch (ran.kind) {
-    case "answered":
-      return ran.value;
+    case "answered": {
+      const { code, signalCode, stderr, stdout } = ran.value;
+      return signalCode
+        ? { code: null, output: `was ended by ${signalCode}`, stdout }
+        : {
+            code,
+            output: tail(stderr) || tail(stdout) || `exited ${code}`,
+            stdout,
+          };
+    }
     case "unanswered":
       return {
         code: null,
-        output: `did not answer within ${CLI_TIMEOUT_MS / 1000}s`,
+        output: `wrote nothing and did no work for ${secondsOf(QUIET_MS)} s`,
         stdout: "",
         timedOut: true,
       };
@@ -1300,13 +1272,13 @@ const cliLinksStanding = async (
 
 /**
  * How long before a fleet row's `createdAt` an earlier agent's link of it
- * may be dated: the clone of axiom-marketplace on obelisk-of-light is dated
+ * may be dated: the clone of axiom-marketplace on build-box is dated
  * 0.4 s before its row, the hub's and the agent's writes racing.
  */
 const LINKED_BEFORE_ROW_MS = 5000;
 
 /**
- * How long after it: on obelisk-of-light the clones of six fleet
+ * How long after it: on build-box the clones of six fleet
  * marketplaces are dated 0.1 to 3.4 s after their rows, and the directory
  * marketplace prepkit-product's `lastUpdated` 43.9 s after. Those of the
  * person's own came months apart (interfaces, 77 days before its row).
@@ -1533,7 +1505,7 @@ const writeVendoredMarketplace = async (
     }
     await placeTree(join(into, "plugins", plugin.name), plugin.files);
     console.log(
-      `[fleet] ${plugin.name}@${marketplace} written (${plugin.files.length} files, ${plugin.hash.slice(0, 7)})`
+      `[fleet] ${plugin.name}@${marketplace} written (${plugin.files.length} files, ${revisionOf(plugin.hash)})`
     );
   }
 
@@ -1707,7 +1679,7 @@ export const skillDrift = (
   }
   return recorded === fleet
     ? DRIFTED
-    : `edited on this machine (now ${disk.slice(0, 7)}), and the fleet's copy changed since (now ${fleet.slice(0, 7)}) — adopt this machine's copy or overwrite it with the fleet's`;
+    : `edited on this machine (now ${revisionOf(disk)}), and the fleet's copy changed since (now ${revisionOf(fleet)}) — adopt this machine's copy or overwrite it with the fleet's`;
 };
 
 /**
@@ -3767,18 +3739,14 @@ const converge = async (
  * one in flight rather than being refused — the hub sends one on register and
  * one on every change, and those arrive together often enough.
  */
-let queue: Promise<unknown> = Promise.resolve();
+const queue = makeLock();
 
 /**
  * Runs `work` in that queue: nothing else of cawco's writes a `.claude.json`
  * while it runs (the login move rewrites two of them).
  */
-export const inFleetQueue = <T>(work: () => Promise<T>): Promise<T> => {
-  const next = queue.then(work, work);
-  // biome-ignore lint/suspicious/noEmptyBlockStatements: the caller already gets this rejection from `next`; the queue only needs to know the work finished, not how
-  queue = next.catch(() => {});
-  return next;
-};
+export const inFleetQueue = <T>(work: () => Promise<T>): Promise<T> =>
+  queue.run(work);
 
 /**
  * Applies the parts `parts` of the fleet's desired state to this machine
@@ -4352,13 +4320,10 @@ interface SkillFileOnDisk {
  * The files of a skill directory, read whole: every regular file under it
  * but CawCo's own list of what the fleet carried ({@link CARRIED}) and the
  * directories no skill keeps files in (core `SKILL_SKIPPED_DIRS`). A symlink
- * is never followed, so nothing outside the directory is read. A read past
- * core's `SKILL_FOLDER_LIMIT_BYTES` is refused,
- * said in megabytes, before any file is read.
+ * is never followed, so nothing outside the directory is read.
  */
 const skillFilesAt = async (dir: string): Promise<SkillFile[]> => {
   const found: SkillFileOnDisk[] = [];
-  let bytes = 0;
   const walk = async (at: string, prefix: string): Promise<void> => {
     for (const entry of await readdir(at, { withFileTypes: true })) {
       const relative = `${prefix}${entry.name}`;
@@ -4372,13 +4337,7 @@ const skillFilesAt = async (dir: string): Promise<SkillFile[]> => {
         continue;
       }
       const { size } = await stat(join(at, entry.name));
-      bytes += size;
       found.push({ path: relative, size });
-      if (bytes > SKILL_FOLDER_LIMIT_BYTES) {
-        throw new Error(
-          `${dir} holds more than ${SKILL_FOLDER_LIMIT_BYTES / (1024 * 1024)} MB; a skill folder carries at most that`
-        );
-      }
     }
   };
   await walk(dir, "");

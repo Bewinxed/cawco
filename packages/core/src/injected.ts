@@ -25,7 +25,9 @@ import {
   type ArtifactKind,
 } from "./artifact-kinds";
 import { NO_REPLY_TOOL } from "./no-reply";
+import type { DeviceForm } from "./notifications";
 import { isOneOf } from "./one-of";
+import { shortId, shortSha } from "./short-id";
 import { unhandled } from "./unhandled";
 import { workWords } from "./words/work";
 import { type CarryRestored, INPUTS_DIR } from "./workspace/controls";
@@ -142,7 +144,7 @@ const handoffLine = (from: string, short: string): string =>
  * report names its delegate, so a reader can link, mark and relate the sender.
  */
 export const handoffMarker = (from: string, id: string): string =>
-  `${markerTag("handoff", { from, short: id.slice(0, 8) })}${handoffLine(from, id.slice(0, 8))}`;
+  `${markerTag("handoff", { from, short: shortId(id) })}${handoffLine(from, shortId(id))}`;
 
 /**
  * Where a hand-off's marker ends, its tag and its line and the whitespace
@@ -504,8 +506,8 @@ const INSTALL_AGAIN = "Run the repo's install before you build or test.";
  */
 const movedLine = (move: CheckoutMove): string =>
   move.kind === "recut"
-    ? `[CawCo] Your workspace retired while this session slept, so this folder is a new clone, cut again at ${move.commit.slice(0, 9)} on ${move.branch}${move.carry ? `, your own commits restored on top from the carry ${move.carry}, HEAD where you left it` : ""}${restoredWords(move.restored)}: installed dependencies, build outputs and your $TMPDIR scratch are gone. ${INSTALL_AGAIN}`
-    : `[CawCo] Your checkout moved from ${move.from.slice(0, 9)} to ${move.to.slice(0, 9)}: the hub rebased your commits onto origin/${move.branch} as it landed them, so files main gained since are here and your installed dependencies may predate them. ${INSTALL_AGAIN}`;
+    ? `[CawCo] Your workspace retired while this session slept, so this folder is a new clone, cut again at ${shortSha(move.commit)} on ${move.branch}${move.carry ? `, your own commits restored on top from the carry ${move.carry}, HEAD where you left it` : ""}${restoredWords(move.restored)}: installed dependencies, build outputs and your $TMPDIR scratch are gone. ${INSTALL_AGAIN}`
+    : `[CawCo] Your checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)}: the hub rebased your commits onto origin/${move.branch} as it landed them, so files main gained since are here and your installed dependencies may predate them. ${INSTALL_AGAIN}`;
 
 /**
  * `text` with {@link movedLine} right after any hand-off marker: the first
@@ -513,6 +515,31 @@ const movedLine = (move: CheckoutMove): string =>
  */
 export const withMovedLine = (text: string, move: CheckoutMove): string =>
   afterMarker(text, movedLine(move));
+
+/** A write CawCo made into a session's workspace for someone else: the file, and who it was made for ("the person", or a session's link). */
+export interface WrittenFile {
+  by: string;
+  file: string;
+}
+
+/**
+ * The hub's line to a session whose files CawCo wrote into for someone
+ * else, its workspace's or the folder it works in (hub
+ * artifacts/kinds/component.ts `writeSheet`: the person's Save on a design
+ * graph another session holds, another session's `artifact_update`), so it
+ * reads each file again before it edits it.
+ */
+const writtenLine = (written: readonly WrittenFile[]): string =>
+  `[CawCo] CawCo wrote into the files you work in for someone else: ${written.map(({ file, by }) => `${file} for ${by}`).join("; ")}. Read each again before you edit it.`;
+
+/**
+ * `text` with {@link writtenLine} right after any hand-off marker: the
+ * first message a session reads after CawCo wrote where it works.
+ */
+export const withWrittenLine = (
+  text: string,
+  written: readonly WrittenFile[]
+): string => afterMarker(text, writtenLine(written));
 
 /**
  * Where the person is, as a session is told at the start of each turn (hub
@@ -526,15 +553,46 @@ export const withMovedLine = (text: string, move: CheckoutMove): string =>
  *   device has ever said): the same. What happened while they were away
  *   reaches them on their return from the hub's own records (hub
  *   return-recap.ts), never from a session's words.
+ *
+ * On a chat or here, `room` is where they read, from the device they were
+ * last active on ({@link RoomSaid}); none when that device measures none.
  */
 export type PresenceSaid = {
   /** Their last message to this session has no reply after it (hub db `personUnanswered`): this turn answers it. */
   unanswered?: boolean;
 } & (
-  | { kind: "on" }
-  | { kind: "elsewhere" }
+  | { kind: "on"; room?: RoomSaid }
+  | { kind: "elsewhere"; room?: RoomSaid }
   | { kind: "away"; since: string | null }
 );
+
+/**
+ * The room a session's reply is read in (core notifications.ts
+ * `ReadingRoom`): the device, and this chat's widths there (a reply's
+ * column, the turn's whole width a `full` block takes, the composer), or
+ * the chat's in front there when this one is not drawn.
+ */
+export interface RoomSaid {
+  /** Absent while the chat draws no composer. */
+  readonly composerPx?: number;
+  readonly form: DeviceForm;
+  readonly fullPx: number;
+  readonly measurePx: number;
+}
+
+const FORM_WORDS: Record<DeviceForm, string> = {
+  phone: "a phone",
+  tablet: "a tablet",
+  desk: "a desk computer",
+};
+
+/** The room in plain words: "They read on a desk computer: a reply's column is 720px wide, a full-width block 3010px, the composer 720px." */
+const roomLine = (room: RoomSaid): string =>
+  `They read on ${FORM_WORDS[room.form]}: a reply's column is ${room.measurePx}px wide, a full-width block ${room.fullPx}px${room.composerPx === undefined ? "" : `, the composer ${room.composerPx}px`}.`;
+
+/** The room's sentence after a line, when one is named. */
+const withRoom = (line: string, room: RoomSaid | undefined): string =>
+  room ? `${line} ${roomLine(room)}` : line;
 
 /** The away rule: how a turn ends, and the one thing that reaches the person. */
 const WORK_SILENT = `Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. Only a question or a choice reaches them, by ask or a decision card.`;
@@ -559,9 +617,15 @@ export const presenceLine = (said: PresenceSaid): string =>
 const whereTheyAre = (said: PresenceSaid): string => {
   switch (said.kind) {
     case "on":
-      return `[CawCo presence] The person is on this chat now: talk to them normally. ${ON_CHAT_ACTS}`;
+      return withRoom(
+        `[CawCo presence] The person is on this chat now: talk to them normally. ${ON_CHAT_ACTS}`,
+        said.room
+      );
     case "elsewhere":
-      return `[CawCo presence] The person is at their desk but not on this chat. A turn that delivers work they asked for ends on its report, which reaches them; every other turn ends on ${NO_REPLY_TOOL} as its last call, and a question or a choice reaches them by ask or a decision card.`;
+      return withRoom(
+        `[CawCo presence] The person is at their desk but not on this chat. A turn that delivers work they asked for ends on its report, which reaches them; every other turn ends on ${NO_REPLY_TOOL} as its last call, and a question or a choice reaches them by ask or a decision card.`,
+        said.room
+      );
     case "away":
       return `[CawCo presence] The person is away${said.since ? ` since ${said.since}` : ""}. ${WORK_SILENT}`;
   }
@@ -696,15 +760,16 @@ export const artifactErrorsNotice = (
   `${markerTag("artifact-errors", { id, kind, name, title })}[CawCo] The ${kind} "${name}" (artifact ${id}) does not compile on its stage; the panel shows the last good render under the error. Fix each at its file:line:column; artifact_read lists the errors standing, and none once it compiles.\n\n${sections.join("\n\n")}`;
 
 /**
- * What the person saved from a sheet's inspector (live components spec §5):
- * CawCo wrote it into the story file in the session's workspace, so the
- * session hears it on the marks' channel before it next edits that file.
+ * What the person saved from a sheet's inspector (live components spec §5),
+ * or kept with Tune on its stage or a served preview (core stage-tune.ts):
+ * CawCo wrote it into the files in the session's workspace, so the session
+ * hears it on the marks' channel before it next edits them.
  */
 export const artifactSavesNotice = (
   { id, kind, name, title }: ArtifactComments,
   sections: string[]
 ): string =>
-  `${markerTag("artifact-saves", { id, kind, name, title })}[CawCo] The person changed the ${kind} "${name}" (artifact ${id}) from its inspector, and CawCo wrote it into the story file. Read the file again before you edit it.\n\n${sections.join("\n\n")}`;
+  `${markerTag("artifact-saves", { id, kind, name, title })}[CawCo] The person changed the ${kind} "${name}" (artifact ${id}) from its inspector or with Tune, and CawCo wrote it into the files below. Read each file again before you edit it.\n\n${sections.join("\n\n")}`;
 
 /**
  * A session's artifact went to the session it reports to (hub
@@ -874,9 +939,9 @@ export function parseArtifactNotice(text: string): ArtifactNotice | null {
 const fleetWatchLine = (line: string): string => `[Fleet watch] ${line}\n\n`;
 
 /**
- * Fleet watch's nudge to a session's steward (packages/hub `fleet-watch.ts`):
- * the line, then what the steward reads. A transcript draws it as the same
- * fleet-watch note the watched session's transcript has.
+ * Fleet watch's word to a session (packages/hub `fleet-watch.ts`): to a
+ * stuck session itself, or to its steward. The line, then what the session
+ * reads. A transcript draws it as a fleet-watch note.
  */
 export const fleetWatchNudge = (line: string, body: string): string =>
   `${markerTag("fleet-watch", { line })}${fleetWatchLine(line)}${body}`;

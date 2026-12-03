@@ -35,9 +35,8 @@ import {
   STAGE_SCROLLED,
   STAGE_TIME,
 } from "@cawco/core/stage-graph";
-import { cutShort } from "@cawco/core/words/helpers";
+import { quote } from "@cawco/providers/quote";
 
-const ERROR_MAX = 300;
 /** A base64 PNG this long is ~3 MB: a page's thumbnail, a pin's picture. */
 const PNG_MAX = 4_000_000;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/u;
@@ -92,9 +91,10 @@ export interface PageThumbnail {
 }
 
 /**
- * The overlay's `cawco:captured`: `png` drawn in `scheme`, `other` in the
- * other scheme, or `single` when the page draws the same in both. Null when
- * it carries no picture.
+ * The overlay's `cawco:captured`: `png` drawn in `scheme`, the one the page
+ * shows; `single` when that one picture stands for both (a preview, which
+ * keeps its own scheme). The other scheme of a page drawn in both is the
+ * hub's to draw. Null when it carries no picture.
  */
 export function previewThumbnail(
   message: Record<string, unknown>
@@ -106,21 +106,18 @@ export function previewThumbnail(
   if (message.single === true) {
     return { light: png, dark: png, single: true };
   }
-  const other = previewPng(message.other);
   return message.scheme === "dark"
-    ? { light: other, dark: png, single: false }
-    : { light: png, dark: other, single: false };
+    ? { light: null, dark: png, single: false }
+    : { light: png, dark: null, single: false };
 }
 
 export function previewError(value: unknown): string | null {
-  return typeof value === "string" ? cutShort(value, ERROR_MAX) : null;
+  return typeof value === "string" ? quote(value) : null;
 }
 
 export function previewTitle(value: unknown): string | null {
   return text(value, 300);
 }
-
-const RPC_ID_MAX = 100;
 
 /** A JSON-RPC ask of `method` from the page's overlay: its id, or null when the message is not one. */
 function rpcAsk(
@@ -136,9 +133,7 @@ function rpcAsk(
   if (typeof id === "number" && Number.isSafeInteger(id)) {
     return { id, params };
   }
-  return typeof id === "string" && id.length <= RPC_ID_MAX
-    ? { id, params }
-    : null;
+  return typeof id === "string" ? { id, params } : null;
 }
 
 /**
@@ -162,10 +157,7 @@ export function previewOpenArtifact(
 ): { artifact: string; id: number | string } | null {
   const ask = rpcAsk(value, "cawco/open-artifact");
   const artifact = ask?.params?.artifact;
-  return ask &&
-    typeof artifact === "string" &&
-    artifact.length > 0 &&
-    artifact.length <= RPC_ID_MAX
+  return ask && typeof artifact === "string" && artifact.length > 0
     ? { artifact, id: ask.id }
     : null;
 }
@@ -230,9 +222,6 @@ export function previewPinAt(value: unknown): PreviewPinAt | null {
   return mark && box ? { mark, box } : null;
 }
 
-/** The most of a press's chain the page may offer (overlay page.ts `CHAIN_MOST` and the page as a whole). */
-const CHAIN_MAX = 8;
-
 /** One target the composer's chip offers: what it stands on, as a pin would hold it (named by core pin-name.ts): a page's element, or a canvas's by id. */
 export interface ComposeTarget {
   anchor:
@@ -260,14 +249,14 @@ export function previewCompose(
   message: Record<string, unknown>
 ): { chain: ComposeTarget[]; chosen: number } | null {
   const chain = Array.isArray(message.chain)
-    ? message.chain.slice(0, CHAIN_MAX).flatMap((one) => {
+    ? message.chain.flatMap((one) => {
         const target = record(one);
         const anchor = composeAnchor(target?.anchor);
         return anchor && Array.isArray(target?.elements)
           ? [
               {
                 anchor,
-                elements: target.elements.slice(0, 4),
+                elements: target.elements,
               },
             ]
           : [];
@@ -597,9 +586,21 @@ export type PageMessage = Record<string, unknown> & {
   type: (typeof PAGE_MESSAGES)[number];
 };
 
-/** A message the page posted, as one the pane answers, or null for any other. */
+/** The most a message the page posts weighs, in characters of its JSON: the page is not trusted and `postMessage` has no cap of its own. */
+const PAGE_MESSAGE_CHARS = 8 * 1024 * 1024;
+
+/** Whether `message` is within {@link PAGE_MESSAGE_CHARS}: one that does not stringify is refused. */
+function withinGate(message: Record<string, unknown>): boolean {
+  try {
+    return JSON.stringify(message).length <= PAGE_MESSAGE_CHARS;
+  } catch {
+    return false;
+  }
+}
+
+/** A message the page posted, as one the pane answers, or null for any other or one past the gate. */
 export function pageMessage(value: unknown): PageMessage | null {
   const message = record(value);
   const type = PAGE_MESSAGES.find((one) => one === message?.type);
-  return message && type ? { ...message, type } : null;
+  return message && type && withinGate(message) ? { ...message, type } : null;
 }

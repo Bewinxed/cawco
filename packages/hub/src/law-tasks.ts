@@ -13,7 +13,7 @@
  * (`CAWCO_ROOT_COMMIT`), the checkout its delegates are cut from. The hub's
  * own bare repositories are not it: a project's main one there is its
  * folder's, and a repository its delegates work in is held there only once
- * one is cut from it (obelisk's "cockpit" project, 2026-11-19, holds none of
+ * one is cut from it (build-box's "cockpit" project, 2026-11-19, holds none of
  * CawCo's). A fleet that does not develop CawCo has none, and files nothing. None or more than one, the `[law]` log line says why, and
  * the next break looks again, so a project added later is found. A match is
  * kept for the hub's run.
@@ -34,6 +34,7 @@ import {
   type Law,
   type LawAbout,
 } from "@cawco/core/invariant";
+import { shortSha } from "@cawco/core/short-id";
 import { ElysiaStatus } from "elysia";
 import { hubActor, type Tasks } from "./tasks";
 
@@ -183,7 +184,7 @@ export const createLawTasks = (deps: LawTasksDeps) => {
     return {
       why:
         ours.length === 0
-          ? `no project on this hub has a checkout of CawCo's repository (root commit ${CAWCO_ROOT_COMMIT.slice(0, 10)}) among its places`
+          ? `no project on this hub has a checkout of CawCo's repository (root commit ${shortSha(CAWCO_ROOT_COMMIT)}) among its places`
           : `${ours.length} projects have a checkout of CawCo's repository (${ours.join(", ")}), and the hub files in one alone`,
     };
   };

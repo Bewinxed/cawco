@@ -27,6 +27,7 @@ import {
 } from "@cawco/core/fleet";
 import { EFFORT_LEVELS, HARNESSES } from "@cawco/core/harness/kinds";
 import type { HarnessConfigKind } from "@cawco/core/harness-config";
+import { shortId } from "@cawco/core/short-id";
 import { mcpWords } from "@cawco/core/words/mcp";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
@@ -131,11 +132,7 @@ const marketplaceAction = async (
 const adminTool = toolOn<AdminCalls>();
 
 /** Every write's reason, which the person reads first on the approval (asks.ts `askRefusal`). */
-const reason = z
-  .string()
-  .max(300)
-  .optional()
-  .describe("Required: why, for which task.");
+const reason = z.string().optional().describe("Required: why, for which task.");
 
 /** What a memory write answers: the hash to write against next, when it landed, and the size kept; never the text back. */
 const keptMemory = (
@@ -193,7 +190,7 @@ const listedNamed = <T extends Listed>(
     {
       id: (row) => row.id,
       names: (row) => [row.name],
-      said: (row) => `${row.name} (${row.id.slice(0, 8)})`,
+      said: (row) => `${row.name} (${shortId(row.id)})`,
     },
     what
   );
@@ -327,6 +324,16 @@ interface AdminWords {
   writeActions?: string;
 }
 
+/** What a group's actions do, where its words say nothing more: its one action, or put and remove of the row `name` names. */
+const actionsSaid = (actions: readonly string[]): string => {
+  if (actions.length === 1) {
+    return `${actions[0]}, its one action.`;
+  }
+  return actions.join(",") === "put,remove"
+    ? "put: add or replace the row `name` names. remove: delete it."
+    : `One of ${actions.join(", ")}.`;
+};
+
 /**
  * One group of fleet settings as two tools, named group first (§5.3):
  * `admin_<group>_read`, which takes only its read actions, and
@@ -355,9 +362,7 @@ function admin<G extends string, T extends z.ZodRawShape, R>(
     `admin_${group}_read` as const,
     words.read,
     {
-      action: words.readActions
-        ? z.enum(reads).describe(words.readActions)
-        : z.enum(reads),
+      action: z.enum(reads).describe(words.readActions ?? actionsSaid(reads)),
       ...Object.fromEntries(readFields.map((name) => [name, input[name]])),
     },
     // A read names its action and the fields it was given; every other field is the write's.
@@ -373,9 +378,9 @@ function admin<G extends string, T extends z.ZodRawShape, R>(
     `admin_${group}_write` as const,
     words.write,
     {
-      action: words.writeActions
-        ? z.enum(writes).describe(words.writeActions)
-        : z.enum(writes),
+      action: z
+        .enum(writes)
+        .describe(words.writeActions ?? actionsSaid(writes)),
       reason,
       ...input,
     },
@@ -552,6 +557,12 @@ export function adminTools() {
           .object({ skills: z.array(z.string()), servers: z.array(z.string()) })
           .optional()
           .describe(STARTING_SET_DESCRIPTION),
+        freshContext: z
+          .boolean()
+          .optional()
+          .describe(
+            "true for a type whose sessions are worth starting fresh (a blind review, an advisor, a browser check, a reader or research sweep): delegate never sends its work to a warm owner. Default false: it builds."
+          ),
       },
       async (
         {
@@ -567,6 +578,7 @@ export function adminTools() {
           connections,
           account,
           startingSet,
+          freshContext,
         },
         on
       ) => {
@@ -597,6 +609,7 @@ export function adminTools() {
             connections,
             account,
             startingSet,
+            freshContext,
           }),
         });
         return saved instanceof ElysiaStatus
@@ -631,7 +644,10 @@ export function adminTools() {
           .describe("stdio: a command the hub runs."),
         url: z.string().optional().describe("Changing it drops the key."),
         command: z.string().optional().describe("Changing it drops the key."),
-        args: z.array(z.string()).optional(),
+        args: z
+          .array(z.string())
+          .optional()
+          .describe("stdio: the command's arguments."),
         auth: z
           .enum(MADE_AUTHS)
           .optional()

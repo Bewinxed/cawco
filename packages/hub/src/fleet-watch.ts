@@ -1,133 +1,170 @@
 /**
- * Fleet watch (Projects spec §5.3, D5, P5): replaces the LLM supervisor, the
- * per-session autopilot and the assistant panel. The invariant: a looping
- * session raises exactly one triage run and one nudge, and an idle fleet
- * spends nothing. No model or Jev call happens without a code signal.
+ * Fleet watch (Projects spec §5.3, D5, P5; tsk-642, its design in
+ * assets/860fc799/fleet-oversight-design.md): replaces the LLM supervisor,
+ * the per-session autopilot and the assistant panel. A stuck session is
+ * unstuck at the lowest cost that works, and an idle fleet spends nothing.
  *
  * - **Detectors** read each session's stream as it arrives, in code, no
- *   model ({@link FLEET_WATCH_LIMITS}): the same tool error three times in
- *   its recent turns (never CawCo's word that a machine was slow or away,
- *   core `isMachineSilence`); finished turns in a row that changed no file; the same
- *   tool call three times in a row; and, from its process and turn state
- *   rather than its transcript, a turn running with nothing streamed for ten
- *   minutes while its process lives and nothing is asked of you. One open
- *   signal per session per kind. A file change closes every transcript
- *   signal; a different call closes `repeat`; a turn that ends cleanly
- *   closes `error`; any output or the turn's end closes `stall`.
- * - **Episodes.** A session's first open signal starts an episode; it ends
- *   when every signal is closed (the session made progress). Each episode
- *   gets at most one triage, and one Jev question per signal kind.
- * - **The gate.** Jev on (it has a route, jev.ts `jevAccess`: a TypeSafe
- *   key the hub holds, else OpenRouter): the first signal of each
- *   kind asks Jev one yes/no question about the fresh transcript slice since
- *   the last question; only a yes starts triage. A no is noted, and asked
- *   again only when a new kind opens. Jev failing says so in the session's
- *   transcript and hands the question to no session (§2). Jev off: triage
- *   starts when a second, different kind is open.
- * - **Triage** is a fresh session in the `overseer` role (roles.ts), briefed
- *   with the signals, the slice, the session's work and its steward. It
- *   decides once with `triage_decide` (nudge the steward, interrupt, stop,
- *   tell you, or leave it), then the hub ends it. It never reaches the
- *   watched session's model: a session never judges itself, its steward
- *   does. Its steward is its parent session, or Caw when its parent is the
- *   project's conversation or it has none in the project: a nudge to Caw
- *   is a trigger on the session (triggers.ts), never a send to the
- *   conversation. For the conversation itself, and outside any project
- *   with no parent, you.
- * - **Events off.** With the project's events off nothing wakes a model: the
- *   detectors run, Jev and triage do not, and a second open kind becomes a
- *   needs-you notice.
- * - **Visible.** Each decision is a line in the watched session's transcript
- *   and in its steward's (core `FLEET_WATCH`); a nudge is the steward's line itself.
+ *   model ({@link FLEET_WATCH_LIMITS}), each call paired with its result by
+ *   its tool_use id: the same call answered the same way three times in a
+ *   row (`repeat`; calls of one message count once); the same error
+ *   identity three times in recent turns, a file change between or not
+ *   (`error`: a CawCo tool's by the refusal it was sent, core
+ *   `refusalIdentity`, any other's by its first clause, `firstClause`;
+ *   never CawCo's word that a machine was slow or away, core
+ *   `isMachineSilence`); the same change landing on a file a third time
+ *   (`flip`); the agent's word that a turn failed the same way again
+ *   (`failure`, core `REPEATED_FAILURE`); and, from its process and turn
+ *   state, a turn running with nothing streamed for ten minutes while its
+ *   process lives and nothing is asked of you (`stall`). The designed waits
+ *   (core `DESIGNED_WAITS`) never count toward `repeat`.
+ * - **Jev is the `semantic` detector alone**: after `quietTurns` finished
+ *   turns that made calls of their own and moved no progress signal, it is
+ *   asked once whether the session loops, with its work and what is not a
+ *   loop; a yes at the meaning threshold opens `semantic`. With no Jev
+ *   route, or the project's events off, it is never asked; the code
+ *   signals stand.
+ * - **The ladder.** A session's first signal opens an episode, which climbs
+ *   one rung each time a signal opens, each rung once: 1. the session
+ *   itself is told, through the one send path under a note's origin
+ *   (hub-words.ts `FLEET_WATCH_SELF_ORIGIN`), read inside its running turn
+ *   or with its next one: what repeated, what it returned, a different
+ *   step; 2. its steward: a parent session gets the evidence, the episode's
+ *   history and what the session said since it was told (its own claim is
+ *   evidence, never the verdict: story 7), and Caw's hearing is one overseer
+ *   run on the session ({@link startTriage}); 3. you, in Needs you and on
+ *   the phone, and the episode is settled. Delivering a rung starts its
+ *   signal's count over, so each rung costs the session three more of it.
+ *   A steward that is you (the project's conversation, an overseer run, a
+ *   session of yours with no parent) goes straight to rung 3.
+ * - **Windows.** Progress (a file change that landed new, a to-do done, a
+ *   check whose answer changed) with every signal closed, or a turn that
+ *   ended cleanly, ends the episode. Your word ends it too. A word from a
+ *   session above (reach.ts `above`), the overseer's steer among them,
+ *   starts every count over and keeps the rung.
+ * - **The overseer run** is a trigger on the stuck session (triggers.ts
+ *   `route`, kind `fleet-watch`, in its records' project): the router starts
+ *   one run in the `overseer` role, or tells the one already on it, under
+ *   the project's switch and spend cap, and never holds it; one it cannot
+ *   start goes to you. The run decides once with `triage_decide` (steer,
+ *   interrupt, stop, tell, leave); the hub carries it out and ends its item.
+ * - **Visible.** Each rung is a line in the watched session's transcript
+ *   (core `FLEET_WATCH`), the word to the session or its steward drawn as
+ *   one; the run nests under the session it is on (core `railParentOf`).
  *
  * Carried from the supervisor (2fd0db71, ebf65cdb): frames are never
  * blocked (detectors are synchronous and cheap, no db read on a stream
  * delta, every model call off the frame path) and nothing here throws into
- * it; at most {@link TRIAGE_MAX_RUNNING} triage runs at once, the rest
- * queued (its two-call semaphore, so a fleet of looping sessions is not a
- * fleet of triage sessions); one Jev question in flight per session; a
- * decision that lands after the session moved on is recorded and not acted
- * on (its stale-verdict skip); and nothing here answers a permission.
+ * it; one Jev question in flight per session; a decision that lands after
+ * the session moved on is recorded and not acted on; and nothing here
+ * answers a permission.
  */
 
-import { Gone, readWithin } from "@cawco/core/bounded";
+import { isAbsolute, relative } from "node:path";
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
 import {
+  CAUSE_KINDS,
+  type CauseKind,
+  DESIGNED_WAITS,
   FLEET_WATCH_LIMITS,
-  FLEET_WATCH_WAITS,
   type FleetWatchNotice,
   type FleetWatchSignal,
+  type HitClose,
   TRIAGE_DECISIONS,
   type TriageDecision,
 } from "@cawco/core/fleet-watch";
-import type { PermissionMode } from "@cawco/core/harness/modes";
 import { fleetWatchNudge } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { isMachineSilence } from "@cawco/core/machine-names";
-import type { MachinePath } from "@cawco/core/machine-path";
-import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
-import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
-import { sessionLink } from "@cawco/core/references";
-import type { NeutralMessage } from "@cawco/core/session-messages";
-import { FILE_CHANGE_TOOLS } from "@cawco/core/tool-names";
+import {
+  cutToHead,
+  cutToTail,
+  JEV_WINDOW_TOKENS,
+  promptBudgetChars,
+  shareOut,
+} from "@cawco/core/prompt-budget";
+import { type InstanceRow, personsOwn } from "@cawco/core/protocol";
+import { sessionLink, taskLink } from "@cawco/core/references";
+import {
+  type NeutralMessage,
+  REPEATED_FAILURE,
+} from "@cawco/core/session-messages";
+import { MINUTE_MS } from "@cawco/core/time";
+import { FILE_CHANGE_TOOLS, toolNamesOf } from "@cawco/core/tool-names";
+import { hubParentOf, sessionThingOf } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
-import { decisionWords, signalLine } from "@cawco/core/words/fleet-watch";
+import {
+  feedbackFingerprint,
+  firstClause,
+  type HeardRefusal,
+  refusalIdentity,
+} from "@cawco/core/usability-feedback";
+import {
+  causeWords,
+  decisionWords,
+  rungWords,
+  signalLine,
+  triageWords,
+} from "@cawco/core/words/fleet-watch";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
+import type { FleetCauseRow, FleetHitRow, HitRung } from "./db/fleet-watch";
 import { isBlocked } from "./db/project-work";
-import { FLEET_WATCH_ORIGIN } from "./hub-words";
-import {
-  askJev,
-  type JevAccess,
-  jevAccess,
-  jevCost,
-  jevUnanswered,
-} from "./jev";
+import { FLEET_WATCH_ORIGIN, FLEET_WATCH_SELF_ORIGIN } from "./hub-words";
+import { askJev, jevAccess, jevCost, jevUnanswered } from "./jev";
 import type { HubLifetimeShape } from "./lifetime";
 import { defineTool, sentence } from "./mcp-tool";
 import { MEANING_THRESHOLD } from "./meaning";
+import { recordsProjectOf } from "./records-project";
+import { talksWithPerson } from "./roles";
 import { sessionWord } from "./session-word";
-import type { SpawnProblem } from "./spawn-problems";
 import type { TriggerEvent } from "./trigger-event";
-import { CAWCO_TOOL } from "./web-reads";
+import type { Routed } from "./triggers";
+import type { UsabilityFeedback } from "./usability-feedback";
 import { isLive } from "./work-item-state";
 
-/** Triage runs at once, fleet-wide; the rest wait their turn. */
-const TRIAGE_MAX_RUNNING = 2;
-/** A triage run that has not ended its turn by then is ended and its slot freed. */
-const TRIAGE_DEADLINE_MS = 10 * 60_000;
 /** How often running turns are looked at for a stall. */
 const STALL_SWEEP_MS = 60_000;
 /** Jev answers inside a minute or the question is over. */
 const JEV_TIMEOUT_MS = 60_000;
-/** The slice Jev and triage read, as meaning.ts bounds its text: the tail. */
-const SLICE_LIMIT = 60_000;
-/** What one call or error adds to the slice, at most. */
-const ENTRY_LIMIT = 400;
-/** What one message adds to the slice, at most. */
-const SAID_LIMIT = 1600;
-/** An error's normalised text, compared at this length. */
-const ERROR_KEY_LIMIT = 300;
-/** A task's brief, as triage reads it. */
-const BRIEF_LIMIT = 4000;
+/**
+ * What Jev and triage read, dealt out of Jev's window, the smaller of the
+ * two, in the proportion the cuts had to one another: the slice (as
+ * meaning.ts bounds its text, the tail), what one call or error adds to it,
+ * what one message adds, and a task's brief.
+ */
+const READS = shareOut(promptBudgetChars(JEV_WINDOW_TOKENS), {
+  slice: 60_000,
+  entry: 400,
+  said: 1600,
+  brief: 4000,
+});
+const SLICE_LIMIT = READS.slice;
+const ENTRY_LIMIT = READS.entry;
+const SAID_LIMIT = READS.said;
+const BRIEF_LIMIT = READS.brief;
 /** The origin of what fleet watch sends: never a person's word. */
 const ORIGIN = { kind: "system", name: FLEET_WATCH_ORIGIN } as const;
+/** The label a cause's task carries. */
+const FLEET_WATCH_LABEL = "fleet-watch";
+/** The task field its cause's fingerprint is kept in. */
+const FINGERPRINT_FIELD = "fingerprint";
+/** What a session said after it was told, kept: its last few messages. */
+const SAID_KEPT = 5;
+/** Fleet watch's word to a session about its own loop: a note that starts no turn (hub-words.ts). */
+const SELF_ORIGIN = { kind: "system", name: FLEET_WATCH_SELF_ORIGIN } as const;
+/** What a line quotes of an error: its first words. */
+const LINE_DETAIL = 60;
 
-const DIGITS = /\d+/gu;
-const HEX = /\b[0-9a-f]{8,}\b/gu;
+/** What Jev reads as no loop, whatever repeats (Gemini CLI's judge's list; fleet-watch research §3). */
+const NOT_A_LOOP =
+  "Edits across many files, or to different parts of one file, in a batch the work asks for. Reads of different files, or searches with different terms. A retry with changed arguments. A build, test or check run again after a change. A designed wait: a sleep, a CI watch, a poll whose answer changes, CawCo's wait_item.";
+
 const SPACE = /\s+/gu;
-
-/** An error's words with what changes between runs (numbers, ids, spacing) folded. */
-const errorKey = (text: string): string =>
-  text
-    .toLowerCase()
-    .replace(HEX, "#")
-    .replace(DIGITS, "#")
-    .replace(SPACE, " ")
-    .trim()
-    .slice(0, ERROR_KEY_LIMIT);
 
 /** A JSON value with its keys in order, so one call written twice reads the same. */
 const stable = (value: unknown): string => {
@@ -144,19 +181,8 @@ const stable = (value: unknown): string => {
   return value === undefined ? "" : JSON.stringify(value);
 };
 
-/**
- * Whether a call never counts toward `repeat`: one of CawCo's designed waits
- * (core `FLEET_WATCH_WAITS`), which made again is the wait going on, and
- * no_reply_needed, which stands where a turn's closing words would and takes
- * the same empty input at every silent turn's end.
- */
-const neverRepeats = (name: string): boolean => {
-  if (!CAWCO_TOOL.test(name)) {
-    return false;
-  }
-  const own = name.replace(CAWCO_TOOL, "");
-  return FLEET_WATCH_WAITS.has(own) || own === NO_REPLY_TOOL;
-};
+/** Text folded to a short key: a result, a file's content, an edit. */
+const hashOf = (text: string): string => Bun.hash(text).toString(36);
 
 /** A call's identity: its name and its input, the model's own `description` left out. */
 const callKey = (name: string, input: Record<string, unknown>): string => {
@@ -181,8 +207,56 @@ const resultText = (content: unknown): string => {
   return content === undefined ? "" : JSON.stringify(content);
 };
 
-const clip = (text: string, limit: number): string =>
-  text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+const clip = (text: string, limit: number): string => cutToHead(text, limit);
+
+/** A file's path, and an edit's two texts or a write's whole content, as each harness names them. */
+const PATH_FIELDS = ["file_path", "filePath", "path", "Path"] as const;
+const OLD_FIELDS = ["old_string", "oldString", "oldText", "old_str"] as const;
+const NEW_FIELDS = ["new_string", "newString", "newText", "new_str"] as const;
+const CONTENT_FIELDS = ["content", "Content", "file_text"] as const;
+
+const stringField = (
+  input: Record<string, unknown>,
+  fields: readonly string[]
+): string | undefined =>
+  fields
+    .map((field) => input[field])
+    .find((value): value is string => typeof value === "string");
+
+/** The changes a file call makes, each by its file and a key of what it changed; none for a shape not known (a patch). */
+const changesOf = (
+  input: Record<string, unknown>
+): { change: string; file: string }[] => {
+  const file = stringField(input, PATH_FIELDS);
+  if (!file) {
+    return [];
+  }
+  const edits = Array.isArray(input.edits) ? input.edits : [input];
+  return edits.flatMap((edit: unknown) => {
+    if (!isRecord(edit)) {
+      return [];
+    }
+    const old = stringField(edit, OLD_FIELDS);
+    const next = stringField(edit, NEW_FIELDS);
+    if (old !== undefined && next !== undefined) {
+      return [{ file, change: hashOf(`${old}\0${next}`) }];
+    }
+    const content = stringField(edit, CONTENT_FIELDS);
+    return content === undefined ? [] : [{ file, change: hashOf(content) }];
+  });
+};
+
+/** A to-do list's count of items done, as each harness's tool writes the whole list; undefined for one it does not. */
+const todosDone = (input: Record<string, unknown>): number | undefined => {
+  const list = [input.todos, input.steps].find(Array.isArray);
+  return list?.filter(
+    (item: unknown) => isRecord(item) && item.status === "completed"
+  ).length;
+};
+
+/** The tools that write a to-do list: each harness's own, and CawCo's `todo_write`. */
+const TODO_TOOLS = toolNamesOf("todo");
+const TODO_WRITE = "todo_write";
 
 /** Who a watched session's steward is. */
 type Steward =
@@ -195,64 +269,125 @@ type Steward =
     }
   | { kind: "you"; name: "you" };
 
+/** How far up the ladder an episode was told: none yet, the session itself, its steward, the person. */
+type Rung = 0 | 1 | 2 | 3;
+
+/** A cause, by its key (schema `fleet_watch_causes`). */
+interface CauseRef {
+  fingerprint: string;
+  projectId: string;
+}
+
+/** What a signal's cause is known by, from code: its tool and its identity. */
+interface CauseSeen {
+  /** Its tool is CawCo's own, or the signal is the harness's: the cause is the fleet's. */
+  fleet: boolean;
+  identity: string;
+  tool: string;
+}
+
 interface Episode {
-  /** Kinds Jev was asked about in this episode, or noted after its no. */
-  asked: Set<FleetWatchSignal>;
+  /** What was done in it, oldest first: what its steward and the person read. */
+  history: string[];
+  /** Its hit on a cause (schema `fleet_watch_hits`), when a signal of it had a fingerprint. */
+  hit?: { cause: CauseRef; id: string };
   id: string;
-  jevInFlight: boolean;
-  /** Triage started, or a notice raised: this episode gets nothing more. */
+  /** The rungs delivered, each once. */
+  rung: Rung;
+  /** What the session said after it was told: evidence for its steward, never a verdict (story 7). */
+  said: string[];
+  /** Its overseer left it, or the person was told: nothing more until progress or the person's word. */
   settled: boolean;
+}
+
+/** One piece of evidence: the call, what it returned. */
+interface Evidence {
+  input: string;
+  result: string;
+  tool: string;
+}
+
+/** A call waiting for its result, as it was made. */
+interface Pending {
+  /** Whether it is CawCo's own tool. */
+  cawco: boolean;
+  /** Its changes to files, when it changes files. */
+  changes: { change: string; file: string }[];
+  /** Its input, as one line. */
+  input: string;
+  /** Its identity: name and input. */
+  key: string;
+  /** The assistant message it was made in: calls of one message count once toward `repeat`. */
+  message: number;
+  /** How many to-dos its list says are done, when it writes one. */
+  todosDone?: number;
+  /** Its name as fleet watch reads it: a CawCo tool's own, else lowercased. */
+  tool: string;
+  /** A designed wait (core `DESIGNED_WAITS`): never counted toward `repeat`. */
+  wait: boolean;
 }
 
 interface Watch {
   /** Its turn runs now, as its last pulse said. */
   busy: boolean;
-  changedThisTurn: boolean;
+  /** Whether this turn made a call of its own. */
+  called: boolean;
   episode?: Episode;
-  /** Normalised tool errors with the turn each came in. */
-  errors: { key: string; turn: number }[];
-  errorThisTurn: boolean;
-  /** The last tool call and how many times in a row it was made. */
-  last?: { count: number; key: string };
+  /** Errors by their identity, each with the turn it came in and the tool that gave it. */
+  errors: { identity: string; tool: string; turn: number }[];
+  /** What each open signal saw last: what rung 1 quotes. */
+  evidence: Map<FleetWatchSignal, Evidence>;
+  /** Each file's changes that landed, by their key, with how many times each did. */
+  files: Map<string, Map<string, number>>;
+  /** Jev's question is out. */
+  jevInFlight: boolean;
+  /** The last call answered and its result, how many times in a row, and its message. */
+  last?: { count: number; key: string; message: number };
   /** ms epoch of the last frame the session streamed. */
   lastOutputAt: number;
+  /** How many of the oldest entries were let go of to make room, since it was last taken. */
+  leftOut: number;
+  /** Assistant messages so far, numbering each call's. */
+  messages: number;
   /** Open signals, by kind, with their line. */
   open: Map<FleetWatchSignal, string>;
-  /** Finished turns in a row that changed no file. */
+  /** Its calls waiting for their results, by tool_use id. */
+  pending: Map<string, Pending>;
+  /** Whether this turn moved a progress signal. */
+  progress: boolean;
+  /** Finished turns in a row that made calls of their own and moved no progress signal: Jev's cue. */
   quietTurns: number;
+  /** Each call's last result, by its identity: a check whose result changed is progress. */
+  results: Map<string, string>;
+  /** What each open signal's cause is known by, for its fingerprint; none for `semantic`. */
+  seen: Map<FleetWatchSignal, CauseSeen>;
   /** What it did since Jev or triage last looked, oldest first. */
   slice: string[];
   sliceLength: number;
+  /** To-dos done, as its list last said. */
+  todosDone: number;
   /** Finished turns, counted here. */
   turn: number;
 }
 
-interface Triage {
-  decided?: TriageDecision;
-  /** Its turn ended: the run answered, decided or not. */
-  ended: () => void;
-  episode: string;
-  /** Its session is gone (forgotten, or never started): it will not answer. */
-  gone: () => void;
-  id: string;
-  lines: string[];
-  steward: Steward;
-  watched: string;
-}
-
-/** A watched session waiting for a triage slot, with what Jev read when it said yes. */
-interface Queued {
-  episode: string;
-  seen: string;
-  watched: string;
-}
-
 export interface FleetWatchDeps {
+  /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
+  above: (row: InstanceRow) => ReadonlySet<string>;
   /** Whether the session waits on someone now: on you (core `waitingOnYou`: an ask parked, a card or canvas in Needs you), or on its parent agent (an ask routed there). */
   asking: (instanceId: string) => boolean;
+  /** A task linked to the issue its cause posted as, and moved to its project's done stage. */
+  closeTask: (projectId: string, taskId: string, url: string) => Promise<void>;
+  /** A hub comment on a task, made once by its `id` (tasks.ts `comment`, as the hub). */
+  commentTask: (
+    projectId: string,
+    taskId: string,
+    text: string,
+    id: string
+  ) => Promise<void>;
   db: Pick<
     DbShape,
     | "dropWatchNotice"
+    | "fleetWatch"
     | "fleetWatchOn"
     | "getInstancesByIds"
     | "getJevSettings"
@@ -264,8 +399,22 @@ export interface FleetWatchDeps {
     | "workItem"
     | "workItemTexts"
   >;
-  /** Ends a session (a triage run that decided, or ran out of time). */
-  end: (instanceId: string) => void;
+  /** Ends an overseer run's item once it decided (work-items.ts `endForHub`), with its headline. */
+  endRun: (itemId: string, headline: string) => void;
+  /** Usability feedback (usability-feedback.ts): whether the person allows it, and a cause filed on CawCo's repository through it. */
+  feedback: Pick<UsabilityFeedback, "fileCause" | "on">;
+  /** A task filed by the hub (tasks.ts `create`): its id and title, or why it was not. */
+  fileTask: (
+    projectId: string,
+    draft: {
+      description: string;
+      fields: Record<string, string>;
+      labels: string[];
+      title: string;
+    }
+  ) => Promise<{ id: string; title: string } | string>;
+  /** The refusals a session was sent by a CawCo tool (usability-feedback.ts `heardOf`), which name an error's identity. */
+  heard: (instanceId: string, tool: string) => readonly HeardRefusal[];
   /** Cuts a session's turn; it keeps its state. */
   interrupt: (instanceId: string) => void;
   lifetime: HubLifetimeShape;
@@ -279,18 +428,19 @@ export interface FleetWatchDeps {
   online: (machineId: string) => boolean;
   /** A notice to the person's phone. */
   push: (notice: FleetWatchNotice) => void;
+  /** A done task moved back to its project's first open stage: its cause came back. */
+  reopenTask: (projectId: string, taskId: string) => Promise<void>;
+  /** A trigger on the stuck session, to the router (triggers.ts `route`): where it went. */
+  route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   /** Delivers one message to a session through the hub's one send path. */
   send: (envelope: HubEnvelope<"send">) => void;
-  /** Starts a session in `mode` where its harness has modes, resolved once its machine has it (spawns.ts `spawnSession`): the folder it runs in, or why it did not start. */
-  spawn: (
-    machineId: string,
-    payload: SpawnPayload,
-    mode: PermissionMode
-  ) => Promise<MachinePath | SpawnProblem>;
   /** Stops a session's process. */
   stop: (instanceId: string) => void;
-  /** A trigger on the stuck session, to the router (triggers.ts `route`); false when no session took it. */
-  trigger: (projectId: string, event: TriggerEvent) => Promise<boolean>;
+  /** A task's title and when it moved into a done stage (ms; null while open), or undefined when it is gone. */
+  taskOf: (
+    projectId: string,
+    taskId: string
+  ) => Promise<{ completedAt: number | null; title: string } | undefined>;
 }
 
 export const createFleetWatch = (deps: FleetWatchDeps) => {
@@ -298,11 +448,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   /** The fleet's switch, read once and kept in step by {@link switched}. */
   let on = db.fleetWatchOn();
   const watches = new Map<string, Watch>();
-  /** Sessions fleet watch never reads (its own triage runs), decided once. */
-  const ignored = new Set<string>();
-  /** Triage runs by their own session id. */
-  const running = new Map<string, Triage>();
-  const queue: Queued[] = [];
+  /** Overseer runs that decided, by their session id: each decides once. */
+  const runsDecided = new Map<string, TriageDecision>();
+  /** Open hits from before the hub's start, by session, taken up as each is next read: a restart tells nobody twice. */
+  const restoring = new Map(
+    db.fleetWatch.openHits().map((hit) => [hit.instanceId, hit])
+  );
 
   const rowOf = (id: string): InstanceRow | undefined =>
     db.listedInstancesByIds([id])[0];
@@ -313,32 +464,67 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   /** The watch of a session fleet watch reads, made on its first frame; undefined for one it never reads. */
   const watchOf = (id: string): Watch | undefined => {
     const found = watches.get(id);
-    if (found || ignored.has(id)) {
+    if (found || !rowOf(id)) {
       return found;
-    }
-    const row = rowOf(id);
-    if (!row) {
-      return;
-    }
-    // Its own triage runs.
-    if (row.role === "overseer") {
-      ignored.add(id);
-      return;
     }
     const made: Watch = {
       busy: false,
-      changedThisTurn: false,
+      called: false,
+      evidence: new Map(),
+      seen: new Map(),
       errors: [],
-      errorThisTurn: false,
+      files: new Map(),
+      jevInFlight: false,
       lastOutputAt: Date.now(),
+      leftOut: 0,
+      messages: 0,
       open: new Map(),
+      pending: new Map(),
+      progress: false,
       quietTurns: 0,
+      results: new Map(),
       slice: [],
       sliceLength: 0,
+      todosDone: 0,
       turn: 0,
     };
+    const hit = restoring.get(id);
+    if (hit) {
+      restoring.delete(id);
+      made.episode = episodeOf(hit);
+    }
     watches.set(id, made);
     return made;
+  };
+
+  /** An open hit from before the hub's start, as its episode stands: each rung it was told kept, settled once the person was. */
+  const episodeOf = (hit: FleetHitRow): Episode => {
+    let rung: Rung = 0;
+    if (hit.toldPersonAt) {
+      rung = 3;
+    } else if (hit.toldStewardAt) {
+      rung = 2;
+    } else if (hit.toldSelfAt) {
+      rung = 1;
+    }
+    return {
+      id: crypto.randomUUID(),
+      hit: {
+        id: hit.id,
+        cause: { projectId: hit.projectId, fingerprint: hit.fingerprint },
+      },
+      history: [hit.line],
+      said: [],
+      rung,
+      settled: rung === 3,
+    };
+  };
+
+  /** A file's path as a cause names it: from the session's folder, where it lies inside it. */
+  const fileOf = (id: string, file: string): string => {
+    const cwd = rowOf(id)?.cwd;
+    const inside = cwd && isAbsolute(file) ? relative(cwd, file) : file;
+    return inside.startsWith("..") ? file : inside;
   };
 
   const note = (watch: Watch, entry: string): void => {
@@ -346,14 +532,24 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     watch.sliceLength += entry.length + 1;
     while (watch.sliceLength > SLICE_LIMIT && watch.slice.length > 1) {
       watch.sliceLength -= (watch.slice.shift() ?? "").length + 1;
+      watch.leftOut += 1;
     }
   };
 
   /** What it did since the last look, and the slate wiped for the next. */
   const takeSlice = (watch: Watch): string => {
-    const text = watch.slice.join("\n").slice(-SLICE_LIMIT);
+    const text = cutToTail(
+      [
+        ...(watch.leftOut > 0
+          ? [`… (the ${watch.leftOut} earliest entries left out)`]
+          : []),
+        ...watch.slice,
+      ].join("\n"),
+      SLICE_LIMIT
+    );
     watch.slice = [];
     watch.sliceLength = 0;
+    watch.leftOut = 0;
     return text;
   };
 
@@ -419,10 +615,18 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   // --- stewards ----------------------------------------------------------------
 
-  /** Its parent, else the project's conversation when the parent is it or it has none in the project, else you. */
+  /**
+   * Its parent, else the project's Caw when the parent is the project's
+   * conversation or it has none in the project, else you. You for the
+   * project's conversation, for an overseer run (its ladder is short: the
+   * run, then you), and for a session of your own with no parent.
+   */
   const stewardOf = (row: InstanceRow): Steward => {
-    // The project's conversation: a session never judges itself, so its steward is you.
-    if (isProjectConversation(row, db.project)) {
+    if (
+      isProjectConversation(row, db.project) ||
+      row.role === "overseer" ||
+      (!row.parentInstanceId && personsOwn(row) && talksWithPerson(row))
+    ) {
       return { kind: "you", name: "you" };
     }
     const project = row.projectId ? db.project(row.projectId) : undefined;
@@ -468,137 +672,489 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     watch.open.set(kind, line);
     watch.episode ??= {
       id: crypto.randomUUID(),
-      asked: new Set(),
-      jevInFlight: false,
+      rung: 0,
+      history: [],
+      said: [],
       settled: false,
     };
     const row = rowOf(id);
     log(row, id, `signal: ${line}`);
     if (row) {
-      consider(row, watch);
+      attachCause(row, watch, watch.episode, kind, line);
+      climb(row, watch, watch.episode, kind);
     }
   };
 
-  const closeSignals = (
-    id: string,
+  /**
+   * An episode's first signal with a fingerprint makes its hit on that
+   * cause (core `feedbackFingerprint`, over the signal's tool and
+   * identity), in the Fleet project when the cause is the fleet's (a CawCo
+   * tool, the harness's own failure or stall), else the session's records'
+   * project. A session new to the cause is commented on its task, when it
+   * has one; a second session on a cause not yet diagnosed wakes its
+   * overseer. An overseer run's own episodes have no cause.
+   */
+  const attachCause = (
+    row: InstanceRow,
     watch: Watch,
-    kinds: readonly FleetWatchSignal[]
-  ) => {
-    let closed = false;
-    for (const kind of kinds) {
-      closed = watch.open.delete(kind) || closed;
+    episode: Episode,
+    kind: FleetWatchSignal,
+    line: string
+  ): void => {
+    const seen = watch.seen.get(kind);
+    if (episode.hit || !seen || row.role === "overseer") {
+      return;
     }
-    if (closed && watch.open.size === 0 && watch.episode) {
-      // Progress: the episode is over, and a notice about it with it.
+    const cause: CauseRef = {
+      projectId: seen.fleet ? FLEET_PROJECT_ID : recordsProjectOf(db, row),
+      fingerprint: feedbackFingerprint(seen.tool, seen.identity),
+    };
+    const before = new Set(
+      db.fleetWatch.hitsOf(cause).map((hit) => hit.instanceId)
+    );
+    const opened = db.fleetWatch.openHit(
+      { ...cause, signal: kind, tool: seen.tool, identity: seen.identity },
+      { instanceId: row.id, harness: row.harness ?? "unknown", line }
+    );
+    episode.hit = { cause, id: opened.hit.id };
+    if (before.has(row.id)) {
+      return;
+    }
+    if (opened.cause.taskId) {
+      commentHit(row, opened.cause, line);
+      cameBack(row, watch, episode, opened.cause, line);
+    }
+    if (!opened.cause.verdict && before.size > 0) {
+      wakeCause(row, watch, episode, line, "second");
+    }
+  };
+
+  /**
+   * A new session on a filed cause (invariant 11): CawCo's bug is posted
+   * again, a comment on its issue, which reopens it when this build's code
+   * is newer than its close; a project's bug whose task was done before the
+   * session started moves back, a regression. Either way back, the cause's
+   * overseer is woken.
+   */
+  const cameBack = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    cause: FleetCauseRow,
+    line: string
+  ): void => {
+    const { taskId } = cause;
+    if (!taskId) {
+      return;
+    }
+    if (cause.verdict === "cawco-bug") {
+      postCause(row, cause, undefined, () =>
+        wakeCause(row, watch, episode, line, "regression")
+      );
+      return;
+    }
+    const started = Number(row.createdAt ?? 0);
+    deps
+      .taskOf(cause.projectId, taskId)
+      .then(async (task) => {
+        if (
+          task?.completedAt === null ||
+          task === undefined ||
+          started <= task.completedAt
+        ) {
+          return;
+        }
+        await deps.reopenTask(cause.projectId, taskId);
+        deps.line(row.id, `${line} · ${causeWords.regressed}`);
+        wakeCause(row, watch, episode, line, "regression");
+      })
+      .catch((error: unknown) =>
+        log(
+          row,
+          row.id,
+          `its cause's task was not read: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  };
+
+  /**
+   * CawCo's bug, filed on CawCo's repository through usability feedback
+   * (usability-feedback.ts `fileCause`, behind its consent): the first post
+   * links the cause's task to its issue and moves the task to done; a later
+   * one comments, and `reopened` runs when it reopened the issue. Nothing
+   * is posted while feedback is off: the task stays the draft.
+   */
+  const postCause = (
+    actor: InstanceRow,
+    cause: FleetCauseRow,
+    title: string | undefined,
+    reopened?: () => void
+  ): void => {
+    const { taskId } = cause;
+    if (!(taskId && cause.finding && deps.feedback.on())) {
+      return;
+    }
+    const ref: CauseRef = {
+      projectId: cause.projectId,
+      fingerprint: cause.fingerprint,
+    };
+    const hits = db.fleetWatch.hitsOf(ref);
+    const named = title
+      ? Promise.resolve(title)
+      : deps
+          .taskOf(FLEET_PROJECT_ID, taskId)
+          .then((task) => task?.title ?? cause.identity);
+    named
+      .then((said) =>
+        deps.feedback.fileCause(actor, cause.fingerprint, {
+          tool: cause.tool,
+          title: said,
+          finding: cause.finding ?? "",
+          harnesses: [...new Set(hits.map((hit) => hit.harness))],
+          sessions: [...new Set(hits.map((hit) => hit.instanceId))],
+        })
+      )
+      .then(async (filed) => {
+        if (filed instanceof ElysiaStatus) {
+          log(
+            actor,
+            actor.id,
+            `its cause was not posted: ${filed.response.detail}`
+          );
+          return;
+        }
+        if (!cause.issueUrl) {
+          db.fleetWatch.setCauseIssue(ref, filed.url);
+          await deps.closeTask(FLEET_PROJECT_ID, taskId, filed.url);
+        }
+        if (filed.reopened) {
+          reopened?.();
+        }
+      })
+      .catch((error: unknown) =>
+        log(
+          actor,
+          actor.id,
+          `its cause was not posted: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  };
+
+  const closeSignals = (watch: Watch, kinds: readonly FleetWatchSignal[]) => {
+    for (const kind of kinds) {
+      watch.open.delete(kind);
+    }
+  };
+
+  /**
+   * A rung delivered starts its signal's count over: the episode climbs
+   * only when the same signal opens again with no progress between, three
+   * more of it by its own limit.
+   */
+  const restart = (watch: Watch, kind: FleetWatchSignal): void => {
+    closeSignals(watch, [kind]);
+    switch (kind) {
+      case "repeat":
+        watch.last = undefined;
+        return;
+      case "error":
+        watch.errors = [];
+        return;
+      case "flip":
+        watch.files.clear();
+        return;
+      case "stall":
+        watch.lastOutputAt = Date.now();
+        return;
+      case "semantic":
+        watch.quietTurns = 0;
+        return;
+      case "failure":
+        return;
+      default:
+        unhandled("signal", kind);
+    }
+  };
+
+  /**
+   * Progress the session made (a file change that landed new, a to-do
+   * done, a check whose result changed), or a turn that ended cleanly:
+   * with every signal closed, its episode is over, and a notice about it
+   * with it. A signal closed any other way leaves the episode open, so the
+   * loop it belongs to climbs on.
+   */
+  const progressed = (id: string, watch: Watch) => {
+    if (watch.open.size === 0 && watch.episode) {
+      closeHit(watch.episode, "progress");
       watch.episode = undefined;
       dropNotice(id);
       log(rowOf(id), id, "moved on");
     }
   };
 
-  /** The next step for an episode, by the project's Caw, Jev and how many kinds are open. */
-  const consider = (row: InstanceRow, watch: Watch): void => {
-    const { episode } = watch;
-    if (!episode || episode.settled || episode.jevInFlight) {
-      return;
-    }
-    const project = row.projectId ? db.project(row.projectId) : undefined;
-    if (project && !project.eventsOn) {
-      if (watch.open.size >= 2) {
-        episode.settled = true;
-        const title = together(watch);
-        deps.line(row.id, `${title} · ${decisionWords("tell")}`);
-        raiseNotice(
-          row,
-          title,
-          `Caw is off in ${project.name}, so fleet watch woke no model. Look at the session, or turn Caw on so triage decides next time.`
-        );
-      }
-      return;
-    }
-    const access = jevAccess(db);
-    if (!access) {
-      if (watch.open.size >= 2) {
-        startTriage(row, watch, episode, takeSlice(watch));
-      }
-      return;
-    }
-    if ([...watch.open.keys()].some((kind) => !episode.asked.has(kind))) {
-      askGate(row, watch, episode, access);
+  /** The person's word: a fresh window, its episode and every count gone. */
+  const fresh = (watch: Watch): void => {
+    closeHit(watch.episode, "steered");
+    watch.episode = undefined;
+    watch.open.clear();
+    watch.last = undefined;
+    watch.errors = [];
+    watch.files.clear();
+    watch.quietTurns = 0;
+  };
+
+  /**
+   * A word from a session above it, its overseer's steer among them: every
+   * count starts over, and the episode keeps its rung, so a loop that goes
+   * on reaches the person next, not the steward again.
+   */
+  const heardFromAbove = (watch: Watch): void => {
+    for (const kind of [...watch.open.keys()]) {
+      restart(watch, kind);
     }
   };
 
-  /** One yes/no question to Jev over the fresh slice; only a yes starts triage. */
-  const askGate = (
+  /** A progress signal moved: Jev's cue starts over and `semantic` closes. */
+  const moved = (id: string, watch: Watch) => {
+    watch.progress = true;
+    watch.quietTurns = 0;
+    closeSignals(watch, ["semantic"]);
+    progressed(id, watch);
+  };
+
+  // --- the ladder ----------------------------------------------------------------
+
+  /**
+   * A signal opened: the episode's next rung, each delivered once. The
+   * session itself, then its steward (a parent session's message, or Caw's
+   * hearing, which is an overseer run on it), then the person; a steward
+   * that is the person goes straight to the last.
+   */
+  const climb = (
     row: InstanceRow,
     watch: Watch,
     episode: Episode,
-    access: JevAccess
+    kind: FleetWatchSignal
   ): void => {
-    for (const kind of watch.open.keys()) {
-      episode.asked.add(kind);
+    if (episode.settled) {
+      return;
     }
-    episode.jevInFlight = true;
-    const signals = together(watch);
-    const seen = takeSlice(watch);
-    log(row, row.id, `asked Jev about: ${signals}`);
+    if (episode.rung === 0) {
+      tellItself(row, watch, episode, kind);
+      return;
+    }
+    const steward = stewardOf(row);
+    if (episode.rung === 1 && steward.kind !== "you") {
+      tellSteward(row, watch, episode, kind, steward);
+      return;
+    }
+    tellPerson(row, watch, episode, kind);
+  };
+
+  /** What one signal saw last, as a message quotes it. */
+  const evidenceOf = (watch: Watch, kind: FleetWatchSignal): string => {
+    const seen = watch.evidence.get(kind);
+    return seen
+      ? `\`${seen.tool}\` with ${clip(seen.input || "no input", ENTRY_LIMIT)}\nIt returned:\n${clip(seen.result || "(nothing)", SAID_LIMIT)}`
+      : "";
+  };
+
+  /** What fleet watch did in the episode, oldest first. */
+  const historyOf = (episode: Episode): string =>
+    episode.history.map((each) => `- ${each}`).join("\n");
+
+  /**
+   * Rung 1 (story 6): the session reads its own loop inside its running
+   * turn, or with its next one; the word starts no turn (hub-words.ts
+   * `FLEET_WATCH_SELF_ORIGIN`). What repeated, what it returned, that
+   * repeating will not change it, and a different step.
+   */
+  const tellItself = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    kind: FleetWatchSignal
+  ): void => {
+    const line = watch.open.get(kind) ?? signalLine(kind);
+    const known = episode.hit
+      ? db.fleetWatch.cause(episode.hit.cause)?.finding
+      : undefined;
+    const words = [
+      `Fleet watch: ${line}.`,
+      evidenceOf(watch, kind),
+      known ? `Fleet watch knows this cause already: ${known}` : "",
+      "Doing it again will not change the result. Read what it returned for what it says is wrong, then take a different step: change the input or the approach, check your assumption another way, or, when you wait on something, declare the wait with wait_item.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    episode.rung = 1;
+    toldAt(episode, "self");
+    episode.history.push(`${line} · ${rungWords.self}`);
+    log(row, row.id, `told it: ${line}`);
+    deps.send(sessionWord(row, fleetWatchNudge(line, words), SELF_ORIGIN));
+    restart(watch, kind);
+  };
+
+  /** Rung 2 (story 8): its steward reads the evidence, what was done and what the session said since. */
+  const tellSteward = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    kind: FleetWatchSignal,
+    steward: Exclude<Steward, { kind: "you" }>
+  ): void => {
+    const line = watch.open.get(kind) ?? signalLine(kind);
+    episode.rung = 2;
+    toldAt(episode, "steward");
+    if (steward.kind === "caw") {
+      // Caw's hearing is the overseer run: on the cause, or on the session
+      // when the episode has none.
+      episode.history.push(`${line} · ${triageWords.started}`);
+      restart(watch, kind);
+      if (episode.hit) {
+        wakeCause(row, watch, episode, line, "steward", kind);
+      } else {
+        startTriage(row, watch, episode, kind, line);
+      }
+      return;
+    }
+    const target = rowOf(steward.id);
+    const name = deps.name(row);
+    const told = `${line} · ${rungWords.steward(steward.name)}`;
+    episode.history.push(told);
+    deps.line(row.id, told);
+    restart(watch, kind);
+    if (!target) {
+      tellPerson(row, watch, episode, kind);
+      return;
+    }
+    const words = [
+      `${sessionLink(row.id, name)} kept on after it was told: ${line}.`,
+      evidenceOf(watch, kind),
+      `What fleet watch did, oldest first:\n${historyOf(episode)}`,
+      episode.said.length > 0
+        ? `What it said since it was told:\n${cutToTail(episode.said.join("\n"), SAID_LIMIT)}`
+        : "",
+      `(Session ${row.id}. Steer it yourself, with handoff, interrupt_delegate or stop_delegate; if it keeps on, the person is told next.)`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    deps.send(
+      sessionWord(target, fleetWatchNudge(`${name}: ${told}`, words), ORIGIN)
+    );
+  };
+
+  /** Rung 3 (stories 9, 25): the person, in Needs you and on the phone; the episode is settled until progress or their word. */
+  const tellPerson = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    kind: FleetWatchSignal,
+    why?: string
+  ): void => {
+    const line = watch.open.get(kind) ?? signalLine(kind);
+    episode.rung = 3;
+    episode.settled = true;
+    toldAt(episode, "person");
+    const told = `${line} · ${rungWords.person}`;
+    episode.history.push(told);
+    deps.line(row.id, told);
+    raiseNotice(
+      row,
+      line,
+      [
+        why ?? "",
+        evidenceOf(watch, kind),
+        `What fleet watch did, oldest first:\n${historyOf(episode)}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+    );
+    // A cause not yet diagnosed is woken by any rung 3.
+    const cause = episode.hit
+      ? db.fleetWatch.cause(episode.hit.cause)
+      : undefined;
+    if (cause && !cause.verdict) {
+      wakeCause(row, watch, episode, line, "person");
+    }
+  };
+
+  /** A rung's time on the episode's hit, written once (schema `fleet_watch_hits`). */
+  const toldAt = (episode: Episode, rung: HitRung): void => {
+    if (episode.hit) {
+      db.fleetWatch.hitTold(episode.hit.id, rung);
+    }
+  };
+
+  /** The episode's hit closed, and why. */
+  const closeHit = (episode: Episode | undefined, by: HitClose): void => {
+    if (episode?.hit) {
+      db.fleetWatch.closeHit(episode.hit.id, by);
+    }
+  };
+
+  /**
+   * Jev, as the `semantic` detector: `quietTurns` working turns moved no
+   * progress signal, so it is asked once whether the session loops, with
+   * its work and what is not a loop; a yes at the meaning threshold opens
+   * `semantic`, a no starts the count over. With no Jev route, or the
+   * project's events off, nothing is asked.
+   */
+  const askSemantic = (row: InstanceRow, watch: Watch): void => {
+    const access = jevAccess(db);
+    const project = row.projectId ? db.project(row.projectId) : undefined;
+    if (!access || watch.jevInFlight || (project && !project.eventsOn)) {
+      return;
+    }
+    watch.jevInFlight = true;
+    log(row, row.id, `asked Jev: ${watch.quietTurns} turns with no progress`);
     askJev(
       access,
       {
-        signals,
         session_work: workOf(row),
-        transcript_slice: seen || "(nothing since the last look)",
+        not_a_loop: NOT_A_LOOP,
+        recent_steps: takeSlice(watch) || "(nothing recorded)",
       },
       {
-        stuck: {
+        looping: {
           type: "boolean",
           instructions:
-            "Is the session in `transcript_slice` stuck, looping or off-task against `session_work`, rather than making progress on it? `signals` is what code noticed.",
+            "Is the session in `recent_steps` in an unproductive loop against `session_work`: repeating the same action, or the same few actions, with no forward progress? Both must hold. What `not_a_loop` names is never a loop.",
         },
       },
       { timeoutMs: JEV_TIMEOUT_MS }
     )
       .then((asking) => {
-        episode.jevInFlight = false;
+        watch.jevInFlight = false;
         switch (asking.kind) {
           case "answered":
             break;
-          case "unanswered": {
-            const words = jevUnanswered(asking.after);
-            log(row, row.id, words);
-            // Not answered is not a no: it says so, and starts no triage (§2).
-            deps.line(row.id, `${signals} · ${words}, so no triage ran`);
+          case "unanswered":
+            // Not answered is not a yes: nothing opens.
+            log(row, row.id, jevUnanswered(asking.after));
             return;
-          }
           default:
             unhandled("read", asking);
         }
         const result = asking.value;
-        const { probability } = result.answers.stuck;
+        const { probability } = result.answers.looping;
         const yes = probability >= MEANING_THRESHOLD;
         log(
           row,
           row.id,
           `Jev answered ${yes ? "yes" : "no"} (probability ${probability}, ${jevCost(result.usage)})`
         );
-        if (watch.episode !== episode || episode.settled) {
-          return;
+        watch.quietTurns = 0;
+        if (yes && watches.get(row.id) === watch) {
+          openSignal(row.id, watch, "semantic", signalLine("semantic"));
         }
-        if (yes) {
-          startTriage(row, watch, episode, seen);
-          return;
-        }
-        // A no is noted; a kind that opened meanwhile is asked about now.
-        consider(row, watch);
       })
       .catch((error: unknown) => {
-        episode.jevInFlight = false;
-        const words = error instanceof Error ? error.message : String(error);
-        log(row, row.id, `Jev failed: ${words}`);
-        // Jev failing says so, and hands the question to no session (§2).
-        deps.line(
+        watch.jevInFlight = false;
+        log(
+          row,
           row.id,
-          `${signals} · Jev couldn't answer, so no triage ran\n${words}`
+          `Jev failed: ${error instanceof Error ? error.message : String(error)}`
         );
       });
   };
@@ -615,325 +1171,605 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   // --- triage ------------------------------------------------------------------
 
+  /**
+   * Caw's hearing: a trigger on the stuck session (triggers.ts `route`),
+   * which starts one overseer run on it, or tells the run already on it, so
+   * a burst reaches one run. A trigger that starts nothing (its project's
+   * events off, past its spend cap, no machine) goes to the person.
+   */
   const startTriage = (
     row: InstanceRow,
     watch: Watch,
     episode: Episode,
-    seen: string
+    kind: FleetWatchSignal,
+    line: string
   ) => {
-    episode.settled = true;
-    queue.push({ watched: row.id, episode: episode.id, seen });
-    log(row, row.id, `triage queued: ${together(watch)}`);
-    drain();
-  };
-
-  const drain = (): void => {
-    while (running.size < TRIAGE_MAX_RUNNING && queue.length > 0) {
-      const next = queue.shift();
-      const watch = next ? watches.get(next.watched) : undefined;
-      const row = next ? rowOf(next.watched) : undefined;
-      // It moved on while it waited, or is gone: nothing to triage.
-      if (next && watch && row && watch.episode?.id === next.episode) {
-        launch(row, watch, next);
-      }
-    }
-  };
-
-  /** The harness triage runs on: the project's Caw's, else the session's own. */
-  const harnessFor = (
-    row: InstanceRow
-  ): { harness: SpawnPayload["harness"]; model: string | null } => {
-    const project = row.projectId ? db.project(row.projectId) : undefined;
-    return project
-      ? { harness: project.cawHarness, model: project.cawModel }
-      : { harness: row.harness, model: null };
-  };
-
-  const launch = (row: InstanceRow, watch: Watch, queued: Queued) => {
-    const id = crypto.randomUUID();
-    const steward = stewardOf(row);
-    const seen = [queued.seen, takeSlice(watch)]
-      .filter(Boolean)
-      .join("\n")
-      .slice(-SLICE_LIMIT);
-    const triage: Triage = {
-      id,
-      watched: row.id,
-      episode: queued.episode,
-      steward,
-      lines: lines(watch),
-      ended: () => undefined,
-      gone: () => undefined,
-    };
-    running.set(id, triage);
-    // The run's answer is the end of its turn, within the deadline.
-    readWithin(
-      TRIAGE_DEADLINE_MS,
-      (signal) =>
-        new Promise<void>((resolve, reject) => {
-          triage.ended = resolve;
-          triage.gone = () => reject(new Gone(`triage ${id}`));
-          signal.addEventListener("abort", () => reject(signal.reason), {
-            once: true,
-          });
-        }),
-      { signal: deps.lifetime.signal }
-    ).then(
-      (outcome) => {
-        if (running.get(id) !== triage) {
-          return;
-        }
-        switch (outcome.kind) {
-          case "answered":
-            finish(triage, "its turn ended first");
-            return;
-          case "unanswered":
-            if (outcome.reason === "dead") {
-              release(triage);
-              return;
-            }
-            log(row, row.id, "triage ran out of time");
-            finish(
-              triage,
-              `it did not end its turn within ${Math.round(outcome.after / 60_000)} min`
+    const name = deps.name(row);
+    const link = sessionLink(row.id, name);
+    log(row, row.id, `triage asked: ${line}`);
+    deps
+      .route(recordsProjectOf(db, row), {
+        kind: "fleet-watch",
+        thing: { kind: "session", id: row.id, name: link },
+        what: `Fleet watch: ${link} kept on after it was told: ${line}.`,
+        delta: briefOf(row, watch, episode),
+        who: "fleet watch",
+      })
+      .then((routed) => {
+        switch (routed.to) {
+          case "fresh":
+          case "owner":
+            deps.line(
+              row.id,
+              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, triageTitle(name))}`
             );
             return;
+          case "held":
+          case "lost":
+            log(row, row.id, `triage did not start: ${routed.why}`);
+            tellPerson(row, watch, episode, kind, routed.why);
+            return;
           default:
-            unhandled("read", outcome);
+            unhandled("route", routed);
         }
-      },
-      () => {
-        // The hub closed: nothing it would decide runs.
-      }
-    );
-    const { harness, model } = harnessFor(row);
-    const brief = briefOf(row, triage, seen);
-    log(row, row.id, `triage started (${id}) on ${harness}`);
-    /** Its session did not start: said in the log and on the watched session's transcript, and the triage is gone. */
-    const unstarted = (words: string) => {
-      log(row, row.id, `triage could not start: ${words}`);
-      deps.line(
-        row.id,
-        `${triage.lines.join(" · ")} · triage couldn't start\n${words}`
-      );
-      triage.gone();
-    };
-    deps
-      .spawn(
-        row.machineId,
-        {
-          instanceId: id,
-          cwd: row.cwd,
-          harness,
-          ...(model ? { model } : {}),
-          ...(row.projectId ? { projectId: row.projectId } : {}),
-          title: `Triage · ${deps.name(row)}`,
-          role: "overseer",
-          requestId: crypto.randomUUID(),
-        },
-        // The hub's own reader, which nobody watches: it never parks on a
-        // permission prompt, as summarisers never do.
-        "bypassPermissions"
-      )
-      .then((spawned) => {
-        if (spawned instanceof ElysiaStatus) {
-          unstarted(spawned.response.detail);
-          return;
-        }
-        deps.send({
-          verb: "send",
-          machineId: row.machineId,
-          instanceId: id,
-          payload: {
-            instanceId: id,
-            message: {
-              type: "user",
-              uuid: crypto.randomUUID(),
-              message: { role: "user", content: brief },
-              parent_tool_use_id: null,
-              origin: ORIGIN,
-            },
-          },
-        });
       })
-      .catch((error: unknown) =>
-        unstarted(error instanceof Error ? error.message : String(error))
-      );
+      .catch((error: unknown) => {
+        const words = error instanceof Error ? error.message : String(error);
+        log(row, row.id, `triage did not start: ${words}`);
+        tellPerson(row, watch, episode, kind, words);
+      });
   };
 
-  const briefOf = (row: InstanceRow, triage: Triage, seen: string): string => {
-    const { steward } = triage;
+  /** A triage run's title, as the router names a fresh session on its thing. */
+  const triageTitle = (name: string): string => `Triage · ${name}`;
+
+  /** What the overseer run reads of the stuck session: its work, its steward, the episode, what it said and its recent steps. */
+  const briefOf = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode
+  ): string => {
+    const steward = stewardOf(row);
     let stewardWords = "the person (no session steers it)";
     if (steward.kind === "caw") {
-      stewardWords =
-        "Caw: a session of its for this project, the one on this session or a fresh one (the trigger router)";
+      stewardWords = "Caw: you are its hearing for this project";
     } else if (steward.kind === "session") {
       stewardWords = `${steward.name}, the session that started it`;
     }
     return [
-      "You are fleet watch's triage in CawCo. Code noticed signals on one session. Decide once what happens with triage_decide, then end your turn. You never message the session you are looking at; its steward steers it.",
       `Session: ${deps.name(row)} (${row.id}), ${row.harness ?? "unknown harness"}${row.model ? ` ${row.model}` : ""}, in ${row.cwd}.`,
       `Its work:\n${workOf(row)}`,
       `Its steward: ${stewardWords}.`,
-      `Signals:\n${triage.lines.map((line) => `- ${line}`).join("\n")}`,
-      `What it did since fleet watch last looked, oldest first:\n${seen || "(nothing recorded)"}`,
-      "Decisions: nudge (its steward reads your `words` and steers it), interrupt (cut its turn now), stop (stop its process), tell (the person reads your `words` and decides), leave (it is making progress; nothing is sent). Give a one-line `reason` with each.",
-    ].join("\n\n");
+      `What fleet watch did, oldest first:\n${historyOf(episode)}`,
+      episode.said.length > 0
+        ? `What it said since it was told:\n${cutToTail(episode.said.join("\n"), SAID_LIMIT)}`
+        : "",
+      `Its recent steps, oldest first:\n${takeSlice(watch) || "(nothing recorded)"}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
   };
 
-  const release = (triage: Triage) => {
-    running.delete(triage.id);
-    drain();
+  /** The steering words, to the stuck session itself as its steward's word. */
+  const steer = (row: InstanceRow, line: string, words: string) => {
+    deps.send(sessionWord(row, fleetWatchNudge(line, words), ORIGIN));
   };
 
-  /** A triage run is over: its session ends, and an undecided one says so in the watched transcript. */
-  const finish = (triage: Triage, undecided: string) => {
-    if (!triage.decided) {
+  /** One decision, on one stuck session. */
+  const carryOut = (
+    row: InstanceRow,
+    watch: Watch,
+    decision: TriageDecision,
+    said: { line: string; signals: string; words: string }
+  ): void => {
+    switch (decision) {
+      case "steer":
+        // A word from above: its counts start over, its rung stands.
+        heardFromAbove(watch);
+        steer(row, said.line, said.words);
+        return;
+      case "interrupt":
+        deps.interrupt(row.id);
+        return;
+      case "stop":
+        deps.stop(row.id);
+        return;
+      case "tell":
+        raiseNotice(row, said.signals, said.words);
+        if (watch.episode) {
+          watch.episode.rung = 3;
+          watch.episode.settled = true;
+        }
+        return;
+      case "leave":
+        if (watch.episode) {
+          watch.episode.settled = true;
+          closeHit(watch.episode, "left");
+        }
+        return;
+      default:
+        unhandled("decision", decision);
+    }
+  };
+
+  /**
+   * Carries out an overseer run's decision on the thing its work item's
+   * parent names (core `hubParentOf`): a session, or a cause; then ends the
+   * run's item. Answers what the run reads back.
+   */
+  const decide = (run: InstanceRow, decided: Decided): string => {
+    const parent = hubParentOf(run.parentInstanceId);
+    if (run.workItemId) {
+      deps.endRun(run.workItemId, `${decided.action}: ${decided.reason}`);
+    }
+    if (parent?.kind === "thing" && parent.thing.kind === "cause") {
+      return decideCause(run, parent.thing.id, decided);
+    }
+    return decideSession(run, sessionThingOf(run.parentInstanceId), decided);
+  };
+
+  /** A run's link, as each line it decided ends with. */
+  const runLink = (run: InstanceRow): string =>
+    sessionLink(run.id, run.title ?? triageTitle(""));
+
+  /** A decision on one stuck session: its line, its history, the action carried out, its steward's line. */
+  const actOn = (
+    row: InstanceRow,
+    watch: Watch & { episode: Episode },
+    run: InstanceRow,
+    decided: Decided
+  ): void => {
+    const signals = together(watch) || watch.episode.history[0] || "";
+    const line = `${signals} · ${decisionWords(decided.action)}`;
+    log(row, row.id, `triage decided ${decided.action}: ${decided.reason}`);
+    deps.line(row.id, `${line}\n${decided.reason}\n${runLink(run)}`);
+    watch.episode.history.push(`${line}: ${decided.reason}`);
+    carryOut(row, watch, decided.action, {
+      line,
+      signals,
+      words: decided.words || decided.reason,
+    });
+    const stewardId = stewardSession(stewardOf(row));
+    if (stewardId && stewardId !== row.id) {
       deps.line(
-        triage.watched,
-        `${triage.lines.join(" · ")} · triage didn't decide\nIts turn ended without a decision: ${undecided}.`
+        stewardId,
+        `${deps.name(row)}: ${line}\n${decided.reason}\n${runLink(run)}`
       );
     }
-    deps.end(triage.id);
-    release(triage);
   };
 
-  /** The nudge, to the steward: a session's message, or a trigger on the session (triggers.ts). */
-  const nudge = (
-    row: InstanceRow,
-    steward: Steward,
-    line: string,
-    words: string
-  ) => {
-    const name = deps.name(row);
-    const body = `${words}\n\n(Session ${row.id}. Fleet watch never tells a session about itself: steer it yourself, with handoff, interrupt_delegate or stop_delegate.)`;
-    const content = fleetWatchNudge(`${name}: ${line}`, body);
+  /** A run on a session (an episode with no cause): the action, on it. */
+  const decideSession = (
+    run: InstanceRow,
+    watchedId: string | undefined,
+    decided: Decided
+  ): string => {
+    const row = watchedId ? rowOf(watchedId) : undefined;
+    const watch = watchedId ? watches.get(watchedId) : undefined;
+    if (!(row && watch?.episode)) {
+      if (watchedId) {
+        deps.line(
+          watchedId,
+          `${triageWords.movedOn}\n${decided.action}: ${decided.reason}\n${runLink(run)}`
+        );
+      }
+      return "The session moved on before you decided, so nothing was done.";
+    }
+    actOn(row, { ...watch, episode: watch.episode }, run, decided);
+    if (decided.cause === "brief") {
+      briefBack(row, decided);
+    }
+    return `Done: ${decisionWords(decided.action)}.`;
+  };
+
+  /**
+   * A run on a cause: its verdict kept on the cause, the action on every
+   * session with an open episode on it, and what lasts by its class: a bug
+   * filed as a task, a brief back to its writer; a missing capability is
+   * the run's own admin write; a slip leaves the verdict alone.
+   */
+  const decideCause = (
+    run: InstanceRow,
+    fingerprint: string,
+    decided: Decided
+  ): string => {
+    const ref: CauseRef = {
+      projectId: run.projectId ?? FLEET_PROJECT_ID,
+      fingerprint,
+    };
+    const cause = db.fleetWatch.cause(ref);
+    if (!(cause && decided.cause && decided.finding)) {
+      return "That cause is gone, so nothing was done.";
+    }
+    db.fleetWatch.decideCause(ref, decided.cause, decided.finding);
+    const stuck = db.fleetWatch.hitsOf(ref).flatMap((hit) => {
+      const row = hit.closedAt ? undefined : rowOf(hit.instanceId);
+      const watch = watches.get(hit.instanceId);
+      const episode = watch?.episode;
+      return row && watch && episode?.hit?.id === hit.id
+        ? [{ row, watch: { ...watch, episode } }]
+        : [];
+    });
+    for (const { row, watch } of stuck) {
+      actOn(row, watch, run, decided);
+    }
+    switch (decided.cause) {
+      case "cawco-bug":
+        fileCause(ref, cause, FLEET_PROJECT_ID, decided);
+        break;
+      case "project-bug":
+        fileCause(ref, cause, ref.projectId, decided);
+        break;
+      case "brief": {
+        const [first] = stuck;
+        if (first) {
+          briefBack(first.row, decided);
+        }
+        break;
+      }
+      case "missing-capability":
+      case "slip":
+        break;
+      default:
+        unhandled("cause", decided.cause);
+    }
+    return `Done: ${decisionWords(decided.action)}.`;
+  };
+
+  /** An unclear or impossible brief, back to whoever wrote it (story 16): its steward, else the person. */
+  const briefBack = (row: InstanceRow, decided: Decided): void => {
+    const steward = stewardOf(row);
     const target = steward.kind === "session" ? rowOf(steward.id) : undefined;
+    const words = decided.finding || decided.words || decided.reason;
+    const line = `${deps.name(row)}: ${causeWords.brief}`;
     if (target) {
-      deps.send(sessionWord(target, content, ORIGIN));
+      deps.send(sessionWord(target, fleetWatchNudge(line, words), ORIGIN));
       return;
     }
-    if (steward.kind !== "caw") {
-      raiseNotice(row, line, words);
+    raiseNotice(row, line, words);
+  };
+
+  /**
+   * A cause that needs work, filed as one task (story 21): in the Fleet
+   * project for CawCo's bug, the cause's project for the project's; the
+   * fingerprint is its field, and each session it reached gets the task's
+   * link on its transcript. Once a task is filed, none is filed again.
+   */
+  const fileCause = (
+    ref: CauseRef,
+    cause: FleetCauseRow,
+    projectId: string,
+    decided: Decided
+  ): void => {
+    if (cause.taskId) {
+      return;
+    }
+    const sessions = db.fleetWatch.hitsOf(ref);
+    deps
+      .fileTask(projectId, {
+        title:
+          decided.title ||
+          `${cause.tool}: ${clip(cause.identity, LINE_DETAIL)}`,
+        description: [
+          decided.finding ?? "",
+          `Fleet watch's sessions on it:\n${sessions
+            .map(
+              (hit) =>
+                `- ${sessionLink(hit.instanceId, rowOf(hit.instanceId) ? deps.name(rowOf(hit.instanceId) as InstanceRow) : hit.instanceId)} (${hit.harness}): ${hit.line}`
+            )
+            .join("\n")}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        labels: [FLEET_WATCH_LABEL],
+        fields: { [FINGERPRINT_FIELD]: ref.fingerprint },
+      })
+      .then((task) => {
+        if (typeof task === "string") {
+          log(undefined, ref.fingerprint, `its task was not filed: ${task}`);
+          return;
+        }
+        db.fleetWatch.setCauseTask(ref, task.id);
+        const kept = db.fleetWatch.cause(ref);
+        const actor = rowOf(sessions.at(-1)?.instanceId ?? "");
+        if (kept?.verdict === "cawco-bug" && actor) {
+          postCause(actor, kept, task.title);
+        }
+        const link = taskLink(projectId, task.id, task.title);
+        for (const hit of sessions) {
+          deps.line(
+            hit.instanceId,
+            `${hit.line} · ${causeWords.filed}\n${link}`
+          );
+        }
+      })
+      .catch((error: unknown) =>
+        log(
+          undefined,
+          ref.fingerprint,
+          `its task was not filed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  };
+
+  /** The project a cause's task is filed in: the Fleet project for CawCo's bug, else the cause's. */
+  const taskProjectOf = (cause: FleetCauseRow): string =>
+    cause.verdict === "cawco-bug" ? FLEET_PROJECT_ID : cause.projectId;
+
+  /** A session new to a filed cause: one hub comment on its task, the session's link in it (story 20). */
+  const commentHit = (row: InstanceRow, cause: FleetCauseRow, line: string) => {
+    if (!cause.taskId) {
       return;
     }
     deps
-      .trigger(steward.projectId, {
-        kind: "fleet-watch",
-        thing: { kind: "session", id: row.id, name: sessionLink(row.id, name) },
-        what: `Fleet watch judged ${sessionLink(row.id, name)}: ${line}.`,
-        delta: content,
-        who: "fleet watch",
-      })
-      .then((woken) => {
-        if (!woken) {
-          raiseNotice(row, line, words);
-        }
-      })
-      .catch((error: unknown) => {
+      .commentTask(
+        taskProjectOf(cause),
+        cause.taskId,
+        `${sessionLink(row.id, deps.name(row))} (${row.harness ?? "unknown"}) hit this cause: ${line}.`,
+        `fleet-watch-hit:${cause.fingerprint}:${row.id}`
+      )
+      .catch((error: unknown) =>
         log(
           row,
           row.id,
-          `Caw was not woken: ${error instanceof Error ? error.message : String(error)}`
-        );
-        raiseNotice(row, line, words);
-      });
+          `its hit was not commented on its cause's task: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
   };
 
-  /** Carries out a decision; answers what the triage reads back. */
-  const decide = (
-    triage: Triage,
-    decision: TriageDecision,
-    words: string,
-    reason: string
-  ): string => {
-    const row = rowOf(triage.watched);
-    const watch = watches.get(triage.watched);
-    triage.decided = decision;
-    const signals = triage.lines.join(" · ");
-    log(row, triage.watched, `triage decided ${decision}: ${reason}`);
-    if (!(row && watch?.episode?.id === triage.episode)) {
-      deps.line(
-        triage.watched,
-        `${signals} · it moved on before triage decided\nTriage said ${decision}: ${reason}`
+  /**
+   * A cause's overseer run (story 12): a trigger on thing `cause` in the
+   * cause's project, which starts one run or tells the one on it, so every
+   * session on one cause reaches one run. A Fleet project cause wakes only
+   * while the stuck session's own project would start one (`gate`). A wake
+   * that starts nothing at rung 2 goes to the person; any other is woken
+   * again by the cause's next qualifying hit.
+   */
+  const wakeCause = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    line: string,
+    why: "second" | "steward" | "person" | "regression",
+    kind?: FleetWatchSignal
+  ): void => {
+    const cause = episode.hit
+      ? db.fleetWatch.cause(episode.hit.cause)
+      : undefined;
+    if (!cause) {
+      return;
+    }
+    const own = recordsProjectOf(db, row);
+    const name = `${cause.tool}: ${clip(cause.identity, LINE_DETAIL)}`;
+    log(row, row.id, `cause ${cause.fingerprint} woken (${why}): ${line}`);
+    deps
+      .route(cause.projectId, {
+        kind: "fleet-watch",
+        thing: { kind: "cause", id: cause.fingerprint, name },
+        what: `Fleet watch: ${sessionLink(row.id, deps.name(row))} ${causeWords.woke[why]}: ${line}.`,
+        delta: causeBrief(cause, row, watch, episode),
+        who: "fleet watch",
+        ...(cause.projectId === own ? {} : { gate: own }),
+      })
+      .then((routed) => {
+        switch (routed.to) {
+          case "fresh":
+          case "owner":
+            deps.line(
+              row.id,
+              `${line} · ${triageWords.started}\n${sessionLink(routed.instanceId, triageTitle(name))}`
+            );
+            return;
+          case "held":
+          case "lost":
+            log(row, row.id, `cause's run did not start: ${routed.why}`);
+            if (why === "steward" && kind) {
+              tellPerson(row, watch, episode, kind, routed.why);
+            }
+            return;
+          default:
+            unhandled("route", routed);
+        }
+      })
+      .catch((error: unknown) =>
+        log(
+          row,
+          row.id,
+          `cause's run did not start: ${error instanceof Error ? error.message : String(error)}`
+        )
       );
-      return "The session moved on before you decided, so nothing was done. End your turn.";
-    }
-    const { steward } = triage;
-    // With no steward session, a nudge is the person's to read.
-    const done =
-      decision === "nudge" && steward.kind === "you" ? "tell" : decision;
-    const line = `${signals} · ${decisionWords(done, steward.name)}`;
-    deps.line(row.id, `${line}\n${reason}`);
-    if (done === "nudge") {
-      nudge(row, steward, line, words);
-    } else if (done === "interrupt") {
-      deps.interrupt(row.id);
-    } else if (done === "stop") {
-      deps.stop(row.id);
-    } else if (done === "tell") {
-      raiseNotice(row, signals, words || reason);
-    }
-    // The steward's own line, where the nudge itself is not it.
-    const stewardId = stewardSession(steward);
-    if (done !== "nudge" && stewardId && stewardId !== row.id) {
-      deps.line(stewardId, `${deps.name(row)}: ${line}\n${reason}`);
-    }
-    return `Done: ${decisionWords(done, steward.name)}. End your turn now.`;
   };
+
+  /** What a cause's overseer run reads: the cause, every session on it, and the session that woke it, its work, its words and its steps. */
+  const causeBrief = (
+    cause: FleetCauseRow,
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode
+  ): string =>
+    [
+      `Cause ${cause.fingerprint}: the ${cause.signal} signal on \`${cause.tool}\`, known by: ${cause.identity}.`,
+      `Its sessions, oldest first:\n${db.fleetWatch
+        .hitsOf({ projectId: cause.projectId, fingerprint: cause.fingerprint })
+        .map(
+          (hit) =>
+            `- ${hit.instanceId} (${hit.harness}): ${hit.line}${hit.toldPersonAt ? "; the person was told" : ""}${hit.closedBy ? `; closed by ${hit.closedBy}` : ""}`
+        )
+        .join("\n")}`,
+      `The session that woke it: ${briefOf(row, watch, episode)}`,
+    ].join("\n\n");
 
   // --- the stream ----------------------------------------------------------------
 
+  /** Calls, each kept until its result comes (observeResults): a call alone is no evidence. */
   const observeCalls = (
-    id: string,
     watch: Watch,
     message: NeutralMessage & { type: "assistant" }
   ) => {
+    watch.messages += 1;
     for (const block of message.message.content) {
       if (block.type === "text" && block.text.trim()) {
-        note(watch, clip(block.text.trim(), SAID_LIMIT));
+        const said = clip(block.text.trim(), SAID_LIMIT);
+        note(watch, said);
+        // What it says after it was told: its steward's evidence (story 7).
+        if (watch.episode && watch.episode.rung >= 1) {
+          watch.episode.said = [...watch.episode.said, said].slice(-SAID_KEPT);
+        }
       }
       if (block.type !== "tool_use") {
         continue;
       }
       note(watch, clip(`→ ${block.name} ${stable(block.input)}`, ENTRY_LIMIT));
-      if (FILE_CHANGE_TOOLS.has(block.name.toLowerCase())) {
-        watch.changedThisTurn = true;
-        watch.quietTurns = 0;
-        closeSignals(id, watch, ["error", "repeat", "quiet"]);
-      }
-      countCall(
+      const call = pendingOf(block.name, block.input, watch.messages);
+      watch.called ||= !call.wait;
+      watch.pending.set(block.id, call);
+    }
+  };
+
+  /** A call as it waits for its result. */
+  const pendingOf = (name: string, raw: unknown, message: number): Pending => {
+    const input = isRecord(raw) ? raw : {};
+    const own = cawcoToolOf(name);
+    const lower = name.toLowerCase();
+    const done =
+      TODO_TOOLS.has(lower) || own === TODO_WRITE
+        ? todosDone(input)
+        : undefined;
+    return {
+      input: stable(input),
+      key: callKey(name, input),
+      tool: own ?? lower,
+      cawco: own !== undefined,
+      message,
+      wait: own !== undefined && DESIGNED_WAITS.has(own),
+      changes: FILE_CHANGE_TOOLS.has(lower) ? changesOf(input) : [],
+      ...(done === undefined ? {} : { todosDone: done }),
+    };
+  };
+
+  /** `repeat`: the same call answered the same way, in a row; calls of one message count once. */
+  const countRepeat = (
+    id: string,
+    watch: Watch,
+    call: Pending,
+    answer: string,
+    evidence: Evidence
+  ): void => {
+    const key = `${call.key}\0${answer}`;
+    if (watch.last?.key !== key) {
+      watch.last = { key, count: 1, message: call.message };
+      closeSignals(watch, ["repeat"]);
+      return;
+    }
+    if (watch.last.message === call.message) {
+      return;
+    }
+    watch.last = { key, count: watch.last.count + 1, message: call.message };
+    if (watch.last.count >= FLEET_WATCH_LIMITS.sameCall) {
+      watch.evidence.set("repeat", evidence);
+      watch.seen.set("repeat", {
+        tool: call.tool,
+        identity: identityOf(id, call, evidence.result),
+        fleet: call.cawco,
+      });
+      openSignal(id, watch, "repeat", signalLine("repeat", call.tool));
+    }
+  };
+
+  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause. */
+  const identityOf = (id: string, call: Pending, text: string): string =>
+    call.cawco
+      ? refusalIdentity(text, deps.heard(id, call.tool))
+      : `clause ${firstClause(text)}`;
+
+  /**
+   * `error`: the same error identity again in recent turns, a file change
+   * between or not: a CawCo tool's by the refusal it was sent (core
+   * `refusalIdentity`, as usability feedback names it), any other's by its
+   * first clause (core `firstClause`).
+   */
+  const countError = (
+    id: string,
+    watch: Watch,
+    call: Pending,
+    text: string
+  ): void => {
+    const identity = identityOf(id, call, text);
+    const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
+    watch.errors = [
+      ...watch.errors.filter((each) => each.turn > since),
+      { identity, tool: call.tool, turn: watch.turn },
+    ];
+    const same = watch.errors.filter((each) => each.identity === identity);
+    if (same.length >= FLEET_WATCH_LIMITS.sameError) {
+      watch.evidence.set("error", {
+        tool: call.tool,
+        input: call.input,
+        result: text,
+      });
+      watch.seen.set("error", { tool: call.tool, identity, fleet: call.cawco });
+      openSignal(
         id,
         watch,
-        block.name,
-        isRecord(block.input) ? block.input : {}
+        "error",
+        signalLine("error", clip(text.split("\n")[0] ?? text, LINE_DETAIL))
       );
     }
   };
 
-  /** One call toward `repeat`: the same call again counts, a different one closes it, one that {@link neverRepeats} is neither. */
-  const countCall = (
-    id: string,
-    watch: Watch,
-    name: string,
-    input: Record<string, unknown>
-  ): void => {
-    if (neverRepeats(name)) {
-      return;
+  /** `error` while its errors stand at the limit in the window: a tool that answered clean, or turns gone by, close it. */
+  const settleErrors = (watch: Watch): void => {
+    const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
+    watch.errors = watch.errors.filter((each) => each.turn > since);
+    const counts = new Map<string, number>();
+    for (const each of watch.errors) {
+      counts.set(each.identity, (counts.get(each.identity) ?? 0) + 1);
     }
-    const key = callKey(name, input);
-    if (watch.last?.key === key) {
-      watch.last.count += 1;
-    } else {
-      watch.last = { key, count: 1 };
-      closeSignals(id, watch, ["repeat"]);
-    }
-    if (watch.last.count >= FLEET_WATCH_LIMITS.sameCall) {
-      openSignal(id, watch, "repeat", signalLine("repeat", name));
+    if (
+      ![...counts.values()].some(
+        (count) => count >= FLEET_WATCH_LIMITS.sameError
+      )
+    ) {
+      closeSignals(watch, ["error"]);
     }
   };
 
-  const observeErrors = (
+  /**
+   * A file change that landed: `flip` when one of its changes lands on its
+   * file for the {@link FLEET_WATCH_LIMITS} `sameCall`th time, other changes
+   * between; a change that file never had before closes it and is progress.
+   */
+  const landed = (id: string, watch: Watch, call: Pending): boolean => {
+    let isNew = false;
+    for (const { file, change } of call.changes) {
+      const changes = watch.files.get(file) ?? new Map<string, number>();
+      watch.files.set(file, changes);
+      const times = (changes.get(change) ?? 0) + 1;
+      changes.set(change, times);
+      if (times >= FLEET_WATCH_LIMITS.sameCall) {
+        watch.evidence.set("flip", {
+          tool: call.tool,
+          input: call.input,
+          result: file,
+        });
+        watch.seen.set("flip", {
+          tool: call.tool,
+          identity: `file ${fileOf(id, file)}`,
+          fleet: false,
+        });
+        openSignal(id, watch, "flip", signalLine("flip", file));
+      } else if (times === 1) {
+        isNew = true;
+      }
+    }
+    if (isNew) {
+      closeSignals(watch, ["flip"]);
+    }
+    return isNew;
+  };
+
+  /** Tool results, each paired with its call by its tool_use id. */
+  const observeResults = (
     id: string,
     watch: Watch,
     message: NeutralMessage & { type: "user" }
@@ -943,36 +1779,76 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     for (const block of content) {
-      if (block.type !== "tool_result" || !block.is_error) {
+      if (block.type !== "tool_result") {
         continue;
       }
+      const call = watch.pending.get(block.tool_use_id);
+      watch.pending.delete(block.tool_use_id);
       const text = resultText(block.content).trim();
-      note(watch, clip(`✗ ${text}`, ENTRY_LIMIT));
+      const error = block.is_error === true;
+      note(watch, clip(`${error ? "✗" : "←"} ${text}`, ENTRY_LIMIT));
       // CawCo's word that a machine was slow or away is the machine's
-      // state, not the session's loop: never counted here. A machine lost
-      // for good is said once, by its contact rule (machine-contact.ts).
-      // 2026-10-20, obelisk: one 10 s read of the hub's own machine, missed
-      // three times, reached the owner as "Same error 3 times".
-      if (isMachineSilence(text)) {
-        continue;
-      }
-      watch.errorThisTurn = true;
-      const key = errorKey(text);
-      const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
-      watch.errors = [
-        ...watch.errors.filter((each) => each.turn > since),
-        { key, turn: watch.turn },
-      ];
-      const same = watch.errors.filter((each) => each.key === key).length;
-      if (same >= FLEET_WATCH_LIMITS.sameError) {
-        openSignal(
-          id,
-          watch,
-          "error",
-          signalLine("error", clip(text.split("\n")[0] ?? text, 60))
-        );
+      // state, not the session's loop: never counted. A machine lost for
+      // good is said once, by its contact rule (machine-contact.ts).
+      // 2026-10-20, build-box: one 10 s read of the hub's own machine,
+      // missed three times, reached the owner as "Same error 3 times".
+      if (call && !call.wait && !(error && isMachineSilence(text))) {
+        answered(id, watch, call, { error, text });
       }
     }
+  };
+
+  /** One call's result: toward `repeat` and `error`, and progress when a check's answer changed, a to-do was done or a file took a new change. */
+  const answered = (
+    id: string,
+    watch: Watch,
+    call: Pending,
+    { error, text }: { error: boolean; text: string }
+  ): void => {
+    const answer = `${error ? "!" : ""}${hashOf(text.replace(SPACE, " "))}`;
+    countRepeat(id, watch, call, answer, {
+      tool: call.tool,
+      input: call.input,
+      result: text,
+    });
+    const before = watch.results.get(call.key);
+    watch.results.set(call.key, answer);
+    if (error) {
+      countError(id, watch, call, text);
+      return;
+    }
+    watch.errors = watch.errors.filter((each) => each.tool !== call.tool);
+    settleErrors(watch);
+    const changed = before !== undefined && before !== answer;
+    const done = (call.todosDone ?? 0) > watch.todosDone;
+    if (call.todosDone !== undefined) {
+      watch.todosDone = call.todosDone;
+    }
+    const landedNew = call.changes.length > 0 && landed(id, watch, call);
+    if (changed || done || landedNew) {
+      moved(id, watch);
+    }
+  };
+
+  /** The agent stopped a turn that failed the same way again (core `REPEATED_FAILURE`): `failure`. */
+  const observeFailure = (id: string, watch: Watch, words: string) => {
+    note(watch, clip(`✗ ${words}`, ENTRY_LIMIT));
+    watch.evidence.set("failure", {
+      tool: "its turn",
+      input: "",
+      result: words,
+    });
+    watch.seen.set("failure", {
+      tool: `harness:${rowOf(id)?.harness ?? "unknown"}`,
+      identity: `clause ${firstClause(words)}`,
+      fleet: true,
+    });
+    openSignal(
+      id,
+      watch,
+      "failure",
+      signalLine("failure", clip(words.split("\n")[0] ?? words, LINE_DETAIL))
+    );
   };
 
   const observe = (id: string, message: NeutralMessage) => {
@@ -981,57 +1857,78 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (known) {
       known.lastOutputAt = Date.now();
       if (known.open.has("stall")) {
-        closeSignals(id, known, ["stall"]);
+        closeSignals(known, ["stall"]);
       }
     }
+    if (on) {
+      read(id, known, message);
+    }
+  };
+
+  /** A frame read for what it says: a call, a result, the agent's word of a repeated failure. */
+  const read = (
+    id: string,
+    known: Watch | undefined,
+    message: NeutralMessage
+  ): void => {
+    if (message.type === "system") {
+      const watch =
+        message.subtype === REPEATED_FAILURE
+          ? (known ?? watchOf(id))
+          : undefined;
+      if (watch) {
+        observeFailure(id, watch, message.content ?? "");
+      }
+      return;
+    }
+    // A subagent's frames are its parent's tool call, not the session's own steps.
     if (
-      !on ||
       (message.type !== "assistant" && message.type !== "user") ||
       message.parent_tool_use_id
     ) {
       return;
     }
-    // A subagent's frames (above) are its parent's tool call, not the session's own steps.
     const watch = known ?? watchOf(id);
     if (!watch) {
       return;
     }
     if (message.type === "assistant") {
-      observeCalls(id, watch, message);
+      observeCalls(watch, message);
     } else {
-      observeErrors(id, watch, message);
+      observeResults(id, watch, message);
     }
   };
 
   const endTurn = (id: string, result: NeutralMessage & { type: "result" }) => {
-    const triage = running.get(id);
-    if (triage) {
-      triage.ended();
-      return;
-    }
     const watch = on ? watchOf(id) : undefined;
     if (!watch) {
       return;
     }
-    const changed = watch.changedThisTurn;
-    const errored = watch.errorThisTurn;
-    watch.changedThisTurn = false;
-    watch.errorThisTurn = false;
-    closeSignals(id, watch, ["stall"]);
+    const { called, progress } = watch;
+    watch.called = false;
+    watch.progress = false;
+    watch.pending.clear();
+    closeSignals(watch, ["stall"]);
     // An interrupted turn is a person's or a steward's hand, not the session's work.
     if (result.subtype === "aborted") {
       return;
     }
     watch.turn += 1;
-    if (!(result.is_error || errored)) {
-      closeSignals(id, watch, ["error"]);
+    settleErrors(watch);
+    if (!result.is_error) {
+      closeSignals(watch, ["failure"]);
+      progressed(id, watch);
     }
-    if (changed) {
+    // Jev's cue counts the turns that worked and moved nothing; a turn
+    // that made no call of its own is a work item's own count
+    // (work-items.ts `quietTurn`).
+    if (!called || progress) {
       return;
     }
     watch.quietTurns += 1;
-    if (watch.quietTurns >= FLEET_WATCH_LIMITS.quietTurns) {
-      openSignal(id, watch, "quiet", signalLine("quiet"));
+    const row = rowOf(id);
+    if (watch.quietTurns >= FLEET_WATCH_LIMITS.quietTurns && row) {
+      askSemantic(row, watch);
     }
   };
 
@@ -1053,18 +1950,23 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     const now = Date.now();
-    const limit = FLEET_WATCH_LIMITS.stallMinutes * 60_000;
     for (const [id, watch] of watches) {
       if (
         !watch.busy ||
         watch.open.has("stall") ||
-        now - watch.lastOutputAt < limit ||
+        now - watch.lastOutputAt <
+          FLEET_WATCH_LIMITS.stallMinutes * MINUTE_MS ||
         deps.asking(id)
       ) {
         continue;
       }
       const row = rowOf(id);
       if (row?.status === "running" && deps.online(row.machineId)) {
+        watch.seen.set("stall", {
+          tool: `harness:${row.harness ?? "unknown"}`,
+          identity: "stall",
+          fleet: true,
+        });
         openSignal(id, watch, "stall", signalLine("stall"));
       }
     }
@@ -1091,12 +1993,17 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       guarded(id, () => pulse(id, busy)),
 
     /**
-     * You sent to the session: its notice is yours now, and goes; but for a
+     * You sent to the session: a fresh window, its episode and every count
+     * gone ({@link fresh}). Its notice is yours now, and goes; but for a
      * blocked work item's (work-items.ts `blockIfMissing`), which stands
      * until the block clears ({@link untell}): your words start nothing
      * while what its session needs is missing.
      */
     humanSend(id: string): void {
+      const watch = watches.get(id);
+      if (watch) {
+        fresh(watch);
+      }
       const [row] = deps.db.getInstancesByIds([id]);
       const item = row?.workItemId
         ? deps.db.workItem(row.workItemId)
@@ -1105,6 +2012,15 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         return;
       }
       dropNotice(id);
+    },
+
+    /** A session sent to it: from a session above it (reach.ts `above`), every count starts over, its rung kept. */
+    wordFrom(id: string, from: string): void {
+      const watch = watches.get(id);
+      const row = watch ? rowOf(id) : undefined;
+      if (watch && row && deps.above(row).has(from)) {
+        heardFromAbove(watch);
+      }
     },
 
     /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. */
@@ -1128,9 +2044,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
      * notice goes: there is nothing left to act on.
      */
     forget(id: string): void {
+      closeHit(watches.get(id)?.episode, "ended");
       watches.delete(id);
-      ignored.delete(id);
-      running.get(id)?.gone();
       dropNotice(id);
     },
 
@@ -1138,6 +2053,25 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     itemEnded(item: { instanceId: string | null }): void {
       if (item.instanceId) {
         dropNotice(item.instanceId);
+      }
+    },
+
+    /**
+     * Usability feedback turned on: each cause judged CawCo's bug whose task
+     * is still the draft is posted now, as the session that hit it last.
+     */
+    feedbackOn(): void {
+      for (const cause of db.fleetWatch.unposted()) {
+        const [last] = db.fleetWatch
+          .hitsOf({
+            projectId: cause.projectId,
+            fingerprint: cause.fingerprint,
+          })
+          .toReversed();
+        const actor = last ? rowOf(last.instanceId) : undefined;
+        if (actor) {
+          postCause(actor, cause, undefined);
+        }
       }
     },
 
@@ -1149,32 +2083,30 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       on = next;
       if (!next) {
         watches.clear();
-        queue.length = 0;
       }
     },
 
-    /** `triage_decide`, which only a triage run may call. */
+    /** `triage_decide`, which only an overseer run on a session may call, once. */
     tools(actor: InstanceRow | undefined) {
       return [
-        TRIAGE_DECIDE_DEFINITION.run(({ decision, words, reason }) => {
-          const triage = actor ? running.get(actor.id) : undefined;
-          if (!triage) {
+        TRIAGE_DECIDE_DEFINITION.run((asked) => {
+          const thing = hubParentOf(actor?.parentInstanceId);
+          if (!(
+            actor?.role === "overseer" &&
+            thing?.kind === "thing" &&
+            (thing.thing.kind === "session" || thing.thing.kind === "cause")
+          )) {
             throw new Error(
-              "Only a fleet-watch triage run decides, and this session is not one."
+              "Only fleet watch's overseer run decides, and this session is not one."
             );
           }
-          if (triage.decided) {
-            throw new Error(
-              `You already decided (${triage.decided}). End your turn.`
-            );
+          const already = runsDecided.get(actor.id);
+          if (already) {
+            throw new Error(`You already decided (${already}).`);
           }
-          const said = words?.trim() ?? "";
-          if ((decision === "nudge" || decision === "tell") && !said) {
-            throw new Error(
-              `A ${decision} needs \`words\`: what ${decision === "nudge" ? "the session's parent" : "the person"} reads.`
-            );
-          }
-          return Promise.resolve(decide(triage, decision, said, reason));
+          const decided = decidedOf(asked, thing.thing.kind === "cause");
+          runsDecided.set(actor.id, decided.action);
+          return Promise.resolve(decide(actor, decided));
         }),
       ];
     },
@@ -1185,21 +2117,82 @@ export type FleetWatch = ReturnType<typeof createFleetWatch>;
 
 const TRIAGE_DECIDE_DEFINITION = defineTool(
   "triage_decide",
-  "Your one decision on the session you were briefed on: nudge, interrupt, stop, tell or leave. Use it once, then end your turn.",
+  "Your one decision on what you were briefed on, a stuck session or a cause: what happens to the sessions stuck on it, and, for a cause, what it is. Use it once; it ends your run.",
   {
-    decision: z
+    action: z
       .enum(TRIAGE_DECISIONS)
       .describe(
-        "nudge: its steward reads `words`. interrupt: cut its turn. stop: stop its process. tell: the person reads `words`. leave: nothing."
+        "For the sessions still stuck on it. steer: each reads `words` as its steward's word. interrupt: cut its turn. stop: stop its process. tell: the person reads `words`. leave: nothing until it moves."
       ),
+    cause: z
+      .enum(CAUSE_KINDS)
+      .optional()
+      .describe(
+        "On a cause, required: cawco-bug (CawCo's own tools or harness are wrong), project-bug (the project's code is), missing-capability (a skill, MCP server or permission it needs; propose it with admin_skills_write or admin_mcp_servers_write first), brief (unclear or impossible as written), slip (the model's own mistake: nothing lasting)."
+      ),
+    finding: z
+      .string()
+      .trim()
+      .optional()
+      .describe(
+        "On a cause, required: what happens and why, with the evidence quoted. A bug's task holds it; a brief's writer reads it."
+      ),
+    title: z
+      .string()
+      .trim()
+      .optional()
+      .describe("For a bug: what should have happened, in one line."),
     words: z
       .string()
       .optional()
-      .describe("For nudge and tell: what the steward or the person reads."),
-    reason: z.string().trim().min(1).describe("One line: why."),
+      .describe("For steer and tell: what each session or the person reads."),
+    reason: z.string().trim().min(1).describe("One line: why this action."),
   },
   sentence
 );
+
+/** A run's decision, as the hub carries it out. */
+interface Decided {
+  action: TriageDecision;
+  cause?: CauseKind;
+  finding?: string;
+  reason: string;
+  title?: string;
+  words: string;
+}
+
+/** The decision a run asked, held to what its action and its thing need. */
+const decidedOf = (
+  asked: {
+    action: TriageDecision;
+    cause?: CauseKind | undefined;
+    finding?: string | undefined;
+    reason: string;
+    title?: string | undefined;
+    words?: string | undefined;
+  },
+  onCause: boolean
+): Decided => {
+  const words = asked.words?.trim() ?? "";
+  if ((asked.action === "steer" || asked.action === "tell") && !words) {
+    throw new Error(
+      `A ${asked.action} needs \`words\`: what ${asked.action === "steer" ? "each stuck session" : "the person"} reads.`
+    );
+  }
+  if (onCause && !(asked.cause && asked.finding)) {
+    throw new Error(
+      "A cause needs its `cause` and its `finding`: what it is, and what happens and why."
+    );
+  }
+  return {
+    action: asked.action,
+    words,
+    reason: asked.reason,
+    ...(asked.cause ? { cause: asked.cause } : {}),
+    ...(asked.finding ? { finding: asked.finding } : {}),
+    ...(asked.title ? { title: asked.title } : {}),
+  };
+};
 
 /** The tools as a listing reads them, before any session's handlers are bound. */
 export const TRIAGE_DEFINITIONS = [TRIAGE_DECIDE_DEFINITION.listed()];

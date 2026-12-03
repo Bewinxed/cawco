@@ -12,11 +12,8 @@
  */
 import { dateOf, EXPIRES, type Fact } from "../tray.svelte";
 import type { Form, Press, StateWords } from "../words";
-import { HEADSCALE_USER } from "../words";
+import { HEADSCALE_USER, hubMachine } from "../words";
 import { type AddressFlow, type Cause, PEER } from "./flow.svelte";
-
-/** The machine CawCo's hub runs on, as the drawing names it. */
-const HUB_MACHINE = "obelisk";
 
 /** A failure's words: what happened, why and the way out, its buttons. */
 function failureWords(
@@ -32,8 +29,8 @@ function failureWords(
   switch (cause) {
     case "stopped":
       return {
-        title: `${net} stopped on ${HUB_MACHINE}`,
-        line: `${flow.name} signs out with it. Start ${net} on ${HUB_MACHINE}; CawCo checks again by itself.`,
+        title: `${net} stopped on ${hubMachine(flow)}`,
+        line: `${flow.name} signs out with it. Start ${net} on ${hubMachine(flow)}; CawCo checks again by itself.`,
         button: "Check again",
       };
     case "unsupported":

@@ -30,6 +30,8 @@
   import type { CawFeed } from "#lib/cawco/home/caw-feed.svelte.js";
   import type {
     AskItem,
+    ConversationItem,
+    NeedsEntry,
     NeedsItem,
   } from "#lib/cawco/home/home-state.svelte.js";
   import { markHue } from "#lib/cawco/mark.js";
@@ -236,8 +238,8 @@
   /** Five logins, two of them keys, two still lacking machines. */
   const MOVED: MovedLogin[] = [
     login(
-      account("a1", "design@petralab.ai", "anthropic", "orange"),
-      "design@petralab.ai",
+      account("a1", "design@example.com", "anthropic", "orange"),
+      "design@example.com",
       "from Claude Code on build-box",
       0,
       5
@@ -250,8 +252,8 @@
       4
     ),
     login(
-      account("a3", "marketing@petralab.ai", "openai", "green"),
-      "marketing@petralab.ai",
+      account("a3", "you@example.com", "openai", "green"),
+      "you@example.com",
       "from pi on build-box",
       0,
       3
@@ -264,8 +266,8 @@
       2
     ),
     login(
-      account("a5", "rand@petralab.ai", "anthropic", "blue"),
-      "rand@petralab.ai",
+      account("a5", "rand@example.com", "anthropic", "blue"),
+      "rand@example.com",
       "from Claude Code on studio-mac",
       0,
       1
@@ -317,14 +319,28 @@
       stale: false,
     };
   };
-  const NEEDS: NeedsItem[] = [
+  /** A conversation with its one ask waiting, as home-state gathers it. */
+  const conversation = (one: AskItem): ConversationItem => ({
+    kind: "conversation",
+    key: `conversation:${one.instanceId}`,
+    instanceId: one.instanceId,
+    title: one.title,
+    cwd: one.cwd,
+    machineId: one.machineId,
+    project: one.project,
+    items: [one],
+    raisedAt: one.raisedAt ?? 0,
+    stale: false,
+    waiting: 1,
+  });
+  const NEEDS: NeedsEntry[] = [
     ask({
       key: "s1",
       title: "Answer a question in anbar",
       project: "anbar",
       machine: "build-box",
       os: "linux-x64",
-      cwd: "/home/sam/anbar",
+      cwd: "/home/you/anbar",
       toolName: "AskUserQuestion",
       input: {
         questions: [
@@ -348,15 +364,15 @@
       project: "cockpit",
       machine: "studio-mac",
       os: "darwin-arm64",
-      cwd: "/Users/sam/cockpit",
+      cwd: "/Users/you/cockpit",
       toolName: "Bash",
       input: { command: "bun run build" },
       summary: "Run bun run build in apps/dashboard",
       minutes: 3,
     }),
-  ];
+  ].map(conversation);
 
-  let needs = $state.raw<NeedsItem[]>([]);
+  let needs = $state.raw<NeedsEntry[]>([]);
   let updated = $state.raw<Notice | null>(null);
   let moved = $state.raw<MovedLogin[]>([]);
   /** Bumped by Reset: a fresh panel, its fold shut. */

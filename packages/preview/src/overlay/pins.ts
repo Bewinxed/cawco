@@ -115,6 +115,7 @@ import {
   pageScrolls,
   unpadFoot,
 } from "./scrollers";
+import { steadyFrame } from "./steady-frame";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -585,6 +586,8 @@ export function startPins(deps: PinsDeps): Pins {
 
   /** Each pin standing on the page: where, and its pill. */
   const placed = new Map<string, Placed>();
+  /** Each pin the last draw looked for, placed or not (`placedOn`). */
+  let looked = new Set<string>();
   /** The comment being written: where it stands, and its pill. */
   let drafted: (DraftTarget & { spot?: Spot; pill?: HTMLElement }) | null =
     null;
@@ -724,9 +727,13 @@ export function startPins(deps: PinsDeps): Pins {
       }
       const read = deps.anchorOf(found.el);
       const now = reread(pin.id, pin.anchor, read, found.by);
-      if (now || pin.movedAt) {
+      const anchor = now ?? madeAs(pin.anchor, read);
+      // A place is written only as this view reads it back: one it would
+      // find nothing by stands missing on the next draw, is moved aside, is
+      // found again here, and is written again, for ever.
+      if ((now || pin.movedAt) && deps.locate(anchor)?.el === found.el) {
         const { movedAt: _moved, ...rest } = pin;
-        moves.push({ ...rest, anchor: now ?? madeAs(pin.anchor, read) });
+        moves.push({ ...rest, anchor });
       }
     }
     return moves;
@@ -1296,6 +1303,7 @@ export function startPins(deps: PinsDeps): Pins {
       return;
     }
     const { all, moves } = pinsNow(following);
+    looked = new Set(all.map((pin) => pin.id));
     if (!following) {
       fitToPage(room, insetFor !== null || footKept());
       judgedAt = judgedNow();
@@ -1355,6 +1363,7 @@ export function startPins(deps: PinsDeps): Pins {
   /** No pill on the page: each layer holds its styles alone, and every row's name is off its element. */
   const drawNothing = () => {
     placed.clear();
+    looked = new Set();
     for (const held of layers.values()) {
       holdIn(held, held.firstElementChild ? [held.firstElementChild] : []);
     }
@@ -1529,22 +1538,16 @@ export function startPins(deps: PinsDeps): Pins {
   );
   // The viewport's width crossed one of the page's breakpoints: which pins
   // this view judges, and why it draws none of the rest, may have changed.
-  // Where each pill stands, CSS keeps.
-  let resized = 0;
-  addEventListener(
-    "resize",
-    () => {
-      if (!resized) {
-        resized = requestAnimationFrame(() => {
-          resized = 0;
-          if (judgedNow() !== judgedAt) {
-            draw();
-          }
-        });
-      }
-    },
-    { passive: true }
-  );
+  // Where each pill stands, CSS keeps. Judged once the window's size holds
+  // (steady-frame.ts): on each frame of a drag, every pin was judged again.
+  const judgeAgain = () => {
+    if (judgedNow() !== judgedAt) {
+      draw();
+    }
+  };
+  addEventListener("resize", () => steadyFrame(judgeAgain), {
+    passive: true,
+  });
   // Asking for less motion stops a live dot's breath at once, and asking
   // for it again starts it, in step (DESIGN.md, The Reduced Motion Rule).
   matchMedia("(prefers-reduced-motion: no-preference)").addEventListener(
@@ -1791,6 +1794,16 @@ export function startPins(deps: PinsDeps): Pins {
               : []
           )
         : [],
+    placedOn: (id) => {
+      if (!looked.has(id)) {
+        return null;
+      }
+      const el = placed.get(id)?.el ?? null;
+      if (!el) {
+        return { el: null };
+      }
+      return el.isConnected ? { el } : null;
+    },
     standingOn: () => [
       ...[...placed.values()].map(({ el }) => el),
       ...(drafted ? [drafted.el] : []),

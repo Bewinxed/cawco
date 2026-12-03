@@ -11,7 +11,7 @@
  * left running. A stage is no session's: the hub keeps a preview waiting on
  * the person up for as long as it waits (hub artifacts service
  * `keepWaitingUp`), so a boundary kept while its server ran was kept for
- * good, and with it the session keeper that held it. On obelisk the keeper of
+ * good, and with it the session keeper that held it. On build-box the keeper of
  * nightly 8333 held no session on 19 Nov, only eight pins' boundaries, their
  * Vite servers and a headless Chromium (173 processes, 2.3 GB), and never
  * retired (binary-update.ts `#retireKeepers` keeps a keeper while it holds a

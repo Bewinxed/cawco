@@ -35,6 +35,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { gitShort } from "@cawco/core/git-short";
 import { z } from "zod";
 import { baseRefOf } from "./openapi-inputs";
 import { newestNightly, nightliesAhead } from "./shipped";
@@ -148,6 +149,26 @@ const REWRITES: readonly Rewrite[] = [
     column: "project_notes.note",
     migration: "0477_offers_in_needs_you",
     why: "the hub no longer notes a routine, a task's wait, a design offer or a made repository in the project's conversation: those notes are deleted, the lines now on the routine's or task's comments and the offers in Needs you",
+  },
+  {
+    column: "task_triggers.target",
+    migration: "0497_memory_cut",
+    why: "the nightly memory run is gone: every trigger whose target is curator is deleted with its runs, checks and event routes, and its task file is cut from the project's folder as the hub starts (memory-cut.ts)",
+  },
+  {
+    column: "instances.role",
+    migration: "0497_memory_cut",
+    why: "the curator role is gone: a session whose role is curator is set to null, which roles.ts reads as the delegate it was",
+  },
+  {
+    column: "instances.owed_spawn",
+    migration: "0497_memory_cut",
+    why: "the curator role is gone: a spawn owed to a curator run loses its role, and the session spawns as the delegate it reads as",
+  },
+  {
+    column: "presence_clients.room",
+    migration: "0510_reading_room_widths",
+    why: "a room said one width per chat (transcriptPx, the list's, past a reply's column on a wide monitor) and reads into neither measurePx nor fullPx: every stored room is dropped, and each tab says its room again on its next beat",
   },
 ];
 
@@ -353,10 +374,7 @@ const unionNarrowings = (
   // The branch with `was`'s tag is the one its rows were meant for: say why it fails them.
   const meant = tries.find((_, i) => shown(branches[i] ?? {}) === shown(was));
   const closest = tries.toSorted((a, b) => a.length - b.length)[0] ?? [];
-  return [
-    `${said}no longer takes ${shown(was)}`,
-    ...(meant ?? (branches.length > 1 && closest.length > 3 ? [] : closest)),
-  ];
+  return [`${said}no longer takes ${shown(was)}`, ...(meant ?? closest)];
 };
 
 const requiredOf = (schema: Schema): string[] =>
@@ -565,6 +583,7 @@ const unquote = (name: string): string => name.replaceAll('"', "");
 const renamed = (key: string, tags: readonly string[]): string => {
   let [table = "", column = ""] = key.split(".");
   for (const tag of tags) {
+    // @limit external: format: a migration tag's four-digit number, NNNN_name (drizzle's journal)
     const snapshot = join(ROOT, SNAPSHOTS, `${tag.slice(0, 4)}_snapshot.json`);
     if (!existsSync(snapshot)) {
       continue;
@@ -646,7 +665,9 @@ for (const base of [
   if (!byCommit.has(commit)) {
     byCommit.set(
       commit,
-      base.label === "the base" ? `the base ${commit.slice(0, 12)}` : base.label
+      base.label === "the base"
+        ? `the base ${gitShort(HUB, commit)}`
+        : base.label
     );
   }
 }

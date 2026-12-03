@@ -134,36 +134,22 @@ export default {
         // scripts/check.ts
         "scripts/shell-bodies-check.ts",
         // scripts/check.ts
-        "scripts/memory-cutover-check.ts",
-        // scripts/check.ts, beside spacing-ratchet.ts
         "scripts/tailwind-draws-check.ts",
-        // scripts/check.ts
-        "scripts/token-grid-check.ts",
         // Never imported: `golar tsc -b` type-checks its `@ts-expect-error` lines, the tool door's proof (scripts/lib/tool-call.ts).
         "scripts/lib/tool-call.fixtures.ts",
         // scripts/check.ts
         "scripts/runtime-bundles-check.ts",
+        // scripts/check.ts, beside runtime-bundles-check.ts
+        "scripts/binary-bundle-check.ts",
         // scripts/check.ts, beside css-scope-check.ts
         "scripts/import-rules-check.ts",
         // scripts/check.ts, beside css-scope-check.ts
-        "scripts/escape-hatch-ratchet.ts",
-        // scripts/check.ts, beside css-scope-check.ts
-        "scripts/stale-references-check.ts",
-        // scripts/check.ts, beside css-scope-check.ts
         "scripts/browser-core-check.ts",
         // scripts/check.ts
-        "scripts/style-residual-check.ts",
-        // scripts/check.ts
-        "scripts/relics-check.ts",
-        // scripts/check.ts
-        "scripts/style-greps.ts",
-        // scripts/check.ts
         "scripts/tool-answer-check.ts",
-        "scripts/route-families-check.ts",
         "scripts/route-answers-check.ts",
         // scripts/check.ts
         "scripts/icon-imports-check.ts",
-        "scripts/icon-cut-check.ts",
         // scripts/check.ts
         "scripts/docker-client-check.ts",
         // scripts/check.ts, beside docker-client-check.ts
@@ -171,17 +157,17 @@ export default {
         // scripts/check.ts
         "scripts/fixed-ports-check.ts",
         // scripts/check.ts
-        "scripts/border-width-check.ts",
+        "scripts/cawco-prefix-check.ts",
         // scripts/check.ts
         "scripts/patched-dependencies-check.ts",
         // scripts/check.ts
-        "scripts/surface-briefs-check.ts",
-        // scripts/check.ts
-        "scripts/setup-draft-check.ts",
-        // scripts/check.ts
         "scripts/page-imports-check.ts",
         // scripts/check.ts
-        "scripts/preview-switcher-check.ts",
+        "scripts/flexoki-dark-check.ts",
+        // scripts/check.ts
+        "scripts/dashboard-languages-check.ts",
+        // scripts/check.ts
+        "scripts/apple-hold-check.ts",
         // scripts/check.ts
         "scripts/resolution-check.ts",
         // scripts/check.ts
@@ -202,8 +188,6 @@ export default {
         "scripts/binary/info-plist.ts",
         // The standalone binary's entry and its worker threads, each a Bun.build entrypoint: scripts/build-binary.ts.
         "scripts/binary/{entry,test-entry,transcript-worker,process-table-worker,loop-watch-worker,stores-worker,views-worker}.ts",
-        // Put in place of the `socket-activation` package by the binary build: scripts/build-binary.ts.
-        "scripts/binary/socket-activation.ts",
         // Loaded in place of core clock.ts by the end-to-end test builds: scripts/build-binary.ts.
         "scripts/binary/test-clock.ts",
         // Loaded in place of agent harnesses/index.ts by the test builds: scripts/build-binary.ts.
@@ -216,7 +200,7 @@ export default {
         "scripts/binary/smoke-browser.ts",
         // A Claude Code hook a person installs: scripts/hooks/README.md.
         "scripts/hooks/delegate-nudge.ts",
-        // Run on obelisk by artifacts/srt-eval/run-mac-checks.sh:192 and artifacts/srt-eval/mac-boundary-check.sh:23.
+        // Run on build-box by artifacts/srt-eval/run-mac-checks.sh:192 and artifacts/srt-eval/mac-boundary-check.sh:23.
         "artifacts/srt-eval/home-toolchains.ts",
         // Run by hand on each Codex version bump: packages/core/src/tools.ts `CODEX_VERSION`.
         "scripts/codex-protocol.ts",
@@ -265,6 +249,10 @@ export default {
         "@earendil-works/pi-tui",
         // tsconfig.paths.json:48 and bunfig.toml:1-3 (vaul-svelte, huntabyte/vaul-svelte#130)
         "bits-ui",
+        // apps/apple/scripts/icons.ts imports it, outside the project above while apps/apple is on hold.
+        "zod",
+        // No root file imports it: the root copy is there for its guide and source, node_modules/effect/AGENTS.md and node_modules/effect/src, which CLAUDE.md's "Learning more about Effect" sends agents to (.claude/skills/effect-ts/SKILL.md, step 1).
+        "effect",
       ],
     },
     "apps/dashboard": {
@@ -287,23 +275,15 @@ export default {
         // `$app/env` in the address preview build, an alias Knip does not follow: scripts/address-preview.vite.ts-43.
         "src/lib/cawco/address/flow/kit-env.ts",
         // scripts/check.ts
-        "scripts/specificity-trap.ts",
-        // scripts/check.ts
         "scripts/lib-import-check.ts",
         // scripts/check.ts
         "scripts/svelte-unused-css.ts",
-        // scripts/check.ts
-        "scripts/spacing-ratchet.ts",
-        // scripts/check.ts
-        "scripts/row-ratchet.ts",
         // scripts/check.ts
         "scripts/css-layers-check.ts",
         // scripts/check.ts
         "scripts/has-subject-check.ts",
         // scripts/check.ts
         "scripts/root-flip-check.ts",
-        // scripts/check.ts
-        "scripts/universal-key-check.ts",
         // scripts/check.ts
         "scripts/role-order.ts",
       ],
@@ -317,13 +297,7 @@ export default {
         // The planted mistakes scripts/outro-reads-check.ts reads, not code run.
         "!scripts/fixtures/**",
       ],
-      // The types TypeScript reads for the sibling .js modules that
-      // src/lib/cawco/own-origin.ts:2 and vite.config.ts:26 import. Knip resolves each import to
-      // the .js itself (node_modules/knip/dist/util/resolve.js:6 tries .js
-      // first), so it never sees the declaration read; no entry or plugin
-      // names it.
       ignoreFiles: [
-        "public-origin.d.ts",
         // The type TypeScript reads for each piece's bones a screen imports
         // (`allowArbitraryExtensions`: `x.bones.json` is typed by
         // `x.bones.d.json.ts`), written by scripts/bones.ts. Knip resolves
@@ -362,6 +336,8 @@ export default {
         "src/harnesses/opencode-plugin-module.ts",
         // The passkey bridge's service worker, which Chromium loads from its manifest: browser/passkey-extension/manifest.json.
         "browser/passkey-extension/background.js",
+        // The daemon's calculated copy of a workbook, built ahead of its caller: the file viewer serves it when it serves a workbook (task tsk-589, which lands after this one).
+        "src/office/calculated-copy.ts",
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `swift` there and `system_profiler` (src/browser/passkey-detect.ts) to find and scan a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "swift", "system_profiler"],

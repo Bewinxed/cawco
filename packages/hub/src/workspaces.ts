@@ -2,7 +2,8 @@ import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
-import { detach } from "@cawco/core/detach";
+import { makeJoin } from "@cawco/core/effect/join";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
 import { ownCommitsShell } from "@cawco/core/own-commits";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
@@ -11,6 +12,7 @@ import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import {
   STAGE_CLONE_MS,
   STAGE_READY_MS,
@@ -46,7 +48,8 @@ import {
   type WorkspaceUnlanded,
   type WorkspaceWorkEnd,
 } from "@cawco/core/workspace/controls";
-import AsyncLock from "async-lock";
+import { namedAndMore } from "@cawco/providers/names";
+import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import type { DbShape } from "./db";
@@ -57,7 +60,7 @@ import {
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
-import { soon } from "./lifetime";
+import { type HubLifetimeShape, soon } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import {
   CUT_COMMIT_GONE,
@@ -67,9 +70,8 @@ import {
 } from "./machine-answers";
 import { machineName } from "./machine-name";
 import type { CommandOptions } from "./machine-pause";
-import { handle } from "./presenters/words";
 import { makeProjectFolder, writeFolderFiles } from "./project-folder";
-import { LIVE, type Parent } from "./work-item-state";
+import { LIVE } from "./work-item-state";
 
 /**
  * What a held workspace holds that is nowhere else, as its machine read it
@@ -127,14 +129,9 @@ export interface ArchivedWorkspace {
   workspace: WorkspaceRow;
 }
 
-/** How many of a held workspace's excluded paths are named in words; the rest are counted. */
-const EXCLUDED_NAMED = 20;
-
 /** A held workspace's excluded paths in words ("a, b and 3 more"), or "" when it has none. */
 export const excludedNamed = (excluded: readonly string[] = []): string =>
-  excluded.length > EXCLUDED_NAMED
-    ? `${excluded.slice(0, EXCLUDED_NAMED).join(", ")} and ${excluded.length - EXCLUDED_NAMED} more`
-    : excluded.join(", ");
+  namedAndMore(excluded);
 
 /**
  * What an archive says when the clone holds work that is nowhere else: it
@@ -146,20 +143,14 @@ const holdsWorkWords = (held: HeldWork): string => {
   const named = excludedNamed(held.excluded);
   return held.refused
     ? workWords.refusedHeld(
-        handle(held.workspaceId),
+        shortId(held.workspaceId),
         held.machine,
         held.refused,
         held.size,
         held.path
       )
-    : `Workspace ${handle(held.workspaceId)} on ${held.machine} holds ${held.holds} (${held.size} at ${held.path}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by its own excludes: ${named}.` : ""} Continue its work, or pass discard: true to archive it with its unlanded commits, changes, stashes and excluded files saved to a carry in ~/.cawco/carries on ${held.machine}.`;
+    : `Workspace ${shortId(held.workspaceId)} on ${held.machine} holds ${held.holds} (${held.size} at ${held.path}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by its own excludes: ${named}.` : ""} Continue its work, or pass discard: true to archive it with its unlanded commits, changes, stashes and excluded files saved to a carry in ~/.cawco/carries on ${held.machine}.`;
 };
-
-/**
- * How long archiving waits on a running session's machine to confirm its
- * stop: well inside the hub's 120 s HTTP idle timeout (index.ts).
- */
-const ARCHIVE_STOP_WAIT_MS = 30_000;
 
 /**
  * A failed settle tried again by the sweep (workspaces.ts `settleFailed`):
@@ -250,21 +241,18 @@ export const isFolderOverlay = (row: WorkspaceRow): boolean =>
 export const refOf = (workspace: WorkspaceRow): WorkspaceRef => {
   if (isHostFolder(workspace)) {
     throw new Error(
-      `workspace ${handle(workspace.id)} is a host-scope delegate's folder ${workspace.path}: no clone and no boundary to act on`
+      `workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path}: no clone and no boundary to act on`
     );
   }
   return { id: workspace.id, path: workspace.path };
 };
-
-/** How long the report's git reads may take. */
-export const GIT_TIMEOUT_MS = 60_000;
 
 /** Runs of whitespace between the counts a git read prints. */
 export const SPACES = /\s+/u;
 
 /** What an item's branch and its assets folder are named by: its task, else its own short id. */
 export const landingKey = (item: Pick<WorkItemRow, "id" | "taskId">): string =>
-  item.taskId ?? item.id.slice(0, 8);
+  item.taskId ?? shortId(item.id);
 
 /**
  * Where an item's outputs land in its project's folder: `assets/tsk-12/`
@@ -442,13 +430,15 @@ export interface WorkspacesDeps extends WorkspacesHub {
   readonly db: DbShape;
   /**
    * Store stop intent and wait for the machine's positive end confirmation,
-   * for `waitMs` at most. Returns at once for a session already ended or with
-   * no process on its machine.
+   * while its machine holds the stop. Returns at once for a session already
+   * ended or with no process on its machine.
    */
-  readonly end: (instanceId: string, waitMs?: number) => Promise<void>;
+  readonly end: (instanceId: string) => Promise<void>;
   /** Whether this hub process runs item `itemId`'s landing now (landing-run.ts `landingRuns`). */
   readonly landingRuns: (itemId: string) => boolean;
   readonly leadFor: (item: WorkItemRow) => InstanceRow | undefined;
+  /** The hub's lifetime: every Effect here runs on it, and work let go is its fork. */
+  readonly lifetime: HubLifetimeShape;
   readonly mayReopen: (item: WorkItemRow, origin: NeutralOrigin) => boolean;
   /** The problem of a start on a machine the owner paused (work-items.ts `notPaused`), or nothing. */
   readonly notPaused: (
@@ -479,6 +469,7 @@ export const createWorkspaces = ({
   landingRuns,
   launchesOn,
   leadFor,
+  lifetime,
   makingFrom,
   mayReopen,
   notPaused,
@@ -491,19 +482,27 @@ export const createWorkspaces = ({
 }: WorkspacesDeps) => {
   /** Creates this hub is still waiting for; register recovery leaves those to their caller. */
   const opening = new Set<string>();
-  const discarding = new Map<string, Promise<void>>();
+  /** Each create's discard on its machine in flight: a second ask while one runs joins it. */
+  const discarding = makeJoin<string, void, unknown>();
   /** The filed and unfiled cases use the same machine archive, acknowledged before forgetting it. */
-  const discardCreate = (id: string, machineId: string): Promise<void> => {
-    const pending = discarding.get(id);
-    if (pending !== undefined) {
-      return pending;
-    }
+  const discardCreate = (
+    id: string,
+    machineId: string
+  ): Effect.Effect<void, unknown> => {
     const unmade: WorkspaceArchive = { id, unlanded: "unmade" };
-    const discarded = call(machineId, CONTROL_WORKSPACE_ARCHIVE, [unmade])
-      .then(() => db.finishWorkspaceCreate(id))
-      .finally(() => discarding.delete(id));
-    discarding.set(id, discarded);
-    return discarded;
+    return discarding.run(
+      id,
+      Effect.tryPromise({
+        try: () => call(machineId, CONTROL_WORKSPACE_ARCHIVE, [unmade]),
+        catch: (error) => error,
+      }).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            db.finishWorkspaceCreate(id);
+          })
+        )
+      )
+    );
   };
   /** Replays durable discards, including creates whose reply a previous hub never received. */
   const discardUnfiled = (machineId: string): void => {
@@ -511,11 +510,18 @@ export const createWorkspaces = ({
       if (opening.has(id)) {
         continue;
       }
-      discardCreate(id, machineId).catch((error: unknown) => {
-        console.warn(
-          `[workspaces] discard ${id} on ${machineId} is still pending: ${error instanceof Error ? error.message : String(error)}`
-        );
-      });
+      lifetime.fork(
+        `discard ${id}`,
+        discardCreate(id, machineId).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              console.warn(
+                `[workspaces] discard ${id} on ${machineId} is still pending: ${error instanceof Error ? error.message : String(error)}`
+              );
+            })
+          )
+        )
+      );
     }
   };
   /** The one workspace `needle` names; refused when it names none or several. */
@@ -596,22 +602,22 @@ export const createWorkspaces = ({
       if (work.refused) {
         return {
           text: workWords.refusedNotice(
-            handle(workspace.id),
+            shortId(workspace.id),
             latest.title,
             work.machine,
             work.refused,
             work.size,
             workspace.path
           ),
-          headline: workWords.refusedHeadline(workspace.id.slice(0, 8)),
+          headline: workWords.refusedHeadline(shortId(workspace.id)),
         };
       }
       const named = work.excluded?.length
         ? ` Kept out of git by its own excludes: ${work.excluded.join(", ")}.`
         : "";
       return {
-        text: `Workspace ${handle(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${work.size} at ${workspace.path}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${handle(workspace.id)}", or with from: "${handle(workspace.id)}" for a fresh delegate on its commits), or discard it (discard_workspace with workspace: "${handle(workspace.id)}"), which saves that work to a carry in ~/.cawco/carries on ${work.machine} and removes the clone.`,
-        headline: `Workspace ${workspace.id.slice(0, 8)} holds ${work.holds}: continue it or discard it.`,
+        text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${work.size} at ${workspace.path}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}", or with from: "${shortId(workspace.id)}" for a fresh delegate on its commits), or discard it (discard_workspace with workspace: "${shortId(workspace.id)}"), which saves that work to a carry in ~/.cawco/carries on ${work.machine} and removes the clone.`,
+        headline: `Workspace ${shortId(workspace.id)} holds ${work.holds}: continue it or discard it.`,
       };
     });
   };
@@ -677,28 +683,28 @@ export const createWorkspaces = ({
       copy
         ? {
             text: carryWords.folderNotice(
-              handle(workspace.id),
+              shortId(workspace.id),
               latest.title,
               carry,
               machine,
               copy
             ),
             headline: carryWords.folderHeadline(
-              workspace.id.slice(0, 8),
+              shortId(workspace.id),
               carry,
               machine
             ),
           }
         : {
             text: workWords.carriedNotice(
-              handle(workspace.id),
+              shortId(workspace.id),
               latest.title,
               carry,
               machine,
               workspace.path
             ),
             headline: workWords.carriedHeadline(
-              workspace.id.slice(0, 8),
+              shortId(workspace.id),
               carry,
               machine
             ),
@@ -741,7 +747,7 @@ export const createWorkspaces = ({
       }
       const written = await writeFolderFiles(item.projectId, files, {
         author: { name: item.title },
-        message: `assets: ${SCRATCH_OUTPUTS} of work item ${item.id.slice(0, 8)}, kept as its workspace closed`,
+        message: `assets: ${SCRATCH_OUTPUTS} of work item ${shortId(item.id)}, kept as its workspace closed`,
       });
       if (written instanceof ElysiaStatus) {
         return problem(written.status, {
@@ -750,7 +756,7 @@ export const createWorkspaces = ({
         });
       }
       console.log(
-        `[workspaces] ${workspace.id}: ${SCRATCH_OUTPUTS} copied into ${folder}/ before it closed ${written.changed ? `at ${written.sha.slice(0, 9)}` : "(already there, unchanged)"}: ${written.paths.join(", ")}`
+        `[workspaces] ${workspace.id}: ${SCRATCH_OUTPUTS} copied into ${folder}/ before it closed ${written.changed ? `at ${shortSha(written.sha)}` : "(already there, unchanged)"}: ${written.paths.join(", ")}`
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -900,7 +906,7 @@ export const createWorkspaces = ({
     if (!ours) {
       return problem(403, {
         code: "workspace-discard-not-yours",
-        detail: `Workspace ${handle(workspace.id)} is not one of yours: discard_workspace lets go of a workspace your own delegates worked in. Nothing was deleted.`,
+        detail: `Workspace ${shortId(workspace.id)} is not one of yours: discard_workspace lets go of a workspace your own delegates worked in. Nothing was deleted.`,
       });
     }
     return workspace;
@@ -1006,7 +1012,7 @@ export const createWorkspaces = ({
       ? problem(409, {
           code: "workspace-serves-waiting",
           detail: refused(
-            handle(workspace.id),
+            shortId(workspace.id),
             waiting.map((row) => artifactLink(row.id, row.title))
           ),
         })
@@ -1099,7 +1105,7 @@ export const createWorkspaces = ({
   ): boolean =>
     clones !== undefined &&
     ownCopy(workspace) &&
-    workspace.path.endsWith(`-${workspace.id.slice(0, 8)}`) &&
+    workspace.path.endsWith(`-${shortId(workspace.id)}`) &&
     !clones.has(workspace.path);
   /** What a workspace's ended items hold it by ({@link holdsOf}): an item's landing, then its sessions'. */
   const heldByItems = (items: readonly WorkItemRow[]): WorkspaceHold[] => {
@@ -1249,13 +1255,13 @@ export const createWorkspaces = ({
       );
       workspaceNotice(workspace, (latest) => ({
         text: workWords.notRetiredNotice(
-          handle(workspace.id),
+          shortId(workspace.id),
           latest.title,
           machine,
           count,
           reason
         ),
-        headline: workWords.notRetiredHeadline(workspace.id.slice(0, 8)),
+        headline: workWords.notRetiredHeadline(shortId(workspace.id)),
       }));
     }
     settleFailures.set(workspace.id, failure);
@@ -1344,8 +1350,8 @@ export const createWorkspaces = ({
       return failed(error instanceof Error ? error.message : String(error));
     }
   };
-  /** Each archived workspace whose folder is being cleared ({@link closeLeftClones}), from its turn's start: a cut again of it waits for that ({@link recut}). */
-  const reclosing = new Map<string, Promise<void>>();
+  /** Each archived workspace whose folder is being cleared ({@link closeLeftClones}), from its turn's start, done as the clearing ends however it ends: a cut again of it waits for that ({@link recut}). */
+  const reclosing = new Map<string, Deferred.Deferred<void>>();
   /** The last reason each machine's folders could not be listed ({@link clonesOn}): one line per change, not per sweep. */
   const listFailures = new Map<string, string>();
   /**
@@ -1399,40 +1405,51 @@ export const createWorkspaces = ({
       if (workspaceTurns.isBusy(left.id) || recutting.has(left.id)) {
         continue;
       }
-      const outcome = await inWorkspaceTurn(
-        left.id,
-        async (): Promise<Settled> => {
-          const [now] = db.workspacesNamed(left.id);
-          if (now?.state !== "archived" || recutting.has(now.id)) {
-            return { kind: "none" };
-          }
-          const { promise, resolve } = Promise.withResolvers<void>();
-          reclosing.set(now.id, promise);
-          try {
-            await call(now.machineId, CONTROL_WORKSPACE_ARCHIVE, [
+      const reclose = Effect.gen(function* () {
+        const [now] = db.workspacesNamed(left.id);
+        if (now?.state !== "archived" || recutting.has(now.id)) {
+          return { kind: "none" } satisfies Settled;
+        }
+        const cleared = Deferred.makeUnsafe<void>();
+        reclosing.set(now.id, cleared);
+        yield* Effect.tryPromise({
+          try: () =>
+            call(now.machineId, CONTROL_WORKSPACE_ARCHIVE, [
               {
                 ...refOf(now),
                 base: now.base,
                 unlanded: "unmade",
                 skip: [],
               } satisfies WorkspaceArchive,
-            ]);
-            console.log(
-              `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: archived, and a folder stood at ${now.path} again; it is gone`
-            );
-            return { kind: "retired", carry: null };
-          } finally {
-            reclosing.delete(now.id);
-            resolve();
-          }
-        }
-      ).catch((error: unknown): Settled => {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.warn(
-          `[workspaces] ${left.id}: archived, a folder stands at ${left.path} again, and clearing it failed: ${reason}`
+            ]),
+          catch: (error) => error,
+        }).pipe(
+          Effect.ensuring(
+            Effect.suspend(() => {
+              reclosing.delete(now.id);
+              return Deferred.succeed(cleared, undefined);
+            })
+          )
         );
-        return { kind: "failed", reason };
+        console.log(
+          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: archived, and a folder stood at ${now.path} again; it is gone`
+        );
+        return { kind: "retired", carry: null } satisfies Settled;
       });
+      const outcome = await lifetime.run(
+        workspaceTurns.withLock(left.id, reclose).pipe(
+          Effect.catch((error) =>
+            Effect.sync((): Settled => {
+              const reason =
+                error instanceof Error ? error.message : String(error);
+              console.warn(
+                `[workspaces] ${left.id}: archived, a folder stands at ${left.path} again, and clearing it failed: ${reason}`
+              );
+              return { kind: "failed", reason };
+            })
+          )
+        )
+      );
       done.push({ workspace: left, outcome });
     }
     return done;
@@ -1487,26 +1504,33 @@ export const createWorkspaces = ({
       `[workspaces] ${workspace.id} on ${machine}: ${workWords.workEnding(awake, hold)}`
     );
     const asked: WorkspaceWorkEnd = { id: workspace.id, instanceIds: awake };
-    detach(
-      call(workspace.machineId, CONTROL_WORKSPACE_WORK_END, [asked]).then(
-        () => {
-          workEndFailures.delete(workspace.id);
-        },
-        (error: unknown) => {
-          // Asked again at the next settle.
-          if (workEndedFor.get(workspace.id) === ended) {
-            workEndedFor.delete(workspace.id);
-          }
-          const reason = error instanceof Error ? error.message : String(error);
-          if (workEndFailures.get(workspace.id) !== reason) {
-            console.warn(
-              `[workspaces] ${workspace.id} on ${machine}: ${workWords.workNotEnded(reason)}`
-            );
-          }
-          workEndFailures.set(workspace.id, reason);
-        }
-      ),
-      `end left work ${workspace.id}`
+    lifetime.fork(
+      `end left work ${workspace.id}`,
+      Effect.tryPromise({
+        try: () =>
+          call(workspace.machineId, CONTROL_WORKSPACE_WORK_END, [asked]),
+        catch: (error) => error,
+      }).pipe(
+        Effect.match({
+          onSuccess: () => {
+            workEndFailures.delete(workspace.id);
+          },
+          onFailure: (error) => {
+            // Asked again at the next settle.
+            if (workEndedFor.get(workspace.id) === ended) {
+              workEndedFor.delete(workspace.id);
+            }
+            const reason =
+              error instanceof Error ? error.message : String(error);
+            if (workEndFailures.get(workspace.id) !== reason) {
+              console.warn(
+                `[workspaces] ${workspace.id} on ${machine}: ${workWords.workNotEnded(reason)}`
+              );
+            }
+            workEndFailures.set(workspace.id, reason);
+          },
+        })
+      )
     );
   };
   /**
@@ -1613,11 +1637,9 @@ export const createWorkspaces = ({
    * a boundary that the workspace's settle was closing, and failed. A step
    * never takes its own workspace's turn again.
    */
-  const workspaceTurns = new AsyncLock({
-    maxPending: Number.POSITIVE_INFINITY,
-  });
+  const workspaceTurns = makeKeyedLock();
   const inWorkspaceTurn = <T>(id: string, work: () => Promise<T>): Promise<T> =>
-    workspaceTurns.acquire(id, work);
+    workspaceTurns.run(id, work);
   /** Workspaces whose turn now runs work going on in them ({@link goOnIn}): its own send waits on no settle. */
   const goingOn = new Set<string>();
   /**
@@ -1672,8 +1694,13 @@ export const createWorkspaces = ({
       settleSoon(workspaceId);
     };
   };
-  /** A settle queued in its workspace's turn and not yet begun: every caller meanwhile shares it. */
-  const settleQueued = new Map<string, Promise<Settled>>();
+  /**
+   * A settle queued in its workspace's turn and not yet begun: every caller
+   * meanwhile shares its outcome. Not a cache, and not a join: the entry
+   * goes as the settle begins, so one asked while it runs is one more after
+   * it.
+   */
+  const settleQueued = new Map<string, Deferred.Deferred<Settled>>();
   /**
    * THE way a workspace is settled ({@link settle}), in its turn: asked while
    * one runs, one more runs after it, shared by every caller asking before
@@ -1681,34 +1708,52 @@ export const createWorkspaces = ({
    * all come here. Never rejects. `clones`: the sweep's list of its
    * machine's folders ({@link clonesOn}).
    */
+  const settling = (
+    id: string,
+    clones?: ReadonlySet<string>
+  ): Effect.Effect<Settled> =>
+    Effect.suspend(() => {
+      const queued = settleQueued.get(id);
+      if (queued !== undefined) {
+        return Deferred.await(queued);
+      }
+      // Queued before its turn is asked for: a turn nothing runs in begins
+      // at once, in this step, and takes the entry out as it begins.
+      const shared = Deferred.makeUnsafe<Settled>();
+      settleQueued.set(id, shared);
+      return workspaceTurns
+        .withLock(
+          id,
+          Effect.suspend(() => {
+            settleQueued.delete(id);
+            return Effect.tryPromise({
+              try: () => settle(id, clones),
+              catch: (error) => error,
+            });
+          })
+        )
+        .pipe(
+          Effect.catch((error) =>
+            Effect.sync((): Settled => {
+              const reason =
+                error instanceof Error ? error.message : String(error);
+              console.warn(`[workspaces] ${id}: its settle failed: ${reason}`);
+              return { kind: "failed", reason };
+            })
+          ),
+          Effect.onExit((exit) => Deferred.done(shared, exit))
+        );
+    });
+  /** The promise edge of {@link settling}. */
   const settleNow = (
     id: string,
     clones?: ReadonlySet<string>
-  ): Promise<Settled> => {
-    const queued = settleQueued.get(id);
-    if (queued !== undefined) {
-      return queued;
-    }
-    // The turn may begin before inWorkspaceTurn returns, when nothing runs
-    // in it: then the settle has begun and is no longer queued to share.
-    let begun = false;
-    const run = inWorkspaceTurn(id, () => {
-      begun = true;
-      settleQueued.delete(id);
-      return settle(id, clones);
-    }).catch((error: unknown): Settled => {
-      const reason = error instanceof Error ? error.message : String(error);
-      console.warn(`[workspaces] ${id}: its settle failed: ${reason}`);
-      return { kind: "failed", reason };
-    });
-    if (!begun) {
-      settleQueued.set(id, run);
-    }
-    return run;
-  };
-  /** {@link settleNow}, off the caller's step. */
+  ): Promise<Settled> => lifetime.run(settling(id, clones));
+  /** {@link settling}, off the caller's step. */
   const settleSoon = (id: string): void => {
-    soon(() => detach(settleNow(id), `settle ${id}`));
+    soon(() => {
+      lifetime.fork(`settle ${id}`, settling(id));
+    });
   };
   /**
    * A held workspace whose items have all ended and whose starter will
@@ -1808,7 +1853,7 @@ export const createWorkspaces = ({
     if (workspace?.state !== "held") {
       return;
     }
-    const again = inWorkspaceTurn(id, async (): Promise<void> => {
+    const again = async (): Promise<void> => {
       const [now] = db.workspacesNamed(id);
       if (now?.state !== "held") {
         return;
@@ -1834,8 +1879,14 @@ export const createWorkspaces = ({
       console.log(
         `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: retired, its commits landed through the workspace cut from it and nothing else of it anywhere but on its remote`
       );
-    });
-    detach(again, `resettle ${id}`);
+    };
+    lifetime.fork(
+      `resettle ${id}`,
+      workspaceTurns.withLock(
+        id,
+        Effect.tryPromise({ try: again, catch: (error) => error })
+      )
+    );
   };
   /**
    * What workspace `id` holds on no remote, in its turn
@@ -1887,7 +1938,7 @@ export const createWorkspaces = ({
         workspace.machineId,
         workspace.path,
         `${SAFE_GIT_SHELL}a=$( ${ownCommitsShell(workspace.base || undefined, landedFrom(id))} ) && s=$(git status --porcelain${skip.length > 0 ? ` -- .${skip.join("")}` : ""}) && t=$(git stash list) && echo "$a" && ${lines("s")} && ${lines("t")} && echo ${READ_PART} && git log -${SUBJECTS_READ} --format=%s HEAD --not --remotes=origin && echo ${READ_PART} && { ${SCRATCH_OUTPUTS_LIST}; }`,
-        GIT_TIMEOUT_MS,
+        undefined,
         refOf(workspace),
         { noWait: true }
       );
@@ -1931,14 +1982,14 @@ export const createWorkspaces = ({
     if (live) {
       return problem(409, {
         code: "workspace-archive-live",
-        detail: `Workspace ${handle(workspace.id)} has a live work item: ${live.title} (${handle(live.id)}) is ${live.state}. Stop it before archiving the workspace.`,
+        detail: `Workspace ${shortId(workspace.id)} has a live work item: ${live.title} (${shortId(live.id)}) is ${live.state}. Stop it before archiving the workspace.`,
       });
     }
     const places = placesIn(workspace);
     if (places) {
       return problem(409, {
         code: "workspace-archive-holds-places",
-        detail: `Workspace ${handle(workspace.id)} was not archived and nothing was deleted: ${places}. Delete or move that, then archive it again.`,
+        detail: `Workspace ${shortId(workspace.id)} was not archived and nothing was deleted: ${places}. Delete or move that, then archive it again.`,
       });
     }
     return stoppedWhileWaiting(workspace, refused);
@@ -1957,14 +2008,14 @@ export const createWorkspaces = ({
     if (workspace.state === "archived") {
       return problem(409, {
         code: "workspace-archived-already",
-        detail: `Workspace ${handle(workspace.id)} is already archived.`,
+        detail: `Workspace ${shortId(workspace.id)} is already archived.`,
       });
     }
     const member = workspaceOf(workspace);
     if (member.kind === "hostFolder") {
       return problem(409, {
         code: "workspace-archive-host-folder",
-        detail: `Workspace ${handle(workspace.id)} is a host-scope delegate's folder ${workspace.path} on ${machineName(db, workspace.machineId)}, not a clone: there is nothing to archive or discard, and nothing was deleted.`,
+        detail: `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path} on ${machineName(db, workspace.machineId)}, not a clone: there is nothing to archive or discard, and nothing was deleted.`,
       });
     }
     const blocked = archiveBlocked(workspace, refused);
@@ -1972,12 +2023,12 @@ export const createWorkspaces = ({
       return blocked;
     }
     const skip = handedOver(workspace);
-    // Bounded well inside the HTTP call's own idle timeout: a machine that
-    // never confirms leaves the workspace active, and the answer says so.
+    // Waited on while each machine holds its stop: a machine that never
+    // confirms leaves the workspace active, and the answer says so.
     const stops = await Promise.allSettled(
       [
         ...new Set(db.workItemsIn(workspace.id).map((item) => item.instanceId)),
-      ].map((instanceId) => end(instanceId, ARCHIVE_STOP_WAIT_MS))
+      ].map((instanceId) => end(instanceId))
     );
     const unconfirmed = stops.flatMap((stop) =>
       stop.status === "rejected"
@@ -1991,7 +2042,7 @@ export const createWorkspaces = ({
     if (unconfirmed.length > 0) {
       return problem(409, {
         code: "workspace-archive-unconfirmed",
-        detail: `Workspace ${handle(workspace.id)} stays active: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
+        detail: `Workspace ${shortId(workspace.id)} stays active: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
       });
     }
     const closed = await closeWorkspace(
@@ -2041,18 +2092,18 @@ export const createWorkspaces = ({
   /** Why an archived workspace is not cut again ({@link recuttable}), in words. */
   const archivedWords = (workspace: WorkspaceRow): string => {
     if (workspace.carry) {
-      return `its workspace ${handle(workspace.id)} was discarded: its unlanded work is in the carry ${workspace.carry} on ${machineName(db, workspace.machineId)}, and its clone is gone.`;
+      return `its workspace ${shortId(workspace.id)} was discarded: its unlanded work is in the carry ${workspace.carry} on ${machineName(db, workspace.machineId)}, and its clone is gone.`;
     }
     const taker = db
       .workspacesCutFrom(workspace.id)
       .find((cut) => cut.cutFromLanded === true);
     if (taker) {
-      return `its workspace ${handle(workspace.id)} retired: its work went on in workspace ${handle(taker.id)}, cut from it, which landed it, so it is not cut again; workspace ${handle(taker.id)} is where that work goes on.`;
+      return `its workspace ${shortId(workspace.id)} retired: its work went on in workspace ${shortId(taker.id)}, cut from it, which landed it, so it is not cut again; workspace ${shortId(taker.id)} is where that work goes on.`;
     }
     if (workspace.headUnread !== null) {
-      return workWords.headUnread(handle(workspace.id));
+      return workWords.headUnread(shortId(workspace.id));
     }
-    return `its workspace ${handle(workspace.id)} retired with no word of the commit its clone was on, so it is not cut again: a cut anywhere else could leave its commits behind.`;
+    return `its workspace ${shortId(workspace.id)} retired with no word of the commit its clone was on, so it is not cut again: a cut anywhere else could leave its commits behind.`;
   };
   /**
    * Cuts a workspace on `machineId` ({@link CONTROL_WORKSPACE_CREATE}, its
@@ -2108,8 +2159,10 @@ export const createWorkspaces = ({
       >
     | ReturnType<typeof cutUnread>
     | NonNullable<ReturnType<typeof notPaused>>;
-  /** Each workspace's cut under way ({@link recut}): one at a time. */
-  const recutting = new Map<string, Promise<WorkspaceRow | NotCut>>();
+  /** Each workspace's cut under way ({@link recut}): one at a time, every caller sharing it. */
+  const recuts = makeJoin<string, WorkspaceRow | NotCut, unknown>();
+  /** The workspaces a cut again is under way for ({@link recuts}), from its start to its end. */
+  const recutting = new Set<string>();
   /**
    * A retired workspace ({@link recuttable}) cut again on its machine, at the
    * same path (a function of its id) with the same id and branch, at the
@@ -2159,7 +2212,7 @@ export const createWorkspaces = ({
     head: WorkspaceCut | null
   ): string =>
     head
-      ? `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: cut again at ${workspace.path}, at ${head.commit.slice(0, 9)} on ${head.branch}, where its clone was when it retired, for its delegate to go on`
+      ? `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: cut again at ${workspace.path}, at ${shortSha(head.commit)} on ${head.branch}, where its clone was when it retired, for its delegate to go on`
       : `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: made again of ${workspace.repoRoot} as it is now, for its delegate to go on`;
   /**
    * A settled host-scope workspace ({@link settleHost}) filed active again
@@ -2184,31 +2237,23 @@ export const createWorkspaces = ({
     workspace: WorkspaceRow,
     onCut?: () => void
   ): Promise<WorkspaceRow | NotCut> => {
-    const pending = recutting.get(workspace.id);
-    if (pending !== undefined) {
-      return onCut
-        ? pending.then((row) => {
-            if (!(row instanceof ElysiaStatus)) {
-              onCut();
-            }
-            return row;
-          })
-        : pending;
-    }
-    if (isHostFolder(workspace)) {
+    // One under way is joined, whatever the row read now says.
+    const underWay = recutting.has(workspace.id);
+    if (isHostFolder(workspace) && !underWay) {
       return Promise.resolve(reopenHost(workspace, onCut));
     }
     const head = headOf(workspace);
-    if (!head && workspaceOf(workspace).kind !== "folderOverlay") {
+    if (
+      !(head || underWay) &&
+      workspaceOf(workspace).kind !== "folderOverlay"
+    ) {
       return Promise.reject(
         new Error(
-          `workspace ${handle(workspace.id)}: ${archivedWords(workspace)}`
+          `workspace ${shortId(workspace.id)}: ${archivedWords(workspace)}`
         )
       );
     }
-    const work = (async (): Promise<WorkspaceRow | NotCut> => {
-      // A folder at its path being cleared: cut once that is done.
-      await reclosing.get(workspace.id);
+    const cut = async (): Promise<WorkspaceRow | NotCut> => {
       const paused = notPaused(workspace.machineId);
       if (paused) {
         return paused;
@@ -2244,7 +2289,7 @@ export const createWorkspaces = ({
       const path = cutPath(workspace.machineId, checkout.path);
       if (path !== workspace.path) {
         throw new Error(
-          `workspace ${handle(workspace.id)} was cut again at ${path}, not at its own path ${workspace.path}`
+          `workspace ${shortId(workspace.id)} was cut again at ${path}, not at its own path ${workspace.path}`
         );
       }
       const again =
@@ -2254,9 +2299,30 @@ export const createWorkspaces = ({
       workspaceChanged?.(again);
       console.log(recutLine(workspace, head));
       return again;
-    })().finally(() => recutting.delete(workspace.id));
-    recutting.set(workspace.id, work);
-    return work;
+    };
+    /** Whether this call's start is the run: one that joins a cut under way hears it after. */
+    let mine = false;
+    const start = Effect.gen(function* () {
+      mine = true;
+      recutting.add(workspace.id);
+      // A folder at its path being cleared: cut once that is done.
+      const cleared = reclosing.get(workspace.id);
+      if (cleared !== undefined) {
+        yield* Deferred.await(cleared);
+      }
+      return yield* Effect.tryPromise({ try: cut, catch: (error) => error });
+    }).pipe(Effect.ensuring(Effect.sync(() => recutting.delete(workspace.id))));
+    return lifetime.run(
+      recuts.run(workspace.id, start).pipe(
+        Effect.tap((row) =>
+          Effect.sync(() => {
+            if (!mine && onCut && !(row instanceof ElysiaStatus)) {
+              onCut();
+            }
+          })
+        )
+      )
+    );
   };
   /**
    * THE ONE WAY WORK GOES ON IN A FINISHED ITEM'S WORKSPACE from outside
@@ -2369,7 +2435,9 @@ export const createWorkspaces = ({
    * THE ONE WAY A DESIGN WHOSE WORKSPACE WENT COMES BACK: the person opened
    * something workspace `id` serves (a design graph's stage, a served
    * preview's server) and its machine answered that the workspace is not
-   * there (agent preview.ts `staged`, `gone`). In the workspace's turn, after
+   * there (agent preview.ts `staged`, `gone`), or the hub used the stage of
+   * an artifact it serves (an agent's artifact_read, a render, a write, a
+   * warm-up: artifact-events.ts `stageRevived`). In the workspace's turn, after
    * any settle or cut queued before it, it is cut again at the version the
    * hub recorded as it retired ({@link recut}: same id, same path, its
    * carry's commits and uncommitted changes), the cut a handoff or follow-up
@@ -2479,7 +2547,7 @@ export const createWorkspaces = ({
     if (member.kind === "hostFolder") {
       return problem(409, {
         code: "workspace-continue-host-folder",
-        detail: `Workspace ${handle(workspace.id)} is a host-scope delegate's folder ${workspace.path}, not a clone: continue its session with handoff, or delegate with host again.`,
+        detail: `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path}, not a clone: continue its session with handoff, or delegate with host again.`,
       });
     }
     const items = db.workItemsIn(workspace.id);
@@ -2487,7 +2555,7 @@ export const createWorkspaces = ({
     if (live) {
       return problem(409, {
         code: "workspace-continue-live",
-        detail: `Workspace ${handle(workspace.id)} already has a live work item: ${live.title} (${handle(live.id)}) is ${live.state}. A workspace runs one work item at a time; wait for its report, or delegate without workspace to start a new one.`,
+        detail: `Workspace ${shortId(workspace.id)} already has a live work item: ${live.title} (${shortId(live.id)}) is ${live.state}. A workspace runs one work item at a time; wait for its report, or delegate without workspace to start a new one.`,
       });
     }
     const claimed: {
@@ -2584,7 +2652,7 @@ export const createWorkspaces = ({
     const failed = `Workspace create on ${machineName(db, machineId)} failed after ${waited}s: ${reason}.`;
     return pending
       ? `${failed} Discard of workspace ${id} is pending (${pending}); it will be retried when the machine next registers.`
-      : `${failed} Workspace ${id.slice(0, 8)} was discarded; no clone or boundary was left.`;
+      : `${failed} Workspace ${shortId(id)} was discarded; no clone or boundary was left.`;
   };
   /**
    * A new workspace: the project's folder made ({@link cutOn}), then its
@@ -2620,7 +2688,7 @@ export const createWorkspaces = ({
     const letGo = async (reason: string): Promise<string> => {
       opening.delete(id);
       const waited = ((Date.now() - started) / 1000).toFixed(1);
-      const pending = await discardCreate(id, machineId).then(
+      const pending = await lifetime.run(discardCreate(id, machineId)).then(
         () => undefined,
         (discardError: unknown) =>
           discardError instanceof Error
@@ -2707,11 +2775,12 @@ export const createWorkspaces = ({
     ].some((workspace) => !isHostFolder(workspace) && projectOf(workspace));
   };
   /**
-   * The workspace a `delegate` call's `from` names: one of the caller's
-   * (its own delegates' workspace), with no live item, whose clone is still
-   * on its machine. Refused in a sentence naming what to do otherwise.
+   * The workspace a `delegate` call's `from` names, read and reached first
+   * (work-item-calls.ts `workspaceNamed`, reach.ts `copy`): one with no
+   * live item, whose clone is still on its machine. Refused in a sentence
+   * naming what to do otherwise.
    */
-  const fromSource = (needle: string, parent: Parent) => {
+  const fromSource = (needle: string) => {
     const named = db.workspacesNamed(needle.trim());
     if (named.length > 1) {
       return problem(404, {
@@ -2727,15 +2796,6 @@ export const createWorkspaces = ({
       });
     }
     const items = db.workItemsIn(source.id);
-    if (
-      source.createdByInstanceId !== parent.id &&
-      !items.some((item) => item.parentInstanceId === parent.id)
-    ) {
-      return problem(403, {
-        code: "workspace-from-not-yours",
-        detail: `Workspace ${handle(source.id)} is not one of yours: from takes a workspace one of your own delegates worked in. Delegate without from, or ask the session that owns it.`,
-      });
-    }
     const member = workspaceOf(source);
     if (source.state === "archived" || member.kind === "hostFolder") {
       const why =
@@ -2744,14 +2804,14 @@ export const createWorkspaces = ({
           : "it is archived, its clone gone";
       return problem(409, {
         code: "workspace-from-no-branch",
-        detail: `Workspace ${handle(source.id)} has no branch to cut from: ${why}. Delegate without from.`,
+        detail: `Workspace ${shortId(source.id)} has no branch to cut from: ${why}. Delegate without from.`,
       });
     }
     const live = items.find((item) => LIVE.has(item.state));
     if (live) {
       return problem(409, {
         code: "workspace-from-live",
-        detail: `Workspace ${handle(source.id)} has a live work item, ${live.title} (${handle(live.id)}), so its branch is still moving. Wait for its report, or stop it with stop_delegate, then delegate with from.`,
+        detail: `Workspace ${shortId(source.id)} has a live work item, ${live.title} (${shortId(live.id)}), so its branch is still moving. Wait for its report, or stop it with stop_delegate, then delegate with from.`,
       });
     }
     return source;
@@ -2811,7 +2871,7 @@ export const createWorkspaces = ({
         closed instanceof ElysiaStatus
           ? ` It stays, its outputs not kept: ${closed.response.detail}`
           : "";
-      return `Workspace ${handle(workspace.id)} could not be cut from workspace ${handle(source.id)}, so it was archived: ${why}${left}`;
+      return `Workspace ${shortId(workspace.id)} could not be cut from workspace ${shortId(source.id)}, so it was archived: ${why}${left}`;
     };
     try {
       const made = await bundleOf(source.id);
@@ -2832,7 +2892,7 @@ export const createWorkspaces = ({
         workspace.machineId,
         workspace.path,
         `${SAFE_GIT_SHELL}git checkout --quiet -B ${branch} && git branch --quiet --set-upstream-to=${shellQuote(`origin/${workspace.base}`)} ${branch}`,
-        GIT_TIMEOUT_MS,
+        undefined,
         refOf(workspace),
         // A checkout: one that left a path the boundary keeps other than
         // the commit has it fails, never passes with it dropped.
@@ -2871,7 +2931,7 @@ export const createWorkspaces = ({
       workspace.machineId,
       workspace.path,
       `${SAFE_GIT_SHELL}git checkout --quiet --detach ${shellQuote(at)}`,
-      GIT_TIMEOUT_MS,
+      undefined,
       refOf(workspace),
       { moves: at }
     ).catch((error: unknown) => ({
@@ -2888,7 +2948,7 @@ export const createWorkspaces = ({
         ? ` It stays, its outputs not kept: ${closed.response.detail}`
         : "";
     throw new Error(
-      `Workspace ${handle(workspace.id)} could not be moved to ${at.slice(0, 9)}, so it was archived: ${(moved.stderr || moved.stdout).trim() || `exit ${moved.exitCode}`}${left}`
+      `Workspace ${shortId(workspace.id)} could not be moved to ${shortSha(at)}, so it was archived: ${(moved.stderr || moved.stdout).trim() || `exit ${moved.exitCode}`}${left}`
     );
   };
 
@@ -2922,6 +2982,7 @@ export const createWorkspaces = ({
     heldWork,
     unlandedOf,
     revive,
+    openedIn,
     wontComeBack,
     settleOn,
     discardUnfiled,

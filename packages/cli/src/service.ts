@@ -37,7 +37,13 @@ import {
 } from "@cawco/agent/service-manager/units";
 import { SERVICE_IDS, type ServiceId } from "@cawco/core/binary-installation";
 import { holdPhrases, type RestartReadiness } from "@cawco/core/binary-updates";
-import { type Bounded, Gone, readWithin } from "@cawco/core/bounded";
+import {
+  BEAT_MS,
+  type Bounded,
+  Gone,
+  heardBody,
+  readWhileLive,
+} from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { keeperEndpoint, keeperService } from "@cawco/core/keepers";
 import {
@@ -47,6 +53,7 @@ import {
   launchdLogsDir,
   unxml,
 } from "@cawco/core/launchd";
+import { loopbackBeside } from "@cawco/core/loopback-binds";
 import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubDbPath, previewServerSocket } from "@cawco/core/paths/hub";
 import {
@@ -57,6 +64,7 @@ import {
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
 import { sessiondEndpointPath } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
+import { serviceStatusWords } from "@cawco/core/words/service-status";
 import {
   dataOf,
   type HubAnswer,
@@ -99,11 +107,9 @@ export const isServiceAction = (
 ): value is ServiceAction => SERVICE_ACTIONS.includes(value as ServiceAction);
 
 /**
- * The node the dashboard's server runs under, found on the installing shell's
- * PATH and named in the unit outright — `ExecStart=` is not a shell. The prod
- * server is node rather than the Bun running this CLI because it serves on the
- * socket its service manager passes it, and Bun 1.4.0's node:http accepts
- * `listen({ fd })` without ever answering on that socket; node does.
+ * The node the dev flavour's vite runs under (its unit says why), found on
+ * the installing shell's PATH and named in the unit outright — `ExecStart=`
+ * is not a shell.
  */
 const NODE = Bun.which("node");
 
@@ -176,7 +182,7 @@ const checkoutLayout = (
 ): Layout => {
   const hubEntry = join(root, "packages", "hub", "src", "index.ts");
   const sessiondEntry = join(root, "packages", "sessiond", "src", "main.ts");
-  const dashboardEntry = join(root, "apps", "dashboard", "serve.js");
+  const dashboardEntry = join(root, "apps", "dashboard", "serve.ts");
   return {
     root,
     hub: { command: [process.execPath, hubEntry], needs: hubEntry },
@@ -192,7 +198,7 @@ const checkoutLayout = (
       needs: cliEntry,
     },
     dashboard: {
-      command: [NODE ?? "node", dashboardEntry],
+      command: [process.execPath, dashboardEntry],
       needs: dashboardEntry,
     },
     dashboardBuild: join(root, "apps", "dashboard", "build", "handler.js"),
@@ -226,12 +232,12 @@ const isCheckout = (dir: string): boolean => {
 };
 
 /**
- * What this CLI is running from. A release when `dashboard/serve.js` sits
- * beside the running `cli.js` — asked first, and of the resolved path, because
- * a release runs through the link bun puts in its global bin directory. A
- * checkout when a workspace manifest is found walking up; there `Bun.main`
- * rather than the derived cli.ts, so that installing from a branch installs
- * this very process's entry point, which is what testing a branch means.
+ * What this CLI is running from. A release when it is the standalone
+ * executable, each unit that executable with its verb, read off the resolved
+ * path. A checkout when a workspace manifest is found walking up; there
+ * `Bun.main` rather than the derived cli.ts, so that installing from a branch
+ * installs this very process's entry point, which is what testing a branch
+ * means.
  */
 const here = (): Layout => {
   if (standalone) {
@@ -307,28 +313,20 @@ const dashboardAddress = (): { host: string; port: string } => ({
 });
 
 /**
- * The loopback addresses a listener on `host` already answers: the IPv4
- * wildcard takes 127.0.0.1 and a loopback address itself; `::` is left to
- * name each, since an IPv6 wildcard takes IPv4 only where the system maps it.
- */
-const coveredLoopback = (host: string): string[] => {
-  if (host === "0.0.0.0") {
-    return ["127.0.0.1"];
-  }
-  return host === "127.0.0.1" || host === "::1" ? [host] : [];
-};
-
-/**
  * The dashboard's sockets, on its one port (core `localDashboardPort`,
  * 3455): where the network reaches it (required, its own unit,
  * `cawco-dashboard.socket`; installedDashboardHost reads it back), and each
  * loopback address that one does not already answer
- * ({@link coveredLoopback}), so `http://localhost:3455` is the dashboard
+ * (core loopback-binds.ts `loopbackBeside`), so `http://localhost:3455` is the dashboard
  * here by either family as it is on every computer whose agent carries it
  * (agent hub-loopback.ts). On the hub's computer the agent carries nothing,
  * so these are the only listeners on the port. Under the default HOST
  * (0.0.0.0) that is `::1` alone, where this computer has an IPv6 loopback
- * ({@link hasIpv6Loopback}); none is a unit of none.
+ * (core loopback-binds.ts); none is a unit of none. A container or host
+ * with no `::1` gets no `[::1]` listen: one address the loopback socket
+ * cannot open fails it whole. Every update writes the sockets again
+ * (`refreshServices`), so one that gains `::1` listens there from its next
+ * update.
  *
  * The loopback is a unit of its own, `cawco-dashboard-local.socket`, wanted
  * and not required: systemd fails a whole socket unit on one address it
@@ -342,10 +340,10 @@ const coveredLoopback = (host: string): string[] => {
  */
 const dashboardSockets = (): SocketSpec[] => {
   const network = dashboardAddress();
-  const covered = coveredLoopback(network.host);
-  const loopback = ["127.0.0.1", ...(hasIpv6Loopback() ? ["::1"] : [])]
-    .filter((host) => !covered.includes(host))
-    .map((host) => ({ host, port: network.port }));
+  const loopback = loopbackBeside(network.host).map((host) => ({
+    host,
+    port: network.port,
+  }));
   return [
     {
       unit: "dashboard",
@@ -366,30 +364,6 @@ const dashboardSockets = (): SocketSpec[] => {
   ];
 };
 
-/**
- * Whether this computer can listen on `::1` now. A container or host with no
- * IPv6 loopback (`::1` absent, or no IPv6 at all) gets no `[::1]` listen:
- * one address the loopback socket cannot open fails it whole. Every update
- * writes the sockets again (`refreshServices`), so one that gains `::1`
- * listens there from its next update.
- */
-const hasIpv6Loopback = (): boolean => {
-  try {
-    Bun.serve({
-      hostname: "::1",
-      port: 0,
-      fetch: () => new Response(null),
-    }).stop(true);
-    return true;
-  } catch {
-    // EADDRNOTAVAIL (no `::1`) or EAFNOSUPPORT (no IPv6): none here.
-    return false;
-  }
-};
-
-/** How long a liveness probe is worth waiting for before it has said enough. */
-const PROBE_TIMEOUT_MS = 2000;
-
 const hubOrigin = (): string =>
   `http://127.0.0.1:${readEnv(CAWCO_ENV.hubPort) ?? CAWCO_HUB_PORT}`;
 
@@ -401,9 +375,10 @@ type Said<T> =
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
- * One probe read, given {@link PROBE_TIMEOUT_MS} to answer. A request nothing
- * is listening for ended before it answered (`Gone`, reason "dead"); `read`
- * takes the response, the body within the same time.
+ * One probe read, waited on while its bytes arrive (core bounded.ts
+ * `readWhileLive`: its head, then each chunk). A request nothing is
+ * listening for ended before it answered (`Gone`, reason "dead"); `read`
+ * takes the response once its body is in.
  */
 const probe = <T>(
   url: string,
@@ -411,17 +386,16 @@ const probe = <T>(
   init: RequestInit = {},
   via: Fetcher = (target, options) => fetch(target, options)
 ): Promise<Bounded<T>> =>
-  readWithin(PROBE_TIMEOUT_MS, async (signal) => {
-    const response = await via(url, { ...init, signal }).catch(
-      (error: unknown) => {
-        throw signal.aborted
-          ? error
-          : new Gone(
-              `${url}: ${error instanceof Error ? error.message : String(error)}`
-            );
-      }
-    );
-    return read(response);
+  readWhileLive(async (signal, alive) => {
+    const sent = await via(url, { ...init, signal }).catch((error: unknown) => {
+      throw signal.aborted
+        ? error
+        : new Gone(
+            `${url}: ${error instanceof Error ? error.message : String(error)}`
+          );
+    });
+    alive();
+    return read(await heardBody(sent, alive));
   });
 
 /** A 2xx answer's JSON body, or the status that refused it. */
@@ -468,7 +442,7 @@ const askedHub = <A extends HubAnswer>(
   url: string,
   ask: (client: HubClient) => Promise<A>
 ): Promise<Bounded<Said<HubData<A>>>> =>
-  readWithin(PROBE_TIMEOUT_MS, async (signal) => {
+  readWhileLive(async (signal) => {
     const answer = await ask(
       hubClient(hub, (target, init) => asMachine(target, { ...init, signal }))
     );
@@ -660,7 +634,8 @@ const browserUrl = ({
 /** The browser address corresponding to the socket we install. */
 export const dashboardUrl = (): string => browserUrl(dashboardAddress());
 
-const READY_TIMEOUT_MS = 90_000;
+// @limit measured: an update's swap to a healthy hub, migrations included, p99 40.6 s, longest 168 s over 547 updates on build-box (apply.log, 2026-10-06 to 2026-11-26); three times the longest
+const READY_TIMEOUT_MS = 504_000;
 
 /** A first machine is ready only when its complete local stack is usable. */
 export const awaitFirstMachineReady = async (
@@ -774,7 +749,7 @@ export const awaitFirstMachineReady = async (
  * units within one slice relative to their CPU time weight. A higher weight
  * means more CPU time" (freedesktop.org/software/systemd/man/latest/
  * systemd.resource-control.html). They use little CPU, so the weight buys
- * them their turn when they need one: on obelisk (48 cores, 2026-10-25) the
+ * them their turn when they need one: on build-box (48 cores, 2026-10-25) the
  * agent's loop was held for seconds at a time at load 140–194 from
  * delegates' work. Fifty to one against the fleet is our call. launchd has no
  * weights: there these run `Interactive` ({@link ServiceSpec.processType}),
@@ -869,7 +844,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       environment: {
         [CAWCO_ENV.hubUrl]: readEnv(CAWCO_ENV.hubUrl) ?? hubOrigin(),
       },
-      // serve.js collects these sockets by name and never binds a port itself,
+      // serve.ts collects these sockets by name and never binds a port itself,
       // so a deploy's restart leaves the ports open the whole time.
       sockets: dashboardSockets(),
       workingDirectory: layout.dashboardCwd,
@@ -881,15 +856,10 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       cpuWeight: OWN_CPU_WEIGHT,
       processType: "Interactive",
       // A unit without its build can only crash-loop, so none is written. What
-      // is checked is the BUILD as well as the entry: `serve.js` is there in any
+      // is checked is the BUILD as well as the entry: `serve.ts` is there in any
       // checkout or release, and the thing that can actually be absent is the
       // `build/handler.js` it imports.
       check: (): void => {
-        if (!(standalone || NODE)) {
-          throw new ServiceError(
-            "the dashboard's server runs under node, and there is no node on PATH."
-          );
-        }
         needs(layout.dashboard, "dashboard server")();
         if (!existsSync(DASHBOARD_BUILD)) {
           throw new ServiceError(
@@ -1222,22 +1192,23 @@ const agentGateway = (): string => `http://127.0.0.1:${mcpGatewayPort()}`;
 
 /**
  * What restarting the agent would cut now, in words, or why that is unknown:
- * the agent did not answer, or answered without saying. With `fenceMs` the
- * agent first raises its fence for that long (0 lowers it), so the answer
- * holds until the restart: nothing new that a restart would cut starts behind
- * it.
+ * the agent did not answer, or answered without saying. With `fence` the
+ * agent first moves its fence (agent mcp-oauth.ts `restartRoute`): `raise`
+ * puts it up, so the answer holds until the restart and nothing new that a
+ * restart would cut starts behind it; `renew` raises it again while it
+ * stands; `lower` takes it down.
  */
-const agentCut = async (fenceMs?: number): Promise<Cut> => {
-  const url = `${agentGateway()}${fenceMs === undefined ? "/restart" : "/restart/fence"}`;
+const agentCut = async (fence?: "raise" | "renew" | "lower"): Promise<Cut> => {
+  const url = `${agentGateway()}${fence === undefined ? "/restart" : "/restart/fence"}`;
   const answer = await probe(
     url,
     jsonBody<RestartReadiness>(),
-    fenceMs === undefined
+    fence === undefined
       ? {}
       : {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ms: fenceMs }),
+          body: JSON.stringify({ fence }),
         }
   );
   switch (answer.kind) {
@@ -1329,11 +1300,18 @@ const restartDecision = ({
 const IDLE_POLL_MS = 2000;
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 /**
- * How long the agent's fence stands for the restart this verb is about to
- * make: past the service manager's stop and start, and it lapses by itself
- * should the restart never come.
+ * The agent's fence held up for the restart this verb is about to make: raised
+ * again each beat until the service manager's stop and start are done (the
+ * answer stops it), so it stands however long they take and falls one quiet
+ * spell after this verb is gone should the restart never come.
  */
-const RESTART_FENCE_MS = 60_000;
+const holdAgentFence = (): (() => void) => {
+  const beat = setInterval(() => {
+    agentCut("renew").catch(() => undefined);
+  }, BEAT_MS);
+  beat.unref();
+  return () => clearInterval(beat);
+};
 
 /**
  * One line that rewrites itself, so a five-minute wait leaves one line behind
@@ -1362,11 +1340,11 @@ const HOSTS_SESSIONS: readonly ServiceId[] = ["sessiond", "agent"];
  * work is the answer, a refusal or more waiting.
  */
 const fencedLook = async (whenIdle: boolean): Promise<boolean> => {
-  const behind = await agentCut(RESTART_FENCE_MS);
+  const behind = await agentCut("raise");
   if (!("unknown" in behind) && behind.length === 0) {
     return true;
   }
-  await agentCut(0);
+  await agentCut("lower");
   const again = restartDecision({
     cut: behind,
     whenIdle,
@@ -1397,7 +1375,8 @@ const clearToRestart = async (
   }
   const id = spec.id as "agent" | "sessiond";
   const read = id === "agent" ? () => agentCut() : sessionsMidTurn;
-  const deadline = Date.now() + IDLE_TIMEOUT_MS;
+  const began = Date.now();
+  const deadline = began + IDLE_TIMEOUT_MS;
   let waited = false;
   try {
     for (;;) {
@@ -1478,11 +1457,28 @@ const launchAgentStatus = async (
   }
   note(`state    ${state}`);
   note(`mode     ${await modeLine(spec, launchAgentPath(spec.name))}`);
-  const live = await spec.probe();
+  const live = await asking(spec.probe);
   if (live) {
     note(`live     ${live}`);
   }
   note(`logs     ${launchdLog(spec.name)}`);
+};
+
+/**
+ * `read` (a service's probe) run while a terminal says the verb waits on it: the line goes once
+ * the answer is in, which the next `note` prints. The answer is waited on
+ * while its bytes arrive ({@link probe}), however long that takes.
+ */
+const asking = async <T>(read: () => Promise<T>): Promise<T> => {
+  if (!process.stdout.isTTY) {
+    return await read();
+  }
+  process.stdout.write(serviceStatusWords.asking);
+  try {
+    return await read();
+  } finally {
+    process.stdout.write("\r\u001b[2K");
+  }
 };
 
 const systemdStatus = async (
@@ -1518,7 +1514,7 @@ const systemdStatus = async (
     );
   }
   note(`mode     ${await modeLine(spec, systemdPath(spec.name))}`);
-  const live = await spec.probe();
+  const live = await asking(spec.probe);
   if (live) {
     note(`live     ${live}`);
   }
@@ -1632,7 +1628,7 @@ export const refreshUnits = async (
 /**
  * THE UNIT REFRESH'S ONE RELOAD RULE ({@link refreshUnits},
  * {@link refreshServices}): systemd reads its unit files again
- * (`daemon-reload`, about 700 units, 0.4–0.5 s on obelisk) only when it
+ * (`daemon-reload`, about 700 units, 0.4–0.5 s on build-box) only when it
  * holds one of `units` as it read it before its file changed or went
  * (`NeedDaemonReload`). A unit file it never read is read as it is first
  * named, and one a reload already read since (a preview unit's install)
@@ -1987,6 +1983,7 @@ export const service = async (
         // Asked per service and not up front, so the services asked nothing
         // are already back up by the time the daemon's question is answered.
         const fenced = await clearToRestart(spec, { whenIdle, force }, note);
+        const release = fenced ? holdAgentFence() : undefined;
         try {
           await (mac
             ? restartLaunchAgent(spec, note)
@@ -1994,9 +1991,11 @@ export const service = async (
         } catch (error) {
           // The restart did not happen: the agent takes new work again now, not when its fence lapses.
           if (fenced) {
-            await agentCut(0);
+            await agentCut("lower");
           }
           throw error;
+        } finally {
+          release?.();
         }
       }
       return;

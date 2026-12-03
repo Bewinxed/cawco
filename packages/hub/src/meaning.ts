@@ -1,4 +1,9 @@
 import type { Bounded } from "@cawco/core/bounded";
+import {
+  cutToTail,
+  JEV_WINDOW_TOKENS,
+  promptBudgetChars,
+} from "@cawco/core/prompt-budget";
 import type { Rule, RuleFacts } from "@cawco/core/rules";
 import { ruleInScope } from "@cawco/core/rules";
 import type { NeutralMessage } from "@cawco/core/session-messages";
@@ -27,11 +32,10 @@ const MEANING_TIMEOUT_MS = 10_000;
 /** A yes probability at or above this fires the rule. */
 export const MEANING_THRESHOLD = 0.8;
 
-/** Jev reads 32,000 tokens; the tail of the output is what gets judged. */
-const MEANING_TEXT_LIMIT = 60_000;
+/** What Jev reads of an output: its window less what it writes; the tail of the output is what gets judged. */
+const MEANING_TEXT_LIMIT = promptBudgetChars(JEV_WINDOW_TOKENS);
 
-const tail = (text: string): string =>
-  text.length > MEANING_TEXT_LIMIT ? text.slice(-MEANING_TEXT_LIMIT) : text;
+const tail = (text: string): string => cutToTail(text, MEANING_TEXT_LIMIT);
 
 /** Which `state` fields a rule's question is about, by what it watches. */
 const SUBJECT = {

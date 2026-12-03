@@ -7,10 +7,10 @@ import {
 import {
   activityLines,
   activityOf,
+  activityRoom,
   answerChanges,
   answeredLines,
   bindChanges,
-  CHANGES_LIMIT,
   carryChanges,
   isObject,
   keptActivity,
@@ -22,7 +22,6 @@ import {
   type ArtifactChanges,
   type ChangedItem,
   docMeta,
-  getMeta,
   type MetaMap,
   setMeta,
 } from "@cawco/core/doc-meta";
@@ -49,6 +48,7 @@ import {
   htmlChanges,
   pictureChanges,
 } from "../page-changes";
+import { folderAt } from "../place-reads";
 import type {
   ArtifactInput,
   ArtifactRead,
@@ -59,6 +59,7 @@ import type {
   PageFrom,
   PageWas,
   Revised,
+  WorkFolder,
 } from "../shapes";
 import type { KindContext } from "./context";
 import type { createPreviewKind } from "./preview";
@@ -286,7 +287,10 @@ export const createPageKind = (ctx: PageKindContext) => {
     }
     meta.set("changes", { ...changes, items });
     const activity = activityOf(doc);
-    activity.set(pin, answeredLines(activity.get(pin) ?? [], bound, at));
+    activity.set(
+      pin,
+      answeredLines(activity.get(pin) ?? [], bound, at, activityRoom(doc, pin))
+    );
   };
   /**
    * What an agent's update changed (`items`, page-changes.ts), marked in the
@@ -326,7 +330,10 @@ export const createPageKind = (ctx: PageKindContext) => {
       for (const [pin, lines] of activityLines(fresh, at)) {
         activity.set(
           pin,
-          keptActivity([...(activity.get(pin) ?? []), ...lines])
+          keptActivity(
+            [...(activity.get(pin) ?? []), ...lines],
+            activityRoom(doc, pin)
+          )
         );
       }
     });
@@ -356,7 +363,7 @@ export const createPageKind = (ctx: PageKindContext) => {
   };
   /** Page `row`'s revision changed `items`: marked under its revision ({@link markRevision}). */
   const markChanges = (row: ArtifactRow, items: ChangedItem[]): ChangedItem[] =>
-    markRevision(row, items.slice(0, CHANGES_LIMIT), () => row.revision);
+    markRevision(row, items, () => row.revision);
   /** A decision page's program as the hub keeps it; undefined for an HTML page or any other artifact. */
   const programOf = (row: ArtifactRow): string | undefined =>
     row.kind === "page" ? store.program(row.id) : undefined;
@@ -372,23 +379,23 @@ export const createPageKind = (ctx: PageKindContext) => {
   };
   /**
    * Where a decision page's Image files stand, kept in its doc's meta for
-   * its revisions: the work folder it was last published from (`dir`, none
-   * for one published inline or from the project's folder) and the machine
-   * that folder is on (`machine`, its publishing session's), and the
-   * machine each picture it shows was read on (`read`), a path naming a
-   * file on that machine alone.
+   * its revisions: the work folder it was last published from (`work`:
+   * none for one published inline or from the project's folder), its path,
+   * its machine and the reach it was read with ({@link workOf} reads them
+   * back); and the machine each absolute picture it shows was read on
+   * (`read`), a path naming a file on that machine alone.
    */
   const keepPictureSources = (
     row: ArtifactRow,
     program: BuiltProgram,
     sources: {
-      folder?: { dir: string | undefined; machine: string };
+      folder?: { work: WorkFolder | undefined };
       read: (file: string) => string | undefined;
     }
   ) => {
     const read: Record<string, string> = {};
     for (const name of keptImagePaths(program.program).keys()) {
-      const machine = sources.read(name);
+      const machine = name.startsWith("/") ? sources.read(name) : undefined;
       if (machine) {
         read[name] = machine;
       }
@@ -400,58 +407,81 @@ export const createPageKind = (ctx: PageKindContext) => {
       if (!folder) {
         return;
       }
-      if (folder.dir === undefined) {
+      const { work } = folder;
+      if (work === undefined) {
         meta.delete("programDir");
         meta.delete("programMachine");
+        meta.delete("programReach");
+        return;
+      }
+      meta.set("programDir", work.dir);
+      meta.set("programMachine", work.machineId);
+      if ("reach" in work.reader && work.reader.reach) {
+        meta.set("programReach", work.reader.reach);
       } else {
-        meta.set("programDir", folder.dir);
-        meta.set("programMachine", folder.machine);
+        meta.delete("programReach");
       }
     });
   };
-  /** A published decision page's picture sources ({@link keepPictureSources}): each read on its maker's machine, where its folder `dir` is too. */
+  /** A published decision page's picture sources ({@link keepPictureSources}): its work folder, and each absolute picture read on its maker's machine. */
   const keepPublishedSources = (
     row: ArtifactRow,
     program: BuiltProgram | undefined,
-    dir: string | undefined,
+    work: WorkFolder | undefined,
     maker: InstanceRow
   ) => {
     if (program) {
       keepPictureSources(row, program, {
-        folder: { dir, machine: maker.machineId },
+        folder: { work },
         read: () => maker.machineId,
       });
     }
   };
   /**
+   * The work folder decision page `row` was last published from, as its
+   * meta keeps it ({@link keepPictureSources}), for a revision by
+   * `reviser`: read with the reach of the place it was named at, or, named
+   * on a machine (or kept before reaches were), as the reviser reads it
+   * there. None for a page published with no folder.
+   */
+  const workOf = (
+    row: ArtifactRow,
+    reviser: InstanceRow
+  ): WorkFolder | undefined => {
+    const meta = docMeta(docs.doc(row.id));
+    const dir = meta.get("programDir");
+    const machineId = meta.get("programMachine");
+    const reach = meta.get("programReach");
+    if (typeof dir !== "string" || typeof machineId !== "string") {
+      return;
+    }
+    return {
+      dir,
+      machineId,
+      reader: Array.isArray(reach)
+        ? { machineId, reach }
+        : { instance: reviser, machineId },
+    };
+  };
+  /**
    * The machine a revision of decision page `row` by session `reviser`
-   * reads Image `file` on: the one a picture the page shows was read on;
-   * for a name new to the page, the folder's machine (a relative name,
-   * beside the program it was published from) or the reviser's (an
-   * absolute one, which the reviser wrote). None for a picture the page
-   * shows with no machine kept (a page published before machines were) or
-   * a relative name with no folder's machine: the page keeps the one, the
-   * other is refused.
+   * reads an absolute Image `file` on: the one a picture the page shows
+   * was read on; for a name new to the page, the reviser's, which wrote
+   * it. None for a picture the page shows with no machine kept (a page
+   * published before machines were): the page keeps it. A relative name
+   * is read in its work folder ({@link workOf}).
    */
   const revisionReadsOn = (
     row: ArtifactRow,
     reviser: InstanceRow,
     shown: ReadonlyMap<string, Uint8Array>
   ): ((file: string) => string | undefined) => {
-    const meta = docMeta(docs.doc(row.id));
-    const read = meta.get("pictureMachines") ?? {};
-    const folder = meta.get("programMachine");
+    const read = docMeta(docs.doc(row.id)).get("pictureMachines") ?? {};
     return (file) => {
       if (Object.hasOwn(read, file)) {
         return read[file];
       }
-      if (shown.has(file)) {
-        return;
-      }
-      if (file.startsWith("/")) {
-        return reviser.machineId;
-      }
-      return typeof folder === "string" ? folder : undefined;
+      return shown.has(file) ? undefined : reviser.machineId;
     };
   };
   /**
@@ -478,14 +508,31 @@ export const createPageKind = (ctx: PageKindContext) => {
       : {};
   };
   /**
-   * A page built from what a create names: its HTML, and a decision page's
-   * program, the artifacts its media show checked against `owner`'s panel.
+   * Work folder `dir` at the place `at` names for `instance` (its own when
+   * absent), which it reaches to see: read as that place's own sessions
+   * read it (place-reads.ts `folderAt`), as every tool that reads files
+   * reads them.
    */
-  const pageBuilt = async (
+  const workAt = async (
     instance: InstanceRow,
-    input: Pick<ArtifactInput, "name" | "html" | "dir" | "program">,
-    owner: InstanceRow,
-    keep: boolean
+    at: string | undefined,
+    dir: string
+  ) => {
+    const place = deps.places.reachedPlace(instance, at, "see");
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
+    const folder = await folderAt(deps, instance, place, dir);
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const work: WorkFolder = folder;
+    return work;
+  };
+  /** Why a create's sources can't make a page, in words: more than one, none outside a project, or `at` with no `dir`; undefined when they can. */
+  const pageSourcesUnfit = (
+    instance: InstanceRow,
+    input: Pick<ArtifactInput, "at" | "html" | "dir" | "program">
   ) => {
     const given = [input.program, input.html, input.dir].filter(
       (one) => one !== undefined
@@ -503,20 +550,65 @@ export const createPageKind = (ctx: PageKindContext) => {
           "A page takes program (a decision page, decision-page skill), html, or dir with your work folder.",
       });
     }
+    if (input.at !== undefined && input.dir === undefined) {
+      return problem(400, {
+        code: "artifact-page-at-alone",
+        detail: artifactToolWords.pageAtAlone,
+      });
+    }
+  };
+  /** What a create's page is built from, and the work folder it names ({@link workAt}); refused in words. */
+  const pageFrom = async (
+    instance: InstanceRow,
+    input: Pick<ArtifactInput, "at" | "html" | "dir" | "program">
+  ) => {
     let from: PageFrom = { folder: true };
     if (input.program !== undefined) {
       from = { program: input.program };
     } else if (input.html !== undefined) {
       from = { html: input.html };
     } else if (input.dir !== undefined) {
-      from = { dir: input.dir };
+      const work = await workAt(instance, input.at, input.dir);
+      if (work instanceof ElysiaStatus) {
+        return work;
+      }
+      const named: { from: PageFrom; work: WorkFolder | undefined } = {
+        from: { work },
+        work,
+      };
+      return named;
     }
-    const page = await built(instance, input.name, from, keep);
+    const given: { from: PageFrom; work: WorkFolder | undefined } = {
+      from,
+      work: undefined,
+    };
+    return given;
+  };
+  /**
+   * A page built from what a create names: its HTML, and a decision page's
+   * program, the artifacts its media show checked against `owner`'s panel;
+   * with the work folder it was read from, when it names one.
+   */
+  const pageBuilt = async (
+    instance: InstanceRow,
+    input: Pick<ArtifactInput, "at" | "name" | "html" | "dir" | "program">,
+    owner: InstanceRow,
+    keep: boolean
+  ) => {
+    const unfit = pageSourcesUnfit(instance, input);
+    if (unfit) {
+      return unfit;
+    }
+    const source = await pageFrom(instance, input);
+    if (source instanceof ElysiaStatus) {
+      return source;
+    }
+    const page = await built(instance, input.name, source.from, keep);
     if (page instanceof ElysiaStatus) {
       return page;
     }
     const unheld = page.program && ctx.mediaHeld(owner, page.program);
-    return unheld ?? page;
+    return unheld ?? { ...page, work: source.work };
   };
   /** Refuses new HTML for what takes none: an artifact that is no page, or a decision page written as a program. */
   const takesHtml = (row: ArtifactRow) => {
@@ -566,6 +658,7 @@ export const createPageKind = (ctx: PageKindContext) => {
       broken: PageBroken | undefined;
       html: string;
       program?: BuiltProgram;
+      work: WorkFolder | undefined;
     } = { ...page, broken };
     return made;
   };
@@ -713,7 +806,6 @@ export const createPageKind = (ctx: PageKindContext) => {
     existing: string,
     merged: string
   ) => {
-    const dir = getMeta(docs.doc(row.id), "programDir");
     const shown = store.shownPictures(row.id, existing);
     const readOn = revisionReadsOn(row, instance, shown);
     const page = await built(
@@ -721,7 +813,7 @@ export const createPageKind = (ctx: PageKindContext) => {
       row.name,
       {
         program: merged,
-        dir: typeof dir === "string" ? dir : undefined,
+        work: workOf(row, instance),
         shown,
         readOn,
       },

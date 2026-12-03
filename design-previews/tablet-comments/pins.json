@@ -5,7 +5,7 @@
     "id": "756bc8c4-c87e-4e9d-9c78-2a38ce171815",
     "kind": "preview",
     "name": "comment-sizing",
-    "address": "https://p-3459.bewinxed.com/index.html?option=a&case=short&screen=desk"
+    "address": "https://p-3459.example.com/index.html?option=a&case=short&screen=desk"
   },
   "agentName": "Orchestrate cockpit fleet work",
   "pins": [
@@ -31,7 +31,7 @@
           "rect": { "x": 406.640625, "y": 208.25, "width": 139.796875, "height": 30 },
           "page": { "x": 406.640625, "y": 208.25 },
           "source": null,
-          "url": "https://p-3459.bewinxed.com/index.html?option=a&case=long&screen=window"
+          "url": "https://p-3459.example.com/index.html?option=a&case=long&screen=window"
         }
       ],
       "point": { "x": 0.4103, "y": 0.5583 },
@@ -158,7 +158,7 @@
           "rect": { "x": 626.888916015625, "y": 258.56353759765625, "width": 408.177734375, "height": 299.55621337890625 },
           "page": { "x": 626.888916015625, "y": 541.5635375976562 },
           "source": null,
-          "url": "https://p-3459.bewinxed.com/index.html?option=a&case=short&screen=desk"
+          "url": "https://p-3459.example.com/index.html?option=a&case=short&screen=desk"
         }
       ],
       "point": { "x": 0.4952, "y": 0.0181 },

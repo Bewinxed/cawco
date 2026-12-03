@@ -73,7 +73,7 @@ export interface Lacks {
 /** What stands in for one config path of a clone while the clone has none (core clone-denies.ts). */
 type CloneConfigEmpty =
   | { readonly kind: "dir"; readonly readOnly?: true }
-  | { readonly kind: "file"; readonly text: string }
+  | { readonly kind: "file"; readonly text: string; readonly readOnly?: true }
   | { readonly kind: "none" };
 
 /**
@@ -168,8 +168,9 @@ export type UnlistedModels =
  * call or a turn loads (hub usage-count.ts).
  */
 export interface CallNaming {
-  /** `mcp-prefix`: `mcp__<server>__<tool>`. `longest-known`: `<server>_<tool>`, read by the longest known server it starts with. `mcp-prefix-safe`: `mcp__<server>__<tool>` with each `-` written `_`. */
-  readonly server: "mcp-prefix" | "longest-known" | "mcp-prefix-safe";
+  /** `mcp-prefix`: `mcp__<server>__<tool>`. `longest-known`: `<server>_<tool>`, read by the longest known server it starts with. `mcp-prefix-safe`: `mcp__<server>__<tool>` with each `-` written `_`. `mcp-single-known`: `mcp_<server>_<tool>`, read by the longest known server after `mcp_`. */
+  readonly server:
+    "mcp-prefix" | "longest-known" | "mcp-prefix-safe" | "mcp-single-known";
   /** A skill loaded by a call other than its `Skill` tool: `read-skill-file`, a read of a `SKILL.md`; `none`. */
   readonly skillCall: "read-skill-file" | "none";
   /** The skill a user turn's words load: `command-name`, a `<command-name>`; `skill-tag`, an expanded `<skill name="…">`. */
@@ -202,10 +203,13 @@ export type HarnessHomeLogin =
       /**
        * None CawCo moves in: each account signs the harness in itself, in a
        * home CawCo keeps for the account, and CawCo never reads the
-       * credential it holds (Codex's own sign-in).
+       * credential it holds (Codex's own sign-in, Antigravity's). Its one
+       * provider where every account of it is that provider's (Antigravity's
+       * `antigravity`); null where a model names it (Codex's ChatGPT plan or
+       * OpenAI key).
        */
       readonly homeLogin: "none";
-      readonly soleProvider: null;
+      readonly soleProvider: string | null;
     };
 
 /**
@@ -236,6 +240,13 @@ interface HarnessDescriptorFacts<K extends string> {
    * the catalog is the harness's whole store.
    */
   readonly catalogProvesGone: boolean;
+  /**
+   * How CawCo's own tools reach it: `mcp`, as CawCo's MCP server, each named
+   * as its MCP tools are (core cawco-tools.ts `cawcoToolPrefix`);
+   * `extension`, registered by CawCo's own extension under their own bare
+   * names, which no prefix tells apart from its others.
+   */
+  readonly cawcoTools: "mcp" | "extension";
 
   /**
    * Why a session of it can't start clean (none of the machine's fleet
@@ -270,8 +281,6 @@ interface HarnessDescriptorFacts<K extends string> {
   readonly costMeaning: "estimated" | "real";
   /** Where it keeps its logins on the host, which no workspace reads. Security, as {@link cloneConfig} is. */
   readonly credentialPlaces: readonly CredentialPlace[];
-  /** What a project's memory curator may never call on it: the board-only list, and the web. */
-  readonly curatorDenied: readonly string[];
 
   /**
    * How a session outlives the agent. `keeper`: its process is the keeper's
@@ -288,6 +297,12 @@ interface HarnessDescriptorFacts<K extends string> {
   /** Whether a machine's listing names every conversation it holds, so one it doesn't name is gone; a filtered listing proves nothing by leaving one out. */
   readonly listsAllConversations: boolean;
   /**
+   * The `_meta` key on a tool of a server's `tools/list` by which its MCP
+   * client loads that tool into the model's tool list from the first turn
+   * (hub delegation-mcp.ts `listedFor`), or null when it reads none.
+   */
+  readonly mcpAlwaysLoadKey: string | null;
+  /**
    * Whether one server of it runs the MCP servers of a folder for every
    * session there (OpenCode's location), so their MCP gate is the folder's
    * (core `folderGateId`); otherwise each session holds its own.
@@ -295,8 +310,9 @@ interface HarnessDescriptorFacts<K extends string> {
   readonly mcpPerFolder: boolean;
 
   /**
-   * Where its model list comes from. `account`: read per account by the
-   * hub. `machine`: the machine's own report.
+   * Where its model list comes from. `account`: read per account of its
+   * {@link HarnessHomeLogin.soleProvider} by the hub (core model-names.ts
+   * `catalogHarnessOf`). `machine`: the machine's own report.
    */
   readonly modelCatalog: "account" | "machine";
   /**
@@ -409,6 +425,8 @@ interface HarnessDescriptorFacts<K extends string> {
 
   /** Its tools of the kinds CawCo's permissions read. */
   readonly tools: HarnessToolNames;
+  /** What a run of the unused skills and servers routine may never call on it: the board-only list, and the web. */
+  readonly trimmerDenied: readonly string[];
   /** What it takes as a model no row lists. */
   readonly unlistedModels: UnlistedModels;
   /** Whether CawCo scans its usage and limits. */

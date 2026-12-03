@@ -94,11 +94,14 @@ import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { fencedLines } from "@cawco/core/markdown-code";
 import { isOneOf } from "@cawco/core/one-of";
 import type { TaskTodo } from "@cawco/core/plan";
+import { referenceIn, taskReference } from "@cawco/core/references";
 import { ROUTINE_TARGETS, type RoutineTarget } from "@cawco/core/routine-kinds";
 import { TASK_EDGES } from "@cawco/core/task-edges";
 import { TASK_MOVERS, type TaskMover } from "@cawco/core/views";
 import { waitHandle, waitTarget } from "@cawco/core/wait-targets";
+import { taskLinkWords } from "@cawco/core/words/task-links";
 import { commentOfUrl, linkOfUrl } from "@cawco/providers/registry";
+import { problem } from "elysia";
 import type { WorkBudget } from "./db/stored-types";
 
 /** The front matter fields a task file knows, in the order a new file writes them. */
@@ -168,7 +171,7 @@ export interface TaskFields {
   /** The machines a routine's check runs on (`check_on:`), each a hostname or machine id; empty: none. */
   checkOn: string[];
   checks: string[];
-  /** Project folder files its attempt's brief carries (memory.ts `contextFor`): the conversation's pick, `knowledge/…`. */
+  /** Project folder files its attempt's brief carries whole (memory.ts `contextFor`): the conversation's pick. */
   context: string[];
   /** Dollars a routine's runs may spend a day of its zone (`daily_cap_usd:`); null: no cap. */
   dailyCapUsd: number | null;
@@ -181,7 +184,7 @@ export interface TaskFields {
   /** Its attempts' group under their parent: one combined report once all have ended. */
   group: string | null;
   /**
-   * The GitHub issue or Linear issue it is one record with (tracker.ts), by
+   * The GitHub issue or Linear issue it is one record with (sync.ts), by
    * its URL; only the hub's tracker sync writes it. Null when none.
    */
   issue: string | null;
@@ -335,16 +338,41 @@ const ID_PREFIX = /^tsk-\d+-?/u;
 /** A dollar sign a cap may open with. */
 const DOLLAR = /^\$/u;
 
-/** The longest slug a file name takes. */
-const SLUG_LIMIT = 48;
+/** The slug's room in a file name: what `tsk-<number>-<slug>.md` leaves of a file name's 255 bytes after the longest id (9 digits, as {@link FILE_NAME} reads) and the extension. */
+// @limit external: a file name holds 255 bytes on Linux (NAME_MAX, limits.h); this part is what the name's id and extension leave
+const SLUG_LIMIT = 255 - "tsk-".length - 9 - "-".length - ".md".length;
 
 // --- ids --------------------------------------------------------------------
 
 export const taskId = (number: number): string => `tsk-${number}`;
 
-/** The number a task reference names, or undefined when it names none. */
+/** The task a task's reference names (`[label](cawco:task/<project>/tsk-12)`, or its destination bare), by its project and id; undefined for any other text. */
+const linkedTask = (
+  ref: string
+): { project: string; task: string } | undefined => {
+  const linked = referenceIn(ref);
+  return (linked?.kind === "task" && taskReference(linked.id)) || undefined;
+};
+
+/**
+ * The refusal of `ref` where project `projectId`'s tasks are read, when it
+ * links a task of another project (a task id alone names one in the
+ * project it is read in): every task tool acts in the link's project only,
+ * and this call's is another. Undefined for any other reference.
+ */
+export const anotherProjectRefused = (projectId: string, ref: string) => {
+  const linked = linkedTask(ref);
+  return linked === undefined || linked.project === projectId
+    ? undefined
+    : problem(400, {
+        code: "task-of-another-project",
+        detail: taskLinkWords.anotherProject(ref),
+      });
+};
+
+/** The number a task reference names (its id, or its link), or undefined when it names none. */
 export const taskNumber = (ref: string): number | undefined => {
-  const found = TASK_REF.exec(ref.trim());
+  const found = TASK_REF.exec(linkedTask(ref)?.task ?? ref.trim());
   return found ? Number(found[1]) : undefined;
 };
 
@@ -1115,7 +1143,7 @@ const isComments = (heading: string): boolean =>
 /**
  * A comment entry's heading: `### <name> · <mover>[ · <id>] · <ISO time>`;
  * for one carried from an outside source, `### <login> · <source> · <its
- * URL> · <ISO time>` (`### bewinxed · github · https://github.com/acme/app/
+ * URL> · <ISO time>` (`### robinvale · github · https://github.com/acme/app/
  * issues/1#issuecomment-6401439683 · 2026-10-25T09:12:00.000Z`).
  */
 const COMMENT_HEADING = /^###\s+(.+)$/u;
@@ -1154,6 +1182,7 @@ const commentHeading = (
   }
   const name = parts[0] ?? "";
   const mover = parts[1] ?? "";
+  // @limit external: format: a comment heading's fields are name, mover, an optional id and the date; an id makes four
   const id = parts.length > 3 ? (parts[2] ?? null) : null;
   const via = parts.length === 4 ? viaOf(name, mover, id ?? "", at) : null;
   return {

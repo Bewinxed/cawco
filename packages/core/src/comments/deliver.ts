@@ -2,8 +2,9 @@
 
 import { humanSize } from "../attachments";
 import { fileSpotDetail, readFileSpot } from "../file-spot";
+import type { PreviewElement } from "../preview/protocol";
 import type { CanvasDirection } from "../stage";
-import { chainWords, wroteLine } from "../words/comment-lines";
+import { chainWords, statesFileLine, wroteLine } from "../words/comment-lines";
 import { fileViewerWords } from "../words/file-viewer";
 import { type PageAnchor, wholePage } from "./anchor";
 import {
@@ -60,6 +61,16 @@ const inFileLine = (anchor: PageAnchor): string[] => {
 };
 
 /**
+ * A pin's source line: its file:line:column; where its framework captured
+ * no place (a React 19 element past React's stack captures), its place
+ * said to be unknown, inside the component that holds it where one is named.
+ */
+const sourceLine = (source: NonNullable<PreviewElement["source"]>): string =>
+  source.file
+    ? `- Source: ${source.file}${source.line ? `:${source.line}` : ""}${source.column ? `:${source.column}` : ""} (${source.framework}, ${source.of})`
+    : `- Source: place unknown${source.component ? `, inside ${source.component}` : ""} (${source.framework}, ${source.of})`;
+
+/**
  * What a pin stands on, one line per fact, under its heading: the element by
  * its selector (or a canvas's element), the frames and artifact it stands
  * in, its source's file:line, the components it is inside, its state, its
@@ -69,7 +80,9 @@ const inFileLine = (anchor: PageAnchor): string[] => {
 export const pinStandsOn = (
   pin: Pin,
   url?: string,
-  directions?: readonly CanvasDirection[]
+  directions?: readonly CanvasDirection[],
+  /** Its states file and story said outright: they are in another session's place than the reader's own. */
+  elsewhere = false
 ): string[] => {
   const { anchor } = pin;
   if (!("selector" in anchor)) {
@@ -96,13 +109,12 @@ export const pinStandsOn = (
     ...(anchor.frames?.length
       ? [`- Inside the frame: ${anchor.frames.join(" › ")}`]
       : []),
-    ...(source?.file
-      ? [
-          `- Source: ${source.file}${source.line ? `:${source.line}` : ""}${source.column ? `:${source.column}` : ""} (${source.framework}, ${source.of})`,
-        ]
-      : []),
+    ...(source ? [sourceLine(source)] : []),
     ...(chain ? [`- Inside: ${chain}`] : []),
     ...(direction ? [`- Direction: ${direction.name}`] : []),
+    ...(elsewhere && anchor.sheet
+      ? [statesFileLine(anchor.sheet.file, anchor.sheet.story)]
+      : []),
     ...(anchor.sheet?.state
       ? [
           `- State: ${anchor.sheet.story} · ${anchor.sheet.state.interaction} · ${anchor.sheet.state.scheme} · ${anchor.sheet.state.width === null ? "fit" : `${anchor.sheet.state.width}px`}`,
@@ -176,9 +188,16 @@ export function pinSection(
     url: string;
     /** On a design graph with directions, its directions: a pin names the one it stands on. */
     directions?: readonly CanvasDirection[];
+    /** Its states file and story said outright: they are in another session's place than the holder's own. */
+    elsewhere?: boolean;
   }
 ): string {
-  const lines = pinStandsOn(pin, context.url, context.directions);
+  const lines = pinStandsOn(
+    pin,
+    context.url,
+    context.directions,
+    context.elsewhere
+  );
   if (context.ink) {
     const { w, h, x, y } = context.ink;
     lines.push(`- Ink: ${w} × ${h} px at ${x}, ${y} in the page`);

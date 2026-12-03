@@ -3,7 +3,7 @@
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
  * gone quiet"). Every trigger on a project's thing (a task's comment, move
  * or creation, a pin or a page's Send, a card to settle, a routine's run or
- * report, an inbound or GitHub event, fleet watch's nudge, an attempt's
+ * report, an inbound event, fleet watch's call for an overseer run, an attempt's
  * report or judgement) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
  * project's Caw conversation is never one of them: it hears only what the
@@ -22,15 +22,24 @@
  *   at once share its start. It writes its result on the thing, asks the
  *   person for what it needs, and ends once idle {@link idleMs} with nothing
  *   pending: no ask of its waiting on the person, no delegate of its live.
- * - **Off or past the spend cap, nothing starts**: a live owner still hears
- *   its own thing's trigger; anything else is held on the project
- *   (`held_triggers`). Switched on, one fresh session reads everything held,
- *   grouped by thing ({@link switchedOn}); nothing held, nothing starts.
+ * - **Fleet watch's trigger starts an overseer run**: its fresh session runs
+ *   in the `overseer` role (roles.ts), fenced to its board-only tools (caw.ts
+ *   `fencedSpawn`), and is never held: one that cannot start is lost, and
+ *   fleet watch tells the person (fleet-watch.ts).
+ * - **Off, past the spend cap or with no machine online, nothing starts**:
+ *   a live owner still hears its own thing's trigger; anything else is held
+ *   on the project (`held_triggers`). Once a session can start again (the
+ *   switch turned on, a machine come online, the spend cap no longer
+ *   quieting the project: project-caps.ts `freed`), one fresh session reads
+ *   everything held, grouped by thing, a thing gone by then left out
+ *   ({@link rerunHeld}); nothing held, nothing starts.
  */
 import { ANY_TYPE } from "@cawco/core/delegate-types";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { OVER_STATUSES } from "@cawco/core/protocol";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
 import {
   FRESH_IDLE_MS,
@@ -38,16 +47,20 @@ import {
   type Thing,
   type TriggerKind,
   thingParentId,
+  triggerModeDefault,
 } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { type HeldThing, triggerWords } from "@cawco/core/words/triggers";
+import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { isProjectConversation, type PersonsSend } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
+import type { HeldTriggerRow } from "./db/triggers";
 import { ROUTINE_ORIGIN } from "./hub-words";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Caps } from "./project-caps";
+import { type AnyProblem, isProblem } from "./refusal";
 import type { Tasks } from "./tasks";
 import {
   type Carried,
@@ -56,7 +69,7 @@ import {
   PROJECT_ORIGIN,
   type TriggerEvent,
 } from "./trigger-event";
-import type { TriggerSettings } from "./trigger-settings";
+import type { TriggerSettingsShape } from "./trigger-settings";
 import type { Parent } from "./work-item-state";
 import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
@@ -84,7 +97,6 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
     case "task-move":
       return "task-moves";
     case "inbound-event":
-    case "github-event":
     case "fleet-watch":
       return "inbound-events";
     case "attempt-judgement":
@@ -111,11 +123,13 @@ export interface TriggersDeps {
   readonly db: Pick<
     DbShape,
     | "artifacts"
+    | "connections"
     | "getInstancesByIds"
     | "liveWorkItems"
     | "liveWorkItemsOf"
     | "project"
     | "projectAttempts"
+    | "routines"
     | "triggers"
     | "workItem"
   >;
@@ -126,15 +140,15 @@ export interface TriggersDeps {
   };
   /** How long a fresh session may sit idle; {@link FRESH_IDLE_MS} unless the scratch fleet names less. */
   readonly idleMs?: number;
-  readonly lifetime: Pick<HubLifetimeShape, "every">;
+  readonly lifetime: Pick<HubLifetimeShape, "every" | "fork">;
   /** What of the session waits on the person now (an open ask); undefined when nothing does. */
   readonly openAsk: (instanceId: string) => string | undefined;
   /** Why the session's context is over its token cap, or nothing (server.ts, core `STANDING_CONTEXT_SHARE`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
-  /** Where a project's sessions start: its checkout, else its folder (caw.ts `placeFor`). */
+  /** Where a project's sessions start: its checkout, else its folder (caw.ts `placeFor`); undefined while no machine of its is online. */
   readonly place: (
     project: ProjectRow
-  ) => Promise<{ cwd: string; machineId: string } | undefined>;
+  ) => Promise<Place | AnyProblem | undefined>;
   /** Why a session takes no input now (server.ts `inputRefusal`), or nothing. */
   readonly refusal: (row: InstanceRow) => string | undefined;
   /** Delivers the hub's word through the one send path. */
@@ -144,9 +158,15 @@ export interface TriggersDeps {
   ) => { reason: string | null; state: string };
   /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`). */
   readonly sendYours: (row: InstanceRow, said: PersonsSend) => void;
-  readonly settings: Pick<TriggerSettings, "forEvent">;
+  readonly settings: Pick<TriggerSettingsShape, "forEvent">;
   readonly tasks: Pick<Tasks, "get">;
   readonly workItems: Pick<WorkItems, "endForHub" | "startForHub">;
+}
+
+/** Where a fresh session starts: a folder on a machine that is online. */
+interface Place {
+  cwd: string;
+  machineId: string;
 }
 
 const errorWords = (error: unknown): string =>
@@ -156,10 +176,16 @@ export const createTriggers = (deps: TriggersDeps) => {
   const { db } = deps;
   const idleMs = deps.idleMs ?? FRESH_IDLE_MS;
   const idleMinutes = Math.max(1, Math.round(idleMs / MINUTE_MS));
-  /** Fresh sessions being started now, by project and thing: triggers at once share one start. */
-  const starting = new Map<string, Promise<Routed>>();
+  /**
+   * One trigger routed at a time per project and thing ({@link route}): one
+   * that comes while a fresh session starts for its thing waits for that
+   * start, and so reaches the session it started.
+   */
+  const routing = makeKeyedLock<string>();
   /** Fresh sessions the sweep found idle and held open, said once each. */
   const heldSaid = new Set<string>();
+  /** One run of a project's held list at a time ({@link rerunHeld}). */
+  const heldTurns = makeKeyedLock<string>();
 
   const keyOf = (projectId: string, thing: Thing): string =>
     `${projectId}\0${thing.kind}\0${thing.id}`;
@@ -221,7 +247,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     }
     const why = await unfit(parent, project, false);
     if (why !== undefined) {
-      console.log(triggerWords.passedOver(parent.id.slice(0, 8), why));
+      console.log(triggerWords.passedOver(shortId(parent.id), why));
       return;
     }
     return parent;
@@ -267,6 +293,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         return session ? [session] : [];
       }
       case "card":
+      case "cause":
       case "connection":
       case "event":
       case "project":
@@ -288,7 +315,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       if (why === undefined) {
         return owner;
       }
-      console.log(triggerWords.passedOver(owner.id.slice(0, 8), why));
+      console.log(triggerWords.passedOver(shortId(owner.id), why));
     }
   };
 
@@ -339,21 +366,15 @@ export const createTriggers = (deps: TriggersDeps) => {
       : (sent.reason ?? "its session did not take it");
   };
 
-  /** A fresh session for `thing`, briefed with `prompt`, on the settings its kind takes. */
+  /** A fresh session for `thing` at `place`, briefed with `prompt`, on the settings its kind takes. */
   const startFresh = async (
     project: ProjectRow,
+    place: Place,
     thing: Thing & { name: string },
     kind: TriggerKind | undefined,
     event: Pick<TriggerEvent, "carried" | "kind" | "route" | "routine">,
     prompt: (folder: string) => string
   ): Promise<Routed> => {
-    const place = await deps.place(project);
-    if (!place) {
-      return {
-        to: "lost",
-        why: "No machine of the project's is online to start a session on.",
-      };
-    }
     const set = deps.settings.forEvent(project, kind, event);
     const title = triggerWords.title(thing.name);
     const parent: Parent = {
@@ -379,10 +400,17 @@ export const createTriggers = (deps: TriggersDeps) => {
         harness: set.harness,
         ...(set.model ? { model: set.model } : {}),
         ...(set.account ? { account: set.account } : {}),
-        mode: set.mode,
+        // Fleet watch's run asks the person for what it proposes (an admin
+        // write): never in Full Send, which would run it unasked (asks.ts).
+        mode:
+          event.kind === "fleet-watch" && set.mode === "fullSend"
+            ? triggerModeDefault(set.harness)
+            : set.mode,
         mayStart: [ANY_TYPE],
         skills: [EVENT_SKILLS[event.kind]],
         origin: "event",
+        // Fleet watch's run reads and decides; it never edits.
+        ...(event.kind === "fleet-watch" ? { role: "overseer" as const } : {}),
       },
       parent
     );
@@ -398,7 +426,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       });
     }
     console.log(
-      `[triggers] ${project.name}: a fresh session for ${thing.kind} ${thing.id} started (item ${begun.item.id}, session ${begun.item.instanceId.slice(0, 8)})`
+      `[triggers] ${project.name}: a fresh session for ${thing.kind} ${thing.id} started (item ${begun.item.id}, session ${shortId(begun.item.instanceId)})`
     );
     return {
       to: "fresh",
@@ -458,7 +486,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       if (why === undefined) {
         return { to: "owner", instanceId: owner.id };
       }
-      console.log(triggerWords.passedOver(owner.id.slice(0, 8), why));
+      console.log(triggerWords.passedOver(shortId(owner.id), why));
     }
   };
 
@@ -474,15 +502,29 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (event.kind === "task-input" && !project.hearsTasks) {
       return { to: "lost", why: triggerWords.notHeard };
     }
-    if (!project.eventsOn) {
-      return hold(project, event, triggerWords.heldOff);
+    // Fleet watch's trigger is never held: the person is told instead.
+    const wait = (why: string): Routed =>
+      event.kind === "fleet-watch"
+        ? { to: "lost", why }
+        : hold(project, event, why);
+    const gate = (event.gate ? db.project(event.gate) : undefined) ?? project;
+    if (!gate.eventsOn) {
+      return wait(triggerWords.heldOff);
     }
-    const capped = deps.caps.quiets(project.id);
+    const capped = deps.caps.quiets(gate.id);
     if (capped !== undefined) {
-      return hold(project, event, triggerWords.heldCapped(capped));
+      return wait(triggerWords.heldCapped(capped));
+    }
+    const place = await deps.place(project);
+    if (isProblem(place)) {
+      return { to: "lost", why: place.response.detail };
+    }
+    if (!place) {
+      return wait(triggerWords.heldNoMachine);
     }
     return await startFresh(
       project,
+      place,
       event.thing,
       settingKindOf(event),
       event,
@@ -500,8 +542,10 @@ export const createTriggers = (deps: TriggersDeps) => {
   /**
    * One trigger on a thing of a project, to the session that hears it: the
    * thing's fresh session, else its live owner, else a fresh one; held on
-   * the project while its triggers are off or it is past its spend cap.
-   * Triggers on one thing while its fresh session starts wait for it.
+   * the project while its triggers are off, it is past its spend cap, or no
+   * machine of its is online.
+   * Triggers on one thing are routed one at a time: one that comes while
+   * its fresh session starts waits for it.
    */
   const route = async (
     projectId: string,
@@ -511,57 +555,144 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (!project) {
       return { to: "lost", why: `The hub keeps no project ${projectId}.` };
     }
-    const key = keyOf(projectId, event.thing);
-    const pending = starting.get(key);
-    if (pending !== undefined) {
-      await pending.catch(() => undefined);
-    }
-    const run = routeNow(project, event).catch((error: unknown): Routed => ({
-      to: "lost",
-      why: errorWords(error),
-    }));
-    starting.set(key, run);
-    try {
-      return await run;
-    } finally {
-      if (starting.get(key) === run) {
-        starting.delete(key);
-      }
-    }
+    return await routing.run(keyOf(projectId, event.thing), () =>
+      routeNow(project, event).catch((error: unknown): Routed => ({
+        to: "lost",
+        why: errorWords(error),
+      }))
+    );
   };
 
   /** {@link route} for callers that only log where it did not go: a trigger is never lost silently. */
   const routeQuietly = (projectId: string, event: TriggerEvent): void => {
-    route(projectId, event).then(
-      (routed) => {
-        if (routed.to === "lost") {
-          console.warn(
-            `[triggers] ${projectId}: ${event.kind} on ${event.thing.kind} ${event.thing.id} reached nobody: ${routed.why}`
-          );
-        }
-      },
-      (error: unknown) =>
-        console.warn(
-          `[triggers] ${projectId}: ${event.kind} on ${event.thing.kind} ${event.thing.id} reached nobody: ${errorWords(error)}`
+    deps.lifetime.fork(
+      "trigger route",
+      Effect.tryPromise(() =>
+        route(projectId, event).then(
+          (routed) => {
+            if (routed.to === "lost") {
+              console.warn(
+                `[triggers] ${projectId}: ${event.kind} on ${event.thing.kind} ${event.thing.id} reached nobody: ${routed.why}`
+              );
+            }
+          },
+          (error: unknown) =>
+            console.warn(
+              `[triggers] ${projectId}: ${event.kind} on ${event.thing.kind} ${event.thing.id} reached nobody: ${errorWords(error)}`
+            )
         )
+      )
     );
   };
 
-  /**
-   * The project's triggers were switched on: one fresh session reads every
-   * trigger held while they were off, grouped by thing, and decides what to
-   * act on. Nothing held, nothing starts. A start that does not go gives
-   * the triggers back to the project.
-   */
-  const switchedOn = async (projectId: string): Promise<Routed | undefined> => {
-    const project = db.project(projectId);
-    if (!project?.eventsOn) {
+  /** Why the task `taskId` is gone, or nothing while the project has it. */
+  const taskGone = async (
+    projectId: string,
+    taskId: string
+  ): Promise<string | undefined> => {
+    const task = await deps.tasks.get(projectId, taskId);
+    return isProblem(task) && task.response.code === "task-missing"
+      ? task.response.detail
+      : undefined;
+  };
+
+  /** Why the artifact or decision page `id` is gone, or nothing while it stands. */
+  const artifactGone = (kind: "artifact" | "card", id: string) => {
+    // A decision page no artifact names yet (decisions.ts) is its folder's.
+    if (id.startsWith("decisions/") || db.artifacts.get(id)) {
       return;
     }
-    const held = db.triggers.takeHeld(projectId);
-    if (held.length === 0) {
+    return `the ${kind === "card" ? "decision page" : "artifact"} ${id} was deleted`;
+  };
+
+  /** Why a thing the hub keeps a row of is gone, or nothing while it stands; a task is {@link taskGone}'s. */
+  const rowGone = (thing: Thing): string | undefined => {
+    switch (thing.kind) {
+      case "artifact":
+      case "card":
+        return artifactGone(thing.kind, thing.id);
+      case "connection":
+        return db.connections.byName(thing.id)
+          ? undefined
+          : `the connection “${thing.id}” was removed`;
+      case "routine":
+        return db.routines.get(thing.id)
+          ? undefined
+          : `the routine ${thing.id} was deleted`;
+      case "session":
+        return row(thing.id) ? undefined : `the session ${thing.id} is gone`;
+      // A fleet-watch cause's trigger is never held (fleet-watch.ts).
+      case "cause":
+      case "event":
+      case "project":
+      case "task":
+        return;
+      default:
+        return unhandled("thing kind", thing.kind);
+    }
+  };
+
+  /** Why `thing` is gone, so a trigger held on it is closed, not routed; undefined while it stands. */
+  const goneWhy = async (
+    project: ProjectRow,
+    thing: Thing
+  ): Promise<string | undefined> =>
+    thing.kind === "task"
+      ? await taskGone(project.id, thing.id)
+      : rowGone(thing);
+
+  /** A held row back on its project, as it was held. */
+  const holdAgain = (projectId: string, one: HeldTriggerRow): void =>
+    db.triggers.hold(projectId, {
+      at: one.at,
+      delta: one.delta,
+      kind: one.kind,
+      thing: { kind: one.thingKind, id: one.thingId, name: one.thingName },
+      what: one.what,
+      who: one.who,
+    });
+
+  /** Where the project's held list starts a session now: its triggers on, under its cap, a machine online; else nothing. */
+  const rerunPlace = async (
+    project: ProjectRow | undefined
+  ): Promise<{ place: Place; project: ProjectRow } | undefined> => {
+    if (!project?.eventsOn || deps.caps.quiets(project.id) !== undefined) {
       return;
     }
+    const place = await deps.place(project);
+    if (isProblem(place)) {
+      console.warn(
+        `[triggers] ${project.name}: what it holds stays held: ${place.response.detail}`
+      );
+      return;
+    }
+    return place ? { place, project } : undefined;
+  };
+
+  /** The held rows whose thing still stands; each other is closed, its reason logged. */
+  const standing = async (
+    project: ProjectRow,
+    held: HeldTriggerRow[]
+  ): Promise<HeldTriggerRow[]> => {
+    const kept: HeldTriggerRow[] = [];
+    for (const one of held) {
+      const gone = await goneWhy(project, {
+        kind: one.thingKind,
+        id: one.thingId,
+      });
+      if (gone === undefined) {
+        kept.push(one);
+        continue;
+      }
+      console.log(
+        `[triggers] ${project.name}: ${one.kind} on ${one.thingKind} ${one.thingId}, held since ${one.at.toISOString()}, is closed: ${gone}`
+      );
+    }
+    return kept;
+  };
+
+  /** The held rows grouped by thing, oldest first within each. */
+  const heldThings = (held: HeldTriggerRow[]): HeldThing[] => {
     const things = new Map<string, HeldThing>();
     for (const one of held) {
       const key = `${one.thingKind}\0${one.thingId}`;
@@ -574,9 +705,24 @@ export const createTriggers = (deps: TriggersDeps) => {
       });
       things.set(key, thing);
     }
+    return [...things.values()];
+  };
+
+  /** {@link rerunHeld} in the project's turn. */
+  const rerunNow = async (projectId: string): Promise<Routed | undefined> => {
+    const ready = await rerunPlace(db.project(projectId));
+    if (!ready) {
+      return;
+    }
+    const { place, project } = ready;
+    const kept = await standing(project, db.triggers.takeHeld(projectId));
+    if (kept.length === 0) {
+      return;
+    }
     const skill = EVENT_SKILLS["held-triggers"];
     const started = await startFresh(
       project,
+      place,
       {
         kind: "project",
         id: project.id,
@@ -590,28 +736,52 @@ export const createTriggers = (deps: TriggersDeps) => {
           folder,
           idleMinutes,
           skill,
-          [...things.values()]
+          heldThings(kept)
         )
     ).catch((error: unknown): Routed => ({
       to: "lost",
       why: errorWords(error),
     }));
     if (started.to === "lost") {
-      for (const one of held) {
-        db.triggers.hold(projectId, {
-          at: one.at,
-          delta: one.delta,
-          kind: one.kind,
-          thing: { kind: one.thingKind, id: one.thingId, name: one.thingName },
-          what: one.what,
-          who: one.who,
-        });
+      for (const one of kept) {
+        holdAgain(projectId, one);
       }
       console.warn(
         `[triggers] ${project.name}: what was held did not reach a session, and is held again: ${started.why}`
       );
     }
     return started;
+  };
+
+  /**
+   * What the project held while nothing could start for it, once a session
+   * can: its triggers on, under its spend cap, a machine of its online. One
+   * fresh session reads every held trigger whose thing still stands,
+   * grouped by thing, and decides what to act on; a trigger whose thing is
+   * gone is closed, its reason logged. Nothing held, nothing starts. Taking
+   * the list empties it, and one run at a time per project takes it, so a
+   * trigger reaches one session; a start that does not go gives the list
+   * back to the project.
+   */
+  const rerunHeld = (projectId: string): Promise<Routed | undefined> =>
+    heldTurns.run(projectId, () => rerunNow(projectId));
+
+  /**
+   * A machine came online: each project that holds a trigger runs its held
+   * list ({@link rerunHeld}), which starts a session where one now can.
+   */
+  const machineOnline = async (machineId: string): Promise<void> => {
+    await Promise.all(
+      db.triggers
+        .heldProjects()
+        .map((projectId) =>
+          rerunHeld(projectId).catch((error: unknown) =>
+            console.warn(
+              `[triggers] ${projectId}: ${machineId} came online, and what it holds stays held: ${errorWords(error)}`
+            )
+          )
+        )
+    );
   };
 
   /** Why the fresh session `session` is still pending, or nothing: an ask of its waits, a delegate of its lives. */
@@ -662,7 +832,13 @@ export const createTriggers = (deps: TriggersDeps) => {
   };
   deps.lifetime.every("fresh session sweep", SWEEP_MS, sweep);
 
-  return { route, routeQuietly, switchedOn, sweep };
+  return {
+    machineOnline,
+    route,
+    routeQuietly,
+    rerunHeld,
+    sweep,
+  };
 };
 
 export type Triggers = ReturnType<typeof createTriggers>;

@@ -1,14 +1,24 @@
 /**
- * A project's ingress as its routes and tools answer it (ingress.ts makes
- * it), and as the words that show it (presenters/project.ts) read it.
+ * A project's ingress as its routes and tools answer it (event-routes.ts
+ * and clock.ts make it), and as the words that show it (presenters/project.ts) read it.
  */
 
 import type { OfferedMode } from "@cawco/core/harness/modes";
-import type { InboundVia } from "./db/stored-types";
-import type { GitHubCursors } from "./db/watches";
+import type { GitHubResource, InboundVia } from "./db/stored-types";
 
-/** The most a stored payload holds (ingress.ts). */
+/** The most a stored payload holds (intake.ts). */
+// @limit measured: the largest inbound event is 2,277 bytes of 26 (2026-11-26)
 export const PAYLOAD_MAX = 64 * 1024;
+
+/** Where one GitHub resource's poll stands: its ETag, its high-water mark, and its counts. */
+export interface GitHubCursor {
+  etag: string | null;
+  /** 304s answered: polls that cost nothing. */
+  notModified: number;
+  polls: number;
+  /** The newest `updated_at` taken in, ms: events at or after it are looked for. */
+  since: number;
+}
 
 export interface EventRouteView {
   author: string | null;
@@ -60,7 +70,23 @@ export interface InboundEventView {
   via: InboundVia;
 }
 
-/** What a project's ingress is: its GitHub poller, routes, connector polls and newest events. */
+/** A GitLab's or Gitea's poll of a project's repositories there, as GitHub's is said ({@link IngressView.github}). */
+export interface ForgePollView {
+  /** The connections it polls with, comma-joined; null while none does. */
+  connection: string | null;
+  /** The forge's host: `gitlab.com`, `gitea.example.com:3000`. */
+  host: string;
+  polled: boolean;
+  polledAt: number | null;
+  provider: "gitlab" | "gitea";
+  /** The repositories it polls there, as linked: every one the project links on that host. */
+  repos: string[];
+  resumeAt: number | null;
+  /** What is true of it, in a sentence: polled, or why not. */
+  state: string;
+}
+
+/** What a project's ingress is: its GitHub poller, its GitLab and Gitea polls, routes, connector polls and newest events. */
 export interface IngressView {
   connectorPolls: ConnectorPollView[];
   events: InboundEventView[];
@@ -68,6 +94,8 @@ export interface IngressView {
   eventsMore: number;
   /** The `skip` that reads the page of older events after {@link events}. */
   eventsNext: number;
+  /** Each GitLab and Gitea the project links repositories on or follows, one poll line each. */
+  forges: ForgePollView[];
   github: {
     connection: string | null;
     polled: boolean;
@@ -81,7 +109,7 @@ export interface IngressView {
     /** The GitHub repositories it polls, `owner/repo`: every one the project links. */
     repos: string[];
     /** Read by nothing: kept empty for the shipped apps that declare it; it goes with {@link repo}. */
-    resources: GitHubCursors;
+    resources: Partial<Record<GitHubResource, GitHubCursor>>;
     resumeAt: number | null;
     /** What is true of it, in a sentence: polled, or why not. */
     state: string;

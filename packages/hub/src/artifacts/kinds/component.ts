@@ -1,10 +1,12 @@
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { docMeta, getMeta, setMeta } from "@cawco/core/doc-meta";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import { machineLabel } from "@cawco/core/machine-names";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
 import {
+  type CanvasDial,
   type CanvasShapes,
   type CanvasSpec,
   canvasPath,
@@ -25,18 +27,21 @@ import {
   statesEntryOf,
   storyRefOf,
 } from "@cawco/core/stage";
+import type { ComparedStill } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
+import type { TuneAsk, TuneKeep, TuneWrote } from "@cawco/core/stage-tune";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { measureWords } from "@cawco/core/words/stage-measure";
-import { designTreeId } from "@cawco/core/workspace-id";
+import { designTreeId, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { pageHash } from "@cawco/preview/proxy";
 import { ElysiaStatus, problem } from "elysia";
 import type { ArtifactRow } from "../../db/artifacts";
+import type { Place } from "../../places";
 import { openProblem } from "../../preview-stops";
 import type { AnyProblem } from "../../refusal";
-
 import {
+  argDialsProblem,
   COMPONENT_EXAMPLE,
   canvasProblem,
   type DesignPartAsked,
@@ -54,6 +59,7 @@ import {
   namedReport,
   READ_HINT,
   renderSaid,
+  type StateAsk,
   specOf,
   stageSaid,
   stateAmbiguity,
@@ -69,7 +75,8 @@ import {
   designWhole,
 } from "../design-folder";
 import { stillThere } from "../facts";
-import { sheetOf } from "../served";
+import { folderAt } from "../place-reads";
+import { servedOf, sheetOf } from "../served";
 import type {
   ArtifactInput,
   ArtifactRead,
@@ -80,6 +87,7 @@ import type {
   Making,
   SheetChange,
   StageAt,
+  StoryChange,
 } from "../shapes";
 import { routeOf } from "../sync";
 import type { KindContext } from "./context";
@@ -105,6 +113,7 @@ export type ComponentKindContext = Pick<
   | "docs"
   | "handOver"
   | "heldId"
+  | "holder"
   | "inPanel"
   | "marked"
   | "openedOf"
@@ -127,6 +136,12 @@ const designSource = (
   workspace: tree,
   stage: { dir: opened.dir, file: files[0] ?? "" },
 });
+
+/** Where a design's `dir` parts are read: the place its create's `at` named, or its updater's own, for the session that asked. */
+interface Reading {
+  caller: InstanceRow;
+  place: Place;
+}
 
 /** A design's create or update as its refusals and the hub's lines name it: its name, its tree, and whether it was being made or changed. */
 interface DesignAsk {
@@ -390,11 +405,11 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     }
     return {
       hop: "stage",
-      at: `design ${tree.slice(0, 8)}'s stage on ${machine}`,
+      at: `design ${shortId(tree)}'s stage on ${machine}`,
     };
   };
   /** One write as the session reads of it: where, and what. */
-  const saveSection = (change: SheetChange, edit: SheetWritten): string => {
+  const saveSection = (change: StoryChange, edit: SheetWritten): string => {
     const at = `${edit.file}:${edit.lines.from}${edit.lines.to === edit.lines.from ? "" : `-${edit.lines.to}`}`;
     if ("args" in change) {
       const set = Object.entries(change.args.values).map(
@@ -417,20 +432,122 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     return `## Saved at ${at}\n- ${did}`;
   };
   /**
+   * Where Tune traces and writes for artifact `row`: the workspace and the
+   * folder, from its clone's root, of a sheet's stage (its toolchain root)
+   * or a served preview's server (its folder); null for any other artifact.
+   */
+  const tuneTarget = (
+    row: ArtifactRow
+  ): { dir: string; workspace: string } | null => {
+    const sheet = sheetOf(row);
+    if (sheet) {
+      return { dir: sheet.dir, workspace: sheet.workspace };
+    }
+    const served = servedOf(row);
+    const { source } = row;
+    return served && "port" in source && source.serve
+      ? { dir: source.serve.cwd || ".", workspace: served.workspace }
+      : null;
+  };
+
+  /** One kept change as the session reads of it: where, the property and its sides, from → to, and at which scope. */
+  const tuneSection = (wrote: TuneWrote): string => {
+    const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
+    const sides = wrote.sides.includes("all")
+      ? ""
+      : ` (${wrote.sides.join(", ")})`;
+    const scope = wrote.scope === "line" ? "this line" : "every use";
+    return `## Saved at ${at}\n- Tuned ${wrote.property}${sides}: ${wrote.from} → ${wrote.to}, ${scope}`;
+  };
+
+  /**
+   * The person's Tune keep (core stage-tune.ts `TuneKeep`) on a sheet's
+   * stage or a served preview, written on Save's path: by the stage of the
+   * workspace the artifact is served from, into the source lines that set
+   * each value. Each change written is owed to the artifact's session as a
+   * save, as a Save's is; one refused is answered with why, unwritten.
+   */
+  const keepTune = async (
+    row: ArtifactRow,
+    keep: TuneKeep,
+    by: InstanceRow | "person",
+    ownersRead: boolean
+  ) => {
+    const target = tuneTarget(row);
+    if (!target) {
+      return problem(409, {
+        code: "artifact-sheet-not-sheet",
+        detail: `${row.name} is a ${row.kind}: Tune keeps values on a design graph's stage or a served preview.`,
+      });
+    }
+    const written = await deps.stageWrite(target.workspace, {
+      dir: target.dir,
+      tune: keep,
+    });
+    if (written instanceof ElysiaStatus) {
+      return written;
+    }
+    if (!("tuned" in written)) {
+      return problem(500, {
+        code: "artifact-tune-answer",
+        detail: "The stage answered a keep with a story file's write.",
+      });
+    }
+    for (const file of new Set(written.tuned.map((one) => one.file))) {
+      deps.writtenFor(target.workspace, file, by, ctx.holder(row));
+    }
+    if (by === "person" && written.tuned.length > 0) {
+      docs.transact(row.id, "hub", (doc) => {
+        const meta = docMeta(doc);
+        const owed = meta.get("saves") ?? [];
+        meta.set("saves", [...owed, ...written.tuned.map(tuneSection)]);
+      });
+      ctx.marked(row.id);
+    }
+    const read: ArtifactRead = {
+      ...ctx.read(stillThere(db.get(row.id), row.id), undefined, ownersRead),
+      kept: written,
+    };
+    return read;
+  };
+
+  /**
+   * One clicked element traced for Tune (core stage-tune.ts `TuneAsk`) by
+   * the stage of the workspace artifact `row` is served from: where each of
+   * its values is set, its steps, and what each scope writes and moves. The
+   * page asks it on its own origin.
+   */
+  const traceTune = async (row: ArtifactRow, ask: TuneAsk) => {
+    const target = tuneTarget(row);
+    if (!target) {
+      return problem(409, {
+        code: "artifact-tune-not-served",
+        detail: `${row.name} is a ${row.kind}: Tune reads values on a design graph's stage or a served preview.`,
+      });
+    }
+    return await deps.stageTune(target.workspace, target.dir, ask);
+  };
+
+  /**
    * A write to sheet `row`'s story file by the stage of the workspace it was
    * made in: one story's args, or a story added, duplicated, removed or
    * moved, the person's and the agent's alike. The person's panel shows
    * that stage live, so every write reaches it through Vite's HMR. The sheet's doc keeps the sheet
    * as it reads after; the person's write is owed to the sheet's owner on
-   * the marks' channel, since it changed a file in that workspace. A write
-   * is its owner's read when `ownersRead`.
+   * the marks' channel, since it changed a file in that workspace; any
+   * write for someone other than the session working there is told to that
+   * session with its next message (work-items.ts `writtenFor`). A write is
+   * its owner's read when `ownersRead`.
    */
   const writeSheet = async (
     row: ArtifactRow,
     change: SheetChange,
-    by: "agent" | "person",
+    by: InstanceRow | "person",
     ownersRead = true
   ) => {
+    if ("tune" in change) {
+      return await keepTune(row, change.tune, by, ownersRead);
+    }
     const sheet = sheetOf(row);
     if (!sheet || designOf(row)) {
       return problem(409, {
@@ -443,7 +560,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     // Made in the states file that holds the story it names, whichever direction it is (core `SheetWrite`).
     const { files } = sheet;
     const edit = await deps.stageWrite(
-      { workspace: sheet.workspace },
+      sheet.workspace,
       "args" in change
         ? { files, args: change.args }
         : { files, story: change.story }
@@ -451,6 +568,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (edit instanceof ElysiaStatus) {
       return edit;
     }
+    if (!("file" in edit)) {
+      return problem(500, {
+        code: "artifact-sheet-answer",
+        detail: "The stage answered a story file's write with a keep's.",
+      });
+    }
+    // A write for anyone but the session working there is told to it with its next message.
+    deps.writtenFor(sheet.workspace, edit.file, by, ctx.holder(row));
     docs.transact(row.id, "hub", (doc) => {
       const meta = docMeta(doc);
       // The doc keeps its first states file's sheet, as the stage's reads set it: a write to another direction's file leaves it.
@@ -481,7 +606,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    */
   const componentWritten = async (
     row: ArtifactRow,
-    change: SheetChange,
+    change: StoryChange,
     written: ArtifactRead
   ) => {
     const name =
@@ -492,12 +617,19 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const sheet = sheetOf(row);
     let frames: ComponentWritten["render"] = "unseen";
     if (sheet && name && !("story" in change && "remove" in change.story)) {
-      const at: StageAt = { workspace: sheet.workspace };
+      const at: StageAt = sheet.workspace;
       const staged = await deps.stage(at, sheet.files[0], sheet.files);
       if (staged instanceof ElysiaStatus) {
         return staged;
       }
-      const drawn = await readerReport(row, at, sheet.files, staged.opened);
+      // A write's own render, whose call has no signal here: the hub holds it.
+      const drawn = await readerReport(
+        row,
+        at,
+        sheet.files,
+        staged.opened,
+        deps.lifetime.signal
+      );
       if (drawn instanceof ElysiaStatus) {
         return drawn;
       }
@@ -533,7 +665,9 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     row: ArtifactRow,
     at: StageAt,
     files: string[],
-    opened: StageOpened
+    opened: StageOpened,
+    /** Its asker's: the render is let go once it aborts. */
+    signal: AbortSignal
   ) => {
     const held = drawnHeld(row, opened.report);
     if (readerOwed(held).length === 0) {
@@ -543,7 +677,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       };
       return read;
     }
-    const read = await deps.stageRender(at, { files });
+    const read = await deps.stageRender(at, { files }, signal);
     if (read instanceof ElysiaStatus) {
       return read;
     }
@@ -631,6 +765,29 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     });
   };
   /**
+   * Why a create's opened canvas (`staged`, its states files `files` from
+   * the toolchain root) can't be the graph asked: its named stories
+   * ({@link reportUnfit}), else an `arg` dial no story's component takes
+   * ({@link argDialsUnfit}); undefined when it can.
+   */
+  const stagedUnfit = async (
+    staged: { files: string[]; opened: StageOpened; workspace: string },
+    named: Record<string, string[]>,
+    dials: readonly CanvasDial[] | undefined
+  ) =>
+    reportUnfit(staged.opened.report, named) ??
+    (await argDialsUnfit(
+      "artifact-sheet-unfit",
+      {
+        workspace: staged.workspace,
+        dir: staged.opened.dir,
+        files: staged.files.map((one) => join(staged.opened.dir, one)),
+      },
+      staged.opened,
+      dials,
+      named
+    ));
+  /**
    * A design graph's row placed in its owner's panel on its workspace's
    * stage (`at`): the one of that name made again where it stands, or a
    * new one.
@@ -695,6 +852,26 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     };
   };
   /**
+   * The stage a design graph's create draws on: the place `at` names (its
+   * maker's own when absent, places.ts), which the maker reaches to see; a
+   * workspace's or a session's folder's, never a machine's or a design
+   * folder's, which draw no states files.
+   */
+  const sheetPlace = (maker: InstanceRow, at: string | undefined) => {
+    const place = deps.places.reachedPlace(maker, at, "see");
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
+    if (place.kind === "machine" || workspaceIdKindOf(place.id) === "design") {
+      return problem(400, {
+        code: "artifact-sheet-unplaced",
+        detail: `${place.said} has no stage for states files: they are drawn on a workspace's or a session's. Name one in at, or leave it out for yours.`,
+      });
+    }
+    const tree: StageAt = place.id;
+    return tree;
+  };
+  /**
    * Makes a design graph in `owner`'s panel (or opens the one of that
    * name) on the stage of its maker's workspace, shows it, and answers what
    * a browser drew of it: the panel's draw, else the daemon's.
@@ -706,7 +883,10 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       return sheetAsk;
     }
     const { asked, directions, said } = sheetAsk;
-    const at: StageAt = { session: maker };
+    const at = sheetPlace(maker, input.at);
+    if (at instanceof ElysiaStatus) {
+      return at;
+    }
     // A canvas opened on nothing is refused: "Write it, then call again."
     const staged = await deps.stage(at, asked[0], asked, true);
     if (staged instanceof ElysiaStatus) {
@@ -716,13 +896,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const files = staged.opened.report.sections.map((one) => one.file);
     // Each file's named stories by its file as the stage names it: the report's sections stand in the order the files were asked.
     const named = Object.fromEntries(
-      asked.flatMap((file, place) => {
+      asked.flatMap((file, index) => {
         const stories = sheetAsk.named[file];
-        const as = files[place];
+        const as = files[index];
         return stories === undefined || as === undefined ? [] : [[as, stories]];
       })
     );
-    const unfit = reportUnfit(staged.opened.report, named);
+    const unfit = await stagedUnfit(
+      { workspace, opened: staged.opened, files },
+      named,
+      input.dials
+    );
     if (unfit) {
       return unfit;
     }
@@ -762,11 +946,13 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       return openProblem(shown.stop, "artifact-sheet-unshown", shown.why);
     }
     const owned = sheetOf(row);
+    // A create's own render, whose call has no signal here: the hub holds it.
     const drawn = await readerReport(
       row,
-      { workspace },
+      workspace,
       owned?.files ?? asked,
-      staged.opened
+      staged.opened,
+      deps.lifetime.signal
     );
     if (drawn instanceof ElysiaStatus) {
       return drawn;
@@ -786,16 +972,36 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     return made;
   };
   /**
+   * Part `from`'s own files: its `html` as its index.html, or its `dir`
+   * read at `reading.place` as it is (place-reads.ts `folderAt`,
+   * `deps.folderFiles`).
+   */
+  const partFiles = async (from: DesignPartAsked["from"], reading: Reading) => {
+    if ("html" in from) {
+      return [
+        { path: "index.html", bytes: new TextEncoder().encode(from.html) },
+      ];
+    }
+    const folder = await folderAt(
+      deps,
+      reading.caller,
+      reading.place,
+      from.dir
+    );
+    return folder instanceof ElysiaStatus
+      ? folder
+      : await deps.folderFiles(folder.reader, folder.dir);
+  };
+  /**
    * The files of design parts `parts`, each at its place in the design's
    * folder ({@link designPlaces}): a part's `html` its index.html, its `dir`
-   * read off its maker's machine as it is (`deps.folderFiles`); then made
-   * whole, a package.json and Vite config where it gave none
-   * (design-folder.ts). Refused in words when a part can't be read or the
-   * design can't run.
+   * read at the place `reading` names ({@link partFiles}); then made whole,
+   * a package.json and Vite config where it gave none (design-folder.ts).
+   * Refused in words when a part can't be read or the design can't run.
    */
   const designGathered = async (
     ask: DesignAsk,
-    maker: Making["maker"],
+    reading: Reading,
     parts: readonly DesignPartAsked[],
     places: readonly string[]
   ) => {
@@ -803,20 +1009,12 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     for (const [at, part] of parts.entries()) {
       const place = places[at] ?? "";
       const { from } = part;
-      const own =
-        "html" in from
-          ? [
-              {
-                path: "index.html",
-                bytes: new TextEncoder().encode(from.html),
-              },
-            ]
-          : await deps.folderFiles({ instance: maker }, from.dir);
+      const own = await partFiles(from, reading);
       if (own instanceof ElysiaStatus) {
         return designMissed(
           ask,
           "files",
-          `${"dir" in from ? from.dir : "its html"} on ${machineNamed(maker.machineId)}`,
+          `${"dir" in from ? from.dir : "its html"} in ${reading.place.said}`,
           own
         );
       }
@@ -843,12 +1041,12 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    */
   const designWritten = async (
     ask: DesignAsk,
-    maker: Making["maker"],
+    reading: Reading,
     parts: readonly DesignPartAsked[]
   ) => {
     const { tree } = ask;
     const places = designPlaces(parts);
-    const whole = await designGathered(ask, maker, parts, places);
+    const whole = await designGathered(ask, reading, parts, places);
     if (whole instanceof ElysiaStatus) {
       return whole;
     }
@@ -900,9 +1098,17 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (unopened) {
       return unopened;
     }
+    const place = deps.places.reachedPlace(making.maker, input.at, "see");
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
     const { before, id, tree } = designHome(making, input.name);
     const ask: DesignAsk = { name: input.name, tree, made: true };
-    const written = await designWritten(ask, making.maker, parts);
+    const written = await designWritten(
+      ask,
+      { caller: making.maker, place },
+      parts
+    );
     if (written instanceof ElysiaStatus) {
       // A folder made for this create alone goes with its refusal.
       if (!before) {
@@ -932,7 +1138,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       return designMissed(
         ask,
         "show",
-        `session ${making.owner.id.slice(0, 8)}'s panel`,
+        `session ${shortId(making.owner.id)}'s panel`,
         openProblem(shown.stop, "artifact-sheet-unshown", shown.why)
       );
     }
@@ -993,9 +1199,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (misfit) {
       return problem(400, { code: "artifact-design-unfit", detail: misfit });
     }
+    // A design's update reads its folders where its caller works.
+    const place = deps.places.reachedPlace(maker, undefined, "see");
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
     const written = await designWritten(
       { name: row.name, tree: design.tree, made: false },
-      maker,
+      { caller: maker, place },
       parts
     );
     if (written instanceof ElysiaStatus) {
@@ -1012,6 +1223,55 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     };
   };
   /**
+   * `dials` refused with `code` where an `arg` dial can't draw on the
+   * canvas of states files `sheet.files` (hub component.ts
+   * `argDialsProblem`, against each file's sheet as its stage reads it,
+   * docgen's props and all); a stage that can't read a file answers its
+   * own refusal. Undefined when each draws or none is an `arg` dial.
+   */
+  const argDialsUnfit = async <Code extends string>(
+    code: Code,
+    sheet: Parameters<typeof sheetsRead>[0],
+    opened: StageOpened,
+    dials: readonly CanvasDial[] | undefined,
+    named?: Record<string, string[]>
+  ) => {
+    if (!dials?.some((one) => "arg" in one.target)) {
+      return;
+    }
+    const sheets = await sheetsRead(sheet, opened);
+    if (sheets instanceof ElysiaStatus) {
+      return sheets;
+    }
+    const unfit = argDialsProblem(dials, sheets, named);
+    return unfit ? problem(400, { code, detail: unfit }) : undefined;
+  };
+  /**
+   * `artifact_update`'s new dials on design graph `row` refused where an
+   * `arg` dial names a prop a story's component doesn't take, or one of a
+   * kind its type can't hold (core `argDialsProblem`); undefined when each
+   * draws.
+   */
+  const argDialsRefused = async (
+    row: ArtifactRow,
+    dials: readonly CanvasDial[] | undefined
+  ) => {
+    const sheet = sheetOf(row);
+    if (!(sheet && dials?.some((one) => "arg" in one.target))) {
+      return;
+    }
+    const read = await stageRead(sheet);
+    return "unreached" in read
+      ? undefined
+      : argDialsUnfit(
+          "artifact-canvas-spec-unfit",
+          sheet,
+          read.opened,
+          dials,
+          sheet.spec.named
+        );
+  };
+  /**
    * Sheet `row`'s stage opened on the workspace it was made in: the author's
    * working copy as it is now, the stage the person's panel shows; why it
    * can't be reached when it can't.
@@ -1021,7 +1281,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   ): Promise<{ opened: StageOpened } | { unreached: StageUnreached }> => {
     try {
       const staged = await deps.stage(
-        { workspace: sheet.workspace },
+        sheet.workspace,
         sheet.files[0],
         sheet.files
       );
@@ -1038,7 +1298,10 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    * direction and section, the first file's already read (`opened`).
    */
   const sheetsRead = async (
-    sheet: NonNullable<ReturnType<typeof sheetOf>>,
+    sheet: Pick<
+      NonNullable<ReturnType<typeof sheetOf>>,
+      "dir" | "files" | "workspace"
+    >,
     opened: StageOpened
   ) => {
     const read: { file: string; sheet: SheetRead }[] = [];
@@ -1048,7 +1311,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         continue;
       }
       // Its stories alone: the first read answered every file's report.
-      const staged = await deps.stage({ workspace: sheet.workspace }, file);
+      const staged = await deps.stage(sheet.workspace, file);
       if (staged instanceof ElysiaStatus) {
         return staged;
       }
@@ -1107,9 +1370,11 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
    */
   const readSheet = async (
     row: ArtifactRow,
-    since?: number,
-    ownersRead = true,
-    ask: ComponentReadAsk = {}
+    since: number | undefined,
+    ownersRead: boolean,
+    ask: ComponentReadAsk,
+    /** Its asker's: a render or a picture the read asks is let go once it aborts. */
+    signal: AbortSignal
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: a canvas's read joins its stage, its report, the person's picks and each optional ask in one answer
   ) => {
     if (designOf(row)) {
@@ -1131,7 +1396,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     let layout: LayoutRead | undefined;
     let measured: MeasureRead | undefined;
     if (sheet) {
-      const at: StageAt = { workspace: sheet.workspace };
+      const at: StageAt = sheet.workspace;
       // A bare story name two states files export reads no one frame: refused, before any draw, with the `file:Story` names to send.
       const ambiguous =
         report && ask.state && stateAmbiguity(report, ask.state.story);
@@ -1153,16 +1418,20 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         });
       }
       if (opened && (ask.render || ask.png || ask.layout || ask.measure)) {
-        const rendered = await deps.stageRender(at, {
-          files: sheet.files,
-          ...(ask.state ? { state: ask.state } : {}),
-          ...(ask.measure
-            ? { measure: ask.measure }
-            : {
-                ...(ask.png || ask.layout ? { png: true } : {}),
-                ...(ask.layout ? { layout: true } : {}),
-              }),
-        });
+        const rendered = await deps.stageRender(
+          at,
+          {
+            files: sheet.files,
+            ...(ask.state ? { state: ask.state } : {}),
+            ...(ask.measure
+              ? { measure: ask.measure }
+              : {
+                  ...(ask.png || ask.layout ? { png: true } : {}),
+                  ...(ask.layout ? { layout: true } : {}),
+                }),
+          },
+          signal
+        );
         if (rendered instanceof ElysiaStatus) {
           return rendered;
         }
@@ -1170,7 +1439,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         report = drawnHeld(row, rendered.report);
       } else if (opened) {
         // A plain read: the report as the reader drew it, the reader asked where it owes one.
-        const read = await readerReport(row, at, sheet.files, opened);
+        const read = await readerReport(row, at, sheet.files, opened, signal);
         if (read instanceof ElysiaStatus) {
           return read;
         }
@@ -1326,8 +1595,56 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     });
   };
 
+  /**
+   * Design graph `row`'s state `state` as the panel's Compare stands it
+   * beside the person's live drawing (core `ComparedStill`): drawn by the
+   * stage's own render in the workspace machine's Chromium, at the live
+   * drawing's width and scheme, with its parts read off it as it stands
+   * posed. The person's browser draws the compared state from this alone,
+   * never a second instance of the component. Refused in its own words
+   * when it can't be drawn.
+   */
+  const comparedStill = async (
+    row: ArtifactRow,
+    state: StateAsk,
+    /** Its asker's: the render is let go once it aborts (another state compared, Compare ended). */
+    signal: AbortSignal
+  ) => {
+    const sheet = sheetOf(row);
+    if (!sheet) {
+      return problem(409, {
+        code: "artifact-compare-unfit",
+        detail: `${row.name} draws no states file to compare a state of.`,
+      });
+    }
+    const rendered = await deps.stageRender(
+      sheet.workspace,
+      { files: sheet.files, state, png: true, parts: true },
+      signal
+    );
+    if (rendered instanceof ElysiaStatus) {
+      return rendered;
+    }
+    const { png, parts, pictured } = rendered;
+    if (!(png && parts && pictured)) {
+      return problem(502, {
+        code: "artifact-compare-undrawn",
+        detail: `${row.name}'s state ${state.story} wasn't drawn to compare.`,
+      });
+    }
+    return {
+      png,
+      parts,
+      w: pictured.w,
+      h: pictured.h,
+    } satisfies ComparedStill;
+  };
+
   return {
+    traceTune,
+    argDialsRefused,
     askVerify,
+    comparedStill,
     componentHash,
     componentWritten,
     createDesign,

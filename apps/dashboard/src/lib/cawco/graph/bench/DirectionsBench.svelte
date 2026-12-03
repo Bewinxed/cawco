@@ -38,6 +38,7 @@
   import TrayView from "../../address/preview/TrayView.svelte";
   import { AddressTray, type Network } from "../../address/tray.svelte";
   import SideSurface from "../../side/SideSurface.svelte";
+  import { hubMachineName } from "../../stores/board.svelte";
   import DesignGraph from "../DesignGraph.svelte";
   import type { GraphHead } from "../graph-head";
   import { directionItems } from "../graph-head";
@@ -186,7 +187,7 @@
   const against = $derived(trayOf(compared?.against ?? null));
   /** A tray held at its view on the network set: made anew as either changes. */
   const trayAt = (view: (typeof TRAY_STATES)[number]["view"], on: Network) => {
-    const tray = new AddressTray({ network: on });
+    const tray = new AddressTray({ network: on, hub: hubMachineName });
     tray.jump(view);
     return tray;
   };
@@ -308,11 +309,11 @@
       network = set === "headscale" || set === "netbird" ? set : "tailscale";
     }
   });
-  // The drawing laid out at the width picked, 1:1 within the page.
+  // The drawing laid out 1:1 within the page, at the width picked.
   $effect(() => {
-    const at = width;
+    const across = width;
     untrack(() => {
-      link.laid = { fit: null, need: at, scale: 1, tall: 0 };
+      link.heardLaid({ scale: 1, tall: 0, width: across });
     });
   });
   onMount(() => {
@@ -367,11 +368,14 @@
 
 <!-- In the artifact panel as a person meets it: the panel's card and its
      floating head (SideSurface), beside the page on a desk and a sheet's on
-     a phone, the graph under the head as PreviewPane hosts it. -->
+     a phone, the graph under the head as PreviewPane hosts it. Drawn as a
+     whole screen on the design graph's stage, its card stands below the
+     stage's head (`--stage-room`, its top inset there). -->
 <div
   data-loaded={loaded.join(" ")}
   data-slot="directions-bench"
-  class="flex h-dvh min-h-0 bg-bg p-space-2 [&>*]:flex-1 max-phone:p-0 in-data-cawco-headed:p-0"
+  class="flex h-dvh min-h-0 bg-bg p-space-2 pt-(--top) [&>*]:flex-1 max-phone:p-0 max-phone:pt-(--stage-room,0px) in-data-cawco-headed:p-0"
+  style:--top="calc(var(--spacing-space-2) + var(--stage-room, 0px))"
 >
   <SideSurface
     items={directionItems(head)}

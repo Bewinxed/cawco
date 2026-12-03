@@ -9,7 +9,7 @@
  * needs to know while its cache is cold: hub-words.ts) may not wake it
  * (server.ts `startsTurnIn`), so they wait for the person or its parent,
  * and a session nobody writes to again kept them for good: 256 of them on
- * obelisk's hub
+ * build-box's hub
  * on 2026-11-14, 225 owed to sessions that errored in one incident on
  * 2026-10-23 (task tsk-372, project assets `01589412/owed-sends.md`).
  *
@@ -43,7 +43,7 @@ import type { UnsentWhy } from "@cawco/core/words/unsent";
 
 /**
  * How many days a notice stays owed before it ends undelivered. Our call,
- * from the owed sends on a copy of obelisk's hub taken 2026-11-14
+ * from the owed sends on a copy of build-box's hub taken 2026-11-14
  * (`01589412/owed-sends.md`): of 256, none younger than a day, one between
  * one and seven days (held for its account's limit, 3.7 days old), and 255
  * older than seven days, the oldest from 2026-10-18, all kept for sessions

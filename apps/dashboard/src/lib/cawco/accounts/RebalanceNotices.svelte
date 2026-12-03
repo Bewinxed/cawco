@@ -6,7 +6,7 @@
    * account tiles), "Sessions rebalanced" and
    * how many, its ✕ acknowledging them all; one line saying what it means;
    * then an entry per pass, each with its own ✕: the tile of the first
-   * account that came, "design@ and marketing@ added on obelisk", and a
+   * account that came, "design@ and marketing@ added on build-box", and a
    * line per thing it did (core `rebalanceWords`): the running sessions
    * moved off accounts forecast to run out, and the held sessions
    * re-decided.

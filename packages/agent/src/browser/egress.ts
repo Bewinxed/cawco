@@ -2,7 +2,7 @@
  * Where a CawCo container that needs the internet gets it, and when one is
  * started again so it keeps it.
  *
- * The cause this answers (obelisk-of-light, rootless Podman 5.7 with pasta:
+ * The cause this answers (build-box, rootless Podman 5.7 with pasta:
  * every page of the browser failed with DNS_PROBE_FINISHED_NO_INTERNET while
  * the machine reached the internet). A rootless runtime's bridge networks all
  * live in one namespace per user, which Podman makes at the first bridged

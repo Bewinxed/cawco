@@ -38,21 +38,12 @@ const findCaller = (request: Request): string => {
     : "the dashboard's Find (⌘K)";
 };
 
-/**
- * How long the person's find in a conversation waits on its machine for
- * the places (find-places.ts): one phrase read of the index, a sync first
- * when it is stale (agent search/index.ts `SYNC_WAIT_MS`). Past it, the
- * places in the turns loaded stand, the machine named. Our call, as
- * `FIND_TURNS_MS`.
- */
-const FIND_PLACES_MS = 5000;
-
 export const findRoutes = ({
   db,
   find,
   machineName,
-  readStoppable,
-}: Pick<HubContext, "db" | "find" | "machineName" | "readStoppable">) =>
+  machineCalls: { readStoppable },
+}: Pick<HubContext, "db" | "find" | "machineCalls" | "machineName">) =>
   new Elysia()
     // The fleet's one finding engine (find.ts): names and transcripts under
     // one ranking, and what waits on your eyes: read from the looks
@@ -118,7 +109,6 @@ export const findRoutes = ({
           row.machineId,
           CONTROL_TRANSCRIPT_PLACES,
           [placesQuery(sessions, words, query)],
-          FIND_PLACES_MS,
           {
             caller: "the person's find in a conversation",
             signal: request.signal,

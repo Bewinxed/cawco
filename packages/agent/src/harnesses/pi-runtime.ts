@@ -50,6 +50,7 @@ import type {
   SlashCommand,
 } from "@cawco/core/session-messages";
 import { MESSAGES_READ, usageByModel } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
@@ -57,6 +58,7 @@ import { pricedRequest } from "@cawco/core/usage/pricing";
 import { harnessRefusedWords } from "@cawco/core/words/harness";
 import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
 import {
+  instructionRead,
   judgeCall,
   readPolicy,
   type Verdict,
@@ -90,7 +92,9 @@ import {
   stripFrontmatter,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { Deferred, Effect, Exit } from "effect";
 import { type Boundary, boundaryCommand } from "../boundary/state";
+import { runPromise } from "../daemon-runtime";
 import {
   callDelegationTool,
   delegationTools,
@@ -129,6 +133,7 @@ import {
 } from "./pi-services";
 import { PI_ASKS_NOTHING, piOpenTurns } from "./pi-sessiond";
 import { sessionMemory } from "./session-memory";
+import { sessionOpened } from "./session-opened";
 
 type BashExec = BashOperations["exec"];
 
@@ -210,7 +215,7 @@ class PiShells {
   /** `exec` run so a send can move what it runs ({@link moveAll}). */
   exec(exec: BashExec): BashExec {
     return (command, cwd, options) => {
-      const taskId = `pi-shell-${crypto.randomUUID().slice(0, 8)}`;
+      const taskId = `pi-shell-${shortId(crypto.randomUUID())}`;
       const own = new AbortController();
       const parent = options.signal;
       let moved = false;
@@ -231,52 +236,57 @@ class PiShells {
           }
         },
       });
-      return new Promise((resolve, reject) => {
-        this.#foreground.set(taskId, () => {
-          moved = true;
-          this.#foreground.delete(taskId);
-          this.#background.set(taskId, own);
-          parent?.removeEventListener("abort", abort);
-          options.onData(
-            Buffer.from(
-              `\n\nCommand moved to the background (ID: ${taskId}) so that a message that arrived while it was running can reach you; it was not interrupted. Its result is delivered to you automatically when it finishes; carry on without waiting for it.\n`
-            )
-          );
-          this.report.moved(taskId, command);
-          resolve({ exitCode: 0 });
-        });
-        const settled = () => {
-          this.#foreground.delete(taskId);
-          this.#background.delete(taskId);
-          parent?.removeEventListener("abort", abort);
-        };
-        running.then(
-          ({ exitCode }) => {
-            settled();
-            if (moved) {
-              this.report.ended(
-                shellEnd(taskId, command, { exitCode }),
-                saidTail(tail),
-                this.#stopped.delete(taskId)
-              );
-            } else {
-              resolve({ exitCode });
-            }
-          },
-          (error: unknown) => {
-            settled();
-            if (moved) {
-              this.report.ended(
-                shellEnd(taskId, command, { error }),
-                saidTail(tail),
-                this.#stopped.delete(taskId)
-              );
-            } else {
-              reject(error);
-            }
-          }
+      // The command's end, or its move to the background, whichever is first.
+      const outcome = Deferred.makeUnsafe<
+        Awaited<ReturnType<BashExec>>,
+        unknown
+      >();
+      this.#foreground.set(taskId, () => {
+        moved = true;
+        this.#foreground.delete(taskId);
+        this.#background.set(taskId, own);
+        parent?.removeEventListener("abort", abort);
+        options.onData(
+          Buffer.from(
+            `\n\nCommand moved to the background (ID: ${taskId}) so that a message that arrived while it was running can reach you; it was not interrupted. Its result is delivered to you automatically when it finishes; carry on without waiting for it.\n`
+          )
         );
+        this.report.moved(taskId, command);
+        Deferred.doneUnsafe(outcome, Exit.succeed({ exitCode: 0 }));
       });
+      const settled = () => {
+        this.#foreground.delete(taskId);
+        this.#background.delete(taskId);
+        parent?.removeEventListener("abort", abort);
+      };
+      running.then(
+        ({ exitCode }) => {
+          settled();
+          if (moved) {
+            this.report.ended(
+              shellEnd(taskId, command, { exitCode }),
+              saidTail(tail),
+              this.#stopped.delete(taskId)
+            );
+          } else {
+            Deferred.doneUnsafe(outcome, Exit.succeed({ exitCode }));
+          }
+        },
+        (error: unknown) => {
+          settled();
+          if (moved) {
+            this.report.ended(
+              shellEnd(taskId, command, { error }),
+              saidTail(tail),
+              this.#stopped.delete(taskId)
+            );
+          } else {
+            Deferred.doneUnsafe(outcome, Exit.fail(error));
+          }
+        }
+      );
+      // The promise edge of the command's end, or its move.
+      return runPromise(Deferred.await(outcome));
     };
   }
 }
@@ -892,7 +902,7 @@ class FleetHooks {
 
 /**
  * A fenced session's extensions (`SpawnPayload.fence`: a fleet-watch triage
- * run, a memory curator): CawCo's inline ones alone, as Claude Code's and
+ * run, a trim run): CawCo's inline ones alone, as Claude Code's and
  * OpenCode's fences give it CawCo's MCP server alone. None of the person's
  * own extensions is the session's, nor a built-in one their settings enable
  * (`builtin:mcp` and its `mcp.json`): pi builds the session's runner from
@@ -912,6 +922,26 @@ const cawcosExtensionsAlone = (
     extension.path.startsWith("<inline:")
   ),
 });
+
+/**
+ * The context files pi read for a session, less any in a workspace's clone
+ * that leads to a file the workspace does not read (core workspace-judge.ts
+ * `instructionRead`). pi reads each file at its path, following a link
+ * (resource-loader.js `loadContextFileFromDir`: `statSync`, then
+ * `readFileSync`), at every reload of the session's resources, so this is
+ * where none reaches the model; the supervisor refuses the session's turns
+ * while one is there, naming it (session.ts `holdInstructions`).
+ */
+const boundedAgentsFiles = <File extends { path: string }>(
+  files: readonly File[],
+  ctx: HarnessContext
+): File[] => {
+  if (!ctx.boundary) {
+    return [...files];
+  }
+  const policy = readPolicy(ctx.boundary.policy);
+  return files.filter((file) => instructionRead(policy, file.path));
+};
 
 /**
  * A clean session's resources (`SpawnPayload.clean`), beside its fence's
@@ -1371,11 +1401,7 @@ class PiSession implements HarnessSession {
     this.sessionId = session.sessionId;
     this.#answers.watch(session.agent);
     session.subscribe((event) => this.#handle(event));
-    ctx.session(session.sessionId);
-    ctx.frame({
-      type: "system",
-      subtype: "init",
-      session_id: session.sessionId,
+    sessionOpened(ctx, (message) => ctx.frame(message), session.sessionId, {
       cwd: ctx.cwd,
       ...(session.model ? { model: piModelValue(session.model) } : {}),
     });
@@ -1879,10 +1905,13 @@ class PiSession implements HarnessSession {
     // Refused, never another level put in its place, when the model has
     // none of that name ({@link #setEffort}).
     [CONTROL_SET_EFFORT]: (effort) =>
-      new Promise<void>((resolve) => {
-        this.#setEffort(effort);
-        resolve();
-      }),
+      // The promise edge of a setting made at once; a refusal rejects.
+      runPromise(
+        Effect.try({
+          try: () => this.#setEffort(effort),
+          catch: (error) => error,
+        })
+      ),
     [CONTROL_SUPPORTED_MODELS]: () => modelCatalog(this.#runtime),
     // pi has no slash commands.
     [CONTROL_SUPPORTED_COMMANDS]: () => Promise.resolve([]),
@@ -1891,18 +1920,23 @@ class PiSession implements HarnessSession {
     // The fleet's servers, which CawCo registered for the session; a fenced
     // session runs none ({@link cawcosExtensionsAlone}).
     [CONTROL_MCP_TOGGLE]: (name, enabled) =>
-      new Promise<void>((resolve) => {
-        if (!this.#fleetMcp) {
-          throw new Error(
-            harnessRefusedWords.noMcp(
-              "pi",
-              `${name} wasn't switched ${enabled ? "on" : "off"}`
-            )
-          );
-        }
-        this.#fleetMcp.toggle(name, enabled);
-        resolve();
-      }),
+      // The promise edge of a switch made at once; a refusal rejects.
+      runPromise(
+        Effect.try({
+          try: () => {
+            if (!this.#fleetMcp) {
+              throw new Error(
+                harnessRefusedWords.noMcp(
+                  "pi",
+                  `${name} wasn't switched ${enabled ? "on" : "off"}`
+                )
+              );
+            }
+            this.#fleetMcp.toggle(name, enabled);
+          },
+          catch: (error) => error,
+        })
+      ),
     [CONTROL_CONTEXT_USAGE]: () => {
       // The last message that carries a usage: an answer's, or a tool
       // result's own (pi-ai types.d.ts `ToolResultMessage.usage`).
@@ -1921,6 +1955,7 @@ class PiSession implements HarnessSession {
       return Promise.resolve({
         totalTokens: total,
         maxTokens: window,
+        // @limit external: a percentage runs from 0 to 100
         percentage: Math.min(100, Math.round((total / window) * 100)),
         categories: [],
       });
@@ -2235,7 +2270,7 @@ export async function startPiHost(
     // A fenced session keeps CawCo's inline extensions alone.
     ...(fenced ? { extensionsOverride: cawcosExtensionsAlone } : {}),
     agentsFilesOverride: (base) => ({
-      agentsFiles: [...base.agentsFiles, ...memory],
+      agentsFiles: [...boundedAgentsFiles(base.agentsFiles, ctx), ...memory],
     }),
   });
   await resourceLoader.reload();

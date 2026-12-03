@@ -29,7 +29,8 @@
  * - Linux: one @anthropic-ai/sandbox-runtime (srt) sandbox per workspace,
  *   hosted by `boundary-host.ts` in library mode. Inside it a command reads
  *   nothing in the home dir but what the policy reads back, writes only the
- *   clone, its scratch dir and the workspaces' cache (a write anywhere else,
+ *   clone, its scratch dir, what every workspace shares and, through its
+ *   view's overlays, the host stores it reaches (a write anywhere else,
  *   the read-denied home dir, `/tmp` and `/run` among them, fails at once
  *   with EROFS: `srtSettings` in boundary-policy.ts), sees and signals only
  *   the workspace's processes (its own pid namespace), and reaches the
@@ -80,7 +81,7 @@
  * command would find nothing of what it left running. Every boundary and judge
  * process is found and stopped on whichever keeper holds it. A boundary runs
  * only while something holds it (holding.ts `liveWhy`); one nothing has held for
- * holding.ts `QUIET_CLOSE_MS` closes with its judge, its clone and state left as
+ * a quiet spell (holding.ts `recentlyHeld`) closes with its judge, its clone and state left as
  * they are, and its next command starts it again (looks.ts `closeQuietly`). A
  * machine that
  * cannot hold a boundary refuses the work: a work item never runs without
@@ -93,7 +94,14 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { lstat, readdir, readFile, rm, stat } from "node:fs/promises";
+import {
+  appendFile,
+  lstat,
+  readdir,
+  readFile,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { atMost } from "@cawco/core/at-most";
 import { makeFolder } from "@cawco/core/folders";
@@ -118,18 +126,22 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { systemProgram, workspaceNeeds } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
+import { namedAndMore } from "@cawco/providers/names";
+import { Deferred, Effect, Fiber, Schema } from "effect";
 import { z } from "zod";
 import { ensureGateToken } from "../browser/gate";
+import { runFork, runPromise } from "../daemon-runtime";
 import { isGitDir } from "../git-dir";
 import { openGithubDoor } from "../github-door";
 import { openGitDoor } from "../hub-git";
 import { ensureView, layerOf, ownFolderSync, ownModules } from "../layer";
+import { watchLockfiles } from "../lockfile-watch";
 import { borrowFromPool } from "../object-pool";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
+import { dropRetiredModules, retireWorkspaceCache } from "../retired-cache";
 import type { SessiondClient } from "../sessiond-client";
 import { hasLeftDirs, listStandIns, rewriteLeftFiles } from "../stand-ins";
 import { openToolDoor } from "../tool-door";
-import { linkWorkspaceModules } from "../workspace-modules";
 import { keepBorrowedObjects, keepPlaceFolder } from "../workspace-records";
 import {
   behindGate,
@@ -167,7 +179,7 @@ import {
 } from "./narrowing";
 import { makeDirs, ownInodes } from "./package-managers";
 import { type Seen, snapshot } from "./place-guard";
-import { formMoveWords, formOf, planOf, REASONS_SAID } from "./plan";
+import { formMoveWords, formOf, planOf } from "./plan";
 import { commandsEnded, drainable, ownWork, type Work } from "./processes";
 import { HOST_FILES, HOST_GONE_STATUS } from "./protocol";
 import { srtTmpOf } from "./runner";
@@ -207,6 +219,7 @@ import {
   heldProc,
   isClosing,
   isStarting,
+  noticeOf,
   procsHeld,
   READY,
   type Retiring,
@@ -230,6 +243,7 @@ import {
   stopBoundary,
   stopGeneration,
 } from "./stop";
+import { readyStores } from "./stores";
 import {
   boundaryAlive,
   endKeepingListed,
@@ -653,7 +667,7 @@ export const replaceNarrowed = async (
         : await armHook(ref.id, held);
     const line = await tellStopped(ref.id, narrowedCause(why), stopped);
     console.info(
-      `[workspace] ${ref.id}: its boundary ${stopping.map((one) => one.pid).join(", ")} (form ${held.form ?? "none"}) is stopped now, as its access narrowed, and ${runs.pid} runs: ${line ?? `nothing ran in it (${why.slice(0, REASONS_SAID).join("; ")})`}`
+      `[workspace] ${ref.id}: its boundary ${stopping.map((one) => one.pid).join(", ")} (form ${held.form ?? "none"}) is stopped now, as its access narrowed, and ${runs.pid} runs: ${line ?? `nothing ran in it (${namedAndMore(why)})`}`
     );
     await recordDecision(ref.id, {
       cause,
@@ -797,12 +811,13 @@ export const start = async (
   ref: WorkspaceRef
 ): Promise<Held> => {
   const gen = randomBytes(4).toString("hex");
+  // The host's stores it reaches, laid over (Linux) or cloned (macOS),
+  // before its package managers' configs name them and its plan reads them.
+  await readyStores(ref);
+  // Its lockfiles watched from here on, each change filling the host's
+  // stores (lockfile-watch.ts).
+  watchLockfiles(ref);
   await makeDirs(ref.id);
-  await linkWorkspaceModules(ref).catch((error: unknown) => {
-    console.warn(
-      `[workspace] ${ref.id}: its node_modules could not be linked into the workspaces' cache, so bun copies what its global store cannot hold: ${error instanceof Error ? error.message : String(error)}`
-    );
-  });
   await makeFolder(join(stateDir(ref.id), "boundaries"));
   // Its generation's dir is made here and nowhere else, and only by this
   // start: one already there is another start's, whose files this one
@@ -847,13 +862,18 @@ const launch = async (
   const own =
     workspaceIdKind(ref.id) === "clone" && ownFolderSync(ref.id, ref.path);
   const procId = boundaryProcId(ref.id, gen);
+  // Only with no sandbox of the workspace running: a handover starts this
+  // one beside an older one whose work runs on in the same clone.
+  const alone = own && (await sandboxes(ref.id)).length === 0;
+  if (alone && (await dropRetiredModules(ref.path))) {
+    await appendFile(
+      noticeOf(ref.id),
+      `cawco: this workspace's node_modules linked into the package cache workspaces shared before, which is gone, so it was removed: install again, and the install links from the host's own stores.\n`,
+      { mode: 0o600 }
+    );
+  }
   if (linux) {
-    // Only with no sandbox of the workspace running: a handover starts this
-    // one beside an older one whose work runs on in the same clone.
-    const split =
-      own && (await sandboxes(ref.id)).length === 0
-        ? await ownInodes(ref.path)
-        : 0;
+    const split = alone ? await ownInodes(ref.path) : 0;
     if (split > 0) {
       console.info(
         `[workspace] ${ref.id}: ${split} file(s) in its clone shared an inode with a file outside it, and each now has its own`
@@ -918,6 +938,13 @@ const launch = async (
     // beside it held one there (staleness.ts `stubbed`).
     restartWhenIdle(ref);
   }
+  // The package cache workspaces shared before goes once no boundary of an
+  // older build binds it.
+  retireWorkspaceCache().catch((error: unknown) =>
+    console.warn(
+      `[workspace] the package cache workspaces shared before could not be removed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
   // Followed from its ready line on, before armHook would follow it from now.
   await watchHost(ref.id, held, readyAt);
   // armHook writes the executor.
@@ -1618,7 +1645,7 @@ const rearmOne = async (id: string): Promise<boolean> => {
 /**
  * How many workspaces are armed at once at start-up. Our call: each is a few
  * small writes and a keeper round trip or two, and a machine holds hundreds
- * of workspace folders; one at a time took 78 s for 421 on obelisk
+ * of workspace folders; one at a time took 78 s for 421 on build-box
  * (2026-10-10), against the update's 180 s window to register.
  */
 const REARM_CONCURRENCY = 16;
@@ -1631,11 +1658,11 @@ const REARM_CONCURRENCY = 16;
  */
 let armState = initialHandover();
 
-/** Each workspace's arming under way or done, by id ({@link hookArmed}). */
-const rearming = new Map<string, Promise<void>>();
+/** Each workspace's arming under way or done, by id ({@link hookArmed}): the fiber it runs on, which never fails. */
+const rearming = new Map<string, Fiber.Fiber<void>>();
 
-/** Settled each time the start-up reading moves, for a gate waiting on it. */
-let readingMoved = Promise.withResolvers<void>();
+/** Done each time the start-up reading moves, for a gate waiting on it; a fresh one then waits for the next move. */
+let readingMoved = Deferred.makeUnsafe<void>();
 
 /** The workspaces the last whole reading found, with the clone each runs in. */
 let readRefs = new Map<string, WorkspaceRef>();
@@ -1649,14 +1676,15 @@ const armLimit = atMost(REARM_CONCURRENCY);
  * Its reading is tried again every {@link KEEPERS_ASK_AGAIN_MS}, and the
  * refusal lasts until one is whole.
  */
-class ArmingBlocked extends Error {
-  readonly workspace: string;
+class ArmingBlocked extends Schema.TaggedError<ArmingBlocked>()(
+  "ArmingBlocked",
+  { message: Schema.String, workspace: Schema.String }
+) {
   constructor(workspace: string, why: string) {
-    super(
-      `Sessions in this workspace can't start yet: this machine's workspaces could not be read at its start (${why}). Nothing was changed; they're read again every ${KEEPERS_ASK_AGAIN_MS / 1000} s, and a start goes once a reading is whole.`
-    );
-    this.name = "ArmingBlocked";
-    this.workspace = workspace;
+    super({
+      workspace,
+      message: `Sessions in this workspace can't start yet: this machine's workspaces could not be read at its start (${why}). Nothing was changed; they're read again every ${KEEPERS_ASK_AGAIN_MS / 1000} s, and a start goes once a reading is whole.`,
+    });
   }
 }
 
@@ -1668,14 +1696,21 @@ export const armedWorkspaces = (): HandoverState["workspaces"] =>
   armState.workspaces;
 
 /** Workspace `id`'s arming under way or done, if any ({@link hookArmed}). */
-export const armingOf = (id: string): Promise<void> | undefined =>
-  rearming.get(id);
+export const armingOf = (id: string): Promise<void> | undefined => {
+  const arming = rearming.get(id);
+  // The promise edge of the arming's fiber (control.ts, looks.ts).
+  return arming && runPromise(Fiber.join(arming));
+};
 
 /** Every workspace's arming under way or done, now. */
-export const allArming = (): Promise<void>[] => [...rearming.values()];
+export const allArming = (): Promise<void>[] =>
+  // The promise edge of each arming's fiber (looks.ts).
+  [...rearming.values()].map((arming) => runPromise(Fiber.join(arming)));
 
 /** Settles the next time the start-up reading moves. */
-export const nextReading = (): Promise<void> => readingMoved.promise;
+export const nextReading = (): Promise<void> =>
+  // The promise edge of the reading's next move (control.ts).
+  runPromise(Deferred.await(readingMoved));
 
 /** One step of the arming, its commands run in order. */
 export const armStep = (event: HandoverEvent): void => {
@@ -1686,8 +1721,8 @@ export const armStep = (event: HandoverEvent): void => {
     obeyArming(command);
   }
   if (armState.arming !== before) {
-    readingMoved.resolve();
-    readingMoved = Promise.withResolvers<void>();
+    Deferred.doneUnsafe(readingMoved, Effect.void);
+    readingMoved = Deferred.makeUnsafe<void>();
   }
 };
 
@@ -1708,7 +1743,12 @@ const obeyArming = (command: HandoverCommand): void => {
       );
       return;
     case "arm":
-      rearming.set(command.id, armOne(command.id, command.how));
+      // Let go: armOne says what fails and never rejects; its fiber is kept
+      // for whatever waits on the arming.
+      rearming.set(
+        command.id,
+        runFork(Effect.promise(() => armOne(command.id, command.how)))
+      );
       return;
     case "say":
       console.warn(command.words);
@@ -1784,20 +1824,27 @@ const armOne = async (
  * on its own workspace's alone. While the start-up reading is blocked it
  * refuses by name ({@link ArmingBlocked}).
  */
-export const hookArmed = async (id: string): Promise<void> => {
-  for (;;) {
-    const phase = armState.arming;
-    if (phase.kind === "blocked") {
-      throw new ArmingBlocked(id, phase.why);
-    }
-    if (phase.kind !== "listing") {
-      break;
-    }
-    await readingMoved.promise;
-  }
-  armStep({ kind: "arm-need", id });
-  await rearming.get(id);
-};
+export const hookArmed = (id: string): Promise<void> =>
+  // The promise edge of the wait for a workspace's arming (session.ts).
+  runPromise(
+    Effect.gen(function* () {
+      for (;;) {
+        const phase = armState.arming;
+        if (phase.kind === "blocked") {
+          return yield* new ArmingBlocked(id, phase.why);
+        }
+        if (phase.kind !== "listing") {
+          break;
+        }
+        yield* Deferred.await(readingMoved);
+      }
+      armStep({ kind: "arm-need", id });
+      const arming = rearming.get(id);
+      if (arming) {
+        yield* Fiber.join(arming);
+      }
+    })
+  );
 
 /**
  * One reading of the workspaces for the handover's arming: each one's

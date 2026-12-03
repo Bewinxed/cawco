@@ -437,6 +437,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/AgyMethod`.
+    public enum AgyMethod: OpenEnum {
+        case agentPlatform
+        case geminiApiKey
+        case oauthBusiness
+        case oauthPersonal
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "agent-platform": self = .agentPlatform
+            case "gemini-api-key": self = .geminiApiKey
+            case "oauth-business": self = .oauthBusiness
+            case "oauth-personal": self = .oauthPersonal
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .agentPlatform: "agent-platform"
+            case .geminiApiKey: "gemini-api-key"
+            case .oauthBusiness: "oauth-business"
+            case .oauthPersonal: "oauth-personal"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.agentPlatform, .geminiApiKey, .oauthBusiness, .oauthPersonal]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/ArtifactDoes`.
     public enum ArtifactDoes: OpenEnum {
         case draw
@@ -649,6 +693,7 @@ public enum OpenEnums {
         case harness
         case page
         case session
+        case words
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -659,6 +704,7 @@ public enum OpenEnums {
             case "harness": self = .harness
             case "page": self = .page
             case "session": self = .session
+            case "words": self = .words
             default: self = .unrecognized(rawValue)
             }
         }
@@ -670,6 +716,7 @@ public enum OpenEnums {
             case .harness: "harness"
             case .page: "page"
             case .session: "session"
+            case .words: "words"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -678,7 +725,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.app, .fullSend, .harness, .page, .session]
+        public static let allCases: [Self] = [.app, .fullSend, .harness, .page, .session, .words]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -1122,6 +1169,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/BlockMetadataCompactBy`.
     public enum BlockMetadataCompactBy: OpenEnum {
+        case agy
         case codex
         case opencode
         case pi
@@ -1130,6 +1178,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "agy": self = .agy
             case "codex": self = .codex
             case "opencode": self = .opencode
             case "pi": self = .pi
@@ -1139,6 +1188,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .agy: "agy"
             case .codex: "codex"
             case .opencode: "opencode"
             case .pi: "pi"
@@ -1150,7 +1200,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.codex, .opencode, .pi]
+        public static let allCases: [Self] = [.agy, .codex, .opencode, .pi]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -2474,6 +2524,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ControlResultFrameReason`.
+    public enum ControlResultFrameReason: OpenEnum {
+        case dead
+        case timeout
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "dead": self = .dead
+            case "timeout": self = .timeout
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .dead: "dead"
+            case .timeout: "timeout"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.dead, .timeout]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/DamagedRowRemedy`.
     public enum DamagedRowRemedy: OpenEnum {
         case archive
@@ -2769,7 +2857,6 @@ public enum OpenEnums {
 
     /// `#/components/schemas/DelegateTypeRole`.
     public enum DelegateTypeRole: OpenEnum {
-        case curator
         case delegate
         case overseer
         case trimmer
@@ -2780,7 +2867,6 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
-            case "curator": self = .curator
             case "delegate": self = .delegate
             case "overseer": self = .overseer
             case "trimmer": self = .trimmer
@@ -2792,7 +2878,6 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
-            case .curator: "curator"
             case .delegate: "delegate"
             case .overseer: "overseer"
             case .trimmer: "trimmer"
@@ -2806,7 +2891,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.curator, .delegate, .overseer, .trimmer, .webFacing, .worker]
+        public static let allCases: [Self] = [.delegate, .overseer, .trimmer, .webFacing, .worker]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -3132,44 +3217,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.app, .bot, .person]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/ExternalCommentDirection`.
-    public enum ExternalCommentDirection: OpenEnum {
-        case _in
-        case out
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "in": self = ._in
-            case "out": self = .out
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case ._in: "in"
-            case .out: "out"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [._in, .out]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -3820,6 +3867,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ForgePollViewProvider`.
+    public enum ForgePollViewProvider: OpenEnum {
+        case gitea
+        case gitlab
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "gitea": self = .gitea
+            case "gitlab": self = .gitlab
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .gitea: "gitea"
+            case .gitlab: "gitlab"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.gitea, .gitlab]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/FormName`.
     public enum FormName: OpenEnum {
         case custom
@@ -4046,25 +4131,25 @@ public enum OpenEnums {
         }
     }
 
-    /// `#/components/schemas/GhRepoOwnerKind`.
-    public enum GhRepoOwnerKind: OpenEnum {
-        case org
-        case user
+    /// `#/components/schemas/GetApiWorkItemsById200LandingPhase`.
+    public enum GetApiWorkItemsById200LandingPhase: OpenEnum {
+        case completing
+        case turn
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
         public init(rawValue: String) {
             switch rawValue {
-            case "org": self = .org
-            case "user": self = .user
+            case "completing": self = .completing
+            case "turn": self = .turn
             default: self = .unrecognized(rawValue)
             }
         }
 
         public var rawValue: String {
             switch self {
-            case .org: "org"
-            case .user: "user"
+            case .completing: "completing"
+            case .turn: "turn"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -4073,7 +4158,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.org, .user]
+        public static let allCases: [Self] = [.completing, .turn]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -4207,6 +4292,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/HarnessKind`.
     public enum HarnessKind: OpenEnum {
+        case agy
         case claude
         case codex
         case opencode
@@ -4216,6 +4302,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "agy": self = .agy
             case "claude": self = .claude
             case "codex": self = .codex
             case "opencode": self = .opencode
@@ -4226,6 +4313,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .agy: "agy"
             case .claude: "claude"
             case .codex: "codex"
             case .opencode: "opencode"
@@ -4238,7 +4326,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.claude, .codex, .opencode, .pi]
+        public static let allCases: [Self] = [.agy, .claude, .codex, .opencode, .pi]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -4441,6 +4529,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/HomeStore`.
     public enum HomeStore: OpenEnum {
+        case agy
         case claude
         case codex
         case opencode
@@ -4450,6 +4539,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "agy": self = .agy
             case "claude": self = .claude
             case "codex": self = .codex
             case "opencode": self = .opencode
@@ -4460,6 +4550,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .agy: "agy"
             case .claude: "claude"
             case .codex: "codex"
             case .opencode: "opencode"
@@ -4472,7 +4563,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.claude, .codex, .opencode, .pi]
+        public static let allCases: [Self] = [.agy, .claude, .codex, .opencode, .pi]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -5450,6 +5541,47 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ItemBlockKind`.
+    public enum ItemBlockKind: OpenEnum {
+        case account
+        case machine
+        case _type
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "account": self = .account
+            case "machine": self = .machine
+            case "type": self = ._type
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .account: "account"
+            case .machine: "machine"
+            case ._type: "type"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.account, .machine, ._type]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/KeepAliveTtl`.
     public enum KeepAliveTtl: OpenEnum {
         case _1h
@@ -5657,12 +5789,14 @@ public enum OpenEnums {
 
     /// `#/components/schemas/MachineCapabilityId`.
     public enum MachineCapabilityId: OpenEnum {
+        case antigravity
         case browser
         case claude
         case codex
         case containerRuntime
         case git
         case node
+        case officeTools
         case opencode
         case passkeyRelay
         case pi
@@ -5674,12 +5808,14 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "antigravity": self = .antigravity
             case "browser": self = .browser
             case "claude": self = .claude
             case "codex": self = .codex
             case "container-runtime": self = .containerRuntime
             case "git": self = .git
             case "node": self = .node
+            case "office-tools": self = .officeTools
             case "opencode": self = .opencode
             case "passkey-relay": self = .passkeyRelay
             case "pi": self = .pi
@@ -5692,12 +5828,14 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .antigravity: "antigravity"
             case .browser: "browser"
             case .claude: "claude"
             case .codex: "codex"
             case .containerRuntime: "container-runtime"
             case .git: "git"
             case .node: "node"
+            case .officeTools: "office-tools"
             case .opencode: "opencode"
             case .passkeyRelay: "passkey-relay"
             case .pi: "pi"
@@ -5712,7 +5850,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.browser, .claude, .codex, .containerRuntime, .git, .node, .opencode, .passkeyRelay, .pi, .publicAddress, .serviceManager, .workspace]
+        public static let allCases: [Self] = [.antigravity, .browser, .claude, .codex, .containerRuntime, .git, .node, .officeTools, .opencode, .passkeyRelay, .pi, .publicAddress, .serviceManager, .workspace]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -6122,6 +6260,47 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/NeedsRowTaskWaits`.
+    public enum NeedsRowTaskWaits: OpenEnum {
+        case clash
+        case failed
+        case review
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "clash": self = .clash
+            case "failed": self = .failed
+            case "review": self = .review
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .clash: "clash"
+            case .failed: "failed"
+            case .review: "review"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.clash, .failed, .review]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/NeutralOriginLive`.
     public enum NeutralOriginLive: OpenEnum {
         case ended
@@ -6352,6 +6531,44 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.both, .pause, .quiet]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/OutsiderRule`.
+    public enum OutsiderRule: OpenEnum {
+        case hold
+        case start
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "hold": self = .hold
+            case "start": self = .start
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .hold: "hold"
+            case .start: "start"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.hold, .start]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -7188,7 +7405,6 @@ public enum OpenEnums {
         case folderLinkOutside
         case folderListedFile
         case folderMessageMissing
-        case folderMessageTooLong
         case folderPathAbsolute
         case folderPathBackslash
         case folderPathControl
@@ -7210,7 +7426,6 @@ public enum OpenEnums {
         case lfsRefused
         case nameNeeded
         case nameOneLine
-        case nameTooLong
         case noAccount
         case noArea
         case noProject
@@ -7255,7 +7470,6 @@ public enum OpenEnums {
             case "folder-link-outside": self = .folderLinkOutside
             case "folder-listed-file": self = .folderListedFile
             case "folder-message-missing": self = .folderMessageMissing
-            case "folder-message-too-long": self = .folderMessageTooLong
             case "folder-path-absolute": self = .folderPathAbsolute
             case "folder-path-backslash": self = .folderPathBackslash
             case "folder-path-control": self = .folderPathControl
@@ -7277,7 +7491,6 @@ public enum OpenEnums {
             case "lfs-refused": self = .lfsRefused
             case "name-needed": self = .nameNeeded
             case "name-one-line": self = .nameOneLine
-            case "name-too-long": self = .nameTooLong
             case "no-account": self = .noAccount
             case "no-area": self = .noArea
             case "no-project": self = .noProject
@@ -7323,7 +7536,6 @@ public enum OpenEnums {
             case .folderLinkOutside: "folder-link-outside"
             case .folderListedFile: "folder-listed-file"
             case .folderMessageMissing: "folder-message-missing"
-            case .folderMessageTooLong: "folder-message-too-long"
             case .folderPathAbsolute: "folder-path-absolute"
             case .folderPathBackslash: "folder-path-backslash"
             case .folderPathControl: "folder-path-control"
@@ -7345,7 +7557,6 @@ public enum OpenEnums {
             case .lfsRefused: "lfs-refused"
             case .nameNeeded: "name-needed"
             case .nameOneLine: "name-one-line"
-            case .nameTooLong: "name-too-long"
             case .noAccount: "no-account"
             case .noArea: "no-area"
             case .noProject: "no-project"
@@ -7363,7 +7574,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.ambiguous, .artifactAskAgainGone, .artifactAskAgainNoSession, .artifactCommentHeard, .artifactCommentUndelivered, .artifactCommentsOnTheirWay, .artifactOthers, .artifactSessionUnknown, .artifactUnknown, .artifactUnnamed, .atLimitNeedsAccount, .dispatchProjectUnknown, .dispatchRunsOnUnknown, .dispatchSettingsUnfit, .folderAreaIdUnfit, .folderChangeNone, .folderChangeTwice, .folderDeleteFolder, .folderFileBinary, .folderFileMissing, .folderFileTooLarge, .folderFileUnnamed, .folderForgotten, .folderGitFailed, .folderGitMissing, .folderGitUnanswered, .folderLinkInGit, .folderLinkOutside, .folderListedFile, .folderMessageMissing, .folderMessageTooLong, .folderPathAbsolute, .folderPathBackslash, .folderPathControl, .folderPathInGit, .folderPathOutside, .folderPathThroughLink, .folderPathTooLong, .folderPlaceTaken, .folderProjectIdUnfit, .folderReadFolder, .folderWriteNone, .folderWriteOntoFolder, .folderWriteTooLarge, .folderWriteUnderFile, .folderWriteUnfit, .giveUrlAloneConnection, .largeFilesLiveHttps, .largeFilesLiveUrl, .lfsRefused, .nameNeeded, .nameOneLine, .nameTooLong, .noAccount, .noArea, .noProject, .notAllowed, .pageUnheard, .taskIdUnfit, .taskLinkUnread, .taskProjectUnknown, .workLandsNoneThem]
+        public static let allCases: [Self] = [.ambiguous, .artifactAskAgainGone, .artifactAskAgainNoSession, .artifactCommentHeard, .artifactCommentUndelivered, .artifactCommentsOnTheirWay, .artifactOthers, .artifactSessionUnknown, .artifactUnknown, .artifactUnnamed, .atLimitNeedsAccount, .dispatchProjectUnknown, .dispatchRunsOnUnknown, .dispatchSettingsUnfit, .folderAreaIdUnfit, .folderChangeNone, .folderChangeTwice, .folderDeleteFolder, .folderFileBinary, .folderFileMissing, .folderFileTooLarge, .folderFileUnnamed, .folderForgotten, .folderGitFailed, .folderGitMissing, .folderGitUnanswered, .folderLinkInGit, .folderLinkOutside, .folderListedFile, .folderMessageMissing, .folderPathAbsolute, .folderPathBackslash, .folderPathControl, .folderPathInGit, .folderPathOutside, .folderPathThroughLink, .folderPathTooLong, .folderPlaceTaken, .folderProjectIdUnfit, .folderReadFolder, .folderWriteNone, .folderWriteOntoFolder, .folderWriteTooLarge, .folderWriteUnderFile, .folderWriteUnfit, .giveUrlAloneConnection, .largeFilesLiveHttps, .largeFilesLiveUrl, .lfsRefused, .nameNeeded, .nameOneLine, .noAccount, .noArea, .noProject, .notAllowed, .pageUnheard, .taskIdUnfit, .taskLinkUnread, .taskProjectUnknown, .workLandsNoneThem]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -7964,7 +8175,11 @@ public enum OpenEnums {
     /// `#/components/schemas/RelayProvider`.
     public enum RelayProvider: OpenEnum {
         case generic
+        case gitea
         case github
+        case gitlab
+        case linear
+        case standardWebhooks
         case stripe
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -7972,7 +8187,11 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "generic": self = .generic
+            case "gitea": self = .gitea
             case "github": self = .github
+            case "gitlab": self = .gitlab
+            case "linear": self = .linear
+            case "standard-webhooks": self = .standardWebhooks
             case "stripe": self = .stripe
             default: self = .unrecognized(rawValue)
             }
@@ -7981,7 +8200,11 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .generic: "generic"
+            case .gitea: "gitea"
             case .github: "github"
+            case .gitlab: "gitlab"
+            case .linear: "linear"
+            case .standardWebhooks: "standard-webhooks"
             case .stripe: "stripe"
             case let .unrecognized(rawValue): rawValue
             }
@@ -7991,7 +8214,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.generic, .github, .stripe]
+        public static let allCases: [Self] = [.generic, .gitea, .github, .gitlab, .linear, .standardWebhooks, .stripe]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -8328,7 +8551,6 @@ public enum OpenEnums {
     /// `#/components/schemas/RoutineTarget`.
     public enum RoutineTarget: OpenEnum {
         case conversation
-        case curator
         case delegate
         case orchestrator
         case trim
@@ -8338,7 +8560,6 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "conversation": self = .conversation
-            case "curator": self = .curator
             case "delegate": self = .delegate
             case "orchestrator": self = .orchestrator
             case "trim": self = .trim
@@ -8349,7 +8570,6 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .conversation: "conversation"
-            case .curator: "curator"
             case .delegate: "delegate"
             case .orchestrator: "orchestrator"
             case .trim: "trim"
@@ -8361,7 +8581,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversation, .curator, .delegate, .orchestrator, .trim]
+        public static let allCases: [Self] = [.conversation, .delegate, .orchestrator, .trim]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -9788,6 +10008,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/SyncTargetKind`.
+    public enum SyncTargetKind: OpenEnum {
+        case org
+        case user
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "org": self = .org
+            case "user": self = .user
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .org: "org"
+            case .user: "user"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.org, .user]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/TailnetHttpsState`.
     public enum TailnetHttpsState: OpenEnum {
         case absent
@@ -9869,6 +10127,44 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.enableHttps, .enableMagicdns, ._operator, .port, .userspace]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TaskAttemptBy`.
+    public enum TaskAttemptBy: OpenEnum {
+        case attempt
+        case trigger
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "attempt": self = .attempt
+            case "trigger": self = .trigger
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .attempt: "attempt"
+            case .trigger: "trigger"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.attempt, .trigger]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -10098,47 +10394,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.darwin, .linux, .win32]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/ToolSigninState`.
-    public enum ToolSigninState: OpenEnum {
-        case signedIn
-        case signedOut
-        case unknown
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "signed-in": self = .signedIn
-            case "signed-out": self = .signedOut
-            case "unknown": self = .unknown
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .signedIn: "signed-in"
-            case .signedOut: "signed-out"
-            case .unknown: "unknown"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.signedIn, .signedOut, .unknown]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -10611,6 +10866,7 @@ public enum OpenEnums {
 
     /// `#/components/schemas/TriggerSourced.T`.
     public enum TriggerSourced.T: OpenEnum {
+        case agy
         case claude
         case codex
         case opencode
@@ -10620,6 +10876,7 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
+            case "agy": self = .agy
             case "claude": self = .claude
             case "codex": self = .codex
             case "opencode": self = .opencode
@@ -10630,6 +10887,7 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
+            case .agy: "agy"
             case .claude: "claude"
             case .codex: "codex"
             case .opencode: "opencode"
@@ -10642,7 +10900,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.claude, .codex, .opencode, .pi]
+        public static let allCases: [Self] = [.agy, .claude, .codex, .opencode, .pi]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -10693,6 +10951,200 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.acceptEdits, .auto, .bypassPermissions, ._default, .fullSend, .plan]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneProperty`.
+    public enum TuneProperty: OpenEnum {
+        case color
+        case fontSize
+        case gap
+        case margin
+        case padding
+        case radius
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "color": self = .color
+            case "font-size": self = .fontSize
+            case "gap": self = .gap
+            case "margin": self = .margin
+            case "padding": self = .padding
+            case "radius": self = .radius
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .color: "color"
+            case .fontSize: "font-size"
+            case .gap: "gap"
+            case .margin: "margin"
+            case .padding: "padding"
+            case .radius: "radius"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.color, .fontSize, .gap, .margin, .padding, .radius]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneRefusalOffers`.
+    public enum TuneRefusalOffers: OpenEnum {
+        case every
+        case line
+        case pin
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "every": self = .every
+            case "line": self = .line
+            case "pin": self = .pin
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .every: "every"
+            case .line: "line"
+            case .pin: "pin"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.every, .line, .pin]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneScope`.
+    public enum TuneScope: OpenEnum {
+        case every
+        case line
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "every": self = .every
+            case "line": self = .line
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .every: "every"
+            case .line: "line"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.every, .line]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TuneWroteSides`.
+    public enum TuneWroteSides: OpenEnum {
+        case all
+        case bottom
+        case bottomLeft
+        case bottomRight
+        case column
+        case left
+        case right
+        case row
+        case top
+        case topLeft
+        case topRight
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "all": self = .all
+            case "bottom": self = .bottom
+            case "bottom-left": self = .bottomLeft
+            case "bottom-right": self = .bottomRight
+            case "column": self = .column
+            case "left": self = .left
+            case "right": self = .right
+            case "row": self = .row
+            case "top": self = .top
+            case "top-left": self = .topLeft
+            case "top-right": self = .topRight
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .all: "all"
+            case .bottom: "bottom"
+            case .bottomLeft: "bottom-left"
+            case .bottomRight: "bottom-right"
+            case .column: "column"
+            case .left: "left"
+            case .right: "right"
+            case .row: "row"
+            case .top: "top"
+            case .topLeft: "top-left"
+            case .topRight: "top-right"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.all, .bottom, .bottomLeft, .bottomRight, .column, .left, .right, .row, .top, .topLeft, .topRight]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -10955,6 +11407,47 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.cancelled, .done, .failed, .running, .starting]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/WorkOrigin`.
+    public enum WorkOrigin: OpenEnum {
+        case event
+        case kept
+        case you
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "event": self = .event
+            case "kept": self = .kept
+            case "you": self = .you
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .event: "event"
+            case .kept: "kept"
+            case .you: "you"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.event, .kept, .you]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

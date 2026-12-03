@@ -2,7 +2,7 @@
 // The words the dashboard and this app share: change one there, then run it.
 
 public enum Words {
-    /// "obelisk", "obelisk and mac", "a, b and c": names as a sentence lists them.
+    /// "build-box", "build-box and mac", "a, b and c": names as a sentence lists them.
     public static func andList(_ names: [String]) -> String {
         names.count < 2 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }
@@ -203,6 +203,20 @@ public enum Words {
             "••••\(tail)"
         }
 
+        /// An Antigravity account's sign-in method, as its picker row and its account name it (core harness/agy-account.ts `AgyMethod`): agy's four ACP methods.
+        public enum AgyMethods {
+            public static let oauthPersonal = "Antigravity · Google account"
+
+            public static let oauthBusiness = "Antigravity · Gemini Enterprise"
+
+            public static let geminiApiKey = "Antigravity · Gemini API key"
+
+            public static let agentPlatform = "Antigravity · Agent Platform"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["oauth-personal": oauthPersonal, "oauth-business": oauthBusiness, "gemini-api-key": geminiApiKey, "agent-platform": agentPlatform]
+        }
+
         /// What is wrong with an account, in its row's second line.
         public enum Problem {
             public static func someoneElse(machine: String) -> String {
@@ -352,7 +366,7 @@ public enum Words {
 
             public static let waitingPaste = "Waiting for the pasted code"
 
-            /// The sign-in's label: "Sign in you@x.com on obelisk".
+            /// The sign-in's label: "Sign in you@x.com on build-box".
             public static func signInOn(verb: String, account: String, machine: String) -> String {
                 "\(verb) \(account) on \(machine)"
             }
@@ -377,7 +391,7 @@ public enum Words {
                 Words.andList(harnesses)
             }
 
-            /// A row's ⋯ menu's subject: "you@x.com on obelisk".
+            /// A row's ⋯ menu's subject: "you@x.com on build-box".
             public static func accountOn(account: String, machine: String) -> String {
                 "\(account) on \(machine)"
             }
@@ -404,7 +418,13 @@ public enum Words {
 
             public static let thenPaste = "then paste the code"
 
+            /// Gemini Enterprise's: Google sends the browser back to the machine, whose address is pasted.
+            public static let thenPasteAddress = "then paste the redirect URL"
+
             public static let codeLabel = "Code from the sign-in page"
+
+            /// Gemini Enterprise's field: the address the browser was sent back to.
+            public static let addressLabel = "Redirect URL"
 
             public static let codePlaceholder = "Code"
 
@@ -494,12 +514,19 @@ public enum Words {
 
             public static let sent = "Key sent"
 
+            /// An Antigravity key method's press: the key, or none for Agent Platform, set up on the machines ticked.
+            public static let connect = "Connect"
+
+            public static let connecting = "Connecting…"
+
+            public static let connected = "Connected"
+
             public static let otherKey = "That's a different key from this account's; it was taken back off."
 
             public static let notTaken = "The machine didn't take the key."
 
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["label": label, "placeholder": placeholder, "show": show, "hide": hide, "shown": shown, "machines": machines, "offline": offline, "send": send, "sending": sending, "sent": sent, "otherKey": otherKey, "notTaken": notTaken]
+            public static let byKey: [String: String] = ["label": label, "placeholder": placeholder, "show": show, "hide": hide, "shown": shown, "machines": machines, "offline": offline, "send": send, "sending": sending, "sent": sent, "connect": connect, "connecting": connecting, "connected": connected, "otherKey": otherKey, "notTaken": notTaken]
         }
 
         public enum Setup {
@@ -585,6 +612,23 @@ public enum Words {
             }
 
             public static let pasteCode = "Paste the code"
+
+            /// Gemini Enterprise: the address the browser was sent back to, pasted in place of a code (words decided by Gemini 4 Neon, the project's `assets/b6a2f599/neon-ui-answer.md`).
+            public static func addressFor(machine: String) -> String {
+                "Redirect URL for \(machine)"
+            }
+
+            public static let pasteAddress = "http://localhost:..."
+
+            /// The Google Cloud project and location a Gemini Enterprise or Agent Platform account runs in.
+            public static let gcpProject = "Google Cloud project"
+
+            public static let gcpLocation = "Location"
+
+            /// What each field takes, in its own empty field.
+            public static let gcpProjectExample = "my-project"
+
+            public static let gcpLocationExample = "us-central1"
 
             public static func mismatch(machine: String, who: String?) -> String {
                 "\(machine) signed in as \(who ?? "another account"), so it signed out again. Open the link again and sign in as the account you're adding."
@@ -701,7 +745,7 @@ public enum Words {
 
             public static let move = "Move running sessions between accounts"
 
-            /// ChatGPT's block, in place of the move settings (core `isChatgptPlan`, `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit.
+            /// ChatGPT's block, in place of the move settings (core `routesOnePlan`, `ACCOUNT_RULES.onePlanProviders`): none of its sessions moves at the limit. Antigravity, the other, has no At the limit step.
             public static let onePlan = "A ChatGPT session at its limit waits for its own plan to reset: OpenAI’s terms keep a ChatGPT session on its own plan. Its line offers to continue it on your OpenAI API key, charged per token, or on another agent or model."
 
             public static let wait = "Wait if the window resets within"
@@ -976,8 +1020,10 @@ public enum Words {
 
             public static let codex = "Codex"
 
+            public static let agy = "Antigravity"
+
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["claude": claude, "opencode": opencode, "pi": pi, "codex": codex]
+            public static let byKey: [String: String] = ["claude": claude, "opencode": opencode, "pi": pi, "codex": codex, "agy": agy]
         }
 
         // packages/core/src/accounts.ts `ACCOUNT_RULES`
@@ -985,7 +1031,7 @@ public enum Words {
             /// A provider's routing is a choice among its accounts: it is offered from this many.
             public static let routingFrom = 2
 
-            public static let limitedProviders: [String] = ["anthropic", "openai-codex", "opencode-go"]
+            public static let limitedProviders: [String] = ["anthropic", "openai-codex", "opencode-go", "antigravity"]
 
             public static let unlimitedStrategies: [String] = ["pinned", "fill-first"]
 
@@ -1007,7 +1053,7 @@ public enum Words {
                 public static let byKey: [String: String] = ["yours": yours, "delegates": delegates]
             }
 
-            public static let onePlanProviders: [String] = ["openai-codex"]
+            public static let onePlanProviders: [String] = ["openai-codex", "antigravity"]
 
             public static let onePlanStrategies: [String] = ["pinned"]
 
@@ -1135,6 +1181,11 @@ public enum Words {
 
     public enum Transcript {
         // packages/core/src/words/transcript.ts `transcriptWords`
+        /// The note on an answer recorded from the person's words: `session` names the session that recorded it.
+        public static func recordedBy(session: String) -> String {
+            "Recorded by \(session)"
+        }
+
         /// The toast when a stored composer draft was dropped to keep the stored drafts under their size cap: `what` names the draft by its first words.
         public static func draftDropped(what: String) -> String {
             "Storage for unsent drafts was full, so the oldest draft was dropped: \(what)"
@@ -1401,6 +1452,14 @@ public enum Words {
 
         /// A block's Pick answered by a session the hub knows no name of.
         public static let blockPickAnsweredBySession = "Answered by another session"
+
+        /// A block's Pick recorded from his words elsewhere, by the session that recorded them.
+        public static func blockPickRecordedBy(session: String) -> String {
+            "Recorded by \(session) from your words"
+        }
+
+        /// A block's Pick recorded from his words, by a session the hub knows no name of.
+        public static let blockPickAnsweredInWords = "Answered in your words"
 
         /// A block's Pick answered in the agent's own interface.
         public static let blockPickAnsweredInHarness = "Answered in the agent's own interface"
@@ -1832,6 +1891,22 @@ public enum Words {
 
         public static let byMachine = "Machine"
 
+        /// The filter menu beside the groupings on Recent: its button's name, its heading, and its two switches.
+        public static let filterSessions = "Filter sessions"
+
+        public static let filterShow = "Show"
+
+        public static let showDelegates = "Delegates"
+
+        public static let showUnattended = "Automatic sessions"
+
+        /// The mark on a session the hub or Caw started on their own: what started it, for screen readers.
+        public static let startedByEvent = "Started by an event"
+
+        public static let startedByTask = "Started by a task"
+
+        public static let startedByRoutine = "Started by a routine"
+
         /// The day groups: a session falls in the day the person last wrote to it or started it.
         public static let today = "Today"
 
@@ -1968,11 +2043,6 @@ public enum Words {
 
     public enum Preview {
         // packages/core/src/words/preview.ts `previewWords`
-        /// A stroke group marking more elements than a group names: how many it kept and left out.
-        public static func inkMarksLeftOut(kept: Int, left: Int) -> String {
-            "This stroke marks more elements than a group names, so it kept the first \(kept) and left out \(left). Draw round fewer elements."
-        }
-
         /// The pane's mode tabs (Preview, Comment, …), as a screen reader names them.
         public static let previewMode = "Preview mode"
 
@@ -2443,13 +2513,7 @@ public enum Words {
         /// A row's dot, for a screen reader: the person has something to do on it.
         public static let waitingOnYou = "Needs you"
 
-        /// Shown and never opened: the row's line.
-        public static let notOpened = "New · not opened"
-
-        /// The same on a Files card's meta line.
-        public static let notOpenedShort = "New"
-
-        /// A decision page's questions answered: by a pick, a note, or a pin the agent answered and resolved.
+        /// An artifact's questions answered: a decision page's cards by a pick, a note, or a pin the agent answered and resolved; a design graph's pick between its directions.
         public static func answered(answered: Int, asked: Int) -> String {
             "\(answered) of \(asked) answered"
         }
@@ -2459,14 +2523,9 @@ public enum Words {
             "\(answered) of \(asked)"
         }
 
-        /// Open pins whose agent's reply asks the person something: the row's line, the push's body.
+        /// Resolved pins with answers the person hasn't read: Jump's line.
         public static func newAnswers(count: Int) -> String {
             count == 1 ? "1 new answer" : "\(count) new answers"
-        }
-
-        /// The one reason, an answer on one pin: where it is.
-        public static func newAnswerOn(pin: Int) -> String {
-            "1 new answer on pin \(pin)"
         }
 
         /// The kind on the row's meta line, where an ask says "Question".
@@ -2535,16 +2594,8 @@ public enum Words {
         /// Who ended, when the hub no longer holds the session.
         public static let itsSession = "Its session"
 
-        public static func neverOpened(name: String) -> String {
-            "\(name) never opened"
-        }
-
         public static func neverAnswered(count: Int, name: String) -> String {
             count == 1 ? "1 question on \(name) never answered" : "\(count) questions on \(name) never answered"
-        }
-
-        public static func neverRead(count: Int, name: String) -> String {
-            count == 1 ? "1 answer on \(name) never read" : "\(count) answers on \(name) never read"
         }
 
         /// A notice's ✕, for a screen reader.
@@ -2793,11 +2844,6 @@ public enum Words {
 
     public enum Updates {
         // packages/core/src/words/updates.ts `updatesWords`
-        /// The agent's restart route asked for a fence longer than `minutes` (agent mcp-oauth.ts): refused, never shortened.
-        public static func fenceTooLong(minutes: Int) -> String {
-            "A restart fence stands at most \(minutes) minutes; ask for no more."
-        }
-
         /// The update policy reset, refused by the hub: what came of it (`hubRefusal`).
         public static let policyNotResetThen = "so the update policy was not reset. Try again."
 
@@ -3221,10 +3267,6 @@ public enum Words {
         public static let namePlaceholder = "Triage new issues"
 
         public static let needsName = "Name it in 3 to 6 plain words."
-
-        public static func nameTooLong(length: Int, max: Int) -> String {
-            "The name runs \(length) characters. Keep it to \(max)."
-        }
 
         public static let promptLabel = "What each run does"
 
@@ -4116,7 +4158,7 @@ public enum Words {
         /// The list of gh accounts, as a screen reader names it.
         public static let ghList = "gh on your machines"
 
-        /// Machines that didn't answer, as one list ("obelisk and mini").
+        /// Machines that didn't answer, as one list ("build-box and mini").
         public static func ghUnanswered(machines: String) -> String {
             "\(machines) didn't answer about gh."
         }
@@ -4409,8 +4451,6 @@ public enum Words {
 
         /// A project type file's `starting_set:` with a value on its own line, or nothing under it.
         public static let problemStartingSetForm = "starting_set lists its skills and servers on indented lines under it, like “  skills: [grill]” and “  servers: [exa]”"
-
-        public static let problemCuratorRole = "role curator is the memory curator's: the hub starts that run itself, and it denies shell, edit and web tools"
 
         public static let problemTrimmerRole = "role trimmer is the unused skills and servers routine's: the hub starts that run itself, and it denies shell, edit and web tools"
 

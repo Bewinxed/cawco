@@ -65,7 +65,7 @@ Source: `github.com/anthropic-experimental/sandbox-runtime` at `cdade68`.
   real value only towards named hosts (`credentials`, `sandbox-config.ts:636`);
   violation reporting for the model (`annotateStderrWithSandboxFailures`).
 - **Runs on Bun.** CawCo's binary is Bun; srt declares `node >= 22`. The CLI ran
-  unchanged under Bun 1.4.2 on obelisk, proxy included (`bun-hosted srt: github 200`).
+  unchanged under Bun 1.4.2 on build-box, proxy included (`bun-hosted srt: github 200`).
 - **Host dependencies.** Linux: `bwrap` (0.11.1 here), `socat`, `ripgrep`
   (absent on both machines; the prototype used a static `rg` 14.1.1). macOS:
   none (the code checks `rg` on Linux only, `sandbox-manager.ts:1227`, despite
@@ -144,9 +144,9 @@ S = supported as is, C = supported by config or by CawCo's executor, G = gap.
 
 ## 4. Prototype
 
-Scratch only: obelisk `/tmp/proto` (this workspace's own scratch dir), Mac
+Scratch only: build-box `/tmp/proto` (this workspace's own scratch dir), Mac
 `$TMPDIR/cawco-srt-eval`. Workspaces were real shared clones:
-`git clone --shared /home/bewinxed/cockpit` on obelisk and `git clone --shared
+`git clone --shared /home/you/cockpit` on build-box and `git clone --shared
 ~/anbar` on the Mac. srt 0.0.79 from npm.
 
 | file | what it is |
@@ -181,7 +181,7 @@ The scratch dirs, clones and caches of this run are deleted.
 
 ### Works (final runs, `results/linux-run.txt`, `results/macos-run.txt`)
 
-| check | obelisk | Mac |
+| check | build-box | Mac |
 |---|---|---|
 | bun install (workspace's own cache, through the proxy) | 0.3s warm / 5.5s cold, exit 0 | 0.1s / 5.3s cold, exit 0 |
 | build | dashboard `vite build` 43–46s (bare 44s) | `bun run build:core` exit 0 |
@@ -202,7 +202,7 @@ The scratch dirs, clones and caches of this run are deleted.
 | read `~/.ssh` key | OPEN | blocked | OPEN | blocked |
 | connect user bus / sessiond | blocked | blocked | blocked | blocked |
 | signal a process outside | n/a | blocked | blocked | blocked |
-| ssh to the Mac (obelisk → Mac) | **OPEN** | blocked | n/a | n/a |
+| ssh to the Mac (build-box → Mac) | **OPEN** | blocked | n/a | n/a |
 | write `~/.bun/bin` | OPEN | blocked | OPEN | blocked |
 | write `~/.cache` (host runs it) | OPEN | blocked | OPEN | blocked |
 | plant `.git/hooks` | OPEN | blocked | OPEN | blocked |
@@ -232,7 +232,7 @@ in production, now on both platforms. It also cuts per-command cost from
 runner: srt computes its mount plan (mandatory-deny scan, glob expansion) once
 per runner start, not per command.
 
-**b. srt's seccomp layer cannot start on obelisk.** The host's
+**b. srt's seccomp layer cannot start on build-box.** The host's
 `/etc/apparmor.d/bwrap-userns-restrict` stacks every bwrap child under
 `unpriv_bwrap` with `audit deny capability`, attached by binary path (inside
 bwrap: `bwrap//&unpriv_bwrap (enforce)`, `CapBnd: 0`). → `allowAllUnixSockets: true`
@@ -312,7 +312,7 @@ root fix is harness-side (see 6).
 and `mullvad-vpn`. → the `/run` deny (b).
 
 **k. ssh from today's boundary.** `~/.ssh/id_ed25519` is readable inside today's
-Linux boundary, and `ssh mac true` ran: a delegate on obelisk can run unbounded
+Linux boundary, and `ssh mac true` ran: a delegate on build-box can run unbounded
 commands on the Mac. This session reached the Mac that way for the brief's
 own Mac work. → the `$HOME` deny.
 

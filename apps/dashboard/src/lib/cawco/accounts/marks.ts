@@ -14,6 +14,7 @@
  * accounts glyph.
  */
 import {
+  SvgAntigravity as antigravity,
   SvgBaseten as baseten,
   SvgBedrock as bedrock,
   SvgCerebras as cerebras,
@@ -46,6 +47,7 @@ import {
 /** Account provider id (pi-ai's, or OpenCode's own) → its mark's source. */
 const SOURCES: Record<string, string> = {
   anthropic: claude,
+  antigravity,
   "openai-codex": openai,
   openai,
   "azure-openai-responses": openai,
@@ -114,6 +116,7 @@ function lightness(colour: string): number | null {
   if (!HEX.test(hex)) {
     return null;
   }
+  // @limit external: CSS hex colour: six digits, two each for red, green and blue (CSS Color 4, section 5.2)
   const full =
     hex.length === 3
       ? [...hex].map((digit) => digit + digit).join("")

@@ -1,8 +1,10 @@
 /**
  * Every preview origin's listener, held by the preview server: one on each
- * port the hub's port rows give an origin (db/previews.ts), each with its
- * TLS twin while the tailnet serves HTTPS (tailnet-doors.ts), and host mode's
- * one on the range's first port, which routes each request by its Host. The
+ * port the hub's port rows give an origin (db/previews.ts), on the bind
+ * address and each loopback address it doesn't answer (core
+ * loopback-binds.ts, as the dashboard's port), each with its TLS twin
+ * while the tailnet serves HTTPS (tailnet-doors.ts), and host mode's one on
+ * the range's first port, which routes each request by its Host. The
  * rows and the mode are the hub's: it writes them and says so (`ports`), and
  * the listeners are made to stand as they say (`stand`),
  * each bind refused said back to the hub, which moves that origin.
@@ -13,7 +15,7 @@
  * origin the rows give it takes it at once.
  */
 import { errnoCode } from "@cawco/core/absent";
-import { detach } from "@cawco/core/detach";
+import { loopbackBeside } from "@cawco/core/loopback-binds";
 import { isStreamRelayPort } from "@cawco/core/stream-relay";
 import {
   causeOf,
@@ -22,6 +24,7 @@ import {
   untransformed,
 } from "@cawco/preview/proxy";
 import type { Server } from "bun";
+import { Effect, Semaphore } from "effect";
 import { ElysiaStatus } from "elysia";
 import { BIND_HOST, FLEET_PORTS, PREVIEW_PORTS } from "../config";
 import type { PassCheck } from "../preview-access";
@@ -35,7 +38,19 @@ import type { ListenerSocket } from "./serve";
 /** How long a port an origin let go stays held for its stale addresses: a session's pass ticket's life, the longest an `artifact_browse` url can still be entered. */
 const VACANT_HOLD_MS = SESSION_PASS_MS;
 
-/** A listener: the plain one and its TLS twin, stopped together with their connections. */
+/**
+ * The addresses each listener binds: the hub's bind address and each
+ * loopback address it doesn't answer, so a dashboard opened at
+ * `http://localhost:3455` reaches `http://localhost:<port>` by either
+ * family, as it reaches the dashboard. Read once, at the first listener.
+ */
+let bindHosts: string[] | undefined;
+const hostsToBind = (): string[] => {
+  bindHosts ??= [BIND_HOST, ...loopbackBeside(BIND_HOST)];
+  return bindHosts;
+};
+
+/** A listener: the plain ones and their TLS twin, stopped together with their connections. */
 interface Held {
   port: number;
   stop: () => Promise<void>;
@@ -52,10 +67,18 @@ export type Answer = (
 export interface ListenersEnv {
   answer: Answer;
   doors: TailnetDoors;
+  /** Work let go, named `what`, for as long as the server runs (main.ts). */
+  letGo: (what: string, work: Effect.Effect<unknown, unknown>) => void;
   /** The lock's passes and their use (store.ts, the link). */
   passes: PassCheck["passes"];
   /** Origin `key` was used now (a request). */
   used: (key: string) => void;
+}
+
+/** What a stand did not open: each origin's bind refused, and host mode's. */
+export interface Stood {
+  host: { held: boolean; why: string } | null;
+  refused: { key: string; port: number; held: boolean; why: string }[];
 }
 
 /** Why no origin may have `port` in mode `mode`; null when one may (hub preview-ports.ts `barred`). */
@@ -91,7 +114,7 @@ export const createListeners = (env: ListenersEnv) => {
   /**
    * A listener on `port`, each request's origin from `route`, behind
    * `lock`, and its TLS twin on the tailnet addresses while those serve
-   * HTTPS. The plain one binds with `reusePort`, which Linux needs on both
+   * HTTPS. The plain ones bind with `reusePort`, which Linux needs on both
    * sockets to let a door on an address stand beside the wildcard listener.
    */
   const listen = (
@@ -125,14 +148,26 @@ export const createListeners = (env: ListenersEnv) => {
       previewFailed(HOP, null, why);
       return new Response(why, { status: 502 });
     };
-    const plain = Bun.serve<ListenerSocket>({
-      hostname: BIND_HOST,
-      port,
-      reusePort: true,
-      websocket: previewWebSocket,
-      error,
-      fetch,
-    });
+    const plain: Server<ListenerSocket>[] = [];
+    try {
+      for (const hostname of hostsToBind()) {
+        plain.push(
+          Bun.serve<ListenerSocket>({
+            hostname,
+            port,
+            reusePort: true,
+            websocket: previewWebSocket,
+            error,
+            fetch,
+          })
+        );
+      }
+    } catch (thrown) {
+      for (const one of plain) {
+        one.stop(true);
+      }
+      throw thrown;
+    }
     const secure = env.doors.beside(port, (at) =>
       Bun.serve<ListenerSocket>({
         ...at,
@@ -144,32 +179,35 @@ export const createListeners = (env: ListenersEnv) => {
     );
     return {
       port,
-      stop: (): Promise<void> => {
+      stop: async (): Promise<void> => {
         secure.close();
-        return plain.stop(true);
+        await Promise.all(plain.map((one) => one.stop(true)));
       },
     };
   };
 
   /**
-   * Whether no socket holds `port` now: a bind without `reusePort`, closed
-   * at once. A listener binds with `reusePort` (its tailnet twin needs it),
-   * and such a bind succeeds silently on a port another process holds the
-   * same way, the kernel then splitting connections between the two.
+   * Whether no socket holds `port` now on any address a listener binds: a
+   * bind without `reusePort` on each, closed at once. A listener binds with
+   * `reusePort` (its tailnet twin needs it), and such a bind succeeds
+   * silently on a port another process holds the same way, the kernel then
+   * splitting connections between the two.
    */
   const unheld = (port: number): true | { held: boolean; why: string } => {
-    try {
-      Bun.serve({
-        hostname: BIND_HOST,
-        port,
-        fetch: () => new Response(null),
-      }).stop(true);
-      return true;
-    } catch (thrown) {
-      return errnoCode(thrown) === "EADDRINUSE"
-        ? { held: true, why: "another program holds it" }
-        : { held: false, why: causeOf(thrown) };
+    for (const hostname of hostsToBind()) {
+      try {
+        Bun.serve({
+          hostname,
+          port,
+          fetch: () => new Response(null),
+        }).stop(true);
+      } catch (thrown) {
+        return errnoCode(thrown) === "EADDRINUSE"
+          ? { held: true, why: "another program holds it" }
+          : { held: false, why: causeOf(thrown) };
+      }
     }
+    return true;
   };
 
   /** Port `port` let go by the server, for an origin to bind: stopped as it is let go. */
@@ -191,13 +229,22 @@ export const createListeners = (env: ListenersEnv) => {
       const holding = listen(port, () => undefined, portLock);
       const until = Date.now() + VACANT_HOLD_MS;
       vacant.set(port, { held: holding, until });
-      setTimeout(() => {
-        const stopping =
-          vacant.get(port)?.until === until ? takeVacant(port) : undefined;
-        if (stopping !== undefined) {
-          detach(stopping, "vacant preview port let go");
-        }
-      }, VACANT_HOLD_MS).unref();
+      env.letGo(
+        "vacant preview port let go",
+        Effect.sleep(VACANT_HOLD_MS).pipe(
+          Effect.andThen(
+            Effect.suspend(() => {
+              const stopping =
+                vacant.get(port)?.until === until
+                  ? takeVacant(port)
+                  : undefined;
+              return stopping === undefined
+                ? Effect.void
+                : Effect.promise(() => stopping);
+            })
+          )
+        )
+      );
     } catch (thrown) {
       previewFailed(HOP, null, `port ${port} wasn't held: ${causeOf(thrown)}`);
     }
@@ -342,8 +389,17 @@ export const createListeners = (env: ListenersEnv) => {
     return refused;
   };
 
-  /** Each `stand` waits for the one before: two never bind at once. */
-  let standing: Promise<unknown> = Promise.resolve();
+  /**
+   * One stand at a time, and every listener stopped after the last: one
+   * finishes stopping a port before another binds it. A stand begun runs to
+   * its end, so an interrupted caller never leaves a port half let go to
+   * the next.
+   */
+  const standing = Semaphore.makeUnsafe(1);
+  /** Whether every listener was stopped for good: a stand after it opens nothing. */
+  let stopped = false;
+  const alone = <A>(work: () => Promise<A>): Effect.Effect<A> =>
+    standing.withPermit(Effect.uninterruptible(Effect.promise(work)));
 
   return {
     /**
@@ -351,14 +407,14 @@ export const createListeners = (env: ListenersEnv) => {
      * port, a stale one stopped (its port held vacant), host mode's opened
      * or stopped. The binds that were refused, and host mode's refusal.
      */
-    stand(
+    stand: (
       ports: { key: string; port: number }[],
       settings: { mode: "port" | "host"; pattern: string | null }
-    ): Promise<{
-      refused: { key: string; port: number; held: boolean; why: string }[];
-      host: { held: boolean; why: string } | null;
-    }> {
-      const run = standing.then(async () => {
+    ): Effect.Effect<Stood> =>
+      alone(async () => {
+        if (stopped) {
+          return { refused: [], host: null };
+        }
         rows = new Map(ports.map(({ key, port }) => [key, port]));
         await letGoMoved();
         const hostRefused = await standHost(settings);
@@ -366,10 +422,7 @@ export const createListeners = (env: ListenersEnv) => {
           refused: await bindRows(ports, settings.mode),
           host: hostRefused,
         };
-      });
-      standing = run.catch(() => undefined);
-      return run;
-    },
+      }),
 
     /** Origin `key`'s port while its listener stands. */
     portOf: (key: string): number | undefined => held.get(key)?.port,
@@ -377,8 +430,9 @@ export const createListeners = (env: ListenersEnv) => {
     /** Host mode's pattern while its listener stands. */
     hostPattern: (): HostPattern | undefined => host?.pattern,
 
-    /** Every listener stopped, each kind. */
-    async stopAll(): Promise<void> {
+    /** Every listener stopped for good, each kind, once a stand under way has ended. */
+    stopAll: alone(async (): Promise<void> => {
+      stopped = true;
       const all = [
         ...held.values(),
         ...[...vacant.values()].map((one) => one.held),
@@ -388,6 +442,6 @@ export const createListeners = (env: ListenersEnv) => {
       vacant.clear();
       host = null;
       await Promise.all(all.map((one) => one.stop()));
-    },
+    }),
   };
 };

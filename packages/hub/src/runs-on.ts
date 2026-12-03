@@ -73,7 +73,7 @@ export const machineNamed = <M extends PlacedMachine>(
     ? undefined
     : machines.find((machine) => fits(name.trim(), machine));
 
-/** What `runsOn` needs, in a sentence's words: `a Mac (apple)`, `the machine obelisk`. */
+/** What `runsOn` needs, in a sentence's words: `a Mac (apple)`, `the machine build-box`. */
 export const runsOnWords = (runsOn: string): string =>
   isCapability(runsOn)
     ? `${CAPABILITY_WORDS[runsOn]} (${runsOn})`

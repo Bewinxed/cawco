@@ -274,7 +274,6 @@ export type WorkItemChange = Partial<
       | "submission"
       | "waitUntil"
       | "waitReason"
-      | "waitResumeBy"
       | "waitCount"
       | "waitLastReason"
       | "waitLastUntil"
@@ -390,7 +389,7 @@ export interface WorkRowsDb {
   /**
    * The ids of every session any of these started with itself as its
    * `parentInstanceId`, a work item or none (a harness's subagent, OpenCode's
-   * `delegate`): delegation-tree.ts `treeSessions`.
+   * `delegate`): delegation-tree.ts `sessionsUnder`.
    */
   readonly childIdsOfParents: (parentInstanceIds: string[]) => string[];
   /** Files a work item as the hub accepted it, the globs it owns, the outputs it declares and the cards and pins it was dispatched on with it in one transaction. */
@@ -445,10 +444,23 @@ export interface WorkRowsDb {
   readonly liveWorkItems: () => WorkItemRow[];
   /** The work items a session delegated that are still `starting`/`running`. */
   readonly liveWorkItemsOf: (parentInstanceId: string) => WorkItemRow[];
-  /** The ids of a machine's workspaces with a clone and a live work item (starting or running). */
-  readonly liveWorkspacesOn: (machineId: string) => string[];
+  /** The ids of a machine's workspaces with a clone and a live work item (starting or running), or one of `landing`'s items (the items whose landing runs now). */
+  readonly liveWorkspacesOn: (
+    machineId: string,
+    landing: readonly string[]
+  ) => string[];
   /** Stamps a task's attempt as sent back unmet (work_items `unmetAt`): Jev did not show its acceptance criteria met. */
   readonly markAttemptUnmet: (itemId: string) => void;
+  /**
+   * The work items `parentInstanceId` delegated that own files and are
+   * live or reported (`starting`, `running`, `done`), each with its globs,
+   * newest first: whose session may already hold a new call's work
+   * (work-items.ts `warmOwner`).
+   */
+  readonly owningWorkItemsOf: (parentInstanceId: string) => {
+    globs: string[];
+    item: WorkItemRow;
+  }[];
   /**
    * Every work item that is an attempt at one of the project's tasks, newest
    * first (dispatch.ts).
@@ -534,6 +546,8 @@ export interface WorkRowsDb {
   readonly workItemOutputs: (itemId: string) => string[];
   /** A workspace's items, newest first. */
   readonly workItemsIn: (workspaceId: string) => WorkItemRow[];
+  /** The work items an id or its prefix names, as {@link workspacesNamed} reads a workspace's. */
+  readonly workItemsNamed: (idOrPrefix: string) => WorkItemRow[];
   /** Every work item any of these sessions delegated, newest first (delegation-tree.ts). */
   readonly workItemsOfParents: (parentInstanceIds: string[]) => WorkItemRow[];
   /** A work item's long words, by its id ({@link WorkItemTexts}); none kept for an id with no row of them. */
@@ -707,6 +721,20 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .where(sql`${workspaces.id} LIKE ${`${idOrPrefix}%`}`)
             .all();
     },
+    workItemsNamed: (idOrPrefix) => {
+      const exact = db
+        .select()
+        .from(workItems)
+        .where(eq(workItems.id, idOrPrefix))
+        .all();
+      return exact.length
+        ? exact
+        : db
+            .select()
+            .from(workItems)
+            .where(sql`${workItems.id} LIKE ${`${idOrPrefix}%`}`)
+            .all();
+    },
     createWorkItem: ({ brief, outputs, owns, waitedOn, ...item }) =>
       db.transaction((tx) => {
         const row = tx.insert(workItems).values(item).returning().get();
@@ -803,14 +831,31 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
       }
       return [...owning.values()];
     },
-    waitingWorkItems: () =>
-      db
-        .select()
-        .from(workItems)
+    owningWorkItemsOf: (parentInstanceId) => {
+      const owning = new Map<string, { globs: string[]; item: WorkItemRow }>();
+      for (const { item, glob } of db
+        .select({ item: workItems, glob: workItemGlobs.glob })
+        .from(workItemGlobs)
+        .innerJoin(workItems, eq(workItems.id, workItemGlobs.itemId))
         .where(
-          or(isNotNull(workItems.waitUntil), isNotNull(workItems.waitResumeBy))
+          and(
+            eq(workItems.parentInstanceId, parentInstanceId),
+            inArray(workItems.state, ["starting", "running", "done"])
+          )
         )
-        .all(),
+        .orderBy(desc(workItems.createdAt), sql`${workItemGlobs}.rowid`)
+        .all()) {
+        const known = owning.get(item.id);
+        if (known) {
+          known.globs.push(glob);
+        } else {
+          owning.set(item.id, { item, globs: [glob] });
+        }
+      }
+      return [...owning.values()];
+    },
+    waitingWorkItems: () =>
+      db.select().from(workItems).where(isNotNull(workItems.waitUntil)).all(),
     workItemsIn: (workspaceId) =>
       db
         .select()
@@ -1127,7 +1172,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           )
         )
         .all(),
-    liveWorkspacesOn: (machineId) =>
+    liveWorkspacesOn: (machineId, landing) =>
       db
         .selectDistinct({ id: workspaces.id })
         .from(workItems)
@@ -1136,7 +1181,10 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           and(
             eq(workspaces.machineId, machineId),
             eq(workspaces.host, false),
-            inArray(workItems.state, ["starting", "running"])
+            or(
+              inArray(workItems.state, ["starting", "running"]),
+              inArray(workItems.id, [...landing])
+            )
           )
         )
         .all()

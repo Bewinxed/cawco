@@ -124,7 +124,7 @@
   for (const id of seeded ? [] : ids) {
     const session = blankSession(id);
     session.machineId = "bench";
-    session.cwd = "/home/bewinxed/cockpit";
+    session.cwd = "/home/you/cockpit";
     session.harness = "claude";
     session.messages = history(id, id === MAIN ? SAID : OTHER);
     session.initialized = true;

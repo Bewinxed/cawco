@@ -5,11 +5,14 @@ import { dirname, join } from "node:path";
 import type { MachineProviderLists } from "@cawco/core/accounts";
 import {
   CONTROL_ACCOUNT_LENT,
+  CONTROL_BEGIN_AGY_LOGIN,
   CONTROL_BEGIN_CODEX_LOGIN,
   CONTROL_BEGIN_PROVIDER_LOGIN,
   CONTROL_BORROW_ACCOUNT,
+  CONTROL_COMPLETE_AGY_LOGIN,
   CONTROL_COMPLETE_CODEX_LOGIN,
   CONTROL_COMPLETE_PROVIDER_LOGIN,
+  CONTROL_CONNECT_AGY,
   CONTROL_FORGET_CODEX_LOGIN,
   CONTROL_FORGET_PROVIDER_ACCOUNT,
   CONTROL_JOIN_PROVIDER_ACCOUNT,
@@ -20,9 +23,9 @@ import {
   CONTROL_SET_PROVIDER_KEY,
   UNLOCK_KEYCHAIN,
 } from "@cawco/core/accounts/controls";
-import { readInstallation } from "@cawco/core/binary-installation";
+import { ARTIFACT_PICTURE } from "@cawco/core/artifact-picture";
 import { AGENT_RESTARTING } from "@cawco/core/binary-updates";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { type Bounded, QUIET_MS, readWithin } from "@cawco/core/bounded";
 import {
   BROWSER_HANDBACK,
   BROWSER_INJECT_ADVERT,
@@ -38,7 +41,6 @@ import {
   PASSKEY_ADVERT_MAX_AGE_MS,
   PASSKEY_SCAN_START,
   PASSKEY_SCAN_STOP,
-  type PasskeyAdvertFrame,
 } from "@cawco/core/browser";
 import { PROBE_CAPABILITIES } from "@cawco/core/capabilities";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
@@ -54,6 +56,8 @@ import {
   CONTROL_GH_TOKEN,
 } from "@cawco/core/connections";
 import { detach } from "@cawco/core/detach";
+import { boundedRead, boundedWhileLive } from "@cawco/core/effect/bounded";
+import { lookUntil } from "@cawco/core/effect/poll";
 import type {
   DaemonFrame,
   MachineIdentity,
@@ -74,7 +78,6 @@ import {
 import { keepFoldersPrivate } from "@cawco/core/folders";
 import { CONTROL_FORGE_POST } from "@cawco/core/forge-post";
 import {
-  CUSTODY_BOUND_MS,
   type HandoverCommand,
   type HandoverEvent,
   type HandoverState,
@@ -96,12 +99,7 @@ import { machineEndpoint } from "@cawco/core/keepers";
 import { capLaunchdLogs, sweepLaunchdLogs } from "@cawco/core/launchd";
 import { endProcess } from "@cawco/core/listeners";
 import { createLoopProfiler, loopMinute } from "@cawco/core/loop-profile";
-import {
-  phase,
-  syncSection,
-  watchFromItsOwnThread,
-  watchLoop,
-} from "@cawco/core/loop-watch";
+import { phase, syncSection, watchLoop } from "@cawco/core/loop-watch";
 import { machineId } from "@cawco/core/machine-id";
 import {
   type InboundRefusal,
@@ -165,6 +163,7 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "@cawco/core/stage";
+import { STAGE_TUNE } from "@cawco/core/stage-tune";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
 import {
@@ -176,6 +175,7 @@ import {
   RELAY_START,
   RELAY_STOP,
 } from "@cawco/core/stream-relay";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
 import {
@@ -210,20 +210,34 @@ import {
 } from "@cawco/core/workspace/controls";
 import { hostJavaHome, workspaceNeeds } from "@cawco/core/workspace-needs";
 import { setSectionMarker } from "@cawco/jsonl-parser";
+import { namedAndMore } from "@cawco/providers/names";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { Data, Duration, Effect, Fiber, Schedule } from "effect";
+import {
+  Cause,
+  Context,
+  Data,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FiberHandle,
+  Layer,
+  Schedule,
+} from "effect";
 import { accountStoreIds, forgetUnknownAccounts } from "./account-sweep";
 import { claudeAuthNote, onSigninsChanged } from "./accounts";
 import { type Activity, desktopReadable, watchActivity } from "./activity";
+import { AgentLayer } from "./agent-layer";
 import type { AgentPorts } from "./agent-ports";
 import { recordAgentState } from "./agent-state";
+import { drawArtifact } from "./artifact-picture";
 import { unlockKeychain } from "./auth";
 import { keepAwakeWhileWorking } from "./awake";
 import {
-  BinaryUpdater,
-  hubRegistered,
+  type BinaryUpdater,
+  BinaryUpdates,
   latestBinaryUpdate,
-  reportBinaryUpdate,
 } from "./binary-update";
 import { rearmHooks, settleGonePlaces } from "./boundary/control";
 import { checkBoundaryHost } from "./boundary/decisions";
@@ -235,12 +249,10 @@ import {
   removeBrowser,
   startBrowser,
   stopBrowser,
-  stopBrowsers,
   viewerSession,
-  watchBrowsers,
 } from "./browser/browsers";
 import { sweepBrowserDoors } from "./browser/door";
-import { PasskeyCapture } from "./browser/passkey-capture";
+import { PasskeyCapture, Passkeys } from "./browser/passkey-capture";
 import { passkeyInjector, vhciAvailable } from "./browser/passkey-inject";
 import {
   certifyRelay,
@@ -258,11 +270,9 @@ import {
   browserViewers,
   handBackBrowser,
   heardPasskeyAdvert,
-  restoreShields,
   shieldBrowser,
 } from "./browser/shield";
 import { buildInfo } from "./build";
-import { onVersionAnswered } from "./claude-version";
 import { readConfig, writeConfig } from "./config";
 import {
   commandLane,
@@ -273,6 +283,14 @@ import {
   workspaceCreateLane,
   workspaceLane,
 } from "./control-lanes";
+import { DaemonLinks } from "./daemon-links";
+import {
+  DaemonRuntimeLayer,
+  runFork,
+  runPromise,
+  runSync,
+  thrownOf,
+} from "./daemon-runtime";
 import { damagedRecords, sweepRecords } from "./damaged-records";
 import { dropWrittenDenials } from "./denied-tools";
 import { hubIdAt, rediscoverHub, toHttpBase, toWsUrl } from "./discovery";
@@ -293,6 +311,13 @@ import { setHubGitOrigins } from "./git-credential";
 import { type Harness, isServerHarness } from "./harness";
 import { moveHarnessRecords } from "./harness-records-move";
 import { harness, harnesses } from "./harnesses";
+import {
+  beginAgyLogin,
+  completeAgyLogin,
+  connectAgy,
+  endAgySignins,
+  machineProviderAccountReports,
+} from "./harnesses/agy-signin";
 import { transcriptIndexes } from "./harnesses/claude-transcript";
 import {
   beginCodexLogin,
@@ -312,7 +337,8 @@ import { ghAccounts, ghAccountToken, ghRepo, ghRepos } from "./host-gh";
 import { hostOutputs, removeHostScratch } from "./host-scratch";
 import { cancelCommand, runFollowedCommand } from "./hub-command";
 import { serveHubCredential } from "./hub-git";
-import { carryHub, followHub, stopCarrying } from "./hub-loopback";
+import { hubDropped, hubHeard } from "./hub-heard";
+import { carryHub, followHub } from "./hub-loopback";
 import { keepHubPreviews } from "./hub-previews";
 import { recordJoinedHub, setConnectedHub } from "./hub-proof";
 import {
@@ -324,12 +350,10 @@ import {
   savePicture,
   writeInputs,
 } from "./inputs";
-import { KeeperWatchdog } from "./keeper-watchdog";
 import { type HeldProc, type KeeperReading, withKeepers } from "./keepers";
 import { endOrphanedSignIns, endSignIns } from "./login";
 import { holdHubLink, isMachineAgent } from "./machine-agent";
 import { probeMachineCapabilities } from "./machine-capabilities";
-import { startMcpGateway } from "./mcp-oauth";
 import { MEMORY_LOG_INTERVAL_MS, memoryLine } from "./memory";
 import {
   moveCancel,
@@ -340,6 +364,7 @@ import {
   moveRemoteCredential,
   moveSnapshot,
 } from "./move";
+import { keepOfficeTools } from "./office/tools";
 import { placePush } from "./place-push";
 import { placeRepo } from "./place-repo";
 import { listenBrowsers, previewNetworks, servingPreviews } from "./preview";
@@ -353,21 +378,19 @@ import {
   dropOpencodeMarkers,
   endProviderSignIns,
   forgetProviderAccount,
-  freshen,
-  freshenAll,
+  freshenEvery,
   homeStoresStamp,
   joinProviderAccount,
   lendAccount,
   moveHomeCredential,
   piProviders,
-  providerAccountReports,
   readHomeCredentials,
   setProviderKey,
 } from "./provider-accounts";
 import {
+  dueProviderAccounts,
   machineGoKey,
   readAccountUsage,
-  readDueProviderAccounts,
 } from "./provider-usage";
 import {
   forgetRevoked,
@@ -375,17 +398,19 @@ import {
   redactConsole,
   storedHashes,
 } from "./redaction";
+import { fromPromise, Rejected } from "./rejected";
 import { removalRefusal, removeFolder } from "./remove-folder";
 import { repoRoot } from "./repo-top";
+import { runningIds } from "./request-record";
 import { fenced } from "./restart";
 import {
   moveOpencodeAccountHomes,
   moveRedactionStores,
 } from "./runtime-dir-move";
-import { TranscriptSearchService } from "./search";
+import { TranscriptSearch } from "./search";
 import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
-import { resumableSessions, SessionSupervisor } from "./session";
-import { serviceManaged, setSessionLimits } from "./sessiond-client";
+import { type SessionSupervisor, Supervisor } from "./session";
+import { setSessionLimits } from "./sessiond-client";
 import {
   closingStages,
   drawServed,
@@ -398,6 +423,7 @@ import {
   stageComponents,
   stopServed,
   tellStages,
+  traceTune,
   unpin,
   warmStage,
   writeSheet,
@@ -526,7 +552,7 @@ const MEMORY_LOG_INTERVAL = Duration.millis(MEMORY_LOG_INTERVAL_MS);
  * A minute's CPU of every thread of the agent, as a share of one core, from
  * which it profiles itself (core loop-profile.ts). The agent's invariant is a
  * small fraction of a core on a machine with ordinary work; on 2026-11-19
- * obelisk's ran at 90 to 150% all day, 71% of it kernel time on Bun's pool
+ * build-box's ran at 90 to 150% all day, 71% of it kernel time on Bun's pool
  * threads. Ours: half a core is past any ordinary minute.
  */
 const AGENT_BUSY_PERCENT = 50;
@@ -549,9 +575,10 @@ const ACCOUNT_REFRESH_INTERVAL = Duration.seconds(60);
  * The launches this agent has asked its hub what to run on ({@link
  * LaunchGrant}), until each is answered. They outlive a connection: one asked
  * while the hub is away, or whose answer went with a dropped connection, is
- * asked again on the next connection once it has registered. One not
- * answered within {@link CUSTODY_BOUND_MS} of its first ask keeps waiting,
- * and says so once: the hub answers every grant, a refusal with its reason.
+ * asked again on the next connection once it has registered. It waits on
+ * the hub however long that takes, and says so once a quiet spell
+ * ({@link awaitGrant}) passes unanswered: the hub answers every grant, a
+ * refusal with its reason.
  */
 class LaunchAsks {
   readonly #machineId: string;
@@ -580,15 +607,15 @@ class LaunchAsks {
       requestId,
       payload: { processGeneration },
     };
-    const granted = new Promise<LaunchGrant>((resolve) => {
-      const settle = (grant: LaunchGrant) => {
-        this.#pending.delete(requestId);
-        resolve(grant);
-      };
-      this.#pending.set(requestId, { envelope, settle });
-      this.#send?.(envelope);
-    });
-    return awaitGrant(instanceId, granted);
+    const granted = Deferred.makeUnsafe<LaunchGrant>();
+    const settle = (grant: LaunchGrant) => {
+      this.#pending.delete(requestId);
+      Deferred.doneUnsafe(granted, Exit.succeed(grant));
+    };
+    this.#pending.set(requestId, { envelope, settle });
+    this.#send?.(envelope);
+    // The promise edge of the wait for the hub's grant.
+    return runPromise(awaitGrant(instanceId, Deferred.await(granted)));
   }
 
   /** A connection registered: every ask not yet answered goes on it, and every one after. */
@@ -631,27 +658,22 @@ class LaunchAsks {
 
 /**
  * The hub's grant for a launch, however long it takes: the hub answers
- * every grant, a refusal with its reason (987bb9cc0), so a launch it has
- * not answered within {@link CUSTODY_BOUND_MS} keeps waiting, said once,
- * never refused for the wait.
+ * every grant, a refusal with its reason (987bb9cc0), and the ask goes again
+ * on each connection the agent registers, so the wait is on the hub's link.
+ * A launch it has not answered for the fleet's quiet spell (core bounded.ts
+ * `QUIET_MS`) keeps waiting, said once, never refused for the wait.
  */
-async function awaitGrant(
+const awaitGrant = (
   instanceId: string,
-  granted: Promise<LaunchGrant>
-): Promise<LaunchGrant> {
-  const first = await readWithin(CUSTODY_BOUND_MS, () => granted);
-  switch (first.kind) {
-    case "answered":
-      return first.value;
-    case "unanswered":
-      console.info(
-        `[agent] ${instanceId}: the hub did not answer for this launch's credential within ${CUSTODY_BOUND_MS / 1000} s; still waiting for the hub's credential`
-      );
-      return granted;
-    default:
-      unhandled("read", first);
-  }
-}
+  granted: Effect.Effect<LaunchGrant>
+): Effect.Effect<LaunchGrant> =>
+  boundedWhileLive(() => granted).pipe(
+    Effect.catchTag("Unanswered", (unanswered) =>
+      Effect.logInfo(
+        `[agent] ${instanceId}: the hub did not answer for this launch's credential within ${secondsOf(unanswered.after)} s; still waiting for the hub's credential`
+      ).pipe(Effect.andThen(granted))
+    )
+  );
 
 /** The words of an error a log line says, its name when it carries no message. */
 const errorWords = (error: unknown): string =>
@@ -796,7 +818,7 @@ const noteClaudeAuth = (auth: AuthState | undefined): void => {
   claudeAuthNoted = true;
   const note = claudeAuthNote(auth);
   if (note) {
-    Effect.runFork(Effect.logWarning(note));
+    runSync(Effect.logWarning(note));
   }
 };
 
@@ -839,6 +861,7 @@ const watchOpencodeReport = (
         payload: {
           at: Date.now(),
           instances: instances(),
+          working: runningIds(),
           ...(read ? { harnesses: [read] } : {}),
           ...(providers ? { providers } : {}),
         } satisfies HeartbeatPayload,
@@ -912,6 +935,15 @@ const registerProviderAccounts = (
       })()
   );
   supervisor.declareControl(CONTROL_BEGIN_CODEX_LOGIN, beginCodexLogin);
+  // An Antigravity account's sign-in, into its agy home here
+  // (harnesses/agy-signin.ts).
+  supervisor.declareControl(CONTROL_BEGIN_AGY_LOGIN, beginAgyLogin);
+  supervisor.declareControl(CONTROL_COMPLETE_AGY_LOGIN, (pasted, id) =>
+    changing(() => completeAgyLogin(pasted, id))()
+  );
+  supervisor.declareControl(CONTROL_CONNECT_AGY, (id, record, key, expected) =>
+    changing(() => connectAgy(id, record, key, expected ?? null))()
+  );
   supervisor.declareControl(CONTROL_COMPLETE_CODEX_LOGIN, (id) =>
     changing(() => completeCodexLogin(id))()
   );
@@ -1101,8 +1133,12 @@ const REDISCOVERY_FAILURE_WINDOW = Duration.minutes(2);
  * `series` value (and therefore a new closure) every time {@link
  * Effect.forever} re-enters it.
  */
+/** What threw, as the reconnect's line says it: its stack, else its words. */
+const threw = (thrown: unknown): string =>
+  thrown instanceof Error ? (thrown.stack ?? thrown.message) : String(thrown);
+
 const reconnecting = <E extends { readonly reason: string }, R>(
-  session: (markLive: () => void) => Effect.Effect<never, E, R>,
+  session: (markLive: () => void) => Effect.Effect<never, E | Rejected, R>,
   /** The failure a connection that threw ends in, said as `reason`. */
   failed: (reason: string) => E,
   options?: {
@@ -1191,12 +1227,14 @@ const reconnecting = <E extends { readonly reason: string }, R>(
         // failure. Retried only as failures are, a defect ended the loop and
         // left the agent running with no hub link and nothing more said (run
         // A, 2026-10-15, after an EMFILE from a file watch).
+        // A promise of its own that rejected ends it the same way.
+        Effect.catchIf(
+          (error): error is Rejected => error instanceof Rejected,
+          ({ cause }) =>
+            Effect.fail(failed(`the hub connection threw: ${threw(cause)}`))
+        ),
         Effect.catchDefect((defect) =>
-          Effect.fail(
-            failed(
-              `the hub connection threw: ${defect instanceof Error ? (defect.stack ?? defect.message) : String(defect)}`
-            )
-          )
+          Effect.fail(failed(`the hub connection threw: ${threw(defect)}`))
         ),
         Effect.tapError((error) => {
           const at = now();
@@ -1298,16 +1336,6 @@ class HubLine {
   }
 }
 
-/**
- * How long a dial waits for the hub to answer its upgrade. A socket the far
- * end accepted but never answers (a hub whose loop is wedged, a middlebox
- * holding the connection, another process on the hub's port) fires neither
- * `open` nor `close`: without this the dial waits forever, silent after
- * "connecting", and never reaches the reconnect below. Our choice: a
- * healthy hub answers in milliseconds.
- */
-const OPEN_TIMEOUT_MS = 30_000;
-
 /** The hub's first frame on a connection: what its register proves this machine's key against. */
 interface Challenge {
   hubId: string;
@@ -1337,90 +1365,70 @@ const challengeIn = (data: unknown): Challenge | undefined => {
  * else here would listen for it.
  */
 const open = (url: string) =>
-  Effect.callback<{ challenge: Challenge; socket: WebSocket }, ConnectionLost>(
-    (resume) => {
-      // Says this agent reads parts; without it the hub sends whole messages,
-      // as to an agent on the build before (`WIRE_PARTS_PARAM`).
-      const socket = new WebSocket(announcingParts(url));
-      let opened = false;
-      const interrupted = new AbortController();
-      readWithin(
-        OPEN_TIMEOUT_MS,
-        (signal) =>
-          new Promise<Challenge>((resolve, reject) => {
-            let challenge: Challenge | undefined;
-            const settle = () => {
-              socket.removeEventListener("open", onOpen);
-              socket.removeEventListener("close", onClose);
-              socket.removeEventListener("message", onMessage);
-            };
-            const ready = () => {
-              if (opened && challenge) {
-                settle();
-                resolve(challenge);
-              }
-            };
-            const onOpen = () => {
-              opened = true;
-              ready();
-            };
-            const onMessage = (event: MessageEvent) => {
-              challenge ??= challengeIn(event.data);
-              ready();
-            };
-            const onClose = (event: CloseEvent) => {
-              settle();
-              reject(new ConnectionLost({ url, reason: closeReason(event) }));
-            };
-            signal.addEventListener(
-              "abort",
-              () => {
-                settle();
-                reject(signal.reason);
-              },
-              { once: true }
-            );
-            socket.addEventListener("open", onOpen, { once: true });
-            socket.addEventListener("close", onClose, { once: true });
-            socket.addEventListener("message", onMessage);
-          }),
-        { signal: interrupted.signal }
-      ).then(
-        (read) => {
-          switch (read.kind) {
-            case "answered":
-              resume(Effect.succeed({ socket, challenge: read.value }));
-              break;
-            case "unanswered":
-              socket.close();
-              resume(
-                Effect.fail(
-                  new ConnectionLost({
-                    url,
-                    reason: opened
-                      ? `the hub sent no challenge within ${OPEN_TIMEOUT_MS / 1000} s of the connection`
-                      : `the hub did not answer the connection within ${OPEN_TIMEOUT_MS / 1000} s`,
-                  })
-                )
-              );
-              break;
-            default:
-              unhandled("read", read);
-          }
-        },
-        (error: unknown) => {
-          // The socket closed first; an interrupted open resumes nothing.
-          if (error instanceof ConnectionLost) {
-            resume(Effect.fail(error));
-          }
+  Effect.suspend(() => {
+    // Says this agent reads parts; without it the hub sends whole messages,
+    // as to an agent on the build before (`WIRE_PARTS_PARAM`).
+    const socket = new WebSocket(announcingParts(url));
+    let opened = false;
+    let challenge: Challenge | undefined;
+    const onMessage = (event: MessageEvent) => {
+      challenge ??= challengeIn(event.data);
+    };
+    // On as the socket is made, so a challenge before the wait is kept.
+    socket.addEventListener("message", onMessage);
+    const challenged = Effect.callback<Challenge, ConnectionLost>((resume) => {
+      const settle = () => {
+        socket.removeEventListener("open", onOpen);
+        socket.removeEventListener("close", onClose);
+        socket.removeEventListener("message", onReady);
+        socket.removeEventListener("message", onMessage);
+      };
+      const ready = () => {
+        if (opened && challenge) {
+          settle();
+          resume(Effect.succeed(challenge));
         }
-      );
-      return Effect.sync(() => {
-        interrupted.abort();
-        socket.close();
-      });
-    }
-  );
+      };
+      const onOpen = () => {
+        opened = true;
+        ready();
+      };
+      const onReady = () => ready();
+      const onClose = (event: CloseEvent) => {
+        settle();
+        resume(
+          Effect.fail(new ConnectionLost({ url, reason: closeReason(event) }))
+        );
+      };
+      socket.addEventListener("open", onOpen, { once: true });
+      socket.addEventListener("close", onClose, { once: true });
+      socket.addEventListener("message", onReady);
+      ready();
+      return Effect.sync(settle);
+    });
+    // A dial the far end accepted but never answers (a hub whose loop is
+    // wedged, a middlebox holding the connection, another process on the
+    // hub's port) fires neither `open` nor `close`: a link that says nothing
+    // for the quiet spell is dead, from its first frame on, as it is after
+    // (two unanswered pings), and the reconnect below runs.
+    return boundedRead(QUIET_MS, challenged).pipe(
+      Effect.map((read) => ({ socket, challenge: read })),
+      Effect.catchTag("Unanswered", () =>
+        Effect.fail(
+          new ConnectionLost({
+            url,
+            reason: opened
+              ? `the hub sent no challenge within ${secondsOf(QUIET_MS)} s of the connection`
+              : `the hub did not answer the connection within ${secondsOf(QUIET_MS)} s`,
+          })
+        )
+      ),
+      // Unanswered or interrupted, the socket goes; closed, it has gone.
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => socket.close())
+      )
+    );
+  });
 
 /**
  * The key this machine held when the person refused it (`key` undefined: it
@@ -1440,17 +1448,22 @@ const NEW_KEY_POLL_MS = 5000;
  * refused machine's register by itself too (hub-auth.ts `refusals`); this
  * is the machine's side, so it stops knocking at all.
  */
-const awaitNewKey = async (): Promise<boolean> => {
+const awaitNewKey = Effect.gen(function* () {
   const refused = refusedWith;
   if (!refused) {
     return false;
   }
-  while (readMachineKey() === refused.key) {
-    await Bun.sleep(NEW_KEY_POLL_MS);
-  }
+  // Read now and every NEW_KEY_POLL_MS after, until the key is another.
+  yield* lookUntil(
+    {
+      every: NEW_KEY_POLL_MS,
+      until: (key: string | undefined) => key !== refused.key,
+    },
+    Effect.sync(readMachineKey)
+  );
   refusedWith = undefined;
   return true;
-};
+});
 
 /**
  * The register's answer to the hub's challenge: `HMAC(machineKey, nonce ‖
@@ -1569,9 +1582,7 @@ const readCustody = async (
       };
     });
   } catch (error) {
-    Effect.runFork(
-      Effect.logWarning(`session custody unavailable: ${String(error)}`)
-    );
+    runSync(Effect.logWarning(`session custody unavailable: ${String(error)}`));
     return { state: "unavailable", error: String(error) };
   }
 };
@@ -1604,7 +1615,7 @@ const reconnectAfterHubRestart = async (
       adapter
         .hubRestarted()
         .catch((error: unknown) =>
-          Effect.runFork(
+          runSync(
             Effect.logWarning(
               `${adapter.kind}: reconnecting to the restarted hub failed: ${String(error)}`
             )
@@ -1621,9 +1632,9 @@ const reconnectAfterHubRestart = async (
  * ({@link reportServedCatalog}). Custody is read first all the same, so an
  * OpenCode server that beat starts is never taken for one that survived.
  */
-const readSessions = async () => {
+const readSessions = async (supervisor: SessionSupervisor) => {
   const custody = await readCustody();
-  const catalog = await resumableSessions("disk");
+  const catalog = await supervisor.resumableSessions("disk");
   return { custody, catalog };
 };
 
@@ -1635,9 +1646,9 @@ const readSessions = async () => {
 const reportServedCatalog = async (
   socket: WebSocket,
   machine: string,
-  carried: () => string[]
+  supervisor: SessionSupervisor
 ): Promise<void> => {
-  const catalog = await resumableSessions("server");
+  const catalog = await supervisor.resumableSessions("server");
   if (!catalog || socket.readyState !== WebSocket.OPEN) {
     return;
   }
@@ -1646,7 +1657,8 @@ const reportServedCatalog = async (
     machineId: machine,
     payload: {
       at: Date.now(),
-      instances: carried(),
+      instances: supervisor.instanceIds,
+      working: runningIds(),
       resumableAt: Object.fromEntries(
         catalog.map((entry) => [entry.sessionId, entry.lastModified])
       ),
@@ -1668,12 +1680,12 @@ const reportServedCatalog = async (
  * wait about that long on the harness probes after this same read, so it is no
  * staler than it was.
  */
-const sessionsReader = () => {
+const sessionsReader = (supervisor: SessionSupervisor) => {
   let latest: { at: number; read: ReturnType<typeof readSessions> } | undefined;
   return () => {
     const now = Date.now();
     if (!latest || now - latest.at > RESTART_WINDOW_MS) {
-      latest = { at: now, read: readSessions() };
+      latest = { at: now, read: readSessions(supervisor) };
     }
     return latest.read;
   };
@@ -1682,6 +1694,8 @@ const sessionsReader = () => {
 const attach = (
   scanner: UsageScans,
   supervisor: SessionSupervisor,
+  /** The updater, told of each register ({@link BinaryUpdater.hubRegistered}). */
+  updater: BinaryUpdater,
   identity: MachineIdentity,
   url: string,
   sessions: () => ReturnType<typeof readSessions>,
@@ -1704,7 +1718,7 @@ const attach = (
   Effect.gen(function* () {
     // Started before the socket, so it runs while the hub is still booting:
     // see {@link sessionsReader}.
-    if (yield* Effect.promise(awaitNewKey)) {
+    if (yield* awaitNewKey) {
       yield* Effect.logInfo(
         "[admission] this machine holds a new key: connecting again"
       );
@@ -1716,7 +1730,7 @@ const attach = (
     // answer to a register it holds (`admission` `waiting`) came while this
     // connection was still setting up, with nothing listening. Dropped, the
     // agent never knew it waited, heartbeated into "register first" refusals,
-    // and on Admit wrote its key and stayed on the held socket (uwucloud,
+    // and on Admit wrote its key and stayed on the held socket (cloud-runner,
     // nightly 4839).
     const early: string[] = [];
     const keepEarly = (event: MessageEvent): void => {
@@ -1726,30 +1740,29 @@ const attach = (
     // The hub this socket reached, by its own word: what this machine's HTTP
     // proofs name (hub-proof.ts).
     setConnectedHub(challenge.hubId);
-    yield* Effect.promise(() => recordJoinedHub(url, challenge.hubId));
+    yield* recordJoinedHub(url, challenge.hubId);
     // This process holds the machine's hub link: it is the machine's agent
     // (machine-agent.ts).
     holdHubLink();
     supervisor.resetStopSequence();
     process.env[CAWCO_ENV.hubUrl] = url;
-    const { catalog } = yield* Effect.promise(() => reading);
+    const { catalog } = yield* fromPromise(() => reading);
     // Catalog reads may be cached across reconnects; process absence may not.
-    const custody = yield* Effect.promise(() =>
+    const custody = yield* fromPromise(() =>
       readCustody(supervisor.stopSequence, supervisor.custodyInstanceIds)
     );
-    const build = yield* Effect.promise(() => buildInfo());
-    const machineAgent = yield* Effect.promise(isMachineAgent);
+    const build = yield* fromPromise(() => buildInfo());
+    const machineAgent = yield* fromPromise(isMachineAgent);
     // The id this machine registered as with this hub last, when it was
     // another: the hub moves what it held for it to this one.
-    const registeredAs = (yield* Effect.promise(() => readConfig()))
-      ?.registeredAs;
+    const registeredAs = (yield* fromPromise(() => readConfig()))?.registeredAs;
     const formerMachineId =
       registeredAs?.hubId === challenge.hubId &&
       registeredAs.machineId !== identity.machineId
         ? registeredAs.machineId
         : undefined;
     // What it holds of the fleet, read back from disk before it says so.
-    yield* Effect.promise(() => supervisor.fleet.fleetLoaded());
+    yield* fromPromise(() => supervisor.fleet.fleetLoaded());
     const registerPayload = (
       snapshot: Awaited<ReturnType<typeof readSessions>>
     ): RegisterPayload => ({
@@ -1804,8 +1817,16 @@ const attach = (
       payload.custody.state === "available" ? payload.custody.instances : []
     );
     let recoveryController: AbortController | undefined;
-    /** The wait for a register's ack, or a lapsed register's pause: cleared by the ack and by the connection's end. */
-    let registrationDeadline: ReturnType<typeof setTimeout> | undefined;
+    /**
+     * The wait for a register's ack, or a lapsed register's pause: one at a
+     * time, in the connection's scope, so its end interrupts it; the ack
+     * interrupts it too ({@link endRegistrationWait}).
+     */
+    const registrationWait = yield* FiberHandle.make<void>();
+    const waitForRegistration = yield* FiberHandle.runtime(registrationWait)();
+    const endRegistrationWait = (): void => {
+      runFork(FiberHandle.clear(registrationWait));
+    };
     /** The register goes out, and its ack is waited for {@link REGISTER_ACK_MS}. */
     const sendRegister = (): void => {
       send(socket, {
@@ -1813,9 +1834,12 @@ const attach = (
         machineId: identity.machineId,
         payload,
       });
-      registrationDeadline = setTimeout(
-        () => obeyLink(agentStep({ kind: "register-expired" })),
-        REGISTER_ACK_MS
+      waitForRegistration(
+        Effect.sleep(REGISTER_ACK_MS).pipe(
+          Effect.andThen(
+            Effect.sync(() => obeyLink(agentStep({ kind: "register-expired" })))
+          )
+        )
       );
     };
     /**
@@ -1834,10 +1858,23 @@ const attach = (
               `Registration did not provide a custody decision within ${REGISTER_ACK_MS / 1000} seconds`
             )
           );
-          registrationDeadline = setTimeout(async () => {
-            payload = registerPayload(await readSessions());
-            obeyLink(agentStep({ kind: "register-due" }));
-          }, command.retryIn);
+          waitForRegistration(
+            Effect.sleep(command.retryIn).pipe(
+              Effect.andThen(fromPromise(() => readSessions(supervisor))),
+              Effect.andThen((snapshot) =>
+                Effect.sync(() => {
+                  payload = registerPayload(snapshot);
+                  obeyLink(agentStep({ kind: "register-due" }));
+                })
+              ),
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  "a lapsed register's sessions could not be read again",
+                  error.cause
+                )
+              )
+            )
+          );
         } else if (command.kind === "register") {
           custodyEpoch = supervisor.beginCustody(
             payload.custody.state === "available"
@@ -1858,16 +1895,17 @@ const attach = (
       "close",
       () => {
         launchAsks.disconnected(askHub);
+        hubDropped();
         // Frames wait in the outbox for the next register.
         supervisor.linkDown();
         supervisor.resetStopSequence();
-        clearTimeout(registrationDeadline);
+        endRegistrationWait();
         // A new epoch first, so the aborted attempt's failure is for an epoch
         // that has ended and says nothing.
         supervisor.loseCustody();
         recoveryController?.abort(new Error("Custody connection was lost."));
         agentStep({ kind: "link-lost" });
-        Effect.runFork(
+        runSync(
           Effect.logInfo(
             "hub connection lost: custody is recovered on the next register"
           )
@@ -1888,7 +1926,7 @@ const attach = (
     let announced = false;
     let lastPiCheck = Date.now();
     const pi = harness("pi");
-    let reportedProviderAccounts = providerAccountReports();
+    let reportedProviderAccounts = machineProviderAccountReports();
     let reportedCodexAccounts = codexSignedInAccounts();
     /** The fingerprint of pi's and OpenCode's own stores this connection last sent; undefined until one is read. */
     let reportedHomeStores: string | undefined;
@@ -1901,6 +1939,7 @@ const attach = (
           payload: {
             at: Date.now(),
             instances: supervisor.instanceIds,
+            working: runningIds(),
             ...part,
           } satisfies HeartbeatPayload,
         });
@@ -2030,7 +2069,7 @@ const attach = (
     supervisor.reannounce = () => {
       detach(
         (async () => {
-          reportedProviderAccounts = providerAccountReports();
+          reportedProviderAccounts = machineProviderAccountReports();
           reportedCodexAccounts = codexSignedInAccounts();
           reportedHomeStores = (await homeStoresStamp()) ?? reportedHomeStores;
           beat({
@@ -2085,7 +2124,7 @@ const attach = (
     // it on the next beat, and each account's OpenCode server is squared with
     // its credential.
     providerAccountsChanged = (homeStores?: string) => {
-      reportedProviderAccounts = providerAccountReports();
+      reportedProviderAccounts = machineProviderAccountReports();
       reportedCodexAccounts = codexSignedInAccounts();
       reportedHomeStores = homeStores ?? reportedHomeStores;
       beat({
@@ -2177,14 +2216,11 @@ const attach = (
         phase("registered, taking custody back");
         yield* Effect.logInfo(`registered with ${url}`);
         markLive();
-        reportServedCatalog(
-          socket,
-          identity.machineId,
-          () => supervisor.instanceIds
-        ).catch((error: unknown) =>
-          Effect.runFork(
-            Effect.logWarning(`server catalog not reported: ${String(error)}`)
-          )
+        reportServedCatalog(socket, identity.machineId, supervisor).catch(
+          (error: unknown) =>
+            runSync(
+              Effect.logWarning(`server catalog not reported: ${String(error)}`)
+            )
         );
       } else if (command.kind === "announce") {
         supervisor.reannounce();
@@ -2269,14 +2305,14 @@ const attach = (
     // `claudeToStart`).
     yield* Effect.forkScoped(
       Effect.repeat(
-        Effect.promise(async () => {
+        fromPromise(async () => {
           // A login made, refreshed or moved in pi's or OpenCode's own store
           // reaches the hub too, which moves it into an account.
           const homeStores = await homeStoresStamp();
           if (
             !(
               Bun.deepEquals(
-                providerAccountReports(),
+                machineProviderAccountReports(),
                 reportedProviderAccounts
               ) &&
               Bun.deepEquals(codexSignedInAccounts(), reportedCodexAccounts)
@@ -2304,21 +2340,6 @@ const attach = (
         Schedule.spaced(Duration.millis(COPY_LOOK_MS))
       )
     );
-    // A `claude --version` that ran past a read's wait answers: Claude's
-    // report goes now, by the same re-read, so the hub reads Claude as
-    // answered when the gate does (claude-version.ts `claudeToStart`), not
-    // at the next minute's re-read.
-    // Once Claude's first report went: the machine's whole announce can
-    // still be waiting on another harness's, and a report not sent yet
-    // carries the answer itself.
-    const stopVersionWatch = onVersionAnswered(() => {
-      if (
-        reportedHarnesses.some((one) => one.harness === harness("claude")?.kind)
-      ) {
-        readPart("Claude's report", sendClaudeIfMoved).catch(() => undefined);
-      }
-    });
-    yield* Effect.addFinalizer(() => Effect.sync(stopVersionWatch));
 
     // A spawn also checks pi's sign-in, and any OpenCode call can find its
     // server refusing to start or starting again, or a turn find one of the
@@ -2459,7 +2480,7 @@ const attach = (
      * and goes to the supervisor once that session's own custody is decided
      * ({@link release}). It used to wait for the whole machine's: one OpenCode
      * server answering HTTP 500 to every request held every Claude wake on
-     * obelisk for 4.5 hours (2026-10-10).
+     * build-box for 4.5 hours (2026-10-10).
      */
     const undecided = new Map<string, MachineInbound[]>();
     /** One session's custody is decided: what waited for it goes to the supervisor, in order. */
@@ -2485,7 +2506,7 @@ const attach = (
      * envelopes go on without them: one reattach that never ended (a server
      * answering 500 for one directory, retried as unreachable) once held every
      * attempt of a machine's custody past its 120 seconds for 4.5 hours, and no
-     * Claude session there could start (obelisk, 2026-10-10). A session's own
+     * Claude session there could start (build-box, 2026-10-10). A session's own
      * envelopes go to the supervisor behind its reattach, which runs one
      * session's envelopes in order; a reattach that fails is settled
      * unavailable there, its sends owed (`recovery_unavailable`).
@@ -2514,7 +2535,7 @@ const attach = (
      * ended, starts afresh; each is let go ({@link release}) as it is decided.
      * A session whose keeper has not answered is neither: it waits for that
      * keeper's word or its end, asked again while it could not be read, and
-     * past {@link CUSTODY_BOUND_MS} the wait is said, never ended (an
+     * once its keepers are quiet for a spell the wait is said, never ended (an
      * unanswered keeper never reads as holding nothing: 2026-10-16, the
      * keeper of the build before answered past 2 s and its sessions were
      * started afresh). Custody is complete once every session is decided. An
@@ -2525,7 +2546,7 @@ const attach = (
       ack: RegisterAckPayload,
       spawns: HeldSpawn[]
     ): void => {
-      clearTimeout(registrationDeadline);
+      endRegistrationWait();
       const units = new Map(
         spawns.map((envelope) => [
           envelope.payload.instanceId,
@@ -2632,7 +2653,7 @@ const attach = (
             release(command.id);
             return;
           case "say":
-            Effect.runFork(
+            runFork(
               command.level === "warn"
                 ? Effect.logWarning(command.words)
                 : Effect.logInfo(command.words)
@@ -2669,7 +2690,7 @@ const attach = (
 
       const custodyRecovered = () => {
         if (adopted.length > 0) {
-          Effect.runFork(
+          runSync(
             Effect.logInfo(
               `took custody of ${adopted.length} surviving session(s), each attached as it answers: ${adopted.join(", ")}`
             )
@@ -2677,7 +2698,7 @@ const attach = (
         }
         if (supervisor.completeCustody(epoch)) {
           phase("running");
-          Effect.runFork(
+          runSync(
             Effect.logInfo(
               `custody recovered: ${supervisor.instanceIds.length} session(s) attached, ${adopted.length} taken back this time`
             )
@@ -2704,6 +2725,7 @@ const attach = (
           payload: {
             at: Date.now(),
             instances: supervisor.instanceIds,
+            working: runningIds(),
             custody: freshCustody,
             custodyComplete: true,
           } satisfies HeartbeatPayload,
@@ -2757,7 +2779,7 @@ const attach = (
       if (envelope.verb !== "frames") {
         return false;
       }
-      Effect.runFork(
+      runSync(
         Effect.logWarning(
           `hub refused a frame from this machine: ${envelope.payload.message}`
         )
@@ -2771,7 +2793,7 @@ const attach = (
         return;
       }
       const stop = envelope.payload;
-      Effect.runFork(
+      runSync(
         Effect.logInfo(
           `[agent] stop session=${stop.instanceId} request=${stop.requestId ?? "none"} machine=${identity.machineId} outcome=received elapsedMs=0`
         )
@@ -2807,10 +2829,7 @@ const attach = (
           console.info(
             `[claude] ${moved} of ${named.length} session(s) carried into the dir their row names; ${outcomes.filter((one) => one.state === "live").length} left running${
               failed.length > 0
-                ? `; ${failed.length} failed, first: ${failed
-                    .slice(0, 5)
-                    .map((one) => (one.state === "failed" ? one.error : ""))
-                    .join("; ")}`
+                ? `; ${failed.length} failed: ${namedAndMore(failed.map((one) => (one.state === "failed" ? one.error : "")))}`
                 : ""
             }`
           );
@@ -2850,7 +2869,7 @@ const attach = (
         recordRegistered();
         // A machine waiting for its hub's build looks again: the hub may
         // have restarted into it (binary-update.ts `hubRegistered`).
-        hubRegistered();
+        updater.hubRegistered();
         // What each session is owed goes first, ahead of anything this ack
         // sets off: every frame the hub has not taken, then each running
         // reply so far (outbox.ts).
@@ -2947,18 +2966,18 @@ const attach = (
     const admission = (said: AdmissionPayload): void => {
       if (said.kind === "waiting") {
         heldSockets.add(socket);
-        Effect.runFork(Effect.logWarning(`[admission] ${said.message}`));
+        runSync(Effect.logWarning(`[admission] ${said.message}`));
         return;
       }
       if (said.kind === "refused") {
         refusedWith = { key: readMachineKey() };
-        Effect.runFork(
+        runSync(
           Effect.logWarning(
             `[admission] ${said.message} This machine connects again once it is given a key: add it over SSH from the hub's dashboard, or install it again.`
           )
         );
         writeMachineRefusal(said.message).catch((error: unknown) =>
-          Effect.runFork(
+          runSync(
             Effect.logError(
               `[admission] the refusal could not be written to ${machineRefusalPath()}: ${error instanceof Error ? error.message : String(error)}`
             )
@@ -2975,14 +2994,14 @@ const attach = (
       try {
         writeMachineKeySync(said.key);
       } catch (error) {
-        Effect.runFork(
+        runSync(
           Effect.logError(
             `[admission] the key could not be written to ${machineKeyPath()}: ${error instanceof Error ? error.message : String(error)}`
           )
         );
         return;
       }
-      Effect.runFork(
+      runSync(
         Effect.logInfo(
           `[admission] admitted: this machine's key is kept at ${machineKeyPath()}`
         )
@@ -3061,10 +3080,12 @@ const attach = (
     }
     socket.addEventListener("message", (event) => {
       lastHeard = Date.now();
+      hubHeard();
       line.receive(String(event.data));
     });
     socket.addEventListener("pong", () => {
       lastHeard = Date.now();
+      hubHeard();
     });
 
     // THE LINK'S DEADLINE. A socket on a network that went away (Wi-Fi, a
@@ -3114,14 +3135,14 @@ const attach = (
         }
         if (silentSince === undefined || lastHeard >= silentSince) {
           silentSince = asked;
-          Effect.runFork(
+          runSync(
             Effect.logInfo(
               `hub link silent ${Date.now() - asked} ms after a ping: dropping it if the next ping goes unanswered too`
             )
           );
           return;
         }
-        Effect.runFork(
+        runSync(
           Effect.logWarning(
             `hub link silent ${Date.now() - silentSince} ms across two pings: dropping it as dead`
           )
@@ -3136,7 +3157,7 @@ const attach = (
 
     yield* Effect.forkScoped(
       Effect.repeat(
-        Effect.promise(async () => {
+        fromPromise(async () => {
           // `instances` rides every beat (not just register) so the hub can
           // reconcile session truth continuously — see HeartbeatPayload.
           // `binaryUpdate` rides it for the same reason: it is a live fact
@@ -3179,22 +3200,23 @@ const attach = (
     yield* Effect.forkScoped(
       Effect.repeat(
         Effect.gen(function* () {
-          const buckets = yield* Effect.promise(() => scanner.scan(Date.now()));
+          const buckets = yield* scanner.scan(Date.now());
           // The machine's OpenCode Go windows, from its Go account's key, and
           // every metered account's windows (Claude's, ChatGPT's, OpenCode
           // Go's), each every 5 minutes.
-          const openCodeGo = yield* Effect.promise(() =>
+          const openCodeGo = yield* fromPromise(() =>
             fetchOpenCodeGoLimits(machineGoKey())
           );
-          const accounts = yield* Effect.promise(() =>
-            readDueProviderAccounts(ports)
-          );
+          const accounts = yield* dueProviderAccounts(ports);
           send(socket, {
             verb: "usage",
             machineId: identity.machineId,
             payload: { buckets, openCodeGo, accounts },
           });
         }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning(`usage scan failed: ${error.message}`)
+          ),
           Effect.catchDefect((error) =>
             Effect.logWarning(
               `usage scan failed: ${error instanceof Error ? error.message : String(error)}`
@@ -3263,6 +3285,11 @@ const careForLaunchdLogs = async (start: boolean): Promise<void> => {
  */
 const startDaemon = (rediscover = false) =>
   Effect.gen(function* () {
+    // First, so it is released last: from here the clock's waits hold the
+    // process no longer, and at the scope's close, once every other release
+    // has run, what was let go is interrupted and every wait still held is
+    // cleared (daemon-runtime.ts).
+    yield* Layer.build(DaemonRuntimeLayer);
     // Every record read once, before anything reads one: what a crash left
     // damaged is in the log and on the first beat now, not at the next spawn.
     yield* Effect.promise(() =>
@@ -3301,7 +3328,7 @@ const startDaemon = (rediscover = false) =>
     // scratch dir), each a `c-` or `t-` link; nothing else.
     const deadLinks = sweepDeadShortLinks();
     if (deadLinks.length > 0) {
-      console.info(
+      yield* Effect.logInfo(
         `[agent] removed ${deadLinks.length} short name(s) in the socket root whose target is gone: ${deadLinks.join(", ")}`
       );
     }
@@ -3310,13 +3337,23 @@ const startDaemon = (rediscover = false) =>
     // its limits). A log whose service CawCo no longer has goes at start, and
     // each live one is capped now and on a timer (core launchd.ts).
     if (process.platform === "darwin") {
-      yield* Effect.promise(() => careForLaunchdLogs(true));
-      const logCare = setInterval(
-        () => careForLaunchdLogs(false),
-        LAUNCHD_LOG_CARE_MS
-      );
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => clearInterval(logCare))
+      yield* fromPromise(() => careForLaunchdLogs(true));
+      // Each LAUNCHD_LOG_CARE_MS after the last ended, the first a whole
+      // wait after the one above; one that fails is said, and the next goes on.
+      yield* Effect.forkScoped(
+        Effect.sleep(LAUNCHD_LOG_CARE_MS).pipe(
+          Effect.andThen(
+            fromPromise(() => careForLaunchdLogs(false)).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  "the launchd logs were not cared for",
+                  error.cause
+                )
+              )
+            )
+          ),
+          Effect.forever
+        )
       );
     }
     const url = process.env[CAWCO_ENV.hubUrl] ?? DEFAULT_HUB_URL;
@@ -3325,10 +3362,7 @@ const startDaemon = (rediscover = false) =>
     // is enough: each attempt calls `session` anew, in the same tick that
     // reads this.
     let hubUrl = url;
-    // The supervisor, from when it is made until it detaches: what the
-    // gateway and the updater ask what a restart would cut read it (restart.ts).
-    let supervising: SessionSupervisor | undefined;
-    const machineIdValue = yield* Effect.promise(() => machineId());
+    const machineIdValue = yield* fromPromise(() => machineId());
     // What the modules send through, built before any of them starts; every
     // frame leaves on the hub connection that is up (`HubLine`).
     const hubLine = new HubLine();
@@ -3349,34 +3383,39 @@ const startDaemon = (rediscover = false) =>
       stage: framed,
       stageClone: framed,
     };
-    yield* Effect.acquireRelease(
-      Effect.promise(() =>
-        startMcpGateway(() => hubUrl, {
-          freshen: (accountId) => freshen(accountId, ports),
-          supervisorHolds: () => supervising?.restartHolds(),
-          browsers: ports,
-        })
-      ),
-      (listener) => Effect.sync(() => listener.stop(true))
+    // The supervisor, from when its layer makes it until it detaches: what
+    // the gateway and the updater ask what a restart would cut read it
+    // (restart.ts), and so does `cawco service restart` through the gateway.
+    const supervising: DaemonLinks["Service"]["supervising"] = {
+      current: undefined,
+    };
+    // Every service that holds live state, built once in this scope and
+    // released as it closes, in the order agent-layer.ts gives: the MCP
+    // gateway, the hub's loopback, the env, the supervisor (which outlives
+    // every connection: a hub restart must not kill running sessions), the
+    // updater, the keeper's watch, transcript search, passkeys, browsers.
+    const services = yield* Layer.build(
+      AgentLayer.pipe(
+        Layer.provide(
+          Layer.succeed(DaemonLinks)({
+            machineId: machineIdValue,
+            hubUrl: url,
+            hubNow: () => hubUrl,
+            ports,
+            frame: framed,
+            supervising,
+          })
+        )
+      )
     );
-    // Only now: its echo's kernel-picked port could otherwise be the
-    // gateway's (loop-watch.ts `watchFromItsOwnThread`).
-    watchFromItsOwnThread();
-    // The hub on this computer's loopback, started by each register (hub-loopback.ts `carryHub`).
-    yield* Effect.addFinalizer(() => Effect.promise(() => stopCarrying()));
-    // Set for this process's own readers (core machine-id.ts `machineId` takes
-    // the id from here; git-credential.ts `hubOrigin`, move.ts and host-lfs.ts
-    // read the hub) and for what it starts with an env built from this one.
-    // A session gets the hub alone (core session-env.ts `sessionEnvironment`),
-    // pi's host gets it from its own env (pi-sessiond.ts), a host tool gets
-    // both (`hostEnvironment`), and a harness server (OpenCode's) gets no
-    // `CAWCO_*` at all (`serverEnvironment`).
-    process.env[CAWCO_ENV.machineId] = machineIdValue;
-    process.env[CAWCO_ENV.hubUrl] = url;
+    const supervisor = Context.get(services, Supervisor);
+    const updater = Context.get(services, BinaryUpdates);
+    const search = Context.get(services, TranscriptSearch);
+    const passkeyCapture = Context.get(services, Passkeys);
     // The sessions this daemon spawns carry the deny list in their own
     // options, and only they: what an earlier version wrote into the
     // person's own settings goes, once.
-    const denied = yield* Effect.promise(() => dropWrittenDenials());
+    const denied = yield* fromPromise(() => dropWrittenDenials());
     if (denied.state === "dropped") {
       yield* Effect.logInfo(
         `took CawCo's denied tools out of ${userLayerPath("settings.json")}: ${denied.names.join(", ")}`
@@ -3385,7 +3424,7 @@ const startDaemon = (rediscover = false) =>
       yield* Effect.logWarning(denied.detail);
     }
     // Size the transcript line indexes from machine config (if set).
-    const machineConfig = yield* Effect.promise(() => readConfig());
+    const machineConfig = yield* fromPromise(() => readConfig());
     if (machineConfig?.transcriptCacheMb) {
       transcriptIndexes.configureBudget(
         machineConfig.transcriptCacheMb * 1024 * 1024
@@ -3397,30 +3436,6 @@ const startDaemon = (rediscover = false) =>
       hostname: hostname(),
       os: `${platform()}-${arch()}`,
     };
-
-    // Outlives any one connection: a hub restart must not kill running sessions.
-    const supervisor = yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        const created = new SessionSupervisor(ports);
-        // What a restart would cut is the supervisor's to say from here on
-        // (`restart.ts`); the updater and `cawco service restart` read it.
-        supervising = created;
-        return created;
-      }),
-      (running) =>
-        // Detached, not drained: the sessions outlive this daemon in sessiond,
-        // and the next one reattaches to them. See `SessionSupervisor.detach`.
-        Effect.logInfo(
-          `detaching ${running.instanceIds.length} session(s)`
-        ).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              running.detach();
-              supervising = undefined;
-            })
-          )
-        )
-    );
 
     // A workspace's boundary runs only while something holds it: a carried
     // session bounded there, a preview of a port in it (and, read by
@@ -3443,12 +3458,11 @@ const startDaemon = (rediscover = false) =>
     // machine's, so a reconnect picks up where the last scan stopped.
     const scanner = yield* Effect.sync(() => new UsageScans());
     supervisor.declareControl(PROBE_CAPABILITIES, probeMachineCapabilities);
+    // CawCo's Office tools: set up now, on the house backoff until ready,
+    // then upgraded to Paper's newest releases each day (office/tools.ts).
+    yield* Effect.forkScoped(keepOfficeTools);
 
-    // Updates arrive only as signed builds from the hub: this one object owns
-    // the update tick, the "Install now" command and the policy the hub pushes.
-    const updater = new BinaryUpdater(reportBinaryUpdate, () =>
-      supervising?.restartHolds()
-    );
+    // The updater's controls (binary-update.ts `BinaryUpdatesLayer`).
     supervisor.declareControl(UPDATE_CAWCO, (command) =>
       updater.installNow(command ?? {})
     );
@@ -3456,57 +3470,26 @@ const startDaemon = (rediscover = false) =>
       updater.configure()
     );
     supervisor.declareControl(CANCEL_BINARY_UPDATE, () => updater.cancel());
-    yield* Effect.addFinalizer(() => Effect.sync(() => updater.stop()));
-    yield* Effect.forkScoped(Effect.promise(() => updater.start()));
 
     // Provider accounts: their controls, the agent's own refresh of every
     // OAuth sign-in (the store's only writer, which also writes each
     // account's OpenCode store), the refresh pi sessions ask for, and
     // OpenCode's own store cleared of the markers CawCo kept there before.
     registerProviderAccounts(supervisor, ports);
-    yield* Effect.promise(() =>
-      dropOpencodeMarkers().catch((error: unknown) =>
-        console.warn(
-          `[accounts] OpenCode's own store kept CawCo's old markers: ${String(error)}`
+    yield* dropOpencodeMarkers().pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `[accounts] OpenCode's own store kept CawCo's old markers: ${String(error.cause)}`
         )
       )
     );
     yield* Effect.forkScoped(
       Effect.repeat(
-        Effect.promise(() => freshenAll(ports)),
+        freshenEvery(ports),
         Schedule.spaced(ACCOUNT_REFRESH_INTERVAL)
       )
     );
 
-    // A keeper that is alive and answers nobody is restarted (or, retiring,
-    // removed) through the service manager, which is the only thing that runs
-    // it on a managed machine; a hand-run `cawco up` owns its keeper and has
-    // no manager to ask.
-    if (serviceManaged()) {
-      const watchdog = new KeeperWatchdog({
-        log: (line) => Effect.runFork(Effect.logWarning(line)),
-        // The notice rides the update state, which a binary install keeps.
-        record: async (restart) => {
-          if (await readInstallation()) {
-            await updater.noteKeeperRestart(restart);
-          }
-        },
-        kept: async (version, current, held, holding) => {
-          if (await readInstallation()) {
-            await updater.noteKeeperKept(version, current, held, holding);
-          }
-        },
-      });
-      watchdog.start();
-      yield* Effect.addFinalizer(() => Effect.sync(() => watchdog.stop()));
-    }
-
-    // Transcript search index: FTS5-backed BM25 search over transcripts, in
-    // a process of its own (search/process.ts). Created once, syncs every ten
-    // minutes in the background and before a search, outlives reconnects.
-    const search = new TranscriptSearchService();
-    search.start();
-    yield* Effect.addFinalizer(() => Effect.sync(() => search.close()));
     // A deleted transcript's words leave the index with it (a purge).
     supervisor.onTranscriptDeleted((sessionId) => search.forget(sessionId));
     // The agent's memory, by what holds it (memory.ts): once its first usage
@@ -3516,7 +3499,7 @@ const startDaemon = (rediscover = false) =>
       Effect.logInfo(syncSection("memory line (heap walk)", memoryLine))
     );
     yield* Effect.forkScoped(
-      Effect.promise(() => Promise.all([scanner.scanned, search.synced])).pipe(
+      fromPromise(() => Promise.all([scanner.scanned, search.synced])).pipe(
         Effect.andThen(logMemory)
       )
     );
@@ -3736,16 +3719,7 @@ const startDaemon = (rediscover = false) =>
     });
 
     // Capture side: scan for the phone's FIDO BLE advert while the hub
-    // asks, and send each one hub-ward for relay (passkey-capture.ts).
-    // Lazy: nothing scans until the hub says so.
-    const passkeyCapture = new PasskeyCapture((advert) =>
-      framed({
-        kind: "passkey_advert",
-        serviceData: advert.serviceData.toString("base64"),
-        rssi: advert.rssi,
-        capturedAt: Date.now(),
-      } satisfies PasskeyAdvertFrame)
-    );
+    // asks (passkey-capture.ts `PasskeysLayer`).
     supervisor.declareControl(PASSKEY_SCAN_START, async ({ key }) => {
       if (!(await PasskeyCapture.available())) {
         throw new Error("No BLE scanner available on this machine");
@@ -3759,51 +3733,6 @@ const startDaemon = (rediscover = false) =>
       console.info(`[passkey] BLE scan stopped for ${key}`);
       return Promise.resolve(true);
     });
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        passkeyCapture.stopAll();
-        passkeyInjector.stop();
-      })
-    );
-    // The records' watch and tick end with the daemon's scope, and one that
-    // is still starting as it ends is stopped the moment it is ready.
-    let unwatchBrowsers: (() => void) | undefined;
-    let browsersEnded = false;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        browsersEnded = true;
-        unwatchBrowsers?.();
-      })
-    );
-    yield* Effect.forkScoped(
-      Effect.promise(() =>
-        // The take-overs held before a restart are held again first (their
-        // gates start closed as the registry makes them, browsers.ts
-        // `gateFor`), so a browser the registry then reads back as stopped
-        // has its take-over released and its gate opened.
-        restoreShields(ports)
-          .catch((error: unknown) =>
-            console.warn(`[browser] take-overs not restored: ${String(error)}`)
-          )
-          .then(() => watchBrowsers(ports))
-          .then(
-            (stop) => {
-              unwatchBrowsers = stop;
-              if (browsersEnded) {
-                stop();
-              }
-            },
-            // Its gate is every session's one door to a browser: an agent
-            // without it ends, to be started again (core listeners.ts).
-            (error: unknown) =>
-              endProcess("[browser] the browsers are not served", error)
-          )
-      )
-    );
-    // A browser's move into a container under way as the agent stops is
-    // aborted and its own failure path awaited, so nothing it made is left
-    // on the runtime (browsers.ts `stopBrowsers`).
-    yield* Effect.addFinalizer(() => Effect.promise(() => stopBrowsers()));
     // The fleet's stream relay, when this machine runs it (browser/relay.ts):
     // started, stopped, its certificate renewed; read back from its container.
     supervisor.declareControl(RELAY_START, async (args) =>
@@ -3865,21 +3794,37 @@ const startDaemon = (rediscover = false) =>
         ? Promise.reject(new Error(AGENT_RESTARTING))
         : writeSheet(ports, ref, write)
     );
-    // The pins whose files the hub has yet to move in, as this machine registers and on each sweep: every other one let go.
-    supervisor.declareControl(STAGE_PINS, keepPins);
-    // A served preview's page as its author has it, drawn on its workspace's own server.
-    supervisor.declareControl(STAGE_PICTURE, (ref, ask) =>
+    // A clicked element traced by its workspace's stage for Tune: where each value is set, its steps, and what each scope writes.
+    supervisor.declareControl(STAGE_TUNE, (ref, dir, ask) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
-        : drawServed(ports, ref, ask)
+        : traceTune(ports, ref, dir, ask)
+    );
+    // The pins whose files the hub has yet to move in, as this machine registers and on each sweep: every other one let go.
+    supervisor.declareControl(STAGE_PINS, keepPins);
+    // A served preview's page as its author has it, drawn on its workspace's
+    // own server; let go where it runs once the hub lets it go.
+    supervisor.declareRead(STAGE_PICTURE, (signal, ref, ask) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : drawServed(ports, ref, ask, signal)
+    );
+    // A preview or a page drawn as the panel draws it, for artifact_read's
+    // png (artifact-picture.ts); let go where it runs once the hub lets it go.
+    supervisor.declareRead(ARTIFACT_PICTURE, (signal, options) =>
+      fenced()
+        ? Promise.reject(new Error(AGENT_RESTARTING))
+        : drawArtifact(options, signal)
     );
     // A design folder's tree whose artifact is gone, let go.
     supervisor.declareControl(STAGE_UNPIN, unpin);
-    // A canvas drawn by the daemon's own Chromium when no panel has drawn it (stage-render.ts).
-    supervisor.declareControl(STAGE_RENDER, (ref, ask) =>
+    // A canvas drawn by the daemon's own Chromium when no panel has drawn it
+    // (stage-render.ts); let go where it runs once the hub lets it go, which
+    // answers what it drew by then.
+    supervisor.declareRead(STAGE_RENDER, (signal, ref, ask) =>
       fenced()
         ? Promise.reject(new Error(AGENT_RESTARTING))
-        : renderStage(ports, ref, ask)
+        : renderStage(ports, ref, ask, signal)
     );
     // A toolchain root's components, as its stage finds them (spec §6's discovery).
     supervisor.declareControl(STAGE_COMPONENTS, (ref, query) =>
@@ -4015,8 +3960,7 @@ const startDaemon = (rediscover = false) =>
     // Stopped where they run once the hub lets them go (CONTROL_ABANDON).
     supervisor.declareRead(
       CONTROL_SEARCH_TRANSCRIPTS,
-      (signal, query, options) =>
-        search.search(query, options ?? undefined, signal)
+      (signal, query, options) => search.search(query, options, signal)
     );
     supervisor.declareRead(CONTROL_TRANSCRIPT_TURNS, (signal, query) =>
       search.turns(query, signal)
@@ -4029,7 +3973,7 @@ const startDaemon = (rediscover = false) =>
     yield* Effect.logInfo(
       `cawco agent ${identity.machineId} connecting to ${url}`
     );
-    const sessions = sessionsReader();
+    const sessions = sessionsReader(supervisor);
     // A launch asks for its credential and account as it starts; the asks
     // outlive any one connection, as the supervisor does.
     const launchAsks = new LaunchAsks(identity.machineId);
@@ -4044,6 +3988,7 @@ const startDaemon = (rediscover = false) =>
           attach(
             scanner,
             supervisor,
+            updater,
             identity,
             hubUrl,
             sessions,
@@ -4056,20 +4001,23 @@ const startDaemon = (rediscover = false) =>
       (reason) => new ConnectionLost({ url: hubUrl, reason }),
       {
         hubAnswers: () =>
-          Effect.promise(async () => {
+          fromPromise(async () => {
             const base = toHttpBase(hubUrl);
             if (!base) {
               return false;
             }
             const read = await hubIdAt(base);
             return read.kind === "answered" && read.value !== undefined;
-          }),
+          }).pipe(
+            // A probe that threw is no answer: the wait goes on.
+            Effect.orElseSucceed(() => false)
+          ),
         ...(rediscover && {
           rediscover: {
             onTrigger: () =>
-              Effect.promise(async () => {
+              fromPromise(async () => {
                 const winner = await rediscoverHub({
-                  log: (line) => Effect.runSync(Effect.logInfo(line)),
+                  log: (line) => runSync(Effect.logInfo(line)),
                 });
                 if (winner) {
                   hubUrl = toWsUrl(winner);
@@ -4079,8 +4027,10 @@ const startDaemon = (rediscover = false) =>
                 // malformed tailscale JSON) must never take the reconnect loop
                 // down with it — worst case is the pinned URL simply stays put
                 // and the backoff series it was already running continues.
-                Effect.catchDefect((defect) =>
-                  Effect.logWarning(`rediscovery failed: ${String(defect)}`)
+                Effect.catch((error) =>
+                  Effect.logWarning(
+                    `rediscovery failed: ${String(error.cause)}`
+                  )
                 )
               ),
           },
@@ -4140,37 +4090,42 @@ export const runDaemon = (rediscover = false): void => {
   // The JDK every workspace's Maestro runs on, looked for once (core
   // workspace-needs.ts `hostJavaHome`).
   hostJavaHome();
-  const daemon = Effect.runFork(
+  const daemon = runFork(
     // A daemon before this one that was killed or crashed left its logins
     // waiting; nothing else could ever end them. Ended before the daemon
     // starts, so no login of this one is mistaken for one of those.
-    Effect.promise(() => endOrphanedSignIns()).pipe(
+    endOrphanedSignIns().pipe(
       // Never rejects: what it cannot judge it leaves and says.
-      Effect.andThen(Effect.promise(() => removeCawcoSessionConfigs())),
+      Effect.andThen(fromPromise(() => removeCawcoSessionConfigs())),
       // Before anything can start a harness server: each account's OpenCode
       // data home still in the runtime dir, a tmpfs every reboot empties,
       // moved to disk (runtime-dir-move.ts). One that cannot move fails the
       // start below, and its service manager starts the agent again.
-      Effect.andThen(Effect.promise(() => moveOpencodeAccountHomes())),
+      Effect.andThen(moveOpencodeAccountHomes),
       // Before anything can start a session: the machine's copies of the
       // fleet's hooks in the shape their readers read (hook-fields-move.ts),
       // so no session starts without them. One that cannot be written fails
       // the start below.
-      Effect.andThen(Effect.promise(() => moveHookFields())),
+      Effect.andThen(moveHookFields()),
       // Before anything reads a harness record, and before the fold below
       // writes the Claude Code sidecar: CawCo's records that earlier versions
       // kept in the person's agent config dirs moved into its data dir
       // (harness-records-move.ts). One that cannot be moved fails the start
       // below.
-      Effect.andThen(Effect.promise(() => moveHarnessRecords())),
+      Effect.andThen(moveHarnessRecords()),
       // Before anything can sync the fleet: the sidecar the agent kept before
       // CawCo was named CawCo folded into the current one
       // (fleet-sidecar-move.ts), so only the current one is ever read. One
       // that cannot be written fails the start below.
-      Effect.andThen(Effect.promise(() => moveLegacyFleetSidecar())),
+      Effect.andThen(moveLegacyFleetSidecar()),
       Effect.andThen(startDaemon(rediscover)),
-      Effect.catchDefect((error) =>
-        Effect.logError(
+      // Any failure of the start, a step's rejection or a defect alike.
+      Effect.catchCause((cause) => {
+        if (Cause.hasInterruptsOnly(cause)) {
+          return Effect.failCause(cause);
+        }
+        const error = thrownOf(cause);
+        return Effect.logError(
           `[daemon] ${error instanceof Error ? error.message : String(error)}`
         ).pipe(
           // Ended here, not left to end: work begun before the failure keeps
@@ -4179,14 +4134,14 @@ export const runDaemon = (rediscover = false): void => {
           // gateway could not listen stayed up, never registering, until its
           // rig gave up two minutes later.
           Effect.andThen(Effect.sync(() => process.exit(1)))
-        )
-      )
+        );
+      })
     )
   );
   const drain = (signal: NodeJS.Signals): void => {
     process.off(signal, drain);
     detach(
-      Effect.runPromise(Fiber.interrupt(daemon)).then(() => process.exit(0)),
+      runPromise(Fiber.interrupt(daemon)).then(() => process.exit(0)),
       "runPromise"
     );
   };
@@ -4196,6 +4151,7 @@ export const runDaemon = (rediscover = false): void => {
     endSignIns();
     endProviderSignIns();
     endToolSignins();
+    endAgySignins();
   });
   // Said, then ended: a throw nothing caught may be a listener's error
   // event, and an agent that carried on past one stayed up without serving

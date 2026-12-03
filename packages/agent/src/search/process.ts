@@ -1,11 +1,12 @@
 /**
  * The agent's side of its search processes (search/host.ts): the one place
  * the transcript index is asked, and where a question that runs too long
- * ends, with the process that held it. The agent runs two: the index's
- * writer, which syncs it, and a reader beside it, which answers questions.
+ * ends, with the process that held it. The agent runs three: the index's
+ * writer, which syncs it, and two readers beside it, which answer questions:
+ * one a person's typing asks, one agents' `find` asks (search/index.ts).
  *
  * A question of the index (a search, a listing, a conversation's turns) goes
- * to the reader, and is given {@link READ_LIMIT_MS} from when it is asked,
+ * to a reader, and is given {@link TRANSCRIPT_READ_LIMIT_MS} from when it is asked,
  * and may be let go sooner by its asker's signal (the hub stopped waiting).
  * Questions go to the reader one at a time, in the order they came: the one
  * there is the one running. One past its limit there is stopped by killing
@@ -29,9 +30,12 @@
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TRANSCRIPT_READ_LIMIT_MS } from "@cawco/core/find";
 import { standalone } from "@cawco/core/runtime";
 import { unhandled } from "@cawco/core/unhandled";
 import { searchWords } from "@cawco/core/words/search";
+import { Deferred, Exit, Schema } from "effect";
+import { runPromise } from "../daemon-runtime";
 import type {
   RoleOp,
   SearchAnswer,
@@ -43,18 +47,9 @@ import type {
 } from "./host";
 
 /**
- * How long a question of the index is given, ms, from its ask: past it, it
- * is refused, and stopped where it runs. The hub waits 1.5 s on a machine's
- * search and 5 s on its turns (core find.ts `TRANSCRIPT_ANSWER_MS`, hub server.ts
- * `FIND_TURNS_MS`) and tells the agent when it stops waiting; this bounds
- * every asker. A search of obelisk's 1.47M-document index answers in under
- * 0.8 s (fts5.ts `MARKED_CHARS`). Our call.
- */
-const READ_LIMIT_MS = 5000;
-/**
  * How long a question let go while it runs may go on holding the reader
  * while another waits, ms: about what a new reader takes to start, open the
- * index and answer (62-66 ms on a copy of obelisk's 2.04M-record index,
+ * index and answer (62-66 ms on a copy of build-box's 2.04M-record index,
  * bun 1.4.4), so a question that waits behind one let go waits at most
  * about twice what a restart would have cost it. Our call.
  */
@@ -69,7 +64,7 @@ const SILENT_MS = 30_000;
  * How long a process may take to open the index while something waits on
  * it, ms. An open reads the index's layout and its strings, and once per
  * rules version re-reads who said what (fts5.ts `#reattribute`): 986 ms on
- * obelisk's 1.47M documents. Our call: a process past this is held, never
+ * build-box's 1.47M documents. Our call: a process past this is held, never
  * still opening.
  */
 const OPEN_MS = 120_000;
@@ -87,18 +82,39 @@ const host = (role: SearchRole): string[] =>
       ];
 
 /** Why a question of the index got no answer: past its limit, let go, or its process gone. */
-class SearchStopped extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SearchStopped";
+class SearchStopped extends Schema.TaggedError<SearchStopped>()(
+  "SearchStopped",
+  {
+    message: Schema.String,
   }
-}
+) {}
 
 interface Owed {
-  reject: (error: unknown) => void;
-  resolve: (value: unknown) => void;
+  /**
+   * Its answer, or why there is none. Platform gap: the answer crosses the
+   * process boundary over Bun's IPC, which hands it on as `any` (read as
+   * `unknown`, `SearchSaid`), and the asks of every op wait by id, whose op
+   * TypeScript cannot correlate with the answer (microsoft/TypeScript#30581).
+   * The process answers id `id` with op `op`'s own answer (host.ts
+   * `SearchOps`).
+   */
+  answer: Deferred.Deferred<unknown, unknown>;
   tell?: (value: unknown) => void;
 }
+
+/** `owed` answered with `value`. */
+const answer = (owed: Owed, value: unknown): void => {
+  Deferred.doneUnsafe(owed.answer, Exit.succeed(value));
+};
+
+/** `owed` refused with `error`. */
+const refuse = (owed: Owed, error: unknown): void => {
+  Deferred.doneUnsafe(owed.answer, Exit.fail(error));
+};
+
+/** The promise edge of `owed`'s answer, as op `K`'s (the platform gap in {@link Owed}). */
+const answered = <A>(owed: Owed): Promise<A> =>
+  runPromise(Deferred.await(owed.answer)) as Promise<A>;
 
 interface Work extends Owed {
   ask: SearchAsk;
@@ -140,9 +156,10 @@ export class SearchProcess<R extends SearchRole> {
   /** Hears how far the index is whole (ms epoch) each time a process opens it. */
   readonly #opened: (through: number) => void;
 
-  /** Settles once a process of this role has first opened the index, or failed to. */
-  readonly #firstOpen = Promise.withResolvers<void>();
-  readonly firstOpen = this.#firstOpen.promise;
+  /** Done once a process of this role has first opened the index, or failed to. */
+  readonly #firstOpen = Deferred.makeUnsafe<void>();
+  /** The promise edge of {@link #firstOpen}. */
+  readonly firstOpen = runPromise(Deferred.await(this.#firstOpen));
   /** No process is started until `after` settles: what is asked meanwhile waits here. */
   #gated: boolean;
 
@@ -206,7 +223,7 @@ export class SearchProcess<R extends SearchRole> {
       case "ready":
         from.ready = true;
         this.#opened(said.through);
-        this.#firstOpen.resolve();
+        Deferred.doneUnsafe(this.#firstOpen, Exit.void);
         for (const work of this.#work.values()) {
           if (!work.sent) {
             work.sent = true;
@@ -216,7 +233,7 @@ export class SearchProcess<R extends SearchRole> {
         this.#next();
         return;
       case "unopened":
-        this.#firstOpen.resolve();
+        Deferred.doneUnsafe(this.#firstOpen, Exit.void);
         // Every ask would meet the same: none waits for another process.
         this.#stop(`its index could not be opened: ${said.message}`, true);
         return;
@@ -248,10 +265,14 @@ export class SearchProcess<R extends SearchRole> {
       owed = this.#work.get(said.id);
       this.#work.delete(said.id);
     }
+    if (!owed) {
+      return;
+    }
     if (said.kind === "answer") {
-      owed?.resolve(said.value);
+      answer(owed, said.value);
     } else {
-      owed?.reject(
+      refuse(
+        owed,
         Object.assign(new Error(said.message), {
           ...(said.code ? { code: said.code } : {}),
         })
@@ -286,17 +307,17 @@ export class SearchProcess<R extends SearchRole> {
       return;
     }
     this.#running = null;
-    const lost = new SearchStopped(why);
+    const lost = new SearchStopped({ message: why });
     for (const question of [
       ...(this.#asked ? [this.#asked] : []),
       ...(all ? this.#waiting.splice(0) : []),
     ]) {
       question.done();
-      question.reject(lost);
+      refuse(question, lost);
     }
     this.#asked = null;
     for (const owed of this.#work.values()) {
-      owed.reject(lost);
+      refuse(owed, lost);
     }
     this.#work.clear();
     // The next process opens the index now, so the next question does not
@@ -355,7 +376,7 @@ export class SearchProcess<R extends SearchRole> {
   }
 
   /**
-   * `op` asked of the index, given {@link READ_LIMIT_MS} from now and let go
+   * `op` asked of the index, given {@link TRANSCRIPT_READ_LIMIT_MS} from now and let go
    * when `signal` aborts: its answer, or a {@link SearchStopped} that says
    * why there is none.
    */
@@ -365,66 +386,62 @@ export class SearchProcess<R extends SearchRole> {
     arg: SearchArg<K>,
     signal?: AbortSignal
   ): Promise<SearchAnswer<K>> {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(new SearchStopped("its asker let it go before it ran"));
-        return;
-      }
-      this.#nextId += 1;
-      const id = this.#nextId;
-      /** Set once it is let go while it runs: when it is looked at again ({@link #unheld}). */
-      let held: ReturnType<typeof setTimeout> | undefined;
-      /** Its asker answered `why`: dropped while it waits; while it runs, stopped with the reader past its limit, left to finish when let go. */
-      const end = (why: string, pastLimit: boolean) => {
-        if (this.#asked === question) {
-          if (pastLimit) {
-            this.#stop(`${op} ${why}`);
-            return;
-          }
-          signal?.removeEventListener("abort", abandoned);
-          question.letGoAt = Date.now();
-          reject(new SearchStopped(`${why} while it ran`));
-          held = setTimeout(() => this.#unheld(), LET_GO_MS);
+    if (signal?.aborted) {
+      return Promise.reject(
+        new SearchStopped({ message: "its asker let it go before it ran" })
+      );
+    }
+    this.#nextId += 1;
+    const id = this.#nextId;
+    /** Set once it is let go while it runs: when it is looked at again ({@link #unheld}). */
+    let held: ReturnType<typeof setTimeout> | undefined;
+    /** Its asker answered `why`: dropped while it waits; while it runs, stopped with the reader past its limit, left to finish when let go. */
+    const end = (why: string, pastLimit: boolean) => {
+      if (this.#asked === question) {
+        if (pastLimit) {
+          this.#stop(`${op} ${why}`);
           return;
         }
-        const at = this.#waiting.indexOf(question);
-        if (at >= 0) {
-          this.#waiting.splice(at, 1);
-          question.done();
-          reject(new SearchStopped(`${why} before it ran`));
-        }
-      };
-      const timer = setTimeout(
-        () => end(searchWords.pastLimit(READ_LIMIT_MS / 1000), true),
-        READ_LIMIT_MS
-      );
-      const abandoned = () => end(searchWords.letGo, false);
-      signal?.addEventListener("abort", abandoned, { once: true });
-      const question: Question = {
-        id,
-        op,
-        arg,
-        // Platform gap: the answer crosses the process boundary over Bun's
-        // IPC, which hands it on as `any` (read as `unknown`, `SearchSaid`),
-        // and the asks of every op wait by id, whose op TypeScript cannot
-        // correlate with the answer (microsoft/TypeScript#30581). The
-        // process answers id `id` with op `op`'s own answer (host.ts
-        // `SearchOps`).
-        resolve: resolve as (value: unknown) => void,
-        reject,
-        done: () => {
-          clearTimeout(timer);
-          clearTimeout(held);
-          signal?.removeEventListener("abort", abandoned);
-        },
-      };
-      this.#waiting.push(question);
-      if (!this.#gated) {
-        this.#process();
-        this.#next();
-        this.#unheld();
+        signal?.removeEventListener("abort", abandoned);
+        question.letGoAt = Date.now();
+        refuse(question, new SearchStopped({ message: `${why} while it ran` }));
+        held = setTimeout(() => this.#unheld(), LET_GO_MS);
+        return;
       }
-    });
+      const at = this.#waiting.indexOf(question);
+      if (at >= 0) {
+        this.#waiting.splice(at, 1);
+        question.done();
+        refuse(
+          question,
+          new SearchStopped({ message: `${why} before it ran` })
+        );
+      }
+    };
+    const timer = setTimeout(
+      () => end(searchWords.pastLimit(TRANSCRIPT_READ_LIMIT_MS / 1000), true),
+      TRANSCRIPT_READ_LIMIT_MS
+    );
+    const abandoned = () => end(searchWords.letGo, false);
+    signal?.addEventListener("abort", abandoned, { once: true });
+    const question: Question = {
+      id,
+      op,
+      arg,
+      answer: Deferred.makeUnsafe<unknown, unknown>(),
+      done: () => {
+        clearTimeout(timer);
+        clearTimeout(held);
+        signal?.removeEventListener("abort", abandoned);
+      },
+    };
+    this.#waiting.push(question);
+    if (!this.#gated) {
+      this.#process();
+      this.#next();
+      this.#unheld();
+    }
+    return answered<SearchAnswer<K>>(question);
   }
 
   /** `op` run in the process to its end, `tell` hearing how far it has come. */
@@ -434,22 +451,20 @@ export class SearchProcess<R extends SearchRole> {
     arg: SearchArg<K>,
     tell?: (value: unknown) => void
   ): Promise<SearchAnswer<K>> {
-    return new Promise((resolve, reject) => {
-      const running = this.#process();
-      this.#nextId += 1;
-      const ask = { id: this.#nextId, op, arg } satisfies SearchAsk;
-      this.#work.set(ask.id, {
-        ask,
-        sent: running.ready,
-        // Platform gap: as {@link SearchProcess.read}'s.
-        resolve: resolve as (value: unknown) => void,
-        reject,
-        ...(tell ? { tell } : {}),
-      });
-      if (running.ready) {
-        running.child.send(ask);
-      }
-    });
+    const running = this.#process();
+    this.#nextId += 1;
+    const ask = { id: this.#nextId, op, arg } satisfies SearchAsk;
+    const work: Work = {
+      ask,
+      sent: running.ready,
+      answer: Deferred.makeUnsafe<unknown, unknown>(),
+      ...(tell ? { tell } : {}),
+    };
+    this.#work.set(ask.id, work);
+    if (running.ready) {
+      running.child.send(ask);
+    }
+    return answered<SearchAnswer<K>>(work);
   }
 
   close(): void {

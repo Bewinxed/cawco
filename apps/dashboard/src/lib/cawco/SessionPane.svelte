@@ -66,7 +66,13 @@
   import HarnessBlock from "./HarnessBlock.svelte";
   import { harnessBlockOf } from "./harness-block.svelte";
   import CawFace from "./home/CawFace.svelte";
-  import { instanceTitle } from "./home/home-state.svelte";
+  import { chatAsks } from "./home/chat-asks.svelte";
+  import {
+    type ConversationItem,
+    home,
+    instanceTitle,
+    type WaitingItem,
+  } from "./home/home-state.svelte";
   import { connectionStore } from "./hub/socket.svelte";
   import { rowHref } from "./links";
   import { minimizedAsks } from "./minimized-asks.svelte";
@@ -134,7 +140,7 @@
     type ServerTail,
   } from "./stores/transcript-reads.svelte";
   import { seededSession } from "./stores/transcripts.svelte";
-  import { clip, type SuggestCandidate } from "./suggest.svelte";
+  import type { SuggestCandidate } from "./suggest.svelte";
   import {
     type Beside,
     besideOf,
@@ -416,8 +422,8 @@
     isLive ? [] : parkedAsks(sessionsStore.session(viewId)?.pending ?? [])
   );
   /**
-   * An ask is answered where it was made: one a curator run made opens that
-   * run's session, drawing it in its composer. This tab goes there.
+   * An ask is answered where it was made: a delegate type proposal opens
+   * the session that proposed it, drawing it in its composer. This tab goes there.
    */
   const madeIn = $derived(
     rowless.find((one) => one.originInstanceId)?.originInstanceId ?? null
@@ -1261,9 +1267,9 @@
         id: `skill:${command.name}`,
         kind: "skill",
         name: command.name,
-        description: clip(
-          cleanDetail(command.description, undefined, command.source) ?? ""
-        ),
+        // Whole: the hub fits the candidates to Jev's window (hub suggest.ts).
+        description:
+          cleanDetail(command.description, undefined, command.source) ?? "",
       }));
     const servers: SuggestCandidate[] = tooling.servers
       .filter(
@@ -1276,12 +1282,10 @@
           id: `mcp:${server.name}`,
           kind: "mcp",
           name: server.name,
-          description: clip(
-            tooling.tools
-              .filter((tool) => tool.startsWith(prefix))
-              .map((tool) => tool.slice(prefix.length))
-              .join(", ")
-          ),
+          description: tooling.tools
+            .filter((tool) => tool.startsWith(prefix))
+            .map((tool) => tool.slice(prefix.length))
+            .join(", "),
         };
       });
     // Every non-MCP tool by name alone; an MCP server's tools ride on its chip.
@@ -1351,8 +1355,7 @@
   /**
    * The asks this conversation made: its own (one routed to its parent is
    * the parent's to answer, never the reader's queue), then those parked
-   * elsewhere that it made (a memory curator run's proposal, on machine
-   * "hub"), then the ones its delegates at any depth put to the person (a
+   * elsewhere that it made (a delegate type proposal, on machine "hub"), then the ones its delegates at any depth put to the person (a
    * browser ask two deep reaches the session the person talks to as it is
    * asked, named by the delegate that asked), each answered on the machine
    * it is parked on.
@@ -1462,51 +1465,101 @@
    * Read as the list of what waits is, and the transcript under the pane
    * keeps each answered one where its call opened it.
    */
+  // On screen, a row pressed in Caw's panel for this conversation comes up
+  // here (home/chat-asks).
+  $effect(() => {
+    if (!here) {
+      return;
+    }
+    untrack(() => chatAsks.shown(viewId));
+    return () => chatAsks.hidden(viewId);
+  });
+  /** What waits on him in this conversation, as Caw's panel lists it: its own and its delegates' asks and pages, newest first. */
+  const waitingHere = $derived(
+    home.needs.find(
+      (entry): entry is ConversationItem =>
+        entry.kind === "conversation" && entry.instanceId === viewId
+    ) ?? null
+  );
+  /** The delegates under it whose open picks wait on him: one string, so a read goes only when the set changes. */
+  const delegatesKey = $derived(
+    [
+      ...new Set(
+        (waitingHere?.items ?? []).flatMap((one) =>
+          one.kind === "artifact" && one.instanceId !== viewId
+            ? [one.instanceId]
+            : []
+        )
+      ),
+    ]
+      .sort()
+      .join("\n")
+  );
   const parkedQueue = new ParkedQueue({
     instanceId: () => viewId,
+    others: () => (delegatesKey ? delegatesKey.split("\n") : []),
     onScreen: () => visible && isLive,
     standing: () => composerAskId,
   });
   provideParked(parkedQueue);
-  /** Each pick parked here, as the composer grows into it. */
-  const parkedPick = (item: ParkedItem): Omit<ParkedAsk, "more"> => ({
+  /** Each pick parked here, as the composer grows into it: its own session's, or a delegate's, named by that delegate. */
+  const parkedPick = (
+    item: ParkedItem,
+    from: string | null
+  ): Omit<ParkedAsk, "more"> => ({
     kind: "parked",
     item,
-    asker: agentName,
+    asker: from ?? agentName,
     choices: parkedQueue.choicesOf(item),
     elsewhere: parkedQueue.elsewhereOf(item),
     drawing: directionDrawing,
     onpick: (file) => parkedQueue.pick(item, file),
     onchoose: (card, change) => parkedQueue.choose(item, card, change),
     onwords: (words) => parkedQueue.answerInWords(item, words),
-    ondismiss: () => parkedQueue.dismiss(item),
     onanswered: () => parkedQueue.answered(item),
-    onopen: () => {
-      detach(
-        openArtifactIn(
-          viewId,
-          item.artifact.id,
-          item.kind === "card" ? { card: item.card.id } : { top: true }
-        ),
-        "open parked pick"
-      );
-    },
   });
+  /** One ask the composer grows into: a parked row or a pick, and the delegate whose pick it is, by name; null for its own. */
+  interface ComposerEntry {
+    from: string | null;
+    id: string;
+    item: ParkedItem | null;
+    row: (typeof parked)[number] | null;
+  }
+  /** A session's name, as its row names it; its id while the board holds none. */
+  const titleOf = (id: string): string => {
+    const row = boardStore.instanceIndex.byId.get(id);
+    return row ? instanceTitle(row) : id;
+  };
   /**
    * Every ask the composer grows into, in the order it takes them: first
-   * its parked permissions and questions, each holding an agent's turn
-   * still, oldest raised first; then its parked picks, which hold no turn,
-   * oldest put to the person first.
+   * its parked permissions and questions, its delegates' too, each holding
+   * an agent's turn still, oldest raised first; then the picks it and its
+   * delegates put to him, which hold no turn, oldest put to him first.
    */
-  const composerAsks = $derived([
+  const composerAsks = $derived<ComposerEntry[]>([
     ...parked
       .map((row, order) => ({ row, order, at: row.request.raisedAt ?? 0 }))
       .sort((a, b) => a.at - b.at || a.order - b.order)
-      .map(({ row }) => ({ id: row.request.requestId, row, item: null })),
-    ...parkedQueue.open
-      .map((item, order) => ({ item, order, at: Date.parse(item.askedAt) }))
+      .map(({ row }) => ({
+        id: row.request.requestId,
+        row,
+        item: null,
+        from: null,
+      })),
+    ...[
+      ...parkedQueue.open.map((item) => ({ item, from: null })),
+      ...parkedQueue.othersOpen.map(({ instance, item }) => ({
+        item,
+        from: titleOf(instance),
+      })),
+    ]
+      .map((one, order) => ({
+        ...one,
+        order,
+        at: Date.parse(one.item.askedAt),
+      }))
       .sort((a, b) => a.at - b.at || a.order - b.order)
-      .map(({ item }) => ({ id: parkedId(item), row: null, item })),
+      .map(({ item, from }) => ({ id: parkedId(item), row: null, item, from })),
   ]);
   /**
    * The ask a waiting row's press brought up, by its id (`askIdOf`), in the
@@ -1538,7 +1591,7 @@
     const next = composerAsks.find((one) => one.id === composerAskId);
     const more = composerAsks.length - 1;
     if (next?.item) {
-      return { ...parkedPick(next.item), more };
+      return { ...parkedPick(next.item, next.from), more };
     }
     const first = next?.row;
     const askedIn = first?.under?.instanceId ?? "";
@@ -1556,6 +1609,57 @@
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;
+  });
+
+  /** The id of the ask a Needs you item stands for on this composer: a question's, or its page's or design's first open pick; none while the composer holds none of it. */
+  function askIdOfItem(item: WaitingItem): string | undefined {
+    return composerAsks.find((one) =>
+      item.kind === "ask"
+        ? one.id === item.request.requestId
+        : one.item?.artifact.id === item.artifactId
+    )?.id;
+  }
+  /** The Needs you item a row of Caw's panel pressed for this conversation, by its key, until it comes up here. */
+  let wanted = $state<string | null>(null);
+  $effect(() => {
+    if (!here) {
+      return;
+    }
+    const key = chatAsks.take(viewId);
+    if (key !== null) {
+      wanted = key;
+    }
+  });
+  // The pressed item comes up on the composer once the composer holds it:
+  // a page's or a design's once its session's picks are read. One the
+  // composer never parks (a page whose pick is made in the panel) opens in
+  // the panel at its first pending stop; a sign-in's card stands in the
+  // transcript already.
+  $effect(() => {
+    const key = wanted;
+    if (key === null) {
+      return;
+    }
+    const item = waitingHere?.items.find((one) => one.key === key);
+    const id = item ? askIdOfItem(item) : undefined;
+    if (id !== undefined) {
+      bringUp(id);
+      wanted = null;
+      return;
+    }
+    if (item?.kind !== "artifact") {
+      wanted = null;
+      return;
+    }
+    const read =
+      item.instanceId === viewId ? parkedQueue.ownRead : parkedQueue.othersRead;
+    if (read) {
+      wanted = null;
+      detach(
+        openArtifactIn(item.instanceId, item.artifactId, item.stop),
+        "open the pressed page"
+      );
+    }
   });
 
   /** "Make this a project", when the hub offered it to this session. */

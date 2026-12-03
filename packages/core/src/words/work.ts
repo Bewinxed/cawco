@@ -1,6 +1,9 @@
 /**
  * A work item's words: what the hub's report and Find say of how it ended.
  */
+
+import { quote } from "@cawco/providers/quote";
+
 export const workWords = {
   /** A delegate dismissed, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`). */
   notDismissedThen: "so the delegate was not dismissed.",
@@ -89,6 +92,8 @@ export const workWords = {
    */
   inputsNoRoom: (needed: string, free: string, machine: string) =>
     `they come to ${needed}, and the disk they land on in ${machine} has ${free} free; free space there, or hand fewer files`,
+  /** Who a write CawCo made into a session's workspace was for, when the person saved it (core injected.ts `withWrittenLine`). */
+  writtenForPerson: "the person",
   /**
    * An input that changed size between being named and being read (agent
    * inputs.ts `readInputs`): what was read of it would not be the file.
@@ -136,6 +141,33 @@ export const workWords = {
    */
   leafRefusal:
     "This session is a leaf: it may not delegate or start sessions. Do the work yourself, or handoff to your parent session.",
+  /**
+   * A `delegate` call refused for its warm owner (hub work-items.ts
+   * `warmOwner`): the session that already owns the work, by its link and
+   * handle; what it owns; how long its cache stays warm; and the call that
+   * gives it the work, a handoff while it runs, a follow-up in its
+   * workspace once it reported.
+   */
+  warmOwnerRefused: (owner: {
+    link: string;
+    handle: string;
+    owns: string;
+    minutes: number;
+    /** Its workspace, once it reported; absent while it runs. */
+    workspace?: string;
+  }) =>
+    `Not started: ${owner.link} (${owner.handle}) already owns ${owner.owns}, and its cache stays warm for ${owner.minutes} more ${owner.minutes === 1 ? "minute" : "minutes"}. The session with the work's context takes it: ${
+      owner.workspace
+        ? `delegate({ workspace: "${owner.workspace}", title, prompt })`
+        : `handoff({ target: "${owner.handle}", message })`
+    } with this brief.`,
+  /**
+   * What a started `delegate` adds when the cache of the session that owns
+   * its work could not be read (hub work-items.ts `warmOwner`): that
+   * session, and what it owns.
+   */
+  ownerCacheUnknown: (link: string, owns: string) =>
+    `Started without checking ${link}, which owns ${owns}: its cache state is unknown.`,
   /** `type`: the caller's own delegate type, when it has one. */
   mayStartOnly: (type: string | null, allowed: readonly string[]) =>
     `${type ? `This session's type ${type}` : "This session"} may start only: ${allowed.join(", ")}.`,
@@ -150,7 +182,7 @@ export const workWords = {
   },
   /**
    * A delegate whose start the hub holds while its machine takes none (hub
-   * server.ts `startHold`): `why` is the hold's sentence, "Omars-MacBook-Pro
+   * server.ts `startHold`): `why` is the hold's sentence, "studio-mac
    * is installing an update". The start goes by itself once the hold ends
    * (`flushOwedStarts`). `heldStart` opens `delegate`'s answer in place of
    * "Started …:"; `heldStartListed` is its fact on `delegate_list`'s line.
@@ -159,6 +191,12 @@ export const workWords = {
     `Held ${link}, ${label}: ${why}, so the hub holds its start and starts it once that is over. It is `,
   heldStartListed: (why: string) =>
     `start held: ${why}; it starts once that is over`,
+  /** A delegate's word that its declared wait is over, `reason` the wait's own. */
+  waitOver: (reason: string | null) =>
+    `Your wait is over: ${reason}. Continue, then call finish_item.`,
+  /** Its parent's word that the delegate told its wait was over did not resume: its machine stopped holding that word with no turn begun. */
+  didNotResume: (title: string) =>
+    `${title}: the delegate did not resume after being told its wait was over.`,
   /** When a parent hears from its delegate, as `delegate` and a continue answer it. */
   reportArrives:
     "Its report arrives once it calls finish_item and the hub has landed its work: its commits are the evidence, its report the loose ends you pick up.",
@@ -190,7 +228,7 @@ export const workWords = {
    * short: why the work it governs stops.
    */
   budgetUnread: (stored: string) =>
-    `its budget was stored as “${stored.length > 120 ? `${stored.slice(0, 120)}…` : stored}”, which does not read as dollars above 0 (usd) and whole numbers from 1 (turns, minutes), so the hub cannot tell what it may spend`,
+    `its budget was stored as “${quote(stored)}”, which does not read as dollars above 0 (usd) and whole numbers from 1 (turns, minutes), so the hub cannot tell what it may spend`,
   /** A live item stopped because its own budget does not read (`budgetUnread`). */
   budgetUnreadStopped: (why: string) =>
     `The hub stopped this item: ${why}. Start the work again with a budget that reads.`,
@@ -218,7 +256,7 @@ export const workWords = {
    * list as it was stored.
    */
   outputsUnreadRefused: (stored: string) =>
-    `Not landed: this item's outputs, stored as “${stored.length > 120 ? `${stored.slice(0, 120)}…` : stored}”, do not read, so the hub cannot tell which of its files are outputs to keep off the base branch, and it pushes nothing. Its outputs that read are collected; start the work again with its outputs named.`,
+    `Not landed: this item's outputs, stored as “${quote(stored)}”, do not read, so the hub cannot tell which of its files are outputs to keep off the base branch, and it pushes nothing. Its outputs that read are collected; start the work again with its outputs named.`,
   /** A routine's run skipped because its budget does not read (`budgetUnread`). */
   routineBudgetUnread: (why: string) =>
     `The run is skipped: ${why}. Set the routine's budget again, or clear it, and its runs start.`,
@@ -228,7 +266,7 @@ export const workWords = {
    * column gained its schema, so no part of it is read as what it asked.
    */
   queuedRequestUnread: (stored: string) =>
-    `the call the hub kept for it while it waited, “${stored.length > 400 ? `${stored.slice(0, 400)}…` : stored}”, does not read as a delegate call, so the hub cannot tell what it asked: its brief, its limits, what it may start or the files it owns`,
+    `the call the hub kept for it while it waited, “${quote(stored)}”, does not read as a delegate call, so the hub cannot tell what it asked: its brief, its limits, what it may start or the files it owns`,
   /** Its parent told once that a queued delegate is held (`queuedRequestUnread`). */
   queuedHeld: (title: string, id: string, why: string) =>
     `Your queued delegate “${title}” (${id}) is held and will not start: ${why}. Withdraw it with stop_delegate and delegate the work again.`,
@@ -238,7 +276,7 @@ export const workWords = {
    * its schema, so it does not start as though it asked nothing.
    */
   queuedAskUnread: (stored: string) =>
-    `Queued start held: delegate ask unreadable (“${stored.length > 120 ? `${stored.slice(0, 120)}…` : stored}”). Starting or moving the task replaces it.`,
+    `Queued start held: delegate ask unreadable (“${quote(stored)}”). Starting or moving the task replaces it.`,
   /** How long a session with no minutes budget may sleep and be woken. */
   aDay: "a day",
   /** The limit of an item with a minutes budget. */

@@ -13,7 +13,7 @@ export const harnesses: FleetOffer["harnesses"] = [
   {
     id: "claude",
     name: "Claude Code",
-    machines: ["build-box", "studio-mac", "media-box", "cloud-runner"],
+    machines: ["build-box", "studio-mac", "edge-runner", "cloud-runner"],
     models: [
       { id: "default", name: "Opus 5.5 (default)", default: true },
       { id: "opus", name: "Opus 5.5", default: false },

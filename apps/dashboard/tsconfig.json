@@ -20,6 +20,7 @@
   // The preview file the component canvas's stage reads beside src (stage-host host.ts `previewFile`).
   "include": ["src", ".storybook/preview.ts"],
   "references": [
+    { "path": "./tsconfig.server.json" },
     { "path": "../../packages/core" },
     { "path": "../../packages/providers" },
     { "path": "../../packages/icons" },

@@ -7,7 +7,7 @@
 - Project suite re-run independently: `bash mocks/verify.sh` → **exit 0**, 82 PASS lines, 0 FAIL
 
 ## Assessment B — Deterministic Detector
-- Command: `node /home/bewinxed/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3f.json`
+- Command: `node /home/you/.claude/plugins/cache/rtd/design-for-ai/4.2.0/scripts/detect.mjs mocks/v2-fleet.html mocks/v3-assistant.html mocks/v4-transcript.html > /tmp/detect-p3f.json`
 - Exit: **0** (`"status": "ran"`, 16 rules)
 - Findings: **18, all `nested-cards`**, 0 hits on the other 15 rules
 - Opened only after Assessment A findings were frozen: **YES**

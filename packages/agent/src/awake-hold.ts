@@ -4,13 +4,14 @@
  * trial (cli binary-apply.ts, the helper that decides it) take. Its argv and
  * the sources for each platform's rule are awake.ts's header.
  */
+
 import { spawn } from "node:child_process";
 import { type Pid, signalGroup, spawnedPid } from "@cawco/core/signal";
 import { findProgram } from "@cawco/core/workspace-needs";
+import { quote } from "@cawco/providers/quote";
+import { Effect } from "effect";
+import { runPromise } from "./daemon-runtime";
 import { resolveBin, toolEnv } from "./tools";
-
-/** The most of the work's words logind's listing carries; the log line has them whole. */
-const WHY_MAX = 200;
 
 /** The argv that holds idle sleep off while `why` runs, for as long as `pid` lives, or why this machine has none. */
 export const holdCommand = (
@@ -37,7 +38,7 @@ export const holdCommand = (
       "--what=idle:sleep",
       "--mode=block-weak",
       "--who=CawCo",
-      `--why=${why.length > WHY_MAX ? `${why.slice(0, WHY_MAX - 1)}…` : why}`,
+      `--why=${quote(why)}`,
       ...(plasma ? [plasma, "--power"] : []),
       tail,
       `--pid=${pid}`,
@@ -79,10 +80,13 @@ export const holdAwake = async (
     env: toolEnv(),
     stdio: "ignore",
   });
-  const refused = new Promise<string | undefined>((resolve) => {
-    child.once("error", (failure) => resolve(failure.message));
-    child.once("spawn", () => resolve(undefined));
-  });
+  // Whether it started: its error, or its spawn.
+  const refused = runPromise(
+    Effect.callback<string | undefined, unknown>((resume) => {
+      child.once("error", (failure) => resume(Effect.succeed(failure.message)));
+      child.once("spawn", () => resume(Effect.succeed(undefined)));
+    })
+  );
   const error = await refused;
   const leader = spawnedPid(child);
   if (error || !leader) {

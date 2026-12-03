@@ -15,7 +15,7 @@
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
   import { Portal } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import PendingContent, {
@@ -46,6 +46,7 @@
   import AskHere from "../AskHere.svelte";
   import DesignGraph from "../graph/DesignGraph.svelte";
   import { directionItems } from "../graph/graph-head";
+  import { sideExpand } from "../side/expand";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
@@ -148,7 +149,7 @@
   });
   const previewReach = new PreviewReach({
     // Read once the pane runs: the frame's state is made beside it.
-    arrived: () => previewFrame.heardKey === previewFrame.frameKey,
+    arrived: () => previewFrame.arrived,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
     paneSubject,
@@ -199,6 +200,7 @@
     paneId: () => paneId,
     paneSubject,
     previewFrame,
+    previewReach,
     paneDoc,
   });
   const paneSheet = new PaneSheet({
@@ -260,8 +262,11 @@
     pinHover,
     changeTour,
   });
+  /** The split this pane stands in, whose drag the page is told of; none in a sheet or the artifact's own tab. */
+  const split = sideExpand();
   const pageCover = new PageCover({
     inset: () => inset,
+    resizing: () => !!split?.resizing,
     paneLayout,
     previewFrame,
     pinComposer,
@@ -308,6 +313,10 @@
   });
   /** The cover (its skeleton) stood over the frame, so its going is the skeleton's reveal. */
   let coverStood = false;
+  /** What occupies the well, one state at a time. */
+  const well = $derived(stageCover.well);
+  /** What the cover says while the page is on its way. */
+  const waiting = $derived(well.kind === "loading" ? well.waiting : null);
 
   /** What brings a stopped server back, for its down state's line: its stage starts it again by itself, its session is asked from here, or the person starts it. */
   const serverBack = $derived.by(() => {
@@ -864,6 +873,7 @@
 {#snippet thread(pin: Pin, draft: ComposerDraft, pushed = false, sheet = false)}
   {#if commentKit.kit}
     {@const Card = commentKit.kit.PinCard}
+    {@const asked = commentKit.kit.pinQuestions(pin)}
     <Card
       agentName={paneSubject.ownerName}
       changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
@@ -898,6 +908,8 @@
         ? pinThread.cardParent.name
         : null}
       {pin}
+      onanswer={asked.onanswer}
+      questions={asked.questions}
       placing={paneMode.placing === pin.id}
       problem={pinThread.cardError}
       sending={pinThread.replying}
@@ -1115,39 +1127,38 @@
   {/if}
 {/snippet}
 
-<!-- The page's frame (and, while a new one loads, the one it replaces): in
-     the well, or in a component artifact's design graph's stage. -->
+<!-- The page's one frame: in the well, or in a component artifact's design
+     graph's stage. A new revision loads into it, its paint held until the
+     new page stands drawn. -->
 {#snippet frameTags()}
-  {#each previewReach.paneOrigin ? previewFrame.frames : [] as key (key)}
-    {@const current = key === previewFrame.frameKey}
+  {#if previewReach.paneOrigin && previewFrame.frame}
+    {@const { key, src } = previewFrame.frame}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
     <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
     <iframe
-      data-ready={!current || previewFrame.loaded || undefined}
+      data-ready={previewFrame.loaded ||
+        previewFrame.standing !== null ||
+        undefined}
       class="absolute inset-x-0 top-(--page-top) block h-(--page-h) w-full scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}
       style:--page-h="calc(100% - var(--page-top))"
       allow="clipboard-write"
-      inert={!current}
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
-        if (key === previewFrame.frameKey) {
-          previewFrame.loadedFrame(key);
-          previewFrame.announce();
-        }
+        previewFrame.loadedFrame(key);
+        previewFrame.announce();
       }}
-      src={`${previewReach.paneOrigin}${previewReach.framePlace}`}
+      {src}
       data-scheme={paneSubject.themedFrame ? theme.resolved : undefined}
       title={sideWords.preview}
       {@attach (node) => {
-        if (key === previewFrame.frameKey) {
-          previewFrame.iframe = node;
-        }
+        previewFrame.iframe = node;
       }}
+      {@attach () => untrack(() => previewFrame.made())}
     ></iframe>
-  {/each}
+  {/if}
 {/snippet}
 
 <!-- The page in the well, and what stands over it: the panel's and an
@@ -1177,59 +1188,7 @@
       machine={paneBrowser.browserMachine}
       bind:viewing={paneBrowser.browserViewing}
     />
-  {:else if previewReach.unopened}
-    <!-- The hub opened no origin for it (every preview port in use): its
-         words, and Try again asks it again. -->
-    <div
-      data-slot="down"
-      data-unopened
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
-      role="alert"
-      transition:appear
-    >
-      <EmptyState
-        kind="offline"
-        retry={() => {
-          previewReach.addressTries += 1;
-        }}
-        retrying={previewReach.addressAsking}
-        scene="preview-hub"
-        title={previewWords.notOpenedTitle}
-      >
-        {#snippet line()}
-          {previewReach.unopened}
-        {/snippet}
-      </EmptyState>
-    </div>
-  {:else if previewReach.unreached}
-    <!-- This tab can't reach the preview's own origin: what failed, by its
-         own cause, its fix, and where to switch how previews are reached. -->
-    <div
-      data-slot="down"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
-      role="alert"
-      transition:appear
-    >
-      <EmptyState
-        kind="offline"
-        retry={() => {
-          previewReach.probe += 1;
-        }}
-        retrying={previewReach.probing}
-        scene="preview-machine"
-        secondary={{
-          href: "/config/previews",
-          label: previewWords.previewSettings,
-        }}
-        title={previewWords.cantBeReached}
-      >
-        {#snippet line()}
-          {previewReach.unreachedBy?.said}
-          {previewWords.tryingAgain}
-        {/snippet}
-      </EmptyState>
-    </div>
-  {:else}
+  {:else if !(previewReach.unopened || previewReach.unreached)}
     <!-- The frame loads once its origin answered the probe; the cover stands
          meanwhile. A component artifact's frame stands in its design graph's
          stage (the graph's chrome round it, the panel's DOM). -->
@@ -1283,20 +1242,15 @@
       {@render frameTags()}
     {/if}
     <div
-      data-ready={((previewFrame.loaded || previewFrame.standing !== null) &&
-        !stageCover.stageWaiting) ||
-        undefined}
+      data-ready={well.kind !== "loading" || undefined}
       data-slot="cover"
-      aria-hidden={stageCover.stageWaiting ? undefined : "true"}
-      class="group/cover absolute inset-x-0 top-(--side-room,0px) bottom-0 p-space-4 bg-bg-2 pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
-      role={stageCover.stageWaiting ? "status" : undefined}
+      aria-hidden={waiting ? undefined : "true"}
+      class="group/cover absolute inset-0 pt-(--side-room,0px) bg-bg-2 pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
+      role={waiting ? "status" : undefined}
       {@attach (node) => {
         // Ready, the cover and its skeleton go in the skeleton's reveal and
         // the frame comes out of its blur on the same clock (motion/curves).
-        if (!(
-          (previewFrame.loaded || previewFrame.standing !== null) &&
-          !stageCover.stageWaiting
-        )) {
+        if (well.kind === "loading") {
           coverStood = true;
         } else if (coverStood) {
           coverStood = false;
@@ -1316,22 +1270,72 @@
         <SkeletonOf
           bones={pageBones}
           fill
-          loading={!(
-            (previewFrame.loaded || previewFrame.standing !== null) &&
-            !stageCover.stageWaiting
-          )}
+          loading={well.kind === "loading"}
           place="files:preview-cover"
         />
       </div>
-      {#if stageCover.stageWaiting}
+      {#if waiting}
         <div class="relative">
-          <CoverState waiting={stageCover.stageWaiting} />
+          <CoverState {waiting} />
         </div>
       {/if}
     </div>
   {/if}
-  {#if stageCover.staged?.status === "error" && !previewFrame.hubHeld}
-    {@const staged = stageCover.staged}
+  <!-- What occupies the well over the frame, or in its place: one state at a time (well-state.ts). -->
+  {#if well.kind === "unopened"}
+    <!-- The hub opened no origin for it (every preview port in use): its
+         words, and Try again asks it again. -->
+    <div
+      data-slot="down"
+      data-unopened
+      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      role="alert"
+      transition:appear
+    >
+      <EmptyState
+        kind="offline"
+        retry={() => {
+          previewReach.addressTries += 1;
+        }}
+        retrying={previewReach.addressAsking}
+        scene="preview-hub"
+        title={previewWords.notOpenedTitle}
+      >
+        {#snippet line()}
+          {well.said}
+        {/snippet}
+      </EmptyState>
+    </div>
+  {:else if well.kind === "unreached"}
+    <!-- This tab can't reach the preview's own origin: what failed, by its
+         own cause, its fix, and where to switch how previews are reached. -->
+    <div
+      data-slot="down"
+      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      role="alert"
+      transition:appear
+    >
+      <EmptyState
+        kind="offline"
+        retry={() => {
+          previewReach.probe += 1;
+        }}
+        retrying={previewReach.probing}
+        scene="preview-machine"
+        secondary={{
+          href: "/config/previews",
+          label: previewWords.previewSettings,
+        }}
+        title={previewWords.cantBeReached}
+      >
+        {#snippet line()}
+          {previewReach.unreachedBy?.said}
+          {previewWords.tryingAgain}
+        {/snippet}
+      </EmptyState>
+    </div>
+  {:else if well.kind === "stage-error"}
+    {@const staged = well.staged}
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
@@ -1364,8 +1368,7 @@
         {/snippet}
       </EmptyState>
     </div>
-  {/if}
-  {#if stageCover.neverDrawn && stageCover.staged?.status !== "error"}
+  {:else if well.kind === "never-drawn"}
     <!-- On its way past the time its stage is given: never an endless cover. -->
     <div
       data-slot="down"
@@ -1404,8 +1407,7 @@
         {/snippet}
       </EmptyState>
     </div>
-  {/if}
-  {#if stageCover.unrecordedDown}
+  {:else if well.kind === "unrecorded"}
     <!-- Its server stopped, and no command to start it was kept: no Try again, only its session making it again. -->
     <div
       data-slot="down"
@@ -1428,14 +1430,13 @@
         {/snippet}
       </EmptyState>
     </div>
-  {/if}
-  {#if previewFrame.down && (previewFrame.hubHeld || (!stageCover.unrecordedDown && stageCover.staged?.status !== "error" && !stageCover.neverDrawn))}
-    <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it; a stage in error says it above. -->
+  {:else if well.kind === "down"}
+    <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it. -->
     <FrameDown
       actionSize="sm"
       {...downWays}
       class="absolute inset-0 pt-(--side-room,0px)"
-      down={previewFrame.down}
+      down={well.down}
       names={{
         machine: downMachine,
         port: paneSubject.downPort,
@@ -1445,8 +1446,7 @@
       retryingLabel={previewWords.reloading}
       why={previewFrame.downWhy}
     />
-  {/if}
-  {#if previewFrame.notLoaded && !previewFrame.down && !stageCover.unrecordedDown && stageCover.staged?.status !== "error" && !stageCover.neverDrawn}
+  {:else if well.kind === "not-loaded"}
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     <div
       data-slot="down"

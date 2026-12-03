@@ -66,16 +66,32 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
-import { backoffWait } from "@cawco/core/backoff";
-import { type Bounded, readWhileMoving, readWithin } from "@cawco/core/bounded";
+import type { BackoffPolicy } from "@cawco/core/backoff";
+import { type Bounded, fetchHeard, QUIET_MS } from "@cawco/core/bounded";
 import { BROWSER_PORTS } from "@cawco/core/browser";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import {
+  type BackoffTries,
+  backoffSchedule,
+} from "@cawco/core/effect/backoff-schedule";
+import {
+  boundedRead,
+  boundedWhileLive,
+  Gone,
+  Unanswered,
+} from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { browserGatePort } from "@cawco/core/env-ports";
 import { makeFolder } from "@cawco/core/folders";
+import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
+import { cpuTimeUsed } from "@cawco/core/process-identity";
+import { watchCpu } from "@cawco/core/run-captured";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId } from "@cawco/core/short-id";
 import { type Pid, signalGroup, spawnedPid } from "@cawco/core/signal";
 import {
   AS_PAGE,
@@ -92,12 +108,10 @@ import {
   PAGES_PATH,
   REPORT_PATH,
   type RenderAsk,
-  SERVE_COMMAND_LIMIT,
   type ServedPicture,
   type ServeSpec,
   type SheetWeight,
   type SheetWrite,
-  type SheetWritten,
   STAGE_HEALTH_MS,
   STAGE_IDLE_MS,
   STAGE_READY_MS,
@@ -111,9 +125,18 @@ import {
   type StageStatus,
   type StageToolchain,
   type StageWarm,
+  type StageWritten,
   WEIGHT_PATH,
   WRITE_PATH,
 } from "@cawco/core/stage";
+import {
+  TUNE_PATH,
+  type TuneAsk,
+  type TuneTraced,
+  type TuneWritten,
+  tuneTracedOf,
+  tuneWrittenOf,
+} from "@cawco/core/stage-tune";
 import {
   DesignMapSchema,
   PagesLookedSchema,
@@ -123,6 +146,7 @@ import {
   SheetWrittenSchema,
   StageErrorSchema,
 } from "@cawco/core/stored-shapes";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   cutShort,
@@ -140,6 +164,20 @@ import type {
 import { workspaceIdKind } from "@cawco/core/workspace-id";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { causeOf } from "@cawco/preview/proxy";
+import {
+  Cause,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Predicate,
+  Pull,
+  Schedule,
+  Schema,
+  Scope,
+} from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
 import { drawPage } from "./artifact-picture";
@@ -147,8 +185,13 @@ import { ensureBoundary } from "./boundary/ensure";
 import { listeners, workspaceNetworks } from "./boundary/sandboxes";
 import { agentServerStarted } from "./boundary/servers";
 import { excludeFromCheckout } from "./checkout-exclude";
+import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
 import { type MemoryNow, memoryNow } from "./machine-room";
-import { closeBridge, reachWorkspace } from "./preview-bridge";
+import {
+  bridgeClosed,
+  reachWorkspace,
+  workspaceReached,
+} from "./preview-bridge";
 import {
   bytesWords,
   expectedBytes,
@@ -156,7 +199,9 @@ import {
   MAX_LIVE,
   marginOf,
   measure,
+  stagePids,
 } from "./preview-room";
+import { fromPromise } from "./rejected";
 import {
   copyBack,
   dropPin,
@@ -239,11 +284,8 @@ const stagePort = (hash: number): number => {
   return port;
 };
 
-/** How long a health look waits for its answer. Ours. */
-const HEALTH_WAIT_MS = 5000;
-/** How often a starting preview server's port is asked whether it answers yet, and how long each ask waits. Ours. */
+/** How often a starting preview server's port is asked whether it answers yet. Ours. */
 const SERVE_POLL_MS = 250;
-const SERVE_ASK_MS = 2000;
 /** How often a preview server's wrapper tells the daemon it is there ({@link serveScript}), in seconds. Ours. */
 const SERVE_BEAT_S = 5;
 /** How long a start waits for a server its last daemon left to let go of the port: past its beat. Ours. */
@@ -287,13 +329,17 @@ const serveScript = (command: string): string =>
  * The waits before each start again: from 5 s, doubling, drawn between half
  * and the whole (core backoff.ts), so the three together pass a host's beat
  * (15 s) and a stage its last daemon left has let go of its port. Ours.
- * They end after {@link STAGE_RESTARTS}.
+ * It gives up at the crash after {@link STAGE_RESTARTS} starts again.
  */
-const RESTARTS = { firstMs: 5000, mostMs: 20_000 };
+const RESTARTS: BackoffPolicy = {
+  firstMs: 5000,
+  mostMs: 20_000,
+  giveUp: { afterTries: STAGE_RESTARTS + 1 },
+};
+/** How often a start asks whether its port is free yet ({@link portLetGo}). Ours. */
+const LET_GO_POLL_MS = 500;
 /** How long a stopped stage's group has between TERM and KILL. */
 const KILL_GRACE_MS = 5000;
-/** How much of a host's stderr is kept to say why it ended. Ours. */
-const STDERR_KEPT = 2000;
 
 /** The toolchains a stage runs, by the config file that makes a dir their root; in this order where one dir has several (Astro and Nuxt run Vite inside). */
 const TOOLCHAINS: [RegExp, StageToolchain][] = [
@@ -338,18 +384,35 @@ type Runs =
 /** Where a stage's changes go (its own, and its clone's when a place has one): the hub, through the daemon. */
 type StagePorts = Pick<AgentPorts, "stage" | "stageClone">;
 
+/**
+ * A restart series's next step (`Schedule.toStep` of {@link RESTARTS}'s
+ * `backoffSchedule`): the wait before the next start, or that it gave up.
+ */
+type RestartStep = (
+  now: number,
+  input: unknown
+) => Pull.Pull<[BackoffTries, Duration.Duration], never, BackoffTries>;
+
 interface Stage {
   /** The boundary it runs in: its workspace's own, or its place's stage clone's (`stage-clone.ts`). */
   readonly boundary: WorkspaceRef;
+  /** Its process, while its life holds one ({@link spawned}). */
   child?: ChildProcess;
   /** Where it runs from the clone's root: a sheet's toolchain root, a server's `cwd`. */
   readonly dir: string;
   errors: StageError[];
-  /** Its health look's timer, while it runs. */
-  health?: ReturnType<typeof setInterval>;
+  /** The reads of it in flight, each told of each chunk its process writes: a sign of its life ({@link askStage}). */
+  readonly hearers: Set<() => void>;
   readonly key: string;
   /** The last request, viewer, agent read or warm-up: its idle time counts from here. */
   lastUse: number;
+  /**
+   * Its life since its last start or wait to start again ({@link begin}):
+   * the scope that holds its start, its process group, the readers of its
+   * output, its kept canvas readers, its health look and its mirror, all
+   * ended together when {@link kill} closes it.
+   */
+  life?: Scope.Closeable;
   /**
    * The last look at it: a preview's request or a viewer, never a warm-up
    * (the hub's keep-up or a page going out) or an agent's read; its start
@@ -359,16 +422,13 @@ interface Stage {
    */
   lookedAt: number;
   message?: string;
-  /** What ends a place's stage's following of its checkout into its clone, while it is live ({@link mirrorWhileLive}). */
-  mirror?: () => void;
-  /** When it last said it moved (`moved`, a module compiled; or it began to serve), `Date.now()`: a read waits on it while it moves ({@link READ_QUIET_MS}). */
-  movedAt: number;
   readonly port: number;
   /** Where its changes are told. */
   readonly ports: StagePorts;
   /** Settles once it is `live`, or rejects with why it is not. */
   ready?: Promise<void>;
-  restarts: number;
+  /** The restart series under way since its last crash, until a whole look's time live ends it ({@link crashed}). */
+  restarts?: RestartStep;
   /**
    * The files, from its root, whose move its toolchain answers by starting
    * its server again, as its host said when it began to serve (stage-host
@@ -383,8 +443,6 @@ interface Stage {
   /** When its toolchain was last spawned (`Date.now()`), 0 before its first start: it read its folder as it stood then. */
   startedAt: number;
   status: StageStatus;
-  /** Set while the daemon itself stops it: its end is no crash. */
-  stopping: boolean;
   /** Open sockets through a preview of it. */
   viewers: number;
   /** The workspace or place the hub names it by. */
@@ -611,7 +669,7 @@ const sendState = (stage: Stage) => {
 /** A change of the stage: logged, one line each, and told to the hub. */
 const tell = (stage: Stage) => {
   console.info(
-    `[stage] ${stage.workspace.id.slice(0, 8)} ${stage.runs.kind === "sheet" ? stage.dir : `port ${stage.port}`}: ${stage.status}${stage.message ? ` (${stage.message})` : ""}${stage.errors.length ? `, ${stage.errors.length} error(s)` : ""}`
+    `[stage] ${shortId(stage.workspace.id)} ${stage.runs.kind === "sheet" ? stage.dir : `port ${stage.port}`}: ${stage.status}${stage.message ? ` (${stage.message})` : ""}${stage.errors.length ? `, ${stage.errors.length} error(s)` : ""}`
   );
   sendState(stage);
 };
@@ -789,14 +847,12 @@ type StagePlace = Omit<
   Stage,
   | "status"
   | "errors"
-  | "restarts"
   | "lastUse"
+  | "hearers"
   | "lookedAt"
-  | "movedAt"
   | "restartsOn"
   | "slept"
   | "startedAt"
-  | "stopping"
   | "viewers"
 >;
 
@@ -811,14 +867,12 @@ function newStage(found: StagePlace): Stage {
     ...found,
     status: "starting",
     errors: [],
-    restarts: 0,
     lastUse: Date.now(),
+    hearers: new Set(),
     lookedAt: Date.now(),
-    movedAt: 0,
     restartsOn: [],
     slept: false,
     startedAt: 0,
-    stopping: false,
     viewers: 0,
   };
   stages.set(found.key, stage);
@@ -924,9 +978,9 @@ const serveKey = (workspace: string, port: number) => `${workspace}@${port}`;
 function servedFor(tree: Tree, serve: ServeSpec): ServedPlace {
   const workspace = tree.ref;
   const command = serve.command.trim();
-  if (command.length === 0 || command.length > SERVE_COMMAND_LIMIT) {
+  if (command.length === 0) {
     throw new StageRefusal(
-      `serve.command is the shell command that starts the server, at most ${SERVE_COMMAND_LIMIT} characters, like "bun run dev --port ${serve.port}".`
+      `serve.command is the shell command that starts the server, like "bun run dev --port ${serve.port}".`
     );
   }
   const root = resolve(tree.folder, serve.cwd || ".");
@@ -954,6 +1008,7 @@ function servedFor(tree: Tree, serve: ServeSpec): ServedPlace {
 }
 
 /** The bridge into the workspace's network the daemon's own looks at a stage go through. */
+// @limit measured: 12 hex characters are 48 bits of SHA-256; the stages one machine holds, so two collide after about 2^24 names
 const bridgeName = (stage: Stage) =>
   `stage-${createHash("sha256").update(stage.key).digest("hex").slice(0, 12)}`;
 
@@ -961,33 +1016,63 @@ const bridgeName = (stage: Stage) =>
  * A stage's request that got no answer at all: its connection refused, or
  * cut before its answer was whole (Bun's fetch: "ECONNRESET: The socket
  * connection was closed unexpectedly"). Its message names the address it
- * went to, the way there, and the connection's own error.
+ * went to (`at`), the way there, and the connection's own error (`words`).
  */
-class StageUnanswered extends Error {
-  constructor(what: string, at: string, error: unknown) {
-    super(stageRenderWords.unanswered(what, at, causeOf(error)), {
-      cause: error,
-    });
-    this.name = "StageUnanswered";
+class StageUnanswered extends Schema.TaggedError<StageUnanswered>()(
+  "StageUnanswered",
+  { what: Schema.String, at: Schema.String, words: Schema.String }
+) {
+  override get message(): string {
+    return stageRenderWords.unanswered(this.what, this.at, this.words);
   }
 }
 
 /**
+ * Calls `alive` each beat a process of `stage`'s own spent CPU time (core
+ * `watchCpu`): its executor, and the server it runs in its boundary with
+ * all it started (preview-room.ts `stagePids`). A compiling toolchain, a
+ * docgen walking every component, is alive while it works.
+ */
+const watchStage = (
+  stage: Stage,
+  alive: () => void,
+  signal: AbortSignal
+): void =>
+  watchCpu(
+    async () => {
+      const executor = stage.child ? spawnedPid(stage.child) : undefined;
+      const pids = [
+        ...(executor === undefined ? [] : [executor]),
+        ...(await stagePids(stage.boundary.id, stage.key)),
+      ];
+      return new Map(
+        await Promise.all(
+          pids.map(async (pid) => [pid, (await cpuTimeUsed(pid)) ?? 0] as const)
+        )
+      );
+    },
+    alive,
+    signal
+  );
+
+/**
  * A request to the stage itself, next to it: through the bridge into its
  * boundary's network, or the host's loopback on macOS. `take` reads its
- * answer; a request that got none, or whose answer was cut, throws
- * {@link StageUnanswered}, `what` naming what it was to do.
+ * answer; a request that got none, or whose answer was cut, fails with
+ * {@link StageUnanswered}, `what` naming what it was to do. It waits for as
+ * long as the stage shows life (core `boundedWhileLive`): each chunk of its
+ * answer, each chunk its process writes, each beat its processes spent CPU
+ * time ({@link watchStage}). One quiet for the fleet's quiet spell fails
+ * with {@link Unanswered} "timeout"; its process's exit, "dead".
  */
-async function askStage<T>(
+const askStage = Effect.fnUntraced(function* <T>(
   stage: Stage,
   path: string,
-  /** A fixed time to answer, or `"moving"`: for as long as the stage moves ({@link READ_QUIET_MS}). */
-  bound: number | "moving",
   what: string,
   take: (response: Response, cut: (error: unknown) => never) => Promise<T>,
   body?: object
-): Promise<Bounded<T>> {
-  const reached = await reachWorkspace(
+): Effect.fn.Return<T, Error | Unanswered> {
+  const reached = yield* workspaceReached(
     bridgeName(stage),
     stage.boundary.id,
     stage.port
@@ -995,75 +1080,83 @@ async function askStage<T>(
   const at =
     reached === "host"
       ? stageRenderWords.loopback(stage.port)
-      : stageRenderWords.bridged(stage.port, stage.boundary.id.slice(0, 8));
-  const asked = async (signal: AbortSignal) => {
-    // An abort is the read's own deadline, which its bound answers.
-    const cut = (error: unknown): never => {
-      throw signal.aborted ? error : new StageUnanswered(what, at, error);
-    };
-    const response = await fetch(
-      reached === "host"
-        ? `http://127.0.0.1:${stage.port}${path}`
-        : `http://localhost:${stage.port}${path}`,
-      {
-        signal,
-        ...(body
-          ? {
-              method: "POST",
-              body: JSON.stringify(body),
-              headers: { "content-type": "application/json" },
-            }
-          : {}),
-        ...(reached === "host" ? {} : { unix: reached }),
-      }
-    ).catch(cut);
-    return take(response, cut);
-  };
-  return bound === "moving"
-    ? readWhileMoving(READ_QUIET_MS, () => stage.movedAt, asked)
-    : readWithin(bound, asked);
-}
-
-/**
- * How long a sheet's read or write waits on a stage that has stopped
- * moving: it waits for as long as the stage says it compiles (host.ts
- * `moved`), and gives up only after this long with no module compiled. A
- * cold screen's 1,264 modules took 22.5 s on obelisk (2026-11-19, the
- * project page), past the 15 s a read once had in all; between two of its
- * moves the stage ran at most 5.8 s still (its report read cold beside the
- * panel's page, a component's first docgen, a dependency pre-bundle). Ours:
- * that spell, with room for a machine under load.
- */
-const READ_QUIET_MS = 15_000;
-
-/** How long the design map may take on its stage: it reads every component's docgen, none of which says it moved. Ours: four of a sheet's quiet spells. */
-const MAP_WAIT_MS = READ_QUIET_MS * 4;
+      : stageRenderWords.bridged(stage.port, shortId(stage.boundary.id));
+  // Its process's exit ends the read, `Gone`; a stage with none yet has no exit to hear.
+  const exited = Effect.callback<never, Gone>((resume) => {
+    const { child } = stage;
+    if (!child) {
+      return;
+    }
+    const exit = () =>
+      resume(Effect.fail(new Gone({ what: `the stage at ${at}` })));
+    if (child.exitCode !== null || child.signalCode !== null) {
+      exit();
+      return;
+    }
+    child.once("exit", exit);
+    return Effect.sync(() => child.off("exit", exit));
+  });
+  return yield* boundedWhileLive((alive) =>
+    Effect.raceFirst(
+      fromPromise(async (signal) => {
+        // An abort is the read's own let-go, which its bound answers.
+        const cut = (error: unknown): never => {
+          throw signal.aborted
+            ? error
+            : new StageUnanswered({ what, at, words: causeOf(error) });
+        };
+        const watching = new AbortController();
+        stage.hearers.add(alive);
+        watchStage(stage, alive, watching.signal);
+        try {
+          const response = await fetchHeard(
+            reached === "host"
+              ? `http://127.0.0.1:${stage.port}${path}`
+              : `http://localhost:${stage.port}${path}`,
+            {
+              signal,
+              ...(body
+                ? {
+                    method: "POST",
+                    body: JSON.stringify(body),
+                    headers: { "content-type": "application/json" },
+                  }
+                : {}),
+              ...(reached === "host" ? {} : { unix: reached }),
+            },
+            alive
+          ).catch(cut);
+          return await take(response, cut);
+        } finally {
+          watching.abort();
+          stage.hearers.delete(alive);
+        }
+      }),
+      exited
+    )
+  );
+});
 
 /** The refusal in words a stage's failed answer carries (`{ error }`); none when it carries none. */
 const refusalIn = (answer: unknown): string | undefined =>
-  typeof answer === "object" &&
-  answer !== null &&
-  "error" in answer &&
-  typeof answer.error === "string"
+  Predicate.hasProperty(answer, "error") && Predicate.isString(answer.error)
     ? answer.error
     : undefined;
 
 /**
  * The stage's JSON answer to `path`, a refusal in its own words, or that it
- * did not answer within `waitMs`.
+ * went quiet or ended before it answered ({@link askStage}).
  */
-async function answerOf<T>(
+const answerOf = <T>(
   stage: Stage,
   path: string,
-  bound: number | "moving",
   what: string,
   shape: z.ZodType<T>,
   body?: object
-): Promise<T> {
-  const read = await askStage(
+): Effect.Effect<T, Error> =>
+  askStage(
     stage,
     path,
-    bound,
     what,
     async (response, cut) => {
       // Its body cut part-way is no answer; a body that is no JSON is the stage's own.
@@ -1077,24 +1170,30 @@ async function answerOf<T>(
       return shape.parse(answer);
     },
     body
+  ).pipe(
+    Effect.catchTag("Unanswered", (read) =>
+      Effect.fail(
+        new Error(
+          read.reason === "dead"
+            ? stageRenderWords.endedAsked(what)
+            : stageRenderWords.stoppedMoving(
+                what,
+                secondsOf(QUIET_MS),
+                secondsOf(read.after)
+              )
+        )
+      )
+    )
   );
-  switch (read.kind) {
-    case "answered":
-      return read.value;
-    case "unanswered":
-      throw new Error(
-        bound === "moving"
-          ? stageRenderWords.stoppedMoving(
-              what,
-              READ_QUIET_MS / 1000,
-              read.after / 1000
-            )
-          : `The stage did not ${what} within ${bound / 1000} s.`
-      );
-    default:
-      unhandled("read", read);
-  }
-}
+
+/** The promise edge of {@link answerOf}, for the stage's exported reads and writes. */
+const answered = <T>(
+  stage: Stage,
+  path: string,
+  what: string,
+  shape: z.ZodType<T>,
+  body?: object
+): Promise<T> => runPromise(answerOf(stage, path, what, shape, body));
 
 /** Writes the host into the toolchain root when it is not there as this build has it, git-excluded. */
 async function writeHost(stage: Stage): Promise<void> {
@@ -1108,17 +1207,31 @@ async function writeHost(stage: Stage): Promise<void> {
   await excludeFromCheckout(join(stage.root, ".cawco"));
 }
 
-/** Ends a stage's process group: TERM to its executor, which hands it to the command inside the boundary; KILL after {@link KILL_GRACE_MS}. */
+/**
+ * Ends a stage's life ({@link Stage.life}): its scope closed, which ends
+ * its start under way, its health look, its mirror, its readers and its
+ * process group together, the group by {@link endGroup}. Its process is no
+ * longer its own from here, so nothing it says or does after reaches the
+ * stage.
+ */
 function kill(stage: Stage): void {
-  const leader = stage.child ? spawnedPid(stage.child) : undefined;
+  const { life } = stage;
+  stage.life = undefined;
   stage.child = undefined;
-  // Its kept readers end with it: the next read opens another on the stage that runs then.
-  closeReaders(stage.key);
-  clearInterval(stage.health);
-  stage.health = undefined;
-  stage.mirror?.();
-  stage.mirror = undefined;
-  // No child, or one whose spawn made no process: nothing to signal.
+  if (life) {
+    runFork(Scope.close(life, Exit.void));
+  }
+}
+
+/**
+ * A stage's process group ended: TERM to its executor, which hands it to
+ * the command inside the boundary; KILL after {@link KILL_GRACE_MS}. The
+ * KILL is a synchronous step on a timer of its own, unref'd: it outlives
+ * the life whose close sent the TERM, and keeps no daemon from exiting.
+ */
+function endGroup(stage: Stage, child: ChildProcess): void {
+  const leader = spawnedPid(child);
+  // A spawn that made no process: nothing to signal.
   if (leader === undefined) {
     return;
   }
@@ -1137,34 +1250,65 @@ function killLeft(stage: Stage, leader: Pid): void {
   }
 }
 
-/** The stage ended, or stopped answering, on its own after it served: started again after its wait, or in `error` once its restarts are spent. */
-function crashed(stage: Stage, why: string): void {
-  if (stage.stopping) {
-    return;
-  }
+/**
+ * A new life for `stage` ({@link Stage.life}), the one before it ended,
+ * and `work` run in it: settles once `work` does; rejects with why when it
+ * fails, or when the life was ended first ({@link kill}). Its readers close
+ * with it.
+ */
+function begin(
+  stage: Stage,
+  work: (life: Scope.Scope) => Effect.Effect<void, Error>
+): Promise<void> {
   kill(stage);
-  if (stage.restarts >= STAGE_RESTARTS) {
+  const life = runSync(Scope.make());
+  stage.life = life;
+  runSync(
+    Scope.addFinalizer(
+      life,
+      Effect.sync(() => closeReaders(stage.key))
+    )
+  );
+  const run = runSync(Effect.forkIn(work(life), life));
+  // The promise edge of a stage's start: `ready`, which wake awaits.
+  const ready = runPromise(
+    Fiber.await(run).pipe(
+      Effect.flatMap((exit) =>
+        Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+          ? Effect.fail(new Error(stage.message ?? "The stage stopped."))
+          : exit
+      )
+    )
+  );
+  ready.catch(() => undefined);
+  return ready;
+}
+
+/** The stage ended, or stopped answering, on its own after it served: started again after its restart series's next wait, or in `error` once the series gives up. */
+function crashed(stage: Stage, why: string): void {
+  kill(stage);
+  stage.restarts ??= runSync(Schedule.toStep(backoffSchedule(RESTARTS)));
+  const series = stage.restarts;
+  const next = runSync(
+    series(Date.now(), undefined).pipe(
+      Effect.map(([tries, wait]) => ({ tries, wait })),
+      Pull.catchDone(() => Effect.succeed(undefined))
+    )
+  );
+  if (!next) {
+    stage.restarts = undefined;
     inError(stage, why);
     return;
   }
-  stage.restarts += 1;
-  const wait = backoffWait(RESTARTS, stage.restarts);
   console.warn(
-    `[stage] ${stage.key}: ${why}; starting it again in ${Math.round(wait / 1000)}s (${stage.restarts} of ${STAGE_RESTARTS})`
+    `[stage] ${stage.key}: ${why}; starting it again in ${Math.round(Duration.toMillis(next.wait) / 1000)}s (${next.tries.tries} of ${STAGE_RESTARTS})`
   );
   stage.status = "starting";
   stage.message = why;
   tell(stage);
-  stage.ready = new Promise((done, fail) => {
-    setTimeout(() => {
-      if (stage.stopping || stage.status !== "starting") {
-        fail(new Error(stage.message ?? "The stage stopped."));
-        return;
-      }
-      start(stage).then(done, fail);
-    }, wait).unref();
-  });
-  stage.ready.catch(() => undefined);
+  stage.ready = begin(stage, (life) =>
+    Effect.sleep(next.wait).pipe(Effect.andThen(starting(stage, life)))
+  );
 }
 
 /** Whether something on the host's loopback accepts a connection on `port`: opened and closed, nothing sent. */
@@ -1189,7 +1333,7 @@ const accepts = (port: number): Promise<boolean> =>
  * `listeners`), or, where boundaries share the host's network (macOS), the
  * port accepts a connection. No request reaches the app: asking it for `/`
  * had the dashboard's dev server render its home page at every look, and a
- * look that waited past {@link HEALTH_WAIT_MS} on a busy server killed a
+ * look that waited a fixed time on a busy server killed a
  * working one as a crash. False when no boundary of its workspace runs.
  */
 async function listens(stage: Stage): Promise<boolean> {
@@ -1208,24 +1352,29 @@ async function listens(stage: Stage): Promise<boolean> {
 
 /**
  * Whether the stage serves: a sheet's host answers {@link HEALTH_PATH} with
- * 200; a preview's server listens on its port ({@link listens}), however
- * long its pages take. Answered false when nothing listens or the host
- * answered otherwise; unanswered when nothing answered within `waitMs`.
+ * 200, waited on while it shows life ({@link askStage}); a preview's server
+ * listens on its port ({@link listens}: its network's own tables, or a
+ * connect the kernel answers at once), however long its pages take.
+ * Answered false when nothing listens or the host answered otherwise;
+ * unanswered when the host went quiet a spell or ended.
  */
-const healthy = (stage: Stage, waitMs: number): Promise<Bounded<boolean>> =>
+const healthy = (stage: Stage): Effect.Effect<Bounded<boolean>> =>
   (stage.runs.kind === "serve"
-    ? readWithin(waitMs, () => listens(stage))
-    : askStage(
-        stage,
-        HEALTH_PATH,
-        waitMs,
-        "answer its health",
-        async (response) => {
-          await response.body?.cancel();
-          return response.ok;
-        }
+    ? fromPromise(() => listens(stage))
+    : askStage(stage, HEALTH_PATH, "answer its health", async (response) => {
+        await response.body?.cancel();
+        return response.ok;
+      })
+  ).pipe(
+    Effect.map((value): Bounded<boolean> => ({ kind: "answered", value })),
+    Effect.catch((error) =>
+      Effect.succeed<Bounded<boolean>>(
+        error instanceof Unanswered
+          ? { kind: "unanswered", after: error.after, reason: error.reason }
+          : { kind: "answered", value: false }
       )
-  ).catch(() => ({ kind: "answered", value: false }) as const);
+    )
+  );
 
 /**
  * How long a stage runs with no viewer and no use before it sleeps: core's
@@ -1241,26 +1390,25 @@ const IDLE_MS = process.env.CAWCO_STAGE_IDLE_MS
 function looked(stage: Stage, look: Bounded<boolean>): void {
   switch (look.kind) {
     case "answered":
-      if (!look.value) {
+      if (look.value) {
+        // A whole look's time live: its next crash starts its restarts afresh.
+        stage.restarts = undefined;
+      } else {
         crashed(
           stage,
           stage.runs.kind === "sheet"
             ? `it stopped answering ${HEALTH_PATH}`
             : `nothing listens on port ${stage.port} any more`
         );
-      } else if (stage.restarts > 0) {
-        // A whole look's time live: its next crash starts its restarts afresh.
-        stage.restarts = 0;
       }
       break;
     case "unanswered":
-      // A sheet's host silent for a whole look is the crash it watches for,
-      // said as silence. A server's look asks no request of it, so a look
-      // that ran out is this machine's slowness: the next look asks again.
+      // A sheet's host that went quiet a spell, no answer, no output and no
+      // CPU time spent, is the crash it watches for, said as silence.
       if (stage.runs.kind === "sheet") {
         crashed(
           stage,
-          `it did not answer ${HEALTH_PATH} within ${HEALTH_WAIT_MS / 1000} s`
+          stageRenderWords.healthQuiet(HEALTH_PATH, secondsOf(QUIET_MS))
         );
       }
       break;
@@ -1269,45 +1417,65 @@ function looked(stage: Stage, look: Bounded<boolean>): void {
   }
 }
 
-/** Its health look, its lockfile's look and its sleep, every {@link STAGE_HEALTH_MS} while it is live. */
-function watch(stage: Stage): void {
-  clearInterval(stage.health);
-  stage.health = setInterval(async () => {
-    if (stage.status !== "live") {
-      return;
+/** One health look of a live stage: its sleep when idle, its lockfile's look, then its health ({@link looked}). */
+const healthLook = Effect.fnUntraced(function* (stage: Stage) {
+  if (stage.status !== "live") {
+    return;
+  }
+  if (stage.viewers === 0 && Date.now() - stage.lastUse > IDLE_MS) {
+    sleep(stage);
+    return;
+  }
+  // A canvas no read has asked for in the stage's idle time is no longer in use: its kept reader closes.
+  idleReaders(stage.key, IDLE_MS);
+  // A lockfile that could not be read is said, and the health look goes on.
+  const moved = yield* fromPromise(() => depsMoved(stage)).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning(
+        `[stage] ${stage.key}: its lockfile was not looked at: ${error.message}`
+      ).pipe(Effect.as(false))
+    )
+  );
+  if (moved) {
+    if (stage.status === "live") {
+      startAgain(stage, REINSTALLING);
     }
-    if (stage.viewers === 0 && Date.now() - stage.lastUse > IDLE_MS) {
-      sleep(stage);
-      return;
-    }
-    // A canvas no read has asked for in the stage's idle time is no longer in use: its kept reader closes.
-    idleReaders(stage.key, IDLE_MS);
-    if (await depsMoved(stage)) {
-      if (stage.status === "live") {
-        startAgain(stage, REINSTALLING);
-      }
-      return;
-    }
-    looked(stage, await healthy(stage, HEALTH_WAIT_MS));
-  }, STAGE_HEALTH_MS);
-}
+    return;
+  }
+  looked(stage, yield* healthy(stage));
+});
 
 /**
- * A live stage ended, then started again ({@link start}), `why` its status's
+ * Its health look, its lockfile's look and its sleep, every
+ * {@link STAGE_HEALTH_MS} while it is live: the first a whole spell after
+ * it began to serve, each next one a spell after the one before ended. It
+ * runs in the stage's life, which ends it.
+ */
+const watch = (stage: Stage): Effect.Effect<void> =>
+  Effect.sleep(Duration.millis(STAGE_HEALTH_MS)).pipe(
+    Effect.andThen(
+      Effect.repeat(
+        healthLook(stage),
+        Schedule.spaced(Duration.millis(STAGE_HEALTH_MS))
+      )
+    ),
+    Effect.asVoid
+  );
+
+/**
+ * A live stage ended, then started again ({@link starting}), `why` its status's
  * message meanwhile: its project moved past its install (a fast-forward or a
  * rebase brought a new lockfile), and the start installs first, so it never
  * serves on the dependencies it had; or its boundary was handed over
  * ({@link moveStages}), and the start runs it in the boundary that runs now.
  */
 function startAgain(stage: Stage, why: string): void {
-  stage.stopping = true;
   kill(stage);
   stage.status = "starting";
-  stage.restarts = 0;
+  stage.restarts = undefined;
   stage.message = why;
   tell(stage);
-  stage.ready = start(stage);
-  stage.ready.catch(() => undefined);
+  stage.ready = begin(stage, (life) => starting(stage, life));
 }
 
 /** {@link startAgain}'s message for a stage whose lockfile moved. */
@@ -1344,11 +1512,24 @@ export function moveStages(executors: readonly number[]): number {
   return found;
 }
 
+/** The bridge into a stopped stage's network closed, let go: a close that fails is said, and the next look at the stage opens its own. */
+function bridgeLetGo(stage: Stage): void {
+  letGo(
+    "stage bridge close",
+    bridgeClosed(bridgeName(stage)).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `[stage] ${stage.key}: its bridge was not closed: ${error.message}`
+        )
+      )
+    )
+  );
+}
+
 /** Asleep: stopped for want of a viewer, started again on the next use. */
 function sleep(stage: Stage): void {
-  stage.stopping = true;
   kill(stage);
-  closeBridge(bridgeName(stage)).catch(() => undefined);
+  bridgeLetGo(stage);
   stage.status = "asleep";
   stage.slept = true;
   stage.ready = undefined;
@@ -1378,41 +1559,37 @@ const hostWord = (line: string): HostWord | null => {
  * are served), while it is live: its clone kept in step with its checkout
  * on each change a watch of the checkout hears (stage-clone.ts
  * `followCheckout`), so the session's edits reach the stage's watcher and an
- * open sheet or page redraws. Ended with the stage ({@link kill}).
+ * open sheet or page redraws. Ended with the life it is opened in.
  */
-function mirrorWhileLive(stage: Stage): void {
-  stage.mirror?.();
-  stage.mirror = undefined;
-  if (workspaceIdKind(stage.workspace.id) !== "place") {
-    return;
-  }
-  stage.mirror = followCheckout(stage.workspace);
-}
+const mirrorWhileLive = (
+  stage: Stage
+): Effect.Effect<void, never, Scope.Scope> =>
+  workspaceIdKind(stage.workspace.id) === "place"
+    ? Effect.acquireRelease(
+        Effect.sync(() => followCheckout(stage.workspace)),
+        (unfollow) => Effect.sync(unfollow)
+      ).pipe(Effect.asVoid)
+    : Effect.void;
 
-/** It serves: `live`, its health look and its mirror started, the hub told. */
-const up = (stage: Stage) => {
+/** It serves: `live`, its health look and its mirror started in its life, the hub told. */
+const up = Effect.fnUntraced(function* (stage: Stage, life: Scope.Scope) {
   stage.status = "live";
   stage.message = undefined;
   stage.lastUse = Date.now();
-  stage.movedAt = Date.now();
-  watch(stage);
-  mirrorWhileLive(stage);
+  yield* Effect.forkIn(watch(stage), life);
+  yield* Scope.provide(mirrorWhileLive(stage), life);
   tell(stage);
-};
+});
 
 /** What the host said, kept and told to the hub; whether it said it serves. */
 const heard = (stage: Stage, word: HostWord): boolean => {
   if (word.cawco === "ready") {
     stage.restartsOn = word.restartsOn ?? [];
-    up(stage);
     return true;
   }
   if (word.cawco === "errors") {
     stage.errors = word.errors ?? [];
     tell(stage);
-  }
-  if (word.cawco === "moved") {
-    stage.movedAt = Date.now();
   }
   return false;
 };
@@ -1434,29 +1611,17 @@ const commandOf = (stage: Stage): [string, Record<string, string>] =>
       ]
     : [serveScript(stage.runs.command), { PORT: String(stage.port) }];
 
-/** Whether the stage's port is free within `waitMs`: a server an earlier daemon left lets go of it at its next beat. */
-const letGo = async (stage: Stage, waitMs: number): Promise<boolean> => {
-  const deadline = Date.now() + waitMs;
-  for (;;) {
-    const look = await healthy(stage, SERVE_ASK_MS);
-    switch (look.kind) {
-      case "answered":
-        if (!look.value) {
-          return true;
-        }
-        break;
-      case "unanswered":
-        // Something holds the port and has not answered: not free.
-        break;
-      default:
-        unhandled("read", look);
-    }
-    if (Date.now() > deadline) {
-      return false;
-    }
-    await Bun.sleep(500);
-  }
-};
+/** Whether the stage's port is free within `waitMs`, asked every {@link LET_GO_POLL_MS}: a server an earlier daemon left lets go of it at its next beat. Something that holds the port and does not answer holds it. */
+const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
+  lookUntil(
+    {
+      every: Duration.millis(LET_GO_POLL_MS),
+      deadlineMs: waitMs,
+      until: (look: Bounded<boolean>) =>
+        look.kind === "answered" && !look.value,
+    },
+    healthy(stage)
+  ).pipe(Effect.map((poll) => poll.kind === "found"));
 
 /** The stage in `error` with why, started again only when someone asks for it ({@link wake}); the hub told. */
 function inError(stage: Stage, why: string): void {
@@ -1474,52 +1639,32 @@ function inError(stage: Stage, why: string): void {
  * starts it ({@link wake}).
  */
 function failedStart(stage: Stage, why: string): void {
-  if (stage.stopping) {
-    return;
-  }
   kill(stage);
   inError(stage, why);
 }
 
-/** A start found its port held: in `error` with why, and the hub told. */
-function refusedStart(stage: Stage, why: string): never {
-  inError(stage, why);
-  throw new StageRefusal(why);
-}
+/** A start found its port held, or its install failed: in `error` with why, the hub told, and the start fails with a {@link StageRefusal}. */
+const refusedStart = (stage: Stage, why: string): Effect.Effect<never, Error> =>
+  Effect.suspend(() => {
+    inError(stage, why);
+    return Effect.fail(new StageRefusal(why));
+  });
 
-/**
- * Whether a server's port listens, asked one try at a time while `waiting`
- * holds and `child` is still the stage's; false once either ends first.
- */
-const servesBy = async (
-  stage: Stage,
-  child: Stage["child"],
-  waiting: () => boolean
-): Promise<boolean> => {
-  while (waiting() && stage.child === child) {
-    const look = await healthy(stage, SERVE_ASK_MS);
-    if (look.kind === "answered" && look.value) {
-      return true;
-    }
-    await Bun.sleep(SERVE_POLL_MS);
-  }
-  return false;
-};
+/** A server's start until its port listens, asked one look at a time, each {@link SERVE_POLL_MS} after the last; its life's end or its start's deadline ends it first. */
+const servesBy = (stage: Stage): Effect.Effect<void> =>
+  lookUntil(
+    {
+      every: Duration.millis(SERVE_POLL_MS),
+      until: (look: Bounded<boolean>) => look.kind === "answered" && look.value,
+    },
+    healthy(stage)
+  ).pipe(Effect.asVoid);
 
-/**
- * Starts the stage in its boundary; settles once it serves (the host says
- * so, or a server's port listens), rejects with why it did not. A server
- * whose port already listens is never started: something else serves it.
- */
 /** Whether a stage holds, or is about to hold, its memory: live, or on its way there. */
 const holdsMemory = (stage: Stage): boolean =>
   stage.status === "live" ||
   stage.status === "starting" ||
   stage.status === "waking";
-
-/** One start's room is weighed at a time, each on what the one before left ({@link roomFor}). */
-let weighing: Promise<void> = Promise.resolve();
-
 /**
  * Memory of stages put to sleep a moment ago that the free figure may not
  * count yet: each until its kill's grace ({@link KILL_GRACE_MS}) and as long
@@ -1530,32 +1675,54 @@ let freeing: { bytes: number; until: number }[] = [];
 /** How often the live previews are measured ({@link measure}) while any is live. Ours: a minute keeps a figure fresh at one read of the process table. */
 const MEASURE_MS = 60_000;
 
-let measuring: ReturnType<typeof setInterval> | undefined;
+/** The live previews measured ({@link keepMeasuring}), while any is live. */
+let measuring = false;
 
-/** Measures every live stage each {@link MEASURE_MS}, from now until none is live. */
-function keepMeasuring(): void {
-  measuring ??= setInterval(() => {
-    const live = [...stages.values()].filter(
-      (stage) => stage.status === "live"
-    );
-    if (live.length === 0) {
-      clearInterval(measuring);
-      measuring = undefined;
-      return;
-    }
+/** The live stages measured once (preview-room.ts `measure`); whether any was live, a failure said. */
+const measureLive = Effect.suspend(() => {
+  const live = [...stages.values()].filter((stage) => stage.status === "live");
+  if (live.length === 0) {
+    return Effect.succeed(false);
+  }
+  return fromPromise(() =>
     measure(
       live.map((stage) => ({
         boundary: stage.boundary.id,
         key: stage.key,
         kind: stage.runs.kind,
       }))
-    ).catch((error) => {
-      console.warn(
-        `[stage] the live previews' memory was not measured: ${error instanceof Error ? error.message : String(error)}`
-      );
-    });
-  }, MEASURE_MS);
-  measuring.unref();
+    )
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning(
+        `[stage] the live previews' memory was not measured: ${error.message}`
+      )
+    ),
+    Effect.as(true)
+  );
+});
+
+/** Measures every live stage each {@link MEASURE_MS}, the first a whole spell from now, until a look finds none live. */
+function keepMeasuring(): void {
+  if (measuring) {
+    return;
+  }
+  measuring = true;
+  runFork(
+    Effect.sleep(Duration.millis(MEASURE_MS)).pipe(
+      Effect.andThen(
+        Effect.repeat(measureLive, {
+          schedule: Schedule.spaced(Duration.millis(MEASURE_MS)),
+          while: (anyLive) => anyLive,
+        })
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          measuring = false;
+        })
+      )
+    )
+  );
 }
 
 /**
@@ -1567,10 +1734,8 @@ function keepMeasuring(): void {
  * on it reconnects, and would wake it again at once. A start is never
  * refused: when nothing is left to put to sleep it starts anyway, said.
  */
-async function roomFor(stage: Stage): Promise<void> {
-  const turn = weighing.then(() => weigh(stage));
-  weighing = turn.catch(() => undefined);
-  await turn;
+function roomFor(stage: Stage): void {
+  weigh(stage);
   keepMeasuring();
 }
 
@@ -1627,174 +1792,214 @@ function weigh(stage: Stage): void {
   }
 }
 
-async function start(stage: Stage): Promise<void> {
-  stage.stopping = false;
+/**
+ * A stage's process, spawned in its boundary and held by the scope it is
+ * opened in (the stage's life): kept as the stage's own while it lasts, its
+ * process group ended as the scope closes ({@link endGroup}).
+ */
+const spawned = (
+  stage: Stage,
+  exec: string
+): Effect.Effect<ChildProcess, never, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const [command, env] = commandOf(stage);
+      stage.startedAt = Date.now();
+      const child = spawn(exec, [command], {
+        cwd: stage.root,
+        detached: true,
+        // The executor enters the boundary in `$PWD`. Its mark goes with it to
+        // everything the server starts in there: what of the boundary's work is
+        // this server's, which moves with a handover (boundary/servers.ts
+        // `serversIn`).
+        env: {
+          ...hostEnvironment(),
+          PWD: stage.root,
+          ...env,
+          [CAWCO_ENV.stageServer]: stage.key,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      stage.child = child;
+      // The agent's own, as its landing's commands are: a session's sweep of
+      // the workspace (an interrupt, a stop, its items' end) leaves it serving
+      // (boundary/work.ts `agentServerStarted`). On Linux its environment names no
+      // session; on the Mac, where the sweep reads the workspace's whole work,
+      // only this mark spares it. It is the agent's until the process ends.
+      const executor = spawnedPid(child);
+      if (executor !== undefined) {
+        const release = agentServerStarted(stage.boundary.id, executor);
+        child.once("exit", release);
+        child.once("error", release);
+      }
+      return child;
+    }),
+    (child) => Effect.sync(() => endGroup(stage, child))
+  );
+
+/** What a stage's process says while its life lasts: that it serves (a sheet's host's `ready`), and why it ended, once it has. */
+interface Said {
+  /** Why it ended: its host's `fatal`, its last words, or its status. */
+  readonly ended: Deferred.Deferred<string>;
+  /** Its host said `ready`. */
+  readonly ready: Deferred.Deferred<void>;
+}
+
+/**
+ * The stage's process heard while the scope it is opened in lasts: its
+ * words kept to say why it ended, its host's words read ({@link heard}),
+ * its end. Its listeners come off as the scope closes, so a process the
+ * stage let go of (a restart, a sleep, a stop) is no longer heard: its end
+ * is no crash of the one that replaced it.
+ */
+const hearing = (
+  stage: Stage,
+  child: ChildProcess
+): Effect.Effect<Said, never, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const said: Said = {
+        ended: Deferred.makeUnsafe<string>(),
+        ready: Deferred.makeUnsafe<void>(),
+      };
+      const tail = newTail();
+      let fatal: string | undefined;
+      const keep = (chunk: Buffer) => {
+        writeTail(tail, chunk.toString("utf8"), OUTPUT_TAIL_KEPT);
+      };
+      let partial = "";
+      // A server says nothing CawCo reads: its words are kept to say why it
+      // ended, and it serves once its port listens.
+      const out =
+        stage.runs.kind === "serve"
+          ? keep
+          : (chunk: Buffer) => {
+              const lines = (partial + chunk.toString("utf8")).split("\n");
+              partial = lines.pop() ?? "";
+              for (const line of lines) {
+                const word = hostWord(line);
+                if (word?.cawco === "fatal") {
+                  fatal = word.message;
+                } else if (word && heard(stage, word)) {
+                  Deferred.doneUnsafe(said.ready, Effect.void);
+                }
+              }
+            };
+      const failed = (error: Error) => {
+        Deferred.doneUnsafe(said.ended, Effect.succeed(error.message));
+      };
+      const exited = (code: number | null, ended: NodeJS.Signals | null) => {
+        const why =
+          fatal ??
+          (cutShort(
+            lastLines(
+              saidTail(tail)
+                .split("\n")
+                .filter((line) => line.trim()),
+              3,
+              " "
+            ),
+            400
+          ) ||
+            `it ended (${ended ?? `status ${code}`})`);
+        Deferred.doneUnsafe(said.ended, Effect.succeed(why));
+      };
+      // Each chunk it writes is a sign of its life to the reads of it in flight.
+      const heardFrom = () => {
+        for (const hear of stage.hearers) {
+          hear();
+        }
+      };
+      child.stderr?.on("data", keep);
+      child.stdout?.on("data", out);
+      child.stderr?.on("data", heardFrom);
+      child.stdout?.on("data", heardFrom);
+      child.on("error", failed);
+      child.on("exit", exited);
+      return {
+        said,
+        off: () => {
+          child.stderr?.off("data", keep);
+          child.stdout?.off("data", out);
+          child.stderr?.off("data", heardFrom);
+          child.stdout?.off("data", heardFrom);
+          child.off("error", failed);
+          child.off("exit", exited);
+        },
+      };
+    }),
+    ({ off }) => Effect.sync(off)
+  ).pipe(Effect.map(({ said }) => said));
+
+/**
+ * Starts the stage in its life ({@link begin}): its project installed, its
+ * port free, its process spawned; done once it serves (the host says so,
+ * or a server's port listens), failed with why it did not. A server whose
+ * port already listens is never started: something else serves it. Once it
+ * serves, its end is a crash ({@link crashed}); before, a failed start
+ * ({@link failedStart}).
+ */
+const starting = Effect.fnUntraced(function* (
+  stage: Stage,
+  life: Scope.Scope
+): Effect.fn.Return<void, Error> {
   // Every stage starts on its project as its lockfile names it: one whose
   // workspace was fast-forwarded past its install served a 500 on every
   // page (2026-10-29). A place's starts on its checkout as it is now: one
   // woken after its sleep has missed every edit since, and its clone may
   // have retired meanwhile (stage-clone.ts), which this cuts again. An
   // install that fails is the stage's error, in the installer's words.
-  try {
-    await installFor(stage);
-  } catch (error) {
-    refusedStart(stage, error instanceof Error ? error.message : String(error));
-  }
+  yield* fromPromise(() => installFor(stage)).pipe(
+    Effect.catch((error) => refusedStart(stage, error.message))
+  );
   if (stage.runs.kind === "sheet") {
-    await writeHost(stage);
+    yield* fromPromise(() => writeHost(stage));
     // The host a failed health look ended (`crashed` → `kill`: its
     // executor's TERM has the boundary's runner TERM the host's group, then
     // KILL it 4 s on, boundary/runner.ts `runnerText` `cancel`) lets go of the port
     // first: one hung there holds it, and a replacement started beside it
     // only says "Port … is already in use" until its restarts are spent.
-    if (!(await letGo(stage, HOST_LET_GO_MS))) {
-      refusedStart(
+    if (!(yield* portLetGo(stage, HOST_LET_GO_MS))) {
+      return yield* refusedStart(
         stage,
         `port ${stage.port} in this workspace is still held ${HOST_LET_GO_MS / 1000}s after its stage was ended, so its host wasn't started again. Stop what holds it, then show the canvas again.`
       );
     }
-  } else if (!(await letGo(stage, SERVE_LET_GO_MS))) {
-    refusedStart(
+  } else if (!(yield* portLetGo(stage, SERVE_LET_GO_MS))) {
+    return yield* refusedStart(
       stage,
       `port ${stage.port} in this workspace is already in use, so something else serves it and \`${stage.runs.command}\` wasn't started. Stop that server, or serve on another port.`
     );
   }
-  await roomFor(stage);
-  const boundary = await ensureBoundary(stage.boundary);
-  const [command, env] = commandOf(stage);
-  stage.startedAt = Date.now();
-  const child = spawn(boundary.exec, [command], {
-    cwd: stage.root,
-    detached: true,
-    // The executor enters the boundary in `$PWD`. Its mark goes with it to
-    // everything the server starts in there: what of the boundary's work is
-    // this server's, which moves with a handover (boundary/servers.ts
-    // `serversIn`).
-    env: {
-      ...hostEnvironment(),
-      PWD: stage.root,
-      ...env,
-      [CAWCO_ENV.stageServer]: stage.key,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  stage.child = child;
-  // The agent's own, as its landing's commands are: a session's sweep of
-  // the workspace (an interrupt, a stop, its items' end) leaves it serving
-  // (boundary/work.ts `agentServerStarted`). On Linux its environment names no
-  // session; on the Mac, where the sweep reads the workspace's whole work,
-  // only this mark spares it.
-  const executor = spawnedPid(child);
-  if (executor !== undefined) {
-    const release = agentServerStarted(stage.boundary.id, executor);
-    child.once("exit", release);
-    child.once("error", release);
-  }
-  const said = newTail();
-  let fatal: string | undefined;
-  // Whether this start served: only a stage that served and then ended is
-  // started again; one that never served fails the same way again.
-  let served = false;
-  const keep = (chunk: Buffer) => {
-    writeTail(said, chunk.toString("utf8"), STDERR_KEPT);
-  };
-  child.stderr?.on("data", keep);
-  const ready = await readWithin(
+  roomFor(stage);
+  const boundary = yield* fromPromise(() => ensureBoundary(stage.boundary));
+  const child = yield* Scope.provide(spawned(stage, boundary.exec), life);
+  const said = yield* Scope.provide(hearing(stage, child), life);
+  const ended = Deferred.await(said.ended);
+  const serves =
+    stage.runs.kind === "serve" ? servesBy(stage) : Deferred.await(said.ready);
+  // Why it did not serve: it ended first, or no answer in time; none once it serves.
+  const unserved = yield* boundedRead(
     STAGE_READY_MS,
-    (signal) =>
-      new Promise<void>((done, fail) => {
-        let settled = false;
-        const settle = (error?: Error) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          if (error) {
-            fail(error);
-          } else {
-            served = true;
-            done();
-          }
-        };
-        // Let go at the deadline: what comes after is no longer this start's.
-        signal.addEventListener(
-          "abort",
-          () => {
-            settled = true;
-          },
-          { once: true }
-        );
-        if (stage.runs.kind === "serve") {
-          // A server says nothing CawCo reads: its words are kept to say why it
-          // ended, and it serves once its port listens.
-          child.stdout?.on("data", keep);
-          servesBy(stage, child, () => !settled).then(
-            (serves) => {
-              if (serves && !settled && stage.child === child) {
-                up(stage);
-                settle();
-              }
-            },
-            () => undefined
-          );
-        } else {
-          let partial = "";
-          child.stdout?.on("data", (chunk: Buffer) => {
-            const lines = (partial + chunk.toString("utf8")).split("\n");
-            partial = lines.pop() ?? "";
-            for (const line of lines) {
-              const word = hostWord(line);
-              if (word?.cawco === "fatal") {
-                fatal = word.message;
-              } else if (word && heard(stage, word)) {
-                settle();
-              }
-            }
-          });
-        }
-        // Only the stage's own child: one the daemon took down (a restart, a
-        // sleep, a stop) is no crash of the one that replaced it.
-        child.on("error", (error) => {
-          if (stage.child !== child) {
-            return;
-          }
-          settle(error);
-          (served ? crashed : failedStart)(stage, error.message);
-        });
-        child.on("exit", (code, ended) => {
-          if (stage.child !== child) {
-            return;
-          }
-          const why =
-            fatal ??
-            (cutShort(
-              lastLines(
-                saidTail(said)
-                  .split("\n")
-                  .filter((line) => line.trim()),
-                3,
-                " "
-              ),
-              400
-            ) ||
-              `it ended (${ended ?? `status ${code}`})`);
-          settle(new Error(why));
-          (served ? crashed : failedStart)(stage, why);
-        });
-      })
+    Effect.raceFirst(Effect.as(serves, undefined), ended)
+  ).pipe(
+    Effect.catchTag("Unanswered", () =>
+      Effect.succeed(
+        `${stage.runs.kind === "sheet" ? sheetWords.toolchains[stage.runs.toolchain] : `port ${stage.port}`} didn't answer within ${STAGE_READY_MS / 1000}s`
+      )
+    )
   );
-  switch (ready.kind) {
-    case "answered":
-      return;
-    case "unanswered": {
-      const why = `${stage.runs.kind === "sheet" ? sheetWords.toolchains[stage.runs.toolchain] : `port ${stage.port}`} didn't answer within ${STAGE_READY_MS / 1000}s`;
-      failedStart(stage, why);
-      throw new Error(why);
-    }
-    default:
-      unhandled("read", ready);
+  if (unserved !== undefined) {
+    failedStart(stage, unserved);
+    return yield* Effect.fail(new Error(unserved));
   }
-}
+  yield* up(stage, life);
+  // Only a stage that served and then ended is started again; one that never served fails the same way again.
+  yield* Effect.forkIn(
+    ended.pipe(Effect.flatMap((why) => Effect.sync(() => crashed(stage, why)))),
+    life
+  );
+});
 
 /** The stage at `found`'s toolchain root, kept from before or made now; started or woken by `by`, and waited on. */
 async function stageAtRoot(found: StagePlace, by: string): Promise<Stage> {
@@ -1852,18 +2057,16 @@ export async function ensureStage(
   const rel = relative(stage.root, story);
   const all = stories.map((one) => relative(stage.root, one));
   const [sheet, weight, { errors, ...report }] = await Promise.all([
-    answerOf(
+    answered(
       stage,
       `${STORIES_PATH}?file=${encodeURIComponent(rel)}`,
-      "moving",
       `read ${rel}'s stories`,
       SheetReadSchema
     ),
     sheetWeight(stage, rel),
-    answerOf(
+    answered(
       stage,
       `${REPORT_PATH}?${all.map((one) => `file=${encodeURIComponent(one)}`).join("&")}`,
-      "moving",
       "read what a browser drew",
       ReportAnswerSchema
     ),
@@ -1904,10 +2107,9 @@ async function pagesLooked(
       (moved?.[kind] ?? []).map((one): [string, string] => [kind, one])
     ),
   ];
-  const { errors } = await answerOf(
+  const { errors } = await answered(
     stage,
     `${PAGES_PATH}?${new URLSearchParams(asked)}`,
-    "moving",
     "compile the design's pages",
     PagesLookedSchema
   );
@@ -1954,7 +2156,7 @@ export async function ensureDesign(
  * - none when a move names a file its Vite starts its server again for
  *   (`restartsOn`, its config and env files): told one, Vite closes its
  *   server with every connection on it, the look's own among them, which
- *   reached the daemon as a bare ECONNRESET (obelisk, 2026-11-22 12:47: a
+ *   reached the daemon as a bare ECONNRESET (build-box, 2026-11-22 12:47: a
  *   new design's `added` named its vite.config.mjs). The stage is started
  *   again here instead, and waited on, and its new Vite reads every file;
  * - else every move, so a write a few milliseconds after the one before
@@ -1987,10 +2189,9 @@ async function sheetWeight(
   stage: Stage,
   rel: string
 ): Promise<SheetWeight | null> {
-  const { weight } = await answerOf(
+  const { weight } = await answered(
     stage,
     `${WEIGHT_PATH}?file=${encodeURIComponent(rel)}`,
-    "moving",
     `read what ${rel} loads`,
     z.object({ weight: SheetWeightSchema.nullable() })
   );
@@ -2013,7 +2214,10 @@ export async function writeSheet(
   ports: StagePorts,
   workspace: WorkspaceRef,
   write: SheetWrite
-): Promise<SheetWritten> {
+): Promise<StageWritten> {
+  if ("tune" in write) {
+    return await keepTune(ports, workspace, write);
+  }
   const tree = await treeOf(workspace, ports);
   const stories = write.files.map((file) => storyPath(tree, file));
   const [first] = stories;
@@ -2023,10 +2227,9 @@ export async function writeSheet(
   const stage = await storyStage(tree, first, "a write");
   const files = stories.map((story) => relative(stage.root, story));
   const written = () =>
-    answerOf(
+    answered(
       stage,
       WRITE_PATH,
-      "moving",
       `write ${files.join(", ")}`,
       SheetWrittenSchema,
       { ...write, files }
@@ -2042,6 +2245,94 @@ export async function writeSheet(
   return { ...done, file: join(stage.dir, done.file) };
 }
 
+/** A stage's answer to a keep, read by core stage-tune's own reader. */
+const TuneWrittenSchema = z.custom<TuneWritten>(
+  (value) => tuneWrittenOf(value) !== null,
+  "a keep's written changes"
+);
+/** A stage's answer to a trace, read by core stage-tune's own reader. */
+const TuneTracedSchema = z.custom<TuneTraced>(
+  (value) => tuneTracedOf(value) !== null,
+  "a trace of a tuned element"
+);
+
+/**
+ * The stage whose toolchain root holds `dir` (from the clone's root: a
+ * design graph's stage, a served preview's folder), started or woken, its
+ * project installed first: the one that traces and writes Tune's changes
+ * there (core stage-tune.ts).
+ */
+async function tuneStage(tree: Tree, dir: string, by: string): Promise<Stage> {
+  const abs = inTree(tree, dir, "Tune writes inside it.");
+  await installedFor(tree, abs);
+  return await stageAtRoot(stageFor(tree, join(abs, "package.json"), true), by);
+}
+
+/**
+ * A Tune keep (core stage-tune `TuneKeep`) written by the stage of `dir`
+ * inside the workspace's boundary, on Save's path: each change written into
+ * the source line that sets it, or refused saying why. A place's files are
+ * copied to its checkout in the same turn as its mirror, as a story write's
+ * is; each file is named from the clone's root.
+ */
+async function keepTune(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  write: Extract<SheetWrite, { tune: unknown }>
+): Promise<TuneWritten> {
+  const tree = await treeOf(workspace, ports);
+  const stage = await tuneStage(tree, write.dir, "a keep");
+  const written = () =>
+    answered(
+      stage,
+      WRITE_PATH,
+      `keep ${write.tune.changes.length} tuned values`,
+      TuneWrittenSchema,
+      write
+    );
+  const done =
+    workspaceIdKind(workspace.id) === "place"
+      ? await inCloneTurn(tree.boundary.id, async () => {
+          const made = await written();
+          for (const file of new Set(made.tuned.map((one) => one.file))) {
+            await copyBack(workspace, tree, join(stage.root, file));
+          }
+          return made;
+        })
+      : await written();
+  return {
+    ...done,
+    tuned: done.tuned.map((one) => ({
+      ...one,
+      file: join(stage.dir, one.file),
+    })),
+  };
+}
+
+/**
+ * One clicked element traced by the stage of `dir` (core stage-tune
+ * `TuneAsk`): where each of its values is set in source, the steps, and
+ * what each scope writes and moves. The page asks it through the hub on
+ * its own origin; the stage is started or woken for it.
+ */
+export async function traceTune(
+  ports: StagePorts,
+  workspace: WorkspaceRef,
+  dir: string,
+  ask: TuneAsk
+): Promise<TuneTraced> {
+  const tree = await treeOf(workspace, ports);
+  const stage = await tuneStage(tree, dir, "a trace");
+  used(stage, "a trace");
+  return await answered(
+    stage,
+    TUNE_PATH,
+    "trace a tuned element",
+    TuneTracedSchema,
+    ask
+  );
+}
+
 /**
  * A canvas of `ask.files` (each from the clone's root) read by the daemon in
  * the machine's own Chromium on its workspace's stage (stage-render.ts),
@@ -2053,7 +2344,9 @@ export async function writeSheet(
 export async function renderStage(
   ports: StagePorts,
   workspace: WorkspaceRef,
-  ask: RenderAsk
+  ask: RenderAsk,
+  /** Its asker's: aborts once the hub lets the render go, which answers what it drew by then. */
+  signal: AbortSignal
 ): Promise<Rendered> {
   const tree = await treeOf(workspace, ports);
   const stories = ask.files.map((file) => storyPath(tree, file));
@@ -2078,10 +2371,13 @@ export async function renderStage(
   used(stage, "a render");
   const release = viewing(stage);
   try {
-    return await renderCanvas(stage.key, reached, stage.port, {
-      ...ask,
-      files,
-    });
+    return await renderCanvas(
+      stage.key,
+      reached,
+      stage.port,
+      { ...ask, files },
+      signal
+    );
   } finally {
     release();
   }
@@ -2099,7 +2395,9 @@ export async function renderStage(
 export async function drawServed(
   ports: StagePorts,
   workspace: WorkspaceRef,
-  ask: ServedPicture
+  ask: ServedPicture,
+  /** Its asker's: the hub's let-go stops the picture where it is drawn. */
+  signal: AbortSignal
 ): Promise<{ png: string; cut?: PictureCut }> {
   await ensureServed(ports, workspace, ask.serve, "its author's read");
   const stage = stages.get(serveKey(workspace.id, ask.serve.port));
@@ -2119,7 +2417,8 @@ export async function drawServed(
     return await drawPage(
       `http://127.0.0.1:${listener ? listener.port : stage.port}${ask.path}`,
       ask.width,
-      ask.name
+      ask.name,
+      signal
     );
   } finally {
     release();
@@ -2127,11 +2426,8 @@ export async function drawServed(
   }
 }
 
-/** How long a warm-up's ask for one canvas's Preview page may take, its graph's cold walk inside it. Ours: caw-panel's 839-module graph answered 1.5 s in, cold. */
-const WARM_WAIT_MS = 60_000;
-
 /** Each canvas's Preview page asked of its stage and not answered yet, by stage and address: a warm-up of it asked meanwhile joins the one walk. */
-const warming = new Map<string, Promise<void>>();
+const warming = makeJoin<string, void, Error>();
 
 /**
  * Canvas `files` (from the stage's root) asked of its stage as a decision
@@ -2140,19 +2436,14 @@ const warming = new Map<string, Promise<void>>();
  * own `warmupRequest`), so the Preview's first open finds every module
  * transformed. One walk per stage and canvas at a time.
  */
-function walkedAsEmbed(stage: Stage, files: string[]): Promise<void> {
+const walkedAsEmbed = (
+  stage: Stage,
+  files: string[]
+): Effect.Effect<void, Error> => {
   const path = `${canvasPath(files, {})}&by=embed`;
-  const key = `${stage.key} ${path}`;
-  const under = warming.get(key);
-  if (under) {
-    return under;
-  }
-  const walk = askStage(
-    stage,
-    path,
-    WARM_WAIT_MS,
-    "serve its canvas page",
-    async (response, cut) => {
+  return warming.run(
+    `${stage.key} ${path}`,
+    askStage(stage, path, "serve its canvas page", async (response, cut) => {
       try {
         await response.text();
       } catch (error) {
@@ -2161,19 +2452,19 @@ function walkedAsEmbed(stage: Stage, files: string[]): Promise<void> {
       if (!response.ok) {
         throw new Error(`its canvas page answered ${response.status}`);
       }
-    }
-  )
-    .then((asked) => {
-      if (asked.kind === "unanswered") {
-        throw new Error(
-          `its canvas page did not answer within ${WARM_WAIT_MS / 1000} s`
-        );
-      }
-    })
-    .finally(() => warming.delete(key));
-  warming.set(key, walk);
-  return walk;
-}
+    }).pipe(
+      Effect.catchTag("Unanswered", (read) =>
+        Effect.fail(
+          new Error(
+            read.reason === "dead"
+              ? stageRenderWords.warmEnded
+              : stageRenderWords.warmQuiet(secondsOf(QUIET_MS))
+          )
+        )
+      )
+    )
+  );
+};
 
 /**
  * A stage warmed for a decision page as it goes out (core `StageWarm`):
@@ -2211,17 +2502,20 @@ export async function warmStage(
       return;
     }
     const stage = await storyStage(tree, first, warm.by);
-    await Promise.all(
-      canvases.map((stories) =>
-        walkedAsEmbed(
-          stage,
-          stories.map((story) => relative(stage.root, story))
-        )
+    await runPromise(
+      Effect.all(
+        canvases.map((stories) =>
+          walkedAsEmbed(
+            stage,
+            stories.map((story) => relative(stage.root, story))
+          )
+        ),
+        { concurrency: "unbounded", discard: true }
       )
     );
   } catch (error) {
     console.warn(
-      `[stage] ${workspace.id.slice(0, 8)}: not warmed for ${warm.by}: ${error instanceof Error ? error.message : String(error)}`
+      `[stage] ${shortId(workspace.id)}: not warmed for ${warm.by}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 }
@@ -2275,10 +2569,9 @@ export async function stageComponents(
       query.set(key, value);
     }
   }
-  const map = await answerOf(
+  const map = await answered(
     stage,
     `${COMPONENTS_PATH}?${query}`,
-    MAP_WAIT_MS,
     "map its components",
     DesignMapSchema
   );
@@ -2345,7 +2638,7 @@ const used = (stage: Stage, by: string): void => {
   const quiet = Date.now() - stage.lastUse;
   if (quiet >= QUIET_SAID_MS) {
     console.info(
-      `[stage] ${stage.workspace.id.slice(0, 8)} ${stage.dir}: used by ${by} after ${Math.round(quiet / 60_000)} min quiet`
+      `[stage] ${shortId(stage.workspace.id)} ${stage.dir}: used by ${by} after ${Math.round(quiet / 60_000)} min quiet`
     );
   }
   stage.lastUse = Date.now();
@@ -2376,11 +2669,10 @@ async function wake(stage: Stage, by: string, restart = true): Promise<void> {
   if (!stage.ready || stage.status === "error" || stage.status === "asleep") {
     stage.status = stage.slept ? "waking" : "starting";
     stage.slept = false;
-    stage.restarts = 0;
+    stage.restarts = undefined;
     stage.message = undefined;
     tell(stage);
-    stage.ready = start(stage);
-    stage.ready.catch(() => undefined);
+    stage.ready = begin(stage, (life) => starting(stage, life));
   }
   try {
     await stage.ready;
@@ -2552,7 +2844,7 @@ export async function sourceEnded(source: PreviewSource): Promise<boolean> {
     return false;
   }
   if (stage.status === "live") {
-    const look = await healthy(stage, HEALTH_WAIT_MS);
+    const look = await runPromise(healthy(stage));
     // One that serves keeps its restarts' count: only a whole look's time
     // live starts it afresh.
     if (stage.status === "live" && !(look.kind === "answered" && look.value)) {
@@ -2576,7 +2868,7 @@ function viewing(stage: Stage): () => void {
   stage.lookedAt = Date.now();
   // What keeps a stage awake, said as it changes.
   console.info(
-    `[stage] ${stage.workspace.id.slice(0, 8)} ${stage.dir}: ${stage.viewers} viewer(s)`
+    `[stage] ${shortId(stage.workspace.id)} ${stage.dir}: ${stage.viewers} viewer(s)`
   );
   let released = false;
   return () => {
@@ -2585,7 +2877,7 @@ function viewing(stage: Stage): () => void {
       stage.viewers -= 1;
       stage.lastUse = Date.now();
       console.info(
-        `[stage] ${stage.workspace.id.slice(0, 8)} ${stage.dir}: ${stage.viewers} viewer(s)`
+        `[stage] ${shortId(stage.workspace.id)} ${stage.dir}: ${stage.viewers} viewer(s)`
       );
     }
   };
@@ -2593,9 +2885,8 @@ function viewing(stage: Stage): () => void {
 
 /** Ends one stage and forgets it: its process group, its bridge. */
 function stopOne(stage: Stage): void {
-  stage.stopping = true;
   kill(stage);
-  closeBridge(bridgeName(stage)).catch(() => undefined);
+  bridgeLetGo(stage);
   if (stages.get(stage.key) === stage) {
     stages.delete(stage.key);
   }
@@ -2625,7 +2916,7 @@ export function stopServed(workspace: string, port: number): boolean {
     return false;
   }
   console.info(
-    `[stage] ${workspace.slice(0, 8)} ${stageWords(stage)}: stopped, as no artifact is served from it now`
+    `[stage] ${shortId(workspace)} ${stageWords(stage)}: stopped, as no artifact is served from it now`
   );
   stopOne(stage);
   return true;
@@ -2648,7 +2939,7 @@ export async function keepPins(moving: readonly string[]): Promise<number> {
   for (const design of await designsGone()) {
     await unpin(design).catch((error: unknown) =>
       console.warn(
-        `[stage] design ${design.slice(0, 8)}: its folder is gone, and it could not be let go; the next list tries again: ${error instanceof Error ? error.message : String(error)}`
+        `[stage] design ${shortId(design)}: its folder is gone, and it could not be let go; the next list tries again: ${error instanceof Error ? error.message : String(error)}`
       )
     );
   }
@@ -2662,7 +2953,7 @@ export async function keepPins(moving: readonly string[]): Promise<number> {
       gone += 1;
     } catch (error) {
       console.warn(
-        `[stage] pin ${pin.slice(0, 8)}: the hub keeps its files now, and it could not be let go; the next list tries again: ${error instanceof Error ? error.message : String(error)}`
+        `[stage] pin ${shortId(pin)}: the hub keeps its files now, and it could not be let go; the next list tries again: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
@@ -2682,10 +2973,15 @@ export async function unpin(tree: string): Promise<void> {
  * an agent's read or the hub's serve call (`wakeSource`, `ensureStage`,
  * `ensureServed`), as a stage asleep does. Starting each that answered at the
  * restart started every pin's server and stage host again at every agent
- * start, 13 times on obelisk on 19 Nov, each a load spike of its own.
+ * start, 13 times on build-box on 19 Nov, each a load spike of its own.
  */
-export function endStages(): void {
+const endStages = (): void => {
   for (const stage of [...stages.values()]) {
     stopOne(stage);
   }
-}
+};
+
+/** {@link endStages} as the agent's layer closes (agent-layer.ts), before the supervisor detaches. */
+export const StagesLayer = Layer.effectDiscard(
+  Effect.addFinalizer(() => Effect.sync(endStages))
+);

@@ -8,9 +8,10 @@
  * tokens", core accounts.ts `tokenWords`) and the harness by its name; what
  * the model and agents read, whole ("137,000").
  */
+
+import { andList } from "@cawco/providers/names";
 import type { ContextLine, FilingStage, FilingWrote } from "../context-filing";
 import { harnessName } from "../harness/kinds";
-import { andList } from "./helpers";
 
 const NUMBER = new Intl.NumberFormat("en-US");
 
@@ -46,7 +47,6 @@ const wroteWords = (wrote: FilingWrote): string => {
       : []),
     ...(wrote.todos > 0 ? [counted(wrote.todos, "to-do", "to-dos")] : []),
     ...(wrote.tasks > 0 ? [counted(wrote.tasks, "task", "tasks")] : []),
-    ...(wrote.notes > 0 ? [counted(wrote.notes, "note", "notes")] : []),
   ];
   return parts.length > 0
     ? `Wrote ${andList(parts)}.`

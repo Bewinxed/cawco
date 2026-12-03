@@ -16,6 +16,7 @@ import type {
 } from "@cawco/core/protocol";
 import { type PageLinks, pageLinksOf } from "@cawco/core/reference-faces";
 import type { SheetRead, StoryOp } from "@cawco/core/stage";
+import { type ComparedStill, comparedStillOf } from "@cawco/core/stage-graph";
 import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
@@ -104,6 +105,40 @@ export async function keepThumbnail(
   );
 }
 
+/**
+ * The state a design graph's Compare stands beside the live drawing, as the
+ * hub's own render draws it at `width` in `scheme` (`story`: `file:Story`):
+ * its picture and its parts (core `ComparedStill`). Let go once `signal`
+ * aborts, which lets the hub's render go too.
+ */
+export async function comparedStill(
+  instanceId: string,
+  id: string,
+  at: { scheme: "light" | "dark"; story: string; width: number },
+  signal: AbortSignal
+): Promise<ComparedStill | null> {
+  const said = await hubData(
+    hub.api
+      .instances({ id: instanceId })
+      .artifacts({ artifact: id })
+      .compared.get({ query: at, fetch: { signal } })
+  );
+  return comparedStillOf(said);
+}
+
+/** A page's thumbnail drawn by the hub in both schemes and kept (Files' pages no pane has drawn). */
+export async function drawThumbnail(
+  instanceId: string,
+  id: string
+): Promise<void> {
+  await hubDone(
+    hub.api
+      .instances({ id: instanceId })
+      .artifacts({ artifact: id })
+      .thumbnail.draw.post()
+  );
+}
+
 /** The hub's refusal of a read or a show of an artifact, in its own words, with its status: a 404 is an artifact no longer there, which no retry brings back. */
 export class ArtifactRefused extends Error {
   readonly status: number;
@@ -160,13 +195,15 @@ export async function removeArtifact(
 /**
  * This tab's word to the hub that its pane has artifact `id` on screen at the
  * open frame's `revision`, or why it could not load it: the agent's
- * artifact_create and artifact_show answer from it.
+ * artifact_create and artifact_show answer from it. `taking`: its frame is
+ * taking the page in still (mounted, or at a load event), which keeps the
+ * show waiting for the word that ends it.
  */
 export async function artifactShown(
   instanceId: string,
   id: string,
   word: { revision: string } & (
-    { ok: true } | { ok: false; error: ShownFailure }
+    { taking: true } | { ok: true } | { ok: false; error: ShownFailure }
   )
 ): Promise<void> {
   await hubDone(

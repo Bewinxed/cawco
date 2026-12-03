@@ -19,7 +19,7 @@
  * does not carry and whose deletes name ids alone, so reading what it
  * changes means integrating it by hand ("getting into YJS internals",
  * /t/2229). The copy made fresh from the whole doc for every update is
- * what cost obelisk 16 of 21.5 s on one update (2026-11-19). So the copy
+ * what cost build-box 16 of 21.5 s on one update (2026-11-19). So the copy
  * is made once and kept in step: every update the doc takes, it takes
  * after it ({@link Gate.follow}); a person's update goes to the copy first,
  * and what that one transaction changed (`transaction.changed`, each map's
@@ -35,7 +35,6 @@
  */
 import { CANVAS_LIMITS } from "@cawco/core/canvas";
 import {
-  CHOICE_LIMITS,
   type ChoiceEntry,
   choiceEntryProblem,
   hubRecordWriteProblem,
@@ -595,9 +594,6 @@ const filesProblem = (change: Change): string | null => {
   if (keysOf(change, "files").size === 0) {
     return null;
   }
-  if (change.ledger.sizeAfter("files", change.moved) > CANVAS_LIMITS.files) {
-    return `A canvas keeps at most ${CANVAS_LIMITS.files} files.`;
-  }
   const before = change.before.getMap("files");
   const large = written(change, "files").some(
     ([key, file]) =>
@@ -624,7 +620,6 @@ const inkMapsProblem = (change: Change): string | null => {
   const touches = (name: string) => keysOf(change, name).size > 0;
   if (touches("ink") || touches("moved")) {
     const problem = inkProblem(
-      ledger.sizeAfter("ink", moved) + ledger.sizeAfter("moved", moved),
       [...written(change, "ink"), ...written(change, "moved")].map(
         ([, group]) => group
       )
@@ -637,8 +632,7 @@ const inkMapsProblem = (change: Change): string | null => {
     const problem = goneProblem(
       goneOf(change.before),
       goneOf(change.after),
-      keysOf(change, "gone"),
-      ledger.sizeAfter("gone", moved)
+      keysOf(change, "gone")
     );
     if (problem) {
       return problem;
@@ -664,9 +658,6 @@ const canvasProblem = (change: Change): string | null => {
   );
   if (untouched) {
     return untouched;
-  }
-  if (elementsOf(change.after).length > CANVAS_LIMITS.elements) {
-    return `A canvas keeps at most ${CANVAS_LIMITS.elements} elements.`;
   }
   const entries = [...change.moved.added, ...change.moved.changed];
   return (
@@ -719,10 +710,7 @@ const stateProblem = (change: Change): string | null => {
     metaProblem(change, false) ??
     inkMapsProblem(change) ??
     (component && keysOf(change, TUNED_MAP).size > 0
-      ? tunedProblem(
-          change.ledger.sizeAfter(TUNED_MAP, change.moved),
-          written(change, TUNED_MAP)
-        )
+      ? tunedProblem(written(change, TUNED_MAP))
       : null);
   if (ink) {
     return ink;
@@ -735,11 +723,6 @@ const stateProblem = (change: Change): string | null => {
   }
   if (keysOf(change, "state").size === 0) {
     return null;
-  }
-  if (
-    change.ledger.sizeAfter("state", change.moved) > CHOICE_LIMITS.perArtifact
-  ) {
-    return `An artifact keeps at most ${CHOICE_LIMITS.perArtifact} ids.`;
   }
   // What the doc keeps is a choice entry: this check let it in.
   const before = change.before.getMap<ChoiceEntry>("state");

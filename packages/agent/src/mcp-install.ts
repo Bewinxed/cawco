@@ -12,9 +12,9 @@
  * that threshold, accepts it ("lock takeover is already a very exceptional
  * case (i.e. it would typically only happen if another process was SIGKILLed
  * while holding the same lock)"), and npm 12.2.0's with-lock.js keeps it. A
- * boundary ends its sandbox with SIGKILL, and every workspace shares one npm
- * cache (agent boundary-env.ts `workspaceCacheEnv`), so one killed session held
- * every other session's browser tool for a minute.
+ * boundary ends its sandbox with SIGKILL, and every session of a workspace
+ * shares its npm cache (boundary-env.ts `workspaceStoreEnv`), so one killed
+ * session held every other session's browser tool for a minute.
  *
  * So the fleet sync installs each such package once, at its exact version,
  * with npm into a dir of its own ({@link installed}), and every harness
@@ -28,13 +28,18 @@
 import { readdir, readlink, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { fleetMcpInstallsDir } from "@cawco/core/paths/fleet";
 import { runCaptured } from "@cawco/core/run-captured";
 import { isAlive, listedPid } from "@cawco/core/signal";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
+import { Effect, Fiber } from "effect";
 import { z } from "zod";
+import { runFork } from "./daemon-runtime";
+import { fromPromise } from "./rejected";
 import { toolEnv } from "./tools";
 
 /** What a row's npx command line asks for: one package, the bin it runs, and that bin's arguments. */
@@ -298,8 +303,8 @@ const binOf = async (
   return file ? resolve(root, file) : undefined;
 };
 
-/** Installs in flight in this process, by dir: a second row of one package waits on the first. */
-const inFlight = new Map<string, Promise<string | undefined>>();
+/** Installs in flight in this process, by dir: a second row of one package joins the first. */
+const inFlight = makeJoin<string, string | undefined>();
 
 /** `name`@`version` put into `dir` by npm, through a staging dir that takes `dir`'s name only once whole. Answers npm's sentence when it fails. */
 const install = async (
@@ -379,11 +384,9 @@ export const installed = async (
     return { bin: found, dir, version };
   }
   await makeFolder(fleetMcpInstallsDir());
-  const pending =
-    inFlight.get(dir) ??
-    install(npm, run, version, dir, env).finally(() => inFlight.delete(dir));
-  inFlight.set(dir, pending);
-  const failed = await pending;
+  const failed = await inFlight.runPromise(dir, () =>
+    install(npm, run, version, dir, env)
+  );
   if (failed) {
     return { failed };
   }
@@ -494,18 +497,12 @@ const stagingAlive = (name: string): boolean => {
 /** The dirs the last sync launched from; none before a sync this process ran. */
 let named: Set<string> | undefined;
 /** The one queue every install pass and retirement runs on, one at a time. */
-let queue: Promise<void> = Promise.resolve();
-let again: ReturnType<typeof setTimeout> | undefined;
+const queue = makeLock();
+/** The next retirement pass while a dir still waits ({@link RETIRE_AGAIN_MS}), until it begins or another pass begins first. */
+let again: Fiber.Fiber<void> | undefined;
 
 /** `work` after everything before it on the queue, and before everything after. */
-const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-  const next = queue.then(work);
-  queue = next.then(
-    () => undefined,
-    () => undefined
-  );
-  return next;
-};
+const inTurn = <T>(work: () => Promise<T>): Promise<T> => queue.run(work);
 
 /** The names in `dir`; none when it is not there. */
 const entriesOf = async (dir: string): Promise<string[]> => {
@@ -567,7 +564,10 @@ const sweep = async (live: () => readonly string[]): Promise<void> => {
   if (!fleet) {
     return;
   }
-  clearTimeout(again);
+  if (again) {
+    runFork(Fiber.interrupt(again));
+    again = undefined;
+  }
   const root = fleetMcpInstallsDir();
   const entries = await entriesOf(root);
   const inUse = await installsInUse(
@@ -580,14 +580,22 @@ const sweep = async (live: () => readonly string[]): Promise<void> => {
     entries.map((entry) => retireOne(entry, inUse, sessions, fleet))
   );
   if (outcomes.includes("waiting")) {
-    again = setTimeout(() => {
-      retireInstalls(live).catch((error: unknown) =>
-        console.warn(
-          `[fleet-mcp] retiring old installs failed: ${String(error)}`
+    again = runFork(
+      Effect.sleep(RETIRE_AGAIN_MS).pipe(
+        // Begun: the pass it runs is no longer one to let go.
+        Effect.andThen(
+          Effect.sync(() => {
+            again = undefined;
+          })
+        ),
+        Effect.andThen(fromPromise(() => retireInstalls(live))),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[fleet-mcp] retiring old installs failed: ${String(error.cause)}`
+          )
         )
-      );
-    }, RETIRE_AGAIN_MS);
-    again.unref();
+      )
+    );
   }
 };
 

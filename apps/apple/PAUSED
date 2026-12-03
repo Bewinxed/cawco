@@ -1,0 +1,6 @@
+The iOS and macOS app's work is paused: leave the code under apps/apple as it is.
+
+While this file stands, `bun run check` (scripts/apple-hold-check.ts) fails a
+change that touches a file under apps/apple, except a file a generator writes
+(one whose head says "do not edit", such as Words.generated.swift) and this
+file. Delete this file to lift the hold.

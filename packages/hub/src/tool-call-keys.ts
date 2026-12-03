@@ -25,16 +25,20 @@
 
 import { createHash } from "node:crypto";
 import { TOOL_CALL_KEY_HEADER } from "@cawco/core/binary-updates";
+import { joinedBytes } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
 import {
   type CallToolResult,
   CallToolResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { Context, Deferred, Effect, Layer } from "effect";
 import { problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { z } from "zod";
+import { Db } from "./db";
 import type { ToolCallKeysDb } from "./db/tool-call-keys";
 import type { HubLifetimeShape } from "./lifetime";
+import { HubLifetime } from "./lifetime";
 
 /**
  * How long an answered key is kept. Ours: a gateway sends a call again only
@@ -42,6 +46,7 @@ import type { HubLifetimeShape } from "./lifetime";
  * `HUB_AWAY_BOUND_MS`); ten minutes is that with room, a hub restart's
  * outage (30.5 s measured on 2026-10-09) inside it.
  */
+// @limit measured: past the 90 s a tool call waits while the hub is away (HUB_AWAY_BOUND_MS) and a hub restart's 30.5 s outage, measured 2026-10-09
 const TOOL_CALL_KEY_KEPT_MS = 10 * 60_000;
 /** How often what is past {@link TOOL_CALL_KEY_KEPT_MS} goes. */
 const PRUNE_EVERY_MS = 60_000;
@@ -74,9 +79,10 @@ const KEPT_FAILURE = z.object({ code: z.string(), detail: z.string() });
 interface Running {
   chunks: Uint8Array[];
   ended: boolean;
-  head: PromiseWithResolvers<{ headers: [string, string][]; status: number }>;
-  /** Settles when a chunk comes or the answer ends. */
-  moved: PromiseWithResolvers<void>;
+  /** Its answer's status and headers, once it has them. */
+  head: Deferred.Deferred<{ headers: [string, string][]; status: number }>;
+  /** Settles when a chunk comes or the answer ends; a new one waits for the next. */
+  moved: Deferred.Deferred<void>;
 }
 
 /** Statuses whose response carries no body (Fetch: "null body status"). */
@@ -84,13 +90,17 @@ const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 
 const moved = (running: Running): void => {
   const was = running.moved;
-  running.moved = Promise.withResolvers();
-  was.resolve();
+  running.moved = Deferred.makeUnsafe();
+  Deferred.doneUnsafe(was, Effect.void);
 };
 
 /** A running call's answer, from its first byte, as it comes. */
-const follow = async (running: Running): Promise<Response> => {
-  const { status, headers } = await running.head.promise;
+const follow = async (
+  lifetime: HubLifetimeShape,
+  running: Running
+): Promise<Response> => {
+  // The promise edges of the waits for its head and each next chunk: a Response's stream pulls with promises.
+  const { status, headers } = await lifetime.run(Deferred.await(running.head));
   if (NULL_BODY.has(status)) {
     return new Response(null, { status, headers });
   }
@@ -99,7 +109,7 @@ const follow = async (running: Running): Promise<Response> => {
     new ReadableStream<Uint8Array>({
       async pull(controller) {
         while (next >= running.chunks.length && !running.ended) {
-          await running.moved.promise;
+          await lifetime.run(Deferred.await(running.moved));
         }
         const chunk = running.chunks[next];
         if (chunk) {
@@ -114,19 +124,7 @@ const follow = async (running: Running): Promise<Response> => {
   );
 };
 
-const joined = (chunks: Uint8Array[]): Uint8Array => {
-  const whole = new Uint8Array(
-    chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
-  );
-  let at = 0;
-  for (const chunk of chunks) {
-    whole.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return whole;
-};
-
-export const createToolCallKeys = ({
+const make = ({
   db,
   lifetime,
 }: {
@@ -158,7 +156,10 @@ export const createToolCallKeys = ({
     const headers = [...response.headers].filter(
       ([name]) => name.toLowerCase() !== "content-length"
     );
-    running.head.resolve({ status: response.status, headers });
+    Deferred.doneUnsafe(
+      running.head,
+      Effect.succeed({ status: response.status, headers })
+    );
     try {
       if (response.body) {
         for await (const chunk of response.body) {
@@ -176,7 +177,7 @@ export const createToolCallKeys = ({
     try {
       db.answer(
         id,
-        { status: response.status, headers, body: joined(running.chunks) },
+        { status: response.status, headers, body: joinedBytes(running.chunks) },
         Date.now()
       );
     } finally {
@@ -232,7 +233,7 @@ export const createToolCallKeys = ({
       console.info(
         `[tool-call-keys] ${url.pathname} sent again while it runs: answered as it answers`
       );
-      return await follow(already);
+      return await follow(lifetime, already);
     }
     if (!db.take(id, Date.now())) {
       return kept(id, url.pathname) ?? refused(INTERRUPTED_CALL);
@@ -240,8 +241,8 @@ export const createToolCallKeys = ({
     const running: Running = {
       chunks: [],
       ended: false,
-      head: Promise.withResolvers(),
-      moved: Promise.withResolvers(),
+      head: Deferred.makeUnsafe(),
+      moved: Deferred.makeUnsafe(),
     };
     live.set(id, running);
     let response: Response;
@@ -254,12 +255,11 @@ export const createToolCallKeys = ({
         detail: error instanceof Error ? error.message : String(error),
       });
     }
-    keep(id, running, response).catch((error: unknown) =>
-      console.warn(
-        `[tool-call-keys] a keyed call's answer was not kept: ${error instanceof Error ? error.message : String(error)}`
-      )
+    lifetime.fork(
+      "keyed tool call's answer kept",
+      Effect.tryPromise(() => keep(id, running, response))
     );
-    return await follow(running);
+    return await follow(lifetime, running);
   };
 
   /**
@@ -297,3 +297,19 @@ export const createToolCallKeys = ({
 
   return { once, onceResult };
 };
+
+/**
+ * What `make` makes, as one of the hub's services: built once, from its
+ * layer, by `createServer` (hub-layer.ts).
+ */
+export class ToolCallKeys extends Context.Service<
+  ToolCallKeys,
+  ReturnType<typeof make>
+>()("ToolCallKeys") {}
+
+export const ToolCallKeysLayer = Layer.effect(ToolCallKeys)(
+  Effect.gen(function* () {
+    const db = yield* Db;
+    return make({ db: db.toolCallKeys, lifetime: yield* HubLifetime });
+  })
+);

@@ -16,34 +16,34 @@
  * - **Publish**, on Approve: the place pushes its branch to the hub's own
  *   remote of its repository with its machine's credential (agent
  *   place-push.ts names which); the hub creates
- *   the repository through the connection with Octokit
- *   (`repos.createForAuthenticatedUser`, `POST /user/repos` on core
- *   github-api.ts's API version, private as asked) and pushes that
+ *   the repository through the write door with the connection (writes.ts,
+ *   GitHub's `repo.create`: `POST /user/repos`, private as asked), which
+ *   records it, and pushes that
  *   branch from that repository's bare one with the token in
  *   an `http.extraHeader` given through git's environment, never argv; the
  *   project then links it as that repository's published copy.
  */
 
-import { readWithin } from "@cawco/core/bounded";
+import { boundedRead } from "@cawco/core/effect/bounded";
 import { type HubRepoKey, hubRepoSegment } from "@cawco/core/hub-repo";
-import { isRecord } from "@cawco/core/is-record";
 import type { ProjectSettingChange } from "@cawco/core/permission-presentation";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
+import { shortSha } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
-import { unhandled } from "@cawco/core/unhandled";
 import { CONTROL_PLACE_PUSH } from "@cawco/core/workspace/controls";
 import { startedPath } from "@cawco/core/workspace-needs";
+import { Effect, Result, Schema } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Connections } from "./connections";
 import type { DbShape } from "./db";
 import type { PlaceRow, ProjectRow } from "./db/projects";
+import type { HubLifetimeShape } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import type { PlaceRepos } from "./place-repo";
+import type { Writes } from "./writes";
 
 /** GitHub's rule for a repository's name. */
 const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/u;
-/** How long one GitHub API call may take. Our choice. */
-const API_MS = 30_000;
 /** How long the hub's push to GitHub may take. Our choice. */
 const PUSH_MS = 10 * 60_000;
 
@@ -59,24 +59,12 @@ export interface RepoPublishDeps {
     "githubClient" | "githubToken" | "list"
   >;
   readonly db: Pick<DbShape, "projectLinkPublishedFrom">;
+  /** The hub's lifetime: the publish's steps run on it. */
+  readonly lifetime: HubLifetimeShape;
   readonly places: Pick<PlaceRepos, "ensure">;
+  /** The write door: the repository is made through it, and recorded (writes.ts). */
+  readonly writes: Pick<Writes, "post">;
 }
-
-/**
- * GitHub's refusal of a create in words: its status and GitHub's own
- * message. Octokit throws it as a RequestError (@octokit/request-error): its
- * `status`, and the answer's `message` under `response.data`.
- */
-const refusalOf = (error: unknown): string => {
-  const failed = isRecord(error) ? error : {};
-  const { response } = failed;
-  const answer = isRecord(response) ? response.data : undefined;
-  const said = isRecord(answer) ? answer.message : undefined;
-  const status =
-    typeof failed.status === "number" ? failed.status : "no answer";
-  const message = typeof failed.message === "string" ? failed.message : "";
-  return `${status} ${typeof said === "string" ? said : message}`.trim();
-};
 
 /** A publish done: the repository made, `owner/name`, and the hub repository it is the copy of. */
 export interface Published {
@@ -86,12 +74,19 @@ export interface Published {
 
 const TRAILING_SLASHES = /\/+$/u;
 
+/** The hub's push of a published repository to GitHub did not go: its words, the token never in them. */
+class PushFailed extends Schema.TaggedError<PushFailed>()("PushFailed", {
+  message: Schema.String,
+}) {}
+
 export const createRepoPublish = ({
   bare,
   call,
   connections,
   db,
+  lifetime,
   places,
+  writes,
 }: RepoPublishDeps) => {
   /** The checkout a publish reads and pushes: the one named, else the project's only one. */
   const placeOf = (project: ProjectRow, folder: string | undefined) => {
@@ -247,64 +242,74 @@ export const createRepoPublish = ({
     return change;
   };
 
-  /** The hub's push from its bare repository to GitHub, the token in git's environment. */
-  const pushFromHub = async (
+  /**
+   * The hub's push from its bare repository to GitHub, the token in git's
+   * environment, given {@link PUSH_MS} (the kit's bounded read): its child
+   * killed when the deadline passes first, or when the hub closes.
+   */
+  const pushFromHub = Effect.fnUntraced(function* (
     key: HubRepoKey,
     branch: string,
     url: string,
     token: string
-  ): Promise<void> => {
+  ): Effect.fn.Return<void, PushFailed> {
     const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-    const ran = await readWithin(PUSH_MS, async (signal) => {
-      const child = Bun.spawn(
-        [
-          "git",
-          "-C",
-          bare(key),
-          "push",
-          "--quiet",
-          url,
-          `refs/heads/${branch}:refs/heads/${branch}`,
-        ],
-        {
-          env: {
-            PATH: startedPath(),
-            HOME: process.env.HOME ?? "/",
-            ...GIT_LOCALE,
-            GIT_TERMINAL_PROMPT: "0",
-            GIT_CONFIG_COUNT: "1",
-            GIT_CONFIG_KEY_0: "http.extraHeader",
-            GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
-          },
-          stdin: "ignore",
-          stdout: "ignore",
-          stderr: "pipe",
-          signal,
-        }
+    const push = Effect.gen(function* () {
+      const child = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.spawn(
+            [
+              "git",
+              "-C",
+              bare(key),
+              "push",
+              "--quiet",
+              url,
+              `refs/heads/${branch}:refs/heads/${branch}`,
+            ],
+            {
+              env: {
+                PATH: startedPath(),
+                HOME: process.env.HOME ?? "/",
+                ...GIT_LOCALE,
+                GIT_TERMINAL_PROMPT: "0",
+                GIT_CONFIG_COUNT: "1",
+                GIT_CONFIG_KEY_0: "http.extraHeader",
+                GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+              },
+              stdin: "ignore",
+              stdout: "ignore",
+              stderr: "pipe",
+            }
+          )
+        ),
+        (spawned) =>
+          Effect.sync(() => {
+            if (spawned.exitCode === null) {
+              spawned.kill();
+            }
+          })
       );
-      const [stderr, code] = await Promise.all([
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
+      const [stderr, code] = yield* Effect.promise(() =>
+        Promise.all([new Response(child.stderr).text(), child.exited])
+      );
       return { stderr, code };
-    });
-    switch (ran.kind) {
-      case "answered":
-        break;
-      case "unanswered":
-        throw new Error(
-          `The hub's push to ${url} did not finish within ${secondsOf(ran.after)} s; the repository may hold part of it.`
-        );
-      default:
-        unhandled("read", ran);
-    }
-    const { stderr, code } = ran.value;
+    }).pipe(Effect.scoped);
+    const { stderr, code } = yield* boundedRead(PUSH_MS, push).pipe(
+      Effect.catchTag("Unanswered", (unanswered) =>
+        Effect.fail(
+          new PushFailed({
+            message: `The hub's push to ${url} did not finish within ${secondsOf(unanswered.after)} s; the repository may hold part of it.`,
+          })
+        )
+      )
+    );
     if (code !== 0) {
-      throw new Error(
-        `The hub's push to ${url} failed: ${stderr.split(token).join("[token]").split(basic).join("[token]").trim()}`
-      );
+      return yield* new PushFailed({
+        message: `The hub's push to ${url} failed: ${stderr.split(token).join("[token]").split(basic).join("[token]").trim()}`,
+      });
     }
-  };
+  });
 
   /** Approved: pushed to the hub, created on GitHub, pushed there; answers what it made, from where. */
   const publish = async (project: ProjectRow, change: CreateRepo) => {
@@ -331,39 +336,40 @@ export const createRepoPublish = ({
     // The connection's token as it is now, taken before the repository is
     // made so a connection that holds none makes nothing on GitHub.
     const token = await connections.githubToken(change.connection);
-    const octokit = connections.githubClient(change.connection);
-    const asked = await readWithin(API_MS, async (signal) => {
-      try {
-        const { data } = await octokit.rest.repos.createForAuthenticatedUser({
-          name: change.name,
-          private: change.private,
-          auto_init: false,
-          request: { signal, redirect: "error" },
-        });
-        return { made: data };
-      } catch (error) {
-        return { refused: refusalOf(error) };
-      }
-    });
-    switch (asked.kind) {
-      case "answered":
-        break;
-      case "unanswered":
-        throw new Error(
-          `GitHub did not answer within ${secondsOf(asked.after)} s about creating ${change.name}, so it may or may not exist: look on GitHub before you retry.`
-        );
-      default:
-        unhandled("read", asked);
-    }
-    const { made, refused } = asked.value;
-    if (!made) {
-      throw new Error(`GitHub did not create ${change.name}: ${refused}`);
-    }
-    await pushFromHub(hub, pushed.branch, made.clone_url, token);
-    console.log(
-      `[repo-publish] ${project.name}: ${place.path}'s ${pushed.branch} at ${pushed.commit.slice(0, 9)} published to ${made.full_name}`
+    const created = await lifetime.run(
+      Effect.result(
+        writes.post({
+          by: "hub",
+          target: {
+            connection: change.connection,
+            provider: "github",
+            host: "github.com",
+            container: "",
+          },
+          op: { op: "repo.create", name: change.name, private: change.private },
+          projectId: project.id,
+        })
+      )
     );
-    const done: Published = { full: made.full_name, from: hub };
+    if (Result.isFailure(created)) {
+      const { failure } = created;
+      throw new Error(
+        failure.reason === "unanswered"
+          ? `GitHub did not answer. It may have created ${change.name}.`
+          : `GitHub did not create ${change.name}: ${failure.words}`
+      );
+    }
+    const made = created.success.repo;
+    if (!made) {
+      throw new Error(
+        `GitHub returned no repository when creating ${change.name}.`
+      );
+    }
+    await lifetime.run(pushFromHub(hub, pushed.branch, made.cloneUrl, token));
+    console.log(
+      `[repo-publish] ${project.name}: ${place.path}'s ${pushed.branch} at ${shortSha(pushed.commit)} published to ${made.fullName}`
+    );
+    const done: Published = { full: made.fullName, from: hub };
     return done;
   };
 

@@ -19,6 +19,9 @@ import {
   sameIdentity,
 } from "@cawco/core/accounts";
 import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
+import { makeJoin } from "@cawco/core/effect/join";
+import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
+import { catalogHarnessOf } from "@cawco/core/model-names";
 import { ModelInfoSchema } from "@cawco/core/stored-shapes";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import {
@@ -35,6 +38,7 @@ import { freshWindows, sameReset, windowKey } from "@cawco/core/usage/windows";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { z } from "zod";
 import type { DbShape } from "./db";
+import type { CatalogReader } from "./db/accounts";
 import { keptAs } from "./stored-json";
 
 /**
@@ -67,9 +71,48 @@ export const keepReading = (
 /** A catalog as Claude Code's model list gives it. */
 const MODELS = z.array(ModelInfoSchema);
 
+/** The agent build `machineId` registered with, as a catalog's reader; undefined when it named none. */
+const readerOn = (
+  db: DbShape,
+  machineId: string
+): CatalogReader | undefined => {
+  const build = db.machineFactsOf(machineId)?.build;
+  if (!build) {
+    return;
+  }
+  return build.commit
+    ? { version: build.version, commit: build.commit }
+    : { version: build.version };
+};
+
 /**
- * Keeps what a probe read of an account: its models, as its catalog
- * (replacing the one before, rows and all), and its plan. The models are
+ * Whether `now`, the build a machine runs, is newer than `held`, the build
+ * that read the account's catalog: then what its probe reads may have
+ * changed (efc89f7b9b taught Antigravity's to read every model's context
+ * window), so the catalog is read again at once. A catalog with no reader
+ * kept was read before readers were, by an older build. Release versions
+ * order by semver (`0.1.13-nightly.8786+efc89f7b9b`); two of one version
+ * (a checkout's package version, which every commit shares) are told apart
+ * by commit. A machine that named no build says nothing of it.
+ */
+const readByOlder = (
+  held: CatalogReader | undefined,
+  now: CatalogReader | undefined
+): boolean => {
+  if (!now) {
+    return false;
+  }
+  if (!held) {
+    return true;
+  }
+  const order = Bun.semver.order(now.version, held.version);
+  return order > 0 || (order === 0 && now.commit !== held.commit);
+};
+
+/**
+ * Keeps what a probe on `machineId` read of an account: its models, as its
+ * catalog (replacing the one before, rows and all), with the agent build
+ * that read it, and its plan. The models are
  * Claude Code's own list, taken into CawCo's type here (hub stored-json.ts
  * `keptAs`): a field its release adds is left out and said, and an effort
  * level it adds is kept as the string it is (`ModelInfo` holds the list's
@@ -78,6 +121,7 @@ const MODELS = z.array(ModelInfoSchema);
  */
 export const keepProbe = (
   db: DbShape,
+  machineId: string,
   accountId: string,
   probe: AccountProbe,
   at = Date.now()
@@ -85,7 +129,8 @@ export const keepProbe = (
   if (probe.models.length > 0) {
     db.accounts.putCatalog(
       accountId,
-      keptAs(MODELS, probe.models, "Claude Code's model list"),
+      keptAs(MODELS, probe.models, "the account's model list"),
+      readerOn(db, machineId),
       at
     );
   }
@@ -176,8 +221,8 @@ const CATALOG_FRESH_MS = HOUR_MS;
 /** How a {@link refreshCatalog} went. */
 type CatalogRead = "held" | "read" | "failed";
 
-/** The probe each account's catalog waits on now: one at a time per account. */
-const probing = new Map<string, Promise<CatalogRead>>();
+/** The probe each account's catalog waits on now: one at a time per account, shared by every read that asks meanwhile. */
+const probing = makeJoin<string, CatalogRead>();
 
 /**
  * How long after its `attempt`th failure in a row (from 0) a probe of an
@@ -196,7 +241,7 @@ export const PROBE_RETRIES: BackoffPolicy = {
   // About a day at its cap: a machine's next accounts report starts over.
   giveUp: { afterTries: 55 },
 };
-export const probeRetryDelay = (attempt: number): number =>
+const probeRetryDelay = (attempt: number): number =>
   backoffWait(PROBE_RETRIES, attempt + 1);
 
 /** Each account whose last probe failed: how many failed in a row, and when one may be tried again. */
@@ -222,16 +267,23 @@ const probeCatalog = async (
   const held = read.identity
     ? withOrgIdFrom(db, account, read.identity).identity
     : null;
-  if (read.identity && held && sameIdentity(read.identity, held)) {
-    keepProbe(db, account.id, read);
+  // A Claude probe is kept when its dir answers as the account. An
+  // Antigravity probe names nobody (CawCo never reads its Google token):
+  // its home is the account's own, so what it lists is the account's.
+  const answersAsAccount = read.identity
+    ? held !== null && sameIdentity(read.identity, held)
+    : account.provider !== CLAUDE_PROVIDER;
+  if (answersAsAccount) {
+    keepProbe(db, machineId, account.id, read);
   }
   return "read";
 };
 
 /**
  * The account's catalog, read through a probe of its dir on `machineId`
- * when the hub has none, or (`stale`) when it has one older than
- * {@link CATALOG_FRESH_MS}. A probe names no model, so its list is the
+ * when the hub has none, when the one it has was read by an older agent
+ * build than `machineId` runs now ({@link readByOlder}), or (`stale`) when it
+ * has one older than {@link CATALOG_FRESH_MS}. A probe names no model, so its list is the
  * account's own; a session's initialize lists models around the session's
  * model (core `SessionAccountRead`) and is never kept as one. A stale one
  * whose last probe failed is not probed again until {@link probeRetryDelay}
@@ -249,21 +301,21 @@ export const refreshCatalog = (
     .catalogs()
     .find((one) => one.accountId === account.id);
   const now = Date.now();
-  if (
+  const current =
     held &&
-    (when === "missing" ||
-      now - held.readAt < CATALOG_FRESH_MS ||
-      now < (probeFailures.get(account.id)?.until ?? 0))
-  ) {
+    !readByOlder(
+      db.accounts.catalogReader(account.id),
+      readerOn(db, machineId)
+    ) &&
+    (when === "missing" || now - held.readAt < CATALOG_FRESH_MS);
+  if (held && (current || now < (probeFailures.get(account.id)?.until ?? 0))) {
     return Promise.resolve("held");
   }
-  const reading =
-    probing.get(account.id) ??
-    probeCatalog(db, machineId, account, probe).finally(() =>
-      probing.delete(account.id)
-    );
-  probing.set(account.id, reading);
-  return reading;
+  // The promise edge of the account's one probe: this module's callers are
+  // promise code, and it is given no lifetime of the hub's to run it on.
+  return probing.runPromise(account.id, () =>
+    probeCatalog(db, machineId, account, probe)
+  );
 };
 
 /**
@@ -407,13 +459,20 @@ export const reconcileAccounts = async (
       changed =
         store.putSignin({ accountId: account.id, machineId, state }) || changed;
     }
-    if (state === "signed-in" && scope !== "providers") {
+    // An account whose models are each account's own (core
+    // `catalogHarnessOf`: Claude's, Antigravity's) has them read once it is
+    // signed in, and again on the first report after its machine moves to
+    // a newer build ({@link readByOlder}), as each new connection's first
+    // report is taken. Claude's sessions read theirs again once stale
+    // (agent-socket account-readings.ts); an Antigravity account's are read
+    // again here, on its machine's next report past the hour.
+    if (state === "signed-in" && catalogHarnessOf(account.provider)) {
       const read = await refreshCatalog(
         db,
         machineId,
         account,
         probe,
-        "missing"
+        account.provider === CLAUDE_PROVIDER ? "missing" : "stale"
       );
       failed = failed || read === "failed";
     }
@@ -466,8 +525,8 @@ const REFUSAL_REACH = new Map<string, ClaudeRefusal["reach"]>([
  *   subscription, usually because a payment is past due" for a Pro or Max
  *   credential, and "Your organization has disabled Claude subscription
  *   access for Claude Code" otherwise (2.1.311 `j2o`; 2.1.308 says the
- *   second for all). On 2026-11-04 one Max account met it on niftybot
- *   (2.1.308) and on obelisk (2.1.311), each on its own credential. Reach
+ *   second for all). On 2026-11-04 one Max account met it on edge-runner
+ *   (2.1.308) and on build-box (2.1.311), each on its own credential. Reach
  *   `account`.
  * Every other error (`server_error` among them, a refresh another of its
  * processes held as well as a server's failure) says nothing of the
@@ -833,8 +892,8 @@ export const sessionLimitsReader = (
 
 /**
  * What the usage screens read (`/api/usage/limits`, and the `kind: 'usage'`
- * frame): each Claude account's own limits, by account; and each machine's
- * OpenCode Go plan, read with its own key.
+ * frame): each Claude account's and each Antigravity account's own limits,
+ * by account; and each machine's OpenCode Go plan, read with its own key.
  */
 export const usageLimits = (
   db: DbShape,
@@ -844,14 +903,17 @@ export const usageLimits = (
   const goByMachine = new Map(
     db.listUsageLimits().map((row) => [row.machineId, row.openCodeGo])
   );
-  return {
-    claude: db.accounts
-      .list()
-      .filter((account) => account.provider === CLAUDE_PROVIDER)
+  const accounts = db.accounts.list();
+  const limitsOfProvider = (provider: string) =>
+    accounts
+      .filter((account) => account.provider === provider)
       .map((account) => ({
         accountId: account.id,
         limits: view.limits(account.id, now),
-      })),
+      }));
+  return {
+    claude: limitsOfProvider(CLAUDE_PROVIDER),
+    antigravity: limitsOfProvider(AGY_PROVIDER),
     openCodeGo: db.machineFacts().flatMap((agent) => {
       const plan = goByMachine.get(agent.machineId);
       return plan

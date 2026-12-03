@@ -1,4 +1,4 @@
-import { FLEET_WATCH_WAITS } from "./fleet-watch";
+import { DESIGNED_WAITS } from "./fleet-watch";
 import { DAY_MS } from "./time";
 
 /**
@@ -25,9 +25,9 @@ export const LONG_CALLS: Readonly<Record<string, string>> = {
 /**
  * Whether a CawCo tool (by its own name, the harness's prefix off) may run
  * past a quick call's deadline: a long call, or a designed wait
- * ({@link FLEET_WATCH_WAITS}). Such a call is bounded by
+ * ({@link DESIGNED_WAITS}). Such a call is bounded by
  * {@link LONG_CALL_WALL_MS} alone. A call that asks the person answers at
  * once (core asks.ts), so none is here.
  */
 export const runsLong = (name: string): boolean =>
-  Object.hasOwn(LONG_CALLS, name) || FLEET_WATCH_WAITS.has(name);
+  Object.hasOwn(LONG_CALLS, name) || DESIGNED_WAITS.has(name);

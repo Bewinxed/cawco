@@ -1,6 +1,6 @@
 /**
  * The usage benches' staged forecast as plain data, with no hub and no
- * Svelte: six accounts, five in Petralab (a group) and one in Omar Al Matar
+ * Svelte: six accounts, five in Heronworks (a group) and one in Robin Vale
  * (ungrouped); twenty adds Northwind's four (a group) and Acme's two
  * (ungrouped). The web benches stand it in for the hub's (`stage.ts`).
  */
@@ -19,7 +19,7 @@ import type { LimitWindow } from "@cawco/core/usage/types";
 
 /**
  * Each account's stored hue, as the owner's were assigned when there were
- * five: past five they repeat (bewinxed@gmail.com wears design@'s amber),
+ * five: past five they repeat (you@example.org wears design@'s amber),
  * and an existing account keeps its hue; the rings' shownHues tells them
  * apart.
  */
@@ -42,7 +42,7 @@ const WEEK_PACE = 0.5;
 /** The screenshot's six, in fill-first order. */
 const SIX: Seed[] = [
   {
-    email: "design@petralab.ai",
+    email: "design@example.com",
     five: 71,
     fiveResets: 1.6 * HOUR_MS,
     week: 38,
@@ -50,7 +50,7 @@ const SIX: Seed[] = [
     seenAgo: 2 * MINUTE_MS,
   },
   {
-    email: "bewinxed@petralab.ai",
+    email: "you@example.com",
     five: 22,
     fiveResets: 3.2 * HOUR_MS,
     week: 54,
@@ -58,7 +58,7 @@ const SIX: Seed[] = [
     seenAgo: 4 * MINUTE_MS,
   },
   {
-    email: "jude@petralab.ai",
+    email: "jude@example.com",
     five: 35,
     fiveResets: 2.4 * HOUR_MS,
     week: 41,
@@ -66,7 +66,7 @@ const SIX: Seed[] = [
     seenAgo: 100 * MINUTE_MS,
   },
   {
-    email: "marketing@petralab.ai",
+    email: "marketing@example.com",
     five: 8,
     fiveResets: 4.1 * HOUR_MS,
     week: 63,
@@ -74,7 +74,7 @@ const SIX: Seed[] = [
     seenAgo: 9 * MINUTE_MS,
   },
   {
-    email: "rand@petralab.ai",
+    email: "rand@example.com",
     five: 100,
     fiveResets: 4 * HOUR_MS + 50 * MINUTE_MS,
     week: 72,
@@ -82,7 +82,7 @@ const SIX: Seed[] = [
     seenAgo: 6 * MINUTE_MS,
   },
   {
-    email: "bewinxed@gmail.com",
+    email: "you@example.org",
     five: 12,
     fiveResets: 2.9 * HOUR_MS,
     week: 93,
@@ -94,7 +94,7 @@ const SIX: Seed[] = [
 ];
 
 const extra = (i: number): Seed => ({
-  email: `ops${i + 1}@petralab.ai`,
+  email: `ops${i + 1}@example.com`,
   five: (i * 17) % 90,
   fiveResets: ((i % 5) + 1) * HOUR_MS,
   week: (i * 23) % 85,
@@ -102,18 +102,18 @@ const extra = (i: number): Seed => ({
   seenAgo: (5 + i) * MINUTE_MS,
 });
 
-/** Six: Petralab's five and Omar Al Matar's one; then Northwind's four, Acme's two, and Petralab. */
+/** Six: Heronworks' five and Robin Vale's one; then Northwind's four, Acme's two, and Heronworks. */
 function orgAt(i: number): string {
   if (i < 5) {
-    return "Petralab";
+    return "Heronworks";
   }
   if (i === 5) {
-    return "Omar Al Matar";
+    return "Robin Vale";
   }
   if (i < 10) {
     return "Northwind";
   }
-  return i < 12 ? "Acme" : "Petralab";
+  return i < 12 ? "Acme" : "Heronworks";
 }
 
 const SESSIONS = [
@@ -121,27 +121,27 @@ const SESSIONS = [
     id: "bench-relay",
     accountId: "acc-0",
     title: "Build the relay popover",
-    cwd: "/home/omar/cockpit",
+    cwd: "/home/you/cockpit",
   },
   {
     id: "bench-relay-probe",
     accountId: "acc-0",
     title: "Measure the relay bands",
-    cwd: "/home/omar/.worktrees/cockpit-84f29783",
+    cwd: "/home/you/.worktrees/cockpit-84f29783",
     parent: "bench-relay",
   },
   {
     id: "bench-tray",
     accountId: "acc-1",
     title: "Fix tray chip overflow",
-    cwd: "/home/omar/anbar",
+    cwd: "/home/you/anbar",
   },
   // An account that carries nothing new still runs a session.
   {
     id: "bench-notes",
     accountId: "acc-5",
     title: "Draft release notes",
-    cwd: "/home/omar/site",
+    cwd: "/home/you/site",
   },
 ];
 /** A session on opencode Go, so its row carries a count too. */
@@ -155,7 +155,7 @@ const OPENCODE_SESSION: InstanceRow = {
   sessionId: null,
   status: "running",
   title: "Port the bench to Go",
-  cwd: "/home/omar/cockpit",
+  cwd: "/home/you/cockpit",
   machineId: "nixbox",
 };
 
@@ -344,7 +344,7 @@ export function stagedData(
     provider: "anthropic",
     yours,
   };
-  // design@ carries a session and its delegate; bewinxed@ one session.
+  // design@ carries a session and its delegate; you@ one session.
   const instances = SESSIONS.map((one): InstanceRow => ({
     id: one.id,
     accountId: one.accountId,

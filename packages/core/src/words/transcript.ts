@@ -3,6 +3,8 @@
  * an edit's controls, the send. The dashboard renders them from here.
  */
 export const transcriptWords = {
+  /** The note on an answer recorded from the person's words: `session` names the session that recorded it. */
+  recordedBy: (session: string) => `Recorded by ${session}`,
   /** The toast when a stored composer draft was dropped to keep the stored drafts under their size cap: `what` names the draft by its first words. */
   draftDropped: (what: string) =>
     `Storage for unsent drafts was full, so the oldest draft was dropped: ${what}`,
@@ -175,6 +177,11 @@ export const transcriptWords = {
   blockPickAnsweredBy: (session: string): string => `Answered by ${session}`,
   /** A block's Pick answered by a session the hub knows no name of. */
   blockPickAnsweredBySession: "Answered by another session",
+  /** A block's Pick recorded from his words elsewhere, by the session that recorded them. */
+  blockPickRecordedBy: (session: string): string =>
+    `Recorded by ${session} from your words`,
+  /** A block's Pick recorded from his words, by a session the hub knows no name of. */
+  blockPickAnsweredInWords: "Answered in your words",
   /** A block's Pick answered in the agent's own interface. */
   blockPickAnsweredInHarness: "Answered in the agent's own interface",
   /** A block's Pick answered in words no option has (Other, or recorded from his message): what he said, quoted. */

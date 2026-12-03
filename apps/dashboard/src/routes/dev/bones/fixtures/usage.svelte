@@ -81,7 +81,7 @@
       carryFrom: NOW,
       carryUntil: NOW + 9 * HOUR_MS,
       color,
-      email: `${name}@petralab.ai`,
+      email: `${name}@example.com`,
       hue,
       id,
       limitOn: null,
@@ -160,6 +160,7 @@
 
 <Piece name="usage-limits"
   ><LimitsView
+    antigravity={[]}
     claudeTiles={TILES}
     claudeUnknown={null}
     delegate={{

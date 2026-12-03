@@ -44,6 +44,8 @@ import {
   readRecord,
   writeStateFile,
 } from "@cawco/core/state-file";
+import { Effect } from "effect";
+import { runPromise } from "../daemon-runtime";
 import { BrowserRecordSchema } from "../stored-shapes";
 
 /**
@@ -192,7 +194,26 @@ export interface BrowserHost {
   ) => Promise<BrowserRecord>;
   /** Stops it, keeping its profile. */
   stop: (record: BrowserRecord) => Promise<void>;
+  /**
+   * A second Chromium for one trace of the record's running browser (gate.ts
+   * `Link`), launched as this host launches the record's, on a profile of
+   * its own that holds nothing yet: answered once its DevTools answers.
+   */
+  traceBrowser: (record: BrowserRecord) => Promise<TraceBrowser>;
   readonly viewer: "neko" | "cdp";
+}
+
+/**
+ * The Chromium one trace runs in, apart from its project's browser: a trace
+ * records every page of the browser it runs in (gate.ts). Nothing of it
+ * outlives {@link TraceBrowser.close}; one an agent's end left behind is
+ * removed by the next one its host launches.
+ */
+export interface TraceBrowser {
+  /** Ends its Chromium and removes its profile. */
+  close: () => Promise<void>;
+  /** Its DevTools address on this machine, `http://127.0.0.1:<port>`. */
+  devtools: string;
 }
 
 /** A start's word while it pulls or builds the image. */
@@ -331,35 +352,46 @@ export const withBrowser = async <T>(
 };
 
 /** Whether TCP `port` binds on every address now. */
-const tcpFree = (port: number): Promise<boolean> =>
-  new Promise((resolve) => {
+const tcpFree = Effect.fnUntraced(function* (port: number) {
+  return yield* Effect.callback<boolean>((resume) => {
     const server = createServer();
-    server.once("error", () => resolve(false));
-    server.listen(port, "0.0.0.0", () => server.close(() => resolve(true)));
+    server.once("error", () => resume(Effect.succeed(false)));
+    server.listen(port, "0.0.0.0", () =>
+      server.close(() => resume(Effect.succeed(true)))
+    );
+    return Effect.sync(() => server.close());
   });
+});
 
 /** Whether UDP `port` binds on every address now. */
-const udpFree = (port: number): Promise<boolean> =>
-  new Promise((resolve) => {
+const udpFree = Effect.fnUntraced(function* (port: number) {
+  return yield* Effect.callback<boolean>((resume) => {
     const socket = createSocket("udp4");
     socket.once("error", () => {
       socket.close();
-      resolve(false);
+      resume(Effect.succeed(false));
     });
-    socket.bind(port, "0.0.0.0", () => socket.close(() => resolve(true)));
+    socket.bind(port, "0.0.0.0", () =>
+      socket.close(() => resume(Effect.succeed(true)))
+    );
   });
+});
 
 /**
  * Whether `port` is free for a browser now, as its runtime binds it: TCP and
  * UDP on every address (the media port is published on 0.0.0.0 for both,
  * container-host.ts). A probe on 127.0.0.1 alone misses a socket on another
  * address holding the port, such as a connection's ephemeral port, which
- * still refuses the runtime's 0.0.0.0 bind (r247 on obelisk: "rootlessport
+ * still refuses the runtime's 0.0.0.0 bind (r247 on build-box: "rootlessport
  * listen tcp 0.0.0.0:43012: bind: address already in use" for a slot a
  * 127.0.0.1 probe called free).
  */
-const portFree = async (port: number): Promise<boolean> =>
-  (await tcpFree(port)) && (await udpFree(port));
+const portFree = (port: number): Promise<boolean> =>
+  runPromise(
+    Effect.gen(function* () {
+      return (yield* tcpFree(port)) && (yield* udpFree(port));
+    })
+  );
 
 /**
  * The record of `key`, made when it has none: asleep, holding no ports until

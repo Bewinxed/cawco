@@ -64,38 +64,18 @@ export type CanvasRequestResult = { ids: string[] } | { error: string };
 
 /** Our bounds on a canvas, each the brief's number or our own call where marked. */
 export const CANVAS_LIMITS = {
-  /** Skeleton elements one `artifact_update` or create may write. */
-  elementsPerCall: 500,
-  /** Ids one `artifact_update` may delete. */
-  deletePerCall: 500,
-  /** Characters of Mermaid one call may send. */
-  mermaid: 20_000,
-  /** How long the tool waits for a screen to convert. */
-  convertMs: 10_000,
   /** Pixels in a canvas's picture. */
-  picturePixels: 16_000_000,
+  // @limit external: iOS Safari draws no canvas past 16,777,216 pixels, 4096 by 4096, the smallest of the browsers' limits (measured per browser at https://github.com/jhildenbiddle/canvas-size#test-results)
+  picturePixels: 4096 * 4096,
   /** The picture's scale at most. */
+  // @limit external: a Retina screen draws 2 device pixels per CSS pixel (Apple's @2x), so a picture drawn sharper than that adds nothing
   pictureScale: 2,
-  /** Elements a canvas keeps. Our call. */
-  elements: 20_000,
-  /** Image files a canvas keeps. Our call. */
-  files: 200,
   /** Bytes of one image file's data URL. Our call. */
   fileBytes: 8 * 1024 * 1024,
   /** Bytes of one image a screen adds: Excalidraw's own ceiling (its `MAX_ALLOWED_FILE_BYTES`). */
   imageBytes: 4 * 1024 * 1024,
   /** Bytes of one picture. Our call. */
   pictureBytes: 32 * 1024 * 1024,
-  /**
-   * How long the hub machine's headless screen stays on a canvas after its
-   * last write, waiting for the picture that follows a quiet 2 s; the daemon
-   * closes one the hub has not held on for twice this. Our call.
-   */
-  screenHoldMs: 15_000,
-  /** How long the hub waits for the daemon to launch its Chromium and load the canvas page. Our call. */
-  screenOpenMs: 45_000,
-  /** How long the daemon gives the canvas page to load, inside {@link CANVAS_LIMITS.screenOpenMs}. Our call. */
-  screenLoadMs: 30_000,
 } as const;
 
 /**

@@ -10,18 +10,21 @@
 
 import type { DrawnKept } from "@cawco/core/doc-meta";
 import { nameSlug } from "@cawco/core/name-slug";
+import { answerShare } from "@cawco/core/prompt-budget";
 import {
-  CANVAS_SPEC_LIMITS,
   type CanvasDial,
   type CanvasDirection,
   type CanvasEdge,
   type CanvasSpec,
   type DesignContent,
   type FrameRender,
+  fileSets,
   framesAlike,
   GRAPH_WIDTHS_SAID,
   type Interaction,
   namedKept,
+  type PropKind,
+  type PropMeta,
   type RenderReport,
   type SectionRender,
   type SectionUndrawn,
@@ -181,9 +184,6 @@ function directionsProblem(
   if (directions.length === 1) {
     return `A design graph's directions are two or more of one design: one alone is the design, given as file. Example: ${DIRECTIONS_EXAMPLE}.`;
   }
-  if (directions.length > CANVAS_SPEC_LIMITS.files) {
-    return `A design graph takes at most ${CANVAS_SPEC_LIMITS.files} directions.`;
-  }
   const names = new Set(directions.map((one) => one.name.trim()));
   const named = new Set(directions.map((one) => one.file));
   if (names.size < directions.length || named.size < directions.length) {
@@ -209,12 +209,6 @@ export function canvasProblem(
       return misfit;
     }
   }
-  if ((input.edges?.length ?? 0) > CANVAS_SPEC_LIMITS.edges) {
-    return `A design graph takes at most ${CANVAS_SPEC_LIMITS.edges} edges: { from: "<Story>", to: "<Story>", label? }, a story named by its export, or "file:Story" across states files.`;
-  }
-  if ((input.dials?.length ?? 0) > CANVAS_SPEC_LIMITS.dials) {
-    return `A design graph takes at most ${CANVAS_SPEC_LIMITS.dials} dials.`;
-  }
   for (const dial of input.dials ?? []) {
     const { target } = dial;
     const css =
@@ -233,6 +227,124 @@ export function canvasProblem(
     }
   }
   return null;
+}
+
+/** The prop kinds a dial of each kind sets a value of, beside `other`, a type docgen can't name, which any dial may set. */
+const DIAL_PROP_KINDS: Record<CanvasDial["kind"], readonly PropKind[]> = {
+  number: ["number"],
+  action: ["number"],
+  toggle: ["boolean"],
+  select: ["enum", "string", "token-color", "token-size", "token-font"],
+  text: ["string", "token-color", "token-size", "token-font"],
+  color: ["string", "token-color"],
+};
+
+/** A prop's type as written that holds a number (`number`, `string | number`). */
+const NUMBER_TYPE = /\bnumber\b/u;
+
+/** A prop as a refusal names it: its name and its type as written. */
+const propSaid = (prop: PropMeta) => `${prop.name} (${prop.type.raw})`;
+
+/**
+ * Why `dial` can't set `prop`, or null when it can: its kind's value is
+ * one the prop's type holds ({@link DIAL_PROP_KINDS}; a number dial over a
+ * union naming `number`, a select whose options are all the prop's own).
+ */
+function dialPropMisfit(dial: CanvasDial, prop: PropMeta): string | null {
+  const { name: kind, raw } = prop.type;
+  if (kind === "other") {
+    return null;
+  }
+  const numeric = dial.kind === "number" || dial.kind === "action";
+  if (numeric && NUMBER_TYPE.test(raw)) {
+    return null;
+  }
+  if (kind === "enum") {
+    const held = (prop.options ?? []).map(String);
+    if (
+      numeric &&
+      held.length > 0 &&
+      held.every((one) => Number.isFinite(Number(one)))
+    ) {
+      return null;
+    }
+    if (dial.kind === "select") {
+      const outside = (dial.options ?? []).filter((one) => !held.includes(one));
+      return outside.length === 0
+        ? null
+        : `its options ${outside.join(", ")} are none of ${prop.name}'s values: ${held.join(", ")}`;
+    }
+  }
+  return DIAL_PROP_KINDS[dial.kind].includes(kind)
+    ? null
+    : `a ${dial.kind} dial sets a value ${propSaid(prop)} can't hold${kind === "enum" ? `; a select over ${(prop.options ?? []).map(String).join(", ")} sets it` : ""}`;
+}
+
+/**
+ * Why an `arg` dial of `dials` can't draw on the canvas whose states files
+ * read as `sheets` (each keyed by its file from the toolchain root), or
+ * null when each can: every story the canvas loads (its `named` stories
+ * of a file, else them all) mounts a component that takes the dial's arg
+ * as a prop of a type its kind sets (docgen's props, core `ComponentDoc`),
+ * or sets the arg itself in its file (a `render` that takes it). A story
+ * whose component or args the stage can't read, or whose component's
+ * props it can't, is left to the drawing. Names the dial, the story, the
+ * component and the props it could name.
+ */
+export function argDialsProblem(
+  dials: readonly CanvasDial[],
+  sheets: readonly { file: string; sheet: SheetRead }[],
+  named?: Record<string, string[]>
+): string | null {
+  const args = dials.filter(
+    (one): one is CanvasDial & { target: { arg: string } } =>
+      "arg" in one.target
+  );
+  if (args.length === 0) {
+    return null;
+  }
+  const problems: string[] = [];
+  for (const dial of args) {
+    const { arg } = dial.target;
+    for (const { file, sheet } of sheets) {
+      const loads = named?.[file];
+      const stories = sheet.stories.filter(
+        (one) =>
+          one.readOnly?.read !== false &&
+          (loads === undefined || loads.includes(one.name))
+      );
+      const said = stories.flatMap((story) => {
+        if (fileSets(arg, story, sheet.meta)) {
+          return [];
+        }
+        const component = story.component ?? sheet.meta.component;
+        const doc = sheet.components.find((one) => one.file === component);
+        if (!doc || doc.types === "unknown") {
+          return [];
+        }
+        const prop = doc.props.find((one) => one.name === arg);
+        if (!prop) {
+          return [
+            `Dial ${dial.name} sets arg ${arg}, which ${doc.name} (${doc.file}), drawn by story ${file}:${story.name}, does not take. Its props: ${doc.props.map(propSaid).join(", ") || "none"}.`,
+          ];
+        }
+        const misfit = dialPropMisfit(dial, prop);
+        return misfit
+          ? [
+              `Dial ${dial.name} can't set ${doc.name}'s ${arg}, drawn by story ${file}:${story.name}: ${misfit}.`,
+            ]
+          : [];
+      });
+      // One story says it for every story of the file that draws the same component.
+      if (said[0]) {
+        problems.push(said[0]);
+        break;
+      }
+    }
+  }
+  return problems.length > 0
+    ? `${problems.join(" ")} An arg dial sets its arg on every story the graph loads, so each one's component takes it: target one of the props named.`
+    : null;
 }
 
 /**
@@ -323,9 +435,6 @@ export function designPartsOf(input: {
   }
   if (directions.length === 1) {
     return `A design's directions are two or more of one design: one alone is the design, given as html or dir. Example: ${DESIGN_DIRECTIONS_EXAMPLE}.`;
-  }
-  if (directions.length > CANVAS_SPEC_LIMITS.files) {
-    return `A design graph takes at most ${CANVAS_SPEC_LIMITS.files} directions.`;
   }
   const names = new Set(directions.map((one) => one.name.trim()));
   const unpaged = directions.filter(
@@ -442,6 +551,7 @@ const directionNamed = (spec: CanvasSpec | undefined, file: string): string =>
   directionOf(spec, file)?.name ?? file;
 
 /** At most this many frames an answer lists; past it, the count and how to read one. Ours: a canvas's first screenful. */
+// @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
 const FRAMES_LISTED = 60;
 
 /** One frame as an answer lists it: never its args, its delta or its chain. */
@@ -730,7 +840,7 @@ export interface ErrorSaid {
 }
 
 /** The most of a code frame an answer carries: a frame is a few lines around the place, and one of minified code is a line this long or longer. */
-const FRAME_MAX = 1200;
+const FRAME_MAX = answerShare(1200);
 
 /**
  * Each section's problem as an answer says it: its kind (optional on the

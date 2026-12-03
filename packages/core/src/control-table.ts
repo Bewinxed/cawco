@@ -87,6 +87,7 @@ import type {
 } from "./folder-move";
 import type { ForgeAsk, ForgeVerdict } from "./forge-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
+import type { AgyAccountRecord } from "./harness/agy-account";
 import type { EffortLevel, ModelInfo } from "./harness/kinds";
 import type { PermissionMode } from "./harness/modes";
 import type {
@@ -149,13 +150,14 @@ import type {
   ServedPicture,
   ServeSpec,
   SheetWrite,
-  SheetWritten,
   StageEnsure,
   StageOpened,
   StageRendered,
   StageState,
   StageWarm,
+  StageWritten,
 } from "./stage";
+import type { TuneAsk, TuneTraced } from "./stage-tune";
 import type {
   RelayCertified,
   RelayCertifyArgs,
@@ -166,7 +168,7 @@ import type {
   RelayRuntimeRead,
   RelayStartArgs,
 } from "./stream-relay";
-import type { ToolSigninChallenge, ToolStatus } from "./tools";
+import type { ToolStatus } from "./tools";
 import type { TranscriptWindow } from "./transcript-types";
 import type {
   FolderLook,
@@ -247,12 +249,15 @@ interface ControlTable {
     [account: string, kind: AccountKind],
     ProviderSigninChallenge
   >;
+  beginAgyLogin: Entry<
+    [account: string, record: AgyAccountRecord],
+    ProviderSigninChallenge
+  >;
   beginCodexLogin: Entry<[account: string], ProviderSigninChallenge>;
   beginProviderLogin: Entry<
     [account: string, provider: string],
     ProviderSigninChallenge
   >;
-  beginToolSignin: Entry<[tool: string], ToolSigninChallenge>;
   borrowAccount: Entry<
     [
       account: string,
@@ -289,14 +294,26 @@ interface ControlTable {
     [code: string | null, account: string, expected?: AccountIdentity | null],
     AccountSigninResult
   >;
+  completeAgyLogin: Entry<
+    [pasted: string, account: string],
+    ProviderSigninResult
+  >;
   completeCodexLogin: Entry<[account: string], ProviderSigninResult>;
   completeProviderLogin: Entry<
     [code: string | null, account: string, expected?: AccountIdentity | null],
     ProviderSigninResult
   >;
-  completeToolSignin: Entry<[tool: string, code?: string | null], ToolStatus>;
   /** `policy`, the hub's, which the machine reads again where it keeps it. */
   configureBinaryUpdates: Unread<[policy: BinaryUpdatePolicy]>;
+  connectAgy: Entry<
+    [
+      account: string,
+      record: AgyAccountRecord,
+      key: string | null,
+      expected?: AccountIdentity | null,
+    ],
+    ProviderSigninResult
+  >;
   deleteSession: Unread<[sessionKey: string, dir?: CatalogDir]>;
   fleetDelta: Entry<[delta: FleetDelta], FleetAck>;
   fleetMcpChanged: Entry<[changes: FleetMcpChange[]], FleetMcpTakeAnswer>;
@@ -482,7 +499,7 @@ interface ControlTable {
     CommandResult
   >;
   searchTranscripts: Entry<
-    [query: string, options?: TranscriptQuery | null],
+    [query: string, options: TranscriptQuery],
     TranscriptAnswer | null
   >;
   sessionCustody: Entry<[], SessionCustodyRead>;
@@ -511,9 +528,10 @@ interface ControlTable {
   stageRender: Entry<[ref: WorkspaceRef, ask: RenderAsk], StageRendered>;
   stageServe: Entry<[ref: WorkspaceRef, serve: ServeSpec], StageState>;
   stageServeStop: Entry<[workspace: string, port: number], boolean>;
+  stageTune: Entry<[ref: WorkspaceRef, dir: string, ask: TuneAsk], TuneTraced>;
   stageUnpin: Unread<[tree: string]>;
   stageWarm: Unread<[ref: WorkspaceRef, warm: StageWarm]>;
-  stageWrite: Entry<[ref: WorkspaceRef, write: SheetWrite], SheetWritten>;
+  stageWrite: Entry<[ref: WorkspaceRef, write: SheetWrite], StageWritten>;
   storedRun: Entry<[sessionKey: string, dir?: CatalogDir], StoredRun>;
   supportedCommands: Entry<[], SupportedCommands>;
   supportedModels: Unread<[]>;

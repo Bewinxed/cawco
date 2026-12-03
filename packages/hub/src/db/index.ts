@@ -42,6 +42,7 @@ import {
   findSettingsDb,
 } from "./find";
 import { type FleetCatalogDb, fleetCatalogDb } from "./fleet-catalog";
+import { type FleetWatchDb, fleetWatchDb } from "./fleet-watch";
 import { type FoldDb, foldDb } from "./fold";
 import { type FolderMovesDb, folderMovesDb } from "./folder-moves";
 import { type ForgetDb, forgetDb, schemaTables } from "./forget";
@@ -50,6 +51,7 @@ import { type HubAuthDb, hubAuthDb } from "./hub-auth";
 import { type HubSettingsDb, hubSettingsDb } from "./hub-settings";
 import { type IngressDb, ingressDb } from "./ingress";
 import { type InstancesDb, instancesDb } from "./instances";
+import { type IntakeDb, intakeDb } from "./intake";
 import { type LfsRefusalsDb, lfsRefusalsDb } from "./lfs-refusals";
 import { type MachinesDb, machinesDb } from "./machines";
 import { type McpServersDb, mcpServersDb } from "./mcp-servers";
@@ -73,6 +75,7 @@ import {
   workRowsDb,
 } from "./project-work";
 import { type ProjectsDb, projectsDb } from "./projects";
+import { type ReachGrantsDb, reachGrantsDb } from "./reach-grants";
 import { type RelaysDb, relaysDb } from "./relays";
 import { type ReturnRecapDb, returnRecapDb } from "./return-recap";
 import { type RulesDb, rulesDb } from "./rules";
@@ -102,6 +105,7 @@ import { type TurnUsageDb, turnUsageDb } from "./turn-usage";
 import { type UsageDb, usageDb } from "./usage";
 import { type UsagePeriodsDb, usagePeriodsDb } from "./usage-periods";
 import { closeWal, useWal } from "./wal";
+import { type WritesDb, writesDb } from "./writes";
 
 /** The store's own members and the stores it wires in. */
 interface HubStore {
@@ -145,6 +149,8 @@ interface HubStore {
   readonly documents: ArtifactDocumentsDb;
   /** What the find engine reads (find.ts), and when the person last looked at each session. */
   readonly find: FindDb;
+  /** Fleet watch's causes and the hits on them (fleet-watch.ts). */
+  readonly fleetWatch: FleetWatchDb;
   /** Moves of a project's folder, files and all (folder-moves.ts). */
   readonly folderMoves: FolderMovesDb;
   /**
@@ -156,8 +162,10 @@ interface HubStore {
   readonly heldPicks: HeldPicksDb;
   /** Who may call the hub: the pairing setting, the person's devices, the machines' keys (hub-auth.ts). */
   readonly hubAuth: HubAuthDb;
-  /** Inbound events, their routes and the pollers that bring them in (ingress.ts). */
+  /** Inbound events, their routes and the pollers that bring them in (event-routes.ts, clock.ts). */
   readonly ingress: IngressDb;
+  /** The door's store: inbound events and the mirror's content, once each (intake.ts). */
+  readonly intake: IntakeDb;
   /** LFS servers a checkout named that the project never declared (routes/lfs.ts). */
   readonly lfsRefusals: LfsRefusalsDb;
   /** When briefs last carried a project's knowledge lessons (memory.ts). */
@@ -179,6 +187,8 @@ interface HubStore {
   readonly previews: PreviewsDb;
   /** A project's sessions and workspaces, read and dropped as it is deleted for good (project-work.ts). */
   readonly projectWork: ProjectWorkDb;
+  /** What sessions may reach outside their delegation trees, and the writes owed to a workspace's session (reach-grants.ts). */
+  readonly reachGrants: ReachGrantsDb;
   /** Relays: a project's public webhook paths through Funnel (relay.ts). */
   readonly relays: RelaysDb;
   readonly restoreProject: ForgetDb["restore"];
@@ -209,7 +219,7 @@ interface HubStore {
   readonly taskWaitFlags: TaskWaitFlagsDb;
   /** Each relayed tool call taken under an idempotency key, and its answer (tool-call-keys.ts). */
   readonly toolCallKeys: ToolCallKeysDb;
-  /** Trackers: a project's binding to GitHub Issues or Linear, and what its tasks and their issues agreed on (tracker.ts). */
+  /** Trackers: a project's binding to GitHub Issues or Linear, and what its tasks and their issues agreed on (sync.ts). */
   readonly trackers: TrackersDb;
   /** Deleted config items, kept whole for their Undo (trash.ts). */
   readonly trash: TrashDb;
@@ -225,6 +235,8 @@ interface HubStore {
   readonly turnUsage: TurnUsageDb;
   /** Each account's window periods, kept as readings and turns arrive (usage-periods.ts). */
   readonly usagePeriods: UsagePeriodsDb;
+  /** The write ledger: what CawCo wrote to an outside service (writes.ts). */
+  readonly writes: WritesDb;
 }
 
 export type DbShape = DataMigrationsDb &
@@ -325,7 +337,7 @@ const make = async (path: string): Promise<DbShape> => {
   // log is asked whether it holds one. A write that changes nothing they
   // read (a usage bucket, a turn's cost, a doc's update log, an UPDATE that
   // sets what was there) wakes nothing: each once wanted a board publish,
-  // 58 a second on obelisk while its sessions streamed (2026-11-19).
+  // 58 a second on build-box while its sessions streamed (2026-11-19).
   const loggedListeners: (() => void)[] = [];
   let looking = false;
   hearWrites(db.$client, () => {
@@ -408,6 +420,9 @@ const make = async (path: string): Promise<DbShape> => {
     routines: taskTriggersDb(db),
     connections: connectionsDb(db),
     ingress: ingressDb(db),
+    intake: intakeDb(db),
+    writes: writesDb(db),
+    fleetWatch: fleetWatchDb(db),
     relays: relaysDb(db),
     asks: asksDb(db),
     sshMachines: sshMachinesDb(db, hubId),
@@ -427,6 +442,7 @@ const make = async (path: string): Promise<DbShape> => {
     documents: artifactDocumentsDb(db),
     pageStores: pageStoresDb(db),
     stagePlaces: stagePlacesDb(db),
+    reachGrants: reachGrantsDb(db),
     streamRelay: streamRelayDb(db),
     browsers: browsersDb(db),
     actions: actionsDb(db),

@@ -23,18 +23,36 @@ const BY_ID: Readonly<Record<ProviderId, ProviderDescriptor>> = {
   gitea,
 };
 
-/**
- * The providers whose items a task links. GitLab's and Gitea's join with
- * their own slice (the provider spec's build order, step 8), which is new
- * behaviour and waits for the owner's go.
- */
-const LINKED: ReadonlySet<ProviderId> = new Set(["github", "linear"]);
-
-const BY_HOST: ReadonlyMap<string, ProviderDescriptor> = new Map(
+/** The hosts that are a provider's with no connection saying so: github.com, linear.app, gitlab.com, gitea.com. */
+const OWN_HOSTS: ReadonlyMap<string, ProviderDescriptor> = new Map(
   Object.values(BY_ID).flatMap((descriptor) =>
     descriptor.hosts.map((host) => [host, descriptor] as const)
   )
 );
+
+/**
+ * The self-managed hosts the process's connections name (a GitLab's, a
+ * Gitea's), by host as a URL writes it, its port included: a GitLab or
+ * Gitea URL on one reads as that provider's item. Set by the hub
+ * ({@link nameHosts}); a process that sets none (the dashboard) reads only
+ * the providers' own hosts.
+ */
+let namedHosts: ReadonlyMap<string, ProviderDescriptor> = new Map();
+
+/**
+ * The self-managed hosts connections name now, each with its provider, in
+ * place of those named before. A provider's own host stays its own: a
+ * connection that names github.com as GitLab names nothing.
+ */
+export const nameHosts = (
+  hosts: readonly { host: string; provider: ProviderId }[]
+): void => {
+  namedHosts = new Map(
+    hosts
+      .filter(({ host }) => !OWN_HOSTS.has(host.toLowerCase()))
+      .map(({ host, provider }) => [host.toLowerCase(), BY_ID[provider]])
+  );
+};
 
 /** The scheme and the authority as written, before the URL parser drops a default port or a user. */
 const AUTHORITY = /^https?:\/\/([^/?#]*)/iu;
@@ -62,10 +80,8 @@ const located = (
   if (!parsed || authority?.toLowerCase() !== parsed.host) {
     return;
   }
-  const descriptor = BY_HOST.get(parsed.host);
-  return descriptor && LINKED.has(descriptor.id)
-    ? { descriptor, parsed }
-    : undefined;
+  const descriptor = OWN_HOSTS.get(parsed.host) ?? namedHosts.get(parsed.host);
+  return descriptor ? { descriptor, parsed } : undefined;
 };
 
 /** The one parser of an outside item's URL, with or without a comment's anchor or a trailing path; undefined for any other URL. */
@@ -101,3 +117,44 @@ const DIGITS = /^\d+$/u;
 /** An item's number: GitHub's, GitLab's and Gitea's; null where the service keys it by a name (Linear's `ENG-123`). */
 export const numberOf = (item: ItemRef): number | null =>
   DIGITS.test(item.key) ? Number(item.key) : null;
+
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//iu;
+/** git's scp-like form, `[user@]host:path`, no slash before the colon (git-scm.com/docs/git-clone, "GIT URLS"). */
+const SCP_LIKE = /^(?:[^@/\s]+@)?([^/:\s]+):(.+)$/u;
+const EDGE_SLASHES = /^\/+|\/+$/gu;
+const DOT_GIT = /\.git$/iu;
+
+/**
+ * Where a repository is, from its git URL or `host/path`: its host with its
+ * port, which is how gh, glab and tea name a self-hosted forge's login
+ * (`gitea.local:3000`), and its path, `.git` and edge slashes off.
+ * Undefined for what names no host and path.
+ */
+export const repoAt = (
+  raw: string
+): { host: string; path: string } | undefined => {
+  const text = raw.trim();
+  let host = "";
+  let path = "";
+  if (SCHEME.test(text)) {
+    const parsed = parsedUrl(text);
+    if (!parsed) {
+      return;
+    }
+    ({ host } = parsed);
+    path = decodeURIComponent(parsed.pathname);
+  } else {
+    const scp = SCP_LIKE.exec(text);
+    if (scp) {
+      [, host = "", path = ""] = scp;
+    } else {
+      const at = text.indexOf("/");
+      host = text.slice(0, at);
+      path = text.slice(at + 1);
+    }
+  }
+  path = path.replace(EDGE_SLASHES, "").replace(DOT_GIT, "");
+  return host && path.includes("/")
+    ? { host: host.toLowerCase(), path }
+    : undefined;
+};

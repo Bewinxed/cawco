@@ -4062,9 +4062,6 @@
 @utility blur-fold {
   filter: blur(2px);
 }
-@utility backdrop-blur-scrim {
-  backdrop-filter: blur(2px);
-}
 @utility ring-dot-cut {
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(var(--spacing) * 0.375)
     var(--tw-ring-color, currentcolor);

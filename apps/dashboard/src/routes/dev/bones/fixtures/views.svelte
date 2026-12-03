@@ -58,12 +58,14 @@
     projectId: PROJECT.id,
     timeZone: "Europe/London",
     id,
-    name: "Memory curator",
+    name: "Unused skills and servers",
     cron: "0 6 * * *",
     enabled: true,
-    target: "curator",
-    prompt: "Fold, reshape and archive the project's knowledge files.",
+    target: "trim",
+    prompt:
+      "Proposes unlisting the skills and servers no session called in 30 days.",
     nextRuns: DAILY,
+    nextRunsCut: false,
     nextSlot: DAILY[0] ?? NOW,
     schedule: {
       cron: "0 6 * * *",

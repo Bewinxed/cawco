@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import type Docker from "dockerode";
+import { Effect } from "effect";
+import { runPromise } from "../daemon-runtime";
 
 /** The image's inputs, by their name in the build context. */
 const BROWSER_IMAGE_FILES = [
@@ -53,25 +55,27 @@ const follow = (
   stream: NodeJS.ReadableStream,
   onEvent: (event: ProgressEvent) => void
 ): Promise<void> =>
-  new Promise((resolve, reject) => {
-    docker.modem.followProgress(
-      stream,
-      (error: Error | null, events: ProgressEvent[]) => {
-        const failed = events.find((event) => event.error);
-        if (error || failed) {
-          reject(
-            error ??
-              new Error(
-                failed?.errorDetail?.message ?? failed?.error ?? "failed"
-              )
+  runPromise(
+    Effect.callback<void, Error>((resume) => {
+      docker.modem.followProgress(
+        stream,
+        (error: Error | null, events: ProgressEvent[]) => {
+          const failed = events.find((event) => event.error);
+          resume(
+            error || failed
+              ? Effect.fail(
+                  error ??
+                    new Error(
+                      failed?.errorDetail?.message ?? failed?.error ?? "failed"
+                    )
+                )
+              : Effect.void
           );
-          return;
-        }
-        resolve();
-      },
-      onEvent
-    );
-  });
+        },
+        onEvent
+      );
+    })
+  );
 
 /** Whether the runtime holds `tag`. */
 const hasImage = (docker: Docker, tag: string): Promise<boolean> =>
@@ -167,6 +171,7 @@ export const ensureImage = async (
       .update(files[name] ?? "")
       .update("\0");
   }
+  // @limit measured: 12 hex characters are 48 bits of SHA-256; the browser image tags one machine holds, so two collide after about 2^24 names
   const tag = `${prefix}:${hash.digest("hex").slice(0, 12)}`;
   if (await hasImage(docker, tag)) {
     return tag;

@@ -128,8 +128,15 @@ export interface TaskReviewRead {
   sendBack: SendBack | null;
 }
 
-/** One attempt at a task: a work item whose task it is, as a task read shows it. */
+/**
+ * One session that worked on a task, as a task read shows it: an attempt
+ * (a work item whose task it is), or a session a trigger on it started
+ * (core triggers.ts: a fresh session whose work item names the task as its
+ * thing), which is no attempt and is listed with them.
+ */
 export interface TaskAttempt {
+  /** An attempt at it, or a session a trigger on it started. */
+  by: "attempt" | "trigger";
   /** When it ended, ms epoch; null while it is live. */
   endedAt: number | null;
   /**

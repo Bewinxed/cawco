@@ -9,7 +9,7 @@
  *
  * `kill(2)` reads its pid as a set of targets, not one process: -1 is every
  * process the caller may signal, 0 the caller's own process group, any other
- * negative a process group, and 1 is init. On 2026-10-18 09:01:48 on obelisk
+ * negative a process group, and 1 is init. On 2026-10-18 09:01:48 on build-box
  * a probe spec did `process.kill(tunnels()[0]?.pid ?? -1, "SIGKILL")` with no
  * tunnel there, and `kill(-1, SIGKILL)` ended every process of the user:
  * systemd --user, the hub and the agent, every Cloudflare tunnel, every

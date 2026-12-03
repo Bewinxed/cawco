@@ -51,8 +51,17 @@
  */
 
 import type { CommandResult } from "@cawco/core/commands/controls";
+import {
+  keepBothAttributesCommand,
+  keepBothConfig,
+  keptBothCommand,
+} from "@cawco/core/kept-both";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { outputTail } from "@cawco/core/output-tail";
 import { shellQuote } from "@cawco/core/shell-quote";
-import AsyncLock from "async-lock";
+import { shortSha } from "@cawco/core/short-id";
+import { Cause, Duration, Effect, Schedule, Schema } from "effect";
+import type { HubLifetimeShape } from "./lifetime";
 import { CommandStopped, WouldWait } from "./machine-pause";
 
 /**
@@ -112,6 +121,8 @@ interface Busy {
 }
 
 export interface LandingDeps {
+  /** The hub's lifetime: a push or fetch tried again waits on its clock ({@link triedOnFault}). */
+  lifetime: HubLifetimeShape;
   /**
    * The link to the session whose commits these are (its dashboard page),
    * stamped on each as its `Agent-Logs-Url` trailer ({@link stampCommand}).
@@ -137,13 +148,17 @@ export interface LandingDeps {
    * the worktree to (a landing's move to its rebased commit, {@link landedRebase}): its machine runs it
    * on its host, the sandbox down, when it writes a path the boundary keeps
    * from every command (machine-pause.ts `CommandOptions.moves`).
+   * `landsOn`, the base branch a push lands the item on: its machine fills
+   * its host's package store from that branch once it has run
+   * (machine-pause.ts `CommandOptions.landsOn`).
    */
   run: (
     cmd: string,
     timeoutMs: number,
     noWait?: boolean,
     lands?: boolean,
-    moves?: string
+    moves?: string,
+    landsOn?: string
   ) => Promise<CommandResult>;
   /**
    * Paths the uncommitted-work check passes over: the item's outputs, which
@@ -194,7 +209,7 @@ const turnWords = (branch: string, ahead: LandingTurn[]): string =>
  * push.
  */
 export function landingQueue(): LandingQueue {
-  const turns = new AsyncLock({ maxPending: Number.POSITIVE_INFINITY });
+  const turns = makeKeyedLock();
   /** Per key: the landing running now and those waiting behind it, in order. */
   const lines = new Map<
     string,
@@ -225,7 +240,7 @@ export function landingQueue(): LandingQueue {
     if (queued) {
       sayWaits(key);
     }
-    return turns.acquire(key, async () => {
+    return turns.run(key, async () => {
       line.waiting = line.waiting.filter((each) => each !== turn);
       line.running = turn;
       if (queued) {
@@ -307,38 +322,83 @@ const remoteFault = (result: CommandResult): boolean => {
   return !REASONED_REFUSAL.test(said) && FAULT_WORDS.test(said);
 };
 
+/** A try of {@link triedOnFault} the remote failed on its own fault ({@link remoteFault}): one a next try may not meet. */
+class RemoteFault extends Schema.TaggedError<RemoteFault>()("RemoteFault", {
+  /** The command's answer, as it came. */
+  tried: Schema.Struct({
+    cancelled: Schema.optionalKey(Schema.Literal(true)),
+    exitCode: Schema.Number,
+    stderr: Schema.String,
+    stdout: Schema.String,
+  }),
+}) {}
+
+/**
+ * {@link FAULT_WAITS_MS} as a {@link Schedule}: the nth try again after the
+ * table's nth wait, and none past its end. Not a doubling backoff: the
+ * table's numbers are the measured ones.
+ */
+const faultWaits = Schedule.fromStepWithMetadata(
+  Effect.succeed((meta: Schedule.InputMetadata<RemoteFault>) => {
+    const wait = FAULT_WAITS_MS[meta.attempt - 1];
+    return wait === undefined
+      ? Cause.done(meta.attempt)
+      : Effect.succeed<[number, Duration.Duration]>([
+          meta.attempt,
+          Duration.millis(wait),
+        ]);
+  })
+);
+
 /**
  * A push or fetch, tried again while the remote fails it on its own fault
  * ({@link remoteFault}) and the landing is not stopped, after each wait of
- * {@link FAULT_WAITS_MS}, each try logged. `settled` is whether one that
- * answered needs no other: a fetch that answered 0; a push that it landed (0, or the branch holds the commit
- * when read after it: a 5xx can come after the remote took the ref), or its
+ * {@link FAULT_WAITS_MS} ({@link faultWaits}), each try again logged.
+ * `settled` is whether one that answered needs no other: a fetch that
+ * answered 0; a push that it landed (0, or the branch holds the commit when
+ * read after it: a 5xx can come after the remote took the ref), or its
  * boundary cut it off ({@link CUT_OFF}), which is read once and never tried
  * again. Answers the last push; a push that failed every time is refused in
  * its words, as one try is.
+ *
+ * The promise edge of the retry, on the hub's lifetime: each wait is one of
+ * its timers, stopped at close, and the series lives as long as this call.
+ * A command's own throw (a stop, a turn that would wait) is none of the
+ * retry's: a defect it never repeats, the edge rejecting with it as thrown.
  */
-async function triedOnFault(
+function triedOnFault(
+  lifetime: HubLifetimeShape,
   what: string,
   push: () => Promise<CommandResult>,
   settled: (pushed: CommandResult) => Promise<boolean>,
   stopped?: () => boolean
 ): Promise<CommandResult> {
-  for (let n = 1; ; n += 1) {
-    const pushed = await push();
-    const wait = FAULT_WAITS_MS[n - 1];
+  const once = Effect.gen(function* () {
+    const pushed = yield* Effect.promise(push);
     if (
-      (await settled(pushed)) ||
-      wait === undefined ||
-      !remoteFault(pushed) ||
-      stopped?.()
+      (yield* Effect.promise(() => settled(pushed))) ||
+      !remoteFault(pushed)
     ) {
       return pushed;
     }
-    console.warn(
-      `[landing] ${what}: try ${n} of ${FAULT_WAITS_MS.length + 1} failed on the remote's own fault, trying again in ${wait / 1000} s: ${detailOf(pushed).replaceAll("\n", " | ")}`
-    );
-    await Bun.sleep(wait);
-  }
+    return yield* new RemoteFault({ tried: pushed });
+  });
+  const again = faultWaits.pipe(
+    Schedule.while(() => !stopped?.()),
+    Schedule.tap(({ attempt: tries, duration, input }) =>
+      Effect.sync(() => {
+        console.warn(
+          `[landing] ${what}: try ${tries} of ${FAULT_WAITS_MS.length + 1} failed on the remote's own fault, trying again in ${Duration.toSeconds(duration)} s: ${detailOf(input.tried).replaceAll("\n", " | ")}`
+        );
+      })
+    )
+  );
+  return lifetime.run(
+    once.pipe(
+      Effect.retry(again),
+      Effect.catchTag("RemoteFault", (fault) => Effect.succeed(fault.tried))
+    )
+  );
 }
 
 /**
@@ -346,11 +406,13 @@ async function triedOnFault(
  * ({@link triedOnFault}): every fetch of a landing, and of a branch push.
  */
 const fetchBase = (
+  lifetime: HubLifetimeShape,
   run: (cmd: string, timeoutMs: number) => Promise<CommandResult>,
   base: string,
   stopped?: () => boolean
 ): Promise<CommandResult> =>
   triedOnFault(
+    lifetime,
     `the fetch of ${base}`,
     () => run(`git fetch origin ${shellQuote(base)}`, NETWORK_MS),
     async (fetched) => fetched.exitCode === 0,
@@ -368,12 +430,11 @@ const refusal = (step: Refusal["step"], result: CommandResult): Refusal => ({
 export const failedWith = (result: CommandResult): string =>
   (result.stderr || result.stdout).trim() || `exit ${result.exitCode}`;
 
-/** The end of a failed command, as one paragraph a person can read. */
+/** The end of a failed command, where its error is (core output-tail.ts). */
 const detailOf = (result: CommandResult): string =>
-  (result.stderr.trim() || result.stdout.trim() || `exit ${result.exitCode}`)
-    .split("\n")
-    .slice(-12)
-    .join("\n");
+  outputTail(
+    result.stderr.trim() || result.stdout.trim() || `exit ${result.exitCode}`
+  );
 
 /**
  * The command that lists uncommitted work, passing over `skip`: an output
@@ -465,6 +526,18 @@ const ROOT_FILES_ONLY = "/*\\n!/*/\\n";
 const SPARSE = "-c core.sparseCheckout=true -c core.sparseCheckoutCone=true";
 
 /**
+ * The rebase's merge driver that keeps both copies of a binary file both
+ * sides changed (core kept-both.ts), as `-c` options: defined for this
+ * rebase whatever the clone's own config holds, its attributes written into
+ * the clone's `info/attributes` first ({@link stampedRebase}). Each pair it
+ * keeps is committed with the commit it was picked for, before the stamp
+ * (core `keptBothCommand`).
+ */
+const KEEP_BOTH = keepBothConfig()
+  .map(([key, value]) => `-c ${shellQuote(`${key}=${value}`)}`)
+  .join(" ");
+
+/**
  * HEAD's own commits rebased onto `upstream` and stamped with `url`
  * ({@link stampCommand}), in a worktree of their own, so the workspace's
  * working tree is never written: its output ends with {@link HEAD_MARK} and
@@ -493,6 +566,12 @@ const SPARSE = "-c core.sparseCheckout=true -c core.sparseCheckoutCone=true";
  * (`GIT_LFS_SKIP_SMUDGE`): nothing reads its files. The worktree goes when
  * the command ends, whatever it ends with.
  *
+ * A binary file both sides changed is no conflict: both copies are kept
+ * ({@link KEEP_BOTH}), the agent's commit at the path and what the branch
+ * held there beside it, named after whoever made it (the person, another
+ * session, or the author), both named on the commit that kept them (core
+ * kept-both.ts `KEPT_BOTH_TRAILER`).
+ *
  * A rebase that stops (a conflict, a stamp that failed) is undone there,
  * and its output ends with {@link CONFLICT_MARK} and the conflicted files
  * when there are any.
@@ -506,7 +585,7 @@ const stampedRebase = (
     `w=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-rebase.XXXXXX") || exit 1`,
     `trap 'git worktree remove --force "$w" >/dev/null 2>&1 || { rm -rf "$w"; git worktree prune; }' EXIT`,
     `git worktree add --quiet --no-checkout --detach "$w" HEAD || exit 1`,
-    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && { git ${SPARSE} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(stampCommand(url))} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
+    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${stampCommand(url)}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
   ].join("\n");
 
 /** The commit {@link stampedRebase}'s output names, after its {@link HEAD_MARK}; undefined when it names none. */
@@ -673,7 +752,7 @@ async function onBase(
   const run = (cmd: string, timeoutMs: number) =>
     deps.run(cmd, timeoutMs, inTurn);
   const target = shellQuote(`origin/${base}`);
-  const fetched = await fetchBase(run, base, deps.stopped);
+  const fetched = await fetchBase(deps.lifetime, run, base, deps.stopped);
   if (fetched.exitCode !== 0) {
     return refusal("fetch", fetched);
   }
@@ -701,6 +780,7 @@ async function onBase(
   }
   if (!inTurn) {
     const checked = await pushCheck(
+      deps.lifetime,
       deps.run,
       `refs/heads/${base}`,
       onto.stdout.trim()
@@ -731,7 +811,7 @@ interface Moved {
 /**
  * Whether this machine may push HEAD to origin's `ref`, asked before the
  * landing queues, so a landing whose push will be refused says so before
- * its turn (2026-10-18: obelisk's GitHub credential had gone bad, and each
+ * its turn (2026-10-18: build-box's GitHub credential had gone bad, and each
  * of its items waited its turn to fail at the push with exit 128). `git
  * push --dry-run` of HEAD to `ref`, through the remote and the credential
  * the real push goes through; nothing is sent.
@@ -743,11 +823,13 @@ interface Moved {
  * its branch, run `--force` as the real one is leased) is never `moved`.
  */
 async function pushCheck(
+  lifetime: HubLifetimeShape,
   run: LandingDeps["run"],
   ref: string,
   onto?: string
 ): Promise<Refusal | Moved | undefined> {
   const tried = await triedOnFault(
+    lifetime,
     `the push check of ${ref}`,
     () =>
       run(
@@ -808,11 +890,12 @@ async function holds(
  * another reason, and git's words on it are the landing's.
  */
 async function movedOn(
+  lifetime: HubLifetimeShape,
   run: LandingDeps["run"],
   base: string,
   onto: string
 ): Promise<boolean> {
-  const fetched = await fetchBase(run, base);
+  const fetched = await fetchBase(lifetime, run, base);
   if (fetched.exitCode !== 0) {
     return false;
   }
@@ -831,7 +914,7 @@ const cutOff = (pushed: CommandResult, ref: string, sha: string): Refusal => ({
   kind: "refused",
   step: "push",
   cause: "cut-off",
-  detail: `The push was cut off before it answered (exit ${CUT_OFF}: the workspace's boundary stopped), and origin's ${ref} does not hold ${sha.slice(0, 9)} when read after it.${pushed.stderr.trim() || pushed.stdout.trim() ? `\n${detailOf(pushed)}` : ""}`,
+  detail: `The push was cut off before it answered (exit ${CUT_OFF}: the workspace's boundary stopped), and origin's ${ref} does not hold ${shortSha(sha)} when read after it.${pushed.stderr.trim() || pushed.stdout.trim() ? `\n${detailOf(pushed)}` : ""}`,
 });
 
 /**
@@ -860,13 +943,16 @@ async function attempt(
   const { head: after, onto, rebased } = onTop;
   let landed = false;
   const pushed = await triedOnFault(
+    deps.lifetime,
     `${deps.turn?.who ?? "a landing"}'s push to ${base}`,
     () =>
       deps.run(
         `git push origin ${shellQuote(`HEAD:refs/heads/${base}`)}`,
         NETWORK_MS,
         true,
-        true
+        true,
+        undefined,
+        base
       ),
     async (tried) => {
       landed =
@@ -885,7 +971,7 @@ async function attempt(
   // Read in the turn, as the push was: a command that would wait steps out.
   const inTurn: LandingDeps["run"] = (cmd, timeoutMs) =>
     deps.run(cmd, timeoutMs, true);
-  if (!(await movedOn(inTurn, base, onto))) {
+  if (!(await movedOn(deps.lifetime, inTurn, base, onto))) {
     return refusal("push", pushed);
   }
   return n < ATTEMPTS
@@ -905,6 +991,7 @@ async function attempt(
  * not checked: its push says so ({@link pushBranch}'s `no-remote`).
  */
 export async function branchPushCheck(
+  lifetime: HubLifetimeShape,
   run: LandingDeps["run"],
   branch: string,
   last: string | undefined
@@ -914,7 +1001,7 @@ export async function branchPushCheck(
     return;
   }
   const ref = `refs/heads/${branch}`;
-  const checked = await pushCheck(run, ref);
+  const checked = await pushCheck(lifetime, run, ref);
   if (checked) {
     return checked.kind === "moved" ? checked.refusal : checked;
   }
@@ -958,7 +1045,7 @@ const taken = (
         kind: "refused",
         step,
         cause: "taken",
-        detail: `origin's ${branch} is at ${there.slice(0, 9)}, ${last ? `not at ${last.slice(0, 9)}, the commit the hub last pushed there` : "and the hub has never pushed there"}: someone else moved it, so the hub left it as it is.`,
+        detail: `origin's ${branch} is at ${shortSha(there)}, ${last ? `not at ${shortSha(last)}, the commit the hub last pushed there` : "and the hub has never pushed there"}: someone else moved it, so the hub left it as it is.`,
       };
 
 /** What pushing a workspace's HEAD to a branch of its own came to. */
@@ -1024,8 +1111,10 @@ export function pushBranch(
   branch: string,
   deps: Pick<
     LandingDeps,
-    "logsUrl" | "queue" | "run" | "skip" | "stopped" | "turn"
-  > & { last: string | undefined }
+    "lifetime" | "logsUrl" | "run" | "skip" | "stopped"
+  > & {
+    last: string | undefined;
+  }
 ): Promise<BranchOutcome> {
   return untilStopped(pushOwnBranch(base, branch, deps));
 }
@@ -1040,50 +1129,48 @@ async function pushOwnBranch(
   if (start.kind !== "ready") {
     return start;
   }
-  return await deps.queue(`${start.repo}#${branch}`, async () => {
-    if (deps.stopped?.()) {
-      return { kind: "stopped" };
-    }
-    const fetched = await fetchBase(run, base, deps.stopped);
-    if (fetched.exitCode !== 0) {
-      return refusal("fetch", fetched);
-    }
-    const ahead = await run(
-      `git rev-list --count ${shellQuote(`origin/${base}`)}..HEAD`,
-      LOCAL_MS
-    );
-    if (ahead.exitCode !== 0) {
-      return refusal("read", ahead);
-    }
-    if (Number(ahead.stdout.trim()) === 0) {
-      return { kind: "nothing" };
-    }
-    const stamped = await landedRebase(
-      run,
-      `origin/${base}`,
-      deps.logsUrl,
-      true,
-      false
-    );
-    if (stamped.kind === "conflict") {
-      return {
-        kind: "refused",
-        step: "rebase",
-        detail: `the rebase that stamps its commits where they stand conflicted on ${stamped.files}`,
-      };
-    }
-    if (stamped.kind !== "rebased") {
-      return stamped;
-    }
-    const sha = stamped.head;
-    if (deps.stopped?.()) {
-      return { kind: "stopped" };
-    }
-    const refused = await leasedPush(run, branch, sha, deps.last);
-    return refused && !(await holds(run, `refs/heads/${branch}`, sha, false))
-      ? refused
-      : { kind: "pushed", sha };
-  });
+  if (deps.stopped?.()) {
+    return { kind: "stopped" };
+  }
+  const fetched = await fetchBase(deps.lifetime, run, base, deps.stopped);
+  if (fetched.exitCode !== 0) {
+    return refusal("fetch", fetched);
+  }
+  const ahead = await run(
+    `git rev-list --count ${shellQuote(`origin/${base}`)}..HEAD`,
+    LOCAL_MS
+  );
+  if (ahead.exitCode !== 0) {
+    return refusal("read", ahead);
+  }
+  if (Number(ahead.stdout.trim()) === 0) {
+    return { kind: "nothing" };
+  }
+  const stamped = await landedRebase(
+    run,
+    `origin/${base}`,
+    deps.logsUrl,
+    true,
+    false
+  );
+  if (stamped.kind === "conflict") {
+    return {
+      kind: "refused",
+      step: "rebase",
+      detail: `the rebase that stamps its commits where they stand conflicted on ${stamped.files}`,
+    };
+  }
+  if (stamped.kind !== "rebased") {
+    return stamped;
+  }
+  const sha = stamped.head;
+  if (deps.stopped?.()) {
+    return { kind: "stopped" };
+  }
+  const refused = await leasedPush(deps.lifetime, run, branch, sha, deps.last);
+  return refused && !(await holds(run, `refs/heads/${branch}`, sha, false))
+    ? refused
+    : { kind: "pushed", sha };
 }
 
 /** Whitespace between `git ls-remote`'s sha and its ref. */
@@ -1099,6 +1186,7 @@ const SPACE = /\s+/u;
  * it was refused, or nothing when it was pushed.
  */
 async function leasedPush(
+  lifetime: HubLifetimeShape,
   run: LandingDeps["run"],
   branch: string,
   sha: string,
@@ -1117,6 +1205,7 @@ async function leasedPush(
     return before;
   }
   const pushed = await triedOnFault(
+    lifetime,
     `the push to ${branch}`,
     () =>
       run(

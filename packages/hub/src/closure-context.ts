@@ -33,10 +33,7 @@ import type { ArchiveView } from "@cawco/core/archive";
 import type { AskAnswer } from "@cawco/core/asks";
 import type { BinaryUpdateState } from "@cawco/core/binary-updates";
 import type { Bounded } from "@cawco/core/bounded";
-import type {
-  CommandQueue,
-  CommandResult,
-} from "@cawco/core/commands/controls";
+import type { CommandResult } from "@cawco/core/commands/controls";
 import type { FsOp } from "@cawco/core/control-replies";
 import type { StartingSet } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
@@ -49,13 +46,14 @@ import type {
 } from "@cawco/core/fleet";
 import type { FleetItems } from "@cawco/core/fleet-items";
 import type { FleetMcpServerView } from "@cawco/core/fleet-secrets";
-import type { ArrivingAsk, PreviewFrame } from "@cawco/core/frames";
+import type { ArrivingAsk } from "@cawco/core/frames";
 import type {
   HandoverCommand,
   HandoverEvent,
   Presence,
 } from "@cawco/core/handover";
 import type { HarnessReport } from "@cawco/core/harness";
+import type { AgyAccountRecord } from "@cawco/core/harness/agy-account";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type {
   FleetHarnessConfig,
@@ -99,7 +97,6 @@ import type {
   SessionMessage,
 } from "@cawco/core/session-messages";
 import type { StageFrame } from "@cawco/core/stage";
-import type { ToolSigninChallenge } from "@cawco/core/tools";
 import type {
   TranscriptPage,
   TranscriptWhere,
@@ -109,8 +106,9 @@ import type {
 import type { UsageSpend } from "@cawco/core/usage/types";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
-import type { createAdmission } from "./admission";
+import type { Admission } from "./admission";
 import type { createArtifactSessions } from "./artifact-session";
+import type { MachineFiles } from "./artifacts/design-files";
 import type { createArtifactLane } from "./artifacts/lane";
 import type { Artifacts } from "./artifacts/service";
 import type { createAsks } from "./asks";
@@ -124,7 +122,6 @@ import type { createBrowsers } from "./browsers";
 import type { Caw, createCaw } from "./caw";
 import type { createConnectAsks } from "./connect-asks";
 import type { createConnections } from "./connections";
-import type { damagedRecordsOf } from "./damaged-rows";
 import type { DbShape } from "./db";
 import type { LoginMove } from "./db/accounts";
 import type { LimitCompaction, MovedLine } from "./db/at-limit";
@@ -151,9 +148,8 @@ import type { FleetMcpChanges, RidingChanges } from "./fleet-mcp-changes";
 import type { FleetSync } from "./fleet-sync";
 import type { FleetWatch } from "./fleet-watch";
 import type { createFolderMoves } from "./folder-moves";
-import type { createForgePosts } from "./forge-posts";
 import type { HarnessConfigBody } from "./harness-config-body";
-import type { Caller, createHubAuth } from "./hub-auth";
+import type { Caller, HubAuth } from "./hub-auth";
 import type { hubRestarts } from "./hub-restart";
 import type {
   AccountUse,
@@ -173,39 +169,34 @@ import type {
 } from "./hub-shapes";
 import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
 import type { LabelledRow } from "./labels";
-import type { createLaws } from "./laws";
+import type { Laws } from "./laws";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import type { Kept, Stall, TakenUpBy } from "./limit-decision";
 import type {
-  AgentCall,
-  AsRead,
-  AwaitFs,
-  AwaitReply,
-  AwaitStart,
   AwayProblem,
   CallAnswer,
   FsAnswer,
-  ReadSessionProcess,
-  ReadStoppable,
   SilentProblem,
   Unanswered,
 } from "./machine-answers";
+import type { MachineCalls } from "./machine-calls";
 import type { createMachineContact } from "./machine-contact";
-import type { createMachineCredentials } from "./machine-credentials";
+import type { MachineCredentials } from "./machine-credentials";
 import type { CommandOptions, MachinePause } from "./machine-pause";
 import type { createMemory } from "./memory";
-import type { MemoryRun } from "./memory-run";
 import type { createMoves } from "./moves";
-import type { createNoticesSeen } from "./notices";
+import type { NeedsRows } from "./needs-rows";
 import type { createNotifications } from "./notifications";
 import type { OffersWaiting } from "./offers-waiting";
+import type { OpenAsks } from "./open-asks";
 import type { createOpenItems } from "./open-items";
 import type { createPasskeyRelay } from "./passkey-relay";
 import type { AnswerFrom, PendingShape } from "./pending";
 import type { PlacementInput, TaskAccounts } from "./placement";
+import type { Places } from "./places";
 import type { PlanChangeCalls } from "./plan-change-calls";
 import type { createPlans } from "./plans";
-import type { createPreviewListeners, PreviewTarget } from "./preview";
+import type { createPreviewListeners } from "./preview";
 import type { createPreviewService } from "./preview-service";
 import type { PreviewUnavailableOf } from "./preview-unavailable";
 import type { createCaps } from "./project-caps";
@@ -221,25 +212,25 @@ import type { createProjectStops } from "./project-stops";
 import type { ProjectTrash } from "./project-trash";
 import type { createProviderRetries } from "./provider-retries";
 import type { createPush } from "./push";
+import type { ReachCalls } from "./reach-calls";
 import type { RegistryShape } from "./registry";
 import type { createRelayJourney } from "./relay-journey";
 import type { createRoutines, Routines } from "./routines";
 import type { createRuleRows } from "./rule-rows";
 import type { RuleEngine } from "./rules";
 import type { SessionCallsDeps } from "./session-calls";
-import type { createSessionIdentities } from "./session-identity";
+import type { SessionIdentities } from "./session-identity";
 import type { createSessionLifecycle } from "./session-lifecycle";
 import type { SettingPick } from "./setting-pick-shapes";
-import type { SkillFolderReader } from "./skills";
 import type { SshTunnels } from "./ssh-tunnels";
 import type { createStartModelMoves } from "./start-model-moves";
 import type { OwnDefault } from "./start-models";
 import type { createStoredRecent } from "./stored-recent";
 import type { createStreamRelay } from "./stream-relay";
 import type { StreamHubShape } from "./stream-shape";
-import type { createTailnetHttps } from "./tailnet-https";
+import type { TailnetHttps } from "./tailnet-https";
 import type { createTasks } from "./tasks";
-import type { createToolCallKeys } from "./tool-call-keys";
+import type { ToolCallKeys } from "./tool-call-keys";
 import type { ToolFactsShape } from "./tool-facts";
 import type { ToolReleases } from "./tool-releases";
 import type {
@@ -254,7 +245,6 @@ import type { turnUsageOf } from "./turn-usage";
 import type { TypeProposals } from "./type-proposals";
 import type { UsabilityFeedback } from "./usability-feedback";
 import type { UsageCounter } from "./usage-count";
-import type { ViewChanges } from "./views/changes";
 import type { WelcomeConverge } from "./welcome-converge";
 import type {
   ClientPayload,
@@ -292,7 +282,8 @@ type ModeRefused<Status extends 400 | 502> = ReturnType<
 export interface ClosureContext {
   accountKindRefusal: (
     provider: string,
-    kind: AccountKind
+    kind: AccountKind,
+    agy?: AgyAccountRecord
   ) => string | undefined;
   accountLaunch: (
     machineId: string,
@@ -330,7 +321,7 @@ export interface ClosureContext {
   ) =>
     { accountId?: string; moved?: true; placed?: string } | { refusal: string };
   accountWords: (accountId: string | null | undefined) => string;
-  admission: ReturnType<typeof createAdmission>;
+  admission: Admission["Service"];
   advanceCompaction: (instanceId: string) => void;
   advanceMove: (move: LoginMove) => Promise<void>;
   afterPausingCall: (instanceId: string, neutral: NeutralMessage) => void;
@@ -391,12 +382,8 @@ export interface ClosureContext {
     park: () => boolean,
     publish: () => void
   ) => boolean;
-  asRead: AsRead;
   atLimit: ReturnType<typeof createAtLimit>;
-  awaitFs: AwaitFs;
   awaitingFirstTurn: Set<string>;
-  awaitReply: AwaitReply;
-  awaitStart: AwaitStart;
   /** Sends a hub frame to every dashboard. */
   awayError: (machineId: string) => MachineAway;
   awayWords: (machineId: string, answer: Unanswered) => string;
@@ -419,7 +406,6 @@ export interface ClosureContext {
   byIdNow: <E extends HubEnvelope<"control" | "send">>(envelope: E) => E;
   /** Whether `instanceId`'s prompt cache is warm now (keep-alive.ts `cacheState`): false when it is cold or unknown. */
   cacheWarm: (instanceId: string) => boolean;
-  callAgent: AgentCall;
   callFs: <O extends FsOp>(
     machineId: string,
     agent: MachineSocket,
@@ -464,7 +450,6 @@ export interface ClosureContext {
   codexLeaving: (accountId: string, machineId: string) => boolean;
   coldReading: SessionCallsDeps["coldReading"];
   coldWork: WorkItemCallsDeps["coldWork"];
-  commandQueues: Map<string, (queue: CommandQueue | null) => void>;
   completeOn: (
     account: Account,
     signinId: string,
@@ -476,12 +461,15 @@ export interface ClosureContext {
   contact: ReturnType<typeof createMachineContact>;
   contextTokensOf: (
     row: KeepAliveRow | undefined,
-    scopeChars: number
+    scopeChars: number,
+    signal: AbortSignal
   ) => Promise<number>;
   contextWindowOf: (
     machineId: string,
     harness: HarnessKind,
-    model: string | undefined
+    model: string | undefined,
+    signal: AbortSignal,
+    account?: string | null
   ) => Promise<number | undefined>;
   continuationJob: SessionCallsDeps["continuationJob"];
   continuationNow: (instanceId: string) => string;
@@ -492,7 +480,6 @@ export interface ClosureContext {
   credentialTurns: Set<string>;
   cutTasksWords: (how: string, cut: readonly EndedTask[]) => string;
   cutTurn: (instanceId: string, cause: string) => void;
-  damagedRecords: ReturnType<typeof damagedRecordsOf>;
   db: DbShape;
   decisions: ReturnType<typeof createDecisions>;
   decisionsChanged: (projectId: string) => void;
@@ -550,7 +537,6 @@ export interface ClosureContext {
   /** Moves of a project's folder, files and all (folder-moves.ts). */
   folderMoves: ReturnType<typeof createFolderMoves>;
   followupState: SessionCallsDeps["followupState"];
-  forgePosts: ReturnType<typeof createForgePosts>;
   forgetInstances: (ids: readonly string[]) => void;
   /** A move of a session was asked again: the one that didn't happen is no longer said (limit-moves.ts). */
   forgetMoveRefusal: (instanceId: string) => void;
@@ -575,7 +561,13 @@ export interface ClosureContext {
     dashboard: ClientSocket,
     remember?: boolean
   ) => boolean;
-  gitChangesOf: (where: SessionLocation, since: string) => Promise<GitChanges>;
+  /** A parent's forward of the ask its delegate routed to it, to the person (ask-routing.ts `forward`). */
+  forwardRouted: (parent: InstanceRow, requestId: string) => string;
+  gitChangesOf: (
+    where: SessionLocation,
+    since: string,
+    signal: AbortSignal
+  ) => Promise<GitChanges>;
   handMoveRefusal: (row: StoredRow, account: Account) => string | undefined;
   handoffs: Map<string, { from: string; at: number }>;
   harnessConfigDelete: (
@@ -613,7 +605,8 @@ export interface ClosureContext {
   homeCredentialOf: (
     machineId: string,
     store: HomeStore,
-    storeProvider: string | undefined
+    storeProvider: string | undefined,
+    signal: AbortSignal
   ) => Promise<
     | HomeCredentialFound
     | AwayProblem
@@ -634,7 +627,7 @@ export interface ClosureContext {
     }
   ) => HookDraft | string;
   hubAsks: ReturnType<typeof createAsks>;
-  hubAuth: ReturnType<typeof createHubAuth>;
+  hubAuth: HubAuth["Service"];
   hubBuild: BuildInfo;
   hubGitOrigins: () => string[];
   hubPreviewOrigins: () => HubPreviewOrigins;
@@ -645,7 +638,7 @@ export interface ClosureContext {
     instanceId: string,
     origin: NeutralOrigin
   ) => TurnChoice | undefined;
-  identities: ReturnType<typeof createSessionIdentities>;
+  identities: SessionIdentities["Service"];
   inCustody: Map<string, { machineId: string; since: number; told: boolean }>;
   inFlightFor: SessionCallsDeps["inFlightFor"];
   inFlightRefusal: (instanceId: string) => string | undefined;
@@ -749,7 +742,6 @@ export interface ClosureContext {
     } & { id: string; parentInstanceId?: string | null | undefined }
   ) => boolean;
   keptNextWords: (why: Kept, toName: string) => string;
-  keptOn: Map<string, Set<string>>;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;
   keptWarm: (machineId: string, ids: string[]) => string[];
@@ -769,8 +761,8 @@ export interface ClosureContext {
     {
       readonly machineId: string;
       readonly generation: string;
-      readonly at: number;
       readonly replaces: boolean;
+      readonly requestId: string | undefined;
     }
   >;
   launchInFlight: (instanceId: string) => boolean;
@@ -786,7 +778,7 @@ export interface ClosureContext {
   ) => { model: string } | { refusal: string };
   launchRefusal: (instanceId: string) => string | undefined;
   launchStarted: (instanceId: string, why: string) => void;
-  laws: ReturnType<typeof createLaws>;
+  laws: Laws["Service"];
   lead: Caw | undefined;
   leadRuns: Routines | undefined;
   leftoverWords: (workspaceId: string, from: string) => string;
@@ -803,16 +795,19 @@ export interface ClosureContext {
   liveFrom: (move: LoginMove) => string[];
   livePendingSignins: () => PendingAccountSignin[];
   locateSession: (id: string) => Promise<Located>;
-  locations: Map<string, SessionLocation | null>;
   losePending: (instanceId: string, runsAgain: boolean, why?: string) => void;
   MOVE_TICK_MS: number;
-  machineCredentials: ReturnType<typeof createMachineCredentials>;
+  /** The hub's calls to its machines, and the one way a frame goes to one (machine-calls.ts). */
+  machineCalls: MachineCalls["Service"];
+  machineCredentials: MachineCredentials["Service"];
   machineCustody: Map<string, SessionCustody>;
   machineFault: (
     machineId: string,
     fault: MachineFault,
     words?: { next?: boolean }
   ) => string;
+  /** What reads files off a machine as a reader there reads them (artifacts/design-files.ts). */
+  machineFiles: MachineFiles;
   machineFleetItems: (machineId: string) => FleetItems;
   machineName: (machineId: string) => string;
   machinePause: MachinePause;
@@ -824,8 +819,6 @@ export interface ClosureContext {
   mayRun: (status: string) => boolean;
   mcpChanges: FleetMcpChanges;
   mcpReady: Promise<unknown>;
-  /** A project's nightly memory run and every write to its memory files (memory-run.ts). */
-  memoryRun: MemoryRun;
   merging: MergeDeps;
   /** What `harness` lists on `machineId` (core `modelListingOn`). */
   modelListing: (machineId: string, harness: HarnessKind) => ModelListing;
@@ -856,11 +849,6 @@ export interface ClosureContext {
     store,
     storeProvider,
   }: Pick<LoginMove, "machineId" | "store" | "storeProvider">) => string;
-  /** What a session's account line says of a move that didn't happen, while it runs where it stayed (limit-moves.ts). */
-  moveRefusalOf: (row: {
-    accountId?: string | null;
-    id: string;
-  }) => string | undefined;
   moveResults: LoginMoveResults;
   moveRowsToAccount: (
     machineId: string,
@@ -891,6 +879,8 @@ export interface ClosureContext {
   nameFromFirstTurn: (instanceId: string, raw: string) => string;
   nameFromLiveTurn: (instanceId: string, message: unknown) => void;
   nameStoredSessions: (machineId: string) => Promise<void>;
+  /** The tasks waiting on the person by themselves (needs-rows.ts). */
+  needsRows: NeedsRows;
   /** project-joining.ts `newProject`, typed from project-making.ts as `createOrJoinProject` is: `POST /api/projects` and `project_create`. */
   newProject: NewProject;
   noteActivity: (instanceId: string) => void;
@@ -924,13 +914,14 @@ export interface ClosureContext {
     instanceId: string,
     neutral: { atLimit?: true | undefined; is_error?: boolean | undefined }
   ) => void;
-  noticesSeen: ReturnType<typeof createNoticesSeen>;
   notifications: ReturnType<typeof createNotifications>;
   /** The hub's offers waiting on the person, as Needs you lists them (offers-waiting.ts). */
   offersWaiting: OffersWaiting;
   /** Whether a machine's agent is connected. */
   online: (machineId: string) => boolean;
   onlineMachines: () => string[];
+  /** A session's project's open questions to the person, said with each turn (open-asks.ts). */
+  openAsks: OpenAsks;
   openInstance: (row: Parameters<DbShape["openInstance"]>[0]) => void;
   openItems: ReturnType<typeof createOpenItems>;
   originKeyOf: (id: string) => string | undefined;
@@ -1001,7 +992,6 @@ export interface ClosureContext {
   >;
   pendingKey: (accountId: string, machineId: string, codex?: boolean) => string;
   pendingSignins: Map<string, PendingAccountSignin>;
-  pendingToolSignins: Map<string, ToolSigninChallenge>;
   /** A model picked while a session owes a move, judged against the account it lands on and carried with it (limit-moves.ts). */
   /** A setting's pick sent to a session's process and not yet answered, by its request (server.ts). */
   pickAsks: Map<string, { instanceId: string; pick: SettingPick }>;
@@ -1016,6 +1006,9 @@ export interface ClosureContext {
     task: { accounts?: string[] | null; projectId?: string | null },
     fork: { accountId: string | null } | undefined
   ) => PlacementInput | undefined;
+  /** Where a handle's work is, who reaches it, and what a carried link hands (places.ts). */
+  places: Places;
+  placeWhere: WorkItemCallsDeps["placeWhere"];
   planChanges: PlanChangeCalls | undefined;
   plans: ReturnType<typeof createPlans>;
   pluginRow: (row: FleetPlugin) => FleetPlugin;
@@ -1028,8 +1021,6 @@ export interface ClosureContext {
   previewsOnMachineMoved: (machineId: string) => void;
   /** Why the hub knows an artifact's preview can't be shown now (preview-unavailable.ts). */
   previewUnavailable: PreviewUnavailableOf;
-  processAt: Map<string, number>;
-  processEvent: (instanceId: string) => boolean;
   processFailed: (
     instanceId: string,
     reason: string,
@@ -1062,7 +1053,8 @@ export interface ClosureContext {
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;
   pushAgents: (machineId: string) => Promise<void>;
-  readAgent: AgentCall;
+  /** A parent's grants of reach to its delegates, and the asks for it (reach-calls.ts). */
+  reachCalls: ReachCalls;
   readMachineMedia: (
     machineId: string,
     path: string
@@ -1073,9 +1065,6 @@ export interface ClosureContext {
     | { refused: string }
   >;
   readMarketplaceSource: (source: string) => Promise<MarketplaceRead>;
-  readSessionProcess: ReadSessionProcess;
-  readSkillFolder: SkillFolderReader;
-  readStoppable: ReadStoppable;
   rebalanceNotices: RebalanceNotice[];
   reconnectingFor: (machineId: string) => number;
   recordDelegateAnswer: (
@@ -1198,7 +1187,6 @@ export interface ClosureContext {
     | "started"
     | "summarising"
   >;
-  SLEEP_TIMEOUT_MS: number;
   saidCompactionFolded: (
     row: { id: string },
     plan: ReturnType<DbShape["atLimit"]["compaction"]>,
@@ -1208,7 +1196,6 @@ export interface ClosureContext {
     plan: { instanceId: string; lineId: string; move: MovedLine | null },
     stage: CompactStage
   ) => void;
-  sendAnswerable: <T extends HubEnvelope>(socket: MachineSocket, frame: T) => T;
   sendFromHub: (
     machineId: string,
     instanceId: string,
@@ -1234,17 +1221,16 @@ export interface ClosureContext {
         refusal?: StoredSendRefusal | undefined;
       }
     | undefined;
-  /** Each session's sends still pending, by count (sends.ts `pendingSends`). */
-  sendsPending: { count: (instanceId: string) => number };
   /** A frame to a client's socket (wire-socket.ts). */
   sendToClient: SendToClient;
-  /** The hub's command to a machine's socket, as it is (wire-socket.ts). */
-  sendToMachine: (socket: MachineSocket, frame: HubEnvelope) => void;
   sentFrame: (arg0: SendPayload) => SentMessage;
   sessionAsleep: (instanceId: string) => void;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
   sessionName: WorkItemCallsDeps["sessionName"];
-  sessionStartOf: (where: SessionLocation) => Promise<string>;
+  sessionStartOf: (
+    where: SessionLocation,
+    signal: AbortSignal
+  ) => Promise<string>;
   sessionWorkspace: SessionCallsDeps["sessionWorkspace"];
   settledContinuation: SessionCallsDeps["settledContinuation"];
   settleMode: (
@@ -1280,11 +1266,6 @@ export interface ClosureContext {
     bound: string | null | undefined,
     shared: boolean
   ) => string | undefined;
-  shownFrame: (
-    instanceId: string,
-    target: PreviewTarget,
-    open: boolean
-  ) => PreviewFrame;
   /**
    * The sign-ins a session in `harness` can run on: Codex's own for a
    * Codex session (account-signin.ts `signinsFor`, placement.ts
@@ -1315,7 +1296,6 @@ export interface ClosureContext {
   skillChoices: Map<string, string[]>;
   skillRow: (row: FleetSkillMeta) => FleetSkillMeta;
   socketAddress: (ws: AuthSocket) => string | null;
-  speaksContract: (range: { max: number; min: number } | undefined) => boolean;
   spendNow: () => UsageSpend;
   sshRecordOf: (ws: AuthSocket) => string | undefined;
   sshTunnels: SshTunnels;
@@ -1397,12 +1377,17 @@ export interface ClosureContext {
     }
   >;
   stopProjectBrowsers: (projectId: string) => Promise<string | undefined>;
-  storedAnswer: (id: string, ended: boolean) => Promise<string | undefined>;
+  storedAnswer: (
+    id: string,
+    ended: boolean,
+    signal: AbortSignal
+  ) => Promise<string | undefined>;
   /** Recent's stored transcripts, kept off each machine's catalog (stored-recent.ts). */
   storedRecent: ReturnType<typeof createStoredRecent>;
   storedWindow: (
     where: TranscriptWhere,
-    window: WindowAsk
+    window: WindowAsk,
+    signal: AbortSignal
   ) => Promise<TranscriptWindow | Extract<HistoryRead, { fault: string }>>;
   streamRelay: ReturnType<typeof createStreamRelay>;
   streams: StreamHubShape;
@@ -1412,10 +1397,8 @@ export interface ClosureContext {
     model: string;
   };
   summaryMoveFailed: (row: ContinuationRow, reason: string) => void;
-  TOOL_SIGNIN_BEGIN_MS: 90000;
-  TOOL_SIGNIN_COMPLETE_MS: 180000;
   tabNamed: (asked: string, machine: string | null) => Promise<TabNamed>;
-  tailnetHttps: ReturnType<typeof createTailnetHttps>;
+  tailnetHttps: TailnetHttps["Service"];
   takenUpBy: (
     row: { parentInstanceId?: string | null | undefined } | undefined,
     origin: NeutralOrigin
@@ -1444,14 +1427,12 @@ export interface ClosureContext {
   ) => void;
   tickLeaves: () => void;
   tickMoves: () => void;
-  toolCallKeys: ReturnType<typeof createToolCallKeys>;
+  toolCallKeys: ToolCallKeys["Service"];
   /** Whether each machine's tool cells are its connection's now (tool-facts.ts). */
   toolFacts: ToolFactsShape;
   /** Something a tool listing reads beside its session moved (a connection, a delegate type, an area, the fleet): every listing made again, every open list looked at (delegation-mcp.ts). */
   toolInputsChanged: () => void;
   toolReleases: ToolReleases;
-  /** Sessions an input of whose own tool list moved (db board-log.ts `tools`): their lists alone looked at again (delegation-mcp.ts). */
-  toolsMoved: (ids: readonly string[]) => void;
   touched: Map<string, number>;
   transcripts: ReturnType<typeof createTranscripts>;
   treeStops: ReturnType<typeof createTreeStops>;
@@ -1479,6 +1460,8 @@ export interface ClosureContext {
   unlocatedWords: (id: string, machines: string[]) => string;
   unnoteAtLimit: (row: { id: string }, id: string) => void;
   unpushable: Map<string, string>;
+  /** Why no start of `harness` can run on `machineId` for want of a sign-in (account-signin.ts `unsignedHarness`); undefined when one can. */
+  unsignedHarness: (machineId: string, harness: string) => string | undefined;
   unstrand: (instanceId: string) => void;
   /** Update all of a tool: CawCo's copies on connected, unpaused machines; the rest left, with why (tool-installs.ts `updateAll`). */
   updateAll: (toolId: string) => {
@@ -1488,9 +1471,6 @@ export interface ClosureContext {
   /** Agents' usability feedback on CawCo's tools (usability-feedback.ts). */
   usabilityFeedback: UsabilityFeedback;
   usageCounter: UsageCounter;
-  /** What the change log says moved, told to the views thread (views/client.ts). */
-  viewsHear: (changes: ViewChanges) => void;
-  waitingForProcess: Set<string>;
   wakeForSend: (
     agent: MachineSocket,
     machineId: string,
@@ -1512,4 +1492,6 @@ export interface ClosureContext {
   workItems: ReturnType<typeof createWorkItems>;
   workspaceArchived: (workspace: WorkspaceRow) => void;
   workspaceRetire: { sweep: () => Promise<RetireSweep> };
+  /** The write door (writes.ts). */
+  writes: SessionCallsDeps["writes"];
 }

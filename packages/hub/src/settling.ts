@@ -1,5 +1,5 @@
 import { ElysiaStatus, problem } from "elysia";
-import { PICKED_TAKEN_BACK } from "./db/migration-names";
+import { PICKED_TAKEN_BACK, WITHDRAWN_RELEASED } from "./db/migration-names";
 import { answered } from "./mcp-tool";
 import type { AnyProblem } from "./refusal";
 /**
@@ -62,25 +62,14 @@ import { sessionLabel } from "./labels";
 import type {
   CardsRouted,
   Decided,
+  PageCards,
   Settler,
   Signing,
 } from "./settling-answers";
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed as TriggerRouted } from "./triggers";
 
-import {
-  SESSION_TITLE_MAX,
-  type WorkItemRequest,
-  type WorkItems,
-} from "./work-items";
-
-/** A page's cards as a brief reads them: the page, the cards to settle, all its cards and its picks. */
-export interface PageCards {
-  all: DecisionCard[];
-  cards: DecisionCard[];
-  row: ArtifactRow;
-  state: Record<string, ChoiceEntry>;
-}
+import type { WorkItemRequest, WorkItems } from "./work-items";
 
 /** What settling reads and starts through. */
 export interface SettlingDeps {
@@ -95,7 +84,7 @@ export interface SettlingDeps {
   ) => ReturnType<HandoffActions["handoff"]>;
   /** A harness's name: "Claude Code". */
   readonly harnessName: (harness: string) => string;
-  /** Whether `harness` runs on a machine that is online now. */
+  /** Whether a start of `harness` can run on a machine that is online now: installed there, and signed in where each account signs it in itself. */
   readonly harnessOnline: (harness: string) => boolean;
   /** A member answered with `hear: "each"`: one push (push.ts). */
   readonly heard: (decided: Decided) => void;
@@ -186,6 +175,16 @@ const cardLines = (
     .join("\n");
 };
 
+/** A card's answer as a settler reads it: his pick, his own words on Other, or open. */
+const pickWords = (card: DecisionCard, entry: ChoiceEntry | undefined) => {
+  if (!(entry && pickMade(card, entry))) {
+    return "open";
+  }
+  return entry.ownWords
+    ? `answered in his own words: ${JSON.stringify(entry.note?.trim() ?? "")}`
+    : `picked ${entry.options.join(", ")}`;
+};
+
 /** A page's other cards, for context. */
 const otherLines = (page: PageCards): string[] => {
   const others = page.all.filter((card) => !page.cards.includes(card));
@@ -194,7 +193,7 @@ const otherLines = (page: PageCards): string[] => {
         `## The page “${page.row.name}”'s other cards, for context\n${others
           .map(
             (card) =>
-              `- ${card.question}: ${pickMade(card, page.state[card.id]) ? `picked ${page.state[card.id]?.options.join(", ")}` : "open"}`
+              `- ${card.question}: ${page.closes[card.id]?.as === "withdrawn" ? "withdrawn by its writer" : pickWords(card, page.state[card.id])}`
           )
           .join("\n")}`,
       ]
@@ -408,6 +407,7 @@ export const createSettling = (deps: SettlingDeps) => {
     kind: card.kind,
     settledAt: null,
     takenBackAt: null,
+    withdrawnAt: null,
     ...on,
   });
 
@@ -527,10 +527,7 @@ export const createSettling = (deps: SettlingDeps) => {
         pages,
         true
       ),
-      title:
-        title.length > SESSION_TITLE_MAX
-          ? `${title.slice(0, SESSION_TITLE_MAX - 1)}…`
-          : title,
+      title,
       type: member.delegateType,
       lands: "none",
       settlesCards: true,
@@ -697,7 +694,8 @@ export const createSettling = (deps: SettlingDeps) => {
       card,
       route: { member },
     } of routes) {
-      if (pickMade(card, page.state[card.id])) {
+      // Picked, or taken or withdrawn by its writer: no one's to settle.
+      if (page.closes[card.id] || pickMade(card, page.state[card.id])) {
         continue;
       }
       const sorted = sort(asker, page.row, card, member);
@@ -732,10 +730,9 @@ export const createSettling = (deps: SettlingDeps) => {
     routed: async (
       asker: InstanceRow,
       row: ArtifactRow,
-      cards: DecisionCard[],
-      all: DecisionCard[],
-      state: Record<string, ChoiceEntry>
+      written: Omit<PageCards, "row">
     ): Promise<CardsRouted> => {
+      const { all, cards } = written;
       const lines: Record<string, string> = {};
       if (!all.some((card) => card.kind !== null) || cards.length === 0) {
         return lines;
@@ -751,7 +748,7 @@ export const createSettling = (deps: SettlingDeps) => {
         routes.push({ card, route: read });
         ({ problems } = read);
       }
-      const page = { row, cards, all, state };
+      const page = { ...written, row };
       const { states, sent } = sortAll(asker, page, routes);
       for (const { send, cards: handed } of sent.values()) {
         const one = { ...page, cards: handed };
@@ -906,6 +903,37 @@ export const createSettling = (deps: SettlingDeps) => {
       }
       migrated.markDataMigrated(PICKED_TAKEN_BACK);
       return taken;
+    },
+
+    /**
+     * Once, as the hub starts: each card a member still holds that its
+     * writer had withdrawn (`question_close`) before a withdrawal released
+     * it, read from its page's closes and stamped at the withdrawal's time,
+     * said with how many.
+     */
+    releaseWithdrawnOnce: (migrated: {
+      dataMigrated: (name: string) => boolean;
+      markDataMigrated: (name: string) => void;
+    }): void => {
+      if (migrated.dataMigrated(WITHDRAWN_RELEASED)) {
+        return;
+      }
+      const pages = new Map<string, PageCards | undefined>();
+      let released = 0;
+      for (const kept of deps.db.open()) {
+        if (!pages.has(kept.artifactId)) {
+          pages.set(kept.artifactId, deps.pageCards(kept.artifactId, []));
+        }
+        const close = pages.get(kept.artifactId)?.closes[kept.card];
+        if (close?.as === "withdrawn") {
+          deps.db.markWithdrawn(kept.artifactId, kept.card, new Date(close.at));
+          released += 1;
+        }
+      }
+      migrated.markDataMigrated(WITHDRAWN_RELEASED);
+      console.info(
+        `[settling] ${released} withdrawn card(s) released from their member`
+      );
     },
   };
 };

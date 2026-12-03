@@ -12,7 +12,12 @@ import {
   EXPIRES,
   EXPIRY_DAYS,
   type Fact,
+  type NetworkDevice,
 } from "./tray.svelte";
+
+/** The machine the hub runs on, by its name once the board has read it, else as the house says it. */
+export const hubMachine = (device: NetworkDevice): string =>
+  device.hub ?? "the hub's machine";
 
 /**
  * The Headscale user the admin's command registers cawco to: the one the
@@ -21,9 +26,10 @@ import {
  * profiles by that id, each with its `LoginName` (tailscale ipn/ipnstate
  * ipnstate.go: "User map[tailcfg.UserID]tailcfg.UserProfile", read as
  * `st.User[ps.UserID].LoginName`), so the command is whole and needs no
- * placeholder.
+ * placeholder. No hub reads it yet: the drawing's user is a mock, beside
+ * its mock networks (tray.svelte.ts NETWORKS).
  */
-export const HEADSCALE_USER = "bewinxed";
+export const HEADSCALE_USER = "robin";
 
 /** A press the tray offers: its words, what it does, whether it opens another page. */
 export interface Press {
@@ -641,7 +647,7 @@ export function rawFor(tray: AddressTray): string {
     case "key":
       return `${at} netbird: management ${tray.facts.control}:443 reachable\n${at} netbird: waiting for a setup key\n${at} netbird: peer name requested: cawco`;
     case "checking":
-      return `GET ${dialled} HTTP/1.1\nHost: ${tray.bareWordWorks ? tray.name : tray.long}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\nX-Cawco-Hub: obelisk`;
+      return `GET ${dialled} HTTP/1.1\nHost: ${tray.bareWordWorks ? tray.name : tray.long}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8${tray.hub ? `\nX-Cawco-Hub: ${tray.hub}` : ""}`;
     case "failed":
       return json({
         ...base,

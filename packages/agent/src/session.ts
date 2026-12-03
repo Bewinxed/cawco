@@ -9,7 +9,6 @@
 
 import { hostname } from "node:os";
 import { isGone } from "@cawco/core/absent";
-import { ARTIFACT_PICTURE } from "@cawco/core/artifact-picture";
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import type { AskAnswer } from "@cawco/core/asks";
 import {
@@ -36,6 +35,7 @@ import type {
 } from "@cawco/core/control-table";
 import { SHELL_TOOLS } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
+import { lookUntil } from "@cawco/core/effect/poll";
 import type { MachineInbound, MachineSend } from "@cawco/core/envelopes";
 import { FLEET_DELTA, FLEET_STATUS } from "@cawco/core/fleet";
 import {
@@ -80,6 +80,7 @@ import {
 import { GENERATE_IMAGE } from "@cawco/core/image-generation";
 import { withWorktreeLine } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { inFlight } from "@cawco/core/loop-watch";
 import type { InboundRefusal } from "@cawco/core/machine-inbound";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -152,17 +153,12 @@ import {
   type SessiondLimit,
 } from "@cawco/core/sessiond";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortId } from "@cawco/core/short-id";
 import { isDamagedRecord } from "@cawco/core/state-file";
 import type { FrameProvenance, RegisterAckPayload } from "@cawco/core/stream";
 import { alreadyIngested, resumeCursor } from "@cawco/core/stream";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
-import {
-  CONTROL_BEGIN_TOOL_SIGNIN,
-  CONTROL_COMPLETE_TOOL_SIGNIN,
-  INSTALL_TOOL,
-  LIST_TOOLS,
-  type ToolStatus,
-} from "@cawco/core/tools";
+import { INSTALL_TOOL, LIST_TOOLS, type ToolStatus } from "@cawco/core/tools";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
@@ -179,9 +175,17 @@ import {
   CutCommitGone,
   type WorkspaceRef,
 } from "@cawco/core/workspace/controls";
-import { Effect } from "effect";
+import { judgeInstructions, readPolicy } from "@cawco/core/workspace-judge";
+import {
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Layer,
+  Schema,
+  Semaphore,
+} from "effect";
 import type { AgentPorts } from "./agent-ports";
-import { drawArtifact } from "./artifact-picture";
 import { withFiles } from "./attachments";
 import { boundaryFor } from "./boundary/control";
 import { hookArmed } from "./boundary/ensure";
@@ -189,11 +193,7 @@ import { sandboxOf } from "./boundary/sandboxes";
 import type { Boundary } from "./boundary/state";
 import { endSessionWork } from "./boundary/work";
 import { closeBrowserDoor, forgetBrowserDoor } from "./browser/door";
-import {
-  closeCanvasScreen,
-  closeCanvasScreens,
-  openCanvasScreen,
-} from "./canvas-screen";
+import { closeCanvasScreen, openCanvasScreen } from "./canvas-screen";
 import {
   type MovedTranscript,
   onCatalogMoved,
@@ -206,6 +206,8 @@ import {
   type MachineControl,
   type MachineControls,
 } from "./control-lanes";
+import { DaemonLinks } from "./daemon-links";
+import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
 import { forgetFirstSession } from "./first-session";
 import { FleetConverger } from "./fleet-converger";
@@ -230,12 +232,12 @@ import {
   runControl,
   SessionAddressRefused,
 } from "./harness";
-import { harnesses, harness as harnessOf } from "./harnesses";
 import {
   installCredential,
   installOf,
   verifyHeldCredential,
 } from "./harnesses/credential-controls";
+import { Harnesses, type HarnessRegistry } from "./harnesses/service";
 import { hostScratchReady } from "./host-scratch";
 import { folderTurn, runHubCommand } from "./hub-command";
 import { generateImage } from "./image-generation";
@@ -251,11 +253,12 @@ import { onFleetMcpMoved } from "./mcp-status";
 import { gaugeGroup, gaugeTables } from "./memory";
 import { noticeMessage } from "./notices";
 import { Outbox } from "./outbox";
-import { startPreview, stopPreview, stopPreviews } from "./preview";
+import { startPreview, stopPreview } from "./preview";
 import { parseProcId, sessionOfProc } from "./proc-id";
 import { forgetRevoked, rememberCredential } from "./redaction";
+import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
-import { arrive, keepAnswer } from "./request-record";
+import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
 import { fenced } from "./restart";
 import {
   beginEnding,
@@ -274,22 +277,22 @@ import {
   procEpoch,
 } from "./sessiond-client";
 import { SpinOffs } from "./spin-offs";
-import { endStages } from "./stage";
 import { StreamsSoFar } from "./stream-so-far";
 import { forgetTaken, hasTaken, noteTaken } from "./taken-sends";
-import { beginToolSignin, completeToolSignin } from "./tool-signin";
 import { installTool, probeTools } from "./tools";
 import { cloneHolding, workspaceHolding } from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
-const serverAdapters = (): ServerHarness[] =>
-  harnesses().filter(isServerHarness);
+const serverAdapters = (registry: HarnessRegistry): ServerHarness[] =>
+  registry.all().filter(isServerHarness);
 
 /** The sessions those servers say are running: their own word on their turns ({@link ServerCustody.busyInstances}). */
-const serverBusyInstances = async (): Promise<string[]> =>
+const serverBusyInstances = async (
+  registry: HarnessRegistry
+): Promise<string[]> =>
   (
     await Promise.all(
-      serverAdapters().map((adapter) => adapter.custody.busyInstances())
+      serverAdapters(registry).map((adapter) => adapter.custody.busyInstances())
     )
   ).flat();
 
@@ -304,8 +307,6 @@ interface Claimed {
   proc: { epoch: string; head: number; pid: number };
   /** Whether its turn was running when its ring was read. */
   running: boolean;
-  /** Lets go of the claim, for a reattach waiting on this row. */
-  settle: () => void;
   spec: SpawnPayload;
 }
 
@@ -319,11 +320,6 @@ interface Claimed {
  * their results; answers whether one started.
  */
 /** Why a stop ended a wait, in the words its `abort` was handed. */
-const stopReason = (signal: AbortSignal): string => {
-  const reason: unknown = signal.reason;
-  return reason instanceof Error ? reason.message : String(reason);
-};
-
 const shellCallsOf = (
   message: NeutralMessage,
   running: Map<string, string>
@@ -351,6 +347,42 @@ const shellCallsOf = (
     }
   }
   return started;
+};
+
+/**
+ * Where a session runs, as its last start or attach set it: its harness, and,
+ * when its commands run in a workspace's boundary, the boundary's pid, the
+ * workspace, the policy its harness's reads are judged by, and its folder.
+ */
+interface Placed {
+  boundaryPid?: number;
+  cwd?: string;
+  harness: HarnessKind;
+  policy?: string;
+  workspace?: string;
+}
+
+/**
+ * Refuses `refusing` (a launch, a turn) of a bounded session, by throwing in
+ * one sentence, while an instruction file its harness reads from the clone
+ * leads to a file the workspace does not read (core workspace-judge.ts
+ * `judgeInstructions`). A session outside any boundary is not judged.
+ */
+const holdInstructions = (
+  placed: Placed | undefined,
+  refusing: string
+): void => {
+  if (!(placed?.policy && placed.cwd)) {
+    return;
+  }
+  const verdict = judgeInstructions(readPolicy(placed.policy), {
+    harness: placed.harness,
+    cwd: placed.cwd,
+    refusing,
+  });
+  if (!verdict.ok) {
+    throw new Error(verdict.reason);
+  }
 };
 
 /**
@@ -395,23 +427,67 @@ const heldBy = (
     : undefined;
 };
 
+/**
+ * `wait` as one a stop can cut, held in `cuts` under `instanceId` while it
+ * runs ({@link SessionSupervisor.dispatch}): the cut interrupts it and fails
+ * it with the cut's words. A later wait under the same id takes the place;
+ * each lets go only of its own.
+ */
+const cuttable = <A, E>(
+  cuts: Map<string, Deferred.Deferred<never, Error>>,
+  instanceId: string,
+  wait: Effect.Effect<A, E>
+): Effect.Effect<A, E | Error> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const cutBy = Deferred.makeUnsafe<never, Error>();
+      cuts.set(instanceId, cutBy);
+      return cutBy;
+    }),
+    (cutBy) => Effect.raceFirst(wait, Deferred.await(cutBy)),
+    (cutBy) =>
+      Effect.sync(() => {
+        if (cuts.get(instanceId) === cutBy) {
+          cuts.delete(instanceId);
+        }
+      })
+  );
+
+/** Cuts the wait `cutBy` holds ({@link cuttable}), with `why`. */
+const cutWait = (
+  cutBy: Deferred.Deferred<never, Error> | undefined,
+  why: string
+): void => {
+  if (cutBy) {
+    Deferred.doneUnsafe(cutBy, Exit.fail(new Error(why)));
+  }
+};
+
 /** Read-only custody probes can be abandoned; an adoption keeps its claim until it settles. */
-const custodyProbe = async <T>(
+const custodyProbe = <T>(
   read: Promise<T>,
   signal?: AbortSignal
 ): Promise<T> => {
   if (!signal) {
-    return await read;
+    return read;
   }
-  signal.throwIfAborted();
-  const aborted = Promise.withResolvers<never>();
-  const cancel = () => aborted.reject(signal.reason);
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    return await Promise.race([read, aborted.promise]);
-  } finally {
-    signal.removeEventListener("abort", cancel);
-  }
+  // The promise edge of the read raced against the abort, which fails it
+  // with the abort's reason.
+  const aborted = Effect.callback<never, unknown>((resume) => {
+    if (signal.aborted) {
+      resume(Effect.fail(signal.reason));
+      return;
+    }
+    const cancel = () => resume(Effect.fail(signal.reason));
+    signal.addEventListener("abort", cancel, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", cancel));
+  });
+  return runPromise(
+    Effect.raceFirst(
+      fromPromise(() => read),
+      aborted
+    )
+  );
 };
 
 /**
@@ -437,10 +513,11 @@ const titled = (info: NeutralSessionInfo): NeutralSessionInfo => {
 };
 
 /** A call for a session this agent runs no process for: a control refusal of kind `not-running`. */
-class NotRunning extends Error {
-  constructor(instanceId: string) {
-    super(`no session ${instanceId}`);
-    this.name = "NotRunning";
+class NotRunning extends Schema.TaggedError<NotRunning>()("NotRunning", {
+  instanceId: Schema.String,
+}) {
+  override get message(): string {
+    return `no session ${this.instanceId}`;
   }
 }
 
@@ -500,10 +577,10 @@ const gitChanges = async (dir: string, since: string): Promise<GitChanges> => {
       ? await runHubCommand(
           dir,
           `${SAFE_GIT_SHELL}git ${args}`,
-          GIT_CHANGES_TIMEOUT_MS,
+          undefined,
           workspace
         )
-      : await runHubCommand(dir, `${SAFE_GIT} ${args}`, GIT_CHANGES_TIMEOUT_MS);
+      : await runHubCommand(dir, `${SAFE_GIT} ${args}`, undefined);
   const status = await git("status --porcelain");
   if (status.exitCode === GIT_NOT_A_REPO) {
     return { repo: false };
@@ -524,13 +601,10 @@ const gitChanges = async (dir: string, since: string): Promise<GitChanges> => {
   };
 };
 
-/** How long each of {@link gitChanges}' two git commands may take. */
-const GIT_CHANGES_TIMEOUT_MS = 30_000;
-
 /** git's own exit code for "not a git repository". */
 const GIT_NOT_A_REPO = 128;
 
-/** The exit code a command that ran out of its time ends with (hub-command.ts). */
+/** The exit code a command stopped for going quiet ends with (hub-command.ts). */
 const COMMAND_TIMED_OUT = 124;
 
 /** {@link gitChanges}' answer for a git call that ran out or failed in a way that does not say there is no repository. */
@@ -541,9 +615,7 @@ const unreadGit = (
   repo: "unread",
   command,
   exitCode,
-  ...(exitCode === COMMAND_TIMED_OUT
-    ? { limitMs: GIT_CHANGES_TIMEOUT_MS }
-    : {}),
+  ...(exitCode === COMMAND_TIMED_OUT ? { quiet: true as const } : {}),
 });
 
 /** A reason's own full stop, dropped where a sentence carries on after it. */
@@ -643,14 +715,15 @@ const dirOf = (arg: CatalogDir | undefined): string | undefined =>
  * (OpenCode's rows resume whatever it lists), so the register's is complete
  * without it.
  */
-export const resumableSessions = async (
+const resumableSessions = async (
+  registry: HarnessRegistry,
   from: "disk" | "server"
 ): Promise<{ lastModified: number; sessionId: string }[] | undefined> => {
   const found: { lastModified: number; sessionId: string }[] = [];
   let sawAny = false;
-  for (const adapter of harnesses().filter(
-    (one) => one.catalogFromServer === (from === "server")
-  )) {
+  for (const adapter of registry
+    .all()
+    .filter((one) => one.catalogFromServer === (from === "server"))) {
     try {
       for (const info of await adapter.listSessions()) {
         found.push({
@@ -683,22 +756,35 @@ type SupervisorPorts = Pick<
   | "stageClone"
 >;
 
+/** The id every beat names `envelope` by while this machine holds it (request-record.ts `holdNamed`): a stop's request id, a send's uuid. */
+const beatNameOf = (envelope: MachineInbound): string | undefined => {
+  if (envelope.verb === "stop") {
+    return envelope.payload.requestId;
+  }
+  if (envelope.verb === "send") {
+    return envelope.payload.message.uuid;
+  }
+  return undefined;
+};
+
 /**
- * A session's MCP gate (mcp-gate.ts), which starts each fleet server with a
+ * A session's MCP gate (mcp-gate.ts), which relays CawCo's server and each
+ * remote fleet server with their headers and starts each fleet server with a
  * command at its first call, chrome-devtools through the gate id's browser
  * door: its workspace's when its boundary holds it, else its own, in its
  * folder: its place's, the session's, or the folder's when one server of
  * its harness runs a folder's MCP servers for all its sessions (core
- * `mcpPerFolder`). A fenced session takes no fleet server, so has none.
+ * `mcpPerFolder`). A fenced session takes no fleet server: its gate is its
+ * own, with no folder, which relays CawCo's server alone.
  */
 const gateOf = (
   spec: SpawnPayload,
   workdir: string,
   place: string | undefined,
   bounded: boolean
-): { home?: GateHome; id: string } | undefined => {
+): { home?: GateHome; id: string } => {
   if (spec.fence) {
-    return;
+    return { id: spec.instanceId };
   }
   if (bounded && place) {
     return { id: place };
@@ -743,13 +829,38 @@ export class SessionSupervisor {
   #custodyHarnesses: Map<string, HarnessKind> | undefined;
 
   readonly #ports: SupervisorPorts;
+  /** The harnesses its sessions run on ({@link Harnesses}). */
+  readonly #harnesses: HarnessRegistry;
 
-  constructor(ports: SupervisorPorts) {
+  constructor(ports: SupervisorPorts, harnesses: HarnessRegistry) {
     this.#ports = ports;
+    this.#harnesses = harnesses;
+    this.#carrier = harnesses
+      .all()
+      .find((adapter) => descriptorOf(adapter.kind).accountDir)
+      ?.carrier({
+        adopting: (instanceId) => this.#adopting.has(instanceId),
+        awakeForMove: (instanceId, session) =>
+          this.#awakeForMove(instanceId, session),
+        drop: (instanceId, how) => this.#live.drop(instanceId, how),
+        endWork: (instanceId, why) => this.#endWork(instanceId, why),
+        queued: (instanceId) => this.#queues.isBusy(instanceId),
+        running: (instanceId) => this.#live.sessions.get(instanceId),
+      });
+    const queues = this.#queues;
+    // Each send handed to a process and not yet read is named on every
+    // beat: the hub waits on it while the process holds it.
+    nameHeld(() =>
+      [...this.#handed.values()].flatMap((handed) => [...handed.keys()])
+    );
     gaugeTables("supervisor", {
       asleep: this.#asleep,
       handed: this.#handed,
-      queues: this.#queues,
+      queues: {
+        get size() {
+          return queues.busy().length;
+        },
+      },
       resumable: this.#resumable,
       ingested: this.#ingested,
       openAsks: this.#openAsks,
@@ -769,7 +880,7 @@ export class SessionSupervisor {
       }
       return totals;
     });
-    for (const adapter of serverAdapters()) {
+    for (const adapter of serverAdapters(this.#harnesses)) {
       adapter.custody.setCustodyReadiness(() =>
         this.harnessCustodyReady(adapter.kind)
       );
@@ -784,18 +895,22 @@ export class SessionSupervisor {
         this.#leakFound(instanceIds, id, content, found),
       ended: (instanceIds, id) => this.#leakEnded(instanceIds, id),
     });
-    setInterval(() => {
-      this.#sweepIdle().catch((error: unknown) =>
-        warn(`the idle sweep failed: ${error}`)
-      );
-    }, IDLE_SWEEP_MS).unref();
+    every(
+      "idle sweep",
+      IDLE_SWEEP_MS,
+      Effect.promise(() =>
+        this.#sweepIdle().catch((error: unknown) =>
+          warn(`the idle sweep failed: ${error}`)
+        )
+      )
+    );
   }
 
   async removedSessionCustody(
     rows: { id: string; sessionId: string | null; cwd: string }[],
     claimed: string[]
   ): Promise<{ id: string; present: boolean | null }[]> {
-    const server = serverAdapters()[0]?.custody;
+    const server = serverAdapters(this.#harnesses)[0]?.custody;
     return await Promise.all(
       rows.map(async (row) => {
         try {
@@ -832,17 +947,14 @@ export class SessionSupervisor {
    * requests name (core `RegisterAckPayload.sessions`,
    * {@link CONTROL_CARRY_SESSIONS}).
    */
-  readonly #carrier = harnesses()
-    .find((adapter) => descriptorOf(adapter.kind).accountDir)
-    ?.carrier({
-      adopting: (instanceId) => this.#adopting.has(instanceId),
-      awakeForMove: (instanceId, session) =>
-        this.#awakeForMove(instanceId, session),
-      drop: (instanceId, how) => this.#live.drop(instanceId, how),
-      endWork: (instanceId, why) => this.#endWork(instanceId, why),
-      queued: (instanceId) => this.#queues.has(instanceId),
-      running: (instanceId) => this.#live.sessions.get(instanceId),
-    });
+  readonly #carrier: SessionCarry | undefined;
+
+  /** The stored sessions a register names, read from `from` ({@link resumableSessions}). */
+  resumableSessions(
+    from: "disk" | "server"
+  ): ReturnType<typeof resumableSessions> {
+    return resumableSessions(this.#harnesses, from);
+  }
 
   /** The carry of sessions between account directories ({@link CONTROL_CARRY_SESSIONS}). */
   get carrier(): SessionCarry {
@@ -865,10 +977,7 @@ export class SessionSupervisor {
    * ({@link #limitReached}), and which boundaries a carried session holds
    * ({@link boundedWorkspaces}).
    */
-  readonly #placed = new Map<
-    string,
-    { harness: HarnessKind; boundaryPid?: number; workspace?: string }
-  >();
+  readonly #placed = new Map<string, Placed>();
 
   /**
    * The workspaces whose boundary a carried session's commands run in, of
@@ -887,7 +996,7 @@ export class SessionSupervisor {
     {
       sessionId: string;
       generation: string;
-      ack: ReturnType<typeof Promise.withResolvers<void>>;
+      ack: Deferred.Deferred<void, SessionAddressRefused>;
     }
   >();
   readonly #addressAcknowledged = new Map<
@@ -921,8 +1030,13 @@ export class SessionSupervisor {
    * back, in order, while no connection takes it: said on the next one.
    */
   readonly #unsentGone: Parameters<FrameSink>[0][] = [];
-  /** Reattaches in flight, by instance id: see {@link reattach}. */
-  readonly #adopting = new Map<string, Promise<void>>();
+  /**
+   * The sessions whose custody is still being decided: a start or a reattach
+   * in flight, by instance id, until it has attached or ended. Each runs in
+   * its session's queue ({@link #queues}), so no two of one session run at
+   * once.
+   */
+  readonly #adopting = new Set<string>();
   /**
    * Each held child taken into custody and not yet attached, or a reattach
    * start in flight, by instance id: what a stop for it cuts short
@@ -934,7 +1048,7 @@ export class SessionSupervisor {
    * Each start waiting for the machine's memory ({@link #roomForStart}), by
    * instance id: a stop for it ends the wait ({@link dispatch}).
    */
-  readonly #roomWaits = new Map<string, AbortController>();
+  readonly #roomWaits = new Map<string, Deferred.Deferred<never, Error>>();
   /**
    * Each start that replaces a process still in its turn, waiting for that
    * turn to end ({@link #turnEnded}), by instance id. While it waits, a
@@ -942,7 +1056,7 @@ export class SessionSupervisor {
    * goes to the running process at once rather than queue behind it, and a
    * stop ends the wait: the start is dropped ({@link dispatch}).
    */
-  readonly #relaunchWaits = new Map<string, AbortController>();
+  readonly #relaunchWaits = new Map<string, Deferred.Deferred<never, Error>>();
   /** The keepers a start's room is read under: the current one names where its children start ({@link #roomForStart}). */
   readonly #keepers = new KeeperPool();
   /** The machine's fleet convergence, which reads the live sessions only to tell one to heal (fleet-converger.ts). */
@@ -1015,12 +1129,11 @@ export class SessionSupervisor {
     sink: (frame) => this.sink(frame),
     transcriptDeleted: (sessionId) => this.#transcriptDeleted(sessionId),
   });
-  /** One chain per instance, so envelopes about it are handled in arrival order. */
-  readonly #queues = new Map<string, Promise<void>>();
+  /** One turn at a time per instance (or lane), so envelopes about it are handled in arrival order. */
+  readonly #queues = makeKeyedLock<string>();
 
-  /** Transcript reads running now ({@link TRANSCRIPT_READS_AT_ONCE} at most), and those waiting their turn. */
-  #transcriptReading = 0;
-  readonly #transcriptTurns: (() => void)[] = [];
+  /** Transcript reads running now ({@link TRANSCRIPT_READS_AT_ONCE} at most), and those waiting their turn, first come first served. */
+  readonly #transcriptReads = Semaphore.makeUnsafe(TRANSCRIPT_READS_AT_ONCE);
 
   /**
    * One stored transcript's read, {@link TRANSCRIPT_READS_AT_ONCE} at a
@@ -1029,22 +1142,9 @@ export class SessionSupervisor {
    * held the agent's loop a second (agent-loop probe, 2026-10-24). One long
    * read takes one turn, so it holds up no more than that.
    */
-  async #transcriptRead<T>(read: () => Promise<T>): Promise<T> {
-    if (this.#transcriptReading >= TRANSCRIPT_READS_AT_ONCE) {
-      await new Promise<void>((resolve) => this.#transcriptTurns.push(resolve));
-    } else {
-      this.#transcriptReading += 1;
-    }
-    try {
-      return await read();
-    } finally {
-      const next = this.#transcriptTurns.shift();
-      if (next) {
-        next();
-      } else {
-        this.#transcriptReading -= 1;
-      }
-    }
+  #transcriptRead<T>(read: () => Promise<T>): Promise<T> {
+    // The promise edge of a read in its turn; it settles as `read` does.
+    return runPromise(this.#transcriptReads.withPermit(fromPromise(read)));
   }
   /** Attached sessions whose CLI runs a boundary hook that fails open, until the relaunch that replaces it ({@link BOUNDARY_RELAUNCH}). */
   readonly #failOpen = new Set<string>();
@@ -1126,13 +1226,6 @@ export class SessionSupervisor {
     [CANVAS_SCREEN_CLOSE]: {
       call: (options) => closeCanvasScreen(options),
     },
-    // A preview or a page drawn as the panel draws it, for artifact_read's png (artifact-picture.ts).
-    [ARTIFACT_PICTURE]: {
-      call: (options) =>
-        fenced()
-          ? Promise.reject(new Error(AGENT_RESTARTING))
-          : drawArtifact(options),
-    },
     [AGENT_BUSY]: { call: () => this.busyNow() },
     [CONTROL_ABANDON]: {
       call: (requestId) => this.#abandon(requestId),
@@ -1156,12 +1249,6 @@ export class SessionSupervisor {
       call: (dir, since) => gitChanges(dir, since),
     },
     [LIST_TOOLS]: { call: () => probeTools() },
-    [CONTROL_BEGIN_TOOL_SIGNIN]: {
-      call: (tool) => beginToolSignin(tool),
-    },
-    [CONTROL_COMPLETE_TOOL_SIGNIN]: {
-      call: (tool, code) => completeToolSignin(tool, code ?? ""),
-    },
     // Each ask in a lane of its own, never queued behind another: a second
     // ask of the same tool while its install runs joins it (tools.ts
     // `installTool`), where queued it ran a second install once the first
@@ -1401,12 +1488,15 @@ export class SessionSupervisor {
             sessionId: pending.sessionId,
             generation: pending.generation,
           });
-          pending.ack.resolve();
+          Deferred.doneUnsafe(pending.ack, Exit.void);
         } else {
           this.#addressCancelled.add(id);
-          pending.ack.reject(
-            new SessionAddressRefused(
-              "The session ended before its address was acknowledged."
+          Deferred.doneUnsafe(
+            pending.ack,
+            Exit.fail(
+              new SessionAddressRefused(
+                "The session ended before its address was acknowledged."
+              )
             )
           );
         }
@@ -1471,20 +1561,14 @@ export class SessionSupervisor {
       this.#attaching
         .get(stopping)
         ?.abort(new Error("The session was stopped before it was attached."));
-      this.#roomWaits
-        .get(stopping)
-        ?.abort(
-          new Error(
-            "The session was stopped while it waited for its machine's memory."
-          )
-        );
-      this.#relaunchWaits
-        .get(stopping)
-        ?.abort(
-          new Error(
-            "The session was stopped while its start again waited for its turn to end, so it was not started again."
-          )
-        );
+      cutWait(
+        this.#roomWaits.get(stopping),
+        "The session was stopped while it waited for its machine's memory."
+      );
+      cutWait(
+        this.#relaunchWaits.get(stopping),
+        "The session was stopped while its start again waited for its turn to end, so it was not started again."
+      );
     }
     // The session's turn runs on while a start that replaces it waits for
     // the turn's end ({@link #turnEnded}): what the turn needs from here (an
@@ -1506,8 +1590,13 @@ export class SessionSupervisor {
       (CONTROL_QUERIES.has(control.method) ||
         (!envelope.instanceId && isControlOf(CATALOG_READS, control)))
     ) {
-      // #control sinks its own answer, success or failure.
-      const behind = this.#queues.get(key) ?? Promise.resolve();
+      // #control sinks its own answer, success or failure. What is on its
+      // way is waited for by an empty turn of its own behind it; with
+      // nothing on its way, none is taken, so a question never reads as
+      // something on its way to the session.
+      const behind = this.#queues.isBusy(key)
+        ? this.#queues.run(key, () => Promise.resolve())
+        : Promise.resolve();
       const transcript =
         control.method === "getSessionMessages" ||
         control.method === CONTROL_READ_TRANSCRIPT_WINDOW;
@@ -1521,22 +1610,21 @@ export class SessionSupervisor {
     // A command behind another in its folder says so as it queues (folderTurn).
     const folder =
       control?.method === CONTROL_RUN_COMMAND
-        ? folderTurn(control.args, this.#queues.has(key), this.#ports)
+        ? folderTurn(control.args, this.#queues.isBusy(key), this.#ports)
         : undefined;
-    const routed = (this.#queues.get(key) ?? Promise.resolve()).then(() => {
-      folder?.start();
-      return this.#route(envelope);
-    });
-    const queue = (
-      envelope.verb === "spawn"
-        ? inFlight(
-            envelope.payload.reattachOnly ? "reattaches" : "starts",
-            routed
-          )
-        : routed
-    )
-      .finally(() => folder?.end())
-      .catch((error: unknown) => {
+    // A stop and a send are named on every beat from their arrival to their
+    // turn's end (request-record.ts `holdNamed`), so the hub waits on each
+    // while it is here; a send handed and not yet read stays named after
+    // (`nameHeld`, {@link #handed}).
+    const named = beatNameOf(envelope);
+    const release = named === undefined ? undefined : holdNamed(named);
+    // Its failure is said and its folder let go inside its own turn, before
+    // the next envelope's begins.
+    const turn = this.#queues.run(key, async () => {
+      try {
+        folder?.start();
+        await this.#route(envelope);
+      } catch (error) {
         warn(`${envelope.verb} failed: ${error}`);
         // A route failure otherwise reads as delivered silence: spawn answers
         // through #fail and control through its own timeout, but a send or a
@@ -1557,14 +1645,25 @@ export class SessionSupervisor {
             message: error instanceof Error ? error.message : String(error),
           });
         }
-      });
+      } finally {
+        folder?.end();
+        release?.();
+      }
+    });
+    const queue =
+      envelope.verb === "spawn"
+        ? inFlight(
+            envelope.payload.reattachOnly ? "reattaches" : "starts",
+            turn
+          )
+        : turn;
     if (imageRequest) {
       detach(
         queue.then(() => this.#imageRequests.delete(imageRequest)),
         "then"
       );
     }
-    return this.#hold(key, queue);
+    return queue;
   }
 
   /** The sessions running right now — what `register` reconciles the hub against. */
@@ -1590,7 +1689,7 @@ export class SessionSupervisor {
         processGeneration: pending.generation,
       });
     }
-    for (const address of serverAdapters().flatMap((adapter) =>
+    for (const address of serverAdapters(this.#harnesses).flatMap((adapter) =>
       adapter.custody.sessionAddresses()
     )) {
       addresses.set(address.instanceId, {
@@ -1619,7 +1718,7 @@ export class SessionSupervisor {
       ...new Set([
         ...this.#live.sessions.keys(),
         ...this.#adopting.keys(),
-        ...[...this.#queues.keys()].filter((key) => key && !key.includes(":")),
+        ...this.#queues.busy().filter((key) => key && !key.includes(":")),
       ]),
     ];
   }
@@ -1740,7 +1839,7 @@ export class SessionSupervisor {
    * (awake.ts).
    */
   async turnsRunning(): Promise<string[]> {
-    const serverBusy = await serverBusyInstances();
+    const serverBusy = await serverBusyInstances(this.#harnesses);
     return [
       ...new Set([
         ...this.#live
@@ -1800,7 +1899,8 @@ export class SessionSupervisor {
    */
   restartHolds(): RestartHold[] {
     const queued = (prefix: string): string[] =>
-      [...this.#queues.keys()]
+      this.#queues
+        .busy()
         .filter((key) => key.startsWith(prefix))
         .map((key) => key.slice(prefix.length));
     return mergeHolds(
@@ -1827,7 +1927,7 @@ export class SessionSupervisor {
         { reason: "workspace", ids: queued("workspace:") },
         { reason: "command", ids: queued("command:") },
       ],
-      ...harnesses().map((adapter) => adapter.restartHolds())
+      ...this.#harnesses.all().map((adapter) => adapter.restartHolds())
     );
   }
 
@@ -1947,7 +2047,7 @@ export class SessionSupervisor {
       return held;
     }
     if (traitsOf(session.harness).custody === "server") {
-      const busy = serverBusy ?? (await serverBusyInstances());
+      const busy = serverBusy ?? (await serverBusyInstances(this.#harnesses));
       if (busy.includes(instanceId)) {
         return {
           why: `the ${session.harness} server reports its turn running`,
@@ -2006,39 +2106,43 @@ export class SessionSupervisor {
    * ({@link #relaunchWaits}). Answers `stopped`, in words, when a stop ended
    * the wait; nothing once the turn has ended or the process is gone.
    */
-  async #turnEnded(
+  #turnEnded(
     instanceId: string,
     running: HarnessSession
   ): Promise<{ stopped?: string }> {
     if (!this.#inTurn(instanceId)) {
-      return {};
+      return Promise.resolve({});
     }
-    const wait = new AbortController();
-    this.#relaunchWaits.set(instanceId, wait);
     const since = Date.now();
     console.info(turnWords.relaunchWaits(instanceId));
-    try {
-      while (
-        this.#live.sessions.get(instanceId) === running &&
-        this.#inTurn(instanceId)
-      ) {
-        if (wait.signal.aborted) {
-          return { stopped: stopReason(wait.signal) };
-        }
-        await Bun.sleep(TURN_END_LOOK_MS);
-      }
-      if (wait.signal.aborted) {
-        return { stopped: stopReason(wait.signal) };
-      }
-      console.info(
-        turnWords.turnEnded(instanceId, Math.round((Date.now() - since) / 1000))
-      );
-      return {};
-    } finally {
-      if (this.#relaunchWaits.get(instanceId) === wait) {
-        this.#relaunchWaits.delete(instanceId);
-      }
-    }
+    // Looked at now and every TURN_END_LOOK_MS after, until the turn has
+    // ended or the process is gone; a stop cuts it ({@link dispatch}).
+    const ended = lookUntil(
+      { every: TURN_END_LOOK_MS, until: (inTurn: boolean) => !inTurn },
+      Effect.sync(
+        () =>
+          this.#live.sessions.get(instanceId) === running &&
+          this.#inTurn(instanceId)
+      )
+    ).pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          Effect.logInfo(
+            turnWords.turnEnded(
+              instanceId,
+              Math.round((Date.now() - since) / 1000)
+            )
+          )
+        )
+      ),
+      Effect.as({})
+    );
+    // The promise edge of the wait, cut short by a stop.
+    return runPromise(
+      cuttable(this.#relaunchWaits, instanceId, ended).pipe(
+        Effect.catch((stopped) => Effect.succeed({ stopped: stopped.message }))
+      )
+    );
   }
 
   /**
@@ -2077,7 +2181,7 @@ export class SessionSupervisor {
     if (left) {
       return { asleep: false, awake: left };
     }
-    Effect.runFork(
+    runSync(
       Effect.logInfo(
         `put ${instanceId} to sleep: at rest, its ${session.harness} processes are stopped${retire ? ", for they ran an old version and its next start runs this machine's" : ""}`
       )
@@ -2104,7 +2208,7 @@ export class SessionSupervisor {
     if (awake && !awake.later) {
       return { paused: false, replying: true, why: awake.why };
     }
-    if (this.#queues.has(instanceId)) {
+    if (this.#queues.isBusy(instanceId)) {
       return {
         paused: false,
         replying: true,
@@ -2145,7 +2249,7 @@ export class SessionSupervisor {
     // there come on unref'd timers 2 s and 7 s on, in this process: an agent
     // restarted inside them left a CLI the hub had filed asleep, which no
     // custody names again, running in its workspace's clone; the hub then
-    // closed that workspace under it (obelisk, 2026-10-18).
+    // closed that workspace under it (build-box, 2026-10-18).
     const left = await endHeld(instanceId).then(
       () => undefined,
       (error: unknown) =>
@@ -2164,20 +2268,6 @@ export class SessionSupervisor {
   /** The {@link CLI_OUTDATED} lines said, by their uuid: each once. */
   readonly #outdatedSaid = new Set<string>();
 
-  /** Holds `queue` as `key`'s queue until it settles, unless a later one took its place by then. */
-  #hold(key: string, queue: Promise<void>): Promise<void> {
-    this.#queues.set(key, queue);
-    detach(
-      queue.then(() => {
-        if (this.#queues.get(key) === queue) {
-          this.#queues.delete(key);
-        }
-      }),
-      "then"
-    );
-    return queue;
-  }
-
   /**
    * RETIRES A PROCESS ON AN OLD VERSION ({@link HarnessSession.outdated}):
    * put to sleep the moment it is at rest ({@link sleep} with `retire`),
@@ -2191,15 +2281,15 @@ export class SessionSupervisor {
     session: HarnessSession,
     outdated: { uuid: string; words: string }
   ): void {
-    const queue = (this.#queues.get(instanceId) ?? Promise.resolve())
-      .then(async () => {
+    this.#queues
+      .run(instanceId, async () => {
         const slept = await this.sleep(instanceId, true);
         // Asleep now, or no longer carried here: nothing runs the old one.
         if (!slept.awake || this.#outdatedSaid.has(outdated.uuid)) {
           return;
         }
         this.#outdatedSaid.add(outdated.uuid);
-        Effect.runFork(
+        runSync(
           Effect.logInfo(
             `${instanceId}: ${outdated.words} Not yet: ${slept.awake}.`
           )
@@ -2220,7 +2310,6 @@ export class SessionSupervisor {
           `putting ${instanceId} to sleep for its old version failed: ${error}`
         )
       );
-    this.#hold(instanceId, queue);
   }
 
   /**
@@ -2232,9 +2321,9 @@ export class SessionSupervisor {
    */
   async #restless(ids: string[]): Promise<Record<string, string>> {
     const restless: Record<string, string> = {};
-    const serverBusy = await serverBusyInstances();
+    const serverBusy = await serverBusyInstances(this.#harnesses);
     for (const instanceId of ids) {
-      if (this.#queues.has(instanceId)) {
+      if (this.#queues.isBusy(instanceId)) {
         restless[instanceId] = "something sent to it is still on its way";
         continue;
       }
@@ -2267,7 +2356,7 @@ export class SessionSupervisor {
     if (carried.length === 0) {
       return;
     }
-    const serverBusy = await serverBusyInstances();
+    const serverBusy = await serverBusyInstances(this.#harnesses);
     const now = Date.now();
     for (const [instanceId, session] of carried) {
       const outdated = await session.outdated();
@@ -2285,14 +2374,13 @@ export class SessionSupervisor {
       if (now - (this.#live.lastActive(instanceId) ?? now) < IDLE_SLEEP_MS) {
         continue;
       }
-      const queue = (this.#queues.get(instanceId) ?? Promise.resolve())
-        .then(async () => {
+      this.#queues
+        .run(instanceId, async () => {
           await this.sleep(instanceId);
         })
         .catch((error: unknown) =>
           warn(`putting ${instanceId} to sleep failed: ${error}`)
         );
-      this.#hold(instanceId, queue);
     }
   }
 
@@ -2340,11 +2428,6 @@ export class SessionSupervisor {
    * down still takes its children with it. Neither is a restart.
    */
   detach(): void {
-    stopPreviews();
-    closeCanvasScreens();
-    // A stage speaks to this daemon alone (its stdout): each is ended, and
-    // the next daemon starts it on its first use.
-    endStages();
     for (const instanceId of [...this.#live.sessions.keys()]) {
       this.#live.drop(instanceId, { why: "detached" });
     }
@@ -2442,12 +2525,10 @@ export class SessionSupervisor {
           ? (await this.#keepers.current()).cgroup
           : undefined
       );
-    let room = await measure();
+    const room = await measure();
     if (room.ok) {
       return;
     }
-    const stop = new AbortController();
-    this.#roomWaits.set(instanceId, stop);
     const began = Date.now();
     console.info(`[session] ${instanceId}: start waits: ${room.words}`);
     this.sink({
@@ -2461,29 +2542,16 @@ export class SessionSupervisor {
         content: roomHeldSentence(room.words),
       }),
     });
-    try {
-      while (!room.ok) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(resolve, ROOM_POLL_MS);
-          stop.signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(timer);
-              reject(stop.signal.reason);
-            },
-            { once: true }
-          );
-        });
-        room = await measure();
-      }
-      console.info(
-        `[session] ${instanceId}: starts after ${Math.round((Date.now() - began) / 1000)} s waiting for memory`
-      );
-    } finally {
-      if (this.#roomWaits.get(instanceId) === stop) {
-        this.#roomWaits.delete(instanceId);
-      }
-    }
+    // Measured every ROOM_POLL_MS after the last measure ended, until there
+    // is room; a stop cuts it, and the start fails with the stop's words.
+    const roomMade = Effect.sleep(ROOM_POLL_MS).pipe(
+      Effect.andThen(fromPromise(measure)),
+      Effect.repeat({ until: (measured) => measured.ok })
+    );
+    await runPromise(cuttable(this.#roomWaits, instanceId, roomMade));
+    console.info(
+      `[session] ${instanceId}: starts after ${Math.round((Date.now() - began) / 1000)} s waiting for memory`
+    );
   }
 
   /**
@@ -2610,7 +2678,7 @@ export class SessionSupervisor {
     message: NeutralMessage
   ): void {
     if (
-      harnessOf(kind)?.relaunchesOnManualCompact &&
+      this.#harnesses.of(kind)?.relaunchesOnManualCompact &&
       session &&
       message.type === "system" &&
       message.subtype === "compact_boundary" &&
@@ -2638,7 +2706,7 @@ export class SessionSupervisor {
       return;
     }
     const awake = await this.#awakeForMove(instanceId, session);
-    if (awake || this.#queues.has(instanceId)) {
+    if (awake || this.#queues.isBusy(instanceId)) {
       console.info(
         `[compact] ${instanceId}: its process ran a manual /compact; it is replaced at a later turn's end, not now: ${awake?.why ?? "something sent to it is still on its way"}`
       );
@@ -2687,17 +2755,11 @@ export class SessionSupervisor {
    */
   async #spawn(payload: SpawnPayload): Promise<void> {
     const id = payload.instanceId;
-    const prior = this.#adopting.get(id);
-    if (prior) {
-      await prior;
-      return this.#spawn(payload);
-    }
     if (this.#reuseRecovery(payload)) {
       return;
     }
-    // Claim before the first await: register adoption and direct spawns share it.
-    const claim = Promise.withResolvers<void>();
-    this.#adopting.set(id, claim.promise);
+    // Claimed before the first await: its custody is being decided from here.
+    this.#adopting.add(id);
     // A start that attaches to a held child is cut short by a stop, as a
     // custody attach is.
     // A custody attach queued behind it keeps the one it holds.
@@ -2709,22 +2771,18 @@ export class SessionSupervisor {
       this.#attaching.set(id, attach);
     }
     try {
-      await this.#spawnClaimed(payload, claim.resolve, attach?.signal);
+      await this.#spawnClaimed(payload, attach?.signal);
     } finally {
       if (attach && this.#attaching.get(id) === attach) {
         this.#attaching.delete(id);
       }
-      if (this.#adopting.get(id) === claim.promise) {
-        this.#adopting.delete(id);
-      }
-      claim.resolve();
+      this.#adopting.delete(id);
     }
   }
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one claimed spawn owns preparation, address acknowledgement, publication and refusal cleanup
   async #spawnClaimed(
     payload: SpawnPayload,
-    settleClaim: () => void,
     stopped?: AbortSignal
   ): Promise<void> {
     const { instanceId, cwd, harness: kind, scratch, requestId: ack } = payload;
@@ -2751,7 +2809,7 @@ export class SessionSupervisor {
     )) {
       throw new Error(spawnWords.startModel.unnamedAtMachine);
     }
-    const adapter = adapterFor(kind);
+    const adapter = adapterFor(this.#harnesses, kind);
     if (payload.resume && !payload.resume.fork) {
       this.#resumable.set(instanceId, {
         adapter,
@@ -2793,7 +2851,6 @@ export class SessionSupervisor {
                 spec: { ...payload, cwd: workdir },
                 proc,
                 running,
-                settle: settleClaim,
               },
               Object.fromEntries(this.#ingested),
               stopped
@@ -2891,9 +2948,10 @@ export class SessionSupervisor {
       const place = spec.workspace ?? (await cloneHolding(workdir));
       // A launch in a workspace keeps the tool results its harness saves in
       // a folder of its own, which its boundary reads (`Harness.spill`); a
-      // reattach launches nothing, and its folder is read already.
+      // reattach launches nothing, and its folder is read already. A harness
+      // that keeps no such folder (descriptor `spills`) is asked for none.
       const spill =
-        place && !spec.reattachOnly
+        place && !spec.reattachOnly && descriptorOf(adapter.kind).spills
           ? await adapter.spill(spec, workdir, place.id)
           : undefined;
       const holder: { session: HarnessSession | null } = { session: null };
@@ -2919,6 +2977,11 @@ export class SessionSupervisor {
       }
       this.#failures.delete(instanceId);
       this.#unsentFailures.delete(instanceId);
+      // A launch reads its harness's instruction files: none may lead out
+      // of what the workspace reads. A reattach reads none.
+      if (!spec.reattachOnly) {
+        holdInstructions(this.#placed.get(instanceId), "this launch");
+      }
       const session = spec.reattachOnly
         ? await adapter.reattach(spec, ctx)
         : await adapter.spawn(spill?.spec ?? spec, ctx);
@@ -2976,7 +3039,6 @@ export class SessionSupervisor {
       }
       if (spec.reattachOnly) {
         this.#adopting.delete(instanceId);
-        settleClaim();
         await this.#settleAttached(
           instanceId,
           session,
@@ -3121,7 +3183,8 @@ export class SessionSupervisor {
         ? (spec.accountDir?.accountId ?? spec.homeLoginMove?.accountId)
         : undefined,
       spec.workspace ? spec.projectId : undefined,
-      spill
+      spill,
+      adapter.kind
     );
     // Its doors to the machine's container runtimes (session-containers.ts),
     // so what its work starts stops with it. A workspace's boundary reaches
@@ -3186,10 +3249,10 @@ export class SessionSupervisor {
     adapter: Harness,
     holder: { session: HarnessSession | null },
     processGeneration: string | undefined,
-    bounded?: { boundary: Boundary; workspace: string },
-    sessionCredential?: string,
-    recovery = false,
-    gate?: { home?: GateHome; id: string },
+    bounded: { boundary: Boundary; workspace: string } | undefined,
+    sessionCredential: string | undefined,
+    recovery: boolean,
+    gate: { home?: GateHome; id: string },
     containerEnv?: Readonly<Record<string, string>>,
     hostTmp?: string
   ): HarnessContext {
@@ -3197,18 +3260,24 @@ export class SessionSupervisor {
     if (!processGeneration) {
       throw new Error("The hub did not supply this process's generation.");
     }
-    // Every session but a fenced one reaches its fleet servers through its
-    // gate (mcp-gate.ts), held while this process runs: the gate's own
-    // processes end with the last one that holds it.
-    const gateMember = `${instanceId}:${processGeneration}`;
-    if (gate) {
-      mcpHost.joinGate(gate.id, gateMember, gate.home);
-    }
+    // Every session reaches its MCP servers through its gate (mcp-gate.ts),
+    // held while this process runs, which its token opens till then: the
+    // gate's own processes end with the last one that holds it.
+    const gateMember = {
+      instanceId,
+      key: `${instanceId}:${processGeneration}`,
+    };
+    mcpHost.joinGate(gate.id, gateMember, gate.home);
     this.#generations.set(instanceId, processGeneration);
     this.#placed.set(instanceId, {
       harness: adapter.kind,
       ...(boundary && bounded
-        ? { boundaryPid: boundary.pid, workspace: bounded.workspace }
+        ? {
+            boundaryPid: boundary.pid,
+            workspace: bounded.workspace,
+            policy: boundary.policy,
+            cwd: workdir,
+          }
         : {}),
     });
     const launchOf = (message: NeutralMessage) =>
@@ -3227,12 +3296,13 @@ export class SessionSupervisor {
           previous?.sessionId === sessionId &&
           previous.generation === processGeneration
         ) {
-          return previous.ack.promise;
+          // The promise edge of the wait for the hub's acknowledgement.
+          return runPromise(Deferred.await(previous.ack));
         }
         const pending = {
           sessionId,
           generation: processGeneration,
-          ack: Promise.withResolvers<void>(),
+          ack: Deferred.makeUnsafe<void, SessionAddressRefused>(),
         };
         this.#addressWaiting.set(instanceId, pending);
         this.sink({
@@ -3241,11 +3311,18 @@ export class SessionSupervisor {
           sessionId,
           processGeneration,
         });
-        return pending.ack.promise.finally(() => {
-          if (this.#addressWaiting.get(instanceId) === pending) {
-            this.#addressWaiting.delete(instanceId);
-          }
-        });
+        // The promise edge of the wait for the hub's acknowledgement.
+        return runPromise(
+          Deferred.await(pending.ack).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (this.#addressWaiting.get(instanceId) === pending) {
+                  this.#addressWaiting.delete(instanceId);
+                }
+              })
+            )
+          )
+        );
       },
       instanceId,
       cwd: workdir,
@@ -3256,7 +3333,7 @@ export class SessionSupervisor {
       ...(sessionCredential ? { sessionCredential } : {}),
       ...(containerEnv ? { containerEnv } : {}),
       ...(hostTmp ? { hostTmp } : {}),
-      ...(gate ? { mcpGate: mcpGateOf(gate.id) } : {}),
+      mcpGate: mcpGateOf(gate.id, gateMember),
       /**
        * The sessiond line the NEXT frame is derived from. Optional on purpose:
        * an adapter that does not read its frames off a ring never calls it,
@@ -3431,9 +3508,7 @@ export class SessionSupervisor {
       closed: () => {
         // A session outside any workspace browsed through a door of its own:
         // its pages close with its process, as its browser tool's Chromium did.
-        if (gate) {
-          mcpHost.leaveGate(gate.id, gateMember);
-        }
+        mcpHost.leaveGate(gate.id, gateMember);
         if (!bounded) {
           closeBrowserDoor(instanceId);
         }
@@ -3584,18 +3659,20 @@ export class SessionSupervisor {
     const stop = new AbortController();
     this.#attaching.set(instanceId, stop);
     this.#turnPending.add(instanceId);
-    const job = (this.#queues.get(instanceId) ?? Promise.resolve())
-      .then(() => this.#attachHeld(adapter, spec, proc, ingested, stop.signal))
-      .catch((problem: unknown) => {
+    // Its failure is said and its marks dropped inside its own turn: a start
+    // behind it reads #attaching.
+    this.#queues.run(instanceId, async () => {
+      try {
+        await this.#attachHeld(adapter, spec, proc, ingested, stop.signal);
+      } catch (problem) {
         warn(`custody ${instanceId}: its attach failed: ${errorText(problem)}`);
-      })
-      .finally(() => {
+      } finally {
         this.#turnPending.delete(instanceId);
         if (this.#attaching.get(instanceId) === stop) {
           this.#attaching.delete(instanceId);
         }
-      });
-    this.#hold(instanceId, job);
+      }
+    });
   }
 
   /** {@link #holdChild}'s attach, run from the session's queue. */
@@ -3611,8 +3688,7 @@ export class SessionSupervisor {
     if (this.#live.sessions.has(instanceId)) {
       return;
     }
-    const claim = Promise.withResolvers<void>();
-    this.#adopting.set(instanceId, claim.promise);
+    this.#adopting.add(instanceId);
     try {
       const running = await custodyProbe(
         adapter.custody.turnRunning(instanceId, proc.head),
@@ -3627,7 +3703,7 @@ export class SessionSupervisor {
       }
       await this.#adoptClaimed(
         adapter,
-        { spec, proc, running, settle: claim.resolve },
+        { spec, proc, running },
         ingested,
         stopped
       );
@@ -3640,10 +3716,7 @@ export class SessionSupervisor {
       }
       await this.#heldNotAttached(adapter, spec, proc, problem, stopped);
     } finally {
-      if (this.#adopting.get(instanceId) === claim.promise) {
-        this.#adopting.delete(instanceId);
-      }
-      claim.resolve();
+      this.#adopting.delete(instanceId);
     }
   }
 
@@ -3731,7 +3804,7 @@ export class SessionSupervisor {
   /** {@link #attachHeld}'s attach of one held child, its turn decided. */
   async #adoptClaimed(
     adapter: KeeperHarness,
-    { spec, proc, running, settle }: Claimed,
+    { spec, proc, running }: Claimed,
     ingested: Record<string, IngestMark>,
     stopped?: AbortSignal
   ): Promise<void> {
@@ -3791,7 +3864,6 @@ export class SessionSupervisor {
       this.#live.emitPulse(spec.instanceId, true);
     }
     this.#adopting.delete(spec.instanceId);
-    settle();
     console.info(turnWords.attached(spec.instanceId));
     // Asked of the child, which answers when it can, ahead of what is sent
     // to it ({@link #settleAttached}).
@@ -3823,7 +3895,7 @@ export class SessionSupervisor {
    *  2. DECIDE whether each claimed child is mid-turn, all at once, off the
    *     runtime ({@link KeeperCustody.turnRunning}). A running turn is in
    *     `#busy` from then on — attached or not yet.
-   *  3. ATTACH them one at a time. On obelisk this took 23 s for 138 rows
+   *  3. ATTACH them one at a time. On build-box this took 23 s for 138 rows
    *     (2026-10-01), and a busy answer that waited for it, or read `#busy`
    *     before it reached a working row, read 0 while two sessions worked.
    *
@@ -3839,7 +3911,7 @@ export class SessionSupervisor {
         read: (keeper: string) => Promise<KeeperReading>;
       }
     | undefined {
-    const adoption = adoptionOf(kind);
+    const adoption = adoptionOf(this.#harnesses, kind);
     return adoption
       ? {
           keepers: () => adoption.custody.keepers(),
@@ -3865,7 +3937,7 @@ export class SessionSupervisor {
     spec: SpawnPayload,
     proc: Claimed["proc"]
   ): "attached" | "held" {
-    const adoption = adoptionOf(kind);
+    const adoption = adoptionOf(this.#harnesses, kind);
     if (!adoption) {
       throw new Error(`${kind} keeps no children on sessiond to take back`);
     }
@@ -3951,7 +4023,7 @@ export class SessionSupervisor {
       case "opencode-server":
         return {
           holder: "opencode-server",
-          instanceIds: serverAdapters().flatMap((adapter) =>
+          instanceIds: serverAdapters(this.#harnesses).flatMap((adapter) =>
             adapter.custody.sessionsOn(procId)
           ),
         };
@@ -4590,6 +4662,9 @@ export class SessionSupervisor {
       this.#failureRun.delete(instanceId);
       this.#noteHanded(payload);
     }
+    // A turn sends what its harness read of its instruction files, which a
+    // command may have linked out of the workspace since the last one.
+    holdInstructions(this.#placed.get(instanceId), "this turn");
     session.send(message, { attachments, images });
   }
 
@@ -4647,13 +4722,11 @@ export class SessionSupervisor {
     instanceIds: readonly string[]
   ): Promise<void> {
     return Promise.all(
-      instanceIds.map((instanceId) => {
-        const run = (this.#queues.get(instanceId) ?? Promise.resolve()).then(
-          () => this.#endWork(instanceId, "finished", undefined, workspace)
-        );
-        this.#hold(instanceId, run);
-        return run;
-      })
+      instanceIds.map((instanceId) =>
+        this.#queues.run(instanceId, () =>
+          this.#endWork(instanceId, "finished", undefined, workspace)
+        )
+      )
     ).then(() => undefined);
   }
 
@@ -4689,7 +4762,7 @@ export class SessionSupervisor {
       const kind = harness;
       let ended: Extract<FramePayload, { kind: "stopped" }>["ended"];
       let sharedConversation = false;
-      const custody = harnessOf(kind)?.custody;
+      const custody = this.#harnesses.of(kind)?.custody;
       if (custody?.kind === "server") {
         const stopped = await custody.stop({
           claimed: claimedSessionIds,
@@ -4780,7 +4853,7 @@ export class SessionSupervisor {
         // (inputs.ts `inputsHome`): nothing hands it files again.
         await removeTree(sessionScratchDir(instanceId));
       }
-      Effect.runFork(
+      runSync(
         Effect.logInfo(
           `[agent] stop session=${instanceId} request=${requestId ?? "none"} outcome=runner-gone elapsedMs=${Date.now() - stopStartedAt}`
         )
@@ -4849,6 +4922,7 @@ export class SessionSupervisor {
     try {
       if (control.method === CONTROL_LIST_SESSIONS) {
         const { sessions, unanswered, failed } = await listSessions(
+          this.#harnesses,
           control.args[0]
         );
         this.sink({
@@ -4930,7 +5004,7 @@ export class SessionSupervisor {
       const window = await adapter.readTranscriptWindow(key, dir, asked);
       catalogRead(
         at,
-        `readTranscriptWindow ${adapter.kind} ${key.slice(0, 8)} ${JSON.stringify(asked)}: ${window.entries.length} message(s)`
+        `readTranscriptWindow ${adapter.kind} ${shortId(key)} ${JSON.stringify(asked)}: ${window.entries.length} message(s)`
       );
       return window;
     },
@@ -4946,7 +5020,7 @@ export class SessionSupervisor {
       );
       catalogRead(
         at,
-        `getSessionMessages ${adapter.kind} ${key.slice(0, 8)}${span === "chain" ? "" : ` ${span}`}${options?.tail ? ` tail ${options.tail}` : ""}: ${messages.length} message(s)`
+        `getSessionMessages ${adapter.kind} ${shortId(key)}${span === "chain" ? "" : ` ${span}`}${options?.tail ? ` tail ${options.tail}` : ""}: ${messages.length} message(s)`
       );
       return messages;
     },
@@ -4958,7 +5032,7 @@ export class SessionSupervisor {
       ]);
       const read = readContinuation(live, whole, options?.askers ?? []);
       console.info(
-        `[catalog] readContinuation ${adapter.kind} ${key.slice(0, 8)}: ${whole.length} stored message(s), ${read.entries.scope} in its live scope, answered ${JSON.stringify(read).length} characters in ${Date.now() - at} ms`
+        `[catalog] readContinuation ${adapter.kind} ${shortId(key)}: ${whole.length} stored message(s), ${read.entries.scope} in its live scope, answered ${JSON.stringify(read).length} characters in ${Date.now() - at} ms`
       );
       return read;
     },
@@ -5009,7 +5083,7 @@ export class SessionSupervisor {
         return await this.#catalog(
           control.method,
           control.args,
-          adapterFor(kind)
+          adapterFor(this.#harnesses, kind)
         );
       }
       return await this.#harnessControl(control.method, control.args, kind);
@@ -5027,8 +5101,8 @@ export class SessionSupervisor {
     args: ControlArgs<K>,
     kind: HarnessKind | undefined
   ): Promise<ControlResult<K>> {
-    const named = kind ? [adapterFor(kind)] : [];
-    const owner = [...named, ...harnesses()].find(
+    const named = kind ? [adapterFor(this.#harnesses, kind)] : [];
+    const owner = [...named, ...this.#harnesses.all()].find(
       (adapter) => adapter.machineControls[method]
     );
     return runControl(owner?.machineControls ?? {}, method, args);
@@ -5095,7 +5169,7 @@ export class SessionSupervisor {
     });
     // A harness CLI installed here converges what the machine holds of
     // the fleet, as every harness already here did.
-    if (harnesses().some((adapter) => adapter.kind === id)) {
+    if (this.#harnesses.all().some((adapter) => adapter.kind === id)) {
       this.#fleet.reconverge();
     }
     return installed;
@@ -5117,7 +5191,7 @@ export class SessionSupervisor {
   #session(instanceId: string): HarnessSession {
     const session = this.#live.sessions.get(instanceId);
     if (!session) {
-      throw new NotRunning(instanceId);
+      throw new NotRunning({ instanceId });
     }
     return session;
   }
@@ -5187,8 +5261,11 @@ async function workdirFor(payload: SpawnPayload): Promise<string | undefined> {
 }
 
 /** The harness, when it keeps its children on sessiond ({@link KeeperCustody}). */
-function adoptionOf(kind: HarnessKind): KeeperHarness | undefined {
-  const adapter = adapterFor(kind);
+function adoptionOf(
+  registry: HarnessRegistry,
+  kind: HarnessKind
+): KeeperHarness | undefined {
+  const adapter = adapterFor(registry, kind);
   return isKeeperHarness(adapter) ? adapter : undefined;
 }
 
@@ -5202,7 +5279,10 @@ function adoptionOf(kind: HarnessKind): KeeperHarness | undefined {
  * Each one left out is said beside the answer (`unanswered`, `failed`),
  * never read as having none.
  */
-async function listSessions(options: SessionListAsk | null = null): Promise<{
+async function listSessions(
+  registry: HarnessRegistry,
+  options: SessionListAsk | null = null
+): Promise<{
   sessions: NeutralSessionInfo[];
   unanswered: HarnessUnanswered[];
   failed: HarnessFailed[];
@@ -5210,7 +5290,7 @@ async function listSessions(options: SessionListAsk | null = null): Promise<{
   const unanswered: HarnessUnanswered[] = [];
   const failed: HarnessFailed[] = [];
   const listed = await Promise.all(
-    harnesses().map(async (adapter) => {
+    registry.all().map(async (adapter) => {
       let read: Bounded<NeutralSessionInfo[]>;
       try {
         read = await readWithin(HARNESS_LISTING_MS, () =>
@@ -5294,8 +5374,8 @@ async function cloneRepo({
   return target;
 }
 
-function adapterFor(kind: HarnessKind): Harness {
-  const adapter = harnessOf(kind);
+function adapterFor(registry: HarnessRegistry, kind: HarnessKind): Harness {
+  const adapter = registry.of(kind);
   if (!adapter) {
     throw new Error(`no harness adapter for ${kind}`);
   }
@@ -5322,18 +5402,23 @@ function endHeld(instanceId: string, pid?: number): Promise<boolean> {
     await Promise.all(
       children.map(async ({ client, child }) => {
         await endProc(client, child.procId);
-        const deadline = Date.now() + 10_000;
-        let alive = true;
-        while (alive && Date.now() < deadline) {
-          const after = await client.list();
-          alive = after.procs.some(
-            (proc) => proc.pid === child.pid && proc.alive
-          );
-          if (alive) {
-            await Bun.sleep(100);
-          }
-        }
-        if (alive) {
+        // Listed now and every 100 ms after, for 10 s at most, until it is gone.
+        const gone = await runPromise(
+          lookUntil(
+            {
+              every: 100,
+              deadlineMs: 10_000,
+              until: (alive: boolean) => !alive,
+            },
+            client.listed().pipe(
+              Effect.map(({ procs }) =>
+                procs.some((proc) => proc.pid === child.pid && proc.alive)
+              ),
+              Effect.orDie
+            )
+          )
+        );
+        if (gone.kind === "deadline") {
           throw new Error(
             `sessiond process ${child.pid} for ${instanceId} did not exit after its stop`
           );
@@ -5379,3 +5464,43 @@ async function admit(
     );
   }
 }
+
+/** The machine's one session supervisor ({@link SessionSupervisor}). */
+export class Supervisor extends Context.Service<
+  Supervisor,
+  SessionSupervisor
+>()("Supervisor") {}
+
+/**
+ * The supervisor, made as the agent's layer is built (agent-layer.ts) and
+ * outliving every connection: a hub restart must not kill running sessions.
+ * Released after every service built on it, it detaches rather than drains:
+ * the sessions outlive this daemon in sessiond, and the next one reattaches
+ * to them ({@link SessionSupervisor.detach}).
+ */
+export const SupervisorLayer = Layer.effect(Supervisor)(
+  Effect.gen(function* () {
+    const { ports, supervising } = yield* DaemonLinks;
+    const harnesses = yield* Harnesses;
+    return yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const created = new SessionSupervisor(ports, harnesses);
+        // What a restart would cut is the supervisor's to say from here on
+        // (restart.ts); the updater and `cawco service restart` read it.
+        supervising.current = created;
+        return created;
+      }),
+      (running) =>
+        Effect.logInfo(
+          `detaching ${running.instanceIds.length} session(s)`
+        ).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              running.detach();
+              supervising.current = undefined;
+            })
+          )
+        )
+    );
+  })
+);

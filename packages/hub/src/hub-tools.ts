@@ -38,7 +38,7 @@ import {
   CALLS_MAX_DAYS,
   type CapabilityCallsReport,
 } from "./capability-calls";
-import { type createDesignSystem, DESIGN_WRITE_FILES } from "./design-system";
+import type { createDesignSystem } from "./design-system";
 import type { createDesignVerify } from "./design-verify";
 import {
   FIND_TOOL,
@@ -173,15 +173,22 @@ const projectNamed = (
   return found.id;
 };
 
-/** The hub's own session tools, bound to the calling session (none for a listing). */
+/** The hub's own session tools, bound to the calling session and the call's signal, which aborts once its asker lets it go (none for a listing). */
 export const createHubTools =
   (deps: HubToolsDeps) =>
-  (actor: InstanceRow | undefined, toolUseId?: string) => {
+  (actor: InstanceRow | undefined, toolUseId?: string, cut?: AbortSignal) => {
     const me = (): InstanceRow => {
       if (!actor) {
         throw new Error("Discovery cannot execute tools");
       }
       return actor;
+    };
+    /** The call's signal: every call has one; a listing runs none. */
+    const called = (): AbortSignal => {
+      if (!cut) {
+        throw new Error("Discovery cannot execute tools");
+      }
+      return cut;
     };
     return [
       UPDATE_MACHINES_DEFINITION.run(async (input) => {
@@ -207,7 +214,9 @@ export const createHubTools =
       DESIGN_VERDICT_DEFINITION.run((verdict) =>
         deps.designVerdict(me(), verdict)
       ),
-      findToolDefinition((input, format) => deps.find(me(), input, format)),
+      findToolDefinition((input, format) =>
+        deps.find(me(), input, format, called())
+      ),
       CALLS_BY_ROLE_DEFINITION.run(({ project, days, role }) => {
         const projectId =
           project === undefined
@@ -242,7 +251,6 @@ const UPDATE_MACHINES_DEFINITION = defineTool(
       .describe("true only looks for a new build and tells every machine."),
     reason: z
       .string()
-      .max(300)
       .optional()
       .describe("One sentence on why: the person reads it on the ask."),
   },
@@ -268,10 +276,11 @@ const DESIGN_WRITE_DEFINITION = defineTool(
         })
       )
       .min(1)
-      .max(DESIGN_WRITE_FILES),
+      .describe(
+        "Each file by its path under design/: its content, or from a file."
+      ),
     why: z
       .string()
-      .max(500)
       .optional()
       .describe("Required to change an existing system: why."),
   },
@@ -288,23 +297,25 @@ const DESIGN_VERDICT_DEFINITION = defineTool(
           file: z.string().min(1),
           line: z.number().int().min(1),
           selector: z.string().min(1),
-          problem: z.string().min(1).max(1000),
+          problem: z.string().min(1),
         })
       )
-      .max(50)
       .describe(
         "Every must-fix finding, each tied to one element: its file and line, its CSS selector, what is wrong and what the system says instead. None for a pass."
       ),
     pick: z
       .object({
         variant: z.string().min(1),
-        why: z.string().min(1).max(500),
+        why: z.string().min(1),
       })
       .optional()
       .describe(
         "When the result offers variants: the one that holds to the system best, and why."
       ),
-    summary: z.string().min(1).max(2000),
+    summary: z
+      .string()
+      .min(1)
+      .describe("The verdict in one or two sentences: pass, or what fails."),
   },
   designVerdictWords
 );

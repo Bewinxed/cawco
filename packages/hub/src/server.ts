@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir, networkInterfaces, hostname as osHostname } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import type { EndedBy } from "@cawco/core/accounts";
 import { CONTROL_PI_DEFAULT_MODEL } from "@cawco/core/accounts/controls";
 import {
@@ -28,7 +28,7 @@ import {
   type BinaryUpdateState,
 } from "@cawco/core/binary-updates";
 import { workspaceReach } from "@cawco/core/boundary-reach";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { type Bounded, QUIET_MS, readWithin } from "@cawco/core/bounded";
 import { BROWSER_PAGE, type BrowserPageArgs } from "@cawco/core/browser";
 import {
   crossSiteRefusal,
@@ -37,11 +37,7 @@ import {
   PRESENCE_ID,
   pageOrigin,
 } from "@cawco/core/browser-gate";
-import {
-  CANVAS_LIMITS,
-  CANVAS_SCREEN_CLOSE,
-  CANVAS_SCREEN_OPEN,
-} from "@cawco/core/canvas";
+import { CANVAS_SCREEN_CLOSE, CANVAS_SCREEN_OPEN } from "@cawco/core/canvas";
 import type { NamedMachineCapabilities } from "@cawco/core/capabilities";
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { readClientEnvelope } from "@cawco/core/client-envelope";
@@ -71,22 +67,15 @@ import type {
 } from "@cawco/core/envelopes";
 import type { ExternalRef } from "@cawco/core/external-items";
 import type { FleetSyncReport } from "@cawco/core/fleet";
-import {
-  FLEET_DELTA,
-  machinePlatform,
-  mcpRunsOn,
-  skillDescription,
-} from "@cawco/core/fleet";
+import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
 import { CONTROL_FORGE_POST, type ForgeAsk } from "@cawco/core/forge-post";
-import type { ArrivingAsk, FramePayload } from "@cawco/core/frames";
-import {
-  type HandoverCommand,
-  type HandoverEvent,
-  step as handoverStep,
-  initialHandover,
-  presenceOf,
-} from "@cawco/core/handover";
+import type {
+  ArrivingAsk,
+  FramePayload,
+  StoredFrame,
+} from "@cawco/core/frames";
+import type { HandoverCommand, HandoverEvent } from "@cawco/core/handover";
 import type { HarnessReport, NamedHarnessReport } from "@cawco/core/harness";
 import {
   BOUNDARY_RELAUNCH,
@@ -128,13 +117,10 @@ import { createLoopProfiler } from "@cawco/core/loop-profile";
 import { doing, syncSection } from "@cawco/core/loop-watch";
 import { machineId as hostMachineId } from "@cawco/core/machine-id";
 import { writeMachineKey } from "@cawco/core/machine-key";
-import {
-  type MachineFault,
-  machineCalled,
-  machineLabel,
-} from "@cawco/core/machine-names";
+import { machineCalled, machineLabel } from "@cawco/core/machine-names";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
 import {
+  listsCatalogOf,
   type ModelListing,
   modelListingOn,
   modelNameIn,
@@ -148,6 +134,7 @@ import {
   originsFor,
 } from "@cawco/core/preview/hub-previews";
 import { previewEnterUrl } from "@cawco/core/preview/routes";
+import { railParentOf } from "@cawco/core/project-membership";
 import type {
   AgentRow,
   BuildInfo,
@@ -162,7 +149,6 @@ import type {
   SessionEndIntent,
   SessionOrigin,
   SpawnPayload,
-  StoredFrame,
 } from "@cawco/core/protocol";
 import {
   AGENT_BUSY,
@@ -179,7 +165,6 @@ import {
   relaunchOf,
   startRefused,
 } from "@cawco/core/relaunch";
-import { protocolRange } from "@cawco/core/runtime";
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_GET_SESSION_INFO,
@@ -199,7 +184,7 @@ import type {
   PermissionResult,
   SentMessage,
 } from "@cawco/core/session-messages";
-import { shellQuote } from "@cawco/core/shell-quote";
+import { keyTail, shortId } from "@cawco/core/short-id";
 import {
   isEmbedShape,
   STAGE_COMPONENTS,
@@ -218,12 +203,12 @@ import {
   type StageStatus,
   storiesKey,
 } from "@cawco/core/stage";
+import { STAGE_TUNE, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   FleetSyncReportSchema,
   HookDraftSchema,
   NamedHarnessReportSchema,
   NamedMachineCapabilitiesSchema,
-  NamedToolSigninSchema,
   OpenCodeGoLimitsSchema,
   SentMessageSchema,
   ToolCopySchema,
@@ -239,17 +224,21 @@ import {
 import type { AttemptStart } from "@cawco/core/task-views";
 import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
-import type { ReportedToolStatus } from "@cawco/core/tools";
+import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
-import { isThingParent, STANDING_CONTEXT_SHARE } from "@cawco/core/triggers";
+import {
+  isHubParent,
+  isThingParent,
+  STANDING_CONTEXT_SHARE,
+} from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   USAGE_HARNESSES,
   type UsageBucket,
   type UsageSpend,
 } from "@cawco/core/usage/types";
-import { CLOSED_STAGE_KINDS, type StageKind } from "@cawco/core/views";
+import type { StageKind } from "@cawco/core/views";
 import { WIRE_MESSAGE_LIMIT_BYTES } from "@cawco/core/wire";
 import {
   accountMoveSentence,
@@ -263,10 +252,6 @@ import { turnCutWords } from "@cawco/core/words/cuts";
 import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { judgedWords } from "@cawco/core/words/judged";
-import {
-  machineFaultWords,
-  machineSilenceWords,
-} from "@cawco/core/words/machine-names";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { noticeWords } from "@cawco/core/words/notices";
 import {
@@ -274,31 +259,24 @@ import {
   type RelaunchFor,
   relaunchWords,
 } from "@cawco/core/words/relaunch";
-import { CONVERSATION_GONE } from "@cawco/core/words/session-ends";
+import {
+  CONVERSATION_GONE,
+  STOP_ANSWERED_UNENDED,
+  stopUnconfirmed,
+} from "@cawco/core/words/session-ends";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { triggerWords } from "@cawco/core/words/triggers";
 import { updatesWords } from "@cawco/core/words/updates";
 import { workWords } from "@cawco/core/words/work";
 import {
-  CONTROL_HOST_OUTPUTS,
   CONTROL_INPUTS_ADMIT,
-  CONTROL_INPUTS_CLEAR,
-  CONTROL_INPUTS_COPY,
   CONTROL_INPUTS_READ,
-  CONTROL_INPUTS_ROOM,
-  CONTROL_INPUTS_WRITE,
-  CONTROL_PLACE_PUSH,
-  CONTROL_PLACE_REPO,
   CONTROL_REPO_ROOT,
-  CONTROL_WORKSPACE_ARCHIVE,
-  CONTROL_WORKSPACE_AT,
   CONTROL_WORKSPACE_BOUNDARY,
-  CONTROL_WORKSPACE_BUNDLE,
-  CONTROL_WORKSPACE_CREATE,
-  CONTROL_WORKSPACE_DISCARD,
-  CONTROL_WORKSPACE_OUTPUTS,
-  WORKSPACE_CREATE_TIMEOUT_MS,
 } from "@cawco/core/workspace/controls";
+import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { quote } from "@cawco/providers/quote";
+import { Context, Effect } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
@@ -315,7 +293,7 @@ import {
 import { actionRoutes, createActions } from "./actions";
 import { adminCalls } from "./admin-calls";
 import { adminTools } from "./admin-tools";
-import { createAdmission } from "./admission";
+import { Admission } from "./admission";
 import { runFrameStages } from "./agent-socket/frame-run";
 import { frameStagesOf } from "./agent-socket/frame-stages";
 import { runMachineReturn } from "./agent-socket/machine-return";
@@ -341,13 +319,9 @@ import { createDesignFiles } from "./artifacts/design-files";
 import { createArtifactDocs } from "./artifacts/docs";
 import { createArtifactLane } from "./artifacts/lane";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
-import { createPageStores } from "./artifacts/page-stores";
+import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
-import {
-  type Artifacts,
-  createArtifacts,
-  SHOWN_WAIT_MS,
-} from "./artifacts/service";
+import { type Artifacts, createArtifacts } from "./artifacts/service";
 import {
   artifactPicture,
   artifactSocket,
@@ -364,19 +338,27 @@ import { createBinaryUpdates } from "./binary-updates";
 import { createBlockPicks } from "./block-picks";
 import { createBlockStills } from "./block-stills";
 import { blockRoutes, createBlocks } from "./blocks";
-import { createBoard } from "./board";
+import { Board } from "./board";
 import { bodyLimitRefusal } from "./body-limits";
 import { portOf, runBootSteps } from "./boot";
 import { answered as browserAnswered } from "./browser-answered";
-import { browserPassRoutes, openBrowserPass } from "./browser-passes";
+import { browserPassRoutes } from "./browser-passes";
 import { browserStreamRoutes, createBrowserStream } from "./browser-routes";
 import { createBrowserAsks } from "./browser-tools";
-import { BROWSER_CALL_MS, browserRoutes, createBrowsers } from "./browsers";
-import { bundledSkills, TEMPLATE_SKILLS } from "./bundled-skills";
+import { browserRoutes, createBrowsers } from "./browsers";
+import { TEMPLATE_SKILLS } from "./bundled-skills";
 import { createCallKeys } from "./call-keys";
 import { capabilityCalls } from "./capability-calls";
-import { type Caw, cawRoutes, createCaw, type PersonsSend } from "./caw";
+import {
+  type Caw,
+  cawRoutes,
+  createCaw,
+  type PersonsSend,
+  placeRefOf,
+  stagePlaceRef,
+} from "./caw";
 import { stallOffer } from "./chatgpt-offer";
+import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
 import {
   ARTIFACTS_ROOT,
@@ -389,24 +371,23 @@ import {
   HUB_VERSION,
   LFS_ROOT,
   PREVIEW_PORTS,
-  SPAWN_START_TIMEOUT_MS,
 } from "./config";
 import { createConnectAsks, type FleetMcpTook } from "./connect-asks";
 import { connectionRoutes, createConnections } from "./connections";
 import { createContextReads } from "./context-reads";
 import { createContinuations } from "./continuations";
 import { createCutTurns } from "./cut-turns";
-import { damagedRecordsOf } from "./damaged-rows";
+import { DamagedRecords } from "./damaged-rows";
 import { dashboardErrorsRoutes } from "./dashboard-errors";
+import { createDashboardGreeting } from "./dashboard-greeting";
 import {
   dashboardHosts,
   dashboardOrigins,
   dashboardUrl,
   delegateDashboard,
   noteTailnetDashboard,
-  secureDashboardUrl,
 } from "./dashboard-url";
-import type { DbShape } from "./db";
+import { Db, type DbShape } from "./db";
 import type { ArtifactRow } from "./db/artifacts";
 import { accountReportOf } from "./db/machines";
 import {
@@ -434,7 +415,8 @@ import type {
 import { tagStoredSend } from "./db/tag-markers";
 import { refOf as linkRefOf, viaOf as linkViaOf } from "./db/task-links";
 import { undoable } from "./db/trash";
-import { decide, type TurnChoice } from "./decide";
+import { githubReposOf } from "./db/watches";
+import { decide, type TurnChoice, type TurnFacts } from "./decide";
 import { decidesFileWith, decidesRoutes, type HarnessOffer } from "./decides";
 import { DECIDES_FILE, decidesTable } from "./decides-file";
 import { refiledStatements } from "./decision-program";
@@ -444,7 +426,11 @@ import { delegateTypesRoutes } from "./delegate-types";
 import { createDelegateWaits, type NoticeMark } from "./delegate-waits";
 import { createDelegationMcp } from "./delegation-mcp";
 import { createDelegationSends } from "./delegation-sends";
-import { createDelegationTree, treeSessions } from "./delegation-tree";
+import {
+  createDelegationTree,
+  lineSessions,
+  sessionsUnder,
+} from "./delegation-tree";
 import {
   BUILD_TITLE,
   createDesignOffers,
@@ -456,36 +442,36 @@ import { createDesignSystem, designSection } from "./design-system";
 import { createDesignVerify } from "./design-verify";
 import { createDispatcher, dispatchRoutes } from "./dispatch";
 import { carryDoneRoutes } from "./done-routes-carried";
-import { createExternalItems } from "./external-items";
+import {
+  createEventRoutes,
+  type EventRoutes,
+  ingressRoutes,
+} from "./event-routes";
 import { faviconRoutes } from "./favicon";
+import { createFileHistory } from "./file-history";
 import { createFind } from "./find";
 import { createFindTool } from "./find-tool";
 import { FleetMcp } from "./fleet-mcp";
 import { FleetMcpChanges, type RidingChanges } from "./fleet-mcp-changes";
-import {
-  createFleetSources,
-  FLEET_MCP_TAKE_MS,
-  tookOf,
-  UPDATE_CHECK_MS,
-} from "./fleet-sources";
+import { createFleetSources, tookOf, UPDATE_CHECK_MS } from "./fleet-sources";
 import { FleetSync, warmHashes } from "./fleet-sync";
 import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
-import { createForgePosts, type ForgeCall } from "./forge-posts";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
-import { githubReposOf } from "./github";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
 import { handleId, isHandle } from "./handles";
+import { HandoverState } from "./handover-state";
 import type { HarnessConfigBody } from "./harness-config-body";
 import { createHistory, custodyLine, userTurnText } from "./history";
-import { addressOf, browserName, type Caller, createHubAuth } from "./hub-auth";
+import { addressOf, browserName, type Caller, HubAuth } from "./hub-auth";
 import { type HubContext, hubContextOf } from "./hub-context";
 import { hubId } from "./hub-id";
-import { createHubRecord } from "./hub-record";
+import { HubLayer } from "./hub-layer";
+import { HubRecord } from "./hub-record";
 import { hubRestarts } from "./hub-restart";
 import { hubHttpUrl } from "./hub-self";
-import { type AuthSocket, type Forwarded, MachineAway } from "./hub-shapes";
+import type { AuthSocket, Forwarded } from "./hub-shapes";
 import { createHubTools, installBuild } from "./hub-tools";
 import {
   BROWSER_ORIGIN,
@@ -493,9 +479,9 @@ import {
   hubWordOf,
   TASK_WAITS_ORIGIN,
 } from "./hub-words";
-import { createIngress, type Ingress, ingressRoutes } from "./ingress";
 import { createInstalls } from "./installs";
 import { instanceTimes } from "./instance-out";
+import { createIntake } from "./intake";
 import { jevAccess } from "./jev";
 import { JevFailed, jevAttach, jevType, offLine } from "./jev-placement";
 import { createJevTasks, phoneRequestRoutes } from "./jev-tasks";
@@ -511,14 +497,20 @@ import {
   type TurnReading,
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
+import { createKeptBothTasks } from "./kept-both-tasks";
 import { boardTitle, sessionLabel } from "./labels";
 import { landedDiff } from "./landed";
 import { landingBranch } from "./landing-run";
 import { createLaunchAccounts } from "./launch-accounts";
 import { createLaunches } from "./launches";
 import { createLawTasks } from "./law-tasks";
-import { createLaws } from "./laws";
-import { type HubLifetimeShape, type HubTimer, soon } from "./lifetime";
+import { Laws } from "./laws";
+import {
+  HubLifetime,
+  type HubLifetimeShape,
+  type HubTimer,
+  soon,
+} from "./lifetime";
 import {
   contextSize,
   liveWorkOf,
@@ -528,6 +520,7 @@ import {
   type TakenUpBy,
 } from "./limit-decision";
 import { createLimitMoves } from "./limit-moves";
+import { createLinks } from "./links";
 import { createLoginMoves } from "./login-moves";
 import {
   awayProblem,
@@ -535,30 +528,31 @@ import {
   type ControlResult,
   CUT_COMMIT_GONE,
   failedProblem,
+  MACHINE_DISCONNECTED,
   type MachineCall,
   MachineProblem,
   silentProblem,
-  type Unanswered,
   unansweredIn,
 } from "./machine-answers";
-import { createMachineCalls } from "./machine-calls";
+import { MachineCalls } from "./machine-calls";
 import { createMachineCommands } from "./machine-commands";
 import { createMachineContact } from "./machine-contact";
-import { basicCaller, createMachineCredentials } from "./machine-credentials";
+import { basicCaller, MachineCredentials } from "./machine-credentials";
 import {
   createMachinePause,
   PAUSE_ORIGIN,
   type PauseCaller,
 } from "./machine-pause";
-import { BUSY_TIMEOUT_MS, READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import { nameAwayMachine, reconnectingFor } from "./machine-reads";
-import { createMachineRuntime } from "./machine-runtime";
+import { MachineRuntime } from "./machine-runtime";
+import { MachineWords } from "./machine-words";
 import { MeaningJudge } from "./meaning";
 import { mediaBase64 } from "./media";
-import { createMemory, inboxNotes } from "./memory";
-import { createMemoryRun } from "./memory-run";
+import { createMemory } from "./memory";
+import { cutProjectMemory } from "./memory-cut";
 import { createMoves } from "./moves";
 import { uuidOf } from "./named-uuid";
+import { createNeedsRows } from "./needs-rows";
 import { createNoticesSeen } from "./notices";
 import {
   artifactCollapseId,
@@ -567,17 +561,21 @@ import {
   notificationRoutes,
 } from "./notifications";
 import { createOffersWaiting, offersWaitingRoutes } from "./offers-waiting";
+import { createOpenAsks } from "./open-asks";
 import { createOpenItems } from "./open-items";
+import { createOutsiders, outsiderRoutes } from "./outsiders";
 import { watchPairingRequests } from "./pairing-requests";
 import { createPasskeyRelay } from "./passkey-relay";
 import {
   type AnswerFrom,
   onPermissionAnswer,
   outlivesSession,
+  Pending,
   type PendingShape,
 } from "./pending";
 import { notPersonsOwn, PERSON_SOCKET_WORDS } from "./person-acts";
 import { createPlaceRepos } from "./place-repo";
+import { createPlaces } from "./places";
 import {
   createPlanChanges,
   type PlanChanges,
@@ -586,21 +584,19 @@ import {
 } from "./plan-changes";
 import { createPlans, planRoutes } from "./plans";
 import { machinesUpdatedWords } from "./presenters/hub";
-import { handle as idHandle } from "./presenters/words";
 import {
   createPreviewListeners,
   noteParent,
   onParents,
   type PreviewTarget,
-  previewParents,
   previewTargets,
   shownArtifact,
 } from "./preview";
 import { mintSessionTicket } from "./preview-access";
-import { createPreviewBrowse, WORKSPACE_TIMEOUT_MS } from "./preview-browse";
+import { createPreviewBrowse } from "./preview-browse";
 import {
-  createPreviewLink,
   fromPreviewServer,
+  PreviewLink,
   type PreviewOriginDeps,
   previewControlRoutes,
 } from "./preview-control";
@@ -626,6 +622,7 @@ import {
   folderFilePaths,
   guardFolderFile,
   hasProjectFolder,
+  listFolder,
   onFolderCommits,
   projectFolderRoutes,
   readFolderFile,
@@ -656,9 +653,11 @@ import { createProjectStops } from "./project-stops";
 import { projectTrash } from "./project-trash";
 import { createProviderRetries } from "./provider-retries";
 import { createPush, pushRoutes } from "./push";
+import { createReach } from "./reach";
+import { createReachCalls } from "./reach-calls";
 import { recordsProjectOf } from "./records-project";
 import type { AnyProblem } from "./refusal";
-import { type RegistryShape, refusalFrame } from "./registry";
+import { Registry, type RegistryShape, refusalFrame } from "./registry";
 import { createRelay, type Relay, relayRoutes } from "./relay";
 import { createRelayControl } from "./relay-control";
 import {
@@ -713,6 +712,7 @@ import { modelWindowRoutes } from "./routes/model-windows";
 import { moveRoutes } from "./routes/moves";
 import { ownToolRoutes } from "./routes/own-tools";
 import { pendingRoutes } from "./routes/pending";
+import { projectFileRoutes } from "./routes/project-files";
 import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
 import { ruleActivityRoutes, ruleRoutes } from "./routes/rules";
@@ -733,12 +733,12 @@ import {
   attachmentsOfPages,
 } from "./session-attachments";
 import { sessionCalls } from "./session-calls";
-import { createSessionIdentities } from "./session-identity";
+import { SessionIdentities } from "./session-identity";
 import { createSessionLifecycle } from "./session-lifecycle";
 import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
-import { createSessionRuntime } from "./session-runtime";
+import { SessionRuntime } from "./session-runtime";
 import { sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
 import { createSettingPicks } from "./setting-picks";
@@ -752,11 +752,11 @@ import {
   awaitsItsName,
   createSpawns,
   enforceRowSessionKey,
-  MACHINE_DISCONNECTED,
   namedSpawn,
   peekKind,
   peekParent,
 } from "./spawns";
+import { speaksContract } from "./speaks-contract";
 import {
   CLIENT_ADDRESS_HEADER,
   createSshDoor,
@@ -773,7 +773,8 @@ import { isStoredShapeError, keptAs } from "./stored-json";
 import { createStoredRecent } from "./stored-recent";
 import { createStreamHub } from "./stream";
 import { createStreamRelay } from "./stream-relay";
-import { createTailnetHttps, dashboardRelay } from "./tailnet-https";
+import { createTrackers, trackerRoutes } from "./sync";
+import { dashboardRelay, TailnetHttps } from "./tailnet-https";
 import { createTaskApproval } from "./task-approval";
 import { normaliseTaskRef } from "./task-file";
 import { createTaskInput } from "./task-input";
@@ -787,18 +788,14 @@ import {
   taskRoutes,
   YOU_ACTOR,
 } from "./tasks";
-import { createToolCallKeys } from "./tool-call-keys";
-import { createToolFacts } from "./tool-facts";
+import { ToolCallKeys } from "./tool-call-keys";
+import { ToolFacts } from "./tool-facts";
 import { createToolInstalls } from "./tool-installs";
 import { ToolReleases } from "./tool-releases";
-import { createTrackers, trackerRoutes } from "./tracker";
 import { createTranscripts } from "./transcripts";
 import { createTreeStops } from "./tree-stops";
 import { PROJECT_ORIGIN } from "./trigger-event";
-import {
-  createTriggerSettings,
-  triggerSettingsRoutes,
-} from "./trigger-settings";
+import { TriggerSettings, triggerSettingsRoutes } from "./trigger-settings";
 import { createTriggers, type Triggers } from "./triggers";
 import { turnState } from "./turn-state";
 import { turnOrigin, turnUsageOf } from "./turn-usage";
@@ -829,10 +826,8 @@ import {
   openLine,
   receiveFrame,
   sendToClient,
-  sendToMachine as writeToMachine,
 } from "./wire-socket";
 import { workItemCalls } from "./work-item-calls";
-import { isHubParent } from "./work-item-state";
 import {
   blockWords,
   createWorkItems,
@@ -841,6 +836,7 @@ import {
 } from "./work-items";
 import { createWorkspaceRetire } from "./workspace-retire";
 import { isHostFolder, outputsFolder, type Unlanded } from "./workspaces";
+import { createWrites, type MachineWriteCall } from "./writes";
 
 /** What an artifact's name keeps of a Diagram's statement name: lowercase letters, digits and dashes. */
 /**
@@ -878,25 +874,6 @@ function searchMiss<T>(answer: Bounded<CallAnswer<T>>): string {
       throw unreachable(answer);
   }
 }
-
-/**
- * How long find waits on a machine's catalog of the sessions it keeps: read
- * in the background (find.ts), never on a keystroke, so a slow listing only
- * delays when a new terminal session becomes findable by name.
- */
-const STORED_LISTING_MS = 15_000;
-/** A machine's gh asked for its accounts or a token: gh checks each account with GitHub. Our choice. */
-const GH_ASK_MS = 20_000;
-/**
- * How long an agent's `find` waits on a machine for a conversation's turns
- * from its index (find-tool.ts `around`, a detailed hit's neighbours): one
- * read of a few records, and a sync first when the index is stale (agent
- * search/index.ts `SYNC_WAIT_MS`). Our call.
- */
-const FIND_TURNS_MS = 5000;
-
-/** How long a states file's read in its workspace may take before a handed input is refused: a `cat` of one source file. Our call. */
-const WORKSPACE_READ_MS = 15_000;
 
 /** The fleet's browser tool, by its fleet name (agent browser/door.ts `CHROME_DEVTOOLS`). */
 const CHROME_DEVTOOLS = "chrome-devtools";
@@ -1117,22 +1094,6 @@ const envelopeOf = (
 /** The leaks told so far, by session and leak, most recent last: one an agent says again (after a restart) is told once. */
 const LEAKS_KEPT = 4096;
 
-/**
- * How long a `starting` row is given before a heartbeat that does not list it
- * counts as evidence that the spawn never landed.
- *
- * Ours: three beats at the daemon's 15s `HEARTBEAT_INTERVAL` (`packages/agent/
- * src/daemon.ts`). The race it covers is real and one-sided — the hub writes
- * `starting` the instant it forwards a spawn, and the beat already in flight
- * from that machine cannot possibly know about it — so the grace only has to
- * outlast the round trip plus a harness launch. It applies to `starting` alone:
- * a row that was confirmed `running` and then went unlisted is not racing
- * anything.
- */
-const HEARTBEAT_SETTLE_GRACE_MS = 45_000;
-/** How long a forge post may take its machine (agent forges/forge.ts gives each forge call a minute). */
-const FORGE_POST_MS = 6 * 60_000;
-
 /** Statuses whose session's parked asks survive a hub start: a process may hold them, or a move's approval waits on its `moving` row. */
 const PARKS_ASKS: ReadonlySet<InstanceStatus> = new Set([
   "running",
@@ -1170,18 +1131,9 @@ const AUTH_STATES: readonly AgentAuth[] = [
   "unreadable-credentials",
 ];
 
-/** What is kept of a tool's status a machine reported: each stored shape it carries, as its type, its sign-in in the machine's own words (core `NamedToolSignin`). */
-const keptToolStatus = (tool: ReportedToolStatus): ReportedToolStatus => ({
+/** What is kept of a tool's status a machine reported: each stored shape it carries, as its type. */
+const keptToolStatus = (tool: ToolStatus): ToolStatus => ({
   ...tool,
-  ...(tool.signin
-    ? {
-        signin: keptAs(
-          NamedToolSigninSchema,
-          tool.signin,
-          "a machine's report beat (a tool's sign-in)"
-        ),
-      }
-    : {}),
   ...(tool.copy
     ? {
         copy: keptAs(
@@ -1292,9 +1244,6 @@ type DashboardVerbs = {
   [V in ClientVerb]: (ws: DashboardSocket, message: ClientEnvelope<V>) => void;
 };
 
-/** How long a machine gets to interrupt a reply a folder move waits for. */
-const FOLDER_MOVE_INTERRUPT_MS = 20_000;
-
 export const createServer = (
   { build: hubBuild, registry, db, pending, lifetime }: HubServices,
   { serves = true }: ServerOptions = {}
@@ -1306,9 +1255,67 @@ export const createServer = (
     dir: dirname(DB_PATH),
     sleep: lifetime.sleep,
   });
+  // The hub's services that are layers (hub-layer.ts), made once on its
+  // lifetime from the four it was handed.
+  const services = lifetime.build(
+    HubLayer,
+    Context.make(Db, db).pipe(
+      Context.add(Registry, registry),
+      Context.add(Pending, pending),
+      Context.add(HubLifetime, lifetime)
+    )
+  );
+  // The machines in the hub's sentences (machine-words.ts), its handover's
+  // state (handover-state.ts), its calls to machines (machine-calls.ts) and
+  // its board (board.ts), started below once what it lays is made.
+  const {
+    awayError,
+    machineFault,
+    machineName,
+    silentWords,
+    unansweredError,
+    unansweredFault,
+  } = Context.get(services, MachineWords);
+  const handoverState = Context.get(services, HandoverState);
+  const { machinePresence } = handoverState;
+  const machineCalls = Context.get(services, MachineCalls);
+  const board = Context.get(services, Board);
+  const {
+    awaitReply,
+    askMachine,
+    bindFolderInstall,
+    callAgent,
+    keptOn,
+    locations,
+    logUnroutedReply,
+    processEvent,
+    readStoppable,
+    skillFolderReader,
+    sendAnswerable,
+    sendToMachine,
+    waiting,
+    waitingForProcess,
+    waitingMachines,
+  } = machineCalls;
+  /**
+   * A read the hub itself waits on, for no asker of its own (its own
+   * reading of a machine, a step of its own work): let go as the hub closes
+   * (machine-calls.ts `readStoppable`).
+   */
+  const hubRead = <K extends ControlName>(
+    machineId: string,
+    method: K,
+    args: ControlArgs<K>,
+    caller: string,
+    harness?: HarnessKind
+  ) =>
+    readStoppable(machineId, method, args, {
+      caller,
+      signal: lifetime.signal,
+      ...(harness ? { harness } : {}),
+    });
   // What the route families read of this closure (hub-context.ts).
   const ctx: HubContext = hubContextOf({
-    readSessionProcess: () => readSessionProcess,
     reconnectingFor: () => (machineId: string) =>
       reconnectingFor(ctx, machineId),
     advanceContinuation: () => advanceContinuation,
@@ -1340,6 +1347,7 @@ export const createServer = (
     keepCodexLeave: () => keepCodexLeave,
     pendingCodexLeaves: () => pendingCodexLeaves,
     signinsFor: () => signinsFor,
+    unsignedHarness: () => unsignedHarness,
     noteCodexSignin: () => noteCodexSignin,
     forgetCodexEverywhere: () => forgetCodexEverywhere,
     hubGitOrigins: () => hubGitOrigins,
@@ -1352,12 +1360,10 @@ export const createServer = (
     keepFleetReport: () => keepFleetReport,
     keepTasks: () => keepTasks,
     landSessionDir: () => landSessionDir,
-    lateAnswer: () => lateAnswer,
     launchSettled: () => launchSettled,
     launchingOn: () => launchingOn,
     learnCheckout: () => learnCheckout,
     limitAnswerFailed: () => limitAnswerFailed,
-    logUnroutedReply: () => logUnroutedReply,
     machineFor: () => machineFor,
     moveOwedAtRefusal: () => moveOwedAtRefusal,
     nameStoredSessions: () => nameStoredSessions,
@@ -1380,7 +1386,6 @@ export const createServer = (
     relayJourney: () => relayJourney,
     relayingPreviews: () => relayingPreviews,
     releaseHeld: () => releaseHeld,
-    resendHeld: () => resendHeld,
     restarts: () => restarts,
     restore: () => restore,
     resumeCutTurn: () => resumeCutTurn,
@@ -1411,11 +1416,8 @@ export const createServer = (
     turnsWritten: () => turnsWritten,
     unknownAccountsOf: () => unknownAccountsOf,
     updateAll: () => updateAll,
-    waiting: () => waiting,
     welcomeConverge: () => welcomeConverge,
     withdrawUnshown: () => withdrawUnshown,
-    TOOL_SIGNIN_BEGIN_MS: () => TOOL_SIGNIN_BEGIN_MS,
-    TOOL_SIGNIN_COMPLETE_MS: () => TOOL_SIGNIN_COMPLETE_MS,
     announceMcp: () => announceMcp,
     announceSkill: () => announceSkill,
     archiveView: () => archiveView,
@@ -1423,7 +1425,6 @@ export const createServer = (
     awayWords: () => awayWords,
     boundProblem: () => boundProblem,
     cacheWarm: () => cacheWarm,
-    callAgent: () => callAgent,
     caw: () => caw,
     offersWaiting: () => offersWaiting,
     checkSources: () => checkSources,
@@ -1469,6 +1470,7 @@ export const createServer = (
     maskedMcp: () => maskedMcp,
     lifetime: () => lifetime,
     linkMarketplace: () => linkMarketplace,
+    machineCalls: () => machineCalls,
     machineCredentials: () => machineCredentials,
     machineFault: () => machineFault,
     machineFleetItems: () => machineFleetItems,
@@ -1482,15 +1484,13 @@ export const createServer = (
     noteFetch: () => noteFetch,
     notifications: () => notifications,
     pending: () => pending,
-    pendingToolSignins: () => pendingToolSignins,
     pluginRow: () => pluginRow,
     projectTypes: () => projectTypes,
     publishUsage: () => publishUsage,
     pushAgents: () => pushAgents,
-    readAgent: () => readAgent,
+    reachCalls: () => reachCalls,
     readMachineMedia: () => readMachineMedia,
     readMarketplaceSource: () => readMarketplaceSource,
-    readStoppable: () => readStoppable,
     registry: () => registry,
     retryFromTray: () => retryFromTray,
     sessionName: () => sessionName,
@@ -1534,6 +1534,7 @@ export const createServer = (
     credentialTurns: () => credentialTurns,
     endOwedNotices: () => endOwedNotices,
     forgetPending: () => forgetPending,
+    forwardRouted: () => forwardRouted,
     forkNoticeFor: () => forkNoticeFor,
     hubStep: () => hubStep,
     hubTurn: () => hubTurn,
@@ -1546,12 +1547,13 @@ export const createServer = (
     moveJobOf: () => moveJobOf,
     nameFromLiveTurn: () => nameFromLiveTurn,
     planChanges: () => planChangesPort.now(),
+    machineFiles: () => machineFiles,
+    placeWhere: () => placeWhere,
+    places: () => places,
     plans: () => plans,
-    processAt: () => processAt,
     push: () => push,
     sayCompaction: () => sayCompaction,
     sendToClient: () => sendToClient,
-    sendToMachine: () => sendToMachine,
     sendRefusal: () => sendRefusal,
     silentWords: () => silentWords,
     startHold: () => startHold,
@@ -1562,7 +1564,6 @@ export const createServer = (
     takenUpBy: () => takenUpBy,
     transcripts: () => transcripts,
     turnInFlight: () => turnInFlight,
-    waitingForProcess: () => waitingForProcess,
     wakeForSend: () => wakeForSend,
     wakesForSend: () => wakesForSend,
     askersOf: () => askersOf,
@@ -1576,11 +1577,12 @@ export const createServer = (
     lifecycle: () => lifecycle,
     locateSession: () => locateSession,
     noteAtLimit: () => noteAtLimit,
+    needsRows: () => needsRows,
+    openAsks: () => openAsks,
     openItems: () => openItems,
     owedMoves: () => owedMoves,
     parkForPerson: () => parkForPerson,
     projectMemory: () => projectMemory,
-    memoryRun: () => memoryRun,
     typeProposals: () => typeProposals,
     publishSend: () => publishSend,
     releaseOwed: () => releaseOwed,
@@ -1596,7 +1598,6 @@ export const createServer = (
     startModelOf: () => startModelOf,
     startingSetOf: () => startingSetOf,
     projectAtFolder: () => projectAtFolder,
-    sendsPending: () => sendsPending,
     storedRecent: () => storedRecent,
     typeSettingsOf: () => typeSettingsOf,
     ownMachineIdRead: () => ownMachineIdRead,
@@ -1640,14 +1641,10 @@ export const createServer = (
     lastRequestContext: () => lastRequestContext,
     releaseOne: () => releaseOne,
     unnoteAtLimit: () => unnoteAtLimit,
-    asRead: () => asRead,
-    awaitFs: () => awaitFs,
-    awaitReply: () => awaitReply,
     cutTasksWords: () => cutTasksWords,
     deliverToSession: () => deliverToSession,
     escalateRoutedAsks: () => escalateRoutedAsks,
     losePending: () => losePending,
-    sendAnswerable: () => sendAnswerable,
     sessionAsleep: () => sessionAsleep,
     turnOver: () => turnOver,
     keptWarm: () => keptWarm,
@@ -1658,7 +1655,6 @@ export const createServer = (
     placedOn: () => placedOn,
     stepping: () => stepping,
     MOVE_TICK_MS: () => MOVE_TICK_MS,
-    SLEEP_TIMEOUT_MS: () => SLEEP_TIMEOUT_MS,
     mayRun: () => mayRun,
     owedCarries: () => owedCarries,
     reportedMachinePath: () => reportedMachinePath,
@@ -1685,21 +1681,17 @@ export const createServer = (
     withdrawPending: () => withdrawPending,
     accountProviderFor: () => accountProviderFor,
     accountStartRefusal: () => accountStartRefusal,
-    awaitStart: () => awaitStart,
     awaitingFirstTurn: () => awaitingFirstTurn,
     bounded: () => bounded,
     forkedFromOf: () => forkedFromOf,
     harnessReportOf: () => harnessReportOf,
     heldClaim: () => heldClaim,
     inFlightRefusal: () => inFlightRefusal,
-    keptOn: () => keptOn,
     launchAccount: () => launchAccount,
-    locations: () => locations,
     openInstance: () => openInstance,
     owedOn: () => owedOn,
     pickWithMove: () => pickWithMove,
     refuseMove: () => refuseMove,
-    moveRefusalOf: () => moveRefusalOf,
     forgetMoveRefusal: () => forgetMoveRefusal,
     ownDefaultOf: () => ownDefaultOf,
     refusedHarness: () => refusedHarness,
@@ -1728,14 +1720,11 @@ export const createServer = (
     nameFromFirstTurn: () => nameFromFirstTurn,
     sendLines: () => sendLines,
     mcpChanges: () => mcpChanges,
-    readSkillFolder: () => readSkillFolder,
-    toolsMoved: () => toolsMovedPort.now(),
     toolInputsChanged: () => toolInputsChangedPort.now(),
     launchRefusal: () => launchRefusal,
     modelRefusal: () => modelRefusal,
     modelListing: () => modelListing,
     noteFreshStart: () => noteFreshStart,
-    processEvent: () => processEvent,
     processGeneration: () => processGeneration,
     replaceAtWake: () => replaceAtWake,
     moveAtMessage: () => moveAtMessage,
@@ -1750,7 +1739,6 @@ export const createServer = (
     board: () => board,
     launches: () => launches,
     processFailed: () => processFailed,
-    speaksContract: () => speaksContract,
     startsFreed: () => startsFreedPort.now(),
     startSent: () => startSentPort.now(),
     homeMovedAccountOn: () => homeMovedAccountOn,
@@ -1765,13 +1753,9 @@ export const createServer = (
     browsers: () => browsers,
     passkeyRelay: () => passkeyRelay,
     continuationTable: () => continuationTable,
-    damagedRecords: () => damagedRecords,
-    viewsHear: () => viewsThread.hear,
     hubRun: () => hubRun,
     machineCustody: () => machineCustody,
-    noticesSeen: () => noticesSeen,
     owedAfterBoard: () => owedAfterBoard,
-    shownFrame: () => shownFrame,
     delegateWaits: () => delegateWaits,
     homeLoginMoveOf: () => homeLoginMoveOf,
     inCustody: () => inCustody,
@@ -1787,7 +1771,6 @@ export const createServer = (
     ownMachineId: () => ownMachineId,
     sessionWorkspace: () => sessionWorkspace,
     presenced: () => presenced,
-    commandQueues: () => commandQueues,
     merging: () => merging,
     askedMachinePath: () => askedMachinePath,
     onlineMachines: () => onlineMachines,
@@ -1820,7 +1803,7 @@ export const createServer = (
     undoRemovedSignin: () => undoRemovedSignin,
     homeCredentialOf: () => homeCredentialOf,
     startMove: () => startMove,
-    forgePosts: () => forgePosts,
+    writes: () => writeDoor,
     usabilityFeedback: () => usabilityFeedback,
     cancelContinuation: () => cancelContinuation,
     continuationJob: () => continuationJob,
@@ -1849,6 +1832,7 @@ export const createServer = (
     endOwedNotices,
     failOwedAway,
     failSend,
+    handAgain,
     handoffs,
     inCustody,
     interruptedTurns,
@@ -1963,7 +1947,6 @@ export const createServer = (
   } = createCutTurns(ctx);
   const {
     MOVE_TICK_MS,
-    SLEEP_TIMEOUT_MS,
     advanceMove,
     answerBorrow,
     carryOnMoves,
@@ -2004,6 +1987,7 @@ export const createServer = (
     noteCodexSignin,
     pendingCodexLeaves,
     signinsFor,
+    unsignedHarness,
     forgetCodexEverywhere,
     completeOn,
     finishJoined,
@@ -2012,7 +1996,6 @@ export const createServer = (
     joinOn,
     knownProviders,
     machineProviders,
-    pendingToolSignins,
     settleProviderSignin,
     settleSignin,
     startMove,
@@ -2049,6 +2032,7 @@ export const createServer = (
     onStage,
     personWaitOf,
     placeFor,
+    placeWhere,
     recordFollows,
     signalResponses,
     stranded,
@@ -2104,6 +2088,7 @@ export const createServer = (
     fetchPlugins,
     fetchSkill,
     fleetChanged,
+    installFromFolder,
     keepHookVersion,
     keepRemovedMemory,
     keepReplacedDoc,
@@ -2201,29 +2186,35 @@ export const createServer = (
     rebalanceNotices,
     syncAccounts,
   } = createAccountProbes(ctx);
-  const board = createBoard(ctx);
-  const { greetDashboard, withSessionPresence } = board;
+  const greetDashboard = createDashboardGreeting(ctx);
 
   /**
    * Recent's stored transcripts (stored-recent.ts): the views thread keeps
    * the list off each machine's catalog (views/stored.ts) and says here
    * when it changed; the sessions wrapping them the board no longer lists
-   * are laid as the board's, and every dashboard is told it whole.
+   * are laid as the board's, and every dashboard is told what moved.
    */
   const storedRecent = createStoredRecent({
     rows: (candidates) => board.storedRows(candidates),
-    publish: (stored) =>
+    settle: () => board.settle(),
+    publish: (moved) =>
       registry.broadcast({
         verb: "frames",
         machineId: "hub",
-        payload: { kind: "stored", stored } satisfies StoredFrame,
+        payload: {
+          kind: "stored",
+          whole: false,
+          ...moved,
+        } satisfies StoredFrame,
       }),
   });
   const {
+    askParent,
     askRefusal,
     delegateAskParent,
     deliverDelegateAsk,
     escalateRoutedAsks,
+    forward: forwardRouted,
     forgetPending,
     ownsPermission,
     processGeneration,
@@ -2245,30 +2236,6 @@ export const createServer = (
   const { browseAt, keepPicture, openDiagramAsCanvas, pictureOf } =
     createPreviewBrowse(ctx);
   const {
-    FORGET_CREDENTIALS_TIMEOUT_MS,
-    asRead,
-    awaitFs,
-    awaitReply,
-    awaitStart,
-    bindFolderInstall,
-    callAgent,
-    commandQueues,
-    handAgain,
-    installFromFolder,
-    keptOn,
-    lateAnswer,
-    locations,
-    logUnroutedReply,
-    readAgent,
-    readSessionProcess,
-    readSkillFolder,
-    readStoppable,
-    resendHeld,
-    sendAnswerable,
-    waiting,
-    waitingMachines,
-  } = createMachineCalls(ctx);
-  const {
     endLeak,
     leaksTold,
     noteAtLimit,
@@ -2287,14 +2254,14 @@ export const createServer = (
     pulses,
     touched,
     forget: forgetSessionRuntime,
-  } = createSessionRuntime();
+  } = Context.get(services, SessionRuntime);
   const {
     agentProtocols,
     binaryUpdateStates,
     heardBinaryUpdate,
     machineCustody,
     forget: forgetMachineRuntime,
-  } = createMachineRuntime((machineId) => machineName(machineId));
+  } = Context.get(services, MachineRuntime);
   const { createOrJoinProject, leadHome, newProject, workPlaceOf } =
     createProjectJoining(ctx);
   const { learnCheckout, runOnMachine, stopCommands } =
@@ -2388,7 +2355,7 @@ export const createServer = (
    * request, is logged by name, and opens a defect task for agents once the
    * tasks exist (law-tasks.ts, filled below).
    */
-  const laws = createLaws();
+  const laws = Context.get(services, Laws);
   // A statement on the hub's connection that reads a large table whole is a
   // broken law, logged and filed (db/statement-plans.ts); it still runs.
   db.statementPlans.hear((scan) => {
@@ -2396,7 +2363,7 @@ export const createServer = (
       false,
       "control-reads-keyed",
       () =>
-        `A statement reads ${scan.table} whole (${scan.detail}): ${scan.sql.length > 400 ? `${scan.sql.slice(0, 400)}…` : scan.sql}`
+        `A statement reads ${scan.table} whole (${scan.detail}): ${quote(scan.sql)}`
     );
   });
 
@@ -2466,36 +2433,6 @@ export const createServer = (
   };
 
   /**
-   * A SEND NO PROCESS TOOK WAITS FOR THE SESSION'S NEXT PROCESS, NOT A TIMER.
-   * When each session last had a process event: a start or attach sent to
-   * its machine, its launch up, its machine listing it attached, or its
-   * process ended (asleep, or settled by a beat). A send its machine hands
-   * back ({@link takeBack}) is owed; when no such event has come since it
-   * was handed over, the session waits in {@link waitingForProcess} and
-   * nothing owed to it goes until one does. Handed straight back out, one
-   * send to a session no agent held went round 7,300 times in 40 minutes
-   * (2026-10-13).
-   */
-  const processAt = new Map<string, number>();
-  const waitingForProcess = new Set<string>();
-  /** A process event for `instanceId`; whether its owed sends were waiting on one. */
-  const processEvent = (instanceId: string): boolean => {
-    processAt.set(instanceId, Date.now());
-    return waitingForProcess.delete(instanceId);
-  };
-  /** The one way a command leaves this hub for a machine: a start or attach sent is a process event. */
-  const sendToMachine = (socket: MachineSocket, frame: HubEnvelope): void => {
-    const instanceId =
-      frame.verb === "spawn"
-        ? (frame.instanceId ?? frame.payload.instanceId)
-        : undefined;
-    if (instanceId) {
-      processEvent(instanceId);
-    }
-    writeToMachine(socket, frame);
-  };
-
-  /**
    * THE HUB'S HALF OF THE HANDOVER (core handover.ts): each machine's
    * presence, read from one deadline, and the order an ask is parked and
    * shown in. This hub only turns its sockets and timers into the reducer's
@@ -2504,11 +2441,9 @@ export const createServer = (
    * a machine inside its window is held for it ({@link deliverSend}), and a
    * read of one says when to ask again ({@link reconnectingFor}).
    */
-  let handover = initialHandover();
   const hubStep = (event: HandoverEvent): HandoverCommand[] => {
-    const stepped = handoverStep(handover, event);
-    handover = stepped.state;
-    for (const command of stepped.commands) {
+    const commands = handoverState.step(event);
+    for (const command of commands) {
       if (command.kind === "wake") {
         const { at } = command;
         lifetime.after("hub step wake", Math.max(0, at - Date.now()), () =>
@@ -2525,11 +2460,8 @@ export const createServer = (
         releaseOwed({ machineId: command.machineId });
       }
     }
-    return stepped.commands;
+    return commands;
   };
-  /** A machine as everything that reads its presence reads it now. */
-  const machinePresence = (machineId: string) =>
-    presenceOf(handover, machineId, Date.now());
   /**
    * An ask parked, then shown, in the order the handover says: what a screen
    * is shown is on the pending ledger first, so a hub restart keeps it.
@@ -2803,7 +2735,8 @@ export const createServer = (
         pending.resolve(id, "answered", { answer: outcome.answer });
       }
     },
-    bind: (actor, name, input) => bindFolderInstall(actor, name, input),
+    bind: (actor, name, input) =>
+      bindFolderInstall(actor, name, input, lifetime.signal),
     stale: async ({ asked }) => {
       if (asked.kind !== "approve") {
         return;
@@ -2822,7 +2755,7 @@ export const createServer = (
         const { hash } = await readCheckedFolder(
           folder.machine,
           folder.path,
-          readSkillFolder
+          skillFolderReader(lifetime.signal)
         );
         return hash === asked.input.contentHash ? undefined : FOLDER_CHANGED;
       } catch (error) {
@@ -2834,7 +2767,7 @@ export const createServer = (
         name,
         input,
         () => db.fleetConfig().marketplaces,
-        readSkillFolder
+        skillFolderReader(lifetime.signal)
       ),
     // The hub runs an approved ask itself, as the session that asked.
     run: async (name, input, asker) => {
@@ -2857,6 +2790,20 @@ export const createServer = (
         name: origin,
         ...(uuid ? { uuid } : {}),
       }),
+    note: (instanceId, text) =>
+      tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
+    // A delegate's question goes to its parent, as its prompts do.
+    parentFor: (asker) => delegateAskParent(asker),
+    askedAt: (asker) => {
+      const item = asker.workItemId ? db.workItem(asker.workItemId) : undefined;
+      const step = db
+        .sessionPlan(asker.id)
+        ?.steps.find((one) => one.status === "in_progress")?.id;
+      return {
+        ...(item?.taskId ? { task: item.taskId } : {}),
+        ...(step ? { step } : {}),
+      };
+    },
     // A notice's line, written again on its record and to every screen.
     reline: (uuid, line) => {
       const record = db.sendRecord(uuid);
@@ -2975,7 +2922,7 @@ export const createServer = (
     itemEnded: (row) => itemEnded(row),
     // Live is a process its machine holds now: a session asleep is told
     // nothing, as nothing the hub does on its own wakes one (2026-10-23: a
-    // take-over of obelisk's browser woke its every sleeping session).
+    // take-over of build-box's browser woke its every sleeping session).
     liveSessions: (machineId, projectId) =>
       db
         .listInstances()
@@ -3009,7 +2956,7 @@ export const createServer = (
   // Passkey relay: the cascade that picks which machines scan for BLE
   // passkey adverts when a browser needs one (passkey-relay.ts).
   const passkeyRelay = createPasskeyRelay({
-    call: callAgent,
+    call: askMachine,
     lifetime,
     onlineMachines: () =>
       db
@@ -3025,7 +2972,9 @@ export const createServer = (
   // The person's view of a browser, on the hub's own origin
   // (browser-routes.ts): relayed to its machine's browser listener.
   const browserStream = createBrowserStream({
+    lifetime,
     artifact: (id) => db.artifacts.get(id),
+    ask: askMachine,
     call: callAgent,
     callerOf: (request) => hubAuth.callerOf(request, null),
     classify: (header, method, path, address) =>
@@ -3056,6 +3005,7 @@ export const createServer = (
     },
   });
   const browserAsks = createBrowserAsks({
+    lifetime,
     browserFor: (actor) => browsers.browserFor(actor),
     // The asking door's page on the asked origin, on the browser's machine
     // (agent shield.ts `askedPage`), its browser woken first if it sleeps,
@@ -3068,7 +3018,7 @@ export const createServer = (
         workspaceId: sessionWorkspace(actor)?.id ?? actor.id,
       };
       const asked = browserAnswered(
-        await callAgent(machineId, BROWSER_PAGE, [page], BROWSER_CALL_MS),
+        await callAgent(machineId, BROWSER_PAGE, [page]),
         machineId,
         machineName(machineId),
         `say which page of yours is open on ${origin}`
@@ -3103,13 +3053,13 @@ export const createServer = (
       };
     },
     facts: (server) => fleetMcp.askFacts(server),
+    lifetime,
     // Its session's own reading of the server, taken again if broken.
     heal: (actor, server) =>
       callAgent(
         actor.machineId,
         CONTROL_MCP_FLEET_HEAL,
         [[server]],
-        FLEET_MCP_TAKE_MS,
         undefined,
         actor.id
       ).then(tookOf, (): FleetMcpTook => ({ kind: "unanswered" })),
@@ -3137,16 +3087,11 @@ export const createServer = (
     },
   });
   /** One forge write made on `machineId` with its own sign-in there (agent forges/forge.ts). */
-  const forgeCall = async (
+  const forgeCall = Effect.fnUntraced(function* (
     machineId: string,
     ask: ForgeAsk
-  ): Promise<ForgeCall> => {
-    const answer = await callAgent(
-      machineId,
-      CONTROL_FORGE_POST,
-      [ask],
-      FORGE_POST_MS
-    );
+  ): Effect.fn.Return<MachineWriteCall> {
+    const answer = yield* askMachine(machineId, CONTROL_FORGE_POST, [ask]);
     if (answer.kind === "unanswered") {
       return {
         kind: "failed",
@@ -3162,33 +3107,43 @@ export const createServer = (
           kind: "failed",
           why: answer.value.error ?? "The machine refused the post.",
         };
-  };
-  // A session's forge_post (forge-posts.ts): made on its machine with the
-  // machine's own sign-in.
-  const forgePosts = createForgePosts({
-    linksOf: (projectId) =>
-      (projectId ? db.project(projectId)?.links : undefined) ?? [],
-    call: forgeCall,
+  });
+  // The write door (writes.ts): every write CawCo makes to an outside
+  // service, recorded, so its own come back known; a session's on its
+  // machine with the machine's own sign-in, the hub's with a connection.
+  const writeDoor = createWrites({
+    clients: {
+      github: (connection) => connections.githubClient(connection),
+      linear: (connection) => connections.linearClient(connection),
+    },
+    db,
+    machine: forgeCall,
+    watch: (id) => db.ingress.polledWatch(id),
   });
   // An agent's usability feedback on a CawCo tool (usability-feedback.ts),
   // filed through a machine's GitHub sign-in while the person allows it.
   const usabilityFeedback = createUsabilityFeedback({
+    lifetime,
     repo: FEEDBACK_REPO_AT,
     consent: () => db.usabilityFeedback(),
     keepConsent: (on) => db.setUsabilityFeedback(on),
     changed: (on) => {
       // Every session's tools listed again, and every machine's gate told.
       toolInputsChangedPort.now()();
+      // Fleet watch's drafts of CawCo's bugs post now.
+      if (on) {
+        watchPort.now()?.feedbackOn();
+      }
       fleetChanged(`usability feedback turned ${on ? "on" : "off"}`);
     },
-    forge: forgeCall,
+    writes: writeDoor,
     online: () => onlineMachines(),
     ghHosts: async (machineId) => {
-      const answer = await readAgent(
+      const answer = await hubRead(
         machineId,
         CONTROL_GH_ACCOUNTS,
         [],
-        GH_ASK_MS
+        "the hub's read of a machine's gh"
       );
       return answer.kind === "answered" &&
         answer.value.ok &&
@@ -3317,18 +3272,17 @@ export const createServer = (
   /**
    * What the hub knows for `archiveRefusal` (core archive.ts): a session's
    * live pulse (a turn, or an ask on the owner), and what hangs under it the
-   * way every list nests it: its delegates.
+   * way every list nests it (core `railParentOf`): its delegates, and the
+   * runs the hub started about it.
    */
   const archiveView = (): ArchiveView => {
     const rows = db.listInstances();
     const delegates = db.runningDelegateCounts();
     const children = new Map<string, string[]>();
     for (const row of rows) {
-      if (row.parentInstanceId) {
-        children.set(row.parentInstanceId, [
-          ...(children.get(row.parentInstanceId) ?? []),
-          row.id,
-        ]);
+      const parent = railParentOf(row);
+      if (parent) {
+        children.set(parent, [...(children.get(parent) ?? []), row.id]);
       }
     }
     const starting = new Set(
@@ -3426,9 +3380,7 @@ export const createServer = (
   };
 
   /** Each machine's damaged records, laid over the rows they belong to. */
-  const damagedRecords = damagedRecordsOf((workspaceId) =>
-    db.workItemsIn(workspaceId)
-  );
+  const damagedRecords = Context.get(services, DamagedRecords);
 
   /**
    * Machines the owner paused until a time (machine-pause.ts). As a pause
@@ -3462,13 +3414,6 @@ export const createServer = (
     door: createSshDoor(lifetime, (port) => previewListeners.servedAt(port)),
   });
 
-  /** Whether an agent's contract range holds this hub's (core runtime.ts `protocolRange`). */
-  const speaksContract = (
-    range: { max: number; min: number } | undefined
-  ): boolean =>
-    range !== undefined &&
-    range.min <= protocolRange.max &&
-    range.max >= protocolRange.min;
   /**
    * The hub's own work that waits for a machine's held starts to end (a
    * continuation, {@link StartsHeld}) goes on: bound once that work exists
@@ -3517,9 +3462,6 @@ export const createServer = (
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
   };
-  /** A machine as a sentence names it (core `machineCalled`), never by its id. */
-  const machineName = (machineId: string): string =>
-    machineCalled(machineId, db.namedMachines());
   /**
    * The machine this hub runs on, by the id every agent registers under. The
    * id is a function of the host alone (core/machine-id.ts), and the hub and
@@ -3571,57 +3513,12 @@ export const createServer = (
       board.machineStatusMoved(machineId);
     },
   });
-  /**
-   * Why a machine could not take a request, as a client reads it (core
-   * `machineFaultWords`): by its name, and a machine not on this hub as
-   * `unknown` whatever the fault. `next: false`, the cause alone (core
-   * `machineFaultWords`).
-   */
-  const machineFault = (
-    machineId: string,
-    fault: MachineFault,
-    words: { next?: boolean } = {}
-  ): string => {
-    const agents = db.namedMachines();
-    return agents.some((each) => each.machineId === machineId)
-      ? machineFaultWords(machineCalled(machineId, agents), fault, words)
-      : machineFaultWords(undefined, "unknown", words);
-  };
-  /** `machineId` away, as a step or a read that cannot finish without it throws it. */
-  const awayError = (machineId: string): MachineAway =>
-    new MachineAway(machineId, machineFault(machineId, "offline"));
-  /** {@link machineFault} for an ask the machine did not answer: not connected, or silent. */
-  const unansweredFault = (machineId: string, answer: Unanswered): string =>
-    machineFault(machineId, answer.reason === "dead" ? "offline" : "silent");
-  /** "<machine> did not answer within N s" (or is not connected), for an ask it left unanswered. */
-  const silentWords = (machineId: string, answer: Unanswered): string =>
-    machineSilenceWords(
-      machineName(machineId),
-      answer.reason === "dead" ? undefined : answer.after
-    );
-  /**
-   * A read its machine left unanswered, as the read throws it: not connected
-   * (or away past its deadline, `asRead`) is {@link awayError}, which a route
-   * answers 503 naming the machine and a continuation waits out; silent,
-   * 504 machine-silent, `what` (the read, in words) followed by
-   * {@link silentWords}.
-   */
-  const unansweredError = (
-    machineId: string,
-    answer: Unanswered,
-    what: string
-  ): MachineProblem =>
-    answer.reason === "dead"
-      ? awayError(machineId)
-      : new MachineProblem(
-          silentProblem(`${what}: ${silentWords(machineId, answer)}`)
-        );
   /** A session as a sentence names it. */
   const sessionName = (row: {
     derivedTitle?: string | null;
     id: string;
     title?: string | null;
-  }): string => row.title || row.derivedTitle || row.id.slice(0, 8);
+  }): string => row.title || row.derivedTitle || shortId(row.id);
   /**
    * A session a send wakes: its process is gone, or ended and on its way out
    * (`stopping`), its conversation on record. A stopping one is woken as a
@@ -3691,7 +3588,7 @@ export const createServer = (
    * process took. Nothing the hub does on its own starts a turn in a
    * session that is not warm unless it finishes work set going there
    * (decided by the owner 2026-11-23, cockpit#8eabb628; 2026-10-23, 157
-   * September sessions on obelisk woken by browser and leak notices).
+   * September sessions on build-box woken by browser and leak notices).
    * A send that may not wake its session is kept at the hub, owed, and goes
    * to it in order when a send that may wake it arrives
    * ({@link deliverSend}, {@link releaseOwed}).
@@ -3762,7 +3659,7 @@ export const createServer = (
   /** What a machine last reported of each harness, kept until its next report. */
   const capabilityReports = new Map<string, HarnessReport[]>();
   /** Whether each machine's tool cells are its connection's now: set at its register, heard at its tools report. */
-  const toolFacts = createToolFacts(lifetime);
+  const toolFacts = Context.get(services, ToolFacts);
   registry.onAgentLeft((machineId, socketId) =>
     toolFacts.left(machineId, socketId)
   );
@@ -3832,11 +3729,11 @@ export const createServer = (
     if (!asksPiDefault(payload)) {
       return;
     }
-    const answer = await readAgent(
+    const answer = await hubRead(
       machineId,
       CONTROL_PI_DEFAULT_MODEL,
       [payload.cwd],
-      READ_TIMEOUT_MS,
+      "a start's pi default model",
       "pi"
     );
     switch (answer.kind) {
@@ -3869,11 +3766,19 @@ export const createServer = (
     machineId: string,
     harness: HarnessKind
   ): ModelListing => {
+    // The accounts signed in there whose catalog the harness lists (core
+    // `listsCatalogOf`): a Claude start reads its Claude accounts', an
+    // Antigravity start its Antigravity accounts'.
     const signedIn = db.accounts
       .signins()
       .filter(
         (signin) =>
-          signin.state === "signed-in" && signin.machineId === machineId
+          signin.state === "signed-in" &&
+          signin.machineId === machineId &&
+          listsCatalogOf(
+            harness,
+            db.accounts.get(signin.accountId)?.provider ?? ""
+          )
       )
       .map((signin) => signin.accountId);
     return modelListingOn(harness, {
@@ -3895,7 +3800,7 @@ export const createServer = (
    * name asked as a model, Claude Code started on "pi" 2026-11-02; a model
    * OpenCode's catalog dropped, `opencode-go/deepseek-v4-flash` 2026-10-14;
    * a model asked of a machine whose OpenCode had not listed its models
-   * yet, `opencode/deepseek-v4.1-flash` on niftybot.art 2026-11-06) is
+   * yet, `opencode/deepseek-v4.1-flash` on edge-runner 2026-11-06) is
    * refused before its session is made rather than at its first turn. It
    * names the ids the harness lists, those from the asked id's provider and
    * sharing its first word first. Undefined when it lists it, and for no
@@ -3962,7 +3867,7 @@ export const createServer = (
       route: jevAccess(db)?.route ?? null,
       typesafe: settings.typesafeKey
         ? {
-            ends: settings.typesafeKey.slice(-4),
+            ends: keyTail(settings.typesafeKey),
             setAt: settings.typesafeKeySetAt?.getTime() ?? null,
           }
         : null,
@@ -3990,7 +3895,7 @@ export const createServer = (
       const [now] = db.getInstancesByIds([continuationNow(row.id)]);
       return {
         reason: continuedInWords(
-          now ? sessionName(now) : row.continuedInto.slice(0, 8)
+          now ? sessionName(now) : shortId(row.continuedInto)
         ),
       };
     }
@@ -4058,28 +3963,11 @@ export const createServer = (
    * relay — carries the workspace, so the machine runs its shell commands
    * inside the boundary or refuses to start it. Any other spawn passes as is.
    */
-  const identities = createSessionIdentities(db);
+  const identities = Context.get(services, SessionIdentities);
   // Who may call the hub: the mode, the person's devices, machines' keys
   // (hub-auth.ts). Its hooks are set once the sockets they reach exist.
-  const recordHubEvent = createHubRecord(lifetime);
-  const hubAuth = createHubAuth({
-    // A browser's pass names a machine the hub still knows: one removed
-    // takes its browsers' passes with it.
-    browserPass: (pass) => {
-      const held = openBrowserPass(pass);
-      return held && db.machineFactsOf(held.machineId) ? held : undefined;
-    },
-    // Where a pairing's code and QR send the person: https once a dashboard reached the hub over it.
-    dashboard: () => secureDashboardUrl(registry) ?? dashboardUrl(registry),
-    db: db.hubAuth,
-    hubId,
-    recordHubEvent,
-    session: (authorization) => identities.resolve(authorization),
-    sshKeys: {
-      pending: () => db.sshMachines.pendingKeys(),
-      adopted: (id) => db.sshMachines.update(id, { pendingKey: null }),
-    },
-  });
+  const recordHubEvent = Context.get(services, HubRecord);
+  const hubAuth = Context.get(services, HubAuth);
   /**
    * Whether each machine's welcome has converged (welcome-converge.ts): what
    * an add's sync step waits on.
@@ -4129,7 +4017,7 @@ export const createServer = (
    * cold wake. A recorded turn
    * and a sleep tell it ({@link recordTurnUsage}, {@link sessionAsleep}).
    */
-  const admission = createAdmission(db);
+  const admission = Context.get(services, Admission);
   // The usage summary every account decision reads, filled once from the
   // readings and turns kept before it existed (db usage-periods.ts `fill`).
   const periodsFilled = db.usagePeriods.fill();
@@ -4402,7 +4290,7 @@ export const createServer = (
    * A socket stopped being its machine's (registry `onAgentLeft`: a newer
    * register replaced it, or it closed): every call waiting on it is held,
    * not failed. It is sent again, under the same id, on the machine's next
-   * register ({@link resendHeld}), and the machine runs an id once however
+   * register (machine-calls.ts `resendHeld`), and the machine runs an id once however
    * often it comes (agent request-record.ts), so a create, an archive, an
    * inputs write or a landing's command that ran answers with what it did.
    * Only a call whose own deadline passes with its machine still away fails,
@@ -4423,34 +4311,29 @@ export const createServer = (
   });
   db.onCredentialsRevoked((hashes) => {
     for (const machineId of registry.machineIds()) {
-      detach(
-        callAgent(
-          machineId,
-          CONTROL_FORGET_CREDENTIALS,
-          [hashes],
-          FORGET_CREDENTIALS_TIMEOUT_MS
-        ).then((answer) => {
-          if (answer.kind === "unanswered") {
-            console.warn(
-              `[session-identity] ${silentWords(machineId, answer)}, so it did not hear of ${hashes.length} revoked credential(s); it asks again as it registers`
-            );
-          } else if (!answer.value.ok) {
-            console.warn(
-              `[session-identity] ${machineName(machineId)} refused ${hashes.length} revoked credential(s): ${answer.value.error ?? "no reason given"}`
-            );
-          }
-        }),
-        "revoked credentials"
+      lifetime.fork(
+        "revoked credentials",
+        askMachine(machineId, CONTROL_FORGET_CREDENTIALS, [hashes]).pipe(
+          Effect.tap((answer) =>
+            Effect.sync(() => {
+              if (answer.kind === "unanswered") {
+                console.warn(
+                  `[session-identity] ${silentWords(machineId, answer)}, so it did not hear of ${hashes.length} revoked credential(s); it asks again as it registers`
+                );
+              } else if (!answer.value.ok) {
+                console.warn(
+                  `[session-identity] ${machineName(machineId)} refused ${hashes.length} revoked credential(s): ${answer.value.error ?? "no reason given"}`
+                );
+              }
+            })
+          )
+        )
       );
     }
   });
   if (db.accounts.leaves().length > 0) {
     tickLeaves();
   }
-  /** How long the machine may take to show a tool's sign-in link. */
-  const TOOL_SIGNIN_BEGIN_MS = 90_000;
-  /** How long the machine may take to finish a tool's sign-in once its code is typed. */
-  const TOOL_SIGNIN_COMPLETE_MS = 180_000;
 
   /** A PATCH changes the live harness first; its receipt files the stored mode. Why it did not, as the PATCH answers it. */
   const applyPermissionMode = async (row: InstanceRow, mode: string) => {
@@ -4468,7 +4351,6 @@ export const createServer = (
       row.machineId,
       CONTROL_SET_PERMISSION_MODE,
       [mode],
-      BUSY_TIMEOUT_MS,
       undefined,
       row.id
     );
@@ -4525,6 +4407,7 @@ export const createServer = (
     });
   const streamRelay = createStreamRelay({
     db: db.streamRelay,
+    ask: askMachine,
     call: callAgent,
     lifetime,
     machines: relayMachines,
@@ -4635,8 +4518,6 @@ export const createServer = (
     artifactMoved: (id, last) => artifacts.laneMoved(id, last),
     broadcast: (frame) => {
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame });
-      // A pin answered: an artifact's push still saying more asks comes to its count.
-      push.needsNow(unparked(frame.needs));
     },
     left: (id) => {
       notifications.clear([artifactCollapseId(id)], "settled");
@@ -4645,6 +4526,17 @@ export const createServer = (
   // The lane holds its read until something it is read from moves: an
   // artifact's row is one of them, whoever writes it.
   db.onArtifactsWritten(() => artifactLane.moved());
+  // Each turn's word of the project's open questions to the person.
+  const openAsks = createOpenAsks({
+    db,
+    needs: () => artifactLane.now().needs,
+  });
+  // The tasks waiting on the person by themselves (needs-rows.ts).
+  const needsRows = createNeedsRows({
+    db,
+    // The project's tasks are made further down; read when asked.
+    tasks: { list: (projectId) => tasks.list(projectId) },
+  });
   const artifactDocs = createArtifactDocs({
     db: db.artifacts,
     lifetime,
@@ -4655,6 +4547,8 @@ export const createServer = (
       artifactLane.artifactMoved(id);
       if (by === "person") {
         artifacts.personMarked(id);
+        // His reply on a pin that asked him answers it; his resolve dismisses it.
+        artifacts.pinThreadsMoved(id);
       }
       // Every question answered, what he wrote goes by itself.
       artifacts.answersMoved(id, by);
@@ -4711,7 +4605,7 @@ export const createServer = (
     });
   }
   // Pages' own stores (artifacts/page-stores.ts), joined on their origins.
-  const pageStores = createPageStores({ db: db.pageStores, lifetime });
+  const pageStores = Context.get(services, PageStores);
 
   /**
    * What `discard_workspace` answers past its carry: the artifacts the
@@ -4740,7 +4634,7 @@ export const createServer = (
     const listed = sessions
       .map(
         ({ row }) =>
-          `${artifactLink(row.id, row.title)} (${row.kind} ${idHandle(row.id)})`
+          `${artifactLink(row.id, row.title)} (${row.kind} ${shortId(row.id)})`
       )
       .join(", ");
     const now = sessions.every(
@@ -4753,10 +4647,10 @@ export const createServer = (
     db.namedMachines().filter((machine) => registry.agent(machine.machineId));
   /**
    * The models `harness` offers on `machineIds`, as the dashboard's picker
-   * reads them (models.svelte.ts): Claude's from the catalog of each account
-   * signed in there (its machines report none: the catalog is each
-   * account's, HarnessReport.models), every other harness's from the
-   * machines' own reports.
+   * reads them (models.svelte.ts): Claude's and Antigravity's from the
+   * catalog of each account of theirs signed in there (their machines report
+   * none: the catalog is each account's, HarnessReport.models), every other
+   * harness's from the machines' own reports.
    */
   const harnessModels = (
     harness: HarnessKind,
@@ -4773,7 +4667,12 @@ export const createServer = (
         .signins()
         .filter(
           (signin) =>
-            signin.state === "signed-in" && machineIds.has(signin.machineId)
+            signin.state === "signed-in" &&
+            machineIds.has(signin.machineId) &&
+            listsCatalogOf(
+              harness,
+              db.accounts.get(signin.accountId)?.provider ?? ""
+            )
         )
         .map((signin) => signin.accountId)
     );
@@ -4782,7 +4681,7 @@ export const createServer = (
       .filter((catalog) => signedIn.has(catalog.accountId))
       .flatMap((catalog) => catalog.models);
   };
-  /** Each harness on an online machine, with the models it offers there (Who decides' setup). */
+  /** Each harness on an online machine where a start of it can run (installed, and signed in where each account signs it in itself), with the models it offers there (Who decides' setup). */
   const harnessOffers = (): HarnessOffer[] => {
     const fleet = db.namedMachines();
     const online = machinesOnline();
@@ -4790,7 +4689,12 @@ export const createServer = (
     return HARNESSES.map((harness) => {
       const reports = online.flatMap((machine) =>
         (reported.get(machine.machineId) ?? [])
-          .filter((report) => report.harness === harness && report.installed)
+          .filter(
+            (report) =>
+              report.harness === harness &&
+              report.installed &&
+              !unsignedHarness(machine.machineId, harness)
+          )
           .map((report) => ({ machine, report }))
       );
       const models = namedModels(
@@ -4849,10 +4753,15 @@ export const createServer = (
       [
         ...db
           .harnessesOn(machinesOnline().map((machine) => machine.machineId))
-          .values(),
-      ]
-        .flat()
-        .some((report) => report.harness === harness && report.installed),
+          .entries(),
+      ].some(([machineId, reports]) =>
+        reports.some(
+          (report) =>
+            report.harness === harness &&
+            report.installed &&
+            !unsignedHarness(machineId, harness)
+        )
+      ),
     modelName: modelNamed,
     handoff: (from, to, message) => delegationMcp.handoffAs(from, to, message),
     warm: (id) => {
@@ -4959,10 +4868,128 @@ export const createServer = (
       kind === "workspace-archived"
     );
   };
+  /** Cold as handoff's check finds it: what it left, its project takes up. */
+  const coldNow = (instance: InstanceRow): boolean => {
+    const [row] = db.getInstancesByIds([instance.id]);
+    if (!row) {
+      return false;
+    }
+    const state = followupState(row);
+    return provenCold(row, state);
+  };
+  /**
+   * The projects a session leads: Caw answers the pins of his project's
+   * sessions whose writer ended, and reads every page and all the work of
+   * his project (decisions.ts, reach.ts).
+   */
+  const ledProjects = (instance: InstanceRow): string[] => [
+    ...db
+      .listProjects()
+      .filter((project) => project.conversationInstanceId === instance.id)
+      .map((project) => project.id),
+    // A fresh session for a trigger (triggers.ts) reads its project's
+    // pages; an attempt under its task is no such session.
+    ...(instance.projectId &&
+    instance.workItemId &&
+    isThingParent(instance.parentInstanceId) &&
+    !db.workItem(instance.workItemId)?.taskId
+      ? [instance.projectId]
+      : []),
+  ];
+  // Who may reach what another session works on (reach.ts), and where a
+  // handle's work is (places.ts).
+  const reach = createReach({
+    cold: coldNow,
+    grants: db.reachGrants,
+    instance: (id) => db.getInstancesByIds([id])[0],
+    instances: (ids) => db.getInstancesByIds(ids),
+    itemEnded,
+    ledProjects,
+    stranded,
+    under: (instance) => sessionsUnder(db, instance.id),
+  });
+  /**
+   * The sessions working in tree `tree` now, whom a write the hub made
+   * there is owed to (work-items.ts `writtenFor`): a clone workspace's
+   * items' sessions; a place's, each session not ended that works in its
+   * folder outside any workspace; none in a design folder, which the hub
+   * alone writes.
+   */
+  const workersAt = (tree: string): InstanceRow[] => {
+    switch (workspaceIdKindOf(tree)) {
+      case "clone":
+        return db.getInstancesByIds(
+          db.workItemsIn(tree).map((item) => item.instanceId)
+        );
+      case "place":
+        return db
+          .listInstances()
+          .filter(
+            (one) =>
+              !ENDED_STATUSES.has(one.status) &&
+              stagePlaceRef(one).id === tree &&
+              !workItems.workspaceOf(one)
+          );
+      case "design":
+      case undefined:
+        return [];
+    }
+  };
+  // What reads files off a machine as a reader there reads them (design-files.ts).
+  const machineFiles = createDesignFiles({
+    call: (machineId, method, args) => callMachine(machineId, method, args),
+    workspaceOf: (row) => workItems.workspaceOf(row),
+  });
+  const places = createPlaces({
+    artifact: (id) => db.artifacts.get(id),
+    grants: db.reachGrants,
+    instance: (id) => db.getInstancesByIds([id])[0],
+    instancesByPrefix: (prefix) =>
+      db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    machines: () => db.namedMachines(),
+    nameable: (caller) => artifacts.nameable(caller),
+    hostPlaceOf: (workspace) =>
+      isHostFolder(workspace)
+        ? placeRefOf(workspace.machineId, workspace.path).id
+        : undefined,
+    openedIn: (workspace) => workItems.openedIn(workspace),
+    ownWorkspace: (session) => workItems.workspaceOf(session)?.id,
+    placeIdOf: (session) => stagePlaceRef(session).id,
+    placeSession: (id) => {
+      const kept = db.stagePlaces.get(id);
+      const named = kept && db.getInstancesByIds([kept.namedBy])[0];
+      return (
+        named ??
+        db
+          .listInstances()
+          .find(
+            (one) => stagePlaceRef(one).id === id && !workItems.workspaceOf(one)
+          )
+      );
+    },
+    reach,
+    workItemsIn: (workspaceId) => db.workItemsIn(workspaceId),
+    workItemsNamed: (idOrPrefix) => db.workItemsNamed(idOrPrefix),
+    workspacesNamed: (idOrPrefix) => db.workspacesNamed(idOrPrefix),
+  });
+  // A parent's grants of reach to its delegates, their asks for it, and
+  // who may message whom (reach-calls.ts).
+  const reachCalls = createReachCalls({
+    askParent,
+    db,
+    deliverSend: (envelope) => deliverSend(envelope),
+    parentOf: (delegate) => delegateAskParent(delegate, { unknown: true }),
+    places,
+    publishDelegateEvent: (machineId, event) =>
+      publishDelegateEvent(machineId, event),
+    reach,
+    under: (session) => sessionsUnder(db, session.id),
+  });
   const artifacts: Artifacts = createArtifacts({
     decides: {
-      routed: (asker, row, cards, all, state) =>
-        settling.routed(asker, row, cards, all, state),
+      routed: (asker, row, page) => settling.routed(asker, row, page),
+      withdrawn: (artifactId, card, at) =>
+        db.decides.markWithdrawn(artifactId, card, at),
       settler: (settler, row, card) => settling.settler(settler, row, card),
       settled: (row, card, member, answer) =>
         settling.settled(row, card, member, answer),
@@ -5069,16 +5096,9 @@ export const createServer = (
         machineId: "hub",
         payload: { kind: "questions.moved", artifactId },
       }),
-    // A pin's reply that asks: the artifact's item as the lane reads it now
-    // (its count), pushed unless it is put away with Not now or not in the lane.
-    pinAsked: (artifactId, text) => {
-      const need = unparked(artifactLane.now().needs).find(
-        (one) => one.artifactId === artifactId
-      );
-      if (need) {
-        push.pinAsked(need, text);
-      }
-    },
+    // A reply on a pin that needs his choice is its session's question.
+    pinQuestion: (asker, asked) => hubAsks.pinQuestion(asker, asked),
+    pinAnswered: (askId, by) => hubAsks.pinAnswered(askId, by),
     // A look at the artifact takes its push down.
     looked: (id) => {
       notifications.clear([artifactCollapseId(id)], "look");
@@ -5089,33 +5109,15 @@ export const createServer = (
     stranded,
     itemEnded,
     itemLive,
-    // Cold as handoff's check finds it: what it left, its project takes up.
-    cold: (instance) => {
-      const [row] = db.getInstancesByIds([instance.id]);
-      if (!row) {
-        return false;
-      }
-      const state = followupState(row);
-      return provenCold(row, state);
-    },
-    // Caw answers the pins of his project's sessions whose writer ended, and
-    // reads every page of his project (decisions.ts).
-    ledProjects: (instance) => [
-      ...db
-        .listProjects()
-        .filter((project) => project.conversationInstanceId === instance.id)
-        .map((project) => project.id),
-      // A fresh session for a trigger (triggers.ts) reads its project's
-      // pages; an attempt under its task is no such session.
-      ...(instance.projectId &&
-      instance.workItemId &&
-      isThingParent(instance.parentInstanceId) &&
-      !db.workItem(instance.workItemId)?.taskId
-        ? [instance.projectId]
-        : []),
-    ],
-    // A delegation tree reads its sessions' artifacts (delegation-tree.ts).
-    tree: (instance) => treeSessions(db, instance),
+    cold: coldNow,
+    ledProjects,
+    // A line of sessions reads its sessions' artifacts (delegation-tree.ts).
+    line: (instance) => lineSessions(db, instance),
+    reach,
+    places,
+    placeWhere,
+    writtenFor: (tree, file, by, holder) =>
+      workItems.writtenFor(workersAt(tree), file, by, holder),
     machines: () => db.namedMachines(),
     machineHome: (machineId) => db.machineHome(machineId),
     hubMachine: () => ownMachineIdRead,
@@ -5165,6 +5167,7 @@ export const createServer = (
     },
     showing: (instanceId) => previewTargets.get(instanceId)?.artifact.id,
     followed: (instanceId) => streams.followerCount(instanceId) > 0,
+    unfollowed: (instanceId, then) => streams.unfollowed(instanceId, then),
     listing: (instance) => browsers.listed(instance),
     // The same open, its list without what went: no pane reloads.
     relist: (instanceId) => {
@@ -5178,7 +5181,8 @@ export const createServer = (
       }
     },
     browse: (instance, row) => browseAt(instance, row),
-    picture: (instance, row, drawn) => pictureOf(instance, row, drawn),
+    picture: (instance, row, drawn, signal) =>
+      pictureOf(instance, row, drawn, signal),
     keepPicture: (instance, path, png) => keepPicture(instance, path, png),
     // A Linux workspace dials out through srt, which refuses the owner's own
     // network and its machine's own addresses (core boundary-reach.ts),
@@ -5212,15 +5216,6 @@ export const createServer = (
       );
     },
     previewAddress: (instanceId) => previewListeners.address(instanceId),
-    // Its parent's, or its project's conversation's, as stop_delegate decides.
-    delegatesIn: (instance, workspaceId) =>
-      db
-        .workItemsIn(workspaceId)
-        .some(
-          (item) =>
-            item.parentInstanceId === instance.id ||
-            workItems.ledBy(item.instanceId, instance.id)
-        ),
     ownWorkspace: (instance) => workItems.workspaceOf(instance)?.id,
     placeFor,
     workspaces: (needle) => db.workspacesNamed(needle),
@@ -5240,7 +5235,7 @@ export const createServer = (
     verify: (requester, artifact) => designVerify.ask(requester, artifact),
     // A design folder runs on the hub's machine, over its folder under the artifacts root.
     design: async (tree, files, moved) => {
-      const staged = await onStage({ workspace: tree }, STAGE_DESIGN, (ref) => [
+      const staged = await onStage(tree, STAGE_DESIGN, (ref) => [
         ref,
         moved ? { files, moved } : { files },
       ]);
@@ -5253,28 +5248,36 @@ export const createServer = (
       // Its stage ends with it and says nothing more: forgotten here now.
       workspaceStages.delete(tree);
       if (machineId) {
-        detach(
-          callAgent(machineId, STAGE_UNPIN, [tree], BUSY_TIMEOUT_MS),
-          "design let go"
+        lifetime.fork(
+          "design let go",
+          askMachine(machineId, STAGE_UNPIN, [tree])
         );
       }
     },
-    folderFiles: createDesignFiles({
-      call: (machineId, method, args) => callMachine(machineId, method, args),
-      workspaceOf: (row) => workItems.workspaceOf(row),
-    }),
+    folderFiles: machineFiles.folder,
     // A design graph drawn by its workspace's daemon in the machine's own Chromium.
-    stageRender: async (at, ask) => {
-      const staged = await onStage(at, STAGE_RENDER, (ref) => [ref, ask]);
+    stageRender: async (at, ask, signal) => {
+      const staged = await onStage(at, STAGE_RENDER, (ref) => [ref, ask], {
+        caller: "a design graph's render",
+        signal,
+      });
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
     stageWrite: async (at, write) => {
       const staged = await onStage(at, STAGE_WRITE, (ref) => [ref, write]);
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
+    // A clicked element traced for Tune by its workspace's stage.
+    stageTune: async (at, dir, ask) => {
+      const staged = await onStage(at, STAGE_TUNE, (ref) => [ref, dir, ask]);
+      return staged instanceof ElysiaStatus ? staged : staged.result;
+    },
     // A served preview's page as its author has it, drawn on its workspace's own server.
-    servedPicture: async (at, ask) => {
-      const staged = await onStage(at, STAGE_PICTURE, (ref) => [ref, ask]);
+    servedPicture: async (at, ask, signal) => {
+      const staged = await onStage(at, STAGE_PICTURE, (ref) => [ref, ask], {
+        caller: "a served preview's picture",
+        signal,
+      });
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
     // A decision page's Previews' stage warmed as it goes out; the machine answers before the warm-up runs.
@@ -5317,24 +5320,14 @@ export const createServer = (
           `/__cawco/canvas/${artifact.id}/`
         ),
       };
-      const asked = await callAgent(
-        machineId,
-        CANVAS_SCREEN_OPEN,
-        [open],
-        CANVAS_LIMITS.screenOpenMs
-      );
+      const asked = await callAgent(machineId, CANVAS_SCREEN_OPEN, [open]);
       switch (asked.kind) {
         case "unanswered":
           if (asked.reason !== "dead") {
             // It may still open after this gave up: told to close.
-            detach(
-              callAgent(
-                machineId,
-                CANVAS_SCREEN_CLOSE,
-                [{ token }],
-                BUSY_TIMEOUT_MS
-              ),
-              "late canvas screen close"
+            lifetime.fork(
+              "late canvas screen close",
+              askMachine(machineId, CANVAS_SCREEN_CLOSE, [{ token }])
             );
           }
           return asked.reason === "dead"
@@ -5358,21 +5351,18 @@ export const createServer = (
       }
       return {
         // The same open again holds the page on (agent canvas-screen.ts).
-        hold: () =>
-          detach(
-            callAgent(machineId, CANVAS_SCREEN_OPEN, [open], BUSY_TIMEOUT_MS),
-            "canvas screen hold"
-          ),
-        release: () =>
-          detach(
-            callAgent(
-              machineId,
-              CANVAS_SCREEN_CLOSE,
-              [{ token }],
-              BUSY_TIMEOUT_MS
-            ),
-            "canvas screen close"
-          ),
+        hold: () => {
+          lifetime.fork(
+            "canvas screen hold",
+            askMachine(machineId, CANVAS_SCREEN_OPEN, [open])
+          );
+        },
+        release: () => {
+          lifetime.fork(
+            "canvas screen close",
+            askMachine(machineId, CANVAS_SCREEN_CLOSE, [{ token }])
+          );
+        },
       };
     },
     // A preview's server, run and kept up in its workspace or place on that tree's machine: the one the person is served.
@@ -5383,32 +5373,32 @@ export const createServer = (
     stopServed: async (machineId, { port, workspace }) => {
       // It ends and says nothing more: forgotten here now, so it holds its tree no longer.
       workspaceStages.get(workspace)?.ports.delete(port);
-      const asked = await callAgent(
-        machineId,
-        STAGE_SERVE_STOP,
-        [workspace, port],
-        BUSY_TIMEOUT_MS
-      );
+      const asked = await callAgent(machineId, STAGE_SERVE_STOP, [
+        workspace,
+        port,
+      ]);
       return asked.kind === "answered" && asked.value.ok
         ? asked.value.result
         : undefined;
     },
     keepPins: (machineId, pins) => {
-      detach(
-        callAgent(machineId, STAGE_PINS, [pins], BUSY_TIMEOUT_MS).then(
-          (asked) => {
-            if (
-              asked.kind === "answered" &&
-              asked.value.ok &&
-              asked.value.result > 0
-            ) {
-              console.info(
-                `[artifacts] ${machineId}: ${asked.value.result} pin(s) whose files the hub keeps let go`
-              );
-            }
-          }
-        ),
-        "pins kept"
+      lifetime.fork(
+        "pins kept",
+        askMachine(machineId, STAGE_PINS, [pins]).pipe(
+          Effect.tap((asked) =>
+            Effect.sync(() => {
+              if (
+                asked.kind === "answered" &&
+                asked.value.ok &&
+                asked.value.result > 0
+              ) {
+                console.info(
+                  `[artifacts] ${machineId}: ${asked.value.result} pin(s) whose files the hub keeps let go`
+                );
+              }
+            })
+          )
+        )
       );
     },
   });
@@ -5473,6 +5463,12 @@ export const createServer = (
       `[hub] ${pickedTaken} card(s) he picked taken back from their member`
     );
   }
+  // Cards their writer withdrew before a withdrawal released its member
+  // are released once (settling.ts `releaseWithdrawnOnce`).
+  settling.releaseWithdrawnOnce({
+    dataMigrated: (name) => db.dataMigrated(name),
+    markDataMigrated: (name) => db.markDataMigrated(name),
+  });
   // Artifacts made before titles take their agent's words once (artifact-titles.ts).
   const titled = titleUntitledOnce({
     dataMigrated: (name) => db.dataMigrated(name),
@@ -5652,6 +5648,31 @@ export const createServer = (
     stores: storeSocket(pageStores),
     canvasFrom: (request, instanceId, artifactId) =>
       openDiagramAsCanvas(request, instanceId, artifactId),
+    // A page's Tune: its clicked element traced by the stage its artifact is served from.
+    tune: async (artifactId, request) => {
+      if (request.method !== "POST") {
+        return problemResponse(
+          { status: 405, code: "tune-post", detail: "A trace is a POST." },
+          { allow: "POST" }
+        );
+      }
+      const ask = tuneAskOf(await request.json().catch(() => null));
+      if (!ask) {
+        return problemResponse({
+          status: 400,
+          code: "tune-ask",
+          detail: "A trace is a TuneAsk (core stage-tune.ts).",
+        });
+      }
+      const traced = await artifacts.tuneTrace(artifactId, ask);
+      return traced instanceof ElysiaStatus
+        ? problemResponse({
+            status: traced.status,
+            code: traced.response.code,
+            detail: traced.response.detail,
+          })
+        : Response.json(traced);
+    },
     // A decision page's Preview heard a canvas of its media say its shape, or a whole screen tell its least words: kept for the next Preview of it.
     keepShape: async (request, pageId) => {
       if (request.method !== "POST") {
@@ -5708,6 +5729,7 @@ export const createServer = (
   const artifactDocuments = createArtifactDocuments({
     after: lifetime.after,
     documents: db.documents,
+    lifetime,
     embedOf: (row) => {
       if (!hasOwnOrigin(row)) {
         return;
@@ -5734,10 +5756,7 @@ export const createServer = (
    * row), and sends each shown preview's address again, its tailnet origin
    * come or gone.
    */
-  const tailnetHttps = createTailnetHttps({
-    dashboardPort: DASHBOARD_PORT,
-    lifetime,
-  });
+  const tailnetHttps = Context.get(services, TailnetHttps);
   tailnetHttps.beside(DASHBOARD_PORT, dashboardRelay(DASHBOARD_PORT));
   tailnetHttps.onChange((tailnet) => {
     noteTailnetDashboard(tailnetHttps.dashboard());
@@ -5757,10 +5776,7 @@ export const createServer = (
    * is told (the dashboards that may frame a preview, the tailnet's
    * certificate, that the port rows moved), and what its stands answered.
    */
-  const previewLink = createPreviewLink({
-    parents: previewParents,
-    tailnet: () => tailnetHttps.live(),
-  });
+  const previewLink = Context.get(services, PreviewLink);
   onParents((parents) => previewLink.say({ type: "parents", parents }));
   /**
    * Every preview origin's port and the fleet's mode (preview.ts), which the
@@ -5796,8 +5812,9 @@ export const createServer = (
   );
   /** Each machine preview origin's upstream, following its artifact's row (preview-service.ts). */
   const previewService = createPreviewService({
+    lifetime,
     address: (machineId) => registry.address(machineId),
-    busyMs: BUSY_TIMEOUT_MS,
+    ask: askMachine,
     call: callAgent,
     carry: (machineId, port) => sshTunnels.carry(machineId, port),
     carried: (machineId) => sshTunnels.holds(machineId),
@@ -5809,7 +5826,6 @@ export const createServer = (
     release: (key) => previewListeners.release(key),
     row: (id) => db.artifacts.get(id),
     rowAt: (origin) => db.artifacts.byOrigin(origin),
-    shownWaitMs: SHOWN_WAIT_MS,
   });
   /**
    * Why the hub knows an artifact's preview can't be shown now, from its
@@ -5883,7 +5899,7 @@ export const createServer = (
     revive: (id) => workItems.revive(id),
     // A design folder's tree recorded on the hub's machine again, its stage started there.
     design: async (tree, files) => {
-      const staged = await onStage({ workspace: tree }, STAGE_DESIGN, (ref) => [
+      const staged = await onStage(tree, STAGE_DESIGN, (ref) => [
         ref,
         { files },
       ]);
@@ -6071,6 +6087,7 @@ export const createServer = (
     }
     const commandAnswered = streams.settleCommand(requestId, frame);
     const requester = registry.takeRequester(requestId);
+    machineCalls.sentAnswered(requestId);
     if (requester) {
       sendToClient(requester, {
         ...message,
@@ -6209,11 +6226,11 @@ export const createServer = (
     machineId: string;
     sessionId: string;
   }) =>
-    readAgent(
+    hubRead(
       row.machineId,
       CONTROL_GET_SESSION_INFO,
       [row.sessionId, row.cwd],
-      READ_TIMEOUT_MS,
+      "a transcript's lookup",
       row.harness
     );
   /**
@@ -6264,47 +6281,52 @@ export const createServer = (
       const claimed = db
         .sessionOwnership(machineId)
         .flatMap((row) => (row.sessionId ? [row.sessionId] : []));
-      callAgent(
-        machineId,
-        "removedSessionCustody",
-        [
+      lifetime.fork(
+        "removed-machine custody",
+        askMachine(machineId, "removedSessionCustody", [
           rows.map((row) => ({
             id: row.id,
             sessionId: row.sessionId,
             cwd: row.cwd,
           })),
           claimed,
-        ],
-        READ_TIMEOUT_MS
-      )
-        .then((answer) => {
-          // Each result is read against the connection that was asked.
-          if (registry.agent(machineId) !== connection) {
-            return;
-          }
-          // Unanswered or refused: custody stays unknown, asked again later.
-          switch (answer.kind) {
-            case "unanswered":
-              console.warn(
-                `[hub] removed-machine custody remains unknown: ${silentWords(machineId, answer)}`
-              );
-              return;
-            case "answered":
-              if (!answer.value.ok) {
+        ]).pipe(
+          Effect.tap((answer) =>
+            Effect.sync(() => {
+              // Each result is read against the connection that was asked.
+              if (registry.agent(machineId) !== connection) {
                 return;
               }
-              break;
-            default:
-              throw unreachable(answer);
-          }
-          settleRemovedCustody(machineId, answer.value.result);
-        })
-        .catch((error: unknown) =>
-          console.warn(
-            `[hub] removed-machine custody remains unknown: ${String(error)}`
+              // Unanswered or refused: custody stays unknown, asked again later.
+              switch (answer.kind) {
+                case "unanswered":
+                  console.warn(
+                    `[hub] removed-machine custody remains unknown: ${silentWords(machineId, answer)}`
+                  );
+                  return;
+                case "answered":
+                  if (!answer.value.ok) {
+                    return;
+                  }
+                  break;
+                default:
+                  throw unreachable(answer);
+              }
+              settleRemovedCustody(machineId, answer.value.result);
+            })
+          ),
+          Effect.catchDefect((error) =>
+            Effect.sync(() =>
+              console.warn(
+                `[hub] removed-machine custody remains unknown: ${String(error)}`
+              )
+            )
+          ),
+          Effect.ensuring(
+            Effect.sync(() => recoveringRemoved.delete(machineId))
           )
         )
-        .finally(() => recoveringRemoved.delete(machineId));
+      );
     },
     send: (machineId, payload) => {
       const agent = registry.agent(machineId);
@@ -6330,10 +6352,8 @@ export const createServer = (
         machineId,
         requestId: payload.requestId,
         at,
-        timer: lifetime.after(
-          "stop dispatch timed out",
-          payload.discard ? 30_000 : READ_TIMEOUT_MS,
-          () => finishStopDispatch(key, "timed-out")
+        timer: lifetime.after("stop dispatch timed out", QUIET_MS, () =>
+          finishStopDispatch(key, "timed-out")
         ),
       });
       return true;
@@ -6398,7 +6418,6 @@ export const createServer = (
         row.machineId,
         DELETE_SESSION,
         [sessionId, row.cwd],
-        READ_TIMEOUT_MS,
         row.harness
       );
       let failed: string;
@@ -6425,28 +6444,33 @@ export const createServer = (
         return;
       }
       refreshingCustody.add(machineId);
-      detach(
-        callAgent(machineId, "sessionCustody", [], READ_TIMEOUT_MS)
-          .then((answer) => {
-            // Unanswered: custody keeps what the hub last knew.
-            switch (answer.kind) {
-              case "unanswered":
-                console.warn(
-                  `[hub] custody refresh: ${silentWords(machineId, answer)}; custody kept as last known`
-                );
-                return;
-              case "answered":
-                if (answer.value.ok && answer.value.result) {
-                  const snapshot = answer.value.result;
-                  lifecycle.reconcile(machineId, snapshot);
-                }
-                return;
-              default:
-                throw unreachable(answer);
-            }
-          })
-          .finally(() => refreshingCustody.delete(machineId)),
-        "custody refresh"
+      lifetime.fork(
+        "custody refresh",
+        askMachine(machineId, "sessionCustody", []).pipe(
+          Effect.tap((answer) =>
+            Effect.sync(() => {
+              // Unanswered: custody keeps what the hub last knew.
+              switch (answer.kind) {
+                case "unanswered":
+                  console.warn(
+                    `[hub] custody refresh: ${silentWords(machineId, answer)}; custody kept as last known`
+                  );
+                  return;
+                case "answered":
+                  if (answer.value.ok && answer.value.result) {
+                    const snapshot = answer.value.result;
+                    lifecycle.reconcile(machineId, snapshot);
+                  }
+                  return;
+                default:
+                  throw unreachable(answer);
+              }
+            })
+          ),
+          Effect.ensuring(
+            Effect.sync(() => refreshingCustody.delete(machineId))
+          )
+        )
       );
     },
   });
@@ -6520,7 +6544,7 @@ export const createServer = (
     online: (machineId) => !!registry.agent(machineId),
     publish: (payload) =>
       registry.broadcast({ verb: "frames", machineId: "hub", payload }),
-    timeoutMs: READ_TIMEOUT_MS,
+    timeoutMs: QUIET_MS,
   });
   // Locate folder: a project's checkout pointed at where its folder is now
   // (project-locate.ts); `merging` is read as a fold runs, once it is made.
@@ -6528,28 +6552,41 @@ export const createServer = (
   // Connect existing folder: another folder of a project's, two projects
   // made one only with the person's yes (project-connect.ts).
   const projectConnect = createProjectConnect(ctx);
-  const waitForEnd = (
+  /**
+   * The stop sent under `requestId` for `instanceId`, waited on while its
+   * machine holds it (agent request-record.ts `holdNamed`, named on every
+   * beat): done once its machine answered with the session's end
+   * confirmed. Its machine not connected, its beats no longer naming the
+   * stop, or its answer with the end unconfirmed rejects in words; the stop
+   * stays stored either way, delivered again at each reconcile.
+   */
+  const stopHeard = async (
     instanceId: string,
-    waitMs = SPAWN_START_TIMEOUT_MS
-  ): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const deadline = Date.now() + waitMs;
-      const observe = () => {
-        const row = db.ownedInstance(instanceId);
-        if (!row || row.endConfirmedAt) {
-          resolve();
-        } else if (Date.now() >= deadline) {
-          reject(
-            new Error(
-              `Session ${instanceId} was told to stop and its machine has not confirmed it within ${Math.round(waitMs / 1000)}s; the stop stays stored.`
-            )
-          );
-        } else {
-          lifetime.after("stop observed", 100, observe);
-        }
-      };
-      observe();
-    });
+    machineId: string,
+    requestId: string
+  ): Promise<void> => {
+    const ended = () => {
+      const row = db.ownedInstance(instanceId);
+      return !row || !!row.endConfirmedAt;
+    };
+    const away =
+      !registry.agent(machineId) &&
+      machinePresence(machineId).kind !== "reconnecting";
+    const heard: Bounded<void> = away
+      ? { kind: "unanswered", reason: "dead", after: 0 }
+      : await machineCalls.untilAnswered(machineId, requestId);
+    if (ended()) {
+      return;
+    }
+    throw new Error(
+      stopUnconfirmed(
+        instanceId,
+        heard.kind === "unanswered"
+          ? silentWords(machineId, heard)
+          : STOP_ANSWERED_UNENDED
+      )
+    );
+  };
 
   /** A stored Stop survives reconnects; its caller still gets a bounded receipt. */
   const stopFromDashboard = (
@@ -6596,7 +6633,7 @@ export const createServer = (
       outcome?: string;
     }) => void = () => undefined;
     const receipt = readWithin(
-      discard ? 30_000 : READ_TIMEOUT_MS,
+      QUIET_MS,
       (signal) =>
         new Promise<{ frame: ControlResult; outcome?: string }>((resolve) => {
           settle = resolve;
@@ -6728,6 +6765,30 @@ export const createServer = (
       if (remember) {
         registry.rememberRequester(requestId, dashboard);
       }
+      // Answered whatever happens: the machine's answer as it comes, or,
+      // once its beats stop naming it, that none came, to the socket that
+      // asked or the stream command that waits on it (stream.ts
+      // `settleCommand`).
+      machineCalls.watchSent(envelope.machineId, requestId, (missed) => {
+        const frame: ControlResult = {
+          kind: "control_result",
+          requestId,
+          ok: false,
+          error: unansweredError(envelope.machineId, missed, envelope.verb)
+            .message,
+          lapsed: { after: missed.after, reason: missed.reason },
+        };
+        streams.settleCommand(requestId, frame);
+        const asker = registry.takeRequester(requestId);
+        if (asker) {
+          sendToClient(asker, {
+            verb: "frames",
+            machineId: envelope.machineId,
+            requestId,
+            payload: frame,
+          });
+        }
+      });
     }
     sendToMachine(agent, outgoing);
     return true;
@@ -6975,7 +7036,7 @@ export const createServer = (
   });
 
   /** What each fleet machine proves itself with to the git remote (machine-credentials.ts). */
-  const machineCredentials = createMachineCredentials();
+  const machineCredentials = Context.get(services, MachineCredentials);
 
   // ── Who may connect (hub-auth.ts) ──────────────────────────────────────
   /** Each machine socket's nonce, sent on open, answered by its register. */
@@ -7383,14 +7444,12 @@ export const createServer = (
     machineId: string,
     method: K,
     args: ControlArgs<K>,
-    timeoutMs: number,
     session?: { harness: HarnessKind; instanceId: string }
   ): Promise<ControlReply<K>> => {
     const asked = await callAgent(
       machineId,
       method,
       args,
-      timeoutMs,
       session?.harness,
       session?.instanceId
     );
@@ -7432,8 +7491,7 @@ export const createServer = (
     db,
     lifetime,
     gitRoot: GIT_ROOT,
-    call: (machineId, method, args, timeoutMs) =>
-      stepCall(machineId, method, args, timeoutMs),
+    call: (machineId, method, args) => stepCall(machineId, method, args),
     online: (machineId) => registry.agent(machineId) !== undefined,
     machineName,
     // A move starts a new session: its mode is the one its request names.
@@ -7486,7 +7544,7 @@ export const createServer = (
     machineName,
     sessionName: (instanceId) => {
       const [row] = db.getInstancesByIds([instanceId]);
-      return row ? sessionName(row) : instanceId.slice(0, 8);
+      return row ? sessionName(row) : shortId(instanceId);
     },
     projectMoved: (projectId, machines, folderMoved) =>
       projectMoved(projectId, machines, folderMoved),
@@ -7513,7 +7571,6 @@ export const createServer = (
         row.machineId,
         CONTROL_INTERRUPT,
         [],
-        FOLDER_MOVE_INTERRUPT_MS,
         row.harness,
         instanceId
       );
@@ -7665,11 +7722,41 @@ export const createServer = (
 
   // The board read whole, once everything it lays its rows from is made;
   // from here on each keeper's word and each write moves only its entries.
-  board.start();
-  registry.onPresence((machineId) => board.machineMoved(machineId));
-  heldSessions.hear((id) => board.sessionsMoved([id]));
-  machineCustody.hear(board.machineStatusMoved);
-  binaryUpdateStates.hear(board.machineStatusMoved);
+  // What it is handed of a keeper made below is read when it publishes.
+  board.start({
+    rows: {
+      queuedSends: (instanceId) => sendsPending.count(instanceId),
+      moveRefusal: (row) => moveRefusalOf(row),
+      stall: (instanceId) => stallOfPort.now()(instanceId),
+      stalledNow: () => stalledNowPort.now()(),
+    },
+    machines: {
+      fleetReady: (machineId) => fleetSyncs.isReady(machineId),
+      lostAt: (machineId) => contact.lostAt(machineId),
+      ownMachineId: () => ownMachineIdRead,
+    },
+    lists: {
+      handoffs: () => Object.fromEntries(handoffs),
+      continuations: () => continuationTable(),
+      noticesSeen: {
+        damaged: () => noticesSeen.damaged(),
+        ids: () => noticesSeen.ids(),
+      },
+      previewSettings: () => previewListeners.settings(),
+      shownFrame: (instanceId, target, open) =>
+        shownFrame(instanceId, target, open),
+    },
+    followers: {
+      viewsHear: (changes) => viewsThread.hear(changes),
+      followSessions: (ids) => workItems.followSessions(ids),
+      toolInputsChanged: () => toolInputsChangedPort.now()(),
+      toolsMoved: (ids) => toolsMovedPort.now()(ids),
+      ruleFactsMoved: () => ruleEngine.forgetFacts(),
+      laneSessionsMoved: (ids) => artifactLane.sessionsMoved(ids),
+      storedRowsMoved: (ids, machines) => storedRecent.rowsMoved(ids, machines),
+      tabMoved: (move) => artifactSessions.moved(move),
+    },
+  });
   // Each machine's update state, kept as it moves (db `keepBinaryUpdate`):
   // what the update list and its row say once it is offline, and through
   // this hub's restart. Its socket's close forgets the live one alone.
@@ -7679,9 +7766,7 @@ export const createServer = (
       db.keepBinaryUpdate(machineId, state);
     }
   });
-  agentProtocols.hear(board.machineStatusMoved);
   handoffs.hear(() => board.listMoved("handoffs"));
-  previewTargets.hear(() => board.listMoved("previews"));
   /**
    * Sessions an input of whose own tool list moved (db board-log.ts
    * `tools`): their open lists looked at, once the MCP server exists below.
@@ -7872,10 +7957,7 @@ export const createServer = (
    * copy CawCo was already keeping current (agent tools.ts `takeOverKept`),
    * said in the hub's log the first time its cell says so.
    */
-  const sayTakenOver = (
-    machineId: string,
-    tools: ReportedToolStatus[]
-  ): void => {
+  const sayTakenOver = (machineId: string, tools: ToolStatus[]): void => {
     const before = db.agentTools(machineId);
     for (const tool of tools) {
       const copy = tool.copy?.by === "cawco" ? tool.copy : undefined;
@@ -8447,6 +8529,12 @@ export const createServer = (
   // Each project's spend cap: what holds its attempts and its Caw back (project-caps.ts).
   const caps = createCaps({
     db,
+    // The cap no longer quiets the project: what it held while quiet goes
+    // to one fresh session (triggers.ts `rerunHeld`). The router is made
+    // further down, before any cap can move.
+    freed: (projectId) =>
+      detach(triggers.rerunHeld(projectId), "triggers held past the spend cap"),
+    lifetime,
     publish: (payload) =>
       registry.broadcast({ verb: "frames", machineId: "hub", payload }),
   });
@@ -8456,33 +8544,15 @@ export const createServer = (
    * machine's own words (502 machine-call-failed).
    */
   const callMachine: MachineCall = async (machineId, method, args) => {
-    const timeout =
-      method === CONTROL_WORKSPACE_CREATE ||
-      method === CONTROL_WORKSPACE_ARCHIVE ||
-      method === CONTROL_WORKSPACE_DISCARD ||
-      method === CONTROL_WORKSPACE_OUTPUTS ||
-      method === CONTROL_HOST_OUTPUTS ||
-      method === CONTROL_WORKSPACE_BUNDLE ||
-      method === CONTROL_WORKSPACE_AT ||
-      method === CONTROL_INPUTS_ADMIT ||
-      method === CONTROL_INPUTS_COPY ||
-      method === CONTROL_INPUTS_READ ||
-      method === CONTROL_INPUTS_ROOM ||
-      method === CONTROL_INPUTS_WRITE ||
-      method === CONTROL_INPUTS_CLEAR ||
-      method === CONTROL_PLACE_REPO ||
-      method === CONTROL_PLACE_PUSH
-        ? WORKSPACE_CREATE_TIMEOUT_MS
-        : WORKSPACE_TIMEOUT_MS;
     // A delegate's inputs admitted or read only look at its parent's files,
-    // and a folder's checkout is only read ({@link asRead}); every other
+    // and a folder's checkout is only read (machine-calls.ts `asRead`); every other
     // method here changes the machine.
     const answer =
       method === CONTROL_INPUTS_ADMIT ||
       method === CONTROL_INPUTS_READ ||
       method === CONTROL_REPO_ROOT
-        ? await readAgent(machineId, method, args, timeout)
-        : await callAgent(machineId, method, args, timeout);
+        ? await hubRead(machineId, method, args, `the hub's ${method}`)
+        : await callAgent(machineId, method, args);
     switch (answer.kind) {
       case "unanswered":
         throw new MachineProblem(
@@ -8523,10 +8593,11 @@ export const createServer = (
     broadcast: (frame) =>
       registry.broadcast({ verb: "frames", machineId: "hub", payload: frame }),
     db,
+    outsiders: () => outsiders.held(),
     sources: (projectId) => designOffers.sources(projectId),
   });
   // A plain folder made a git repository when it is first needed as one.
-  const placeRepos = createPlaceRepos({ call: callMachine });
+  const placeRepos = createPlaceRepos({ call: callMachine, lifetime });
   /**
    * A stage frame of machine `machineId` kept, a place's sheet stage's or
    * any workspace's preview server's or sheet's alike: one that fell asleep
@@ -8632,11 +8703,26 @@ export const createServer = (
     },
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
+      // A landing's pull request goes through the write door (writes.ts).
+      writes: writeDoor,
       // What a pull request an attempt opens links back to and is titled by.
       sessionUrl: (instanceId) =>
         `${dashboardUrl(registry)}/session/${instanceId}`,
       taskTitle: (projectId, taskId) =>
         db.taskIndex(projectId).find((row) => row.id === taskId)?.title,
+      // Both copies a landing kept go to the person as tasks (kept-both-tasks.ts).
+      keptBoth: (item, kept) => {
+        const { projectId } = item;
+        if (!projectId) {
+          return;
+        }
+        lifetime.fork(
+          "kept-both tasks",
+          Effect.promise(() =>
+            keptBothTasks.file(projectId, kept, item.instanceId, item.taskId)
+          )
+        );
+      },
     },
     startHeld: startHeldWords,
     // The design check (design-verify.ts), made further down; nothing
@@ -8654,8 +8740,8 @@ export const createServer = (
     // A session already ended, or stopped with no process on its machine's
     // last custody reading, has nothing to confirm its stop: its stop is
     // stored and the end returns at once. A session with a process is
-    // stopped and waited on, for `waitMs` at most.
-    end: async (instanceId, waitMs) => {
+    // stopped and waited on while its machine holds the stop.
+    end: async (instanceId) => {
       const row = db.ownedInstance(instanceId);
       if (!row || (row.endIntent && row.endConfirmedAt)) {
         return;
@@ -8667,8 +8753,9 @@ export const createServer = (
         oweStop(instanceId, ITEM_OVER);
         return;
       }
-      endSession(instanceId, "stop", ITEM_OVER);
-      await waitForEnd(instanceId, waitMs);
+      const requestId = crypto.randomUUID();
+      endSession(instanceId, "stop", ITEM_OVER, requestId);
+      await stopHeard(instanceId, row.machineId, requestId);
     },
     // An attempt at a task ended: the dispatcher moves the task. Deferred: the
     // boot sweep below ends items before the dispatcher exists.
@@ -8750,6 +8837,8 @@ export const createServer = (
     },
     // A session's project's catalog: its own types shadow the fleet's.
     types: (projectId?: string | null) => projectTypes.typesFor(projectId),
+    // Whether the session that owns a delegate call's work is warm (`warmOwner`).
+    cacheOf: (row, now) => cacheState(row, followupState(row), now),
     placeAhead: placeItem,
     // A `delegate` call's session (a routine's run and a design check's
     // verifier among them); Caw's, when he made the call.
@@ -8764,6 +8853,8 @@ export const createServer = (
       );
       return issued instanceof ElysiaStatus ? issued : undefined;
     },
+    // A send's answer, waited on while its machine holds it: its read.
+    untilRead: (machineId, uuid) => machineCalls.untilAnswered(machineId, uuid),
     // A send's record: what became of the words.
     send: (envelope) => {
       const sent = deliverSend(envelope);
@@ -8867,10 +8958,10 @@ export const createServer = (
     "actionMoves",
     () => false
   );
-  /** Whether a project can wait on GitHub at all: its poll reads what a wait names (ingress.ts); set once ingress is made. */
-  const githubWaitsPort = portOf<
-    Pick<Ingress, "githubWaitRefusal"> | undefined
-  >("githubWaits", undefined);
+  /** Whether a project can wait on GitHub at all: its poll reads what a wait names (clock.ts); set once event routing is made. */
+  const linkWaitsPort = portOf<
+    Pick<EventRoutes, "linkWaitRefusal"> | undefined
+  >("linkWaits", undefined);
   /** A session a wait names by its handle (`cockpit#5a167bde`): the one whose id its handle begins, among every session the hub holds. */
   const sessionByHandle = (
     handle: string
@@ -8920,11 +9011,15 @@ export const createServer = (
     machines: () => db.machineFacts(),
     projectIds: () => db.listProjects().map((project) => project.id),
     index: db.taskIndex,
+    lifetime,
     waiters: db.taskWaiters,
     put: db.putTaskIndex,
     drop: db.dropTaskIndex,
     links: (projectId, taskId) => {
       const held = db.trackers.held(projectId, taskId);
+      // The sync's own problem is its record link's, never the item's: a
+      // related link of another task does not show it.
+      const synced = db.trackers.problem(projectId, taskId);
       return db.taskLinks
         .ofTask(projectId, taskId)
         .flatMap((row): ExternalRef[] => {
@@ -8932,9 +9027,11 @@ export const createServer = (
           if (!ref) {
             return [];
           }
-          return held && ref.mode === "record"
-            ? [{ ...ref, baselineUnread: true }]
-            : [ref];
+          if (ref.mode !== "record") {
+            return [ref];
+          }
+          const record = { ...ref, problem: synced ?? ref.problem };
+          return held ? [{ ...record, baselineUnread: true }] : [record];
         });
     },
     carried: (projectId, taskId) =>
@@ -8943,7 +9040,7 @@ export const createServer = (
         entryAt: row.entryAt,
       })),
     linked: (projectId, link) =>
-      externalItems.linked(
+      links.linked(
         projectId,
         link,
         githubReposOf(db.project(projectId)?.links ?? [])
@@ -8956,6 +9053,7 @@ export const createServer = (
     },
     attempts: db.projectAttempts,
     attemptSummary: (workItemId) => db.workItemTexts(workItemId).summary,
+    workItemsOfParents: db.workItemsOfParents,
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
     saveResult: (workItemId, taskResult) => {
@@ -8970,8 +9068,8 @@ export const createServer = (
     waitWorld: (projectId) => ({
       card: (artifactId, card) => artifacts.waitCard(artifactId, card),
       pin: (artifactId, number) => artifacts.waitPin(artifactId, number),
-      // A pull request's or run's state is its item's mirror row's (external-items.ts).
-      github: (target) => externalItems.githubWait(projectId, target),
+      // A pull request's or run's state is its item's mirror row's (links.ts).
+      link: (target) => links.linkWait(projectId, target),
       session: (instanceId) => {
         const [row] = db.getInstancesByIds([instanceId]);
         if (!row) {
@@ -9011,9 +9109,14 @@ export const createServer = (
         const row = db.routines.byTask(projectId, taskId);
         return row?.target ? { stop: row.stop, title: row.name } : undefined;
       },
-      githubRefusal: () =>
-        githubWaitsPort.now()?.githubWaitRefusal(projectId) ??
-        "the hub's GitHub poll is not up yet; try again in a moment.",
+      // No refusal is an answer of its own: only a hub whose routes are not
+      // up yet refuses for that.
+      linkRefusal: (target) => {
+        const routes = linkWaitsPort.now();
+        return routes
+          ? routes.linkWaitRefusal(projectId, target)
+          : "the hub's poll is not up yet; try again in a moment.";
+      },
     }),
     // A wait of a live session's task moved: it hears once, as the hub.
     tell: (instanceId, text) => {
@@ -9031,6 +9134,23 @@ export const createServer = (
       }
     },
   });
+  // Both copies a landing kept, filed for the person (kept-both-tasks.ts).
+  const keptBothTasks = createKeptBothTasks({
+    tasks,
+    session: (instanceId) => ({
+      url: `${dashboardUrl(registry)}/session/${instanceId}`,
+      title: db.getInstancesByIds([instanceId])[0]?.title ?? null,
+    }),
+  });
+  // A project file's older copies, read where it is checked out (file-history.ts).
+  const fileHistory = createFileHistory({
+    db,
+    lifetime,
+    machineName,
+    online: (machineId) => Boolean(registry.agent(machineId)),
+    runOnMachine: (machineId, cwd, cmd, timeoutMs) =>
+      runOnMachine(machineId, cwd, cmd, timeoutMs),
+  });
   // A broken law opens a defect task in the project whose repository is
   // CawCo's (law-tasks.ts), the breaks caught at boot before this first.
   laws.fileWith(
@@ -9041,9 +9161,9 @@ export const createServer = (
       version: HUB_VERSION,
     }).broke
   );
-  // External items on tasks (external-items.ts): links and comments from
-  // GitHub and Linear as data, filed through one door.
-  const externalItems = createExternalItems({
+  // Links (links.ts): what happens to an outside item reaches the tasks
+  // that link it, and its comments reach them as data, through one door.
+  const links = createLinks({
     db,
     tasks,
     // A link's state moved: a wait on its pull request may settle, and the board redraws it.
@@ -9144,162 +9264,10 @@ export const createServer = (
     }
   };
 
-  /**
-   * The skills the fleet lists for a project's sessions, each with its
-   * SKILL.md's one-line description where the hub holds its files: the ones
-   * CawCo ships, the fleet's, and those bound to the project or its area.
-   */
-  const skillsListedFor = (projectId: string) => {
-    const areaId = db.project(projectId)?.areaId ?? null;
-    const reaches = (skill: { areaId?: string; projectId?: string }) =>
-      !(skill.projectId || skill.areaId) ||
-      skill.projectId === projectId ||
-      (areaId !== null && skill.areaId === areaId);
-    const described = new Map<string, string>();
-    for (const skill of [...bundledSkills(), ...db.fleetConfig().skills]) {
-      if (!reaches(skill)) {
-        continue;
-      }
-      const file = skill.files?.find((each) => each.path === "SKILL.md");
-      const text = file
-        ? Buffer.from(file.contentBase64, "base64").toString("utf8")
-        : "";
-      described.set(skill.name, skillDescription(text) ?? "");
-    }
-    for (const skill of db.listSkills()) {
-      if (skill.enabled && reaches(skill) && !described.has(skill.name)) {
-        described.set(skill.name, "");
-      }
-    }
-    return [...described].map(([name, description]) => ({
-      name,
-      description,
-    }));
-  };
-  // A project's memory (memory.ts): the agents' inbox, the index every
-  // session launches with and a brief's facts.
-  // Its nightly run (memory-run.ts) is the one writer of its lessons.
-  const memoryRun = createMemoryRun({
-    db,
-    folderChanged: (projectId) => tasks.touched(projectId),
-    machine: {
-      read: async (machineId, path) => {
-        const agent = registry.agent(machineId);
-        if (!agent) {
-          return { kind: "unread" };
-        }
-        const answer = asRead(
-          await callFs(machineId, agent, { op: "read", path })
-        );
-        if (answer.kind === "unanswered") {
-          return { kind: "unread" };
-        }
-        if (answer.value.ok) {
-          return { kind: "text", text: answer.value.result };
-        }
-        return answer.value.refusal?.kind === "missing"
-          ? { kind: "missing" }
-          : { kind: "unread" };
-      },
-      listed: async (machineId, path) => {
-        const agent = registry.agent(machineId);
-        if (!agent) {
-          return;
-        }
-        const answer = asRead(
-          await callFs(machineId, agent, { op: "list", path })
-        );
-        if (answer.kind === "unanswered") {
-          return;
-        }
-        if (answer.value.ok) {
-          return true;
-        }
-        return answer.value.refusal?.kind === "missing" ? false : undefined;
-      },
-    },
-    skillsFor: (projectId) => skillsListedFor(projectId),
-    tasks: {
-      file: async (projectId, draft) => {
-        const task = await tasks.create(
-          projectId,
-          draft,
-          hubActor("the project's memory run files a task")
-        );
-        return task instanceof ElysiaStatus
-          ? { refused: task.response.detail }
-          : { id: task.id };
-      },
-      withField: async (projectId, field) => {
-        const found: {
-          id: string;
-          kind: "open" | "done" | "dropped";
-          value: string;
-        }[] = [];
-        for (const archived of [false, true]) {
-          const listed = await tasks.list(projectId, { archived });
-          if (listed instanceof ElysiaStatus) {
-            return { refused: listed.response.detail };
-          }
-          for (const task of listed.tasks) {
-            const value = task.fields[field];
-            if (value !== undefined) {
-              found.push({
-                id: task.id,
-                kind:
-                  task.kind === "done" || task.kind === "dropped"
-                    ? task.kind
-                    : "open",
-                value,
-              });
-            }
-          }
-        }
-        return found;
-      },
-      drop: async (projectId, id, { field, value, reason }) => {
-        const task = await tasks.get(projectId, id);
-        if (task instanceof ElysiaStatus) {
-          return task.status === 404
-            ? "kept"
-            : { refused: task.response.detail };
-        }
-        if (
-          task.extra[field] !== value ||
-          (task.kind && isOneOf(CLOSED_STAGE_KINDS, task.kind))
-        ) {
-          return "kept";
-        }
-        const stages = await tasks.stages(projectId);
-        if (stages instanceof ElysiaStatus) {
-          return { refused: stages.response.detail };
-        }
-        const dropped = stages.stages.find((stage) => stage.kind === "dropped");
-        if (!dropped) {
-          return { refused: "the project has no stage of kind dropped" };
-        }
-        const moved = await tasks.move(
-          projectId,
-          id,
-          dropped.name,
-          hubActor("the project's memory run drops a task"),
-          reason
-        );
-        return moved instanceof ElysiaStatus
-          ? { refused: moved.response.detail }
-          : "dropped";
-      },
-    },
-  });
+  // A project's memory (memory.ts): the rules file every session
+  // launches with, changed through memory_rule, and a brief's named files.
   const projectMemory = createMemory({
     db,
-    // The routines are made further down; a note reaches them only once the hub is up.
-    curator: () => ({
-      ensure: (projectId) => routines.ensureCurator(projectId),
-    }),
-    apply: (actor, ops) => memoryRun.apply(actor, ops),
-    unnote: (actor, id) => memoryRun.unnote(actor, id),
-    rule: (actor, ask) => memoryRun.ruleAsked(actor, ask),
     folderChanged: (projectId) => tasks.touched(projectId),
   });
   // A project's delegate type proposals (type-proposals.ts): Caw's
@@ -9316,7 +9284,7 @@ export const createServer = (
   });
   // Open type proposals are the person's asks again as the hub starts.
   // Read by the boot's sweep of the asks push took (below), which waits on it.
-  let memoryParked: Promise<void> = Promise.resolve();
+  let proposalsParked: Promise<void> = Promise.resolve();
   /**
    * The control interrupt_delegate sends: the turn stops, the session keeps
    * its state. `hold`: as {@link noteInterrupt} says.
@@ -9513,6 +9481,7 @@ export const createServer = (
   // Each project's conversation: the session the person's words reach (caw.ts).
   const caw = createCaw({
     blocks,
+    lifetime,
     caps,
     db,
     proposeType: (actor, path, content, toolUseId) =>
@@ -9545,7 +9514,7 @@ export const createServer = (
     // The switch turned on: what was held while off goes to one fresh
     // session (triggers.ts). The router is made just below.
     switchedOn: (projectId) =>
-      detach(triggers.switchedOn(projectId), "triggers held while off"),
+      detach(triggers.rerunHeld(projectId), "triggers held while off"),
     trigger: (projectId, event) => triggers.routeQuietly(projectId, event),
     // The project's conversation, started as any session is, in the mode
     // its payload names (caw.ts `startOf`: the project's, else the one you
@@ -9577,10 +9546,7 @@ export const createServer = (
   });
   leadPort.fill(caw);
   // Each kind of trigger's harness, model, mode and account (trigger-settings.ts).
-  const triggerSettings = createTriggerSettings({
-    accounts: () => db.accounts.list(),
-    db,
-  });
+  const triggerSettings = Context.get(services, TriggerSettings);
   // The trigger router (triggers.ts): every trigger on a project's thing
   // goes to the session on it, else a fresh one; never to Caw's conversation.
   const triggers = createTriggers({
@@ -9615,7 +9581,10 @@ export const createServer = (
       const window = await contextWindowOf(
         row.machineId,
         row.harness,
-        row.model ?? undefined
+        row.model ?? undefined,
+        // The hub's own reading: the hub holds the read.
+        lifetime.signal,
+        row.accountId
       ).catch(() => undefined);
       const cap = window
         ? Math.floor(window * STANDING_CONTEXT_SHARE)
@@ -9700,19 +9669,21 @@ export const createServer = (
    * machine's answer, a project's stages, which pages are kept blocks.
    */
   const viewsThread = createViewsThread({
+    lifetime,
     path: DB_PATH,
     hub: {
-      askMachine: async (
-        { machineId, query, options, timeoutMs, caller },
-        signal
-      ) => {
+      askMachine: async ({ machineId, query, options, caller }, signal) => {
         const answer = await readStoppable(
           machineId,
           CONTROL_SEARCH_TRANSCRIPTS,
           [query, options],
-          timeoutMs,
-          { caller, ...(signal ? { signal } : {}) }
-        );
+          { caller, signal }
+        ).catch((error: unknown) => {
+          if (signal.aborted) {
+            return null;
+          }
+          throw error;
+        });
         if (answer === null) {
           return { error: "its asker asked something newer first" };
         }
@@ -9737,11 +9708,11 @@ export const createServer = (
         return result;
       },
       listStored: async (machineId): Promise<Listed> => {
-        const answer = await readAgent(
+        const answer = await hubRead(
           machineId,
           CONTROL_LIST_SESSIONS,
           [{}],
-          STORED_LISTING_MS
+          "Recent's stored list"
         );
         switch (answer.kind) {
           case "unanswered":
@@ -9800,8 +9771,35 @@ export const createServer = (
   // Read whole once on its own thread; from here on it hears what moved.
   viewsThread.start();
   lifetime.onClose(() => viewsThread.close());
-  // Fleet watch (fleet-watch.ts): code detectors, Jev as the gate, one
-  // triage run per episode whose word goes to the session's steward.
+  /** A task moved by the hub to its project's first stage of `kind`, and why. */
+  const moveToKind = async (
+    projectId: string,
+    taskId: string,
+    kind: "done" | "todo",
+    why: string
+  ): Promise<void> => {
+    const read = await tasks.stages(projectId);
+    const stage =
+      read instanceof ElysiaStatus
+        ? undefined
+        : read.stages.find((one) => one.kind === kind);
+    if (!stage) {
+      return;
+    }
+    const moved = await tasks.move(
+      projectId,
+      taskId,
+      stage.name,
+      hubActor(why)
+    );
+    if (moved instanceof ElysiaStatus) {
+      console.warn(
+        `[fleet-watch] ${taskId}: not moved to ${stage.name}: ${moved.response.detail}`
+      );
+    }
+  };
+  // Fleet watch (fleet-watch.ts): code detectors, and an overseer run the
+  // trigger router starts on the stuck session, which decides once.
   watchPort.fill(
     createFleetWatch({
       // Waiting on someone is no stall: on the person (an ask, a card), or
@@ -9810,11 +9808,8 @@ export const createServer = (
         waitingNow().has(instanceId) ||
         pending.list().some((ask) => ask.instanceId === instanceId),
       db,
-      end: (instanceId) =>
-        endSession(instanceId, "stop", {
-          kind: "hub",
-          why: "fleet watch's triage is over",
-        }),
+      // An overseer run's item, once it decided.
+      endRun: (itemId, headline) => workItems.endForHub(itemId, headline),
       interrupt: (instanceId) =>
         interruptTurn(
           instanceId,
@@ -9832,6 +9827,69 @@ export const createServer = (
           payload: { kind: "fleet_watch.notices", notices },
         }),
       online: (machineId) => Boolean(registry.agent(machineId)),
+      above: (row) => reach.above(row),
+      feedback: usabilityFeedback,
+      taskOf: async (projectId, taskId) => {
+        const task = await tasks.get(projectId, taskId);
+        return task instanceof ElysiaStatus
+          ? undefined
+          : { title: task.title, completedAt: task.completedAt };
+      },
+      // A cause's task moved by the hub: linked to its issue and done, or
+      // back to its first open stage on a regression.
+      closeTask: async (projectId, taskId, url) => {
+        const task = await tasks.get(projectId, taskId);
+        if (task instanceof ElysiaStatus) {
+          return;
+        }
+        const linked = await tasks.update(
+          projectId,
+          taskId,
+          { links: [...task.links.map((link) => link.url), url] },
+          hubActor("fleet watch posted its cause")
+        );
+        if (linked instanceof ElysiaStatus) {
+          console.warn(
+            `[fleet-watch] ${taskId}: not linked to ${url}: ${linked.response.detail}`
+          );
+          return;
+        }
+        await moveToKind(projectId, taskId, "done", "its issue posted");
+      },
+      reopenTask: async (projectId, taskId) => {
+        await moveToKind(
+          projectId,
+          taskId,
+          "todo",
+          "fleet watch saw its cause again after it was done"
+        );
+      },
+      // A cause's task, and a hub comment on it, as the hub writes them.
+      fileTask: async (projectId, draft) => {
+        const made = await tasks.create(
+          projectId,
+          draft,
+          hubActor("fleet watch filed a cause")
+        );
+        return made instanceof ElysiaStatus
+          ? made.response.detail
+          : { id: made.id, title: made.title };
+      },
+      commentTask: async (projectId, taskId, text, id) => {
+        const made = await tasks.comment(
+          projectId,
+          taskId,
+          text,
+          hubActor("fleet watch saw another session on a cause"),
+          id
+        );
+        if (made instanceof ElysiaStatus) {
+          console.warn(
+            `[fleet-watch] ${taskId}: the comment was not written: ${made.response.detail}`
+          );
+        }
+      },
+      heard: (instanceId, tool) => usabilityFeedback.heardOf(instanceId, tool),
       push: (notice) => push.watchNotice(notice),
       send: (envelope) => {
         const sent = deliverSend(envelope);
@@ -9841,16 +9899,12 @@ export const createServer = (
           );
         }
       },
-      // Its triage: the hub's own reader of a stuck session, never a person's.
-      spawn: (machineId, payload, mode) =>
-        spawnSession(machineId, payload, "check", mode),
       stop: (instanceId) =>
         endSession(instanceId, "stop", {
           kind: "hub",
           why: "fleet watch's triage stopped it",
         }),
-      trigger: async (projectId, event) =>
-        (await triggers.route(projectId, event)).to !== "lost",
+      route: (projectId, event) => triggers.route(projectId, event),
     })
   );
   const dispatcher = createDispatcher({
@@ -10044,6 +10098,7 @@ export const createServer = (
     folderText,
     folderNames: folderFileNames,
     instance: (id) => db.getInstancesByIds([id])[0],
+    lifetime,
     page: (artifactId) => {
       const doc = artifactDocs.doc(artifactId);
       const meta = docMeta(doc);
@@ -10115,6 +10170,7 @@ export const createServer = (
   // itself, at a turn's end or a delegate's spawn (project-offers.ts).
   const projectOffers = createProjectOffers({
     db,
+    lifetime,
     run: runOnMachine,
     online: (machineId) => Boolean(registry.agent(machineId)),
     createProject: createOrJoinProject,
@@ -10218,9 +10274,9 @@ export const createServer = (
   // and every person's Continue carries (open-items.ts).
   const openItems = createOpenItems({
     db,
-    inbox: inboxNotes,
     plan: plans.read,
     questions: (instanceId) => artifacts.questions(instanceId),
+    projectAsks: (row) => openAsks.of(row),
     tasks,
   });
   /**
@@ -10365,6 +10421,7 @@ export const createServer = (
     caw,
     db,
     dispatcher,
+    lifetime,
     tasks,
   });
   tasks.listen(jevTasks.taskChanged);
@@ -10398,6 +10455,26 @@ export const createServer = (
     };
   };
   /**
+   * What `row`'s next turn is decided and priced on (decide.ts
+   * `TurnFacts`): its cache now, its context, and its own measured prices.
+   */
+  const turnFactsOf = (
+    row: ReturnType<typeof db.getInstancesByIds>[number],
+    now: number
+  ): TurnFacts => {
+    const context = contextSize(
+      row.contextTokens ?? lastRequestContext.get(row.id) ?? null
+    );
+    return {
+      now,
+      session: {
+        cache: cacheState(row, followupState(row), now),
+        context,
+        costs: sessionCostsOf(db, row, context, now),
+      },
+    };
+  };
+  /**
    * The one decision (decide.ts) on a turn a send from `origin` would start
    * in `instanceId`, by what its words are (hub-words.ts `hubWordOf`): its
    * cache now, whether it waits on its own work (its last turn ended
@@ -10413,26 +10490,12 @@ export const createServer = (
     if (!row) {
       return;
     }
-    const now = Date.now();
-    const context = contextSize(
-      row.contextTokens ?? lastRequestContext.get(row.id) ?? null
-    );
-    return decide(
-      {
-        now,
-        session: {
-          cache: cacheState(row, followupState(row), now),
-          context,
-          costs: sessionCostsOf(db, row, context, now),
-        },
-      },
-      {
-        kind: "hub-turn",
-        word: hubWordOf(origin),
-        ownWork: row.wakesItself || liveWorkOf(db, row),
-        personStopped: db.personStopped(row.id),
-      }
-    );
+    return decide(turnFactsOf(row, Date.now()), {
+      kind: "hub-turn",
+      word: hubWordOf(origin),
+      ownWork: row.wakesItself || liveWorkOf(db, row),
+      personStopped: db.personStopped(row.id),
+    });
   };
   /** Whether `instanceId`'s prompt cache is warm now (keep-alive.ts `cacheState`): false when it is cold or unknown. */
   const cacheWarm = (instanceId: string): boolean => {
@@ -10683,6 +10746,18 @@ export const createServer = (
     personWait: restsOnPerson,
     held: () => workItems.heldWorkspaces(),
     queued: (caller) => workItems.queuedOf(caller),
+    grants: (caller) => reachCalls.listed(caller),
+    // What the caller weighs before it delegates, from recorded usage.
+    freshStarts: (projectId) =>
+      projectTypes.typesFor(projectId).map((type) => ({
+        type: type.name,
+        harness: type.harness,
+        first: db.turnUsage.firstTurnUsd(type.name, type.harness, false),
+      })),
+    turnFacts: (instanceId, now) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      return row ? turnFactsOf(row, now) : undefined;
+    },
     landingWait: (itemId) => workItems.landingWaitOf(itemId),
     machineName,
     machinePaused: (machineId) => machinePause.words(machineId),
@@ -10703,7 +10778,10 @@ export const createServer = (
       const window = await contextWindowOf(
         row.machineId,
         row.harness,
-        row.model ?? undefined
+        row.model ?? undefined,
+        // The hub's own reading: the hub holds the read.
+        lifetime.signal,
+        row.accountId
       ).then(
         (found) => ({ window: found ?? null }),
         (error: unknown) => ({
@@ -10717,19 +10795,14 @@ export const createServer = (
         ...filingOf(row.id),
       };
     },
-    activity: (row) => {
-      const state = followupState(row);
-      return {
-        cacheWarm: !provenCold(row, state),
-        lastActivityAt: new Date(
-          Math.max(
-            row.updatedAt.getTime(),
-            row.lastRequestAt?.getTime() ?? 0,
-            Date.parse(state.recordedTurnAt ?? "") || 0
-          )
-        ),
-      };
-    },
+    activity: (row) =>
+      new Date(
+        Math.max(
+          row.updatedAt.getTime(),
+          row.lastRequestAt?.getTime() ?? 0,
+          Date.parse(followupState(row).recordedTurnAt ?? "") || 0
+        )
+      ),
     plan: async (instanceId) => {
       const plan = await plans.read(instanceId);
       if (plan instanceof ElysiaStatus) {
@@ -10797,8 +10870,6 @@ export const createServer = (
     dispatch: dispatcher,
     tasks: () => tasks,
     isSetUp: (project) => isSetUp(project),
-    // The nightly memory run's brief and end (memory-run.ts).
-    memoryRun,
     toRouter: (projectId, event) => triggers.route(projectId, event),
     // A trim run's findings, read before any model is asked (unused-trim.ts).
     trimBrief: (projectId) => trim.brief(projectId),
@@ -10864,6 +10935,24 @@ export const createServer = (
       return changed instanceof ElysiaStatus ? changed : undefined;
     },
   };
+  /** The memory inbox, the nightly run's records and its routines cut once (memory-cut.ts), over every project's folder. */
+  const memoryCut = {
+    dataMigrated: (name: string) => db.dataMigrated(name),
+    markDataMigrated: (name: string) => db.markDataMigrated(name),
+    projectIds: () => db.listProjects().map((project) => project.id),
+    hasFolder: (projectId: string) => hasProjectFolder(projectId),
+    entries: async (projectId: string, dir: string) => {
+      const listing = await listFolder(projectId, dir);
+      if (listing instanceof ElysiaStatus) {
+        return listing.status === 404 ? [] : listing;
+      }
+      return listing.entries;
+    },
+    names: (projectId: string, dir: string) => folderFileNames(projectId, dir),
+    read: (projectId: string, path: string) => folderText(projectId, path),
+    catchUp: (projectId: string) => tasks.catchUp(projectId),
+    touched: (projectId: string) => tasks.touched(projectId),
+  };
   /** Kept blocks filed under decisions/ moved to artifacts/ once (kept-blocks.ts), over every project's folder. */
   const keptBlocks = {
     dataMigrated: (name: string) => db.dataMigrated(name),
@@ -10892,13 +10981,30 @@ export const createServer = (
   const connections = createConnections({
     db: db.connections,
     lifetime,
+    // A session's write through a connection's tool, recorded as its own
+    // (writes.ts): for its project and its attempt's task.
+    wrote: (actor, answer) => {
+      const projectId = actor.projectId ?? null;
+      const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
+      const recorded = writeDoor.recordAnswer({
+        projectId,
+        sessionId: actor.id,
+        taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
+        text: answer,
+      });
+      if (recorded > 0) {
+        console.info(
+          `[writes] ${actor.id}'s connection call wrote ${recorded} item${recorded === 1 ? "" : "s"} or comment${recorded === 1 ? "" : "s"}, recorded`
+        );
+      }
+    },
     hubOrigin: hubHttpUrl,
     projectExists: (id) => Boolean(db.project(id)),
     areaExists: (id) => db.areas.get(id) !== undefined,
-    // A connection's projects poll their repositories with it (ingress.ts),
+    // A connection's projects poll their repositories with it (clock.ts),
     // made further down: no connection is written before the hub serves.
     projectsWritten: (connection, dropped) =>
-      ingress.followConnection(connection, dropped),
+      clock.followConnection(connection, dropped),
     // A push-only service connected (§5.5): each project with no relay for
     // its provider has its Caw woken to offer one (caw.ts `offerRelay`).
     pushOnlyConnected: (connection, projects) => {
@@ -10907,11 +11013,7 @@ export const createServer = (
         return;
       }
       for (const projectId of projects) {
-        if (
-          !db.relays
-            .ofProject(projectId)
-            .some((open) => open.provider === provider && open.state !== "off")
-        ) {
+        if (!relays.hasRelay(projectId, provider)) {
           caw.offerRelay(projectId, connection, provider);
         }
       }
@@ -10934,11 +11036,11 @@ export const createServer = (
         const asked = await Promise.all(
           onlineMachines().map(async (machineId) => ({
             machineId,
-            answer: await readAgent(
+            answer: await hubRead(
               machineId,
               CONTROL_GH_ACCOUNTS,
               [],
-              GH_ASK_MS
+              "the gh accounts of the fleet"
             ),
           }))
         );
@@ -10960,11 +11062,11 @@ export const createServer = (
         };
       },
       token: async (machineId, host, login) => {
-        const answer = await readAgent(
+        const answer = await hubRead(
           machineId,
           CONTROL_GH_TOKEN,
           [host, login],
-          GH_ASK_MS
+          "a gh account's token"
         );
         if (answer.kind === "unanswered") {
           return {
@@ -10985,39 +11087,105 @@ export const createServer = (
       },
     },
   });
-  // Tracker sync (tracker.ts): a project's tasks one record with their
+  // Tracker sync (sync.ts): a project's tasks one record with their
   // GitHub or Linear issues, through each service's own SDK.
   const trackers = createTrackers({
     connections,
     db,
-    externalItems,
     lifetime,
+    linksMoved: (projectId, items) => links.moved(projectId, items),
+    pollNow: (projectId) => clock.pollSyncNow(projectId),
     tasks,
+    turn: (projectId, work) => intake.turn(projectId, work),
+    writes: writeDoor,
   });
-  // Ingress (ingress.ts): events from GitHub and polled connections, each
-  // stored once and routed to a routine or the conversation's next wake.
-  const ingress = createIngress({
-    connections,
+  // Outsiders (outsiders.ts): the words of someone an outside service does
+  // not vouch for, held for the person or let through by the project's rule.
+  const outsiders = createOutsiders({
     db,
-    dispatcher,
+    offersChanged: () => offersWaiting.changed(),
+    route: (arrived) =>
+      eventRoutes.route(arrived, {
+        taskId: arrived.row.taskId,
+        lifecycle: false,
+        synced: false,
+        held: false,
+        ours: arrived.row.origin === "ours",
+      }),
+    tasks,
+    turn: (projectId, work) => intake.turn(projectId, work),
+  });
+  // The door (intake.ts): everything read from an outside service stored
+  // once, then links, sync, lifecycle, outsiders and routing in the
+  // project's turn.
+  const intake = createIntake({
+    db,
+    lifetime,
     // An event from outside changes what the project's routines could take
     // (project-starters.ts).
     eventLanded: (projectId) => projectStarters.eventLanded(projectId),
-    externalItems,
+    writes: writeDoor,
+    subscribers: {
+      adopt: (projectId, item) => links.adopt(projectId, item),
+      links: (arrived) => links.onEvent(arrived),
+      linksMoved: (projectId, items) => links.moved(projectId, items),
+      // The tracker sync takes in what its watch's read stored (sync.ts).
+      sync: trackers.subscriber,
+      syncs: (projectId, itemId) =>
+        trackers.subscriber.syncs(projectId, itemId),
+      outsiders: (arrived, taskId, synced) =>
+        outsiders.hold(arrived, taskId, synced),
+      // A merged pull request an attempt opened moves its task (dispatch.ts).
+      lifecycle: async ({ event, row }) => {
+        if (event.kind !== "pr.merged" || !event.url) {
+          return;
+        }
+        const moved = await dispatcher.pullRequestMerged(event.url);
+        if (moved instanceof ElysiaStatus) {
+          console.warn(
+            `[pull request ${event.url} merged] failed: ${moved.response.detail}`
+          );
+          return;
+        }
+        if (moved?.projectId !== row.projectId) {
+          return;
+        }
+        console.log(
+          `[intake] ${event.url} merged: ${moved.task} is in ${moved.stage}`
+        );
+        return moved.task;
+      },
+      route: (arrived, routing) => eventRoutes.route(arrived, routing),
+    },
+  });
+  // The poll loop (clock.ts): every watch read on its interval, into the door.
+  const clock = createClock({ connections, db, intake, lifetime, links });
+  // Self-managed GitLabs' and Giteas' hosts named before any task file is
+  // read, so a link to one of their items reads as that item (forge-hosts.ts).
+  clock.nameHosts();
+  // Event routing (event-routes.ts): routes to routines, else a trigger on
+  // the task or item an event is about.
+  const eventRoutes = createEventRoutes({
+    clock,
+    connections,
+    db,
     jevAccess: () => jevAccess(db),
-    lifetime,
     routines,
+    taskTitle: async (projectId, taskId) => {
+      const task = await tasks.get(projectId, taskId);
+      return task instanceof ElysiaStatus ? undefined : task.title;
+    },
     // An event no route took, a trigger on what it is about (triggers.ts).
     trigger: (projectId, event) => triggers.route(projectId, event),
   });
-  githubWaitsPort.fill(ingress);
+  linkWaitsPort.fill(eventRoutes);
   // The relay (relay.ts): a project's one public webhook path through
   // Funnel, to a receiver of its own on 127.0.0.1; deliveries go to ingest.
   const relays = createRelay({
     askPerson: (actor, name, input) => hubAsks.ask(actor, name, input),
     connections,
     db,
-    ingest: ingress.ingest,
+    intake,
     lifetime,
   });
   relayPort.fill(relays);
@@ -11159,7 +11327,9 @@ export const createServer = (
       call: callMachine,
       connections,
       db,
+      lifetime,
       places: placeRepos,
+      writes: writeDoor,
     }),
     triggers: triggerSettings,
     // Only a change the person's chat with Caw made is a line in it: any
@@ -11190,6 +11360,7 @@ export const createServer = (
   // The hub's own session tools (hub-tools.ts): what sessions once did on
   // the person's routes.
   const designSystem = createDesignSystem({
+    lifetime,
     // Inside a live workspace's boundary when one is named (core safe-git.ts).
     run: (machineId, cwd, cmd, timeoutMs, workspace) =>
       runOnMachine(machineId, cwd, cmd, timeoutMs, workspace),
@@ -11319,14 +11490,18 @@ export const createServer = (
         id: project.id,
         name: project.name,
       })),
-    indexedTurns: async (machineId, query) => {
+    indexedTurns: async (machineId, query, signal) => {
       const answer = await readStoppable(
         machineId,
         CONTROL_TRANSCRIPT_TURNS,
         [query],
-        FIND_TURNS_MS,
-        { caller: "an agent's find, reading a hit's turns" }
-      );
+        { caller: "an agent's find, reading a hit's turns", signal }
+      ).catch((error: unknown) => {
+        if (signal.aborted) {
+          return null;
+        }
+        throw error;
+      });
       if (answer === null) {
         return { error: "its asker let it go" };
       }
@@ -11383,6 +11558,34 @@ export const createServer = (
       before = page.cursor;
     }
   }
+  /**
+   * The files `path` names in tree `at` (a clone workspace, a place, a
+   * design folder), by path from its root: a file, or a folder's at any
+   * depth, as bytes, read as a session bound to that root reads them (agent
+   * inputs.ts: a path that leaves the root, through `..` or a link, is
+   * refused there, and what every boundary hides), a retired workspace
+   * brought back first (artifact-events.ts `placeWhere`, tsk-615: a graph's
+   * states files read after its workspace retired). Refused in words when
+   * the tree is gone or the machine refuses.
+   */
+  const treeFiles = async (at: string, path: string) => {
+    const where = await placeWhere(at);
+    if (where instanceof ElysiaStatus) {
+      return where;
+    }
+    const { root } = where;
+    const named = posix.resolve(root.path, path);
+    if (!named.startsWith(`${root.path}/`)) {
+      return problem(400, {
+        code: "place-path-outside",
+        detail: `${path} is outside the tree's root; name a path from its root, inside it.`,
+      });
+    }
+    return await machineFiles.read(
+      { machineId: where.machineId, reach: [root, null] },
+      named
+    );
+  };
   // What a session hands another by name, as files (handed-inputs.ts).
   const handedInputs = createHandedInputs({
     artifacts,
@@ -11396,23 +11599,46 @@ export const createServer = (
       }
       return attachmentsOfPages(read.pages);
     },
+    // An input is read as the hub's own work for the item it is handed
+    // to, which lasts as long as the hub does.
     find: async (actor, input) => {
-      const turns = await findTool.call(actor, input, "detailed");
+      const turns = await findTool.call(
+        actor,
+        input,
+        "detailed",
+        lifetime.signal
+      );
       return turns instanceof ElysiaStatus
         ? { why: turns.response.detail }
         : { turns };
     },
-    instance: (id) => db.getInstancesByIds([id])[0],
+    filesAt: (caller, at) => {
+      const place = places.reachedPlace(caller, at, "see");
+      if (place instanceof ElysiaStatus) {
+        return place;
+      }
+      return place.kind === "machine"
+        ? problem(400, {
+            code: "handed-files-machine",
+            detail: `${place.said}'s files go as absolute paths in inputs, read on your own machine; files with at reads a workspace's or a session's.`,
+          })
+        : { said: place.said, tree: place.id };
+    },
+    // By its own id, or by its session's: the item that session works now.
+    itemsNamed: (asked) => {
+      const id = handleId(asked);
+      return [
+        ...db.workItemsNamed(id),
+        ...db.getInstancesByIds(db.find.idsByPrefix(id)).flatMap((row) => {
+          const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
+          return item ? [item] : [];
+        }),
+      ].toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    },
     outputsFolder,
-    reachable: (caller) =>
-      [
-        ...new Map(
-          [
-            ...db.workItemsOfParents([...treeSessions(db, caller)]),
-            ...(caller.projectId ? db.projectWorkItems(caller.projectId) : []),
-          ].map((item) => [item.id, item])
-        ).values(),
-      ].toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
+    sees: (caller, of) => places.sees(caller, of),
+    sessionsNamed: (asked) =>
+      db.getInstancesByIds(db.find.idsByPrefix(handleId(asked))),
     texts: (itemId) => db.workItemTexts(itemId),
     // Every picture a send that reached the session carried, as its record
     // keeps it: a media store address (`sentFrame`, `externalizeImages`).
@@ -11429,32 +11655,7 @@ export const createServer = (
                 : []
             );
       }),
-    tree: (caller) => treeSessions(db, caller),
-    // Read inside the workspace's boundary, as its own sessions read it; a
-    // host-scope item's folder on the host, as its session reads it.
-    workspaceText: async (workspaceId, path) => {
-      const [workspace] = db.workspacesNamed(workspaceId);
-      // A host-scope one's folder is the machine's own, there once archived.
-      if (
-        !workspace ||
-        (workspace.state === "archived" && !isHostFolder(workspace))
-      ) {
-        throw new Error(
-          `workspace ${workspaceId} is ${workspace?.state ?? "gone"}`
-        );
-      }
-      const read = await runOnMachine(
-        workspace.machineId,
-        workspace.path,
-        `cat -- ${shellQuote(path)}`,
-        WORKSPACE_READ_MS,
-        workItems.workspaceRef(workspace.id)
-      );
-      if (read.exitCode !== 0) {
-        throw new Error(read.stderr.trim() || `cat exited ${read.exitCode}`);
-      }
-      return read.stdout;
-    },
+    treeFiles,
   });
   /** What `update_machines` and its approved run do: look for the build, and update a machine. */
   const buildCalls = {
@@ -11464,7 +11665,8 @@ export const createServer = (
   const hubTools = createHubTools({
     ...buildCalls,
     askPerson: (actor, name, input) => hubAsks.ask(actor, name, input),
-    find: (actor, input, format) => findTool.call(actor, input, format),
+    find: (actor, input, format, signal) =>
+      findTool.call(actor, input, format, signal),
     designVerdict: (actor, verdict) => designVerify.verdict(actor, verdict),
     designWrite: (actor, files, why, toolUseId) =>
       designSystem.write(actor, files, why, toolUseId),
@@ -11494,7 +11696,7 @@ export const createServer = (
     placement: placementPreview(ctx),
   });
   // A relayed tool call sent again under its key is answered, not run again.
-  const toolCallKeys = createToolCallKeys({ db: db.toolCallKeys, lifetime });
+  const toolCallKeys = Context.get(services, ToolCallKeys);
   // A session's sends and starts through its tools (delegation-sends.ts).
   const delegationSends = createDelegationSends({
     cutTurn,
@@ -11504,8 +11706,8 @@ export const createServer = (
     noteInterrupt,
     pending,
     registry,
+    machineCalls,
     saidInterrupt,
-    sendToMachine,
     sessionName,
     sessionSend,
     spawnSession,
@@ -11601,7 +11803,7 @@ export const createServer = (
     lifetime,
     decidesKinds: () => db.decides.kinds(),
     // Kept with the relayed calls' keys, whose table tool-call-keys prunes.
-    callKeys: createCallKeys({ db: db.toolCallKeys }),
+    callKeys: createCallKeys({ db: db.toolCallKeys, lifetime }),
     tasks,
     connections,
     hubTools,
@@ -11679,7 +11881,7 @@ export const createServer = (
     delegationTree: (actor, query) => delegationTree.read(actor, query),
     cawTools: (actor, toolUseId) => caw.tools(actor, toolUseId),
     routines,
-    ingressTools: (actor) => ingress.tools(actor),
+    ingressTools: (actor) => eventRoutes.tools(actor),
     actionTools: (actor) => actions.tools(actor),
     relayTools: (actor) => relays.tools(actor),
     memoryTools: (actor) => projectMemory.tools(actor),
@@ -11688,7 +11890,7 @@ export const createServer = (
     askPerson: (actor, name, input, toolUseId) =>
       hubAsks.ask(actor, name, input, toolUseId),
     bindAdminInput: (actor, name, input) =>
-      bindFolderInstall(actor, name, input),
+      bindFolderInstall(actor, name, input, lifetime.signal),
     personOwed: (actor) => db.personUnanswered(actor.id) === "read",
     sendToUser: (actor, message) => {
       db.noteAnswered(actor.id, new Date());
@@ -11706,13 +11908,17 @@ export const createServer = (
     instanceById: (id) => db.getInstancesByIds([id])[0],
     instancesByShortId: (prefix) =>
       db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    // A handoff to a workspace, work item or artifact reaches the session
+    // that works there (places.ts).
+    placeSession: (actor, target) => places.sessionNamed(actor, target),
+    reach: reachCalls,
     // What `GET /api/instances` and `GET /api/agents` answer, without the
     // hub calling itself over HTTP for them.
     fleet: {
       instances: board.rows,
       machines: board.machines,
       ...sessionReads(db, (rows) =>
-        withSessionPresence(rows).map((row) => {
+        board.withSessionPresence(rows).map((row) => {
           const stall = stallOfPort.now()(row.id);
           return stall ? { ...row, stalled: stall } : row;
         })
@@ -11740,24 +11946,19 @@ export const createServer = (
       const requestId = crypto.randomUUID();
       // The host's refresh is the session's; the hub only logs how it went.
       detach(
-        awaitReply(
-          row.machineId,
-          CONTROL_REFRESH_CAWCO_TOOLS,
-          requestId,
-          60_000,
-          () =>
-            sendAnswerable(agent, {
-              verb: "control",
-              machineId: row.machineId,
+        awaitReply(row.machineId, CONTROL_REFRESH_CAWCO_TOOLS, requestId, () =>
+          sendAnswerable(agent, {
+            verb: "control",
+            machineId: row.machineId,
+            instanceId: row.id,
+            requestId,
+            payload: {
               instanceId: row.id,
               requestId,
-              payload: {
-                instanceId: row.id,
-                requestId,
-                method: CONTROL_REFRESH_CAWCO_TOOLS,
-                args: [],
-              } satisfies AddressedControl,
-            } satisfies HubEnvelope<"control">)
+              method: CONTROL_REFRESH_CAWCO_TOOLS,
+              args: [],
+            } satisfies AddressedControl,
+          } satisfies HubEnvelope<"control">)
         ).then((reply) => {
           switch (reply.kind) {
             case "unanswered":
@@ -11851,12 +12052,9 @@ export const createServer = (
     if (!workspace) {
       return;
     }
-    const masked = await callAgent(
-      row.machineId,
-      CONTROL_WORKSPACE_BOUNDARY,
-      [workspace],
-      30_000
-    );
+    const masked = await callAgent(row.machineId, CONTROL_WORKSPACE_BOUNDARY, [
+      workspace,
+    ]);
     switch (masked.kind) {
       case "unanswered":
         throw new Error(
@@ -11920,7 +12118,6 @@ export const createServer = (
         row.machineId,
         INSTALL_SESSION_CREDENTIAL,
         requestId,
-        120_000,
         () =>
           sendAnswerable(agent, {
             verb: "control",
@@ -11979,11 +12176,11 @@ export const createServer = (
     if (!registry.agent(row.machineId)) {
       return false;
     }
-    const answer = await readAgent(
+    const answer = await hubRead(
       row.machineId,
       AGENT_BUSY,
       [],
-      BUSY_TIMEOUT_MS
+      "whether a session is idle"
     );
     // Not idle on its machine's word: nothing is put in now, and its caller
     // asks again at its next turn (R/WAIT).
@@ -12655,10 +12852,9 @@ export const createServer = (
         flushOwedStarts(machineId);
       }
     },
-    cancel: (machineId) =>
-      callAgent(machineId, CANCEL_BINARY_UPDATE, [], 10_000),
+    cancel: (machineId) => callAgent(machineId, CANCEL_BINARY_UPDATE, []),
     configure: (machineId, policy: BinaryUpdatePolicy) =>
-      callAgent(machineId, CONFIGURE_BINARY_UPDATES, [policy], 10_000),
+      callAgent(machineId, CONFIGURE_BINARY_UPDATES, [policy]),
   });
 
   // A machine's socket in its order: agent-socket/frame-stages.ts, machine-return-steps.ts.
@@ -12757,16 +12953,15 @@ export const createServer = (
         run: () => detach(recordTemplates(), "project templates"),
       },
       {
-        // Each project's memory moved to lessons once (memory-run.ts
-        // `cutover`), then its index read for the sessions it launches, and
-        // the open delegate type proposals parked again.
+        // Each project's memory inbox and nightly run cut once (memory-cut.ts),
+        // then its rules read for the sessions it launches, and the open
+        // delegate type proposals parked again.
         name: "memory and type proposals",
         run: () => {
-          memoryParked = memoryRun
-            .start(db.listProjects())
+          proposalsParked = cutProjectMemory(memoryCut)
             .then(() => projectMemory.start())
             .then(() => typeProposals.start());
-          detach(memoryParked, "memory and type proposals");
+          detach(proposalsParked, "memory and type proposals");
         },
       },
       // Pages sent before a Send decided them are decided once, from their sent picks.
@@ -12836,8 +13031,10 @@ export const createServer = (
         run: () => {
           // Each connection looked at once, off the boot path: its tools for sessions' lists.
           connections.start();
-          // The pollers pick up from the cursors a stopped hub kept.
-          ingress.start();
+          // The events a stopped hub left unprocessed run again, then the
+          // poll loop picks up from the cursors it kept.
+          intake.start();
+          clock.start();
           // The receiver listens and the relays' wanted state is applied.
           relays.start();
           // A call a stopped hub left under way becomes unknown, never re-run;
@@ -12855,7 +13052,7 @@ export const createServer = (
         name: "parked ask pushes",
         run: () =>
           detach(
-            memoryParked.then(() => {
+            proposalsParked.then(() => {
               const left = db.askPushes.keepOnly(
                 pending
                   .list()
@@ -12907,6 +13104,11 @@ export const createServer = (
   const moveFamilies = new Elysia().use([
     moveRoutes(ctx),
     folderMoveRoutes(ctx),
+  ]);
+  // A project and its files' copies, a statement of their own for its depth allowance.
+  const projectFamilies = new Elysia().use([
+    projectRoutes(ctx),
+    projectFileRoutes(fileHistory),
   ]);
   const hubRoutesPart1 = new Elysia().use([
     mcpRoutes(ctx, delegationMcp),
@@ -12962,7 +13164,7 @@ export const createServer = (
     fleetHookRoutes(ctx),
     fleetHarnessConfigRoutes(ctx),
     fleetSyncRoutes(ctx),
-    projectRoutes(ctx),
+    projectFamilies,
     workspaceRoutes(ctx),
     new Elysia().use([
       accountRoutes(ctx),
@@ -13075,7 +13277,9 @@ export const createServer = (
       key: "keep-alive wake",
       name: "keep-alive wake",
       priority: "background",
-      run: () => detach(keepAliveScheduler.wake(), "keepalive wake"),
+      run: () => {
+        lifetime.fork("keepalive wake", keepAliveScheduler.wake);
+      },
     });
   };
 
@@ -13114,22 +13318,15 @@ export const createServer = (
         custody,
         attached: agentFrame.instances,
       });
-      settleLaunchesOn(
-        machineId,
-        agentFrame.instances,
-        custody,
-        HEARTBEAT_SETTLE_GRACE_MS
-      );
+      settleLaunchesOn(machineId, agentFrame.instances, custody, "beat");
     }
-    return db.reconcileHeartbeat(
-      machineId,
-      agentFrame.instances,
-      [
-        ...heldProcesses(machineCustody.get(machineId)),
-        ...launchingOn(machineId),
-      ],
-      HEARTBEAT_SETTLE_GRACE_MS
-    );
+    // A `starting` row is its start's to settle: one on its way, or kept
+    // at the hub for its machine, is there.
+    return db.reconcileHeartbeat(machineId, agentFrame.instances, [
+      ...heldProcesses(machineCustody.get(machineId)),
+      ...launchingOn(machineId),
+      ...db.owedSpawns(machineId).map((owed) => owed.id),
+    ]);
   };
 
   /**
@@ -13307,7 +13504,7 @@ export const createServer = (
     const { homeStores } = agentFrame;
     if (homeStores !== undefined && homeStamps.get(machineId) !== homeStores) {
       homeStamps.set(machineId, homeStores);
-      adoptHomeCredentials(machineId).catch(console.error);
+      adoptHomeCredentials(machineId, lifetime.signal).catch(console.error);
     }
     lendToWaiting(machineId);
     const { codexAccounts, providerAccounts, providers } = agentFrame;
@@ -13399,8 +13596,14 @@ export const createServer = (
           // of what it kept to send again.
           delivered: streams.deliveredFor(beatIds),
           keepAwake: keptWarm(machineId, beatIds),
-          // Each keeps its boundary up there, whatever else holds it.
-          liveWorkspaces: db.liveWorkspacesOn(machineId),
+          // Each keeps its boundary up there, whatever else holds it: a
+          // live item's, or one whose landing runs. Said on each beat, so
+          // a boundary the hub stops naming closes a quiet spell after
+          // (agent boundary/holding.ts `recentlyHeld`).
+          liveWorkspaces: db.liveWorkspacesOn(
+            machineId,
+            workItems.landingItems()
+          ),
           sessionLimits: db.sessionLimits(),
           // Its loopback carries over https while this hub serves it.
           ...(tailnetServing ? { tailnetHttps: tailnetServing } : {}),
@@ -13655,6 +13858,9 @@ export const createServer = (
     }
     sayLeftOut(addressed.machineId, read.dropped);
     if (read.envelope.verb === "heartbeat") {
+      // What it names running is heard as it comes, before the beat waits
+      // its turn: a call waits while its machine names it.
+      machineCalls.beatNamed(read.envelope.payload.working);
       admitBeat(ws, read.envelope);
       return;
     }
@@ -14109,6 +14315,7 @@ export const createServer = (
         gitRemoteRoutes({
           root: GIT_ROOT,
           lfsRoot: LFS_ROOT,
+          lifetime,
           projectExists: (projectId) => db.project(projectId) !== undefined,
           authenticate: (authorization) =>
             basicCaller(
@@ -14118,11 +14325,12 @@ export const createServer = (
                 identities.resolve(`Bearer ${credential}`)?.instanceId
             ),
         }),
-        faviconRoutes(),
+        faviconRoutes(lifetime),
         appleDiagnosticsRoutes(),
         projectOfferRoutes(projectOffers),
         designOfferRoutes(designOffers, YOU_ACTOR),
         offersWaitingRoutes(offersWaiting),
+        outsiderRoutes(outsiders),
         starterRoutes(projectStarters),
         planRoutes(plans),
         planChangeRoutes(changesOfPlans),
@@ -14133,7 +14341,7 @@ export const createServer = (
         routineRoutes(routines),
         connectionRoutes(connections),
         trackerRoutes(trackers),
-        ingressRoutes(ingress),
+        ingressRoutes(eventRoutes),
         relayRoutes(relays),
         actionRoutes(actions),
         caps.routes(),
