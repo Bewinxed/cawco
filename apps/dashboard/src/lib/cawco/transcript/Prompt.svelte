@@ -868,15 +868,14 @@
       <!-- A refusal stands over the pair: the card grows upward from the
            composer's pill, so nothing under the thumb moves as it appears. -->
       {@render wait()}
-      <!-- The Peer Rule's transcript form: Take over and Deny at the row's
-           two ends, the one recessed fill, each outlined in its tint; no
+      <!-- The gate's two answers in the kit's button roles: Take over is
+           the card's primary, Deny the neutral, at the row's two ends; no
            third control between them. -->
       <div
         data-slot="choice"
         class="flex justify-between gap-space-8 mt-space-2"
       >
         <Button
-          answer="approve-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -890,10 +889,9 @@
           pending={pendingOf("allow")}
           pendingLabel="Taking over…"
           size="sm"
-          variant="neutral"
+          variant="primary"
         />
         <Button
-          answer="deny-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -1234,17 +1232,13 @@
         data-slot="choice"
         class="flex justify-between gap-space-8 mt-space-2"
       >
-        <!-- The permission gate is symmetric: Approve and Deny are recessed
-             peers at one fill, apart at the row's two ends, each outlined in
-             its tint (DESIGN.md, The Peer Rule, the transcript's form):
-             Approve in the done ink, Deny in the fail ink, 1px each, both
-             inks at one strength, over the one untinted recessed fill; a
-             tick grants, a cross refuses, both labels in the one ink
-             (`ink-strong`), so neither leans. Neither changes under the
-             pointer: the fill and the edge hold still, so the hand's last
-             move never makes one the more inviting. -->
+        <!-- The gate's two answers in the kit's button roles (DESIGN.md:
+             one primary per surface, on the act the surface is for, every
+             other button neutral): Approve is the card's primary, Deny the
+             neutral beside it, apart at the row's two ends; a tick grants,
+             a cross refuses. A standing grant, wider than the request, is
+             the kit's grant below. -->
         <Button
-          answer="approve-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
@@ -1258,10 +1252,9 @@
           pending={pendingOf("allow")}
           pendingLabel="Approving…"
           size="sm"
-          variant="neutral"
+          variant="primary"
         />
         <Button
-          answer="deny-strong"
           hit="always"
           class="flex-none"
           fit="prompt"
