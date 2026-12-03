@@ -77,10 +77,9 @@
         /** A changed value's own mark (the design graph's restore glyph, where his pick marks a change by its glyph alone): the edit's ink. */
         edited: "text-accent",
       },
-      /** An answer to an ask: filled in the status tint, edged on the recess,
-          or edged with its strong ink held (a prompt's answers). Its hover
-          holds over an open or invalid state, as the callers' own rules
-          did: the halves keep the states apart for the variant sort. The
+      /** An answer to an ask: filled in the status tint, or edged on the
+          recess. Its hover holds over an open or invalid state, as the
+          callers' own rules did: the halves keep the states apart for the variant sort. The
           tinted answers keep no edge, invalid too, and their tint fills
           under it (the callers' `background` shorthand put the clip back
           at the border box). */
@@ -89,8 +88,6 @@
         approve: "control-soft text-success",
         "deny-edge": "control-soft control-danger",
         "approve-edge": "control-soft control-success",
-        "deny-strong": "control-soft control-danger",
-        "approve-strong": "control-soft control-success",
       },
       /** Its 44×44 area on every pointer, not only a finger's (DESIGN.md,
           The Peer Rule: Approve and Deny). */
