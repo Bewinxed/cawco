@@ -53,22 +53,24 @@
 
 <div class="grid min-w-0" data-slot="tray-details">
   {#if look === "row"}
-    <button
+    <Button
       aria-controls={foldId}
       aria-expanded={open}
-      class="mark-line press-tint focus-inset group/fold -mx-space-2 flex min-h-control-sm items-center gap-space-1 rounded-sm px-space-2 type-label text-tx-2 transition-control hover:bg-ui hover:text-tx"
+      class="-mx-space-2"
       data-tray-details
       onclick={() => {
         open = !open;
       }}
-      type="button"
+      size="sm"
+      tone="quiet"
+      variant="ghost"
     >
       <IconChevronDown
         aria-hidden="true"
-        class="size-icon-md transition-transform duration-(--duration-fast) group-aria-expanded/fold:rotate-180"
+        class="size-icon-md transition-transform duration-(--duration-fast) group-aria-expanded/button:rotate-180"
       />
       <span>Details</span>
-    </button>
+    </Button>
   {:else}
     <span class="flex justify-center">
       <Button

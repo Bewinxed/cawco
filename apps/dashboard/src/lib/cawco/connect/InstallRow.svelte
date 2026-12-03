@@ -140,12 +140,7 @@
     data-slot="tile"
     data-box
     class={iconTileVariants({
-      class: [
-        "transition-[border-color] duration-(--duration-fast) ease-out",
-        install.returning === null &&
-          install.state !== "joined" &&
-          "border border-dashed border-ui-2 shadow-none",
-      ],
+      empty: install.returning === null && install.state !== "joined",
     })}
     style:color={machineHue(index, install.state === "joined")}
     ><Icon class="size-icon-md flex-none" /></span
