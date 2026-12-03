@@ -3,6 +3,7 @@
   import { delegateTypesWords as words } from "@cawco/core/words/delegate-types";
   import DeleteFault from "#lib/cawco/config/DeleteFault.svelte";
   import { deleteDelegateType } from "#lib/cawco/config/deletes.js";
+  import EditorSection from "#lib/cawco/config/EditorSection.svelte";
   import FleetEmpty from "#lib/cawco/config/FleetEmpty.svelte";
   import RowList from "#lib/cawco/config/RowList.svelte";
   import { RowActs } from "#lib/cawco/config/row-acts.svelte.js";
@@ -116,15 +117,11 @@
   </div>
 
   {#each projects as entry (entry.project.id)}
-    <div
-      data-slot="group"
-      class="flex flex-col gap-space-2 border-t border-ui pt-space-4"
+    <EditorSection
+      hue={section.hue}
+      icon={IconFolder}
+      label={entry.project.name}
     >
-      <SectionHeader
-        hue={section.hue}
-        icon={IconFolder}
-        label={entry.project.name}
-      />
       {#if entry.types.length > 0}
         <RowList label={words.projectList(entry.project.name)}>
           {#each entry.types as row (row.name)}
@@ -151,6 +148,6 @@
       {#each entry.problems as fault (`${fault.path}:${fault.problem}`)}
         <RowFault reason={words.fileProblem(fault.path, fault.problem)} />
       {/each}
-    </div>
+    </EditorSection>
   {/each}
 </SectionFrame>

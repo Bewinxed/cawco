@@ -72,17 +72,18 @@
               {group.name}
             </h2>
             {#if hasRouting(group.accounts.length)}
-              <a
-                class="mark-line touch-hit pointer-hit type-label inline-flex flex-none items-center gap-space-1 rounded-xs text-accent no-underline transition-[opacity] duration-(--duration-fast) ease-out hover:text-accent active:opacity-72"
-                data-box
+              <Button
                 data-flip="pop"
                 href="/config/accounts/{encodeURIComponent(
                   group.provider
                 )}/routing"
+                pad="none"
+                size="xs"
+                variant="link"
               >
                 <span>{words.routing}</span>
-                <IconChevronRight class="size-icon-sm" aria-hidden="true" />
-              </a>
+                <IconChevronRight aria-hidden="true" />
+              </Button>
             {/if}
           </header>
           <!-- Flat rows on the section's own surface, as the live list draws

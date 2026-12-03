@@ -130,6 +130,7 @@
   import RoutinesBoard from "#lib/cawco/views/RoutinesBoard.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { Well } from "#lib/components/ui/well/index.js";
   import { IconBolt, IconEye, IconPlain } from "#lib/icons.js";
   import MarketplaceListing from "../../../(app)/config/skills/MarketplaceListing.svelte";
   import Piece from "../Piece.svelte";
@@ -300,5 +301,5 @@
      skeleton is the well it stands in, as tall as its place gives it
      (`data-bones-stretch`, SkeletonOf's `fill`). -->
 <Piece name="views-frame">
-  <div class="h-40 rounded-lg bg-ui" data-bones-stretch></div>
+  <Well class="h-40" data-bones-stretch flush look="lane"><span></span></Well>
 </Piece>
