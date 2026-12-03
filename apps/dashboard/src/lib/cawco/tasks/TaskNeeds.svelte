@@ -25,12 +25,17 @@
    * A stage of kind `you` is a review, drawn by TaskReview: the task's view
    * opens on it.
    */
+  import {
+    Alert,
+    AlertAction,
+    AlertDescription,
+    AlertTitle,
+  } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconCheck,
     IconClose,
-    IconError,
     IconLock,
     IconNeedsYou,
     IconTick,
@@ -165,139 +170,128 @@
 {#if asks.length > 0 || actions.length > 0 || failed || blockers.length > 0 || builtOn.length > 0}
   <div data-slot="task-needs-needs-stack" class="flex flex-col gap-space-3">
     {#each asks as blocked (blocked.request.requestId)}
-      <section
-        data-slot="needs"
-        aria-label="Its session asks"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 border border-orange/40 rounded-sm bg-bg-2/45"
-      >
-        <h3
-          data-slot="head"
-          class="flex items-center gap-space-2 m-0 type-label text-orange mark-line"
-        >
-          <IconNeedsYou
-            data-task-needs-glyph
-            class="flex-none size-icon-md text-orange"
-          />
-          <span>Its session asks you</span>
-          <span
-            data-slot="when"
-            class="ms-auto type-meta text-tx-2 whitespace-nowrap"
-            >{blocked.request.raisedAt
-              ? ago(blocked.request.raisedAt)
-              : ""}</span
+      <section data-slot="needs" aria-label="Its session asks">
+        <Alert icon={IconNeedsYou} variant="warning">
+          <AlertTitle data-slot="head"
+            ><span class="flex items-baseline gap-space-2">
+              <span>Its session asks you</span>
+              <span
+                data-slot="when"
+                class="ms-auto type-meta font-normal text-tx-2 whitespace-nowrap"
+                >{blocked.request.raisedAt
+                  ? ago(blocked.request.raisedAt)
+                  : ""}</span
+              >
+            </span></AlertTitle
           >
-        </h3>
-        <p class="m-0 type-body text-tx">
-          {blocked.request.presentation.summary}
-        </p>
-        <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
-          <Button
-            variant="primary"
-            href={rowHref(blocked.instanceId)}
-            label="Answer"
-            size="sm"
-          />
-        </div>
+          <AlertDescription>
+            {blocked.request.presentation.summary}
+          </AlertDescription>
+          <AlertAction data-slot="acts">
+            <Button
+              variant="primary"
+              href={rowHref(blocked.instanceId)}
+              label="Answer"
+              size="sm"
+            />
+          </AlertAction>
+        </Alert>
       </section>
     {/each}
 
     {#each actions as action (action.id)}
       {@const proposed = action.state === "proposed"}
-      <section
-        data-slot="needs"
-        aria-label="An approved action"
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 border border-orange/40 rounded-sm bg-bg-2/45"
-      >
-        <h3
-          data-slot="head"
-          class="flex items-center gap-space-2 m-0 type-label text-orange mark-line"
+      <section data-slot="needs" aria-label="An approved action">
+        <Alert
+          icon={proposed ? IconNeedsYou : undefined}
+          variant={proposed ? "warning" : "destructive"}
         >
-          {#if proposed}
-            <IconNeedsYou
-              data-task-needs-glyph
-              class="flex-none size-icon-md text-orange"
-            />
-            <span>Approve {action.tool} on {action.connection}</span>
-          {:else}
-            <IconError
-              data-task-needs-glyph
-              class="flex-none size-icon-md text-red"
-            />
-            <span
-              >{action.state === "unknown"
-                ? `${action.tool} may or may not have happened`
-                : `${action.tool} failed`}</span
-            >
-          {/if}
-          <span
-            data-slot="when"
-            class="ms-auto type-meta text-tx-2 whitespace-nowrap"
-            >{ago(action.endedAt ?? action.createdAt)}</span
+          <AlertTitle data-slot="head"
+            ><span class="flex items-baseline gap-space-2">
+              {#if proposed}
+                <span>Approve {action.tool} on {action.connection}</span>
+              {:else}
+                <span
+                  >{action.state === "unknown"
+                    ? `${action.tool} may or may not have happened`
+                    : `${action.tool} failed`}</span
+                >
+              {/if}
+              <span
+                data-slot="when"
+                class="ms-auto type-meta font-normal text-tx-2 whitespace-nowrap"
+                >{ago(action.endedAt ?? action.createdAt)}</span
+              >
+            </span></AlertTitle
           >
-        </h3>
-        <p class="m-0 type-body text-tx">
-          {#if action.state === "unknown"}
-            Check {action.service}.
-          {:else if action.state === "failed"}
-            {action.error ?? `${action.service} did not take it.`}
-          {:else}
-            {action.reason}
-          {/if}
-        </p>
-        {#if proposed}
-          <pre
-            class={wellVariants({
-              look: "code",
-              class:
-                "max-h-48 overflow-auto liga-none whitespace-pre-wrap wrap-anywhere",
-            })}
-            data-slot="args">{action.args}</pre>
-        {/if}
-        <RowFault reason={actionProblem[action.id] ?? null} />
-        <div
-          data-slot="peers"
-          data-acts
-          class="flex flex-wrap items-center gap-space-2 coarse:gap-space-4"
-        >
-          {#if proposed}
-            <Button
-              data-deny
-              aria-label="Deny {action.tool} on {action.connection}"
-              answer="deny"
-              hit="always"
-              disabled={deciding !== null}
-              onclick={() => decide(action, "deny")}
-              size="sm"
-              variant="neutral"
+          <AlertDescription
+            ><div class="flex flex-col gap-space-3">
+              <p class="m-0">
+                {#if action.state === "unknown"}
+                  Check {action.service}.
+                {:else if action.state === "failed"}
+                  {action.error ?? `${action.service} did not take it.`}
+                {:else}
+                  {action.reason}
+                {/if}
+              </p>
+              {#if proposed}
+                <pre
+                  class={wellVariants({
+                    look: "code",
+                    class:
+                      "max-h-48 overflow-auto liga-none whitespace-pre-wrap wrap-anywhere",
+                  })}
+                  data-slot="args">{action.args}</pre>
+              {/if}
+              <RowFault reason={actionProblem[action.id] ?? null} />
+            </div></AlertDescription
+          >
+          <AlertAction data-slot="peers" data-acts
+            ><div
+              class="flex flex-wrap items-center gap-space-2 coarse:gap-space-4"
             >
-              <IconClose />
-              <span>Deny</span>
-            </Button>
-            <Button
-              data-approve
-              aria-label="Approve {action.tool} on {action.connection}"
-              answer="approve"
-              hit="always"
-              disabled={deciding !== null}
-              onclick={() => decide(action, "approve")}
-              size="sm"
-              variant="neutral"
-            >
-              <IconTick />
-              <span>Approve</span>
-            </Button>
-          {:else}
-            <Button
-              disabled={deciding !== null}
-              onclick={() => decide(action, "checked")}
-              size="sm"
-              variant="neutral"
-            >
-              <IconCheck />
-              <span>Remove</span>
-            </Button>
-          {/if}
-        </div>
+              {#if proposed}
+                <Button
+                  data-deny
+                  aria-label="Deny {action.tool} on {action.connection}"
+                  answer="deny"
+                  hit="always"
+                  disabled={deciding !== null}
+                  onclick={() => decide(action, "deny")}
+                  size="sm"
+                  variant="neutral"
+                >
+                  <IconClose />
+                  <span>Deny</span>
+                </Button>
+                <Button
+                  data-approve
+                  aria-label="Approve {action.tool} on {action.connection}"
+                  answer="approve"
+                  hit="always"
+                  disabled={deciding !== null}
+                  onclick={() => decide(action, "approve")}
+                  size="sm"
+                  variant="neutral"
+                >
+                  <IconTick />
+                  <span>Approve</span>
+                </Button>
+              {:else}
+                <Button
+                  disabled={deciding !== null}
+                  onclick={() => decide(action, "checked")}
+                  size="sm"
+                  variant="neutral"
+                >
+                  <IconCheck />
+                  <span>Remove</span>
+                </Button>
+              {/if}
+            </div></AlertAction
+          >
+        </Alert>
       </section>
     {/each}
 
@@ -305,48 +299,48 @@
       <section
         data-slot="needs"
         aria-label={commonWords.itsSession}
-        class="flex flex-col gap-space-3 pt-space-3 px-space-4 pb-space-4 border border-orange/40 rounded-sm bg-bg-2/45"
         data-reason="failed"
       >
-        <h3
-          data-slot="head"
-          class="flex items-center gap-space-2 m-0 type-label text-orange mark-line"
-        >
-          <IconError
-            data-task-needs-glyph
-            class="flex-none size-icon-md text-red"
-          />
-          <span
-            >{lastAttempt.state === "cancelled"
-              ? "Its session was stopped"
-              : "Its session failed"}</span
+        <Alert variant="destructive">
+          <AlertTitle data-slot="head"
+            ><span class="flex items-baseline gap-space-2">
+              <span
+                >{lastAttempt.state === "cancelled"
+                  ? "Its session was stopped"
+                  : "Its session failed"}</span
+              >
+              <span
+                data-slot="when"
+                class="ms-auto type-meta font-normal text-tx-2 whitespace-nowrap"
+                >{ago(lastAttempt.endedAt ?? lastAttempt.startedAt)}</span
+              >
+            </span></AlertTitle
           >
-          <span
-            data-slot="when"
-            class="ms-auto type-meta text-tx-2 whitespace-nowrap"
-            >{ago(lastAttempt.endedAt ?? lastAttempt.startedAt)}</span
+          <AlertDescription
+            ><div class="flex flex-col gap-space-3">
+              {#if lastAttempt.endedHow}
+                <p class="m-0">{lastAttempt.endedHow}</p>
+              {/if}
+              <RowFault reason={retryProblem} />
+            </div></AlertDescription
           >
-        </h3>
-        {#if lastAttempt.endedHow}
-          <p class="m-0 type-body text-tx">{lastAttempt.endedHow}</p>
-        {/if}
-        <RowFault reason={retryProblem} />
-        <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
-          <Button
-            variant="primary"
-            label={commonWords.tryAgain}
-            onclick={retry}
-            pending={retrying}
-            pendingLabel="Starting…"
-            size="sm"
-          />
-          <Button
-            href={rowHref(lastAttempt.instanceId)}
-            label="Open its session"
-            size="sm"
-            variant="ghost"
-          />
-        </div>
+          <AlertAction data-slot="acts">
+            <Button
+              variant="primary"
+              label={commonWords.tryAgain}
+              onclick={retry}
+              pending={retrying}
+              pendingLabel="Starting…"
+              size="sm"
+            />
+            <Button
+              href={rowHref(lastAttempt.instanceId)}
+              label="Open its session"
+              size="sm"
+              variant="ghost"
+            />
+          </AlertAction>
+        </Alert>
       </section>
     {/if}
 

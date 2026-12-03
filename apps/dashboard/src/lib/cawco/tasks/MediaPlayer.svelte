@@ -33,6 +33,7 @@
   import { on } from "svelte/events";
   import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
   import { placeItems } from "#lib/components/ui/bar-glass/place.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconExitFullScreenLinear,
     IconFullScreenLinear,
@@ -228,10 +229,14 @@
   <p class="m-0 type-meta text-red wrap-anywhere">{problem}</p>
 {:else if kind === "video"}
   <video-player class="contents" {@attach follows}>
-    <!-- The frame: the clip's shape and width (`frame`), its hairline an
-         edge drawn over the picture on the frame's own radius. -->
+    <!-- The frame: the clip's shape and width (`frame`), a picture's well
+         (ui/well, flush), its edge the edge rule's ring round the picture. -->
     <media-container
-      class="group/clip relative block aspect-(--clip-ratio) w-(--clip-w) max-w-full overflow-clip rounded-sm bg-bg-2 after:pointer-events-none after:absolute after:inset-0 after:rounded-inherit after:border after:border-ui"
+      class={wellVariants({
+        flush: true,
+        class:
+          "group/clip relative block aspect-(--clip-ratio) w-(--clip-w) max-w-full",
+      })}
       style:--clip-ratio={frame.ratio}
       style:--clip-w={frame.width}
       in:reveal

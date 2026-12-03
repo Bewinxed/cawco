@@ -67,7 +67,7 @@
   {/if}
   <p
     aria-live="polite"
-    class="m-0 min-h-6.5 rail-line text-base font-medium text-tx"
+    class="m-0 min-h-6.5 rail-line type-body font-medium text-tx"
   >
     <span data-slot="rail-cell" class="rail-cell">
       {#if waiting}

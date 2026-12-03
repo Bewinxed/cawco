@@ -43,6 +43,7 @@
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import tasksLinkTitleBones from "#lib/components/ui/skeleton/bones/tasks-link-title.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconRefresh } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { formatAgeShort, formatTimestamp } from "#lib/utils/time.js";
@@ -167,7 +168,9 @@
     {@const who = whoOf(each)}
     <li
       data-slot="link-comment"
-      class="flex max-w-measure min-w-0 flex-col gap-space-2 rounded-sm bg-bg-2 px-space-3 py-space-2"
+      class={wellVariants({
+        class: "flex max-w-measure flex-col gap-space-2 px-space-3 py-space-2",
+      })}
     >
       <div
         data-slot="comment-text"

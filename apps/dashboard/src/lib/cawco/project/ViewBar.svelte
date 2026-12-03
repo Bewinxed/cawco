@@ -214,12 +214,7 @@
       </Select.Root>
       {@render tools?.()}
       {#if needs > 0}
-        <NeedsYouChip
-          class="touch-hit group-data-bar:h-control-md group-data-bar:concentric-xs"
-          count={needs}
-          on={needsOn}
-          ontoggle={ontoggleneeds}
-        />
+        <NeedsYouChip count={needs} on={needsOn} ontoggle={ontoggleneeds} />
       {/if}
     </div>
     <span class="flex-auto"></span>

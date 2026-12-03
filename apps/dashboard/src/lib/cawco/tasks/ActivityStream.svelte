@@ -36,6 +36,7 @@
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconHistory } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
 
@@ -63,7 +64,9 @@
     <li
       data-bones-row={row || undefined}
       data-slot="comment"
-      class="flex flex-col gap-space-1 rounded-sm bg-bg-2 px-space-3 py-space-2"
+      class={wellVariants({
+        class: "flex flex-col gap-space-1 px-space-3 py-space-2",
+      })}
     >
       <span
         class="mark-line flex flex-wrap items-baseline gap-x-space-2 type-meta"
