@@ -301,5 +301,7 @@
      skeleton is the well it stands in, as tall as its place gives it
      (`data-bones-stretch`, SkeletonOf's `fill`). -->
 <Piece name="views-frame">
-  <Well class="h-40" data-bones-stretch flush look="lane"><span></span></Well>
+  <div class="flex h-40 flex-col" data-bones-stretch>
+    <Well class="flex-auto" flush look="lane"><span></span></Well>
+  </div>
 </Piece>

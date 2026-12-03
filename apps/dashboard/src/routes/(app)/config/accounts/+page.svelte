@@ -73,6 +73,7 @@
             </h2>
             {#if hasRouting(group.accounts.length)}
               <Button
+                data-box
                 data-flip="pop"
                 href="/config/accounts/{encodeURIComponent(
                   group.provider
