@@ -13593,31 +13593,15 @@
                           "type": "number"
                         },
                         "target": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "arg": {
-                                  "minLength": 1,
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "arg"
-                              ]
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "cssVar": {
-                                  "pattern": "^--[\\w-]+$",
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "cssVar"
-                              ]
+                          "type": "object",
+                          "properties": {
+                            "arg": {
+                              "minLength": 1,
+                              "type": "string"
                             }
+                          },
+                          "required": [
+                            "arg"
                           ]
                         },
                         "unit": {
@@ -17030,6 +17014,284 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactThumbnailDraw504"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/artifacts/{artifact}/tune-told": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "told": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "ask"
+                            },
+                            "pin": {
+                              "minLength": 1,
+                              "maxLength": 4000,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "pin"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "missed"
+                            },
+                            "missed": {
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "wrote": {
+                              "type": "object",
+                              "properties": {
+                                "file": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "lines": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer"
+                                    },
+                                    "to": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                },
+                                "property": {
+                                  "type": "string",
+                                  "enum": [
+                                    "background-color",
+                                    "border-color",
+                                    "border-width",
+                                    "box-shadow",
+                                    "color",
+                                    "font-size",
+                                    "gap",
+                                    "margin",
+                                    "outline-color",
+                                    "outline-width",
+                                    "padding",
+                                    "radius"
+                                  ]
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "every",
+                                    "line"
+                                  ]
+                                },
+                                "sides": {
+                                  "type": "array",
+                                  "items": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "file",
+                                "from",
+                                "lines",
+                                "property",
+                                "scope",
+                                "sides",
+                                "to"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "missed",
+                            "wrote"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "unseen"
+                            },
+                            "wrote": {
+                              "type": "object",
+                              "properties": {
+                                "file": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "lines": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer"
+                                    },
+                                    "to": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                },
+                                "property": {
+                                  "type": "string",
+                                  "enum": [
+                                    "background-color",
+                                    "border-color",
+                                    "border-width",
+                                    "box-shadow",
+                                    "color",
+                                    "font-size",
+                                    "gap",
+                                    "margin",
+                                    "outline-color",
+                                    "outline-width",
+                                    "padding",
+                                    "radius"
+                                  ]
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "every",
+                                    "line"
+                                  ]
+                                },
+                                "sides": {
+                                  "type": "array",
+                                  "items": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "file",
+                                "from",
+                                "lines",
+                                "property",
+                                "scope",
+                                "sides",
+                                "to"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "wrote"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "told"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiInstancesByIdArtifactsByArtifactTuneTold",
+        "responses": {
+          "200": {
+            "description": "postApiInstancesByIdArtifactsByArtifactTuneTold 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactTuneTold200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiInstancesByIdArtifactsByArtifactTuneTold 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactTuneTold404"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiInstancesByIdArtifactsByArtifactTuneTold 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactTuneTold409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiInstancesByIdArtifactsByArtifactTuneTold 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactTuneTold422"
                 }
               }
             }
@@ -67677,10 +67939,16 @@
       "TuneProperty": {
         "type": "string",
         "enum": [
+          "background-color",
+          "border-color",
+          "border-width",
+          "box-shadow",
           "color",
           "font-size",
           "gap",
           "margin",
+          "outline-color",
+          "outline-width",
           "padding",
           "radius"
         ]
@@ -161812,6 +162080,441 @@
           "status",
           "title",
           "type"
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactTuneTold200": {
+        "type": "object",
+        "properties": {
+          "told": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "told"
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactTuneTold404": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-session-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactTuneTold409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "artifact-tune-not-served"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactTuneTold422": {
+        "anyOf": [
+          {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "artifact-shape"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              },
+              {
+                "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "errors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "expected": {},
+                  "found": {},
+                  "on": {
+                    "type": "string"
+                  },
+                  "property": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "enum": [
+                      "Validation Error"
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "on",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "files-asked-shape-hub"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "detail",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              },
+              {
+                "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "errors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "expected": {},
+                  "found": {},
+                  "on": {
+                    "type": "string"
+                  },
+                  "property": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "number",
+                    "enum": [
+                      422
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "enum": [
+                      "Validation Error"
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "validation"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "on",
+                  "status",
+                  "title",
+                  "type"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "artifact-shape"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "files-asked-shape-hub"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
         ]
       },
       "postApiInstancesByIdArtifactsByArtifactVerify200": {

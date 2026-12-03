@@ -40,32 +40,52 @@ const IMPORT_FROM =
 
 /** Each source file under `dir`, with its modified time, read once per change. */
 const kept = new Map<string, { mtime: number; text: string }>();
+/** Cached list of source files under a project root; cleared on file add/change/unlink. */
+const filesByRoot = new Map<string, string[]>();
+/** Cached (and in-flight) callersOf lookups keyed by root, file, and variants name. */
+const callersByKey = new Map<
+  string,
+  Promise<{ files: string[]; stamps: TuneStamp[] }>
+>();
 
-function sourceFiles(dir: string, into: string[] = []): string[] {
-  let names: string[];
+/** Invalidates cached source file lists and callers lookups when a source file moves or changes. */
+export function forgetCallers(file?: string): void {
+  callersByKey.clear();
+  filesByRoot.clear();
+  if (file) {
+    kept.delete(file);
+  } else {
+    kept.clear();
+  }
+}
+
+function walkSources(dir: string, into: string[] = []): string[] {
   try {
-    names = readdirSync(dir);
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const { name } = entry;
+      if (SKIPPED.has(name)) {
+        continue;
+      }
+      const path = join(dir, name);
+      if (entry.isDirectory()) {
+        walkSources(path, into);
+      } else if (entry.isFile() && SOURCE.test(name)) {
+        into.push(path);
+      }
+    }
   } catch {
     return into;
   }
-  for (const name of names) {
-    if (SKIPPED.has(name)) {
-      continue;
-    }
-    const path = join(dir, name);
-    let stat: ReturnType<typeof statSync>;
-    try {
-      stat = statSync(path);
-    } catch {
-      continue;
-    }
-    if (stat.isDirectory()) {
-      sourceFiles(path, into);
-    } else if (SOURCE.test(name)) {
-      into.push(path);
-    }
-  }
   return into;
+}
+
+function sourceFiles(root: string): string[] {
+  let list = filesByRoot.get(root);
+  if (!list) {
+    list = walkSources(root);
+    filesByRoot.set(root, list);
+  }
+  return list;
 }
 
 const textOfFile = (file: string): string => {
@@ -79,16 +99,32 @@ const textOfFile = (file: string): string => {
   return text;
 };
 
-/** The uses of variants function `name`, declared in `file`: their tags' stamps (from `root`) and their files. */
-export async function callersOf(
+async function fileImports(
+  reader: Reader,
+  one: string,
+  text: string,
+  target: string
+): Promise<boolean> {
+  const sources = [
+    ...new Set([...text.matchAll(IMPORT_FROM)].map((match) => match[1] ?? "")),
+  ];
+  if (sources.length === 0) {
+    return false;
+  }
+  const resolved = await Promise.all(
+    sources.map((source) => reader.resolve(source, one))
+  );
+  return resolved.includes(target);
+}
+
+async function computeCallers(
   root: string,
   reader: Reader,
   file: string,
   name: string
 ): Promise<{ files: string[]; stamps: TuneStamp[] }> {
-  const stamps: TuneStamp[] = [];
-  const files = new Set<string>();
   const word = new RegExp(`\\b${name.replace(/[$]/gu, "\\$")}\\b`, "u");
+  const candidates: { one: string; text: string }[] = [];
   for (const one of sourceFiles(root)) {
     if (one === file) {
       continue;
@@ -99,20 +135,19 @@ export async function callersOf(
     } catch {
       continue;
     }
-    if (!word.test(text)) {
-      continue;
+    if (word.test(text)) {
+      candidates.push({ one, text });
     }
-    const sources = [...text.matchAll(IMPORT_FROM)].map(
-      (match) => match[1] ?? ""
-    );
-    let imports = false;
-    for (const source of new Set(sources)) {
-      if ((await reader.resolve(source, one)) === file) {
-        imports = true;
-        break;
-      }
-    }
-    if (!imports) {
+  }
+  const matched = await Promise.all(
+    candidates.map(async ({ one, text }) =>
+      (await fileImports(reader, one, text, file)) ? one : null
+    )
+  );
+  const stamps: TuneStamp[] = [];
+  const files = new Set<string>();
+  for (const one of matched) {
+    if (!one) {
       continue;
     }
     files.add(relative(root, one));
@@ -132,6 +167,25 @@ export async function callersOf(
     }
   }
   return { files: [...files], stamps };
+}
+
+/** The uses of variants function `name`, declared in `file`: their tags' stamps (from `root`) and their files. */
+export function callersOf(
+  root: string,
+  reader: Reader,
+  file: string,
+  name: string
+): Promise<{ files: string[]; stamps: TuneStamp[] }> {
+  const key = `${root}\0${file}\0${name}`;
+  let pending = callersByKey.get(key);
+  if (!pending) {
+    pending = computeCallers(root, reader, file, name).catch((err) => {
+      callersByKey.delete(key);
+      throw err;
+    });
+    callersByKey.set(key, pending);
+  }
+  return pending;
 }
 
 /** The offsets of the tags in `code` whose attributes name `name`, or a top-level binding whose value does. */

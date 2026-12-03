@@ -84,7 +84,115 @@ export const tuneWords = {
   /** A source in a branch: it applies only while its condition holds. */
   whileHolds: (condition: string) => `Only while \`${condition}\`.`,
 
+  /** The grips on the chosen element, each named to a reader. */
+  grips: {
+    across: "Padding left and right",
+    down: "Padding top and bottom",
+    corner: "Corner radius",
+    gap: "Gap",
+    margin: "Margin",
+  },
+  /** A grip as a reader hears it: its name and the step it stands on. */
+  grip: (name: string, step: string) => (step ? `${name}, ${step}` : name),
+
   /** The pin the agent gets in place of a write Tune can't make: where, what, from → to, and why. */
   pin: (at: string, property: string, from: string, to: string, why: string) =>
     `Set ${property} on the element at ${at} from ${from} to ${to}. Tune couldn't write it: ${why}`,
+} as const;
+
+/**
+ * Tune's Controls face on a design graph or beside a preview (dashboard
+ * graph/tune/): the element's head and its scope switch, the three
+ * sections and their fields, a value the scope can't write, and the foot
+ * that keeps every change waiting.
+ */
+export const tuneFaceWords = {
+  /** Nothing chosen yet. */
+  empty: "Click anything on the drawing to tune it.",
+  /** The page reads the element a click chose, to a reader. */
+  reading: (name: string) => `Reading ${name}`,
+  /** The head's steps: out to the chosen element's parent, and back in toward where the click landed. */
+  selectParent: "Select parent",
+  selectChild: "Select child",
+  /** The switch of what a change moves, to a reader. */
+  scope: "What a change moves",
+  thisLine: "This line",
+  /** This line, with how many elements it moves in the element's frame. */
+  thisLineCount: (count: number) => `This line · ${count}`,
+  everyUse: "Every use",
+  /** Every use, with how many files use the place it writes. */
+  everyUseCount: (files: number) =>
+    `Every use · ${files} ${files === 1 ? "file" : "files"}`,
+  /** The files beyond the drawing Every use moves: the first few by name. */
+  beyond: (names: string[], rest: number) =>
+    rest > 0 ? `Also ${names.join(", ")} +${rest}` : `Also ${names.join(", ")}`,
+  sections: { spacing: "Spacing", shape: "Shape", text: "Text" },
+  rows: {
+    padding: "Padding",
+    margin: "Margin",
+    gap: "Gap",
+    radius: "Radius",
+    size: "Size",
+    colour: "Colour",
+    text: "Text",
+    fill: "Fill",
+    border: "Border",
+    outline: "Outline",
+    shadow: "Shadow",
+  },
+  /** Each field's name, to a reader. */
+  fields: {
+    paddingX: "Padding left and right",
+    paddingY: "Padding top and bottom",
+    margin: "Margin",
+    gap: "Gap",
+    radius: "Corner radius",
+    size: "Font size",
+    colour: "Text colour",
+    fill: "Background colour",
+    borderWidth: "Border width",
+    borderColor: "Border colour",
+    outlineWidth: "Outline width",
+    outlineColor: "Outline colour",
+    shadow: "Shadow",
+  },
+  /** A value written off the design system's steps, to a reader. */
+  offStep: (code: string) => `${code}, not a design token`,
+  /** Two places set the value: which one a change writes. */
+  setIn: "Set in",
+  /** The capsule over the chosen element: how many elements a change moves in its frame. */
+  moves: (count: number) => `Moves ${count} here`,
+  /** A value the scope can't write: the other scope, or the agent. */
+  useThisLine: "Change this line",
+  useEveryUse: "Change every use",
+  askAgent: "Ask the agent",
+  /** Ask the agent sent. */
+  asked: "Sent to the agent.",
+  /** The foot: the changes waiting on every element. */
+  changes: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
+  /** The widths a change covers. */
+  covers: (from: number | null, to: number | null) => {
+    if (from === null && to === null) {
+      return "Every width";
+    }
+    if (from === null) {
+      return `Under ${to} px`;
+    }
+    return to === null ? `${from} px and up` : `${from} to ${to - 1} px`;
+  },
+  resetAll: "Reset all",
+  keep: "Keep",
+  keepCount: (count: number) => `Keep ${count}`,
+  keeping: "Keeping",
+  /** What a keep wrote, once the page drew it. */
+  kept: (files: string[]) => `Kept in ${files.join(", ")}. Agent notified.`,
+  /** A kept change that didn't show on every element it should move. */
+  missed: (what: string, missed: number) =>
+    `${what} didn't show on ${missed} ${missed === 1 ? "element" : "elements"}. Agent notified.`,
+  /** The written files never reached the page. */
+  unseen: "Page didn't update. Agent notified.",
+  /** The stage answered a keep in no shape Tune reads. */
+  answerUnread: "Couldn't read the response.",
+  /** A keep the hub couldn't make. */
+  keepFailed: (why: string) => `Keep failed. ${why}`,
 } as const;
