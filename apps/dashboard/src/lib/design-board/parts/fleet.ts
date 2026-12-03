@@ -77,7 +77,7 @@ const SENDS: [text: string, minutes: number][] = [
 ];
 
 /** The asking session's delegates. */
-const DELEGATES = {
+export const DELEGATES = {
   /** At work: its card stands in the conversation. */
   working: idOf(30),
   /** Asking me to run a command on nimbus-build-02. */
