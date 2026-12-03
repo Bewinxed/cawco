@@ -3,7 +3,9 @@
   import { tv } from "#lib/utils.js";
 
   const tabPanelVariants = tv({
-    base: "focus-inset flex-1 rounded-lg type-body",
+    /* A panel coming into view fades in on the fast clock: shown again, it
+       leaves display none, which plays its animation again. */
+    base: "focus-inset flex-1 rounded-lg type-body motion-safe:animate-fade-in motion-safe:anim-dur-fast",
     variants: {
       layout: {
         /** A pane whose own scroller takes its height: a column that can shrink. */
