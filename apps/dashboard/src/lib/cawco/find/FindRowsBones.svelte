@@ -8,6 +8,7 @@
    * (SkeletonOf). Its box is a column the rows stand in as if it were not
    * there, so a reflow list still places each row.
    */
+  import { waitWords } from "@cawco/core/words/waits";
   import type { Snippet } from "svelte";
   import findRowBones from "#lib/components/ui/skeleton/bones/find-row.bones.json";
   import findRowPhoneBones from "#lib/components/ui/skeleton/bones/find-row-phone.bones.json";
@@ -52,6 +53,7 @@
 </script>
 
 <SkeletonOf
+  label={waitWords.results}
   bones={BONES[`find-row${reason ? "-reason" : ""}${phone ? "-phone" : ""}`]}
   class={className}
   column

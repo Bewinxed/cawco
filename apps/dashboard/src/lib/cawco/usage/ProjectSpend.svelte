@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CapPeriod, OnCap } from "@cawco/core/areas";
   import type { ProjectSpend } from "@cawco/core/project-conversation";
+  import { waitWords } from "@cawco/core/words/waits";
   import {
     projectSpend,
     projectsStore,
@@ -401,6 +402,7 @@
     </p>
   {:else}
     <SkeletonOf
+      label={waitWords.spend}
       loading={!spend}
       bones={usageProjectSpendBones}
       place="usage:project-spend"

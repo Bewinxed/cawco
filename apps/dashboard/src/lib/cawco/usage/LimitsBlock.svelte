@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import usageLimitsBones from "#lib/components/ui/skeleton/bones/usage-limits.bones.json";
   /**
@@ -136,6 +137,7 @@
   </h2>
 
   <SkeletonOf
+    label={waitWords.limits}
     count={claude ? claude.accounts.length : 0}
     loading={!read}
     bones={usageLimitsBones}

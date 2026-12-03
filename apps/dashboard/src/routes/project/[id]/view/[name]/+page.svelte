@@ -7,6 +7,7 @@
    * the app, the app's own task sheet.
    */
   import type { ProjectView } from "@cawco/core/views";
+  import { waitWords } from "@cawco/core/words/waits";
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { stageLabel } from "#lib/cawco/project-tasks.js";
@@ -137,6 +138,7 @@
     <!-- Until the views are read, the view's frame stands as its skeleton. -->
     <div class="data-waiting:h-64" data-waiting={!view || undefined}>
       <SkeletonOf
+        label={waitWords.view}
         bones={viewsFrameBones}
         fill
         loading={!view}

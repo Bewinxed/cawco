@@ -18,6 +18,7 @@
    */
   import { unhandled } from "@cawco/core/unhandled";
   import { decidesWords } from "@cawco/core/words/decides";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -282,6 +283,7 @@
         <RowFault again={() => who.load()} reason={who.read.reason} />
       {:else}
         <SkeletonOf
+          label={waitWords.choiceKinds}
           count={who.kinds.length}
           loading={who.read.state === "reading"}
           bones={decisionsKindsBones}

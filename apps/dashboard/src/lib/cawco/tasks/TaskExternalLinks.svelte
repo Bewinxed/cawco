@@ -35,6 +35,7 @@
    */
   import type { ExternalRef, LinkMode } from "@cawco/core/external-items";
   import { externalItemWords as words } from "@cawco/core/words/external-items";
+  import { waitWords } from "@cawco/core/words/waits";
   import { linkOfUrl } from "@cawco/providers/registry";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
   import type { TaskComment } from "#lib/cawco/project-tasks.js";
@@ -252,6 +253,7 @@
         >
           {#if glyph === "pending" || link.title}
             <SkeletonOf
+              label={waitWords.title}
               loading={glyph === "pending"}
               bones={tasksLinkTitleBones}
               place={"tasks:link-title"}

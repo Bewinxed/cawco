@@ -9,6 +9,7 @@
    * that fails says so; anything that throws stays inside this frame.
    */
   import { type ProjectView, VIEW_TOOLS } from "@cawco/core/views";
+  import { waitWords } from "@cawco/core/words/waits";
   import type { OpenUIError } from "@openuidev/lang-core";
   import { viewTool } from "#lib/cawco/views-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -85,6 +86,7 @@
          project's data. -->
     <div class="data-waiting:h-40" data-waiting={waiting || undefined}>
       <SkeletonOf
+        label={waitWords.view}
         bones={viewsFrameBones}
         fill
         loading={waiting}

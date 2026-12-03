@@ -12,6 +12,7 @@
    */
   import type { UsageHarness, UsageSummary } from "@cawco/core/usage/types";
   import { USAGE_HARNESSES } from "@cawco/core/usage/types";
+  import { waitWords } from "@cawco/core/words/waits";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import {
     TabItem,
@@ -285,6 +286,7 @@
           {:else}
             {@const i = USAGE_HARNESSES.indexOf(chart.harness)}
             <SkeletonOf
+              label={waitWords.history}
               loading={!ready}
               bones={usageHistoryPlotBones}
               place="usage:history-plot"

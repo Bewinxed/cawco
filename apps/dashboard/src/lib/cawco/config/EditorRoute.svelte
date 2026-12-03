@@ -8,6 +8,7 @@
    * read (a drill from its list) shows at once. If the hub refused the read,
    * the editor's frame says so where its sections would be.
    */
+  import { waitWords } from "@cawco/core/words/waits";
   import type { Snippet } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import viewsEditorBones from "#lib/components/ui/skeleton/bones/views-editor.bones.json";
@@ -63,6 +64,7 @@
     </EditorFrame>
   {:else}
     <SkeletonOf
+      label={waitWords.editor}
       class="flex-auto"
       column
       loading={!loaded}

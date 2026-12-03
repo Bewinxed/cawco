@@ -20,6 +20,7 @@
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { z } from "zod";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
@@ -353,6 +354,7 @@
   <!-- The frame's bones until the page has loaded, the frame mounted under
        them from the moment its address is known. -->
   <SkeletonOf
+    label={waitWords.decisionPage}
     bones={pageBones}
     class="flex-auto"
     column

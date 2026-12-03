@@ -10,6 +10,7 @@
   not in), it is the bones alone.
 -->
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import type { Snippet } from "svelte";
   import transcriptTurnsBones from "#lib/components/ui/skeleton/bones/transcript-turns.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -36,6 +37,7 @@
 <span class="sr-only" role="status">{loading ? "Reading transcript…" : ""}</span
 >
 <SkeletonOf
+  label={waitWords.transcript}
   class="flex-auto"
   bones={transcriptTurnsBones}
   column

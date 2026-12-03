@@ -130,6 +130,7 @@
   <div class="w-full" style:--card-cols={CARD_COLS}>
     {#key again}
       <SkeletonOf
+        label={"Loading sessions"}
         bones={BONES[piece]}
         count={rows}
         grid={CARDS}
@@ -147,7 +148,13 @@
 {:else if piece === "frame"}
   <div class="h-(--frame-tall) w-sm max-w-full" style:--frame-tall="{tall}px">
     {#key again}
-      <SkeletonOf bones={BONES.frame} fill {loading} {place}>
+      <SkeletonOf
+        label={"Loading page"}
+        bones={BONES.frame}
+        fill
+        {loading}
+        {place}
+      >
         <SkeletonPieces piece="frame" />
       </SkeletonOf>
     {/key}
@@ -156,6 +163,7 @@
   <div class="w-sm max-w-full">
     {#key again}
       <SkeletonOf
+        label={`Loading ${piece}`}
         bones={BONES[piece]}
         count={rows}
         empty={piece === "rows" ? rowsEmpty : undefined}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { deliverableKind } from "@cawco/core/deliverables";
   import { filesWords } from "@cawco/core/words/files";
+  import { waitWords } from "@cawco/core/words/waits";
   import { fileName } from "#lib/components/features/diff-language.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   /**
@@ -120,6 +121,7 @@
       {:else}
         <!-- The words as they are read stand as their captured skeleton. -->
         <SkeletonOf
+          label={waitWords.file}
           loading={content === null}
           bones={markdown
             ? projectsFolderFileMarkdownBones

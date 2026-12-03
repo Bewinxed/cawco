@@ -25,6 +25,7 @@
    * stays the page as it was and says why in the composer's line.
    */
   import { decisionsWords as words } from "@cawco/core/words/decisions";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
@@ -336,6 +337,7 @@
     {:else if read ? decided : summary !== undefined && isDecided(summary)}
       <!-- The record, its skeleton while a page the list had decided is read. -->
       <SkeletonOf
+        label={waitWords.record}
         loading={read === null}
         bones={decisionsRecordBones}
         place={`decisions:record:${projectId}:${name}`}
@@ -352,6 +354,7 @@
     {:else if !read || read.artifactId}
       <!-- The live page's frame, its bones while the page is read. -->
       <SkeletonOf
+        label={waitWords.decisionPage}
         bones={pageBones}
         class="flex-auto"
         column

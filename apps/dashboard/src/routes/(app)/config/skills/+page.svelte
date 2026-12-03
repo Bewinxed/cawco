@@ -11,6 +11,7 @@
   } from "@cawco/core/fleet";
   import { routinesWords } from "@cawco/core/words/routines";
   import { skillsWords as words } from "@cawco/core/words/skills";
+  import { waitWords } from "@cawco/core/words/waits";
   import {
     deleteMarketplace,
     deletePlugin,
@@ -740,6 +741,7 @@
               />
               {#if historyOf === row.name}
                 <SkeletonOf
+                  label={waitWords.versions}
                   count={versionsOf[row.name]?.length}
                   loading={versionsOf[row.name] === undefined &&
                     !versionsFailed[row.name]}
@@ -876,6 +878,7 @@
                   <RowFault reason={unread[row.name]} />
                 {:else}
                   <SkeletonOf
+                    label={waitWords.skills}
                     count={listings[row.name]?.length}
                     loading={reading[row.name] === true}
                     bones={viewsMarketplaceListingBones}

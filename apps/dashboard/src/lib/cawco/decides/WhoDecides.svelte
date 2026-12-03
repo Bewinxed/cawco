@@ -30,6 +30,7 @@
   import type { Member } from "@cawco/core/decides";
   import { configureWords } from "@cawco/core/words/configure";
   import { decidesWords } from "@cawco/core/words/decides";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
@@ -112,6 +113,7 @@
     <!-- Each member's card waits as the roster's own grid of them, Add a
          member's cell with them. -->
     <SkeletonOf
+      label={waitWords.members}
       bones={decisionsRosterMemberBones}
       count={who.members.length + 1}
       grid={ROSTER_GRID}
@@ -179,6 +181,7 @@
   >
     <div class="flex flex-col gap-space-4" style:--roster-cols={ROSTER_COLS}>
       <SkeletonOf
+        label={waitWords.project}
         loading={!project}
         bones={decisionsWhoCrumbsBones}
         place={`decisions:who-crumbs:${projectId}`}
@@ -190,6 +193,7 @@
         style:--head-cols="minmax(0, 1fr) auto"
       >
         <SkeletonOf
+          label={waitWords.whoDecides}
           loading={!ready}
           bones={decisionsWhoHeadBones}
           place={`decisions:who-head:${projectId}`}

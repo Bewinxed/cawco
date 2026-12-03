@@ -18,6 +18,7 @@
    * their final places.
    */
   import { configureWords } from "@cawco/core/words/configure";
+  import { waitWords } from "@cawco/core/words/waits";
   import { onMount, type Snippet, untrack } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -210,6 +211,7 @@
            mounts), and are handed over in their final places. Held at the
            kept height, the skeleton takes the body's room left over. -->
       <SkeletonOf
+        label={waitWords.editor}
         class={veiled && card !== null
           ? "min-w-0 shrink grow basis-0"
           : "min-w-0"}

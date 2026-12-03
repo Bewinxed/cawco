@@ -20,6 +20,7 @@
 
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import pickersDirectoryRowsBones from "#lib/components/ui/skeleton/bones/pickers-directory-rows.bones.json";
@@ -212,6 +213,7 @@
               >
             {:else}
               <SkeletonOf
+                label={waitWords.directory}
                 count={dirs.length}
                 {loading}
                 bones={pickersDirectoryRowsBones}

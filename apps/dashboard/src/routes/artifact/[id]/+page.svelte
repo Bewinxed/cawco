@@ -6,6 +6,7 @@
      artifact's own origin, a page at its own place (hub server.ts
      `tabTarget`). -->
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
@@ -79,6 +80,7 @@
       </div>
     {:else}
       <SkeletonOf
+        label={waitWords.artifact}
         bones={paneBones}
         class="flex-1"
         column

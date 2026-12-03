@@ -45,6 +45,7 @@
   import { projectWords } from "@cawco/core/words/project";
   import { settingsViewWords } from "@cawco/core/words/settings-view";
   import { viewsWords } from "@cawco/core/words/views";
+  import { waitWords } from "@cawco/core/words/waits";
   import { onMount, type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
@@ -1773,6 +1774,7 @@
          skeleton. -->
     <div class="data-waiting:h-64" data-waiting={!view || undefined}>
       <SkeletonOf
+        label={waitWords.view}
         bones={viewsFrameBones}
         fill
         loading={!view}
@@ -1979,6 +1981,7 @@
     <!-- Until Caw's project is read, the empty board stands as its
          captured skeleton. -->
     <SkeletonOf
+      label={waitWords.board}
       loading={!lead.project}
       bones={projectsEmptyBoardBones}
       place="projects:empty-board:{projectId}"
@@ -2045,6 +2048,7 @@
     <!-- What is left is the Calendar, its week standing as its skeleton
          until the dated tasks are read. -->
     <SkeletonOf
+      label={waitWords.calendar}
       bones={projectsCalendarBones}
       loading={!(dateField && board.dated)}
       place="projects:calendar"
@@ -2350,6 +2354,7 @@
       >
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}
           <SkeletonOf
+            label={waitWords.tasks}
             loading
             bones={projectsBoardColumnBones}
             place="projects:board-column"
@@ -2368,6 +2373,7 @@
         {#if shown === "awaiting"}
           <div class="h-64" out:revealOut>
             <SkeletonOf
+              label={waitWords.view}
               bones={viewsFrameBones}
               fill
               loading

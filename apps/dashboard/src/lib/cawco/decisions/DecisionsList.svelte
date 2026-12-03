@@ -8,6 +8,7 @@
    * search waits.
    */
   import { decisionsWords as words } from "@cawco/core/words/decisions";
+  import { waitWords } from "@cawco/core/words/waits";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import decisionsListBones from "#lib/components/ui/skeleton/bones/decisions-list.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -70,6 +71,7 @@
   </div>
 
   <SkeletonOf
+    label={waitWords.decisions}
     count={pages ? rowsShown(pages) : undefined}
     loading={pages === null}
     bones={decisionsListBones}

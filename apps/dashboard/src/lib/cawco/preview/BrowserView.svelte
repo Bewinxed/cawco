@@ -59,6 +59,7 @@
   import { FORMS, screenHeight } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
   import { commonWords } from "@cawco/core/words/common";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
@@ -1461,6 +1462,7 @@
         >
           <div class="absolute inset-0">
             <SkeletonOf
+              label={waitWords.page}
               bones={pageBones}
               fill
               loading

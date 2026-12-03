@@ -55,6 +55,7 @@
    */
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { ArtifactSummary } from "@cawco/core/protocol";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap } from "svelte/reactivity";
@@ -281,6 +282,7 @@
     style:--gutter={GUTTER}
   >
     <SkeletonOf
+      label={waitWords.artifacts}
       bones={cardBones}
       count={ghosts}
       grid="grid grid-cols-[repeat(auto-fill,minmax(var(--card-min),1fr))] items-start gap-space-2"

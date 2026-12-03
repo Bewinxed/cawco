@@ -14,6 +14,7 @@
   import { sheetWords } from "@cawco/core/words/sheet";
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Portal } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
   import {
@@ -1273,6 +1274,7 @@
         class="absolute inset-0 animate-fade-in anim-delay-loop group-data-ready/cover:animation-paused"
       >
         <SkeletonOf
+          label={waitWords.preview}
           bones={pageBones}
           fill
           loading={well.kind === "loading"}

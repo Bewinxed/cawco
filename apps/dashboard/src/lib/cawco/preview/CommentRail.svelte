@@ -57,6 +57,7 @@
    */
   import { commentWords as said } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
+  import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import RegionBoundary from "#lib/cawco/RegionBoundary.svelte";
@@ -927,6 +928,7 @@
            Dress Rule), at that row's height, so the list holds still as it
            lands; SkeletonOf hands over to the rows in place. -->
       <SkeletonOf
+        label={waitWords.comments}
         bones={commentRowsBones}
         count={shown.length}
         empty={commentRowsEmpty}

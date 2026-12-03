@@ -30,6 +30,7 @@
     UsageSummaryRow,
   } from "@cawco/core/usage/types";
   import { USAGE_HARNESSES } from "@cawco/core/usage/types";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import {
@@ -401,6 +402,7 @@
     <ReadFailed {read} said="Could not read where it goes. {failed}" />
   {:else}
     <SkeletonOf
+      label={waitWords.spend}
       count={empty ? 0 : rowCount}
       loading={!view}
       bones={usageWhereItGoesBones}

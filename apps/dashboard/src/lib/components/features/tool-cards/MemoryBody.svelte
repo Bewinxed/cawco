@@ -1,6 +1,7 @@
 <script lang="ts">
   import { shortId } from "@cawco/core/short-id";
   import { memoryResult } from "@cawco/core/tool-presentation";
+  import { waitWords } from "@cawco/core/words/waits";
   import {
     type FleetMemoryVersion,
     memoryDocsNow,
@@ -244,6 +245,7 @@
       data-loading={before.kind === "loading" || undefined}
     >
       <SkeletonOf
+        label={waitWords.diff}
         bones={pickersDiffBones}
         fill
         loading={before.kind === "loading"}
@@ -283,6 +285,7 @@
     </p>
   {:else if action === "list_docs"}
     <SkeletonOf
+      label={waitWords.documents}
       count={listed.kind === "docs" ? listed.docs.length : undefined}
       loading={listed.kind === "loading"}
       bones={pickersMemoryDocsBones}
