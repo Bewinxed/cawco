@@ -28,8 +28,10 @@
  *   in use, never to a desk tab.
  * - **The reading room** (`room`): what this device is (phone, tablet,
  *   desk, from its pointer and viewport) and, for each chat drawn, the
- *   width of its transcript column and of its composer, as ResizeObservers
- *   on them say ({@link measureRoom}), rounded to {@link ROOM_STEP_PX}. The
+ *   widths a reply has there (its column, which its words and a block short
+ *   of `full` stand in, and the turn's whole width, which a `full` block
+ *   takes) and its composer's, as ResizeObservers on them say
+ *   ({@link measureRoom}), rounded to {@link ROOM_STEP_PX}. The
  *   hub names the room of the device the person read on last in each turn's
  *   presence line, so an agent places a block in its reply or a page in the
  *   panel by it. A change is said once the widths settle
@@ -184,10 +186,14 @@ const formNow = (): DeviceForm => {
     : "tablet";
 };
 
-/** A box the room is read from: a chat's transcript column, or the composer writing to it. */
+/**
+ * A box the room is read from: an empty reply frame in a chat's transcript
+ * (`measure`, a reply's column as the CSS resolves it), the transcript's
+ * list (`full`, the turn's whole width), or the composer writing to it.
+ */
 interface RoomBox {
   readonly chat: () => string;
-  readonly part: "transcript" | "composer";
+  readonly part: "measure" | "full" | "composer";
   /** Its width, CSS px; 0 until a frame has laid it out. */
   px: number;
 }
@@ -224,15 +230,17 @@ const roomNow = (): ReadingRoom & { chats: ChatRoom[] } => {
       ...(docked ? [docked] : []),
     ]),
   ].flatMap((sessionId): ChatRoom[] => {
-    const transcriptPx = widthOf("transcript", sessionId);
-    if (transcriptPx === undefined) {
+    const measurePx = widthOf("measure", sessionId);
+    const fullPx = widthOf("full", sessionId);
+    if (measurePx === undefined || fullPx === undefined) {
       return [];
     }
     const composerPx = widthOf("composer", sessionId);
     return [
       {
         sessionId,
-        transcriptPx,
+        measurePx,
+        fullPx,
         ...(composerPx === undefined ? {} : { composerPx }),
       },
     ];
@@ -250,9 +258,8 @@ const roomMoved = (): void => {
 };
 
 /**
- * A box the room is read from, as an attachment: a chat's transcript column
- * (`transcript`, its content width) or the composer writing to it
- * (`composer`), `chat` naming the chat it is for now. Its width is read by
+ * A box the room is read from, as an attachment ({@link RoomBox}), `chat`
+ * naming the chat it is for now. Its width is read by
  * the dashboard's one size observer (`frameSize`), and let go of as it
  * leaves.
  */

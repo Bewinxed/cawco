@@ -20199,18 +20199,23 @@
                               "minimum": 0,
                               "type": "integer"
                             },
+                            "fullPx": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "measurePx": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
                             "sessionId": {
                               "minLength": 1,
                               "type": "string"
-                            },
-                            "transcriptPx": {
-                              "minimum": 0,
-                              "type": "integer"
                             }
                           },
                           "required": [
-                            "sessionId",
-                            "transcriptPx"
+                            "fullPx",
+                            "measurePx",
+                            "sessionId"
                           ]
                         }
                       },

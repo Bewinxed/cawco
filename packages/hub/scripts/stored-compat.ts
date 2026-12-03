@@ -165,6 +165,11 @@ const REWRITES: readonly Rewrite[] = [
     migration: "0497_memory_cut",
     why: "the curator role is gone: a spawn owed to a curator run loses its role, and the session spawns as the delegate it reads as",
   },
+  {
+    column: "presence_clients.room",
+    migration: "0510_reading_room_widths",
+    why: "a room said one width per chat (transcriptPx, the list's, past a reply's column on a wide monitor) and reads into neither measurePx nor fullPx: every stored room is dropped, and each tab says its room again on its next beat",
+  },
 ];
 
 type Schema = Record<string, unknown>;

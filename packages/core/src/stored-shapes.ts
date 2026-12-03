@@ -4740,8 +4740,9 @@ export type ProviderSigninResultOutput = z.output<
 const ChatRoomShape = declared(
   z.object({
     composerPx: z.number().optional(),
+    fullPx: z.number(),
+    measurePx: z.number(),
     sessionId: z.string(),
-    transcriptPx: z.number(),
   }),
   "ChatRoom",
   "packages/core/src/notifications.ts"

@@ -3515,6 +3515,13 @@
       "when": 1796285079559,
       "tag": "0509_reading_room",
       "breakpoints": true
+    },
+    {
+      "idx": 510,
+      "version": "6",
+      "when": 1796285556615,
+      "tag": "0510_reading_room_widths",
+      "breakpoints": true
     }
   ]
 }
