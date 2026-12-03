@@ -1,10 +1,10 @@
 /**
- * Fleet watch (Projects spec §5.3, D5): the hub reads every session's stream
- * for a loop or a stall with code alone, and only a yes from Jev, or a second
- * signal, starts one triage run that decides once. Its word goes to the
- * session's steward; a session is never told about itself. The hub's side is
- * packages/hub `fleet-watch.ts`; these are the words and shapes every screen
- * shares.
+ * Fleet watch (Projects spec §5.3, D5; tsk-642): the hub reads every
+ * session's stream for a loop or a stall in code, Jev judging only a
+ * semantic loop, and a signal climbs a ladder, each rung once: the session
+ * itself, its steward (Caw's hearing being one overseer run that decides
+ * once), then the person. The hub's side is packages/hub `fleet-watch.ts`;
+ * these are the words and shapes every screen shares.
  */
 
 import { NO_REPLY_TOOL } from "./no-reply";

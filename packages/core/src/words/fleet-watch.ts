@@ -53,3 +53,27 @@ export const triageWords = {
   /** It decided after the session moved on: nothing was done. */
   movedOn: "It moved on before triage decided",
 } as const;
+
+/** What a rung of the ladder did, as the tail of a fleet-watch line. */
+export const rungWords = {
+  /** Rung 1: the session itself was told. */
+  self: "told it",
+  /** Rung 2: its steward, by name, was told. */
+  steward: (name: string): string => `told ${name}`,
+  /** Rung 3: the person was told. */
+  person: "told you",
+} as const;
+
+/** Settings' words for fleet watch: how it steps in, and when each signal opens. */
+export const watchWords = {
+  note: "Reads every session's stream for a loop or a stall. It tells the session first, then its lead, then you.",
+  limits: (limits: typeof FLEET_WATCH_LIMITS, jev: boolean): string[] => [
+    `Same call, same result ${limits.sameCall} times in a row`,
+    `Same error ${limits.sameError} times in ${limits.errorTurns} turns`,
+    `Same change to a file ${limits.sameCall} times`,
+    `No output for ${limits.stallMinutes} min in a running turn`,
+    jev
+      ? `After ${limits.quietTurns} working turns with no progress, Jev judges whether it loops.`
+      : "Jev is off: the signals above still work.",
+  ],
+} as const;
