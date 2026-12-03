@@ -5,7 +5,8 @@
   /** Its callers' looks. `row` (the default): the row's own ink, the
       selected ink while its row is chosen. `live`: a live count in the live
       pair, which turns to the attention pair while something is blocked
-      (`data-blocked`); its ink is its own, whatever the row's state. */
+      (`data-blocked`); its ink is its own, whatever the row's state. Its
+      colours move between the pairs as Badge's do (`transition-control`). */
   const sidebarMenuBadgeVariants = tv({
     variants: {
       tone: {
@@ -42,7 +43,7 @@
     "pointer-events-none absolute inset-y-0 end-space-1 my-auto flex h-icon-lg min-w-icon-lg",
     "select-none items-center justify-center",
     "rounded-xs px-space-1",
-    "num type-meta",
+    "num type-meta transition-control",
     sidebarMenuBadgeVariants({ tone }),
     className
   )}
