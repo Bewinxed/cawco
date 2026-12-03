@@ -157,6 +157,21 @@ export interface TaskAttempt {
   workItemId: string;
 }
 
+/**
+ * A session a trigger on a task started (core triggers.ts: a fresh session
+ * whose work item names the task as its thing), which is no attempt at it:
+ * its pane lists it with the attempts, for as long as its item is kept.
+ */
+export interface TaskTriggerRun {
+  /** When it ended, ms epoch; null while it is live. */
+  endedAt: number | null;
+  /** The session it ran in. */
+  instanceId: string;
+  /** When it was filed, ms epoch. */
+  startedAt: number;
+  state: WorkItemState;
+}
+
 /** One wait, settled or not, as every reader shows it. */
 export interface WaitState {
   /**

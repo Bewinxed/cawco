@@ -28,6 +28,7 @@ import type {
   TaskReviewRead,
   TaskSummary,
   TaskTimes,
+  TaskTriggerRun,
   TaskWait,
 } from "@cawco/core/task-views";
 import type { IssueTracker, TrackerDirection } from "@cawco/core/trackers";
@@ -202,6 +203,8 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   stage: string;
   title: string;
   todos: Todo[];
+  /** The sessions a trigger on it started, newest first: no attempts, listed beside them. */
+  triggerRuns: TaskTriggerRun[];
   type: string | null;
   waitsOn: string[];
 }

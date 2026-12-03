@@ -65299,6 +65299,32 @@
           "text"
         ]
       },
+      "TaskTriggerRun": {
+        "description": "A session a trigger on a task started (core triggers.ts: a fresh session\nwhose work item names the task as its thing), which is no attempt at it:\nits pane lists it with the attempts, for as long as its item is kept.",
+        "type": "object",
+        "properties": {
+          "endedAt": {
+            "description": "When it ended, ms epoch; null while it is live.",
+            "type": "number"
+          },
+          "instanceId": {
+            "description": "The session it ran in.",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "When it was filed, ms epoch.",
+            "type": "number"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkItemState"
+          }
+        },
+        "required": [
+          "instanceId",
+          "startedAt",
+          "state"
+        ]
+      },
       "TaskView": {
         "description": "One task, its file read whole, and what its attempts and edges say.",
         "type": "object",
@@ -65566,6 +65592,13 @@
               "$ref": "#/components/schemas/TaskTodo"
             }
           },
+          "triggerRuns": {
+            "description": "The sessions a trigger on it started, newest first: no attempts, listed beside them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTriggerRun"
+            }
+          },
           "type": {
             "type": "string"
           },
@@ -65629,6 +65662,7 @@
           "stage",
           "title",
           "todos",
+          "triggerRuns",
           "unblocks",
           "updatedAt",
           "waits",
@@ -199195,6 +199229,13 @@
               "$ref": "#/components/schemas/TaskTodo"
             }
           },
+          "triggerRuns": {
+            "description": "The sessions a trigger on it started, newest first: no attempts, listed beside them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTriggerRun"
+            }
+          },
           "type": {
             "type": "string"
           },
@@ -199258,6 +199299,7 @@
           "stage",
           "title",
           "todos",
+          "triggerRuns",
           "unblocks",
           "updatedAt",
           "waits",

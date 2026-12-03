@@ -22,7 +22,15 @@ export type Parent = Pick<
   | "projectId"
   | "sessionId"
   | "title"
-> & { harness: HarnessKind | null };
+> & {
+  /**
+   * The session it is about, where the hub starts it about one that did
+   * not start it (a design check's builder): its row's `aboutInstanceId`,
+   * which nests it there in the rails.
+   */
+  about?: string;
+  harness: HarnessKind | null;
+};
 
 /** The parent id a routine's runs carry, on their item and their session's row. */
 const routineParentId = (routineId: string): string =>
@@ -51,15 +59,18 @@ export const isVerifierParent = (id: string | null | undefined): boolean =>
 /**
  * A design check's verifier's parent: the builder's item, in its project,
  * its workspace cut from the builder's (so its clone holds the builder's
- * commits), under the check's name.
+ * commits), under the check's name, about the builder's session.
  */
 export const verifierParent = (builder: {
   cwd: string;
+  /** The builder's session, which the check is about. */
+  instanceId: string | undefined;
   itemId: string;
   machineId: string;
   projectId: string;
 }): Parent => ({
   id: `${VERIFIER_PARENT}${builder.itemId}`,
+  ...(builder.instanceId ? { about: builder.instanceId } : {}),
   projectId: builder.projectId,
   machineId: builder.machineId,
   cwd: builder.cwd,
