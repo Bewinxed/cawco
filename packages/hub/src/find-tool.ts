@@ -49,6 +49,7 @@ import {
   type FindMoment,
   type FindResult,
   type MomentAuthor,
+  sessionKey,
   type TranscriptTurn,
   type TranscriptTurns,
   type TranscriptTurnsQuery,
@@ -244,6 +245,8 @@ export interface FindToolDeps {
   machines: () => { id: string; name: string }[];
   /** The projects, by id and name. */
   projects: () => { id: string; name: string }[];
+  /** Every session the person purged, by find-index.ts `sessionKey`: what `around` never reads. */
+  purged: () => ReadonlySet<string>;
   /** Every harness session id a held session went by, its current one first. */
   sessionIds: (instanceId: string) => string[];
 }
@@ -935,11 +938,22 @@ export const createFindTool = (deps: FindToolDeps) => {
   /**
    * What `around` reads for an id: a session the hub holds, or a
    * session it never started (`<machine id>:<harness session id>`, as find
-   * names one); undefined for anything else.
+   * names one); undefined for anything else. A session the person purged
+   * is never read: the hub drops its row with the purge, so its id falls to
+   * the second form, while its machine's index holds its words until
+   * `forget` runs (PRD §5.4: `purged_sessions` covers that window).
    */
   const targetOf = (id: string, signal: AbortSignal) => {
+    const purged = deps.purged();
     const row = deps.instance(id);
     if (row) {
+      const held = deps.sessionIds(id);
+      const sessions = held.filter(
+        (each) => !purged.has(sessionKey(row.machineId, each))
+      );
+      if (held.length > 0 && sessions.length === 0) {
+        return;
+      }
       const machine = machineName(row.machineId);
       return {
         header: {
@@ -953,7 +967,7 @@ export const createFindTool = (deps: FindToolDeps) => {
         read: (centre: Centre, side: number, chars: number) =>
           conversationTurns(
             signal,
-            { id, machineId: row.machineId, sessions: deps.sessionIds(id) },
+            { id, machineId: row.machineId, sessions },
             centre,
             side,
             chars
@@ -961,7 +975,11 @@ export const createFindTool = (deps: FindToolDeps) => {
       };
     }
     const [machineId, sessionId, ...rest] = id.split(":");
-    if (!(machineId && sessionId) || rest.length > 0) {
+    if (
+      !(machineId && sessionId) ||
+      rest.length > 0 ||
+      purged.has(sessionKey(machineId, sessionId))
+    ) {
       return;
     }
     const machine = machineName(machineId);

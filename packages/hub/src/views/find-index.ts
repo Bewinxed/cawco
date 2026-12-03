@@ -14,6 +14,7 @@
  * project's, machine's or task's every entry that names it.
  */
 import { detach } from "@cawco/core/detach";
+import { sessionKey } from "@cawco/core/find";
 import { machineLabel } from "@cawco/core/machine-names";
 import { DAY_MS } from "@cawco/core/time";
 import type { StageKind } from "@cawco/core/views";
@@ -47,10 +48,6 @@ const KEYS_PER_READ = 500;
 
 /** How long a project's stage kinds are kept before they are read again, ms. */
 const STAGES_FRESH_MS = 30_000;
-
-/** A purged or hub-made session's key: its machine and harness session id. */
-export const sessionKey = (machineId: string, sessionId: string): string =>
-  `${machineId}:${sessionId}`;
 
 /** A conversation as the names hold it: its row, its entry and the sessions it started. */
 export interface Held {
