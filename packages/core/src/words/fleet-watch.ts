@@ -82,6 +82,8 @@ export const watchWords = {
 export const causeWords = {
   /** Its task was filed. */
   filed: "filed as a task",
+  /** Its task was done before this session started: moved back. */
+  regressed: "its cause came back, so its task was reopened",
   /** An unclear or impossible brief went back to its writer. */
   brief: "its brief went back to whoever wrote it",
   /** Why a cause's overseer run was woken, after the session's link. */
@@ -89,5 +91,6 @@ export const causeWords = {
     second: "is the second session on a cause not yet diagnosed",
     steward: "kept on after it was told",
     person: "kept on after its steward was told",
+    regression: "hit a cause that came back after its fix",
   },
 } as const;

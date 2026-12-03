@@ -8,7 +8,7 @@ import type {
   FleetWatchSignal,
   HitClose,
 } from "@cawco/core/fleet-watch";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { fleetWatchCauses, fleetWatchHits } from "./schema";
 
@@ -71,6 +71,8 @@ export interface FleetWatchDb {
   readonly setCauseIssue: (key: CauseKey, url: string) => void;
   /** The task filed for a cause, set once: true when this call set it. */
   readonly setCauseTask: (key: CauseKey, taskId: string) => boolean;
+  /** The causes judged CawCo's bug whose task is filed and no issue posted yet: the drafts. */
+  readonly unposted: () => FleetCauseRow[];
 }
 
 export const fleetWatchDb = (db: BunSQLiteDatabase): FleetWatchDb => {
@@ -169,6 +171,18 @@ export const fleetWatchDb = (db: BunSQLiteDatabase): FleetWatchDb => {
         }
         return { cause: kept, hit: made };
       }),
+    unposted: () =>
+      db
+        .select()
+        .from(fleetWatchCauses)
+        .where(
+          and(
+            eq(fleetWatchCauses.verdict, "cawco-bug"),
+            isNotNull(fleetWatchCauses.taskId),
+            isNull(fleetWatchCauses.issueUrl)
+          )
+        )
+        .all(),
     setCauseIssue: (key, url) => {
       db.update(fleetWatchCauses)
         .set({ issueUrl: url })

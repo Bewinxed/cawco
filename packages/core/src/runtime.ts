@@ -10,12 +10,23 @@ import { writeStateFile } from "./state-file";
 
 declare const __CAWCO_VERSION__: string | undefined;
 declare const __CAWCO_COMMIT__: string | undefined;
+declare const __CAWCO_COMMITTED_AT__: number | null | undefined;
 export const standalone =
   typeof Bun !== "undefined" && Bun.isStandaloneExecutable;
 export const runtimeVersion =
   typeof __CAWCO_VERSION__ === "string" ? __CAWCO_VERSION__ : "0.0.0-dev";
 export const runtimeCommit =
   typeof __CAWCO_COMMIT__ === "string" ? __CAWCO_COMMIT__ : undefined;
+/**
+ * When the commit this build is of was committed, ms epoch (scripts
+ * build-binary.ts): how new the code it runs is, as a fix's close is
+ * compared against (hub usability-feedback.ts). Undefined outside a
+ * release build.
+ */
+export const runtimeCommittedAt =
+  typeof __CAWCO_COMMITTED_AT__ === "number"
+    ? __CAWCO_COMMITTED_AT__
+    : undefined;
 /**
  * The hub ↔ agent contract this build speaks, reported by every build at
  * register and in `/health`, and carried by a release's manifest. Epoch 2: a

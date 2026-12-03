@@ -398,6 +398,21 @@ const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
 prove<[typeof TestHarnesses extends typeof RealHarnesses ? true : false]>();
 
 /**
+ * When `commit` was committed, ms epoch: what a build says of the code it
+ * holds (core runtime.ts `runtimeCommittedAt`); undefined for a name that
+ * is no commit here (the bundle check's).
+ */
+const committedAt = (commit: string): number | undefined => {
+  const shown = Bun.spawnSync(["git", "show", "-s", "--format=%ct", commit], {
+    cwd: ROOT,
+    env: process.env,
+    stderr: "ignore",
+  });
+  const seconds = Number(shown.stdout.toString().trim());
+  return shown.exitCode === 0 && seconds > 0 ? seconds * 1000 : undefined;
+};
+
+/**
  * The bundle of a binary, every compile's and the bundle check's
  * (binary-bundle-check.ts): resolution, the modules a variant links in place
  * of others, and what the code reads at build time. `assetsSource` is the
@@ -450,6 +465,9 @@ export const binaryBundle = (
       __CAWCO_RELEASE__: "true",
       __CAWCO_VERSION__: JSON.stringify(options.version),
       __CAWCO_COMMIT__: JSON.stringify(options.commit),
+      __CAWCO_COMMITTED_AT__: JSON.stringify(
+        committedAt(options.commit) ?? null
+      ),
       "process.env.NODE_ENV": '"production"',
     },
     plugins: [
