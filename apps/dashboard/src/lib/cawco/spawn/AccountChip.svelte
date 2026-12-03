@@ -34,6 +34,7 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
+  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /**
    * The New session form's account chip, among the chosen model's tool
    * chips after effort and permissions: the account the session will run
@@ -108,8 +109,12 @@
     <button
       data-slot="option"
       aria-selected={tool.value === null}
-      class="group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 rounded-sm border-none border-current press-tint bg-transparent px-space-3 py-space-2 text-start text-tx select-none transition-control"
+      class={menuItemVariants({
+        class:
+          "group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 press-tint px-space-3 py-space-2 text-start text-tx select-none",
+      })}
       data-account-option="auto"
+      data-menu-item
       onclick={() => pick(null)}
       role="option"
       style:--cols="var(--spacing-icon-md) minmax(0, 1fr) var(--spacing-icon-md)"
@@ -130,8 +135,12 @@
       <button
         data-slot="option"
         aria-selected={tool.value === option.id}
-        class="group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 rounded-sm border-none border-current press-tint bg-transparent px-space-3 py-space-2 text-start text-tx select-none transition-control"
+        class={menuItemVariants({
+          class:
+            "group grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-space-3 press-tint px-space-3 py-space-2 text-start text-tx select-none",
+        })}
         data-account-option={option.id}
+        data-menu-item
         disabled={option.disabled}
         onclick={() => pick(option.id)}
         role="option"

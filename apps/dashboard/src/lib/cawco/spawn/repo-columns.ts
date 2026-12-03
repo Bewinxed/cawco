@@ -23,4 +23,4 @@ export const REPO_END =
   "calc(var(--spacing-space-2) + var(--spacing-space-3) + 2 * var(--border-w) - var(--gutter))";
 /** A row: its lead, name and description, lock and time on the list's columns (a subgrid). */
 export const ROW =
-  "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-space-1 rounded-sm border-none bg-transparent py-space-2 pe-(--repo-end) ps-0 text-start select-none";
+  "group mark-line col-span-full grid grid-cols-subgrid items-center gap-y-space-1 rounded-sm py-space-2 pe-(--repo-end) ps-0 text-start select-none";

@@ -481,8 +481,6 @@
 :where(.after\:transition-\[background-color\])::after,
 :where(.after\:w-space-1)::after,
 :where(.after\:w-space-3)::after,
-:where(.coarse\:after\:end-\(--hit-end\))::after,
-:where(.coarse\:after\:start-\(--hit-start\))::after,
 :where(
   .data-\[direction\=vertical\]\:after\:-translate-y-1\/2[data-direction="vertical"]
 )::after,

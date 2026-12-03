@@ -3,6 +3,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
+  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /** Project chip + popover (§1.4, §2.7): pick, clear, or create a project. */
   import {
     IconAdd as Add,
@@ -91,6 +92,7 @@
   {onchange}
   {open}
   rows="[data-fh]"
+  selected={'[aria-pressed="true"]'}
   triggerClass={chipVariants({
     variant: "setting",
     tone: project ? undefined : "muted",
@@ -144,7 +146,7 @@
         <input
           aria-label={spawnWords.project.name}
           autocapitalize="off"
-          class="type-body min-w-0 flex-1 border-none border-current bg-transparent p-0 text-tx placeholder:text-tx-2"
+          class="type-body min-w-0 flex-1 p-0 text-tx placeholder:text-tx-2"
           oninput={(event) => onName(event.currentTarget.value)}
           placeholder={spawnWords.project.name}
           spellcheck="false"
@@ -159,7 +161,7 @@
         <input
           aria-label={spawnWords.project.path}
           autocapitalize="off"
-          class="min-w-0 flex-1 border-none border-current bg-transparent p-0 font-(family-name:--font-mono) type-body text-tx placeholder:text-tx-2"
+          class="min-w-0 flex-1 p-0 font-(family-name:--font-mono) type-body text-tx placeholder:text-tx-2"
           oninput={(event) => {
             if (draft) {
               draft = { ...draft, path: event.currentTarget.value };
@@ -208,8 +210,12 @@
       <button
         data-slot="row"
         aria-pressed={on}
-        class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 rounded-xs border-none border-current bg-transparent px-space-2 py-space-2 text-start text-tx transition-[background-color] duration-(--duration-base) ease-out aria-pressed:bg-ui aria-pressed:text-accent motion-safe:transition-[background-color,transform]"
+        class={menuItemVariants({
+          class:
+            "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx aria-pressed:text-accent",
+        })}
         data-fh="1"
+        data-menu-item
         data-machine-id={row.machineId}
         data-project-id={row.id}
         onclick={() => onpick(row)}
@@ -239,8 +245,12 @@
     <button
       data-slot="row"
       data-add
-      class="select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 rounded-xs border-none border-current bg-transparent px-space-2 py-space-2 text-start text-tx-2 transition-[background-color] duration-(--duration-base) ease-out hover:text-tx motion-safe:transition-[background-color,transform]"
+      class={menuItemVariants({
+        class:
+          "select-none ns-in press-tint relative flex h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx-2 hover:text-tx",
+      })}
       data-fh="1"
+      data-menu-item
       onclick={() => {
         draft = { name: "", path: "" };
       }}
