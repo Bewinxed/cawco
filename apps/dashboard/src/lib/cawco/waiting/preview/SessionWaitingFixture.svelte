@@ -254,7 +254,7 @@
     <div
       class={[
         "min-h-0 flex-auto overflow-hidden px-space-6 max-desk:px-space-4",
-        caw && "pbs-control-lg",
+        caw && "pbs-bar-float",
       ]}
     >
       <div class="mx-auto max-w-measure">
@@ -337,7 +337,7 @@
       flush
       class="relative m-space-2 flex-none max-desk:w-full"
       data-caw-panel
-      style="--bar-room: var(--spacing-control-lg)"
+      style="--bar-room: var(--spacing-bar-float)"
     >
       <div class="flex w-95 flex-col max-desk:m-0 max-desk:rounded-none">
         <div class="absolute inset-x-0 top-0 z-2">

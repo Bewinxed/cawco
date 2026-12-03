@@ -14,7 +14,7 @@
    * scroller's timeline in scope (`timeline-scope-transcript-head` on a box
    * holding both, `scroll-timeline-transcript-head` on the scroller); with
    * none in scope the edge stays clear. The content clears the row at rest
-   * by `--spacing-control-lg` (HIG, Toolbars: "use a ScrollEdgeEffectStyle when
+   * by `--spacing-bar-float` (HIG, Toolbars: "use a ScrollEdgeEffectStyle when
    * necessary to distinguish the toolbar area from the content area").
    *
    * The surface it heads is its positioning box (`relative`).
@@ -39,9 +39,10 @@
   } = $props();
 </script>
 
-<HeadFade band="var(--spacing-control-lg)" {tint} />
+<HeadFade band="var(--spacing-bar-float)" {tint} />
 <!-- Its glass stands as far from the surface's top as from its sides
-     (space-2 each way, the glass's foot on the bar's), so a capsule in a
+     (theme.css `bar-inset` each way, the glass's foot on the bar's, the
+     row `bar-float` tall), so a capsule in a
      rounded corner sits even in it (the owner's pin 42 on the screen
      frame's More: "this button seems to be misaligned").
      With a centre, leading and trailing share the room either side of it
@@ -55,7 +56,7 @@
 <div
   data-slot="bar"
   class={[
-    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-control-lg items-start gap-space-2 px-space-2 pt-space-2 [&_[data-slot=tools]]:pointer-events-auto",
+    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-bar-float items-start gap-space-2 px-bar-inset pt-bar-inset [&_[data-slot=tools]]:pointer-events-auto",
     center
       ? "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]"
       : "grid-cols-[minmax(0,1fr)_auto]",

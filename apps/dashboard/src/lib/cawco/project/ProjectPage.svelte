@@ -2128,7 +2128,7 @@
               fadeOn === "page" && "kit-edge-fade-block",
             ]}
             style:--reveal-foot={`max(${docked ? "85vh" : "var(--bar-reach)"}, var(--fade-foot))`}
-            style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
+            style:--bar-reach={"calc(var(--composer-top) + var(--spacing-space-3))"}
             style:--bar-fade-inset={"calc(var(--bar-reach) - var(--spacing-space-3))"}
           >
             <ProjectHead
@@ -2346,8 +2346,8 @@
       <div
         aria-hidden="true"
         class="grid auto-cols-(--skeleton-col) grid-flow-col gap-space-3 overflow-hidden max-phone:auto-cols-(--skeleton-col-phone)"
-        style:--skeleton-col={"minmax(calc(var(--spacing) * 60), calc(var(--spacing) * 88))"}
-        style:--skeleton-col-phone="calc(100% - var(--spacing-space-8))"
+        style:--skeleton-col={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
+        style:--skeleton-col-phone="var(--board-column-phone)"
         out:revealOut
       >
         {#each stageList.filter((stage) => stage.kind !== "dropped") as stage (stage.name)}

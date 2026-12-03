@@ -42,8 +42,7 @@
   ] as const;
 
   /** The panel's room under the hero for its composer (ProjectConversation `reserved`, before the composer has measured its foot). */
-  const RESERVED =
-    "calc(var(--spacing-space-4) + var(--safe-bottom) + var(--composer-panel) + var(--spacing-space-2))";
+  const RESERVED = "calc(var(--composer-top) + var(--spacing-space-2))";
 
   const draft = new ComposerDraft();
   /** A send that waits: the story never leaves the page. */
@@ -92,8 +91,7 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-(--pad-top) pb-space-8"
-    style:--pad-top="calc(var(--spacing-space-8) * 2)"
+    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-page-top pb-space-8"
   >
     <MachinesEmpty fleet="none" />
   </div>

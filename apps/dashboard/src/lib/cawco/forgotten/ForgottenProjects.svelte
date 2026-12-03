@@ -489,7 +489,7 @@
                  or why the hub did not try them. -->
                 <RowFault
                   class="col-span-full"
-                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  indent="var(--spacing-row-text)"
                   reason={said}
                 />
                 <!-- Each row held back, and why, under the entry; a long list
@@ -507,7 +507,7 @@
                   {asker}
                   at={item.key}
                   class="col-span-full pb-space-2"
-                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  indent="var(--spacing-row-text)"
                 />
               </li>
             {:else}
@@ -646,14 +646,14 @@
                         label: projectEndWords.openHolder(holder.name),
                       }
                     : undefined}
-                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  indent="var(--spacing-row-text)"
                   reason={refusal?.reason ?? null}
                 />
                 <AskHere
                   {asker}
                   at={keyOf(one)}
                   class="col-span-full pb-space-2"
-                  indent="calc(var(--spacing-row-compact) + var(--spacing-space-3))"
+                  indent="var(--spacing-row-text)"
                 >
                   <!-- The same choice as a live project's delete, said the same:
                  its checkouts by machine and path, its transcripts. -->

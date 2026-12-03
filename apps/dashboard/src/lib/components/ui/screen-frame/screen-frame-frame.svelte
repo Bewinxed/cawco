@@ -42,10 +42,11 @@
         </BarGlass>
       {/snippet}
     </BarFloat>
-    <!-- Its words start on the title's text edge: the bar's side room, the
-         glass's own pad and a title item's (mark-box at the bar item's
-         height), the owner's pin 43: "the alignment on this is all wrong". -->
-    <div class="ps-space-3 pe-space-3 pt-control-lg">
+    <!-- Its words' box starts where the bar's items do (theme.css
+         `bar-item-edge`) and its words take a mark box's room inside it, as
+         the title's do, so both stand on one text edge (the owner's pin 43:
+         "the alignment on this is all wrong"); it clears the bar at rest. -->
+    <div class="px-bar-item-edge pt-bar-float">
       <p class="m-0 mark-box mark-h-row-compact type-body text-tx-2">
         3 sessions this hour on build-box
       </p>

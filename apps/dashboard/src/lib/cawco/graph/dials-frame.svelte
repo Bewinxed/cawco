@@ -44,7 +44,7 @@
     look="panel"
     flush
     class="relative w-(--frame-w)"
-    style="--face-top: {'calc(var(--spacing-control-md) + 2 * var(--spacing-space-2))'}; --frame-h: {`${height}px`}; --frame-w: {`${width}px`}"
+    style="--face-top: var(--spacing-bar-band); --frame-h: {`${height}px`}; --frame-w: {`${width}px`}"
   >
     <div class="flex h-(--frame-h) flex-col timeline-scope-transcript-head">
       <!-- The room's head floats over the face as the graph's does: the rows

@@ -1590,7 +1590,7 @@
       data-under={under || undefined}
       bind:this={mainBox}
     >
-      <!-- The bar: the comp's height (`--spacing-control-lg`, so what floats under
+      <!-- The bar: the comp's height (`--spacing-top-bar`, so what floats under
            it lands under it); hosted folder tabs stand on its floor. The
            right inset is the content's right pad, so the cluster's edge
            stands over the page's; the left inset is the crumb's own, so the
@@ -1627,7 +1627,7 @@
         data-floating={floating || undefined}
         data-hosting={hosting || undefined}
         data-under={under || undefined}
-        class="group/top peer/top h-control-lg shrink-0 flex data-full:hidden data-under:relative data-under:-mbe-control-lg data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-control-lg max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
+        class="group/top peer/top h-top-bar shrink-0 flex data-full:hidden data-under:relative data-under:-mbe-top-bar data-under:z-(--layer-bar) data-under:pointer-events-none items-center gap-space-2 py-0 ps-0 pe-(--top-end) desk:not-coarse:data-hosting:pe-(--shelf-end) desk:not-portrait:data-hosting:pe-(--shelf-end) coarse:portrait:desk:ps-space-6 max-desk:ps-(--top-inset-start) max-desk:pe-(--top-inset-end) max-desk:data-floating:relative max-desk:data-floating:-mbe-top-bar max-desk:data-floating:z-(--layer-bar) max-desk:data-floating:pointer-events-none desk:not-coarse:data-hosting:shelf-hairline desk:not-portrait:data-hosting:shelf-hairline"
         style:--top-end={"calc(var(--spacing-space-6) + env(safe-area-inset-right, 0px))"}
         style:--shelf-end={"calc(var(--radius-sm) + env(safe-area-inset-right, 0px))"}
         style:--top-inset-start="env(safe-area-inset-left, 0px)"
@@ -1653,7 +1653,7 @@
           onclick={() => {
             railOpen = true;
           }}
-          style:--burger-drop={"calc(2 * (var(--spacing-control-lg) - var(--spacing-control-md) / 2 - var(--spacing-control-lg) / 2))"}
+          style:--burger-drop={"calc(2 * (var(--top-bar-tabs) - var(--spacing-top-bar) / 2))"}
           type="button"
           bind:this={burger}
         >
@@ -1853,7 +1853,7 @@
         <!-- The scroll edge effect under the bar floating over the page:
              what scrolls beneath it blurs and fades into the shell's ground,
              from the first scroll (HeadFade, as BarFloat draws it). -->
-        <HeadFade band="var(--spacing-control-lg)" tint="bg-bg-2" />
+        <HeadFade band="var(--spacing-top-bar)" tint="bg-bg-2" />
       {/if}
       <HubBand />
 
@@ -1876,14 +1876,14 @@
         data-slot="shell-content"
         data-floating={floating || undefined}
         data-under={under || undefined}
-        class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-under:pt-control-lg data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
+        class="flex-auto min-h-0 flex flex-col overflow-x-hidden overflow-y-auto data-under:pt-top-bar data-under:scroll-timeline-transcript-head pe-(--content-end) max-desk:ps-(--content-start) coarse:data-safe:pb-(--safe-bottom) max-desk:data-floating:bg-linear-to-b max-desk:data-floating:from-bg-2 max-desk:data-floating:to-bg-2 max-desk:data-floating:bg-top max-desk:data-floating:bg-size-(--shelf-band-size) max-desk:data-floating:bg-no-repeat"
         data-safe={!onSession || undefined}
         data-safe-bottom
         id="main-content"
         bind:this={content}
         style:--content-end="env(safe-area-inset-right, 0px)"
         style:--content-start="env(safe-area-inset-left, 0px)"
-        style:--shelf-band-size="100% var(--spacing-control-lg)"
+        style:--shelf-band-size="100% var(--spacing-top-bar)"
       >
         <!-- The page is keyed on its route, so a navigation swaps one page for
            the next through their own transitions (motion/route.svelte.ts):
@@ -1942,7 +1942,7 @@
       <div
         data-slot="rail-toggle"
         data-away={railHidden || undefined}
-        class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-control-lg ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
+        class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
         style:--turn-dur={railHidden
           ? "var(--duration-slow)"
           : "var(--duration-slow)"}

@@ -866,8 +866,8 @@
                 class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--peek-press) coarse:after:start-(--peek-hit-start) coarse:after:end-(--peek-hit-end)"
                 onclick={peekAsk}
                 {onkeydown}
-                style:--peek-hit-end={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 + var(--peek-ink))"}
-                style:--peek-hit-start={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 - var(--peek-ink))"}
+                style:--peek-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
+                style:--peek-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
                 style:--peek-press="scale(var(--press-scale))"
                 type="button"
               >
@@ -895,8 +895,8 @@
                 aria-label={artifactWords.notNowNamed(item.title)}
                 class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--x-press) coarse:after:start-(--x-hit-start) coarse:after:end-(--x-hit-end)"
                 onclick={notNow}
-                style:--x-hit-end={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 + var(--peek-ink))"}
-                style:--x-hit-start={"calc((var(--spacing-space-6) - var(--spacing-control-lg)) / 2 - var(--peek-ink))"}
+                style:--x-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
+                style:--x-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
                 style:--x-press="scale(var(--press-scale))"
                 type="button"
               >

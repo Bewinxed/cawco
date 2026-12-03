@@ -118,7 +118,7 @@
         <div
           class="pointer-events-none absolute inset-x-0 bottom-(--dock-foot) flex justify-center"
           data-safe-bottom
-          style:--dock-foot={"calc(var(--spacing-space-4) + var(--safe-bottom, 0px))"}
+          style:--dock-foot={"var(--float-foot)"}
         >
           <div
             class={dockShellVariants({
@@ -140,7 +140,7 @@
         <div
           data-bar-over={barOver || undefined}
           class="relative z-1 flex min-h-control-md min-w-0 flex-none items-center bg-bg-2 px-space-3 max-desk:data-bar-over:pt-(--bar-room)"
-          style:--bar-room={"calc(var(--spacing-control-lg) + var(--spacing-space-3))"}
+          style:--bar-room={"calc(var(--spacing-top-bar) + var(--spacing-space-3))"}
         >
           <div class="min-w-0 flex-1">
             <LineFault

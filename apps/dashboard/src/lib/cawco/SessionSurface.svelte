@@ -677,8 +677,7 @@
       >
         {#if firstRunning && !machinesThere && !cawThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-(--pad-top) pb-space-8"
-            style:--pad-top="calc(var(--spacing-space-8) * 2)"
+            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-page-top pb-space-8"
             in:crossIn
           >
             <FirstRunHere />
@@ -686,8 +685,7 @@
         {/if}
         {#if machinesThere}
           <div
-            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-(--pad-top) pb-space-8"
-            style:--pad-top="calc(var(--spacing-space-8) * 2)"
+            class="max-h-full w-full self-start overflow-y-auto px-space-6 pt-page-top pb-space-8"
           >
             <MachinesEmpty
               fleet={machinesThere}

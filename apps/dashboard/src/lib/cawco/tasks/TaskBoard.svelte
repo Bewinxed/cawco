@@ -214,8 +214,8 @@
       "max-phone:snap-x max-phone:snap-mandatory max-phone:group-data-rail-open:hidden",
       tasks.length > 0 && "max-phone:h-auto",
     ]}
-    style:--cols={"minmax(calc(var(--spacing) * 60), calc(var(--spacing) * 88))"}
-    style:--cols-phone="calc(100% - var(--spacing-space-8))"
+    style:--cols={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
+    style:--cols-phone="var(--board-column-phone)"
   >
     {#each stages as stage (stage.name)}
       {@render column(

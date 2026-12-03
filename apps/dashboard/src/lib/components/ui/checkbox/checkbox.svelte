@@ -75,7 +75,7 @@
        20px/24px thumb and HIG proportions, with a 16px/20px glyph; its hit
        area reaches 44px under a finger and 24px under a fine pointer
        (DESIGN.md, The 44 Touch Rule, The 24 Pointer Rule). */
-    "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area [--hit-edge:1px]",
+    "hitbox pointer-coarse:hitbox:touch-area pointer-fine:hitbox:pointer-area hit-edge-hair",
     /* A box that takes a tick: the edge rule's field (theme.css
        `edge-field`), its ring over the contact shadow, recessed by night;
        ticked or part ticked it fills with the accent inside the same

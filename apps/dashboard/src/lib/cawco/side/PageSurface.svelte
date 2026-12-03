@@ -46,7 +46,7 @@
   {...rest}
   aria-label={label}
   class="relative flex min-h-0 flex-1 flex-col timeline-scope-transcript-head"
-  style:--side-room="var(--spacing-control-lg)"
+  style:--side-room="var(--spacing-top-bar)"
 >
   <HeadFade band="var(--side-room)" tint="bg-bg-2" />
   <header

@@ -779,7 +779,7 @@
     {@render head(false)}
     <div
       class="{UNDER_TITLE} gap-space-3"
-      style:--title-edge={"calc(var(--spacing-row-compact) + var(--spacing-space-3))"}
+      style:--title-edge={"var(--spacing-row-text)"}
     >
       {#if lead}
         <p class="type-body text-tx text-pretty @max-sm:hidden">
@@ -896,7 +896,7 @@
     {@render head(false)}
     <div
       class="{UNDER_TITLE} items-start gap-space-3"
-      style:--title-edge={"calc(var(--spacing-row-compact) + var(--spacing-space-3))"}
+      style:--title-edge={"var(--spacing-row-text)"}
     >
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {domain ? words.leadDomain(domain) : words.leadPlain}
@@ -922,7 +922,7 @@
     {@render head(true)}
     <div
       class="{UNDER_TITLE} items-start gap-space-2"
-      style:--title-edge={"calc(var(--spacing-row-compact) + var(--spacing-space-3))"}
+      style:--title-edge={"var(--spacing-row-text)"}
     >
       <p class="type-body text-tx text-pretty wrap-anywhere">
         {words.doneRow(summary.name ?? summary.machine.address)}

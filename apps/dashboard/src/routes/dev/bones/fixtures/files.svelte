@@ -109,7 +109,7 @@
 <!-- Files' column sets the rows' lead and end room (FilesList). -->
 {#snippet filesColumn(rows: import("svelte").Snippet)}
   <div
-    style:--lead-pad={"calc(var(--spacing-space-3) - (var(--spacing-row-compact) - var(--spacing-icon-md)) / 2)"}
+    style:--lead-pad="var(--lead-glyph-pad)"
     style:--row-end="calc(var(--spacing-space-6) + var(--spacing-space-2))"
   >
     {@render rows()}

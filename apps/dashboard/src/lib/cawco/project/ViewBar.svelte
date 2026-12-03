@@ -146,7 +146,7 @@
 <div
   class="absolute inset-x-space-3 bottom-(--off-bottom) z-40 phone:hidden"
   data-safe-bottom
-  style:--off-bottom="calc(var(--spacing-space-4) + var(--safe-bottom))"
+  style:--off-bottom="var(--float-foot)"
 >
   <div
     data-slot="view-bar"

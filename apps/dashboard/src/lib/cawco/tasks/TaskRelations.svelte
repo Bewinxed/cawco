@@ -195,7 +195,7 @@
 )}
   <div
     class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
-    style:--edge-cols="calc(var(--spacing) * 24) minmax(0, 1fr)"
+    style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
     <span class="pt-space-1 type-label text-tx-2">{name}</span>
     <div data-slot="edge-list" class="flex flex-col gap-space-1 min-w-0">
@@ -320,7 +320,7 @@
   </div>
   <div
     class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
-    style:--edge-cols="calc(var(--spacing) * 24) minmax(0, 1fr)"
+    style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
   >
     <span class="pt-space-1 type-label text-tx-2">Waits on</span>
     <div data-slot="edge-list" class="flex flex-col gap-space-1 min-w-0">
@@ -347,7 +347,7 @@
     {@const drawn = referenceOf(task.foundInNamed.href)}
     <div
       class="grid grid-cols-(--edge-cols) items-box-start gap-space-2"
-      style:--edge-cols="calc(var(--spacing) * 24) minmax(0, 1fr)"
+      style:--edge-cols="var(--spacing-task-label) minmax(0, 1fr)"
     >
       <span class="pt-space-1 type-label text-tx-2">Found in</span>
       <span class="pt-space-1 min-w-0 type-label">

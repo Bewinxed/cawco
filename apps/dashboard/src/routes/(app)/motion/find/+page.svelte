@@ -274,7 +274,7 @@
     >
       <div
         class="relative flex h-full min-h-0 flex-auto flex-col"
-        style:--bar-room="var(--spacing-control-lg)"
+        style:--bar-room="var(--spacing-bar-float)"
       >
         <BarFloat tint="bg-bg-2">
           {#snippet trailing()}
@@ -294,7 +294,7 @@
             browsing={null}
             browsingCwd=""
             browsingHarness={undefined}
-            docked={{ draft, headRoom: "var(--spacing-control-lg)" }}
+            docked={{ draft, headRoom: "var(--spacing-bar-float)" }}
             focused
             viewId={MAIN}
             visible

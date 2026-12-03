@@ -154,7 +154,7 @@
       })}
       data-composer
       data-safe-bottom
-      style:--dock-foot="calc(var(--spacing-space-4) + var(--safe-bottom))"
+      style:--dock-foot="var(--float-foot)"
     >
       <MentionField
         bind:this={mentionField}

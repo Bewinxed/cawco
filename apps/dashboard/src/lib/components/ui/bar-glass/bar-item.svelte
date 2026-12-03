@@ -26,7 +26,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-space-1 group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-row-compact min-w-row-compact flex-none select-none items-center justify-center rounded-pill glass-item:concentric-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:--spacing(4.5)] [&>[data-slot=bar-symbol]]:size-4.5 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex group-data-joined/tools:shows-layer:after:absolute group-data-joined/tools:shows-layer:after:inset-x-0 group-data-joined/tools:shows-layer:after:top-full group-data-joined/tools:shows-layer:after:h-glass-pad group-data-joined/tools:shows-layer:after:bg-inherit group-data-joined/tools:shows-layer:after:pointer-events-none h-row-compact min-w-row-compact flex-none select-none items-center justify-center rounded-pill glass-item:concentric-at border-0 bg-transparent text-tx transition-control hitbox pointer-coarse:hitbox:touch-area press-tint hover:not-data-lit:not-shows-layer:bg-ui shows-layer:not-data-lit:unhovered:bg-ui shows-layer:not-data-lit:hover:bg-ui-2 shows-layer:[--press-fill:var(--color-ui-3)] data-lit:bg-ui data-lit:text-accent [--mark-size:--spacing(4.5)] [&>[data-slot=bar-symbol]]:size-4.5 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {
@@ -197,7 +197,7 @@
    * With no room said, the lift is the corner form's.
    */
   const COUNT_FOOT =
-    "max(calc(-1 * var(--spacing-space-1) / 2), calc(var(--spacing-icon-md) / 2 - var(--spacing-space-1) - var(--bar-room, var(--spacing-icon-md))))";
+    "max(calc(-1 * var(--spacing-glass-pad) / 2), calc(var(--spacing-icon-md) / 2 - var(--spacing-glass-pad) - var(--bar-room, var(--spacing-icon-md))))";
 
   /** Caw's head on the phone's glass: its finger's area centred on the glass's height. */
   const CAW_HIT_TOP =

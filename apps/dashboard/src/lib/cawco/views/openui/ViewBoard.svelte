@@ -16,8 +16,8 @@
   {/if}
   <div
     class="grid auto-cols-(--board-cols) grid-flow-col gap-space-3 overflow-x-auto overscroll-x-contain pb-space-3 max-phone:auto-cols-(--board-cols-narrow) max-phone:snap-x max-phone:snap-mandatory"
-    style:--board-cols={"minmax(calc(var(--spacing) * 60), calc(var(--spacing) * 88))"}
-    style:--board-cols-narrow="calc(100% - var(--spacing-space-8))"
+    style:--board-cols={"minmax(var(--spacing-board-column), var(--spacing-board-column-max))"}
+    style:--board-cols-narrow="var(--board-column-phone)"
   >
     {@render renderNode(props.children)}
   </div>

@@ -773,7 +773,7 @@
                        header's inset (`--spacing-space-3`). -->
                       <div
                         class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--diffs-start)"
-                        style:--diffs-inset={"calc(var(--spacing-space-3) + 1px)"}
+                        style:--diffs-inset={"calc(var(--spacing-space-3) + var(--border-w))"}
                         style:--diffs-start={"calc(var(--x-hang) - var(--diffs-inset))"}
                       >
                         {#if refusal}
