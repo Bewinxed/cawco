@@ -34,7 +34,11 @@
       },
       size: {
         default: "h-control-md mark-h-control-md",
-        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-sm)]",
+        /* Its glyph at the kit's 16px icon, not 12: a 24-unit Solar glyph
+           drawn at 12px blurs into a blot on a 1x screen (the owner's pin 34
+           on the well's Copy: "the icon is very distorted here … at this
+           size"), and a 24px control holds a 16px glyph as the others do. */
+        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-md)]",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
@@ -47,7 +51,7 @@
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
         icon: "size-control-md",
-        "icon-xs": "size-6 [--mark-size:var(--spacing-icon-sm)]",
+        "icon-xs": "size-6 [--mark-size:var(--spacing-icon-md)]",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[--mark-size:--spacing(4.5)]",
         "icon-lg": "size-control-lg",

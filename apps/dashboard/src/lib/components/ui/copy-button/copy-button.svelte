@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
-  import { IconCheck, IconClose, IconCopyLinear } from "#lib/icons.js";
+  import { IconCheck, IconClose, IconCopy } from "#lib/icons.js";
   import type { CopyButtonProps } from "./types";
 
   let {
@@ -63,7 +63,7 @@
       {#if icon}
         {@render icon()}
       {:else}
-        <IconCopyLinear tabindex={-1} />
+        <IconCopy tabindex={-1} />
       {/if}
     </span>
   </span>
