@@ -16,7 +16,6 @@
   :root,
   :host {
     --neutral-100: oklch(100% 0 0);
-    --neutral-93: oklch(93.4% 0 0);
     --neutral-92: oklch(91.9% 0 0);
     --neutral-99: oklch(99% 0 0);
     --neutral-98: oklch(98% 0 0);
@@ -27,11 +26,8 @@
     --neutral-69: oklch(69% 0 0);
     --neutral-50: oklch(50% 0 0);
     --neutral-48: oklch(48% 0 0);
-    --neutral-45: oklch(45.3% 0 0);
     --neutral-44: oklch(44.5% 0 0);
-    --neutral-22: oklch(22.3% 0 0);
     --neutral-30: oklch(29.5% 0 0);
-    --neutral-18: oklch(18.4% 0 0);
     --neutral-17: oklch(17% 0 0);
     --neutral-0: oklch(0% 0 0);
 
@@ -204,6 +200,7 @@
     var(--spacing-space-3) + var(--spacing-icon-md) + var(--spacing-field-glyph)
   );
 
+  --spacing-control-xs: calc(var(--spacing) * 6);
   --spacing-control-sm: calc(var(--spacing) * 8);
   --spacing-control-md: calc(var(--spacing) * 9);
   --spacing-control-lg: calc(var(--spacing) * 11);
@@ -395,46 +392,8 @@
   --color-label-blue: light-dark(var(--blue-47), var(--blue-69));
   --color-label-purple: light-dark(var(--purple-45), var(--purple-68));
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
-  /* Washes and edges (the few colours a surface lays at a share of a role,
-     each named once here so no component picks its own share): a label's
-     fill under its own ink; a label's faint tint of the raised ground
-     (bg-2), a surface its holder's hue washes (a Who decides kind tile
-     this project set); the live ink's solid wash, which the frozen
-     comparison of the board's old badges still draws (design-board/today;
-     a status badge now tints its own lifted ground, theme.css `lift-tint`);
-     a needs-you card's edge. */
-  --color-label-red-wash: light-dark(
-    oklch(from var(--red-47) l c h / 0.22),
-    oklch(from var(--red-68) l c h / 0.22)
-  );
-  --color-label-orange-wash: light-dark(
-    oklch(from var(--orange-50) l c h / 0.22),
-    oklch(from var(--orange-70) l c h / 0.22)
-  );
-  --color-label-yellow-wash: light-dark(
-    oklch(from var(--yellow-49) l c h / 0.22),
-    oklch(from var(--yellow-72) l c h / 0.22)
-  );
-  --color-label-green-wash: light-dark(
-    oklch(from var(--green-48) l c h / 0.22),
-    oklch(from var(--green-72) l c h / 0.22)
-  );
-  --color-label-cyan-wash: light-dark(
-    oklch(from var(--cyan-48) l c h / 0.22),
-    oklch(from var(--cyan-70) l c h / 0.22)
-  );
-  --color-label-blue-wash: light-dark(
-    oklch(from var(--blue-47) l c h / 0.22),
-    oklch(from var(--blue-69) l c h / 0.22)
-  );
-  --color-label-purple-wash: light-dark(
-    oklch(from var(--purple-45) l c h / 0.22),
-    oklch(from var(--purple-68) l c h / 0.22)
-  );
-  --color-label-magenta-wash: light-dark(
-    oklch(from var(--magenta-48) l c h / 0.22),
-    oklch(from var(--magenta-70) l c h / 0.22)
-  );
+  /* A label's faint tint of the raised ground (bg-2): the surface a
+     holder's hue washes (a Who decides kind tile, mark.ts `markTint`). */
   --color-label-red-tint: light-dark(
     color-mix(in oklab, var(--red-47) 8%, var(--neutral-92)),
     color-mix(in oklab, var(--red-68) 8%, var(--base-950))
@@ -466,14 +425,6 @@
   --color-label-magenta-tint: light-dark(
     color-mix(in oklab, var(--magenta-48) 8%, var(--neutral-92)),
     color-mix(in oklab, var(--magenta-70) 8%, var(--base-950))
-  );
-  --color-live-wash: light-dark(
-    color-mix(in oklab, var(--cyan-48) 10%, var(--neutral-99)),
-    color-mix(in oklab, var(--cyan-70) 14%, var(--base-black))
-  );
-  --color-caution-edge: light-dark(
-    oklch(from var(--orange-50) l c h / 0.4),
-    oklch(from var(--orange-70) l c h / 0.4)
   );
   /* The page's own layers: a veil of the ground laid over what stands
      behind a sheet, a dialog or a glass bar; a line (a rail, a scrollbar's
@@ -515,7 +466,6 @@
   --color-cyan: var(--color-label-cyan);
   --color-blue: var(--color-label-blue);
   --color-purple: var(--color-label-purple);
-  --color-magenta: var(--color-label-magenta);
   /* Caw coral (2): where you act and what you chose, and what stands on it. */
   --color-accent: light-dark(var(--coral-51), var(--coral-70));
   --color-on-accent: light-dark(var(--neutral-100), var(--base-black));
@@ -556,14 +506,8 @@
      Mono shares): `mono-figure` brings the mono face's capitals to it. */
   --cap-height-sans: 0.71;
 
-  /* The words' weights, which a surface may cut for its sans and display
-     faces (the design board's Timeless pairs set 300 and 400,
-     design-board/type-pairs/faces.css). */
   --font-weight-normal: 400;
   --font-weight-medium: 500;
-  /* The mono face's own weight, which no cut reaches: `type-code` reads it,
-     and a cut surface gives it back to mono that only inherits a weight. */
-  --weight-mono: 400;
 
   --text-sm: 0.75rem;
   --text-base: 0.875rem;
@@ -715,11 +659,7 @@
   }
 }
 
-/* Six semantic type roles — font shorthands sorting before longhands. The
-   title and kpi roles read `--font-display` where a surface sets one (the
-   design board's serif-titled pairs, design-board/type-pairs/faces.css),
-   else the sans; it is never declared at the root, where it would fix the
-   root's sans and miss a surface's own. */
+/* Six semantic type roles — font shorthands sorting before longhands. */
 @utility type-meta {
   --tw-sort: vertical-align;
   font: var(--font-weight-normal) var(--text-sm) / var(--leading-sm)
@@ -728,7 +668,8 @@
 
 @utility type-code {
   --tw-sort: vertical-align;
-  font: var(--weight-mono) var(--text-sm) / var(--leading-base) var(--font-mono);
+  font: var(--font-weight-normal) var(--text-sm) / var(--leading-base)
+    var(--font-mono);
 }
 
 @utility type-body {
@@ -746,14 +687,14 @@
 @utility type-title {
   --tw-sort: vertical-align;
   font: var(--font-weight-medium) var(--text-lg) / var(--leading-lg)
-    var(--font-display, var(--font-sans));
+    var(--font-sans);
   letter-spacing: var(--tracking-tight);
 }
 
 @utility type-kpi {
   --tw-sort: vertical-align;
   font: var(--font-weight-medium) var(--text-xl) / var(--leading-lg)
-    var(--font-display, var(--font-sans));
+    var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -850,13 +791,9 @@
 }
 
 /* A ring's ink by its state, on any piece the rule draws (a picked card's
-   coral, a held pill's strong ink): `edge-ink-accent`, `edge-ink-tx-2`;
-   `edge-ink-none` takes the ring away and leaves the shadow. */
+   coral, a held pill's strong ink): `edge-ink-accent`, `edge-ink-tx-2`. */
 @utility edge-ink-* {
   --ring: --value(--color-*);
-}
-@utility edge-ink-none {
-  --ring: transparent;
 }
 /* A part that runs on into its neighbour (a well in a run of wells): its
    ring and inner shade stop flush on that side, so the run reads as one. */
@@ -1853,7 +1790,6 @@
     --edge-flat-shadow: 0 0 0 var(--ring-w) var(--edge-ink);
     --edge-flow-shadow:
       var(--edge-flat-shadow), var(--edge-contact), var(--edge-step);
-    --edge-sunk-shadow: var(--edge-flat-shadow), var(--edge-contact-in);
     --edge-float-shadow:
       var(--edge-flat-shadow), var(--edge-contact), var(--edge-step),
       0 4px 8px -1px var(--edge-tier-ink);

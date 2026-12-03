@@ -10,7 +10,6 @@
     icon,
     variant = "ghost",
     size: sizeProp = "icon",
-    onCopy,
     class: className,
     tabindex = 0,
     children,
@@ -40,9 +39,7 @@
   class={className}
   name="copy"
   onclick={async () => {
-    const status = await clipboard.copy(text);
-
-    onCopy?.(status);
+    await clipboard.copy(text);
   }}
   {size}
   {tabindex}

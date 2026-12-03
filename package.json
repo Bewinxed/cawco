@@ -57,7 +57,6 @@
     "token-alias:check": "bun scripts/token-alias-check.ts",
     "token-contrast:check": "bun scripts/token-contrast-check.ts",
     "torph:build": "bun scripts/torph-at-commit.ts",
-    "type-pairs": "bun scripts/type-pairs.ts",
     "typecheck:coverage": "bun scripts/typecheck-coverage.ts",
     "words": "bun scripts/words-swift.ts",
     "words:check": "bun scripts/words-swift.ts --check"
@@ -107,7 +106,6 @@
     "ultracite": "8.1.0",
     "undici-types": "^8.9.0",
     "vfile": "^6.0.3",
-    "woff2-encoder": "2.0.0",
     "zod": "4.6.5"
   },
   "patchedDependencies": {

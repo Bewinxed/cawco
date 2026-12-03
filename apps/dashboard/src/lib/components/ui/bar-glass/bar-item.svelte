@@ -49,11 +49,9 @@
            the screen's edge, as the toggle's starts at the other. */
         head: "grid w-row-compact place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-(--caw-hit-top) @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
       },
-      /** A title's lines: one, the bar item's height; two on a phone (`phone-two`, an ordinary title read whole at 390), or two everywhere (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
+      /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
         one: "",
-        "phone-two":
-          "max-phone:h-auto max-phone:min-h-row-compact max-phone:not-glass-item:rounded-lg",
         two: "h-auto min-h-row-compact py-space-1 not-glass-item:rounded-lg",
       },
       /** Its symbol's ink, said of what it stands for. */
