@@ -826,9 +826,19 @@
 @utility glass-ground {
   --surface-ground: var(--ground-up);
   background-color: var(--glass-up);
+  /* A glass that is a level of its own (`data-level`, a dock shell: what
+     stands in it stands a step above it) stands at that level, as `lift`
+     does. */
+  &[data-level] {
+    --surface-ground: var(--ground);
+    background-color: var(--glass);
+  }
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-    background-color: var(--surface-ground);
+    &,
+    &[data-level] {
+      background-color: var(--surface-ground);
+    }
   }
 }
 
