@@ -13,10 +13,10 @@
   import { knowledgeWorkWords as words } from "@cawco/core/words/knowledge-work";
   import { waitWords } from "@cawco/core/words/waits";
   import { SvelteSet } from "svelte/reactivity";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
   import LiveDot from "#lib/components/ui/live-dot/live-dot.svelte";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import railRowsBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.bones.json";
@@ -152,13 +152,18 @@
       ([file, mark]) => mark === "live" && file.startsWith(`${path}/`)
     );
 
-  /** A mark's row-state badge: its ink, and the live glyph of its state where it has one. */
-  const MARK_LOOK = {
-    clash: { variant: "fail", status: "failed" },
-    live: { variant: "live", status: "working" },
-    new: { variant: "done", status: "done" },
-    edited: { variant: "secondary", status: undefined },
-  } as const;
+  /**
+   * A mark's live glyph, in its status's own ink, as a delegate's state
+   * stands in the tray (DelegateTray `glyphOf`): two copies wait on the
+   * person's pick, a file being written works, a new one is done, an
+   * edited one rests.
+   */
+  const MARK_GLYPH = {
+    clash: "needs",
+    live: "working",
+    new: "done",
+    edited: "idle",
+  } as const satisfies Record<FileMark, GlyphStatus>;
 </script>
 
 <div data-slot="project-files" class="flex min-h-full flex-col">
@@ -330,17 +335,22 @@
                     title={path}
                   >
                     <Glyph class="size-icon-md text-tx-2" data-box />
+                    <!-- A mark's word is read before the name, as a session
+                         row's status is (SessionRow); its glyph stands at
+                         the row's end, so the name keeps the room. -->
                     <span
                       class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap"
-                      >{node.name}</span
+                      >{#if mark}<span class="sr-only"
+                          >{words.marks[mark]}:
+                        </span>{/if}{node.name}</span
                     >
                     {#if mark}
-                      <Badge
-                        status={MARK_LOOK[mark].status}
+                      <LiveDot
+                        data-mark={mark}
+                        size="row"
+                        status={MARK_GLYPH[mark]}
                         title={words.markTitles[mark]}
-                        variant={MARK_LOOK[mark].variant}
-                        ><span>{words.marks[mark]}</span></Badge
-                      >
+                      />
                     {:else if node.entry.size !== undefined}
                       <span class="type-meta num flex-none text-tx-2"
                         >{humanSize(node.entry.size)}</span
