@@ -2329,7 +2329,7 @@ function cawcoRow(
  * each stays in the conversation where it was asked; else the outcome in
  * words.
  */
-export function askAnsweredTitle(
+function askAnsweredTitle(
   answered: Pick<
     NonNullable<ReturnType<typeof parseAskAnswered>>,
     "kind" | "outcome"

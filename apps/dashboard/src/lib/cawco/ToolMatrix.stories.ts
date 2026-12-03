@@ -4,7 +4,7 @@
  * statuses as the hub publishes them. The Antigravity CLI has its own
  * Google sign-in (core `ToolSpec.signin`), so its ledger carries a Sign-in
  * column. A sign-in under way, refused or lapsed lives in the tab, not in
- * a status: the bench at `/motion/tool-signin` draws those, and runs one.
+ * a status.
  */
 import { TOOL_CATALOG, TOOL_UPDATES_DEFAULT } from "@cawco/core/tools";
 import ToolMatrix from "./ToolMatrix.svelte";

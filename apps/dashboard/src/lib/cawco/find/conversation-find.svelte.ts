@@ -1035,16 +1035,11 @@ const finds = new Map<string, { find: ConversationFind; hold: () => void }>();
 /** What each conversation's find held when its last reader went, by view id. */
 const keptFinds = new Map<string, FindKept>();
 
-/** How the hub is asked: the engine's places read, or a bench's fixture. */
-let asker: AskPlaces = async (viewId, words, window, signal) => {
+/** How the hub is asked: the engine's places read. */
+const asker: AskPlaces = async (viewId, words, window, signal) => {
   const asked = await findPlaces(viewId, words, window, signal);
   return asked.kind === "answered" ? asked.read : null;
 };
-
-/** Set how every find asks the hub (the dashboard's find-client; a bench's fixture). */
-export function askPlacesWith(ask: AskPlaces): void {
-  asker = ask;
-}
 
 /**
  * The find of the conversation shown as `viewId`. Made in an effect root
@@ -1070,13 +1065,10 @@ export function askPlacesWith(ask: AskPlaces): void {
  */
 export function findIn(viewId: string): ConversationFind {
   const make = (): ConversationFind =>
-    new ConversationFind(
-      viewId,
-      (id, words, window, signal) => asker(id, words, window, signal),
-      () =>
-        cawOf(viewId) === null
-          ? speakerName(sessionsStore.session(viewId)?.harness)
-          : "Caw"
+    new ConversationFind(viewId, asker, () =>
+      cawOf(viewId) === null
+        ? speakerName(sessionsStore.session(viewId)?.harness)
+        : "Caw"
     );
   if (!browser) {
     return make();

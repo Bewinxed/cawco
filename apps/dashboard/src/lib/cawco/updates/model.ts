@@ -874,7 +874,7 @@ function heldBack({ input, machines }: Ctx): Notice | null {
  * afterwards brings it back once it is acknowledged. The machines given have
  * the acknowledged landings taken off (`unseenLandings`).
  */
-export function updatedNotice(machines: UpdateMachine[]): Notice | null {
+function updatedNotice(machines: UpdateMachine[]): Notice | null {
   const landed = machines
     .filter(
       (m) => isOnline(m) && m.binaryUpdate?.landed?.outcome === "installed"

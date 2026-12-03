@@ -659,7 +659,6 @@ suppression	biome-ignore lint/complexity/noExcessiveCognitiveComplexity	packages
 suppression	biome-ignore lint/complexity/noExcessiveCognitiveComplexity	packages/hub/src/transcript.ts	3
 suppression	biome-ignore lint/complexity/noVoid	apps/dashboard/src/lib/cawco/accounts/StrategyFigure.svelte	1
 suppression	biome-ignore lint/complexity/noVoid	apps/dashboard/src/lib/cawco/Shell.svelte	4
-suppression	biome-ignore lint/complexity/noVoid	apps/dashboard/src/routes/dev/artifact-panel/+page.svelte	1
 suppression	biome-ignore lint/correctness/noUndeclaredVariables	apps/dashboard/serve.js	1
 suppression	biome-ignore lint/correctness/noUnusedInstantiation	packages/core/src/hooks.ts	1
 suppression	biome-ignore lint/performance/noDelete	apps/dashboard/src/lib/cawco/config/editors/DelegateTypeEditor.svelte	1
@@ -668,7 +667,6 @@ suppression	biome-ignore lint/plugin/no-raw-css-values	apps/dashboard/src/design
 suppression	biome-ignore lint/plugin/no-raw-css-values	packages/hub/skills/decision-page/kit/page.css	3
 suppression	biome-ignore lint/plugin/no-raw-motion	apps/dashboard/src/app.css	3
 suppression	biome-ignore lint/plugin/no-system-path	apps/dashboard/src/lib/cawco/config/editors/HookEditor.svelte	1
-suppression	biome-ignore lint/plugin/no-system-path	apps/dashboard/src/routes/(app)/motion/updates/+page.svelte	1
 suppression	biome-ignore lint/plugin/no-system-path	packages/core/src/hooks.ts	3
 suppression	biome-ignore lint/security/noDangerouslySetInnerHtml	packages/agent/src/canvas-host/icons.tsx	1
 suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/lib/cawco/canvas/CanvasStages.svelte	1
@@ -677,8 +675,6 @@ suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/lib/c
 suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/lib/cawco/decisions/PageFrame.svelte	1
 suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/lib/cawco/preview/PreviewPane.svelte	1
 suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/lib/cawco/views/openui/BlockPreview.svelte	1
-suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/routes/(app)/motion/caw-notices/+page.svelte	1
-suppression	biome-ignore lint/security/useIframeSandbox	apps/dashboard/src/routes/(app)/motion/usage-relay/+page.svelte	1
 suppression	biome-ignore lint/style/noDescendingSpecificity	apps/dashboard/src/app.css	1
 suppression	biome-ignore lint/style/noNamespace	apps/dashboard/src/app.d.ts	1
 suppression	biome-ignore lint/style/noNestedTernary	packages/agent/src/harnesses/opencode-docs.ts	1
@@ -777,7 +773,6 @@ suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/ca
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/usage/ProjectSpendView.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/openui/ViewTaskTable.svelte	1
 suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/lib/cawco/views/RoutinesBoard.svelte	3
-suppression	biome-ignore-start lint/a11y/noHeaderScope	apps/dashboard/src/routes/(app)/motion/overlays/+page.svelte	1
 suppression	biome-ignore-start lint/a11y/noRedundantRoles	apps/dashboard/src/lib/cawco/address/AddressList.svelte	1
 suppression	biome-ignore-start lint/a11y/noRedundantRoles	apps/dashboard/src/lib/cawco/address/FactList.svelte	1
 suppression	biome-ignore-start lint/a11y/noRedundantRoles	apps/dashboard/src/lib/cawco/address/flow/FlowObject.svelte	1

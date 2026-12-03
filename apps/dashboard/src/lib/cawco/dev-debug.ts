@@ -1,7 +1,7 @@
 /**
- * `__cawcoDebug`, the dev server's handle on the client's stores: asserted
- * from the console while developing, and written by the /motion benches to
- * stand their own data in. Each store adds its part as the app starts it.
+ * `__cawcoDebug`, the dev server's handle on the client's stores, asserted
+ * from the console while developing. Each store adds its part as the app
+ * starts it.
  *
  * Every call sits inside `if (import.meta.env.DEV)`, so any other build
  * folds it away with what it would have exposed: a shipped dashboard has no

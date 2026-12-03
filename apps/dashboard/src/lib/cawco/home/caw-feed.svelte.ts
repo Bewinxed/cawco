@@ -1,7 +1,6 @@
 /**
  * What Caw's panel (CawPanel) lists and where its acts land: the live fleet
- * (`liveFeed`, NeedsCaw's) or a fixture (/motion/caw-notices). The panel
- * reads nothing else, so a preview drives the real panel with no hub.
+ * (`liveFeed`, NeedsCaw's). The panel reads nothing else.
  */
 
 import type { RebalanceNotice } from "@cawco/core/accounts";

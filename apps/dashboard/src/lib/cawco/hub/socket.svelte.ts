@@ -121,7 +121,7 @@ export const inflight = new Map<string, Waiter>();
  * band says the hub is out of reach and no command goes to the wire: each
  * goes to the bench, which answers it as the hub would.
  */
-export type BenchHub = (
+type BenchHub = (
   instanceId: string,
   request: CommandRequest,
   /** The id it goes under: a send's is its row's, and its record's once the hub has it. */
@@ -129,13 +129,13 @@ export type BenchHub = (
 ) => void;
 
 /** What a bench's hub does with a start (session-start.svelte.ts): it opens the row, as the hub does when it takes one. */
-export type BenchSpawn = (
+type BenchSpawn = (
   machineId: string,
   spawn: NamedSpawn
 ) => void | Promise<void>;
 
 /** What a bench's machines answer a control with (machines.ts `machineControl`), at once or once it is ready. */
-export type BenchControl = (
+type BenchControl = (
   machineId: string,
   method: string,
   args: unknown[]
@@ -171,12 +171,6 @@ export function standSocket(stood: Bench): void {
   connectionState.status = "connected";
   connectionState.failed = false;
   connectionState.outageAt = null;
-}
-
-/** The bench is gone: the page reaches for the real hub again (dev only). */
-export function leaveHub(): void {
-  bench = null;
-  connect();
 }
 
 /** What a module reload hands its next instance: the socket and its schedule, so a reload never leaves an orphan. */
