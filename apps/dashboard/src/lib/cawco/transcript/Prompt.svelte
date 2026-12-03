@@ -954,16 +954,16 @@
         >
           {q.question}
         </p>
-        <!-- An option's keycap and words: in a list, the keycap stands on
-             the label's first line and the description runs under the
-             label; in a chip row, the label beside it. An option's label
-             shrinks with its chip and wraps inside it. Under a finger there
-             is no key to press, so no keycap: the words take the row. -->
+        <!-- An option's words and keycap: in a list, the label and the
+             description under it on the row's text keyline, and the keycap
+             at the row's end on the label's first line (the option row's
+             `option-end`); in a chip row, the keycap before the label. An
+             option's label shrinks with its chip and wraps inside it. Under
+             a finger there is no key to press, so no keycap: the words take
+             the row. -->
         {#snippet face(digit: number, label: string, description?: string)}
           {#if list}
-            <span class="mark-cell coarse:hidden"
-              ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
-            ><span class="block min-w-0 coarse:col-span-full"
+            <span class="block min-w-0"
               ><span
                 data-slot="opt-label"
                 class="block min-w-0 wrap-anywhere text-pretty">{label}</span
@@ -972,6 +972,8 @@
                   class="block type-meta text-tx-2 wrap-anywhere text-pretty"
                   >{description}</span
                 >{/if}</span
+            ><span class="mark-cell coarse:hidden" data-slot="option-end"
+              ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd></span
             >
           {:else}
             <Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd><span
@@ -1003,10 +1005,10 @@
           <!-- One tab stop per question; focus in it makes it the one the
              digits answer, and the rail moves to it. The options are the
              kit's option group (ui/option-group: a row of option chips, or
-             in the list form one full-width row per option, each sizing its
-             two columns: the keycap's cell at its own width, standing on
-             the label's first line (`.mark-cell`), and the words in the
-             rest, which may shrink to nothing and wrap). The chips stand
+             in the list form one full-width row per option: its mark in the
+             lead column, the words in the rest, which may shrink to nothing
+             and wrap, and the keycap's cell at the row's end on the label's
+             first line). The chips stand
              flush in a scroller that clips (the body), so each option's
              ring sits on its own border box (The One Ring Rule), as the
              kit's option draws it. The card only sets where it sits. -->
