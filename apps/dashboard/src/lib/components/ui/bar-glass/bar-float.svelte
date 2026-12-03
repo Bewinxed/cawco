@@ -40,7 +40,11 @@
 </script>
 
 <HeadFade band="var(--spacing-control-lg)" {tint} />
-<!-- With a centre, leading and trailing share the room either side of it
+<!-- Its glass stands as far from the surface's top as from its sides
+     (space-2 each way, the glass's foot on the bar's), so a capsule in a
+     rounded corner sits even in it (the owner's pin 42 on the screen
+     frame's More: "this button seems to be misaligned").
+     With a centre, leading and trailing share the room either side of it
      so the centre stands centred; with none, leading takes all the room
      the trailing group leaves (a search field opened in the bar). The
      trailing side never takes less than its whole width (`max-content`):
@@ -51,7 +55,7 @@
 <div
   data-slot="bar"
   class={[
-    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-control-lg items-center gap-space-2 px-space-2 [&_[data-slot=tools]]:pointer-events-auto",
+    "pointer-events-none absolute inset-x-0 top-0 z-2 grid h-control-lg items-start gap-space-2 px-space-2 pt-space-2 [&_[data-slot=tools]]:pointer-events-auto",
     center
       ? "grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]"
       : "grid-cols-[minmax(0,1fr)_auto]",
