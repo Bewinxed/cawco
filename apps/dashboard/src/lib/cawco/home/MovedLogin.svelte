@@ -34,11 +34,7 @@
   {ondismiss}
 >
   {#snippet lead()}
-    <AccountTile
-      hue={one.account.hue}
-      provider={one.account.provider}
-      size={28}
-    />
+    <AccountTile hue={one.account.hue} provider={one.account.provider} />
   {/snippet}
   <!-- An entry under the group's head: body type in row ink, a step under the
        head's label, so the head reads as the heading and the entries as its

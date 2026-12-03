@@ -72,7 +72,7 @@
      reflow, what follows sliding. -->
 <div class="flex flex-col gap-space-2" {@attach reflow()}>
   {#if failed}
-    <p class="type-meta text-orange" role="alert">{failed}</p>
+    <p class="type-meta text-caution" role="alert">{failed}</p>
   {:else if versions.length === 0}
     <p data-slot="note" class="max-w-measure type-meta text-tx-2">
       Nothing has been saved over yet.
@@ -93,9 +93,7 @@
               {new Date(version.createdAt).toLocaleString()}
               · from {versionSource(version.source)}
               ·
-              <span class="font-(family-name:--font-mono)"
-                >{shortId(version.hash)}</span
-              >
+              <span class="font-mono">{shortId(version.hash)}</span>
             </span>
           </span>
           <Button

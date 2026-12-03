@@ -18,9 +18,9 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconEye, IconEyeClosed, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import Check from "./Check.svelte";
   import {
     type AccountMachine,
     machineName,
@@ -145,12 +145,12 @@
     <span
       data-slot="ok"
       class="mark-line type-meta inline-flex items-center gap-space-1 text-tx"
-      ><Check /><span>{sendWords.done}</span></span
+      ><LiveDot size="md" status="done" /><span>{sendWords.done}</span></span
     >
   {:else if result}
     <span
       data-slot="bad"
-      class="mark-line type-meta inline-flex items-center gap-space-1 text-red"
+      class="mark-line type-meta inline-flex items-center gap-space-1 text-danger"
       ><IconWarningTriangle
         aria-hidden="true"
         class="size-icon-sm flex-none"
@@ -271,7 +271,7 @@
   {#if problem}
     <p
       data-slot="bad"
-      class="type-meta inline-flex items-center gap-space-1 text-red"
+      class="type-meta inline-flex items-center gap-space-1 text-danger"
       role="alert"
     >
       {problem}

@@ -127,7 +127,7 @@
   data-slot="caw-hero"
   class={[
     "relative isolate grid",
-    sheet ? "-mx-4" : "overflow-clip rounded-inherit",
+    sheet ? "-mx-space-4" : "overflow-clip rounded-inherit",
   ]}
 >
   <!-- The scene, a short 5:2 band across the panel's width: the 16:10
@@ -135,7 +135,7 @@
        the desk's legs cropped away. -->
   <div
     aria-hidden="true"
-    class="relative aspect-5/2 w-full overflow-clip bg-bg-2"
+    class="relative aspect-5/2 w-full overflow-clip recess"
     data-slot="scene"
   >
     {#each SCENES as one (one.scene)}
@@ -156,7 +156,7 @@
     <!-- The scrim: the scene's lower part fades into the panel's surface,
          solid by its foot; the line stands below it, clear of the scene. -->
     <span
-      class="bg-linear-to-b/srgb absolute inset-x-0 bottom-0 z-2 h-1/4 from-transparent to-bg to-70%"
+      class="bg-linear-to-b/srgb absolute inset-x-0 bottom-0 z-2 h-1/4 from-transparent to-(--surface-ground) to-70%"
     ></span>
   </div>
 
@@ -189,7 +189,7 @@
       </Tip>
     </BarGlass>
   </div>
-  <div class={["flex flex-col gap-space-3", sheet ? "px-4" : "px-space-4"]}>
+  <div class="flex flex-col gap-space-3 px-space-4">
     <!-- What the switch says after it: the stops parked there once its
          confirm is pressed, a refusal. -->
     <CawLeadSwitch

@@ -15,6 +15,7 @@
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { provideSeat } from "#lib/components/ui/button/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -59,6 +60,8 @@
     settling?: boolean;
   } = $props();
 
+  /** The card's step on the surface ladder: one panel above the page. */
+  const level = rise("panel");
   const down = $derived(hubDown());
   /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
   const seat = provideSeat();
@@ -143,7 +146,12 @@
 >
   <div
     data-slot="body"
-    class="flex max-w-245 min-h-(--card-h) shrink-0 grow basis-auto flex-col gap-space-6 rounded-lg bg-bg px-space-6 py-space-6"
+    class={elevatedVariants({
+      look: "panel",
+      class:
+        "flex max-w-245 min-h-(--card-h) shrink-0 grow basis-auto flex-col gap-space-6 p-space-6",
+    })}
+    data-level={level}
     style:--card-h={card === null ? undefined : `${card}px`}
     {@attach morph()}
     {@attach settled ? rememberCard(page.url.pathname) : undefined}

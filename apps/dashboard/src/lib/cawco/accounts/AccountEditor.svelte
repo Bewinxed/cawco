@@ -183,14 +183,14 @@
       bind:value={fields.nickname}
     />
     {#if refused}
-      <p class="type-meta text-red" role="alert" in:appear>
+      <p class="type-meta text-danger" role="alert" in:appear>
         {refused}
       </p>
     {/if}
   {/snippet}
 
   <EditorSection
-    hue="var(--color-cyan)"
+    hue="var(--color-label-cyan)"
     icon={IconServer}
     label={words.editor.machines}
   >
@@ -207,7 +207,7 @@
 
   {#if limits}
     <EditorSection
-      hue="var(--color-orange)"
+      hue="var(--color-label-orange)"
       icon={IconUsage}
       label={words.editor.limits}
     >
@@ -256,7 +256,7 @@
         </span>
       </div>
       {#if !floorsRead}
-        <p class="type-meta text-red" id="reserve-line" in:appear>
+        <p class="type-meta text-danger" id="reserve-line" in:appear>
           {words.editor.reserveInvalid}
         </p>
       {/if}

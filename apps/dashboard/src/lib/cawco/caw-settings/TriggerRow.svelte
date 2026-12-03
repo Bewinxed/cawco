@@ -116,7 +116,7 @@
   {#if refused}
     <p
       data-slot="refused"
-      class="col-span-full m-0 text-red type-meta"
+      class="col-span-full m-0 text-danger type-meta"
       role="alert"
     >
       {refused}

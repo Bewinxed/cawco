@@ -198,7 +198,7 @@
     {#if problem}
       <p
         data-slot="add-problem"
-        class="wrap-anywhere text-red type-meta"
+        class="wrap-anywhere text-danger type-meta"
         role="alert"
         transition:unfold
       >

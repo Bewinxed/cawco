@@ -11,12 +11,13 @@
   import RowFault from "#lib/cawco/RowFault.svelte";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     MachineRow,
     machineHue,
     machineIcon,
   } from "#lib/components/ui/machine-row/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -131,7 +132,10 @@
   <MachineAway away={copies.waits.away(`settle:${at}`)} />
   {#if detail}
     <pre
-      class="max-h-24 overflow-auto rounded-sm bg-bg px-space-2 py-space-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
+      class={wellVariants({
+        look: "code",
+        class: "max-h-24 overflow-auto wrap-anywhere whitespace-pre-wrap",
+      })}
       in:unfold
       out:unfold>{detail}</pre>
   {/if}
@@ -159,10 +163,15 @@
             in:crossIn
             out:crossOut
           >
-            <Spinner class="shrink-0" /><span>{reading}</span>
+            <LiveDot status="loading" /><span>{reading}</span>
           </p>
         {:else if copies.unread[at]}
-          <p class="type-meta text-orange" role="alert" in:crossIn out:crossOut>
+          <p
+            class="type-meta text-caution"
+            role="alert"
+            in:crossIn
+            out:crossOut
+          >
             {copies.unread[at]}
           </p>
         {:else if copies.copies[at] === null}

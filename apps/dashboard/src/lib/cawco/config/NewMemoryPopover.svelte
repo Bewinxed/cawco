@@ -119,7 +119,7 @@
         />
       </Field>
       {#if failed}
-        <p class="type-meta text-red" role="alert" transition:unfold>
+        <p class="type-meta text-danger" role="alert" transition:unfold>
           {failed}
         </p>
       {/if}

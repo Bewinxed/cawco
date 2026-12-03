@@ -15,7 +15,7 @@
   import DiffView from "#lib/components/features/DiffView.svelte";
   import MarkdownEditor from "#lib/components/features/MarkdownEditor.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconDocument, IconHistory, IconLaptop } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
@@ -74,7 +74,7 @@
   let { path }: { path: string } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const LATEST = 5;
   const main = untrack(() => path === MAIN);
@@ -488,7 +488,7 @@
   <EditorSection hue={HUE} icon={IconDocument} label={words.contents}>
     {#if conflict}
       <div class="flex flex-col gap-space-2" in:unfold out:unfold>
-        <p class="type-meta text-orange">{words.changedElsewhere}</p>
+        <p class="type-meta text-caution">{words.changedElsewhere}</p>
         {#key conflict.hash}
           <DiffView
             filePath={path}
@@ -542,7 +542,7 @@
 
   <EditorSection hue={HUE} icon={IconHistory} label={words.history}>
     {#if historyError}
-      <p class="type-meta text-orange" role="alert">{historyError}</p>
+      <p class="type-meta text-caution" role="alert">{historyError}</p>
     {:else if versions === null}
       <p data-slot="note" class="type-meta max-w-measure text-tx-2">
         {words.loading}
@@ -608,7 +608,7 @@
                         in:crossIn
                         out:crossOut
                       >
-                        <Spinner class="shrink-0" /><span
+                        <LiveDot status="loading" /><span
                           >{words.readingVersion}</span
                         >
                       </p>

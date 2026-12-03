@@ -13,7 +13,6 @@
   import { watchWords } from "@cawco/core/words/fleet-watch";
   import { imageSettingsWords } from "@cawco/core/words/image-settings";
   import { onMount } from "svelte";
-  import { blur } from "svelte/transition";
   import Field from "#lib/cawco/config/Field.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import SwitchField from "#lib/cawco/config/SwitchField.svelte";
@@ -41,7 +40,7 @@
     hubRefusal,
     hubSaid,
   } from "#lib/platform/hub-read.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { goto } from "$app/navigation";
@@ -404,33 +403,7 @@
     detach(readWatch(), "readWatch");
     detach(readImage(), "readImage");
   });
-  /** A status line's swap: each line blurs in over the panel tier and out over the exit's. */
-  const lineBlur = (tier: "--duration-slow" | "--duration-base") => ({
-    duration: dur(tier),
-    easing: easeOut,
-    amount: 2,
-  });
 </script>
-
-<!-- A status line's done mark: the check drawn on its done disc. -->
-{#snippet doneCheck()}
-  <svg
-    aria-hidden="true"
-    class="size-icon-md flex-none self-center fill-none"
-    data-slot="check"
-    viewBox="0 0 20 20"
-  >
-    <circle cx="10" cy="10" r="10" class="fill-bg-2 stroke-none"></circle>
-    <path
-      d="M6.2 10.4l2.5 2.5 5.1-5.6"
-      class="stroke-green motion-safe:animate-check-draw motion-safe:dash-unit"
-      pathLength="1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      stroke-width="1.8"
-    ></path>
-  </svg>
-{/snippet}
 
 <SectionFrame
   problem={ready
@@ -479,28 +452,22 @@
           <p
             data-slot="num"
             aria-live="polite"
-            class="num mark-line group type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
             data-tone={phase === "connected" ? "ok" : "off"}
-            in:blur={lineBlur("--duration-slow")}
-            out:blur={lineBlur("--duration-base")}
+            transition:crossIn
           >
             {#if phase === "exchanging"}
-              <LiveDot data-pulse data-slot="dot" size="row" tone="muted" />
+              <LiveDot data-slot="dot" size="row" tone="muted" />
               <span>Finishing the connection with OpenRouter…</span>
             {:else if phase === "connected" && openrouter?.connectedAt}
-              {@render doneCheck()}
+              <LiveDot size="row" status="done" />
               <span
                 >Connected {formatDistanceToNow(
                   new Date(openrouter.connectedAt)
                 )}</span
               >
             {:else}
-              <span
-                data-slot="dot"
-                aria-hidden="true"
-                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
-                data-box
-              ></span>
+              <LiveDot data-slot="dot" size="row" status="idle" />
               <span>Not connected</span>
             {/if}
           </p>
@@ -509,7 +476,7 @@
     </div>
     {#if openrouterError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
@@ -558,16 +525,15 @@
     </p>
     <p
       aria-live="polite"
-      class="mark-line group type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+      class="mark-line type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
       data-testid="jev-route"
       data-tone={jev?.route ? "ok" : "off"}
     >
-      <span
+      <LiveDot
         data-slot="dot"
-        aria-hidden="true"
-        class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
-        data-box
-      ></span>
+        size="row"
+        status={jev?.route ? "done" : "idle"}
+      />
       <span>{routeLine}</span>
     </p>
     <Field id="typesafe-key" label="TypeSafe key">
@@ -590,22 +556,16 @@
           <p
             data-slot="num"
             aria-live="polite"
-            class="num mark-line group type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+            class="num mark-line type-body col-start-1 row-start-1 flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
             data-testid="typesafe-key-state"
             data-tone={keyPhase === "held" ? "ok" : "off"}
-            in:blur={lineBlur("--duration-slow")}
-            out:blur={lineBlur("--duration-base")}
+            transition:crossIn
           >
             {#if jev?.typesafe}
-              {@render doneCheck()}
+              <LiveDot size="row" status="done" />
               <span>Held, ends …{jev.typesafe.ends}</span>
             {:else}
-              <span
-                data-slot="dot"
-                aria-hidden="true"
-                class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-ok:bg-green group-tone-ok:opacity-100"
-                data-box
-              ></span>
+              <LiveDot data-slot="dot" size="row" status="idle" />
               <span>Not set</span>
             {/if}
           </p>
@@ -624,7 +584,7 @@
     />
     {#if jevError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
@@ -663,7 +623,7 @@
     {/if}
     {#if watchError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >
