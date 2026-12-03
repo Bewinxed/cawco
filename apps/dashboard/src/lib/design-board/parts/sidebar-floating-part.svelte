@@ -36,15 +36,12 @@
           data-slot="shell"
           style:--frame-w={"calc(var(--spacing-rail) + var(--spacing-board-column))"}
         >
-          <Elevated
-            as="aside"
-            class="flex w-rail min-w-0 flex-none"
-            flush
-            look="panel"
-          >
-            <Sidebar narrow={false} toggleRoom />
-            <RailToggle away={false} onclick={() => undefined} />
-          </Elevated>
+          <div class="flex w-rail min-w-0 flex-none">
+            <Elevated as="aside" class="min-w-0 flex-1" flush look="panel">
+              <Sidebar narrow={false} toggleRoom />
+              <RailToggle away={false} onclick={() => undefined} />
+            </Elevated>
+          </div>
         </div>
         <figcaption class="text-tx-2 type-meta">Floating</figcaption>
       </figure>
