@@ -11,7 +11,7 @@
    * never a status on its own: what it means is said in words, on screen or
    * to a screen reader. The agent marks' 5×5 of square LEDs: 2px squares on
    * a 3px step (14px) in its 12px and 16px boxes, a row mark's 3px on 4px
-   * (19px) at 24px, each status its own sequence: gears turning (working),
+   * (19px) in its own 19px box, each status its own sequence: gears turning (working),
    * sparks wandering (thinking), a comet (loading), hands meeting
    * (connecting), a queue filling (queued); the core's one square waving
    * into an "!" and back (needs you), or into a check or a cross once
@@ -35,12 +35,12 @@
         success: "text-success",
         danger: "text-danger",
       },
-      /** `dot` and `row`, 12px beside a line of words; `md` 16px; `lg` 24px. */
+      /** `dot` and `row`, 12px beside a line of words; `md` 16px; `lg` the row grid's own 19px, its ink its box (dot-matrix.css `dm-fit-row`). */
       size: {
         dot: "size-icon-sm",
         row: "size-icon-sm",
         md: "size-icon-md",
-        lg: "size-6",
+        lg: "dm-fit-row",
       },
     },
     defaultVariants: { size: "dot" },

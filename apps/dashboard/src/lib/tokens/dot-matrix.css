@@ -137,6 +137,10 @@
     left: 4px;
     top: 4px;
   }
+  .dm-fit-row {
+    inline-size: 19px;
+    block-size: 19px;
+  }
   .dm-5d-idle {
     --dm-w: 14px;
     --dm-h: 14px;
