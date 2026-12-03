@@ -119,6 +119,7 @@ import {
   ParkedAskShape,
   ProjectNoteSchema,
   ProjectOfferReasonSchema,
+  ReadingRoomSchema,
   RefusalReachSchema,
   RelayReachSchema,
   RoutineMadeBySchema,
@@ -5315,6 +5316,8 @@ export const presenceClients = sqliteTable("presence_clients", {
   lockedAt: timestamp("locked_at"),
   /** What read a machine's desktop, for the log. */
   source: text("source"),
+  /** The room the person reads in there (core `ReadingRoom`), as its last beat said it; null when it measures none. */
+  room: storedJson(ReadingRoomSchema)("room"),
   /** The client's own clock when it said this, epoch ms. */
   saidAt: integer("said_at").notNull(),
   /** When the hub heard it. */

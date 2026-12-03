@@ -239,7 +239,7 @@ export const artifactToolWords = {
    * `pick` and in {@link artifactToolWords.pickUnsaid}.
    */
   pickJudged:
-    "Judge it by size: the composer is a strip under the chat, as narrow as a phone (390px). quick, made there alone: every card, with each option's picture or preview, reads whole at that width, as a few short plain questions or a value seen in a small real component (a colour, a radius). enlarged, made in the panel alone: any option needs room, as a whole screen, a layout, a flow, a wide picture, or a difference too fine to see small.",
+    "Judge it by the composer's width in the room the presence line names (390px, a phone's, when it names none). quick, made in the composer alone: every card, with each option's picture or preview, reads whole at that width, as a few short plain questions or a value seen in a small real component (a colour, a radius). enlarged, made in the panel alone, opened for them: any option needs more room than that, as a whole screen, a layout, a flow, a wide picture, or a difference too fine to see small. The pick is read again later on other devices, and the renderer fits it to each.",
   /** A create or update that leaves a pick waiting on the person with no `pick` named, `what` the pick ("Its directions"). */
   pickUnsaid: (what: string, made: boolean) =>
     `${what} wait on the person's pick: name where it is made with pick. ${artifactToolWords.pickJudged} Nothing was ${made ? "made" : "changed"}.`,

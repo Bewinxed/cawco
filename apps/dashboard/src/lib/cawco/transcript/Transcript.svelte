@@ -23,6 +23,7 @@
   import EmptyAsk from "../EmptyAsk.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
   import { provideMarkdownBlocks } from "../markdown-blocks";
+  import { measureRoom } from "../presence";
   import { provideSessionHere } from "../session-here";
   import { boardStore } from "../stores/board.svelte";
   import type { SessionState } from "../stores/sessions.svelte";
@@ -675,6 +676,7 @@
     bind:this={pin.listing}
     style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
     {@attach whole.wholeHeight}
+    {@attach measureRoom("transcript", () => session.instanceId)}
     {@attach highlight({
       rows: '[data-slot="well"]',
       selected: '[data-slot="well"][data-selected]',

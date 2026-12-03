@@ -59,6 +59,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
+  import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
   import {
@@ -1075,6 +1076,7 @@
     class="relative flex-none w-c-composer-w not-group-data-flush/dock:desk:ms-c-composer-nudge flex flex-col gap-space-3 pointer-events-none not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
+    {@attach measureRoom("composer", () => showing)}
     in:rise
     out:fade
   >

@@ -74,6 +74,7 @@ import {
   type PresenceBeat,
   type PresenceClient,
   type PresenceDevice,
+  type ReadingRoom,
 } from "@cawco/core/notifications";
 import { plainAddress } from "@cawco/core/public-address";
 import { shortId } from "@cawco/core/short-id";
@@ -200,6 +201,8 @@ interface Client {
   readonly machine: MachineState | null;
   /** The machine it runs on, as the hub ties its address (`machineAt`); null when no one machine is. */
   readonly machineId: string | null;
+  /** The room the person reads in there, as its last beat said it; null when it measures none. */
+  readonly room: ReadingRoom | null;
   /** The client's own clock when it said this beat. */
   readonly saidAt: number;
   readonly sessionId: string | null;
@@ -242,6 +245,8 @@ export interface DeviceFacts {
   readonly machine: MachineState | null;
   /** The machine it is, or runs on; null when no one machine is known. */
   readonly machineId: string | null;
+  /** The room the person reads in there; null for a device that measures none. */
+  readonly room: ReadingRoom | null;
   /** The chats it draws where the person can see them; a send from no device, the one it went to. */
   readonly showing: readonly string[];
 }
@@ -254,6 +259,12 @@ export interface Rolled extends Person {
   readonly inUse: DeviceFacts | null;
   /** The newest input on any device, the lock aside; null when none ever said. */
   readonly lastInputAt: number | null;
+  /**
+   * While here, the room of the device they read on last (the client with
+   * the newest input, a computer's desktop aside): null when away, or when
+   * that device measures none (the apps, an older tab, a send from none).
+   */
+  readonly room: ReadingRoom | null;
   /** Why, in words, for the log. */
   readonly why: string;
 }
@@ -428,6 +439,7 @@ const rollup = (
     since,
     inUse: null,
     lastInputAt,
+    room: null,
     why,
   });
   if (manualAt !== null) {
@@ -486,6 +498,7 @@ const rollup = (
     since: null,
     inUse: newest,
     lastInputAt,
+    room: reader?.room ?? null,
     why: `the newest input was on ${labelOf(newest)}, ${Math.round(quiet / 1000)}s ago, ${where}`,
   };
 };
@@ -579,6 +592,7 @@ export const createNotifications = ({
       machineId: client.machineId,
       lockedAt: client.lockedAt === null ? null : new Date(client.lockedAt),
       source: null,
+      room: client.room,
       saidAt: client.saidAt,
       at: new Date(client.at),
     });
@@ -600,6 +614,7 @@ export const createNotifications = ({
       machineId,
       lockedAt: word.lockedAt === null ? null : new Date(word.lockedAt),
       source: word.source,
+      room: null,
       saidAt: word.at,
       at: new Date(word.at),
     });
@@ -625,6 +640,7 @@ export const createNotifications = ({
       machineId: null,
       lockedAt: null,
       source: null,
+      room: null,
       saidAt: at,
       at: new Date(at),
     });
@@ -674,6 +690,7 @@ export const createNotifications = ({
         lockedAt,
         machine: row.machine,
         machineId: row.machineId,
+        room: row.room,
         saidAt: row.saidAt,
         at,
       });
@@ -705,6 +722,7 @@ export const createNotifications = ({
           lockedAt: client.lockedAt,
           machine: client.machine,
           machineId: client.machineId,
+          room: client.room,
         },
         ...(client.deskInputAt === null
           ? []
@@ -719,6 +737,7 @@ export const createNotifications = ({
                 lockedAt: client.lockedAt,
                 machine: client.machine,
                 machineId: client.machineId,
+                room: null,
               },
             ]),
       ]),
@@ -734,6 +753,7 @@ export const createNotifications = ({
           lockedAt: word.lockedAt,
           machine: word.state,
           machineId: id,
+          room: null,
         })),
       ...(spokeAt === null
         ? []
@@ -748,6 +768,7 @@ export const createNotifications = ({
               lockedAt: null,
               machine: null,
               machineId: null,
+              room: null,
             },
           ]),
     ];
@@ -825,6 +846,7 @@ export const createNotifications = ({
           chats: [],
           since: stretch.awaySince.getTime(),
           inUse: null,
+          room: null,
           why: presenceLogWords.openStretch(
             stretch.awaySince.toISOString(),
             person.why
@@ -1086,6 +1108,7 @@ export const createNotifications = ({
         deskInputAt: deskInputOf(beat, before, now),
         machine,
         machineId: beat.client === "web" ? machineId : null,
+        room: beat.room ?? null,
         inputAt,
         lockedAt: lockSince(before, machine, now),
         saidAt: beat.saidAt,
@@ -1443,6 +1466,22 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
               t.Literal("locked"),
               t.Literal("asleep"),
             ])
+          ),
+          room: t.Optional(
+            t.Object({
+              form: t.Union([
+                t.Literal("phone"),
+                t.Literal("tablet"),
+                t.Literal("desk"),
+              ]),
+              chats: t.Array(
+                t.Object({
+                  sessionId: t.String({ minLength: 1 }),
+                  transcriptPx: t.Integer({ minimum: 0 }),
+                  composerPx: t.Optional(t.Integer({ minimum: 0 })),
+                })
+              ),
+            })
           ),
         }),
       },

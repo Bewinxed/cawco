@@ -7,7 +7,14 @@ description: "Draw a block in your reply, a small UI the chat transcript draws i
 
 # Inline blocks
 
-A block is a small UI drawn inline in a chat transcript, between your reply's paragraphs: about one text column wide (580px) on a desk, the screen's width (about 360px) on a phone. The same block is read on both, so it holds up at both: choose forms that reflow, never fixed sizes. Its components reflow by themselves: a Row wraps, a Table turns each row into a card on a phone, a Diagram fits its size, takes the screen's width on a phone, and turns a left-to-right flow too wide for its room top to bottom, a picture, clip or page does the same, and Slides swipes.
+A block is a small UI drawn inline in a chat transcript, between your reply's paragraphs, across the transcript's width. The presence line at the head of your turn names the room the person reads in: the device, the transcript's width and the composer's ("They read on a phone: the transcript is 360px wide, the composer 390px."). Place what you show by that room:
+
+- What reads whole at the transcript's width goes in a block in your reply: a few short options side by side, a short table, a chart of a few bars, a small real component.
+- Anything wider goes on a page in the panel, opened for them (artifact_create with `inline` left out): a whole screen, a wide picture, a layout or a flow, more options than read side by side at that width.
+
+With no room named, take a desk's transcript as about 580px and a phone's as about 360px, and place for the phone.
+
+A reply is read again later, on other devices too, and the renderer fits a block to each room: choose forms that reflow, never fixed sizes. Its components reflow by themselves: a Row wraps, a Table turns each row into a card on a phone, a Diagram fits its size, takes the screen's width on a phone, and turns a left-to-right flow too wide for its room top to bottom, a picture, clip or page does the same, and Slides swipes.
 
 Write it in your reply as a fenced code block opened with `openui name="…"`, a few plain words the person would call it, holding one OpenUI Lang program and nothing else: the transcript draws it in place of the code, and a fence with no name stays code.
 
@@ -96,7 +103,7 @@ Before finishing, walk your output and verify:
 - A design's directions are picked by the design's own pick: Preview draws them side by side with it, so no Pick goes around them. A Pick between designs is between different artifacts, each in its Option's Preview.
 - Every word in a block is plain text; diagram syntax lives in a Diagram's Mermaid.
 - The block draws no title of its own: a heading is a Text in the program.
-- A size sets a Diagram's, Image's, Video's or Preview's width on a desk: "small" about 400px, beside the words (a pie of a few short slice names, up to six bars, an upright phone screenshot or clip); "medium" the text column, about 580px; "full" the whole turn, about 1100px, for a dense diagram or a wide screen. A Diagram, Video or Preview left unsized is "medium"; an Image left unsized stands at its own size up to the text column, and pictures in a Row share the row. On a phone every size is the screen's width.
+- A size sets a Diagram's, Image's, Video's or Preview's width on a desk: "small" about 400px, beside the words (a pie of a few short slice names, up to six bars, an upright phone screenshot or clip); "medium" the transcript's width, about 580px when no room is named; "full" the whole turn, about 1100px, for a dense diagram or a wide screen. A Diagram, Video or Preview left unsized is "medium"; an Image left unsized stands at its own size up to the text column, and pictures in a Row share the row. On a phone every size is the screen's width.
 - An Image, Video or Audio names its file by its absolute path on your machine, or by its path in the project's folder, where a delegate's outputs land (assets/<item>/…). A screenshot you took, an image you generated, a narration a text-to-speech tool saved: name the file where it is, up to 50 MB. A block reaches no network, so a web address shows nothing: save the file first.
 - Preview shows an artifact of this conversation live. For HTML of your own (a custom chart, an explainer), make a page first: artifact_create with kind "page", its `html` and `inline: true`. For a design of product UI, make it on the design graph (kind "component", the design-graph skill) with `inline: true`: Preview("<its name>") draws its first story, or its directions side by side, and `frame` names one direction or one story. `inline: true` leaves the person's panel as it is; one press on the block opens the design there. The fence holds the program alone, never HTML.
 - Slides steps through its children one at a time: use it for steps read in order, or for more pictures than fit side by side (four or more). Two or three things to compare go side by side in a Row, where the eye moves between them at once.

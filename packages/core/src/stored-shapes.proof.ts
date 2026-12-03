@@ -305,9 +305,12 @@ import type {
   NamedMoveRequest as NamedMoveRequestType,
 } from "./move";
 import type {
+  ChatRoom as ChatRoomType,
+  DeviceForm as DeviceFormType,
   MachineActivity as MachineActivityType,
   MachineState as MachineStateType,
   PresenceClient as PresenceClientType,
+  ReadingRoom as ReadingRoomType,
 } from "./notifications";
 import type {
   Helpers as HelpersType,
@@ -539,6 +542,7 @@ import type {
   CarrySessionRequestOutput,
   ChangedPathOutput,
   ChangeVersionOutput,
+  ChatRoomOutput,
   CheckoutMoveOutput,
   ChildLimitOutput,
   ClaudeModelUsageOutput,
@@ -569,6 +573,7 @@ import type {
   DesignLinkOutput,
   DesignMapOutput,
   DesignOpenedOutput,
+  DeviceFormOutput,
   DeviceKindOutput,
   DiscoveredMcpOutput,
   DiscoveredSkillOutput,
@@ -818,6 +823,7 @@ import type {
   ProviderIdOutput,
   ProviderSigninChallengeOutput,
   ProviderSigninResultOutput,
+  ReadingRoomOutput,
   RefusalReachOutput,
   RegisterAckPayloadOutput,
   RelayCertifiedOutput,
@@ -1380,6 +1386,9 @@ prove<
     Same<ProviderAccountReadingOutput, ProviderAccountReadingType>,
     Same<ProviderSigninChallengeOutput, ProviderSigninChallengeType>,
     Same<ProviderSigninResultOutput, ProviderSigninResultType>,
+    Same<ChatRoomOutput, ChatRoomType>,
+    Same<DeviceFormOutput, DeviceFormType>,
+    Same<ReadingRoomOutput, ReadingRoomType>,
     Same<RefusalReachOutput, RefusalReachType>,
     Same<HubPreviewOriginsOutput, HubPreviewOriginsType>,
     Same<CarrySessionRequestOutput, CarrySessionRequestType>,

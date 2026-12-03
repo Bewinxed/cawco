@@ -277,7 +277,7 @@ export const artifactCreate = {
       .boolean()
       .optional()
       .describe(
-        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is.'
+        'true: for a block of your reply, a page or a design that Preview("<name>") shows there (inline-block skill); made and listed, the panel left as it is. Use it for what reads whole at the transcript\'s width the presence line names; anything wider opens in the panel, inline left out.'
       ),
   },
 };
