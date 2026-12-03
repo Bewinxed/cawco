@@ -282,14 +282,12 @@
 @custom-variant state-reached (&[data-state="reached"]);
 @custom-variant state-stale (&[data-state="stale"]);
 @custom-variant status-ahead (&[data-status="ahead"]);
-@custom-variant status-asked (&[data-status="asked"]);
 @custom-variant status-cancelled (&[data-status="cancelled"]);
 @custom-variant status-done (&[data-status="done"]);
 @custom-variant status-failed (&[data-status="failed"]);
 @custom-variant status-needs (&[data-status="needs"]);
 @custom-variant status-neutral (&[data-status="neutral"]);
 @custom-variant status-running (&[data-status="running"]);
-@custom-variant status-starting (&[data-status="starting"]);
 @custom-variant status-waiting (&[data-status="waiting"]);
 @custom-variant tone-attn (&[data-tone="attn"]);
 @custom-variant tone-bad (&[data-tone="bad"]);
