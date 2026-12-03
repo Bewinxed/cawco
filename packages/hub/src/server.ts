@@ -780,6 +780,7 @@ import { createTaskInput } from "./task-input";
 import { approvedRoutineCall } from "./task-tools";
 import {
   createTasks,
+  hubActor,
   isSetUp,
   sessionActor,
   type TaskStore,
@@ -9790,6 +9791,31 @@ export const createServer = (
         }),
       online: (machineId) => Boolean(registry.agent(machineId)),
       above: (row) => reach.above(row),
+      // A cause's task, and a hub comment on it, as the hub writes them.
+      fileTask: async (projectId, draft) => {
+        const made = await tasks.create(
+          projectId,
+          draft,
+          hubActor("fleet watch filed a cause")
+        );
+        return made instanceof ElysiaStatus
+          ? made.response.detail
+          : { id: made.id, title: made.title };
+      },
+      commentTask: async (projectId, taskId, text, id) => {
+        const made = await tasks.comment(
+          projectId,
+          taskId,
+          text,
+          hubActor("fleet watch saw another session on a cause"),
+          id
+        );
+        if (made instanceof ElysiaStatus) {
+          console.warn(
+            `[fleet-watch] ${taskId}: the comment was not written: ${made.response.detail}`
+          );
+        }
+      },
       heard: (instanceId, tool) => usabilityFeedback.heardOf(instanceId, tool),
       push: (notice) => push.watchNotice(notice),
       send: (envelope) => {

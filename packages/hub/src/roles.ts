@@ -205,7 +205,17 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
     // the web's, and the issue is public.
     "usability_feedback",
   ]),
-  overseer: new Set([...TRIAGE_TOOLS, "task_read", "list_sessions"]),
+  // Fleet watch's run reads the fleet and the project's folder; a missing
+  // skill or MCP server it proposes is an admin write, the person's ask.
+  overseer: new Set([
+    ...TRIAGE_TOOLS,
+    "task_read",
+    "list_sessions",
+    "find",
+    "folder_read",
+    "admin_skills_write",
+    "admin_mcp_servers_write",
+  ]),
   "web-facing": new Set([
     ...CORE,
     ...BROWSER,

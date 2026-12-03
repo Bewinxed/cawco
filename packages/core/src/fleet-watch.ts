@@ -23,7 +23,7 @@ import { NO_REPLY_TOOL } from "./no-reply";
  *   moving is looping, asked only after {@link FLEET_WATCH_LIMITS}
  *   `quietTurns` such turns.
  */
-const FLEET_WATCH_SIGNALS = [
+export const FLEET_WATCH_SIGNALS = [
   "repeat",
   "error",
   "flip",
@@ -71,7 +71,26 @@ export const FLEET_WATCH_LIMITS = {
   stallMinutes: 10,
 } as const;
 
-/** What one triage decides, exactly one of these. */
+/**
+ * What an overseer run finds a cause to be (hub fleet-watch.ts
+ * `triage_decide`): a bug in CawCo, a bug in the project, a skill, MCP
+ * server or permission missing, a brief that is unclear or cannot be met,
+ * or the model's own slip, which leaves nothing lasting.
+ */
+export const CAUSE_KINDS = [
+  "cawco-bug",
+  "project-bug",
+  "missing-capability",
+  "brief",
+  "slip",
+] as const;
+export type CauseKind = (typeof CAUSE_KINDS)[number];
+
+/** Why a hit closed: progress, its steward's word, its overseer's leave, its session's end. */
+export const HIT_CLOSES = ["progress", "steered", "left", "ended"] as const;
+export type HitClose = (typeof HIT_CLOSES)[number];
+
+/** What one triage decides for the sessions stuck on it, exactly one of these. */
 export const TRIAGE_DECISIONS = [
   "steer",
   "interrupt",

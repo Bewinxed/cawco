@@ -42,6 +42,7 @@ import {
   findSettingsDb,
 } from "./find";
 import { type FleetCatalogDb, fleetCatalogDb } from "./fleet-catalog";
+import { type FleetWatchDb, fleetWatchDb } from "./fleet-watch";
 import { type FoldDb, foldDb } from "./fold";
 import { type FolderMovesDb, folderMovesDb } from "./folder-moves";
 import { type ForgetDb, forgetDb, schemaTables } from "./forget";
@@ -148,6 +149,8 @@ interface HubStore {
   readonly documents: ArtifactDocumentsDb;
   /** What the find engine reads (find.ts), and when the person last looked at each session. */
   readonly find: FindDb;
+  /** Fleet watch's causes and the hits on them (fleet-watch.ts). */
+  readonly fleetWatch: FleetWatchDb;
   /** Moves of a project's folder, files and all (folder-moves.ts). */
   readonly folderMoves: FolderMovesDb;
   /**
@@ -419,6 +422,7 @@ const make = async (path: string): Promise<DbShape> => {
     ingress: ingressDb(db),
     intake: intakeDb(db),
     writes: writesDb(db),
+    fleetWatch: fleetWatchDb(db),
     relays: relaysDb(db),
     asks: asksDb(db),
     sshMachines: sshMachinesDb(db, hubId),

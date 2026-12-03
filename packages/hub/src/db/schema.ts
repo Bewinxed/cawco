@@ -27,6 +27,11 @@ import { CAW_POSE_IDS, HEARS } from "@cawco/core/decides";
 import { SESSION_ROLES } from "@cawco/core/delegate-types";
 import { everyOf } from "@cawco/core/every-of";
 import { MEMORY_ROLES } from "@cawco/core/fleet";
+import {
+  CAUSE_KINDS,
+  FLEET_WATCH_SIGNALS,
+  HIT_CLOSES,
+} from "@cawco/core/fleet-watch";
 import { AGY_METHODS } from "@cawco/core/harness/agy-account";
 import {
   EFFORT_LEVELS,
@@ -4678,6 +4683,71 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
   body: text("body").notNull(),
   at: timestamp("at").notNull(),
 });
+
+/**
+ * Fleet watch's causes (fleet-watch.ts): every episode with one fingerprint
+ * (core usability-feedback.ts `feedbackFingerprint`) in one project, and the
+ * overseer's verdict on it. Kept once a session moves on, so a recurrence is
+ * counted, a verdict is remembered (a model slip leaves nothing else), and a
+ * cause that needs work files one task.
+ */
+export const fleetWatchCauses = sqliteTable(
+  "fleet_watch_causes",
+  {
+    projectId: projectKey(),
+    fingerprint: text("fingerprint").notNull(),
+    /** The signal that first opened it (core `FleetWatchSignal`). */
+    signal: text("signal", { enum: FLEET_WATCH_SIGNALS }).notNull(),
+    /** The tool, as the fingerprint names it: a CawCo tool's own name, another lowercased, `harness:<kind>`. */
+    tool: text("tool").notNull(),
+    /** Its identity, the normalised clause or refusal: what a title quotes. */
+    identity: text("identity").notNull(),
+    /** The overseer's class of it (core `CAUSE_KINDS`); null until decided. */
+    verdict: text("verdict", { enum: CAUSE_KINDS }),
+    /** What happens and why, with the evidence, as the overseer wrote it. */
+    finding: text("finding"),
+    decidedAt: timestamp("decided_at"),
+    /** The task filed for it, set once. */
+    taskId: text("task_id"),
+    /** The issue its task's filing made, when one posted. */
+    issueUrl: text("issue_url"),
+    firstAt: stampedNow("first_at"),
+    lastAt: stampedNow("last_at"),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.fingerprint] })]
+);
+
+/**
+ * Fleet watch's hits (fleet-watch.ts): one row per episode that has a
+ * fingerprint, its cause's record of which sessions it reached and how far
+ * each was told. Each rung's time is written once; open hits are read back
+ * at the hub's start, so a restart tells nobody twice.
+ */
+export const fleetWatchHits = sqliteTable(
+  "fleet_watch_hits",
+  {
+    id: text("id").primaryKey(),
+    projectId: projectKey(),
+    fingerprint: text("fingerprint").notNull(),
+    instanceId: sessionColumn("instance_id")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    harness: text("harness").notNull(),
+    openedAt: stampedNow("opened_at"),
+    /** The signal's words as its line said them. */
+    line: text("line").notNull(),
+    toldSelfAt: timestamp("told_self_at"),
+    toldStewardAt: timestamp("told_steward_at"),
+    toldPersonAt: timestamp("told_person_at"),
+    closedAt: timestamp("closed_at"),
+    /** Why it closed: `progress`, `steered`, `left`, `ended`. */
+    closedBy: text("closed_by", { enum: HIT_CLOSES }),
+  },
+  (table) => [
+    index("fleet_watch_hits_cause").on(table.projectId, table.fingerprint),
+    index("fleet_watch_hits_open").on(table.instanceId, table.closedAt),
+  ]
+);
 /** The one row of {@link openrouterConnection}. */
 export const OPENROUTER_CONNECTION_ID = "openrouter";
 

@@ -19,6 +19,7 @@ import { MINUTE_MS } from "./time";
 export const THING_KINDS = [
   "artifact",
   "card",
+  "cause",
   "connection",
   "event",
   "project",
@@ -74,7 +75,9 @@ const isThingKind = (kind: string): kind is ThingKind =>
   THING_KINDS.some((one) => one === kind);
 
 /** THE parser of the hub's own parent ids ({@link HubParent}); undefined for a session's id or none. */
-const hubParentOf = (id: string | null | undefined): HubParent | undefined => {
+export const hubParentOf = (
+  id: string | null | undefined
+): HubParent | undefined => {
   if (!id) {
     return;
   }
