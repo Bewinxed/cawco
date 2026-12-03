@@ -606,12 +606,17 @@ import type { TailnetServing } from "./tailnet-https";
  *    chat, `measurePx` (its column) and `fullPx` (the turn's whole width),
  *    where it said one, `transcriptPx`. A page built for 120 sends the one
  *    the hub no longer reads, so it reloads first.
+ * 122: a task's read lists the sessions a trigger on it started in its
+ *    `attempts`, each attempt saying `by` (attempt or trigger), where it
+ *    sent them apart as `triggerRuns`; a session row no longer carries
+ *    `aboutInstanceId`. A page built for 121 reads `triggerRuns`, so it
+ *    reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 121;
+export const WIRE_PROTOCOL = 122;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

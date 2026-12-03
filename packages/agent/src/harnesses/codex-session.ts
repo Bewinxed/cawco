@@ -17,6 +17,7 @@
  */
 
 import type { RestartHold } from "@cawco/core/binary-updates";
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
@@ -1238,9 +1239,6 @@ const instructionsOf = async (
     : undefined;
 };
 
-/** CawCo's own server's tools as Codex names them (C-d). */
-const CAWCO_TOOL = new RegExp(`^mcp__${MCP_SERVER_NAME}__(.+)$`, "u");
-
 /**
  * A spawn's denied tools as Codex is held to them, by its descriptor's names
  * (core delegate-types.ts `deniedToolsOn`): its subagents off (`agents.enabled
@@ -1259,7 +1257,8 @@ const codexDenials = (spec: Pick<SpawnPayload, "denyTools">) => {
   const questions: readonly string[] = CODEX.nativeTools.questions;
   const search: readonly string[] = CODEX.tools.search;
   const cawcoTools = tools.flatMap((tool) => {
-    const named = CAWCO_TOOL.exec(tool)?.[1];
+    // CawCo's own server's tools as Codex names them (C-d).
+    const named = cawcoToolOf(tool, "codex");
     return named && named !== "*" ? [named] : [];
   });
   return {

@@ -227,7 +227,11 @@ import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
-import { isThingParent, STANDING_CONTEXT_SHARE } from "@cawco/core/triggers";
+import {
+  isHubParent,
+  isThingParent,
+  STANDING_CONTEXT_SHARE,
+} from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   USAGE_HARNESSES,
@@ -822,7 +826,6 @@ import {
   sendToClient,
 } from "./wire-socket";
 import { workItemCalls } from "./work-item-calls";
-import { isHubParent } from "./work-item-state";
 import {
   blockWords,
   createWorkItems,
@@ -9039,7 +9042,7 @@ export const createServer = (
     },
     attempts: db.projectAttempts,
     attemptSummary: (workItemId) => db.workItemTexts(workItemId).summary,
-    triggerRuns: db.taskTriggerRuns,
+    workItemsOfParents: db.workItemsOfParents,
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
     saveResult: (workItemId, taskResult) => {

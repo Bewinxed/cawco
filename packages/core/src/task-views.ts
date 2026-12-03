@@ -128,8 +128,15 @@ export interface TaskReviewRead {
   sendBack: SendBack | null;
 }
 
-/** One attempt at a task: a work item whose task it is, as a task read shows it. */
+/**
+ * One session that worked on a task, as a task read shows it: an attempt
+ * (a work item whose task it is), or a session a trigger on it started
+ * (core triggers.ts: a fresh session whose work item names the task as its
+ * thing), which is no attempt and is listed with them.
+ */
 export interface TaskAttempt {
+  /** An attempt at it, or a session a trigger on it started. */
+  by: "attempt" | "trigger";
   /** When it ended, ms epoch; null while it is live. */
   endedAt: number | null;
   /**
@@ -155,21 +162,6 @@ export interface TaskAttempt {
   /** The cards and pins it was dispatched on, with the value each settled with then. */
   waitedOn: WaitWitness[];
   workItemId: string;
-}
-
-/**
- * A session a trigger on a task started (core triggers.ts: a fresh session
- * whose work item names the task as its thing), which is no attempt at it:
- * its pane lists it with the attempts, for as long as its item is kept.
- */
-export interface TaskTriggerRun {
-  /** When it ended, ms epoch; null while it is live. */
-  endedAt: number | null;
-  /** The session it ran in. */
-  instanceId: string;
-  /** When it was filed, ms epoch. */
-  startedAt: number;
-  state: WorkItemState;
 }
 
 /** One wait, settled or not, as every reader shows it. */

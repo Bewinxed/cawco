@@ -73,6 +73,9 @@ export const PI = {
   // tool: those names deny nothing there. An MCP tool is
   // `mcp__<server>__<tool>`, every character other than letters, digits
   // and `_` written `_` (pi docs/mcp.md).
+  // CawCo's inline extension registers its tools by their bare names
+  // (agent pi-runtime.ts `CawcoTools`).
+  cawcoTools: "extension",
   deniedTools: {
     by: "equivalents",
     equivalents: {

@@ -21,6 +21,7 @@ import {
   COMMAND_CHECK_UPDATE_TOOL,
   type SourceFacts,
 } from "./asks";
+import { cawcoToolOf } from "./cawco-tools";
 import type { StartingSet } from "./delegate-types";
 import {
   SHELL_TOOLS,
@@ -499,7 +500,7 @@ function fieldsOf(
 // ── the tools ────────────────────────────────────────────────────────────
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/u;
-const CAWCO_ADMIN_WRITE = /^(?:mcp__cawco__|cawco_)?admin_([a-z_]+)_write$/u;
+const ADMIN_WRITE = /^admin_([a-z_]+)_write$/u;
 const WORD_BREAK = /[_-]+/gu;
 const CAMEL = /([a-z\d])([A-Z])/gu;
 const SPACES = /\s+/gu;
@@ -1963,7 +1964,7 @@ export function presentPermission(
           : [],
     };
   }
-  const admin = CAWCO_ADMIN_WRITE.exec(toolName);
+  const admin = ADMIN_WRITE.exec(cawcoToolOf(toolName) ?? toolName);
   // An MCP tool is never a harness's own, whatever it is called.
   const presented =
     (admin ? adminWrite(admin[1], input, context) : undefined) ??

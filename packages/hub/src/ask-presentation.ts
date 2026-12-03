@@ -7,6 +7,7 @@
  * memory write's diff is the change from what the fleet held at that moment.
  */
 
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { maskMcpConfig, openUrl } from "@cawco/core/fleet-secrets";
 import type {
   ArrivingAsk,
@@ -32,7 +33,7 @@ import { boardTitle } from "./labels";
 const isPermission = (payload: PermissionRequestFrame): boolean =>
   !questionsOf(payload.toolName, payload.input);
 
-const MCP_SERVERS_WRITE = /^(?:mcp__cawco__|cawco_)?admin_mcp_servers_write$/u;
+const MCP_SERVERS_WRITE = "admin_mcp_servers_write";
 
 /** A connector write's `config.url` with its secret parts cut, as every read says it. */
 const withOpenUrl = (
@@ -89,9 +90,11 @@ export class AskCard {
       ...ask,
       payload: {
         ...payload,
-        input: MCP_SERVERS_WRITE.test(payload.toolName)
-          ? withOpenUrl(input)
-          : input,
+        input:
+          (cawcoToolOf(payload.toolName) ?? payload.toolName) ===
+          MCP_SERVERS_WRITE
+            ? withOpenUrl(input)
+            : input,
       },
     });
   }

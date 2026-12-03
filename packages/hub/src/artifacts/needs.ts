@@ -98,7 +98,7 @@ export interface ArtifactFacts {
   unsent: number;
   /** Of those, his answers (core `answersIn`): what may send the page by itself ({@link answeredWhole}). */
   unsentAnswers: number;
-  /** Made by a design check's verifier (hub work-item-state.ts `isVerifierParent`): the hub's own helper's working material, never the person's to act on. */
+  /** Made by a design check's verifier (core triggers.ts `isVerifierParent`): the hub's own helper's working material, never the person's to act on. */
   verifier: boolean;
 }
 

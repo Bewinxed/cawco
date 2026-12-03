@@ -55,6 +55,7 @@
 
 import { createHash, createPrivateKey } from "node:crypto";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { LONGEST_CAWCO_PREFIX } from "@cawco/core/cawco-tools";
 import {
   APP_SERVICES,
   type AppService,
@@ -676,7 +677,7 @@ const sessionGone = (error: unknown): boolean =>
  */
 // @limit external: the model API's tool name matches ^[a-zA-Z0-9_-]{1,64}$ (https://docs.anthropic.com/en/docs/build-with-claude/tool-use/implement-tool-use)
 const TOOL_NAME_MAX = 64;
-const HARNESS_PREFIX = "mcp__cawco__";
+const HARNESS_PREFIX = LONGEST_CAWCO_PREFIX;
 const TOOL_NAME_SAFE = /^[A-Za-z0-9_-]+$/u;
 const TOOL_NAME_UNSAFE = /[^A-Za-z0-9_-]/gu;
 /** Hex characters of the real name's hash an alias ends with. */

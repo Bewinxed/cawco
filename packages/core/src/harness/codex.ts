@@ -110,6 +110,7 @@ export const CODEX = {
   // its goals, its web search and CawCo's own tools, and refuses a spawn that denies
   // its shell or its edits (agent harnesses/codex-session.ts
   // `codexDenials`), which no hook of CawCo's holds back yet.
+  cawcoTools: "mcp",
   deniedTools: {
     by: "equivalents",
     equivalents: {

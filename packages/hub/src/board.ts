@@ -24,6 +24,7 @@
  * it reads of the keepers the hub's closure makes, and whom it tells what
  * moved, it is handed as it starts ({@link BoardKeepers}).
  */
+
 import type { BoardChanges, BoardKeyed } from "@cawco/core/frames";
 import { syncSection } from "@cawco/core/loop-watch";
 import type {
@@ -34,6 +35,7 @@ import type {
   MachineStatus,
   SessionCustody,
 } from "@cawco/core/protocol";
+import { isHubParent } from "@cawco/core/triggers";
 import { Context, Effect, Layer } from "effect";
 import { withAncestors } from "./board-ancestors";
 import {
@@ -59,7 +61,6 @@ import { Registry, type RegistryShape } from "./registry";
 import { SessionRuntime } from "./session-runtime";
 import { speaksContract } from "./speaks-contract";
 import { createViewChanges, VIEW_OF } from "./views/changes";
-import { isHubParent } from "./work-item-state";
 
 /** What the board reads of the hub's services, each when it lays an entry: what its layer builds it from. */
 interface BoardDeps {

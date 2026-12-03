@@ -137,7 +137,11 @@ import type {
   TaskSummary,
   WaitWitness,
 } from "@cawco/core/task-views";
-import { thingParentId } from "@cawco/core/triggers";
+import {
+  isHubParent,
+  isRoutineParent,
+  thingParentId,
+} from "@cawco/core/triggers";
 import type { StageKind, TaskMover } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { judgedWords } from "@cawco/core/words/judged";
@@ -192,13 +196,7 @@ import {
   type TaskView,
   unreadLineOf,
 } from "./tasks";
-import {
-  isHubParent,
-  isLive,
-  isRoutineParent,
-  type Parent,
-  routineParent,
-} from "./work-item-state";
+import { isLive, type Parent, routineParent } from "./work-item-state";
 import {
   type CloneRef,
   DEFAULT_DELEGATE_TYPE,

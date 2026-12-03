@@ -28,7 +28,6 @@ import type {
   TaskReviewRead,
   TaskSummary,
   TaskTimes,
-  TaskTriggerRun,
   TaskWait,
 } from "@cawco/core/task-views";
 import type { IssueTracker, TrackerDirection } from "@cawco/core/trackers";
@@ -100,7 +99,9 @@ export function reviewOf(
   whole: string;
 } | null {
   const report = task.result;
-  const newest = task.attempts.find(
+  // Its attempts alone: a session a trigger on it started hands in nothing.
+  const attempts = task.attempts.filter((attempt) => attempt.by === "attempt");
+  const newest = attempts.find(
     (attempt) =>
       attempt.result !== null || attempt.workItemId === report?.workItemId
   );
@@ -115,7 +116,7 @@ export function reviewOf(
     return null;
   }
   return {
-    attempt: newest ?? task.attempts[0] ?? null,
+    attempt: newest ?? attempts[0] ?? null,
     result: {
       summary: report ? (report.headline ?? report.report) : "",
       check: [],
@@ -203,8 +204,6 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   stage: string;
   title: string;
   todos: Todo[];
-  /** The sessions a trigger on it started, newest first: no attempts, listed beside them. */
-  triggerRuns: TaskTriggerRun[];
   type: string | null;
   waitsOn: string[];
 }

@@ -1,7 +1,7 @@
 /**
  * Sessions as the tree they are: a delegate names the session that started
- * it (`parentInstanceId`), a run the hub started names the session it is
- * about (`aboutInstanceId`), and each hangs under that one (core
+ * it (`parentInstanceId`), a fresh session for a trigger on a session
+ * names that session as its thing, and each hangs under that one (core
  * `railParentOf`), depth by depth. One builder and
  * one collapse model for every list that nests sessions (the rail's
  * projects, Working and Finished), so they nest, fold and open the same way

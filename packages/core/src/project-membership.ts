@@ -17,6 +17,8 @@
  * every older row its project used the same rule.
  */
 
+import { standsUnderOf } from "./triggers";
+
 /** A place a project has: a folder on one machine. */
 interface MemberPlace {
   id: string;
@@ -82,21 +84,22 @@ export function projectAt<P extends MemberProject>(
   return best?.project;
 }
 
-/** A session row as the tree reads it: its id, the one it is a delegate of, and the one a run the hub started is about. */
+/** A session row as the tree reads it: its id and the one it is a delegate of. */
 export interface MemberTreeRow {
-  aboutInstanceId?: string | null;
   id: string;
   parentInstanceId?: string | null;
 }
 
 /**
- * The session a row hangs under in the rails: the one a hub-started run is
- * about (a triage run's watched session, a fresh session a trigger on a
- * session woke), else the one that started it. Only the rails' nesting
- * reads this; reports, reach and pushes read `parentInstanceId` alone.
+ * The session a row hangs under in the rails: the session a run the hub
+ * started names in its parent id (core triggers.ts `standsUnderOf`: the
+ * session a trigger on a session is about, fleet watch's nudge to Caw
+ * among them; a design check's builder), else the one that started it.
+ * Only the rails' nesting reads this; reports, reach and pushes read
+ * `parentInstanceId` alone.
  */
 export const railParentOf = (row: MemberTreeRow): string | null =>
-  row.aboutInstanceId ?? row.parentInstanceId ?? null;
+  standsUnderOf(row.parentInstanceId) ?? row.parentInstanceId ?? null;
 
 /**
  * The session at the top of a row's chain of parents, over every row known

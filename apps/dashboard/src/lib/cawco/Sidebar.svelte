@@ -364,11 +364,7 @@
       return standing;
     }
     for (const row of boardStore.listedInstances) {
-      if (
-        row.projectId &&
-        startedByOf(row.parentInstanceId) &&
-        !row.aboutInstanceId
-      ) {
+      if (row.projectId && startedByOf(row.parentInstanceId)) {
         const rows = standing.get(row.projectId);
         if (rows) {
           rows.push(row);

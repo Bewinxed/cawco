@@ -1295,13 +1295,6 @@ export const instances = sqliteTable(
      */
     parentInstanceId: sessionColumn("parent_instance_id"),
     /**
-     * The session a run the hub started on its own is about (core
-     * `SpawnPayload.about`): fleet watch's triage of it, a fresh session a
-     * trigger on it woke. The rails nest it there; nothing else reads it as
-     * a parent. Set at its first spawn; null on every other session.
-     */
-    aboutInstanceId: sessionColumn("about_instance_id"),
-    /**
      * Who started it (core `SessionOrigin`), stamped once as its row opens
      * from who asked for the start, never from the start's payload: `person`,
      * `delegate`, `project` or `check`. Only a person's sessions stand at the top

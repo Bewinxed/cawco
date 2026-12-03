@@ -879,8 +879,6 @@ export interface InstancesDb {
      * first send on.
      */
     forkedFrom?: string;
-    /** The session a run the hub started on its own is about (core `SpawnPayload.about`); set once, as its row opens. */
-    aboutInstanceId?: string;
     /**
      * A restore of the session's last launch: the turn that launch had open
      * ({@link instances.turnOpenAt}) stays, to be handed back. Every other
@@ -1787,7 +1785,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       accountId,
       namedAccount,
       forkedFrom,
-      aboutInstanceId,
       keepTurn = false,
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: opens (or reuses) the one live row for a conversation across every optional field a spawn can carry — see the "one conversation, one live row" invariant below.
     }) => {
@@ -1872,7 +1869,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           accountId,
           namedAccount,
           forkedFrom,
-          aboutInstanceId,
           // A fresh conversation has spent nothing; a resumed one's spend so
           // far is unknown until its first result says it.
           modelUsageSeen: cleanSessionId ? null : {},
@@ -1914,12 +1910,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             ...(forkedFrom
               ? {
                   forkedFrom: sql`COALESCE(${instances.forkedFrom}, ${forkedFrom})`,
-                }
-              : {}),
-            // A run stays about the session it was started about.
-            ...(aboutInstanceId
-              ? {
-                  aboutInstanceId: sql`COALESCE(${instances.aboutInstanceId}, ${aboutInstanceId})`,
                 }
               : {}),
             // `updatedAt` deliberately absent: a restore or relaunch re-issues

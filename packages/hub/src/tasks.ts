@@ -94,11 +94,11 @@ import type {
   TaskRoutine,
   TaskSummary,
   TaskTimes,
-  TaskTriggerRun,
   TaskWait,
   WaitState,
 } from "@cawco/core/task-views";
 import type { IssueTracker } from "@cawco/core/trackers";
+import { thingParentId } from "@cawco/core/triggers";
 import {
   CLOSED_STAGE_KINDS,
   type Mover,
@@ -117,7 +117,7 @@ import { quote } from "@cawco/providers/quote";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
-import type { WorkItemAttempt } from "./db/project-work";
+import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
 import type { TaskIndexRow } from "./db/task-index";
@@ -496,8 +496,6 @@ export interface TaskStore {
   ) => string | null;
   /** One message from the hub to a live session: a wait of its task moved (closed, answered differently). */
   readonly tell?: (instanceId: string, text: string) => void;
-  /** The sessions a trigger on a task started, newest first (db `taskTriggerRuns`). */
-  readonly triggerRuns: (projectId: string, taskId: string) => TaskTriggerRun[];
   /** The indexed tasks that wait on a task (db `taskWaiters`). */
   readonly waiters: (
     projectId: string,
@@ -509,6 +507,8 @@ export interface TaskStore {
   readonly waitWorld: (
     projectId: string
   ) => Pick<WaitWorld, "card" | "link" | "pin" | "routine" | "session">;
+  /** Every work item any of these parents started, newest first (db `workItemsOfParents`): a task's trigger runs, by its thing's parent id. */
+  readonly workItemsOfParents: (parentInstanceIds: string[]) => WorkItemRow[];
 }
 
 /** A template the dashboard offers: its stages, and the stages.md it writes. */
@@ -589,8 +589,6 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   stage: string;
   title: string;
   todos: Todo[];
-  /** The sessions a trigger on it started, newest first: no attempts, listed beside them. */
-  triggerRuns: TaskTriggerRun[];
   type: string | null;
   waitsOn: string[];
 }
@@ -1252,10 +1250,12 @@ const endedHowOf = (
   return quote(why);
 };
 
-/** An attempt as a task read shows it. */
+/** An attempt, or a session a trigger on the task started, as a task read shows it. */
 const attemptOf = (
-  item: ReturnType<TaskStore["attempts"]>[number]
+  item: ReturnType<TaskStore["attempts"]>[number],
+  by: TaskAttempt["by"] = "attempt"
 ): TaskAttempt => ({
+  by,
   workItemId: item.id,
   state: item.state,
   instanceId: item.instanceId,
@@ -1379,9 +1379,8 @@ const viewOf = (
   result: TaskResult | null,
   links: ExternalRef[],
   carried: ExternalComment[],
-  triggerRuns: TaskTriggerRun[]
+  triggerRuns: TaskAttempt[]
 ): TaskView => ({
-  triggerRuns,
   id: taskId(number),
   number,
   path,
@@ -1391,6 +1390,10 @@ const viewOf = (
   kind: kindIn(stages, parsed.fields.stage ?? ""),
   needsYou: kindIn(stages, parsed.fields.stage ?? "") === "you",
   ...flags,
+  // Its attempts and the sessions a trigger on it started, newest first.
+  attempts: [...flags.attempts, ...triggerRuns].sort(
+    (a, b) => b.startedAt - a.startedAt
+  ),
   result,
   type: parsed.fields.type,
   waitsOn: parsed.fields.waitsOn,
@@ -3652,7 +3655,14 @@ export const createTasks = (store: TaskStore) => {
       ),
       store.links(projectId, taskId(number)),
       store.carried(projectId, taskId(number)),
-      store.triggerRuns(projectId, taskId(number))
+      store
+        .workItemsOfParents([
+          thingParentId({ kind: "task", id: taskId(number) }),
+        ])
+        // An attempt the hub started under its task shares the parent id
+        // (dispatch.ts `taskParentOf`): it is among the attempts already.
+        .filter((item) => item.projectId === projectId && !item.taskId)
+        .map((item) => attemptOf({ ...item, waitedOn: [] }, "trigger"))
     );
     return routine
       ? {

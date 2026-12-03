@@ -183,12 +183,6 @@ export const peekParent = ({
     : { parentToolUseId: parent.toolUseId }),
 });
 
-/** The session a hub-started run is about (core `SpawnPayload.about`), as its row keeps it. */
-const peekAbout = ({
-  about,
-}: Pick<SpawnPayload, "about">): { aboutInstanceId?: string } =>
-  about ? { aboutInstanceId: about.instanceId } : {};
-
 /**
  * A delegate's effective permission mode, resolved to the ROOT of its delegate
  * tree. A delegate spawned by another delegate carries no `permissionMode` of
@@ -1775,7 +1769,6 @@ export const createSpawns = (ctx: SpawnsContext) => {
       hubModel: placed.hubModel,
       mayStart: payload.mayStart,
       ...peekParent(payload),
-      ...peekAbout(payload),
       ...(workItemId ? { workItemId } : {}),
       ...(payload.role ? { role: payload.role } : {}),
       ...(payload.delegateType ? { delegateType: payload.delegateType } : {}),
@@ -2083,7 +2076,6 @@ export const createSpawns = (ctx: SpawnsContext) => {
       model: payload.model,
       hubModel: placed.hubModel,
       ...peekParent(payload),
-      ...peekAbout(payload),
       ...(workItemId ? { workItemId } : {}),
       ...carried.row(payload),
       ...openedAccount(payload, placed),
