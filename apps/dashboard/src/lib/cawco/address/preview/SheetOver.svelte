@@ -6,6 +6,7 @@
    * lowers it by the two boxes (motion.ts `sheetIn`, `sheetOut`).
    */
   import type { Snippet } from "svelte";
+  import { scrimVariants } from "#lib/components/ui/dialog/dialog-overlay.svelte";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
 
   let {
@@ -31,7 +32,7 @@
 <button
   bind:this={scrim}
   aria-label="Close"
-  class="absolute inset-0 bg-bg/72"
+  class={scrimVariants({ class: "absolute inset-0" })}
   data-slot="scrim"
   onclick={onpark}
   tabindex="-1"

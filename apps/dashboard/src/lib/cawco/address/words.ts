@@ -641,7 +641,7 @@ export function rawFor(tray: AddressTray): string {
     case "key":
       return `${at} netbird: management ${tray.facts.control}:443 reachable\n${at} netbird: waiting for a setup key\n${at} netbird: peer name requested: cawco`;
     case "checking":
-      return `GET ${dialled} HTTP/1.1\nHost: ${tray.bareWordWorks ? tray.name : tray.long}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\nX-Cawco-Hub: obelisk`;
+      return `GET ${dialled} HTTP/1.1\nHost: ${tray.bareWordWorks ? tray.name : tray.long}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\nX-Cawco-Hub: studio-mac`;
     case "failed":
       return json({
         ...base,

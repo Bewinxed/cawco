@@ -16,7 +16,7 @@ import { HEADSCALE_USER } from "../words";
 import { type AddressFlow, type Cause, PEER } from "./flow.svelte";
 
 /** The machine CawCo's hub runs on, as the drawing names it. */
-const HUB_MACHINE = "obelisk";
+const HUB_MACHINE = "studio-mac";
 
 /** A failure's words: what happened, why and the way out, its buttons. */
 function failureWords(

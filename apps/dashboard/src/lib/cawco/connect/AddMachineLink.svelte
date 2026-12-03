@@ -5,16 +5,19 @@
    * its line's height its hit area, as a link's is.
    */
   import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { connect } from "./installs.svelte";
 
   let { children }: { children: Snippet } = $props();
 </script>
 
-<button
-  type="button"
+<Button
   aria-haspopup="dialog"
-  class="inline border-0 bg-transparent p-0 font-inherit text-accent underline-offset-4 hover:underline"
-  onclick={(event) => connect.openNew(event.currentTarget)}
+  onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
+    connect.openNew(event.currentTarget)}
+  pad="none"
+  size="xs"
+  variant="link"
 >
   {@render children()}
-</button>
+</Button>
