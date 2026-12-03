@@ -15,7 +15,7 @@
 
 <span
   aria-label={status.label}
-  class="inline-flex items-center gap-space-1 mark-line text-base font-medium whitespace-nowrap text-tx-2"
+  class="inline-flex items-center gap-space-1 mark-line type-label whitespace-nowrap text-tx-2"
   data-slot="session-status"
   data-session-status-tone={status.tone}
   role="img"

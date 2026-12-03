@@ -6,7 +6,10 @@
  */
 
 import { getContext, type Snippet, setContext, untrack } from "svelte";
+import type { Attachment } from "svelte/attachments";
 import { MediaQuery } from "svelte/reactivity";
+import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
+import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
 import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
 import { numberOf } from "#lib/platform/motion/curves.svelte.js";
 import { browser } from "$app/env";
@@ -44,6 +47,8 @@ export interface PopoverMember {
   readonly prebuild?: boolean;
   /** The rows the surface's hover ghost glides between (components/ui/highlight). */
   readonly rows?: string;
+  /** The picked row, which the surface's selection pill stands under (components/ui/highlight `selected`). */
+  readonly selected?: string;
   /** The surface is as tall as its room allows, past the form's cap (glide-popover `height`). */
   readonly tall?: boolean;
   readonly trapFocus: boolean;
@@ -90,3 +95,22 @@ export const providePopoverGroup = () => setContext(KEY, new PopoverGroup());
 /** The group around this component, when there is one. */
 
 export const popoverGroup = () => getContext<PopoverGroup | undefined>(KEY);
+
+/**
+ * A popover surface's rows: the kit's menu rows, its end rows marked so they
+ * take the surface's curve (ui/menu-item `markMenuEnds`), on the surface's
+ * one highlight (ui/highlight) when it names its rows.
+ */
+export function popoverRows(
+  rows: string | undefined,
+  look: { hovered?: string; selected?: string } = {}
+): Attachment<HTMLElement> {
+  return (node) => {
+    const lit = rows ? highlight({ rows, ...look })(node) : undefined;
+    const ends = markMenuEnds(node);
+    return () => {
+      lit?.();
+      ends();
+    };
+  };
+}

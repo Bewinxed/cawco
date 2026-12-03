@@ -23,7 +23,6 @@
     glideLevel,
     glidePopoverVariants,
   } from "#lib/components/ui/glide-popover/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
@@ -32,6 +31,7 @@
   import {
     type PopoverMember,
     popoverGroup,
+    popoverRows,
     popoverWidth,
     providePopoverGroup,
     screenInset,
@@ -247,9 +247,9 @@
                 id={`${surface?.id}-popover`}
                 role="presentation"
                 style:pointer-events={pressable(open)}
-                {@attach surface?.rows
-                  ? highlight({ rows: surface.rows })
-                  : undefined}
+                {@attach popoverRows(surface?.rows, {
+                  selected: surface?.selected,
+                })}
                 {@attach morph({
                   ms: dur("--duration-slow"),
                   followUnfolds: true,

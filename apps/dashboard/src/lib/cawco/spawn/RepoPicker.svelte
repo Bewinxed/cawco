@@ -326,7 +326,7 @@
   import RepoImage from "./RepoImage.svelte";
   import RepoPrivate from "./RepoPrivate.svelte";
   import RepoRow from "./RepoRow.svelte";
-  import { LEAD, REPO_COLS, REPO_END, ROW } from "./repo-columns";
+  import { LEAD, REPO_COLS, REPO_END } from "./repo-columns";
 
   let {
     machineId,
@@ -940,7 +940,7 @@
       autocapitalize="off"
       autocomplete="off"
       autocorrect="off"
-      class="h-full min-w-0 flex-1 border-none border-current bg-transparent p-0 text-tx type-body placeholder:text-tx-2"
+      class="h-full min-w-0 flex-1 p-0 text-tx type-body placeholder:text-tx-2"
       data-autofocus={focus || undefined}
       oninput={(event) => search(event.currentTarget.value)}
       {onkeydown}
@@ -1176,15 +1176,14 @@
     </div>
     <!-- While the list is read, its rows stand as bones in the first row's
          place, over the rows' own cell: they fade as the rows arrive. -->
-    <div class="col-span-full row-start-1">
-      <SkeletonOf
-        count={rows.length}
-        loading={reading}
-        bones={pickersRepoRowsBones}
-        place={PICKERS_REPO_ROWS_SLOT}
-        typical={{ count: 5 }}
-      />
-    </div>
+    <SkeletonOf
+      class="col-span-full row-start-1"
+      count={rows.length}
+      loading={reading}
+      bones={pickersRepoRowsBones}
+      place={PICKERS_REPO_ROWS_SLOT}
+      typical={{ count: 5 }}
+    />
     <!-- The age column's widest words, out of sight, at a row's padding
          either side of them: the column is as wide as they are, whichever
          rows are drawn. -->
@@ -1219,53 +1218,32 @@
      leaving in a swap, named nothing and answering nothing. -->
 {#snippet face(row: Row, live: boolean, index: number)}
   {@const picked = identityOf(row) === pickedId}
-  {#if "url" in row}
-    <button
-      data-repo-row={live || undefined}
-      aria-selected={picked}
-      class={ROW}
-      data-active={(live && active?.key === row.key) || undefined}
-      id={live ? optionId(index) : undefined}
-      onclick={() => {
-        if (live) {
-          take(row);
-        }
-      }}
-      onpointermove={() => {
-        if (live) {
-          activeKey = row.key;
-        }
-      }}
-      role="option"
-      tabindex="-1"
-      type="button"
-    >
+  <RepoRow
+    active={live && active?.key === row.key}
+    id={live ? optionId(index) : undefined}
+    {live}
+    onhover={() => {
+      activeKey = row.key;
+    }}
+    onpick={() => take(row)}
+    selected={picked}
+  >
+    {#if "url" in row}
       {#if urlLook}
         {@render urlFields(urlLook)}
       {/if}
-    </button>
-  {:else}
-    <!-- Its avatar folds away with its `owner/` while one owner is
-         chosen: the chip above names that owner (the lead's track and its
-         ink, on the prefix's clock). -->
-    <RepoRow
-      active={live && active?.key === row.key}
-      id={live ? optionId(index) : undefined}
-      {live}
-      onhover={() => {
-        activeKey = row.key;
-      }}
-      onpick={() => take(row)}
-      selected={picked}
-    >
+    {:else}
+      <!-- Its avatar folds away with its `owner/` while one owner is
+           chosen: the chip above names that owner (the lead's track and its
+           ink, on the prefix's clock). -->
       <RepoFields
         {owner}
         query={q}
         repo={row.repo}
         worn={mark?.(row.repo) ?? ""}
       />
-    </RepoRow>
-  {/if}
+    {/if}
+  </RepoRow>
 {/snippet}
 
 <!-- The URL row's fields on the list's columns, as a listed row's: its

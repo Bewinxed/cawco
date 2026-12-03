@@ -14,6 +14,7 @@
 <script lang="ts" generics="T">
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
+  import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   /**
    * A composer chip that opens its few options rather than flipping on a
    * click: each a row with its tile, its name and what it does, the chosen
@@ -55,6 +56,7 @@
   {onchange}
   {open}
   rows="[data-fh]"
+  selected={'[aria-pressed="true"]'}
   triggerClass={chipVariants({ variant: "setting" })}
   width={300}
 >
@@ -74,8 +76,12 @@
     <button
       data-slot="row"
       aria-pressed={on}
-      class="select-none ns-in press-tint transition-control relative flex min-h-control-lg w-full items-center gap-space-3 rounded-xs border-none border-current bg-transparent px-space-2 py-space-2 text-start text-tx aria-pressed:bg-ui aria-pressed:text-accent"
+      class={menuItemVariants({
+        class:
+          "select-none ns-in press-tint relative flex min-h-control-lg w-full items-center gap-space-3 px-space-2 py-space-2 text-start text-tx aria-pressed:text-accent",
+      })}
       data-fh="1"
+      data-menu-item
       onclick={() => {
         onpick(option.value);
         onchange(false);
