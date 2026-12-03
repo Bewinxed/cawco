@@ -57,6 +57,9 @@
         "icon-xs": "size-control-xs [--mark-size:var(--spacing-icon-md)]",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[--mark-size:--spacing(4.5)]",
+        /* A phone's icon control at the touch row's height (Find's Clear,
+           Back and Peek). */
+        "icon-lg": "size-control-lg",
         /* A row's own square: the nav row's height (`--spacing-row`), for an
            action standing at the end of a row of the rail's (the sidebar
            header's Start session, beside the sheet's Close). */

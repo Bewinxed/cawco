@@ -24,6 +24,7 @@
    * It is an option of the finder's listbox: the field keeps the focus and
    * names this row as its active descendant.
    */
+  import { Button } from "#lib/components/ui/button/index.js";
   import { IconChevronDown as ChevronDown } from "#lib/icons.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { age, type Row } from "./find-rows";
@@ -89,7 +90,7 @@
   <button
     data-slot="row"
     {id}
-    class="group/row relative box-border grid min-h-13 w-full cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-space-2 rounded-sm border-none border-current bg-transparent px-space-3 mark-line py-space-2 text-start outline-off select-none active:bg-ui data-peekable:pe-control-lg data-phone:min-h-14 data-phone:py-space-3"
+    class="group/row relative box-border grid min-h-13 w-full cursor-default grid-cols-(--row-cols) grid-rows-(--row-rows) items-center gap-x-space-2 rounded-sm px-space-3 mark-line py-space-2 text-start outline-off select-none press-tint data-peekable:pe-control-lg data-phone:min-h-14 data-phone:py-space-3"
     aria-describedby={peeked ? `${id}-peek` : undefined}
     aria-label={row.spoken}
     aria-posinset={posinset}
@@ -176,20 +177,23 @@
     {/if}
   </button>
   {#if peekable}
-    <button
-      class="group/disclose absolute inset-y-0 end-0 grid min-h-0 w-control-lg place-items-center rounded-sm border-none border-current bg-transparent p-0 text-tx-2 select-none active:bg-ui"
-      aria-controls={`${id}-peek`}
-      aria-expanded={peeked}
-      aria-label={peeked ? "Fold" : "Peek"}
-      onclick={(event) => {
-        event.stopPropagation();
-        onpeek?.();
-      }}
-      type="button"
-    >
-      <ChevronDown
-        class="size-icon-md group-aria-expanded/disclose:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
-      />
-    </button>
+    <span class="absolute inset-y-0 end-0 grid place-items-center">
+      <Button
+        aria-controls={`${id}-peek`}
+        aria-expanded={peeked}
+        aria-label={peeked ? "Fold" : "Peek"}
+        onclick={(event) => {
+          event.stopPropagation();
+          onpeek?.();
+        }}
+        size="icon-lg"
+        tone="muted"
+        variant="ghost"
+      >
+        <ChevronDown
+          class="size-icon-md group-aria-expanded/button:rotate-180 motion-safe:transition-[rotate] motion-safe:duration-(--duration-base) motion-safe:ease-in-out"
+        />
+      </Button>
+    </span>
   {/if}
 </div>

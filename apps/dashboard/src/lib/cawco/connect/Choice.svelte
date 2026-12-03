@@ -44,10 +44,10 @@
           class: "touch-hit gap-space-1",
         })}
       >
-        <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+        <span data-slot="chip-label"
           ><MorphText text={chosen?.words ?? ""} /></span
         >
-        <IconChevronDown aria-hidden="true" class="size-icon-sm text-tx-2" />
+        <IconChevronDown aria-hidden="true" data-slot="chevron" />
       </button>
     {/snippet}
   </DropdownMenu.Trigger>

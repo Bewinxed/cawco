@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     above,
     elevatedVariants,
@@ -125,10 +126,12 @@
         data-flip
       >
         Can't reach the hub. Nothing can be named until it's back.
-        <button
-          class="select-none border-none border-current p-0 bg-transparent text-accent"
+        <Button
+          pad="none"
+          size="xs"
+          variant="link"
           onclick={() => mention.retry()}
-          type="button">Retry</button
+          type="button">Retry</Button
         >
       </p>
     {:else if mention.answer.state === "refused"}
@@ -138,21 +141,31 @@
       >
         {mention.answer.detail}
       </p>
-    {:else if mention.candidates.length > 0}
-      {#each mention.candidates as result (keyOf(result))}
-        {@const key = keyOf(result)}
-        <FindRow
-          id={`${id}-${key}`}
-          active={activeKey === key}
-          now={mention.now}
-          onhover={() => {
-            mention.chosen = key;
-          }}
-          onpick={() => onpick(result)}
-          {phone}
-          row={rowOf(result, mention.now)}
-        />
-      {/each}
+    {:else if mention.candidates.length > 0 || late}
+      <!-- Past the grace with nothing to show, one row's bones, which hand
+           their place to the rows the hub answers. -->
+      <FindRowsBones
+        count={mention.candidates.length}
+        loading={mention.candidates.length === 0}
+        {phone}
+        place="find:mention"
+        typical={1}
+      >
+        {#each mention.candidates as result (keyOf(result))}
+          {@const key = keyOf(result)}
+          <FindRow
+            id={`${id}-${key}`}
+            active={activeKey === key}
+            now={mention.now}
+            onhover={() => {
+              mention.chosen = key;
+            }}
+            onpick={() => onpick(result)}
+            {phone}
+            row={rowOf(result, mention.now)}
+          />
+        {/each}
+      </FindRowsBones>
     {:else if mention.current && mention.answer.state === "ok"}
       <p
         class="m-0 px-space-3 py-space-2 type-label font-normal text-tx-2"
@@ -160,12 +173,6 @@
       >
         No sessions for “{mention.words}”
       </p>
-    {:else if late}
-      <!-- It hands its place to what the hub answers in its reveal (reflow's
-           `data-flip-skeleton`). -->
-      <div data-flip data-flip-skeleton>
-        <FindRowsBones count={1} {phone} place="find:mention" />
-      </div>
     {/if}
   </div>
 </div>

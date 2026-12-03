@@ -1,6 +1,12 @@
 <script lang="ts" module>
   /** The five stations, in the order the set-up runs them. */
   type Station = "join" | "address" | "secure" | "keep" | "phone";
+  /** What a station's mark says to a screen reader. */
+  const STATE_WORDS = {
+    done: "Done",
+    failed: "Failed",
+    skipped: "Not done",
+  } as const;
 </script>
 
 <script lang="ts">
@@ -13,10 +19,7 @@
     IconChevronDown,
     IconChevronRight,
     IconClose,
-    IconError,
-    IconNeutral,
     IconNotYet,
-    IconSuccess,
   } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -326,21 +329,11 @@
                     class="mark-cell grid size-icon-md place-items-center"
                     data-box
                   >
-                    {#if state === "done"}
-                      <IconSuccess
-                        aria-label="Done"
-                        class="size-icon-md text-green"
-                      />
-                    {:else if state === "failed"}
-                      <IconError
-                        aria-label="Failed"
-                        class="size-icon-md text-red"
-                      />
-                    {:else if state === "skipped"}
-                      <IconNeutral
-                        aria-label="Not done"
-                        class="size-icon-md text-tx-2"
-                      />
+                    {#if state === "done" || state === "failed" || state === "skipped"}
+                      <LiveDot
+                        size="md"
+                        status={state === "skipped" ? "idle" : state}
+                      /><span class="sr-only">{STATE_WORDS[state]}</span>
                     {:else if state === "open" && tray.waiting}
                       <LiveDot />
                     {:else}
