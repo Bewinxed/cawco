@@ -16,6 +16,7 @@
    */
   import type { ParkedItem } from "@cawco/core/parked";
   import { parkedWords as words } from "@cawco/core/words/parked";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     chipsVariants,
     chipVariants,
@@ -134,7 +135,7 @@
     data-parked-record={item.kind}
     style="--hitl-start: {HITL_START}"
   >
-    <h2 class="mb-space-2 rail-line text-base font-medium text-tx">
+    <h2 class="mb-space-2 rail-line type-label text-tx">
       <span class="rail-cell inline-grid" data-slot="rail-cell">
         <span
           class={[
@@ -152,12 +153,13 @@
       </span>
       <span>{title}</span>
       <span class="inline-grid" data-box>
-        <span
-          class={[
-            "inline-flex h-icon-lg items-center rounded-pill px-space-2 mark-line py-0 text-base font-medium whitespace-nowrap",
-            done ? "bg-bg-2 text-green" : "bg-bg-2 text-tx-2",
-          ]}><span>{stateWord(item)}</span></span
-        >
+        {#if done}
+          <Badge status="done" variant="done"
+            ><span>{stateWord(item)}</span></Badge
+          >
+        {:else}
+          <Badge variant="secondary"><span>{stateWord(item)}</span></Badge>
+        {/if}
       </span>
     </h2>
     <p
@@ -187,8 +189,7 @@
         class="rail-hang flex max-w-measure items-baseline gap-space-2 text-tx type-body"
         in:crossIn
       >
-        <span
-          class="flex-none text-base font-medium tracking-caps text-tx-2 uppercase"
+        <span class="flex-none type-label tracking-caps text-tx-2 uppercase"
           >{note.label}</span
         >{note.text}
       </p>

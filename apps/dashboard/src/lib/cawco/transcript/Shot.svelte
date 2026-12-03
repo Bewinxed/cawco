@@ -302,7 +302,7 @@
     <div
       class={wellVariants({
         class:
-          "relative flex flex-col items-start justify-center w-full h-60 text-tx-2 text-sm font-normal group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
+          "relative flex flex-col items-start justify-center w-full h-60 text-tx-2 type-meta group-data-thumb/shot:w-12 group-data-thumb/shot:h-12",
       })}
       data-slot="shot-box"
     >
@@ -373,7 +373,7 @@
   {/if}
   {#if caption || path}
     <figcaption
-      class="flex flex-col gap-space-1 mt-space-2 text-sm font-normal text-tx-2"
+      class="flex flex-col gap-space-1 mt-space-2 type-meta text-tx-2"
     >
       {#if caption}
         <span>{caption}</span>

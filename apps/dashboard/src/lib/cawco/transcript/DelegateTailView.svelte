@@ -55,7 +55,7 @@
       <div
         data-slot="row"
         data-bones-row
-        class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 text-sm whitespace-nowrap kind-ask:text-orange kind-asked:text-tx-2 kind-fail:text-red"
+        class="mark-line flex-none h-(--row) flex items-center gap-space-2 min-w-0 type-meta whitespace-nowrap kind-ask:text-orange kind-asked:text-tx-2 kind-fail:text-red"
         data-delegate-tail-kind={row?.kind}
         data-kind={row?.kind}
       >
@@ -123,7 +123,7 @@
   <!-- Its facts as the hub has them: state, project, role, machine, age. -->
   <p
     data-slot="facts"
-    class="m-0 flex-none h-(--row) flex items-center min-w-0 text-sm text-tx-2"
+    class="m-0 flex-none h-(--row) flex items-center min-w-0 type-meta text-tx-2"
   >
     <span class="min-w-0 truncate">{facts}</span>
   </p>

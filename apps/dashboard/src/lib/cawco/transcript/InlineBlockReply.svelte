@@ -110,7 +110,7 @@
     <Who name="Claude" timestamp="2026-11-11T14:03:00Z" />
     <MessageBody source={before} streaming={block.streaming} />
     <!-- Where the reply's markdown stands its block (MessageBody, TranscriptBlock). -->
-    <div class={[REPLY_FRAME, "text-base"]}>
+    <div class={[REPLY_FRAME, "type-body"]}>
       <div class="min-w-0" data-block-key="story">
         <InlineBlock {...block} />
       </div>

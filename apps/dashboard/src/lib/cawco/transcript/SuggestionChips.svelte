@@ -180,7 +180,7 @@
       data-slot="track"
       style:--hit-gap-x="var(--spacing-space-2)"
       style:--hit-gap-y="var(--spacing-space-2)"
-      class="relative min-w-0 m-0 border-none border-current flex flex-nowrap items-center gap-space-2 p-space-1 overflow-x-auto overscroll-x-contain no-scrollbar"
+      class="relative min-w-0 m-0 flex flex-nowrap items-center gap-space-2 p-space-1 overflow-x-auto overscroll-x-contain no-scrollbar"
       out:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
     >
       <legend class="sr-only flex-none pointer-events-auto"
@@ -199,7 +199,7 @@
       {#if failure}
         <p
           data-slot="suggest-fail"
-          class="m-0 text-tx-2 text-sm font-normal whitespace-nowrap flex-none pointer-events-auto"
+          class="m-0 text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto"
           role="status"
           in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
         >

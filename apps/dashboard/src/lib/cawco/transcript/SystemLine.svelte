@@ -213,11 +213,7 @@
 {#if harness}
   <!-- Harness plumbing, folded onto the rail: the summary and how it went on
        one quiet line, the report itself behind it. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     {#if harness.body}
       <Collapsible.Root bind:open={disclosed.get, disclosed.set}>
         <!-- The harness fold: a notification the operator never wrote, on
@@ -238,9 +234,7 @@
     {:else}
       <!-- Nothing to open, so nothing that looks openable: a chevron over an
            empty body is the dead disclosure the tool rows already refuse. -->
-      <span
-        class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
-      >
+      <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
         {@render harnessHead(harness)}
       </span>
     {/if}
@@ -250,14 +244,8 @@
        "task done" with no reference to which task is a line that says nothing.
        The verb holds body ink; only failure carries colour. WHICH task, in
        the same muted register as every note: ellipsized, never wrapped. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
-    <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
-    >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+    <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconInfo class="size-icon-sm" /></span
       >
@@ -278,14 +266,8 @@
   <!-- A command's output: the command it answers on the line, the output in
        its recessed well under it: its text at the text column, the well
        reaching out past it by its own padding. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
-    <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
-    >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+    <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconTerminal class="size-icon-sm" /></span
       >
@@ -296,8 +278,7 @@
     <pre
       class={wellVariants({
         look: "code",
-        class:
-          "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+        class: "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
       })}
       data-slot="well"
       style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{message?.content}</pre>
@@ -305,14 +286,8 @@
 {:else if isInterrupted}
   <!-- One quiet word for a deliberate act. The colour budget is for things
        that happened TO the operator, not things they did. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
-    <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
-    >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+    <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconStop class="size-icon-sm" /></span
       >
@@ -329,12 +304,12 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 data-waiting:opacity-70 rail-row"
+    class="type-label text-tx-2 data-waiting:opacity-70 rail-row"
     data-artifact-responses={responses.id}
     data-waiting={message?.state === "pending" || undefined}
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 gap-space-2 items-baseline rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 gap-space-2 items-baseline rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><ResponseGlyph class="size-icon-sm" /></span
@@ -346,7 +321,7 @@
         <button
           aria-busy={opening}
           data-slot="aname"
-          class="select-none pointer-hit touch-hit py-0 px-0 border-none border-current bg-transparent text-tx underline decoration-current/35 underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
+          class="select-none pointer-hit touch-hit py-0 px-0 text-tx underline decoration-current/35 underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 focus-visible:rounded-xs hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
           onclick={openResponses}
           title="Open {responses.title}"
           type="button"
@@ -364,14 +339,14 @@
     {#if message?.state === "failed" && message.metadata?.sendFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 text-sm font-normal text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-red rail-hang"
       >
         {message.metadata.sendFailed}
       </p>
     {:else if openFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 text-sm font-normal text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-red rail-hang"
       >
         {openFailed}
       </p>
@@ -384,11 +359,9 @@
     data-tx-rail
     data-slot="note"
     data-moved
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
-    <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
-    >
+    <span class="inline-flex max-w-full type-label text-tx-2 rail-line">
       <span data-slot="rail-cell" class="text-cyan rail-cell"
         ><IconSuccess class="size-icon-sm" /></span
       >
@@ -399,9 +372,7 @@
       >
     </span>
     {#if message?.content}
-      <p
-        class="mt-space-1 mb-0 text-sm font-normal leading-base text-tx-2 rail-hang"
-      >
+      <p class="mt-space-1 mb-0 type-meta leading-base text-tx-2 rail-hang">
         {message.content}
       </p>
     {/if}
@@ -414,11 +385,9 @@
     data-tx-rail
     data-slot="note"
     style:--rail-head={"linear-gradient(var(--color-red), var(--color-red))"}
-    class="text-base font-medium text-red rail-row"
+    class="type-label text-red rail-row"
   >
-    <span
-      class="inline-flex max-w-full text-base font-medium text-inherit rail-line"
-    >
+    <span class="inline-flex max-w-full type-label text-inherit rail-line">
       <span data-slot="rail-cell" class="rail-cell"
         ><IconError class="size-icon-sm" /></span
       >
@@ -426,18 +395,12 @@
         >{failTitle}</b
       >
     </span>
-    <p
-      class="mt-space-1 mb-0 text-base font-medium leading-base whitespace-pre-wrap rail-hang"
-    >
+    <p class="mt-space-1 mb-0 type-label whitespace-pre-wrap rail-hang">
       {message?.content}
     </p>
   </div>
 {:else if foldCommand || foldBody}
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <Collapsible.Root bind:open={disclosed.get, disclosed.set}>
       <Collapsible.Trigger look="note">
         {@render foldHead()}
@@ -449,7 +412,7 @@
             class={wellVariants({
               look: "code",
               class:
-                "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+                "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
             })}
             data-slot="well"
             style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{foldCommand}</pre>
@@ -464,11 +427,7 @@
 {:else}
   <!-- Nothing to open, so nothing that looks openable — the same dead-disclosure
        refusal the harness line and the tool rows already make. -->
-  <div
-    data-tx-rail
-    data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
-  >
+  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
     <span class="inline-flex max-w-full rail-line">
       {@render foldHead()}
     </span>

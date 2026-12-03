@@ -72,7 +72,7 @@
   <span data-slot="text" class="flex flex-col min-w-0">
     <span
       data-slot="name"
-      class="flex min-w-0 text-base font-medium leading-lg whitespace-nowrap"
+      class="flex min-w-0 type-label leading-lg whitespace-nowrap"
       >{#if parts.head}<span data-slot="head" class="min-w-0 truncate"
           >{parts.head}</span
         >{/if}<span class="flex-none">{parts.tail}</span></span
@@ -81,13 +81,13 @@
       <span
         data-slot="meta"
         data-doc-thumb-failed
-        class="text-sm font-normal tabular-nums leading-lg text-red whitespace-nowrap"
+        class="type-meta tabular-nums leading-lg text-red whitespace-nowrap"
         >Couldn't upload</span
       >
     {:else}
       <span
         data-slot="meta"
-        class="text-sm font-normal tabular-nums leading-lg text-tx-2 whitespace-nowrap"
+        class="type-meta tabular-nums leading-lg text-tx-2 whitespace-nowrap"
         >{meta}</span
       >
     {/if}

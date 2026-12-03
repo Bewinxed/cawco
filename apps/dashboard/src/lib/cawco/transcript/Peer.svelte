@@ -204,7 +204,7 @@
       <!-- Why it did not go, in MessageRow's own reason line. -->
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 text-sm font-normal text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-red rail-hang"
       >
         {meta.sendFailed}
       </p>
