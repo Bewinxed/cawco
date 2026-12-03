@@ -52,6 +52,7 @@ import {
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { BriefTarget } from "@cawco/core/fleet";
+import { DESIGNED_WAITS } from "@cawco/core/fleet-watch";
 import { byPerson } from "@cawco/core/harness";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { WORK_ITEM_ORIGIN } from "@cawco/core/harness/kinds";
@@ -69,7 +70,6 @@ import {
   withWorkspaceLine,
 } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
-import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import type {
   InstanceRow,
   NamedSpawn,
@@ -1178,14 +1178,13 @@ const QUIET_ERROR =
 
 /** A CawCo read by its name, the harness's prefix off: `list_*`, `*_list`, `*_read`. */
 const CAWCO_READ = /^list_|_list$|_read$/u;
-/** The CawCo tools that say themselves what becomes of a wait. */
-const WAIT_TOOLS: ReadonlySet<string> = new Set(["wait_item", "finish_item"]);
-
 /**
- * Whether a tool call leaves a declared wait on: a CawCo read, wait_item or
- * finish_item (each settles the wait itself), no_reply_needed, refused to a
- * work item yet listed by OpenCode's shared discovery (roles.ts), so a turn
- * of it alone is still a quiet one, Claude's ToolSearch, which only loads a
+ * Whether a tool call leaves a declared wait on: one of the designed waits
+ * (core fleet-watch.ts `DESIGNED_WAITS`: wait_item and finish_item settle
+ * the wait themselves, browser_ask and connect_ask wait on the person,
+ * no_reply_needed is refused to a work item yet listed by OpenCode's shared
+ * discovery, roles.ts, so a turn of it alone is still a quiet one), a
+ * CawCo read, Claude's ToolSearch, which only loads a
  * deferred tool, or OpenCode's Code Mode program, whose own calls are judged
  * one by one as their frames come (server.ts). Any other call is the
  * session's own work.
@@ -1198,9 +1197,7 @@ const restsInWait = (tool: string): boolean => {
   if (name === undefined) {
     return false;
   }
-  return (
-    WAIT_TOOLS.has(name) || name === NO_REPLY_TOOL || CAWCO_READ.test(name)
-  );
+  return DESIGNED_WAITS.has(name) || CAWCO_READ.test(name);
 };
 
 /**

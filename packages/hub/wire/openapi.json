@@ -46411,7 +46411,7 @@
                 ]
               },
               "quietTurns": {
-                "description": "Finished turns in a row that changed no file.",
+                "description": "Finished turns in a row that made calls of their own and moved no progress signal: Jev is asked whether it loops.",
                 "type": "number",
                 "enum": [
                   8
