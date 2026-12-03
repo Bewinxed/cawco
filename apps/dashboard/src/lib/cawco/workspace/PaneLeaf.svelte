@@ -18,7 +18,10 @@
    */
   import { untrack } from "svelte";
   import type { TransitionConfig } from "svelte/transition";
-  import { edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import {
+    edgeVariants,
+    standOnPane,
+  } from "#lib/components/ui/elevated/index.js";
   import {
     dur,
     ease,
@@ -58,6 +61,9 @@
     /** The top bar is drawing this group's tabs; the group draws none of its own. */
     hosted = false,
   }: { leaf: LeafNode; swipeable?: boolean; hosted?: boolean } = $props();
+
+  // What rises in the pane climbs from its own split level (`level-pane`).
+  standOnPane();
 
   const swipe = createSwipe(() => leaf.id);
   /** Full size, this group's project in front: its strip is put away. */
