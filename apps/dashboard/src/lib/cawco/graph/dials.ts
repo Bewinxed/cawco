@@ -83,25 +83,6 @@ export const shareOf = (value: number, range: DialRange): number =>
     ? 0
     : Math.min(1, Math.max(0, (value - range.min) / (range.max - range.min)));
 
-/**
- * A number read off a variable's computed value ("12px", "0.5", "1.25rem"
- * stays unread): its figure when it is a plain number or one in the dial's
- * own unit.
- */
-export function figureFrom(
-  raw: string,
-  unit: string | undefined
-): number | null {
-  const text = raw.trim();
-  const said = unit && text.endsWith(unit) ? text.slice(0, -unit.length) : text;
-  const value = Number(said);
-  return said !== "" && Number.isFinite(value) ? value : null;
-}
-
-/** A dial's value as its target takes it: a number with its unit, any other as it is. */
-export const cssValueOf = (dial: GraphDial, value: DialValue): string =>
-  typeof value === "number" ? `${value}${dial.unit ?? ""}` : String(value);
-
 /** Whether `typed` is a colour the browser reads (any CSS colour: hex, rgb(), hsl(), oklch(), color(display-p3 …)). */
 export const isColour = (typed: string): boolean =>
   typeof CSS !== "undefined" && CSS.supports("color", typed.trim());
