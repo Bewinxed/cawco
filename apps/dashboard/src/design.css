@@ -884,6 +884,23 @@
   & [data-glass-at="only"] {
     --r-end: var(--r-inner);
   }
+  /* A glass holding one item is that item: no inset, the item the glass's
+     whole box, so its hover, press and focus fill the glass as a glass
+     button's do (HIG, Buttons: a Liquid Glass button is one shape), where
+     a 4px inset left a smaller grey circle inside the glass (the owner's
+     pin 33 on the sheet's Close, 2026-12-03). */
+  &:has(> [data-glass-at="only"]) {
+    padding: 0;
+    --r-inset: 0px;
+  }
+  & > [data-glass-at="only"] {
+    block-size: 100%;
+  }
+  /* A symbol alone is a circle the glass's height; words keep their width. */
+  & > [data-glass-at="only"]:not(.mark-box) {
+    min-inline-size: 0;
+    aspect-ratio: 1;
+  }
   /* An item whose card or menu hangs from the glass (the glass
      `data-joined`, the item open by either of the kit's two ways of saying
      it, as the `shows-layer` variant reads them: a popover's or menu's
