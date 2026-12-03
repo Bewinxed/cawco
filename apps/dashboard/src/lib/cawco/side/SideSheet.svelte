@@ -857,12 +857,13 @@
            read as the sheet itself. On the raised surface the card's well
            stood inside it as a second sheet the page's ground, its own
            corners rounded under the grabber (The Frame Recesses Rule: no
-           card in a card). -->
+           card in a card). The card fills it from its top, under the
+           grabber, which stands over it. -->
       <div
         data-level={floatLevel}
         class={elevatedVariants({
           look: "sheet",
-          class: "relative flex flex-1 flex-col min-h-0 pt-space-3",
+          class: "relative flex flex-1 flex-col min-h-0",
         })}
         data-slot="sheet"
         {@attach land(() => share, { mode: "clip" })}
