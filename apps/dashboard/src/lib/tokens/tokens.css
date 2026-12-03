@@ -1519,6 +1519,105 @@
       oklch(100% 0 291)
     );
   }
+  [data-level="pane"],
+  .level-pane {
+    --ground: light-dark(oklch(91.9% 0 0), #1c1b1a);
+    --ground-up: light-dark(oklch(95.4% 0 0), #282726);
+    --ground-down: light-dark(oklch(91.9% 0 0), #100f0f);
+    --glass-up: light-dark(
+      oklab(95.4% 0 0 / 0.72),
+      oklab(27.342% 0.00089 0.002174 / 0.72)
+    );
+    --float-ring: light-dark(
+      oklch(17% 0 0 / 0.15),
+      oklch(84.6304% 0.013688 102.053 / 0.253)
+    );
+    --float-tier-a: transparent;
+    --float-tier-b: transparent;
+    --float-tier-c: transparent;
+    --level-flat: initial;
+    --ink-accent-up: light-dark(oklch(51% 0.17 33), oklch(75% 0.132 36));
+    --ink-accent-here: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
+    --ink-accent-down: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
+    --ink-caution-up: light-dark(oklch(50% 0.152 45), oklch(75% 0.13552 49.3));
+    --ink-caution-here: light-dark(oklch(50% 0.152 45), oklch(70% 0.154 49.3));
+    --ink-caution-down: light-dark(oklch(50% 0.152 45), oklch(70% 0.154 49.3));
+    --ink-danger-up: light-dark(oklch(47% 0.165 27.8), oklch(73% 0.14872 28.4));
+    --ink-danger-here: light-dark(oklch(47% 0.165 27.8), oklch(68% 0.169 28.4));
+    --ink-danger-down: light-dark(oklch(47% 0.165 27.8), oklch(68% 0.169 28.4));
+    --ink-live-up: light-dark(oklch(48% 0.086 186.7), oklch(75% 0.088 186.6));
+    --ink-live-here: light-dark(oklch(48% 0.086 186.7), oklch(70% 0.1 186.6));
+    --ink-live-down: light-dark(oklch(48% 0.086 186.7), oklch(70% 0.1 186.6));
+    --ink-needs-up: light-dark(oklch(49% 0.12 85.8), oklch(77% 0.12848 87.5));
+    --ink-needs-here: light-dark(oklch(49% 0.12 85.8), oklch(72% 0.146 87.5));
+    --ink-needs-down: light-dark(oklch(49% 0.12 85.8), oklch(72% 0.146 87.5));
+    --ink-success-up: light-dark(
+      oklch(48% 0.13 122.9),
+      oklch(77% 0.10912 119.4)
+    );
+    --ink-success-here: light-dark(
+      oklch(48% 0.13 122.9),
+      oklch(72% 0.124 119.4)
+    );
+    --ink-success-down: light-dark(
+      oklch(48% 0.13 122.9),
+      oklch(72% 0.124 119.4)
+    );
+    --ink-tx-up: light-dark(oklch(17% 0 0), oklch(89.6304% 0.012045 102.053));
+    --ink-tx-here: light-dark(oklch(17% 0 0), #cecdc3);
+    --ink-tx-down: light-dark(oklch(17% 0 0), #cecdc3);
+    --ink-tx-2-up: light-dark(oklch(48% 0 0), oklch(82.2146% 0.01124 96.4705));
+    --ink-tx-2-here: light-dark(oklch(48% 0 0), #b7b5ac);
+    --ink-tx-2-down: light-dark(oklch(48% 0 0), #b7b5ac);
+    --ink-label-blue-up: light-dark(
+      oklch(47% 0.131 254.8),
+      oklch(74% 0.0968 247)
+    );
+    --ink-label-blue-here: light-dark(
+      oklch(47% 0.131 254.8),
+      oklch(69% 0.11 247)
+    );
+    --ink-label-blue-down: light-dark(
+      oklch(47% 0.131 254.8),
+      oklch(69% 0.11 247)
+    );
+    --ink-label-cyan-up: light-dark(
+      oklch(48% 0.086 186.7),
+      oklch(75% 0.088 186.6)
+    );
+    --ink-label-cyan-here: light-dark(
+      oklch(48% 0.086 186.7),
+      oklch(70% 0.1 186.6)
+    );
+    --ink-label-cyan-down: light-dark(
+      oklch(48% 0.086 186.7),
+      oklch(70% 0.1 186.6)
+    );
+    --ink-label-orange-up: light-dark(
+      oklch(50% 0.152 45),
+      oklch(75% 0.13552 49.3)
+    );
+    --ink-label-orange-here: light-dark(
+      oklch(50% 0.152 45),
+      oklch(70% 0.154 49.3)
+    );
+    --ink-label-orange-down: light-dark(
+      oklch(50% 0.152 45),
+      oklch(70% 0.154 49.3)
+    );
+    --ink-label-purple-up: light-dark(
+      oklch(45% 0.145 294.8),
+      oklch(73% 0.0968 291)
+    );
+    --ink-label-purple-here: light-dark(
+      oklch(45% 0.145 294.8),
+      oklch(68% 0.11 291)
+    );
+    --ink-label-purple-down: light-dark(
+      oklch(45% 0.145 294.8),
+      oklch(68% 0.11 291)
+    );
+  }
 }
 
 @layer utilities {
