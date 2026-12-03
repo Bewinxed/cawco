@@ -1876,7 +1876,7 @@ public enum Words {
 
         public static let showDelegates = "Delegates"
 
-        public static let showUnattended = "Unattended"
+        public static let showUnattended = "Automatic sessions"
 
         /// The mark on a session the hub or Caw started on their own: what started it, for screen readers.
         public static let startedByEvent = "Started by an event"
