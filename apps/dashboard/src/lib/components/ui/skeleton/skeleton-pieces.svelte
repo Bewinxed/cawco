@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import fixturePage from "./fixture-page.png";
   /** A machine as a row shows it. */
   export interface PieceMachine {
     /** What it is or how it stands, in words: its badge's words, beside its state's glyph for a state. */
@@ -64,10 +65,12 @@
     summary: "Started 2 min ago by Caw on main, 3 files changed so far.",
   };
 
-  /** A picture drawn for the fixture: a dusk-coloured gradient, as a file's preview stands. */
-  export const MOCK_PICTURE = `data:image/svg+xml,${encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9a066"/><stop offset=".6" stop-color="#b0533a"/><stop offset="1" stop-color="#3b3355"/></linearGradient></defs><rect width="16" height="10" fill="url(#g)"/></svg>'
-  )}`;
+  /**
+   * A page's picture for the fixture: a real CawCo surface, the board's
+   * transcript as it draws in light (the owner's pin 37: the gradient that
+   * stood here "is also out of place in the design system").
+   */
+  export const MOCK_PICTURE = fixturePage;
 
   export const CAPTURE_PAGE: PiecePage = {
     title: "Release notes preview",
@@ -189,8 +192,11 @@
     </div>
     <p class="text-tx-2 type-body">{session.summary}</p>
     <div class="flex gap-space-2">
-      <Button size="sm" variant="outline">Open</Button>
-      <Button size="sm" variant="ghost">Stop</Button>
+      <!-- Open is the card's one primary act; Stop ends a running session,
+           the neutral button in red ink (DESIGN.md: a destructive button is
+           never filled; the owner's pins 38 and 39). -->
+      <Button size="sm">Open</Button>
+      <Button size="sm" variant="destructive">Stop</Button>
     </div>
   </div>
 {:else if piece === "frame"}

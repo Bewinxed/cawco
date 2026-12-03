@@ -86,6 +86,7 @@
   :is(.prose)
     :where(pre code):not(:where([class~="not-prose"], [class~="not-prose"] *))
 )::before,
+:where(:is(.sketch-well))::before,
 :where(:root[data-theme-flip] .theme-flip\:before\:transition-none)::before,
 :where(
   :where(
@@ -371,7 +372,6 @@
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
-:where(.sketch-well)::before,
 :where(.status-failed\:before\:bg-bg-2[data-status="failed"])::before,
 :where(.status-needs\:before\:bg-bg-2[data-status="needs"])::before,
 :where([data-guides] [data-slot="alert"])::before,
@@ -442,6 +442,7 @@
   :is(.prose)
     :where(pre code):not(:where([class~="not-prose"], [class~="not-prose"] *))
 )::after,
+:where(:is(.sketch-well))::after,
 :where(:root[data-theme-flip] .theme-flip\:after\:transition-none)::after,
 :where(:where(:is(.hitbox)))::after,
 :where(:where(.pointer-hit))::after,

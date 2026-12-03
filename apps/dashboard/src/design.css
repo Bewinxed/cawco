@@ -2354,50 +2354,47 @@
 @utility sketch-icon-key {
   --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%228%22 cy=%2212%22 r=%224%22/%3E%3Cpath d=%22M12 12h9M17 12v3.5M20 12v2.5%22/%3E%3C/svg%3E");
 }
-/* A picture's well: its pattern, half again as large as drawn, in a half
-   unit line, at 30% of the drawing's strength (the well's own 70% read
-   back out), fading toward the well's edges. */
+/* A picture's well: the house's dot-matrix language (the 5x5 glyphs, the
+   progress dots), two interleaved lattices of square LEDs at 30% of the
+   drawing's strength (the well's own 70% read back out), fading toward the
+   well's edges, each breathing on the one shared breath half a beat apart,
+   so the lights pass between them as the dots elsewhere do (the owner's pin
+   36, 2026-12-03: "instead of the random patterns in the image
+   placeholders, can we have an animation similar to the dots patterns
+   elsewhere"). Only opacity moves; it rests with every loop off screen
+   (`loops`) and holds still with less motion. */
 @utility sketch-well {
-  &::before {
+  --sketch-pitch: calc(var(--spacing) * 2);
+  --sketch-dot: 2px;
+  &::before,
+  &::after {
     content: "";
     position: absolute;
     inset: 2px;
     border-radius: inherit;
     background-color: currentColor;
     opacity: calc(0.3 / 0.7);
+    --breath-floor: 0.08;
     mask:
-      var(--sketch-art) 0 0 / var(--sketch-tile) repeat,
-      radial-gradient(closest-side, currentColor 35%, transparent);
+      linear-gradient(90deg, #000 var(--sketch-dot), transparent 0)
+        var(--sketch-at, 0 0) / var(--sketch-pitch) var(--sketch-pitch),
+      linear-gradient(#000 var(--sketch-dot), transparent 0)
+        var(--sketch-at, 0 0) / var(--sketch-pitch) var(--sketch-pitch),
+      radial-gradient(closest-side, #000 35%, transparent);
     mask-composite: intersect;
   }
-}
-@utility sketch-pattern-plus {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 5v6M5 8h6%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 6) calc(var(--spacing) * 6);
-}
-@utility sketch-pattern-hatch {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M-2 12L12 -2M3 13l10-10%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 3.75) calc(var(--spacing) * 3.75);
-}
-@utility sketch-pattern-waves {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 12%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M0 6c4-5 8-5 12 0s8 5 12 0%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 9) calc(var(--spacing) * 4.5);
-}
-@utility sketch-pattern-honeycomb {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 31.18%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9 0l9 5.2v10.4L9 20.8 0 15.6V5.2z M9 20.8v10.38%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 6.75) calc(var(--spacing) * 11.6925);
-}
-@utility sketch-pattern-rings {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%223.5%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 6) calc(var(--spacing) * 6);
-}
-@utility sketch-pattern-chevron {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 12%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 9l6-5 6 5%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 6) calc(var(--spacing) * 4.5);
-}
-@utility sketch-pattern-grid {
-  --sketch-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 14 14%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%22.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M0 .5h14M.5 0v14%22/%3E%3C/svg%3E");
-  --sketch-tile: calc(var(--spacing) * 5.25) calc(var(--spacing) * 5.25);
+  &::after {
+    --sketch-at: calc(var(--sketch-pitch) / 2) calc(var(--sketch-pitch) / 2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::before,
+    &::after {
+      animation: --theme(--animate-breath);
+    }
+    &::after {
+      animation-delay: calc(var(--duration-loop) * -1);
+    }
+  }
 }
 /* The hand-over's blur: a pane over a part of the content, blurring what it
    covers by 4px, one step of the grid past the part on every side so the

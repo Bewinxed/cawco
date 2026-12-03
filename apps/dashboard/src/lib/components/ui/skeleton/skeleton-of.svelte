@@ -65,8 +65,8 @@
    * The look: 1px outlines at each element's own radius, the piece's own
    * faintest, the shapes it holds firmer, content outlines full, all under
    * one strength (--line-alpha); words as rows of faint Braille glyphs at
-   * their ink's height; marks as line icons; a picture's well as a faint
-   * repeating pattern fading to its edges. One band of coral light sweeps
+   * their ink's height; marks as line icons; a picture's well as the
+   * dot-matrix's square LEDs, breathing, fading to its edges. One band of coral light sweeps
    * each layer (two composited translates), from the first frame.
    *
    * When the data lands, each bone fades while the content under it
@@ -237,7 +237,7 @@
     shape: "border border-current opacity-70 reduced-transparency:opacity-85",
     outline: "border border-current",
     rule: "bg-current opacity-45 reduced-transparency:opacity-70",
-    well: "sketch-well border border-current opacity-70 reduced-transparency:opacity-85",
+    well: "sketch-well loops border border-current opacity-70 reduced-transparency:opacity-85",
     words: "flex items-center overflow-hidden whitespace-pre font-mono",
     mark: "sketch-mark",
   };
@@ -250,15 +250,6 @@
     tesseract: "sketch-icon-tesseract",
     terminal: "sketch-icon-terminal",
     key: "sketch-icon-key",
-  };
-  const PATTERN: Record<string, string> = {
-    plus: "sketch-pattern-plus",
-    hatch: "sketch-pattern-hatch",
-    waves: "sketch-pattern-waves",
-    honeycomb: "sketch-pattern-honeycomb",
-    rings: "sketch-pattern-rings",
-    chevron: "sketch-pattern-chevron",
-    grid: "sketch-pattern-grid",
   };
   /**
    * The bones' own box's look, a grid's and each copy's alike. A size
@@ -288,7 +279,6 @@
       "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
       LOOK[item.kind],
       item.icon ? ICON[item.icon] : "",
-      item.pattern ? PATTERN[item.pattern] : "",
       fades ? "group-aria-busy-false/sk:animate-sketch-out" : "",
     ].join(" ");
 
