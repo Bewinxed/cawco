@@ -28,12 +28,7 @@
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import { setSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
   import { DRAWER_QUERY, NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
-  import {
-    IconChevronLeft,
-    IconSearch,
-    IconSidebar,
-    IconSidebarToggleLinear,
-  } from "#lib/icons.js";
+  import { IconChevronLeft, IconSearch, IconSidebar } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
@@ -85,6 +80,7 @@
   import MachinesButton from "./MachinesButton.svelte";
   import NeedsCaw from "./NeedsCaw.svelte";
   import Overlays from "./Overlays.svelte";
+  import RailToggle from "./RailToggle.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
   import SessionSurface from "./SessionSurface.svelte";
@@ -117,9 +113,10 @@
   });
 
   /**
-   * The default width is the `c-sidebar-w` token (DESIGN.md: "228px by
-   * default, the reader's own width wins"); the stylesheet draws it, and this
-   * reads it back for the handle's arithmetic.
+   * The default width is the `--spacing-rail` token, 57 steps (DESIGN.md:
+   * "228px by default, the reader's own width wins"); the stylesheet draws
+   * it, and this reads its step back for the handle's arithmetic (an
+   * unregistered custom property reads back as its calc, not a length).
    */
   const tokenWidth = () =>
     57 *
@@ -1501,7 +1498,7 @@
       data-leaving={railLeaving || undefined}
       class="hidden desk:flex data-full:hidden data-away:hidden relative data-leaving:absolute data-leaving:inset-y-0 data-leaving:start-0 data-leaving:z-10 w-(--sidebar-width) grow-0 shrink-0 basis-(--sidebar-width) min-w-0 ps-(--rail-inset) bg-bg border-e border-e-ui"
       style="--sidebar-width: var(--rail-w, {firstWidth === null
-        ? 'calc(var(--spacing) * 57)'
+        ? 'var(--spacing-rail)'
         : `${firstWidth}px`})"
       style:--rail-inset="env(safe-area-inset-left, 0px)"
       bind:this={railBox}
@@ -1547,8 +1544,7 @@
            Close as its last control, after Start session (Sidebar). -->
       <Sheet.Content
         data-rail-sheet
-        class="w-(--w)"
-        style="--w: calc(var(--spacing) * 71)"
+        class="w-rail-sheet"
         keep
         narrow
         pad="none"
@@ -1925,44 +1921,14 @@
         </div>
       </main>
     </div>
-    <!-- The desk's one sidebar toggle (`rail-toggle`): one bar item that never
-         moves, in the shell's top leading corner over the rail and the
-         page, which both clip what they hold and slide out from under it.
-         Its centre stands on the top bar's centre line, where the bar's
-         leading item stands (the bar's leading pad, the glass's pad, half
-         an item), the sidebar's brand row centred on that line beside it
-         (Sidebar `toggleRoom`) and the bar keeping its room while the
-         sidebar is away (`rail-show`). While the sidebar is away its glass
-         (a group's capsule) stands round it, faded in as the sidebar hides
-         and out as it shows; its glyph's chevron turns half a turn to point
-         out of the panel, or back into it, its frame still (SidebarToggle);
-         both on the slide's clock (`railTurn`). Its glyph mirrors right to
-         left, as the sidebar's side does. -->
+    <!-- The desk's one sidebar toggle (RailToggle), over the rail and the
+         page in the shell's top leading corner. -->
     {#if railed && !full}
-      <div
-        data-slot="rail-toggle"
-        data-away={railHidden || undefined}
-        class="absolute top-0 start-0 z-(--layer-bar) flex items-center h-top-bar ps-space-2 pointer-events-none [&>*]:pointer-events-auto [&>[data-slot=tools]]:before:transition-[opacity] [&>[data-slot=tools]]:before:duration-(--turn-dur) [&>[data-slot=tools]]:before:ease-drawer not-data-away:[&>[data-slot=tools]]:before:opacity-0"
-        style:--turn-dur={railHidden
-          ? "var(--duration-slow)"
-          : "var(--duration-slow)"}
-        bind:this={railCorner}
-      >
-        <BarGlass form="group">
-          <BarItem
-            label={railHidden
-              ? sidebarWords.showSidebar
-              : sidebarWords.hideSidebar}
-            onclick={toggleRail}
-          >
-            <IconSidebarToggleLinear
-              away={railHidden}
-              class="rtl:-scale-x-100"
-              data-slot="bar-symbol"
-            />
-          </BarItem>
-        </BarGlass>
-      </div>
+      <RailToggle
+        away={railHidden}
+        onclick={toggleRail}
+        bind:ref={railCorner}
+      />
     {/if}
   </div>
 

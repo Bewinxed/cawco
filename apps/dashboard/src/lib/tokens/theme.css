@@ -316,6 +316,11 @@
      below). */
   --spacing-board-column: calc(var(--spacing) * 60);
   --spacing-board-column-max: calc(var(--spacing) * 88);
+  /* The sidebar's width: the desk's rail at its default (the reader's own
+     width wins, Shell `--rail-w`) and the phone's sheet, the sidebar under
+     the drawer's line. */
+  --spacing-rail: calc(var(--spacing) * 57);
+  --spacing-rail-sheet: calc(var(--spacing) * 71);
   /* The label column of a task's fields and its relations, one width so
      their values start on one edge. */
   --spacing-task-label: calc(var(--spacing) * 24);
