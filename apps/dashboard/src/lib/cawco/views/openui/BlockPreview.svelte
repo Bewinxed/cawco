@@ -6,7 +6,9 @@
   (artifact_create with `html`) as follows. Either stands in one frame
   with its caption under it, and carries one act floating as glass over
   its top trailing corner, opening it in the session's panel, a design on its design graph,
-  where he pins it. A name the list doesn't hold yet reads the list again
+  where he pins it. Shown by a Pick's Option it stands alone in the
+  option's well, and the option's open act over it opens it in the panel
+  (BlockOption). A name the list doesn't hold yet reads the list again
   once (an artifact made for the reply, `inline`, is listed as it is made). The page
   stands at its own address on the origin that serves it (`/__cawco/page/
   <id>/`, preview/page-source.ts, as the Decisions tab and Files load a
@@ -51,7 +53,7 @@
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
   import { blockMediaHere } from "./block-media";
-  import { pickHere } from "./block-pick";
+  import { optionHere, pickHere } from "./block-pick";
   import { BLOCK_ROOM, blockSize } from "./block-size";
   import KeptStill from "./KeptStill.svelte";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
@@ -66,7 +68,8 @@
   }> = $props();
 
   const media = blockMediaHere();
-  /** It shows a Pick's option (BlockOption): the drawing alone, in its well, over the option's bare name. */
+  /** It shows a Pick's option (BlockOption): the drawing alone, in its well, over the option's bare name, the option's open act opening it in the panel. */
+  const option = optionHere();
   const inTile = pickHere() !== undefined;
   const asked = $derived(String(props.artifact ?? ""));
   const caption = $derived(props.caption ? String(props.caption) : "");
@@ -120,10 +123,16 @@
    */
   const acts = blockActsHere();
   const opens = $derived(canOpen && !acts);
+  // A Pick's option opens it in the panel from the open act over its own
+  // picture (OptionShown), never from the block's acts, where two options'
+  // Open in panel stood as two like glyphs beside the block (the owner,
+  // 2026-12-01: "there's multiple duplicate icons").
   $effect(() => {
-    // A Pick's option hands up no act: its press is the answer, and two
-    // options' Open in panel would stand as two like glyphs beside the
-    // block (the owner, 2026-12-01: "there's multiple duplicate icons").
+    if (inTile && canOpen) {
+      return option?.opens(openInPanel);
+    }
+  });
+  $effect(() => {
     if (inTile || !(acts && canOpen)) {
       return;
     }
@@ -332,9 +341,17 @@
   </p>
 {:else if inTile}
   <!-- A Pick's option: the drawing alone in its well, at the option's
-       width, with no frame, caption or act of its own: the Pick's frame
-       holds it, and its press is the answer. -->
-  <div class="grid min-w-0" data-slot="block-preview">{@render drawing()}</div>
+       width, with no frame or caption of its own: the Pick's frame holds
+       it, its option's open act opens it, and why it didn't open stands
+       under it. -->
+  <div class="grid min-w-0 gap-space-1" data-slot="block-preview">
+    {@render drawing()}
+    {#if openRefused}
+      <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
+        {transcriptWords.blockOpenFailed(title, openRefused)}
+      </p>
+    {/if}
+  </div>
 {:else if carded}
   <!-- A design's directions: the option card is their frame, the caption
        under it on the card's text edge. -->

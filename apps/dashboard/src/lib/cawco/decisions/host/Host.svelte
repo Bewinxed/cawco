@@ -19,7 +19,11 @@
   import { programLibraryOf } from "@cawco/core/inline-blocks";
   import { onMount, tick } from "svelte";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
-  import { loadPhotoSwipe } from "../../lightbox/photoswipe";
+  import {
+    describeShots,
+    loadPhotoSwipe,
+    slideOf,
+  } from "../../lightbox/photoswipe";
   import { fileAt, provideBlockMedia } from "../../views/openui/block-media";
   import OpenUiRenderer from "../../views/openui/OpenUiRenderer.svelte";
   import { decisionCardOf } from "./card-fault";
@@ -29,7 +33,8 @@
 
   let program = $state(programIn(document));
   // A kept block's pictures, clips and sounds are the files the hub copied
-  // beside the page; its pictures open full size in the house's PhotoSwipe.
+  // beside the page; its pictures open full size in the house's PhotoSwipe,
+  // each its caption under it.
   provideBlockMedia({
     src: (file) => {
       const href = served.files[file];
@@ -37,19 +42,14 @@
     },
     open: async (shots, index) => {
       const photoSwipe = await loadPhotoSwipe();
-      photoSwipe({
-        dataSource: shots.map((shot) => ({
-          src: shot.src,
-          msrc: shot.src,
-          width: shot.width,
-          height: shot.height,
-          alt: shot.alt,
-          element: shot.element,
-        })),
+      const opened = photoSwipe({
+        dataSource: shots.map(slideOf),
         index,
         imageClickAction: "close",
         tapAction: "close",
-      }).init();
+      });
+      describeShots(opened, shots);
+      opened.init();
     },
     still: false,
   });

@@ -13,7 +13,8 @@
     heading it, each direction side by side, its name and line under it,
     with the graph's own pick (graph/DirectionPick), written
     to the artifact's doc as the graph's head writes it, so the head, the
-    composer and the block show one pick.
+    composer and the block show one pick; each direction's open act opens
+    the design on its graph in the panel.
   - Else its one direction, or its first file's first named story.
 
   Replaced, its block holds no frame: each drawing stands as the still the
@@ -26,6 +27,7 @@
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { parkedWords } from "@cawco/core/words/parked";
+  import { transcriptWords } from "@cawco/core/words/transcript";
   import DirectionPick from "../../graph/DirectionPick.svelte";
   import DirectionStage from "../../graph/DirectionStage.svelte";
   import { blockMediaHere, type JoinedDesign } from "./block-media";
@@ -89,6 +91,15 @@
     refused = joined ? joined.keep("picked", file) : parkedWords.joining;
   }
 
+  /** Why the design didn't open in the panel; null once it did. */
+  let openRefused = $state<string | null>(null);
+  /** A direction's open act: its design on its graph in the panel, as the block's Open in panel opens it. */
+  async function openInPanel() {
+    if (media.pages) {
+      openRefused = await media.pages.open(design);
+    }
+  }
+
   const Drawer = $derived(media.pages?.drawer);
 </script>
 
@@ -115,6 +126,7 @@
     {artifact}
     {directions}
     {drawing}
+    onopen={media.pages && !media.still ? openInPanel : undefined}
     onpick={media.pages && !media.still ? pick : undefined}
     {picked}
     question={design.ask || design.title}
@@ -124,6 +136,11 @@
       {#if refused}
         <p class="m-0 type-meta text-danger" role="alert">
           {parkedWords.notKept(refused)}
+        </p>
+      {/if}
+      {#if openRefused}
+        <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
+          {transcriptWords.blockOpenFailed(design.title, openRefused)}
         </p>
       {/if}
     {/snippet}

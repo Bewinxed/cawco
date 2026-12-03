@@ -8,7 +8,8 @@
  * the story's own, and each drawing's still a picture the stage drew of
  * it; and
  * each Pick's question as the story's mock hub holds it (`picks`). A
- * picture opens in the Lightbox, which a story doesn't mount.
+ * picture opens in the Lightbox, which the story's reply mounts
+ * (InlineBlockReply).
  */
 
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";

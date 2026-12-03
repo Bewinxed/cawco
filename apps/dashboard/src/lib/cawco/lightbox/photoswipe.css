@@ -102,8 +102,26 @@
         text-decoration: underline;
         color: inherit;
       }
+      /* The option's own press, where the slide answers a question still
+         asked (photoswipe.ts `pick`): the kit Button, at the bar's end. */
+      & .act {
+        flex: none;
+      }
       @media (prefers-reduced-motion: no-preference) {
         transition: opacity var(--duration-fast) var(--ease-out);
+      }
+    }
+    /* A drawing shown as it stands (a diagram's SVG, photoswipe.ts): on
+       the page's ground, fitted whole to the box PhotoSwipe fits it to. */
+    & .pswp__drawing {
+      inline-size: 100%;
+      block-size: 100%;
+      border-radius: var(--radius-sm);
+      background: var(--color-bg);
+
+      & > svg {
+        inline-size: 100%;
+        block-size: 100%;
       }
     }
     &.pswp--ui-visible .pswp__description {

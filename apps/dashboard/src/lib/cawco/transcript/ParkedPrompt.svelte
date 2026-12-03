@@ -12,7 +12,7 @@
    *   which a reply's block draws a design's directions with too). The
    *   drawing is the graph's own stage (`drawing`, DirectionStage). Each
    *   name is an option chip with its digit: a press, Space or the digit
-   *   picks, writing the graph's `picked` as the graph head's Pick does. Open graph brings the graph to the front of the
+   *   picks, writing the graph's `picked` as the graph head's Pick does. Open graph, and each drawing's open act, bring the graph to the front of the
    *   panel.
    * - **A decision card** (its page's): the page's own card (decisions/host
    *   Decision and Option), its question, its options with Recommended and
@@ -439,6 +439,7 @@
       <DirectionPick
         artifact={item.artifact}
         directions={item.directions}
+        {onopen}
         onpick={pick}
         picked={pickedFile}
         question={item.ask}

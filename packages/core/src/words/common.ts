@@ -32,6 +32,10 @@ export const commonWords = {
   itsSession: "Its session",
   /** A session, a task or a page waits on the person: the state word. */
   needsYou: "Needs you",
+  /** A picture's open act (an option's, OptionShown): what opens large, by its name. */
+  openNamed: (name: string) => `Open ${name}`,
+  /** The house's picture viewer, at an option of a question still asked: the option's own press. */
+  pickThis: "Pick this",
   /** A row's or a head's ⋯, named for what it holds. */
   moreFor: (label: string) => `More for ${label}`,
   /** Copies a thing's own address: a tab's menu, a sheet's head, a pin's thread. */

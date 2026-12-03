@@ -23,16 +23,7 @@ import type { ArtifactSummary } from "@cawco/core/protocol";
 import { type Component, getContext, setContext } from "svelte";
 import type { ServedFile } from "#lib/platform/hub-file.js";
 import { answerOf } from "#lib/platform/hub-read.js";
-
-/** A drawn picture, as it opens full size: out of and back into its box. */
-interface BlockShot {
-  alt: string;
-  caption?: string;
-  element: HTMLElement;
-  height: number;
-  src: string;
-  width: number;
-}
+import type { ViewerShot } from "../../lightbox/photoswipe";
 
 /** A design joined live (`BlockPages.join`): its pick written as the graph's head writes it, and let go. */
 export interface JoinedDesign {
@@ -103,8 +94,8 @@ interface BlockPicks {
 
 /** Where a block's media come from where it is drawn. */
 export interface BlockSources {
-  /** Opens `shots` full size, at `index`. */
-  open: (shots: BlockShot[], index: number) => void;
+  /** Opens `shots` full size, at `index`, in the house's viewer. */
+  open: (shots: ViewerShot[], index: number) => void;
   /** A reply's pages: none where a Preview is the host's own (a kept block). */
   pages?: BlockPages;
   /** A reply's Picks: none where a Pick stands at rest (a kept block, a story with no session). */

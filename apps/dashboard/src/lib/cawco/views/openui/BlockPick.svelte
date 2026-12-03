@@ -8,7 +8,10 @@
 
   - Open: each Option is a tile under what shows it, its digit picking
     it while focus is in the group. One press answers a single pick; a
-    several-pick holds its picks until Answer.
+    several-pick holds its picks until Answer. Its pictures (its options'
+    Images and Diagrams) open large as one set from each one's open act
+    (`view`), each captioned with its option's name, with Pick this under
+    each, which presses its option and closes the viewer.
   - Answered: the chosen option is marked, the others stand at rest and
     take no press; a line says where it was answered when that was not a
     page of the dashboard, and what he said when he answered in words of
@@ -30,6 +33,7 @@
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck } from "#lib/icons.js";
+  import type { ViewerShot } from "../../lightbox/photoswipe";
   import { blockMediaHere } from "./block-media";
   import { providePick } from "./block-pick";
   import { MEASURE_ROOM } from "./block-size";
@@ -112,7 +116,95 @@
   }
 
   const chosen = $derived(live ? picking : answers);
+
+  let root = $state<HTMLElement>();
+
+  /** Of `within`, the elements `slot` names that stand in `within` itself, not in a pick drawn inside one of its options. */
+  const ownOf = (within: Element, slot: string, holder: string): Element[] =>
+    [...within.querySelectorAll(`[data-slot="${slot}"]`)].filter(
+      (one) => one.parentElement?.closest(`[data-slot="${holder}"]`) === within
+    );
+
+  /** What an option shows, as the viewer shows it: its picture, or its diagram as drawn; null for anything else, or one not drawn yet. */
+  function shotOf(
+    shown: Element,
+    caption: string,
+    pick: (() => void) | undefined
+  ): ViewerShot | null {
+    const picture = shown.querySelector<HTMLImageElement>(
+      "img[data-option-picture]"
+    );
+    if (picture && picture.naturalWidth > 0) {
+      return {
+        src: picture.currentSrc || picture.src,
+        alt: picture.alt,
+        caption,
+        width: picture.naturalWidth,
+        height: picture.naturalHeight,
+        element: picture,
+        pick,
+      };
+    }
+    const drawn = shown.querySelector<SVGSVGElement>(
+      '[data-slot="diagram"] > svg'
+    );
+    if (!drawn) {
+      return null;
+    }
+    // Its own size, as Pele drew it (its viewBox), before a block scaled it to its room.
+    const box = drawn.viewBox.baseVal;
+    const rect = drawn.getBoundingClientRect();
+    const svg = drawn.cloneNode(true);
+    if (!(svg instanceof SVGSVGElement)) {
+      return null;
+    }
+    svg.style.removeProperty("inline-size");
+    svg.style.removeProperty("block-size");
+    return {
+      kind: "drawing",
+      svg: svg.outerHTML,
+      alt: caption,
+      caption,
+      width: box?.width || rect.width,
+      height: box?.height || rect.height,
+      pick,
+    };
+  }
+
+  /** The Pick's pictures opened large at option `value`'s: each captioned with its option's name, each with its option's press while the question waits. */
+  function view(value: string) {
+    const group = root?.querySelector('[data-slot="option-group"]');
+    if (!group) {
+      return;
+    }
+    const shots = ownOf(group, "option-shown", "option-group").flatMap(
+      (shown, at) => {
+        const of = values[at];
+        const option = options[at];
+        const [press] = ownOf(shown, "option", "option-shown");
+        const shot =
+          option &&
+          shotOf(
+            shown,
+            String(option.props.label ?? ""),
+            live && press instanceof HTMLElement
+              ? () => press.click()
+              : undefined
+          );
+        return shot && of !== undefined ? [{ of, shot }] : [];
+      }
+    );
+    const index = shots.findIndex((one) => one.of === value);
+    if (index !== -1) {
+      media.open(
+        shots.map((one) => one.shot),
+        index
+      );
+    }
+  }
+
   providePick({
+    view,
     get live() {
       return live;
     },
@@ -186,6 +278,7 @@
      dismissed, withdrawn or replaced, the same tiles are a record: read as
      they stand, the chosen one marked, taking no press. -->
 <div
+  bind:this={root}
   class={["flex min-w-0 flex-col gap-space-2", MEASURE_ROOM]}
   data-slot="block-pick"
   data-state={record?.outcome ?? record?.state ?? "unasked"}

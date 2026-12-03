@@ -11,9 +11,11 @@
    * Its Picks are the mock hub's: `picks` says how each question stands
    * (open, answered where, dismissed, withdrawn), and a press on an open
    * one is answered as the hub answers it, the question settling as
-   * answered from this page.
+   * answered from this page. Its pictures open in the dashboard's
+   * Lightbox, as a session's do.
    */
   import type { ComponentProps } from "svelte";
+  import Lightbox from "../lightbox/Lightbox.svelte";
   import MessageBody from "../MessageBody.svelte";
   import Turn from "../turn/Turn.svelte";
   import Well from "../turn/Well.svelte";
@@ -116,3 +118,4 @@
     {#if after}<MessageBody source={after} />{/if}
   </Turn>
 </div>
+<Lightbox />
