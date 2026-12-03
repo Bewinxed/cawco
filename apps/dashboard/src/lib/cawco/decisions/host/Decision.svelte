@@ -165,9 +165,9 @@
   /** Its media name themselves by its question where nothing nearer names them (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
   /**
-   * The rows every option of the card stands on (the chip, its line, its
+   * The rows every option of the card stands on (its name, its line, its
    * cost, its builds, then one per piece of media): one track each that any
-   * option fills, shared across the columns, so every chip, line, cost and
+   * option fills, shared across the columns, so every name, line, cost and
    * builds starts on one line, and so does each option's piece at the same
    * place: two designs' Previews of the same states, one piece per state,
    * stand state beside state, each row as tall as its tallest piece (the
@@ -242,7 +242,7 @@
   let optionsGrid = $state<HTMLDivElement>();
   /**
    * Its pictured options leave one alone on their last row: that one spans
-   * the row (Option.svelte), so no empty cell stands beside it, its chip,
+   * the row (Option.svelte), so no empty cell stands beside it, its tile,
    * words and picture still on the first column's edge as every row's are
    * (a centred last row would stand them on no column's). Read from the
    * grid's own tracks as it mounts and as it resizes (`grid-cols-fit-story`:
@@ -413,7 +413,7 @@
     const pointed = (event: Event) => {
       if (
         event.target instanceof Element &&
-        event.target.closest("[data-option], [data-option-for]")
+        event.target.closest("[data-option]")
       ) {
         arm();
       }
@@ -572,6 +572,7 @@
     class="@container flex min-w-0 flex-col gap-space-4"
     data-slot="decision-body"
   >
+    <!-- The kit's option tiles (`tiles`), each as tall as it holds (`own`): the group one column holding the options' own grid, which lays them out by their media. -->
     <OptionGroup
       aria-label={plainOf(question)}
       bind:value={
@@ -584,7 +585,10 @@
       }
       class="w-full"
       disabled={!bridge()}
+      layout="tiles"
       {multiple}
+      rows="own"
+      style="--tiles-cols: minmax(0, 1fr); --tiles-cols-phone: minmax(0, 1fr)"
     >
       <!-- Options whose every one carries pictures (Image, which fits its slot) stand in one equal column each where the body holds them (`@phone`), one under another below. Options with a piece of a real width (a Preview's, a drawing's, a diagram's) stand on their widest picture's pitch, each at its real size in a well that hugs it, as many abreast as the card holds, one under another at the card's full width where one is wider than a column (it scrolls sideways in its well), one left alone on the last row spanning it (`data-lone`); under the phone's line one under another, each well reaching the screen's edges as far as its picture does (`data-bleeds`, Well.svelte). Options of words stand at least 190px each. An option holding a page-sized Preview that names no width (a whole screen that lays itself out to its frame, `data-fills`) stands its card's options one to a row, so it has the card's whole width. -->
       <div
