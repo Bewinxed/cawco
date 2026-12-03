@@ -274,7 +274,7 @@ export const CONNECT_CALL: Message = {
   metadata: {
     toolName: CONNECT_ASK_TOOL,
     toolInput: {
-      server: "linear",
+      server: "Linear",
       reason: "To file the migration check's bug on the Platform team's board.",
       access: "write",
     },
@@ -344,7 +344,7 @@ export function seedAsks(): void {
   signing.harness = "claude";
   signing.initialized = true;
   const connect = {
-    server: "linear",
+    server: "Linear",
     reason: "To file the migration check's bug on the Platform team's board.",
     access: "write" as const,
   };

@@ -116,7 +116,7 @@ beside = Option("Beside the live file", null, "~/.cawco/hub-copy.db: kept, but o
           <ConnectCard
             answer={{
               outcome: "connected",
-              server: "linear",
+              server: "Linear",
               as: "platform-bot@northwind.example",
               access: "write",
             }}
