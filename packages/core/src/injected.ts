@@ -939,9 +939,9 @@ export function parseArtifactNotice(text: string): ArtifactNotice | null {
 const fleetWatchLine = (line: string): string => `[Fleet watch] ${line}\n\n`;
 
 /**
- * Fleet watch's nudge to a session's steward (packages/hub `fleet-watch.ts`):
- * the line, then what the steward reads. A transcript draws it as the same
- * fleet-watch note the watched session's transcript has.
+ * Fleet watch's word to a session (packages/hub `fleet-watch.ts`): to a
+ * stuck session itself, or to its steward. The line, then what the session
+ * reads. A transcript draws it as a fleet-watch note.
  */
 export const fleetWatchNudge = (line: string, body: string): string =>
   `${markerTag("fleet-watch", { line })}${fleetWatchLine(line)}${body}`;

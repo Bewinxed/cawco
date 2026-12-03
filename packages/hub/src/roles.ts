@@ -16,11 +16,12 @@
  *   orchestrates ({@link orchestrates}, a coordinator among them) also
  *   changes, comments on and starts attempts at any of its project's tasks
  *   ({@link ORCHESTRATOR_TASKS}).
- * - **overseer**: fleet-watch triage (fleet-watch.ts): it reads the fleet
- *   and the session's task, and decides once with `triage_decide` (nudge the
- *   session's parent, interrupt, stop, tell you, or leave it), which the hub carries
- *   out. Nothing else: no tool that messages a session, so it never reaches
- *   the session it judges.
+ * - **overseer**: fleet watch's run on a stuck session (fleet-watch.ts), a
+ *   fresh session the trigger router starts (triggers.ts): it reads the
+ *   fleet and the session's task, and decides once with `triage_decide`
+ *   (steer the session with words, interrupt, stop, tell you, or leave it),
+ *   which the hub carries out. Nothing else: no tool that messages a
+ *   session; the hub's steer is the one word it sends.
  * - **web-facing**: a session that reads the outside world: it finishes its
  *   work and tells you, with no posting, spawning or admin tools.
  * - **trimmer**: a run of the unused skills and servers routine

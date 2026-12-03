@@ -3,7 +3,7 @@
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
  * gone quiet"). Every trigger on a project's thing (a task's comment, move
  * or creation, a pin or a page's Send, a card to settle, a routine's run or
- * report, an inbound event, fleet watch's nudge, an attempt's
+ * report, an inbound event, fleet watch's call for an overseer run, an attempt's
  * report or judgement) is one {@link TriggerEvent} through {@link route}.
  * Callers say what happened; this module alone decides who hears it. The
  * project's Caw conversation is never one of them: it hears only what the
@@ -22,6 +22,10 @@
  *   at once share its start. It writes its result on the thing, asks the
  *   person for what it needs, and ends once idle {@link idleMs} with nothing
  *   pending: no ask of its waiting on the person, no delegate of its live.
+ * - **Fleet watch's trigger starts an overseer run**: its fresh session runs
+ *   in the `overseer` role (roles.ts), fenced to its board-only tools (caw.ts
+ *   `fencedSpawn`), and is never held: one that cannot start is lost, and
+ *   fleet watch tells the person (fleet-watch.ts).
  * - **Off, past the spend cap or with no machine online, nothing starts**:
  *   a live owner still hears its own thing's trigger; anything else is held
  *   on the project (`held_triggers`). Once a session can start again (the
@@ -398,6 +402,8 @@ export const createTriggers = (deps: TriggersDeps) => {
         mayStart: [ANY_TYPE],
         skills: [EVENT_SKILLS[event.kind]],
         origin: "event",
+        // Fleet watch's run reads and decides; it never edits.
+        ...(event.kind === "fleet-watch" ? { role: "overseer" as const } : {}),
       },
       parent
     );
@@ -489,19 +495,24 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (event.kind === "task-input" && !project.hearsTasks) {
       return { to: "lost", why: triggerWords.notHeard };
     }
+    // Fleet watch's trigger is never held: the person is told instead.
+    const wait = (why: string): Routed =>
+      event.kind === "fleet-watch"
+        ? { to: "lost", why }
+        : hold(project, event, why);
     if (!project.eventsOn) {
-      return hold(project, event, triggerWords.heldOff);
+      return wait(triggerWords.heldOff);
     }
     const capped = deps.caps.quiets(project.id);
     if (capped !== undefined) {
-      return hold(project, event, triggerWords.heldCapped(capped));
+      return wait(triggerWords.heldCapped(capped));
     }
     const place = await deps.place(project);
     if (isProblem(place)) {
       return { to: "lost", why: place.response.detail };
     }
     if (!place) {
-      return hold(project, event, triggerWords.heldNoMachine);
+      return wait(triggerWords.heldNoMachine);
     }
     return await startFresh(
       project,

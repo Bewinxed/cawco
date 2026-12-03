@@ -9760,8 +9760,8 @@ export const createServer = (
   // Read whole once on its own thread; from here on it hears what moved.
   viewsThread.start();
   lifetime.onClose(() => viewsThread.close());
-  // Fleet watch (fleet-watch.ts): code detectors, Jev as the gate, one
-  // triage run per episode whose word goes to the session's steward.
+  // Fleet watch (fleet-watch.ts): code detectors, and an overseer run the
+  // trigger router starts on the stuck session, which decides once.
   watchPort.fill(
     createFleetWatch({
       // Waiting on someone is no stall: on the person (an ask, a card), or
@@ -9770,11 +9770,8 @@ export const createServer = (
         waitingNow().has(instanceId) ||
         pending.list().some((ask) => ask.instanceId === instanceId),
       db,
-      end: (instanceId) =>
-        endSession(instanceId, "stop", {
-          kind: "hub",
-          why: "fleet watch's triage is over",
-        }),
+      // An overseer run's item, once it decided.
+      endRun: (itemId, headline) => workItems.endForHub(itemId, headline),
       interrupt: (instanceId) =>
         interruptTurn(
           instanceId,
@@ -9801,16 +9798,12 @@ export const createServer = (
           );
         }
       },
-      // Its triage: the hub's own reader of a stuck session, never a person's.
-      spawn: (machineId, payload, mode) =>
-        spawnSession(machineId, payload, "check", mode),
       stop: (instanceId) =>
         endSession(instanceId, "stop", {
           kind: "hub",
           why: "fleet watch's triage stopped it",
         }),
-      trigger: async (projectId, event) =>
-        (await triggers.route(projectId, event)).to !== "lost",
+      route: (projectId, event) => triggers.route(projectId, event),
     })
   );
   const dispatcher = createDispatcher({

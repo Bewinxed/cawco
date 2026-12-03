@@ -127,7 +127,9 @@ export const standsUnderOf = (
 };
 
 /** The session a fresh session's parent id names when its thing is a session ({@link thingParentId}): what it is about. */
-const sessionThingOf = (id: string | null | undefined): string | undefined => {
+export const sessionThingOf = (
+  id: string | null | undefined
+): string | undefined => {
   const parent = hubParentOf(id);
   return parent?.kind === "thing" && parent.thing.kind === "session"
     ? parent.thing.id
