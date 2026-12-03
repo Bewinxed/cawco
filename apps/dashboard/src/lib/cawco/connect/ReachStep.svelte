@@ -444,7 +444,7 @@
             <p
               id="connect-said"
               aria-live="polite"
-              class="m-0 min-h-lh ps-row-compact type-meta text-red"
+              class="m-0 min-h-lh ps-row-compact type-meta text-danger"
             >
               {said || refused}
             </p>
@@ -542,7 +542,7 @@
             {#if connect.joinFailed}
               <div data-slot="join-failed" class="flex items-start gap-space-3">
                 <p
-                  class="m-0 min-w-0 flex-1 type-meta text-pretty text-red"
+                  class="m-0 min-w-0 flex-1 type-meta text-pretty text-danger"
                   aria-live="polite"
                 >
                   The hub's addresses couldn't be read: {connect.joinFailed} It asks
@@ -648,7 +648,7 @@
           </div>
           <Checklist />
           {#if refused}
-            <p class="m-0 type-meta text-red" aria-live="polite">
+            <p class="m-0 type-meta text-danger" aria-live="polite">
               {refused}
             </p>
           {/if}

@@ -463,7 +463,7 @@
         {elsewhere}
       </p>
     {:else if refused}
-      <p class="mb-space-2 text-red type-meta" role="alert">
+      <p class="mb-space-2 text-danger type-meta" role="alert">
         {NOT_KEPT[writing](refused)}
       </p>
     {/if}

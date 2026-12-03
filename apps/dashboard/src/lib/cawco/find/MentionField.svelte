@@ -687,7 +687,7 @@
     // The glyph in its chip's status ink (the chip's own `data-tone`), at
     // the 16px icon size; its hook is its own attribute, as the chip's is.
     glyph.className =
-      "inline-grid place-items-center text-tx-2 [&_svg]:size-icon-md [[data-tone=live]>&]:text-cyan [[data-tone=attn]>&]:text-orange [[data-tone=fail]>&]:text-red";
+      "inline-grid place-items-center text-tx-2 [&_svg]:size-icon-md [[data-tone=live]>&]:text-cyan [[data-tone=attn]>&]:text-caution [[data-tone=fail]>&]:text-danger";
     glyph.setAttribute("data-mention-glyph", "");
     glyph.setAttribute("aria-hidden", "true");
     glyph.setAttribute("data-box", "");

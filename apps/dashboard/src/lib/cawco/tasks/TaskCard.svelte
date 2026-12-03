@@ -153,7 +153,7 @@
         <!-- Waiting on you outranks working: the attempt is stopped on you. -->
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-sm flex-none text-orange"
+          class="size-icon-sm flex-none text-caution"
         />
         <span>{asks ? "its session asks you" : "an action waits on you"}</span>
       {:else if flags.live}
@@ -167,7 +167,7 @@
         <!-- The design's ◆: the house's needs-you glyph, still. -->
         <IconNeedsYou
           aria-hidden="true"
-          class="size-icon-sm flex-none text-orange"
+          class="size-icon-sm flex-none text-caution"
         />
         <span>waiting on you</span>
       {:else if date}

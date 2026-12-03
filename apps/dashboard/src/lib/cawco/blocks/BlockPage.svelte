@@ -341,7 +341,7 @@
         {#if refused}
           <p
             data-slot="refused"
-            class="type-meta m-0 max-w-measure grow basis-72 text-pretty text-red"
+            class="type-meta m-0 max-w-measure grow basis-72 text-pretty text-danger"
             role="status"
           >
             {refused}

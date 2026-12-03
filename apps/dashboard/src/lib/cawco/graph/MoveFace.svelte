@@ -1153,7 +1153,7 @@
                   )}
                   class={[
                     edgeVariants({ rise: "flow" }),
-                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 coarse:w-space-3",
+                    "pointer-hit bottom-0 block h-space-4 w-space-2 cursor-ew-resize rounded-pill bg-tx coarse:w-space-3",
                     (handle < viewFrom || handle > viewTo) && "invisible",
                   ]}
                   data-slot="playhead-head"
@@ -1167,7 +1167,7 @@
                     aria-valuemax={Math.round(length)}
                     aria-valuemin={0}
                     aria-valuenow={Math.round(loopFrom)}
-                    class="pointer-hit touch-hit absolute top-0 start-(--at) z-1 block h-space-3 w-space-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 rtl:translate-x-1/2"
+                    class="pointer-hit touch-hit absolute top-0 start-(--at) z-1 block h-space-3 w-space-1 -translate-x-1/2 cursor-ew-resize touch-none rounded-pill bg-tx-2 rtl:translate-x-1/2"
                     data-slot="repeat-from"
                     onkeydown={loopKey}
                     onpointerdown={dragAlong(setLoopFrom, () => rulerLane)}

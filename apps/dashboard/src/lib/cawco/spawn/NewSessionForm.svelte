@@ -2597,7 +2597,7 @@
         data-slot="reading"
         data-why={readingSaysWhy || undefined}
         aria-live="polite"
-        class="type-meta m-0 truncate text-red group-data-stepped:not-data-why:hidden data-informational:text-tx-2 data-two:line-clamp-2 data-two:text-pretty data-two:whitespace-normal"
+        class="type-meta m-0 truncate text-danger group-data-stepped:not-data-why:hidden data-informational:text-tx-2 data-two:line-clamp-2 data-two:text-pretty data-two:whitespace-normal"
         data-informational={locationInformational || undefined}
         data-two={moveTo !== null || undefined}
         title={reading}

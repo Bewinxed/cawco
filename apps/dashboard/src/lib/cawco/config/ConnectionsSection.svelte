@@ -904,7 +904,7 @@
                 look: "panel",
                 press: true,
                 class:
-                  "mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
+                  "mark-line type-label flex size-full min-h-14 items-center gap-space-2 text-start text-tx",
               })}
               data-slot="connections-page-card"
               onclick={() => startAdding(service)}

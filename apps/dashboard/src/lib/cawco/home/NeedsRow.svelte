@@ -102,7 +102,7 @@
     <button
       data-slot="cover"
       aria-label="Answer {title}"
-      class="press-tint focus-inset absolute inset-0 rounded-inherit border-none bg-transparent p-0 hover:bg-ui"
+      class="press-tint focus-inset absolute inset-0 rounded-inherit border-none p-0 hover:bg-ui"
       onclick={onpress}
       {onkeydown}
       type="button"

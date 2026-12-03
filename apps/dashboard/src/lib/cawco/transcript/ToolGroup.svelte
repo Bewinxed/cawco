@@ -459,7 +459,7 @@
              ink crossing over --duration-fast. -->
         <span
           data-slot="glyph"
-          class="col-start-1 row-start-1 grid place-items-center {d.color} transition-[color] duration-(--duration-fast) ease-out data-err:text-red"
+          class="col-start-1 row-start-1 grid place-items-center {d.color} transition-[color] duration-(--duration-fast) ease-out data-err:text-danger"
           data-err={failed || undefined}
           ><GlyphSwap
             shows={d.favicon && !brokenIcons.has(d.favicon) ? d.favicon : TOOL}
@@ -666,7 +666,10 @@
             {#if openFailed.has(callId(m))}
               <!-- What happened and the way back, under the row that asked;
                    the row itself is still the way to open it. -->
-              <p class="max-w-110 mb-space-2 text-red type-meta" role="alert">
+              <p
+                class="max-w-110 mb-space-2 text-danger type-meta"
+                role="alert"
+              >
                 Couldn't open {name}: {openFailed.get(callId(m))}
               </p>
             {/if}
@@ -780,7 +783,7 @@
                         {#if refusal}
                           <p
                             data-slot="refusal"
-                            class="ms-(--diffs-inset) type-body text-red wrap-anywhere"
+                            class="ms-(--diffs-inset) type-body text-danger wrap-anywhere"
                           >
                             {refusal}
                           </p>

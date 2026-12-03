@@ -260,14 +260,14 @@
             </SkeletonOf>
           {:else if sentence}
             <span
-              class="block type-body text-pretty wrap-anywhere text-red"
+              class="block type-body text-pretty wrap-anywhere text-danger"
               role="alert">{sentence}</span
             >
           {/if}
         </a>
         {#if link.title && sentence}
           <p
-            class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-red"
+            class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-danger"
             data-slot="link-problem"
             role="alert"
           >
@@ -276,7 +276,7 @@
         {/if}
         {#if link.baselineUnread}
           <p
-            class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-orange"
+            class="m-0 max-w-measure type-body text-pretty wrap-anywhere text-caution"
             data-slot="link-held"
           >
             {words.baselineUnread}
@@ -289,7 +289,7 @@
           <span
             class="flex-none whitespace-nowrap font-medium"
             class:text-tx={glyph !== "failed" && glyph !== "pending"}
-            class:text-red={glyph === "failed"}
+            class:text-danger={glyph === "failed"}
             class:text-tx-2={glyph === "pending"}
             data-slot="link-state">{said}</span
           >

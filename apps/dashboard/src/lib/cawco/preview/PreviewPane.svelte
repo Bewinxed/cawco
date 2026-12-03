@@ -1144,7 +1144,7 @@
       data-ready={previewFrame.loaded ||
         previewFrame.standing !== null ||
         undefined}
-      class="absolute inset-x-0 top-(--page-top) block h-(--page-h) w-full scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      class="absolute inset-x-0 top-(--page-top) block h-(--page-h) w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}

@@ -36,7 +36,7 @@
   } = $props();
 
   /** A failed call's glyph ink, the transcript's (ToolGroup `.glyph.err`). */
-  const FAILED_INK = "text-red";
+  const FAILED_INK = "text-danger";
 
   /** Rows on screen, the height of the tail; one row's height, in px. */
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows

@@ -304,7 +304,7 @@
           <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
           <iframe
             bind:this={frame}
-            class="block size-full border-0 bg-transparent"
+            class="block size-full border-0"
             loading="lazy"
             onload={hello}
             src={served.src}
