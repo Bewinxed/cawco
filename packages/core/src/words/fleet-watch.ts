@@ -19,14 +19,14 @@ export const signalLine = (kind: FleetWatchSignal, detail?: string): string => {
       return `${detail ?? "A file"} changed back and forth`;
     case "failure":
       return detail
-        ? `Its turn failed the same way again: “${detail}”`
-        : "Its turn failed the same way again";
+        ? `Turn failed the same way: “${detail}”`
+        : "Turn failed the same way";
     case "semantic":
-      return "Jev sees a loop";
+      return "Jev flagged a loop";
     case "stall":
       break;
   }
-  return `No output for ${FLEET_WATCH_LIMITS.stallMinutes} min in a running turn`;
+  return `No output for ${FLEET_WATCH_LIMITS.stallMinutes} min`;
 };
 
 /** What a decision did, as the tail of a fleet-watch line: "steered it", "told you". */
@@ -51,7 +51,7 @@ export const triageWords = {
   /** The router started it, or told the one already on the session. */
   started: "triage started",
   /** It decided after the session moved on: nothing was done. */
-  movedOn: "It moved on before triage decided",
+  movedOn: "Moved on before triage decided",
 } as const;
 
 /** What a rung of the ladder did, as the tail of a fleet-watch line. */
@@ -66,15 +66,17 @@ export const rungWords = {
 
 /** Settings' words for fleet watch: how it steps in, and when each signal opens. */
 export const watchWords = {
-  note: "Reads every session's stream for a loop or a stall. It tells the session first, then its lead, then you.",
+  note: "Watches every session for loops and stalls. Tells the session first, then its lead, then you.",
   limits: (limits: typeof FLEET_WATCH_LIMITS, jev: boolean): string[] => [
     `Same call, same result ${limits.sameCall} times in a row`,
     `Same error ${limits.sameError} times in ${limits.errorTurns} turns`,
     `Same change to a file ${limits.sameCall} times`,
-    `No output for ${limits.stallMinutes} min in a running turn`,
-    jev
-      ? `After ${limits.quietTurns} working turns with no progress, Jev judges whether it loops.`
-      : "Jev is off: the signals above still work.",
+    `No output for ${limits.stallMinutes} min during a turn`,
+    ...(jev
+      ? [
+          `After ${limits.quietTurns} working turns with no progress, Jev checks for a loop`,
+        ]
+      : []),
   ],
 } as const;
 
@@ -83,9 +85,9 @@ export const causeWords = {
   /** Its task was filed. */
   filed: "filed as a task",
   /** Its task was done before this session started: moved back. */
-  regressed: "its cause came back, so its task was reopened",
+  regressed: "reopened existing task",
   /** An unclear or impossible brief went back to its writer. */
-  brief: "its brief went back to whoever wrote it",
+  brief: "sent its brief back",
   /** Why a cause's overseer run was woken, after the session's link. */
   woke: {
     second: "is the second session on a cause not yet diagnosed",
