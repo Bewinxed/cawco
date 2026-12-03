@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DECIDED_FIELD, decidedOf } from "@cawco/core/decisions";
   import { detach } from "@cawco/core/detach";
+  import { commonWords } from "@cawco/core/words/common";
   /**
    * A task, whole, in the page beside what it was opened from (DESIGN.md,
    * The Open Page Rule): on a desk the side card of a split (Split, through
@@ -522,7 +523,7 @@
             class="mt-space-2"
             onclick={() => read(taskId)}
             size="sm"
-            variant="primary">Retry</Button
+            variant="primary">{commonWords.tryAgain}</Button
           >
         </AlertDescription>
       </Alert>

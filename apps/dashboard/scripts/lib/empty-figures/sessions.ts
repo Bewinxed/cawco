@@ -149,7 +149,7 @@ function pane(x: number, left: number, live: boolean) {
 export function sessions() {
   return figure(
     VIEW,
-    "Three session panes standing side by side, each with its head bar, its transcript and its composer. Every transcript is dark and every state's dot is out: no session is running. A cursor blinks in the front pane's composer.",
+    "Three idle session panes side by side with dark transcripts and a blinking cursor in the front composer.",
     [...PANES.map(({ x, y }, index) => pane(x, y, index === PANES.length - 1))]
   );
 }

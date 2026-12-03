@@ -11,7 +11,6 @@
   import SectionRow from "#lib/cawco/config/SectionRow.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import { configStore, withStats } from "#lib/cawco/config/store.svelte.js";
-  import { EMPTY_LINES } from "#lib/cawco/empty-asks.js";
   import {
     createRule,
     draftOf,
@@ -132,7 +131,6 @@
       }}
       cleared="filter"
       kind="no-results"
-      line={EMPTY_LINES.rulesNoneWaiting}
       scene="rules-none-waiting"
       title={rulesWords.noneWaiting}
     />

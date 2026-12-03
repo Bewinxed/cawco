@@ -16,7 +16,7 @@ export const delegateTypesWords = {
   add: "New delegate type",
   emptyTitle: "No delegate types yet",
   emptyLine:
-    "Presets a session picks from when it hands work on, so each delegate starts with the right harness, model and tools.",
+    "Sessions use these presets to start delegates with a set harness, model, and tools.",
   remove: "Delete delegate type",
   /** The fleet's group; each project's own types follow under its name. */
   fleet: "The fleet",

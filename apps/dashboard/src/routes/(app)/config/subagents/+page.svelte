@@ -201,7 +201,7 @@
 
   {#if agents.length === 0}
     <EmptyState
-      line="Write one, or adopt one a machine already has from the list below."
+      line="Write a subagent or adopt one from a machine."
       scene="subagents"
       primary={{ href: "/config/subagents/new", label: "Write a subagent" }}
       title="No subagents yet"

@@ -12,7 +12,7 @@ export default {
   args: {
     scene: "transcript",
     title: "No messages yet",
-    line: "Send the first instruction below — / lists this session's commands, @ names a machine or session.",
+    line: "/ lists commands. @ names a machine or session.",
     act: "Ask Claude Code to start",
   },
 };
@@ -25,7 +25,7 @@ export const TranscriptUnread = {
   args: {
     scene: "transcript-unread",
     title: "This transcript couldn't be read",
-    line: "Reading it failed: the machine refused the read (403). Try again; if it fails the same way, the hub's log has the cause.",
+    line: "The machine refused the read (403). Check the hub log if it keeps failing.",
     act: undefined,
     way: "retry",
   },
@@ -36,7 +36,7 @@ export const MachineOffline = {
   args: {
     scene: "session-offline",
     title: "This machine is offline",
-    line: "nixbox stopped answering (timeout). Try again once it is back online.",
+    line: "nixbox stopped answering (timeout).",
     act: undefined,
     way: "retry",
   },
@@ -46,8 +46,8 @@ export const MachineOffline = {
 export const SessionMissing = {
   args: {
     scene: "session-missing",
-    title: "This session isn't reachable from here",
-    line: "The hub has no record of 5a167bde, and no machine it can reach has a transcript filed under it. It may live on a machine that is offline, or it may have been deleted.",
+    title: "This session isn't reachable",
+    line: "No online machine has 5a167bde. It may be on an offline machine or deleted.",
     act: "Back to the fleet",
   },
 };
@@ -67,7 +67,7 @@ export const Files = {
   args: {
     scene: "files",
     title: "No files yet",
-    line: "Pages, canvases, previews and the files you and the agent share collect here.",
+    line: "Pages, canvases, previews, and shared files appear here.",
     act: "Ask Claude Code for a page",
   },
 };

@@ -134,7 +134,6 @@ export const STREAM_RELAY_WORDS = {
   certificateRunning: (name: string) => `Asking Let's Encrypt for ${name}…`,
   certificateDone: (name: string, endsAt: number) =>
     `Certificate for ${name} · ends ${relayDay(endsAt)}`,
-  retry: "Retry",
 
   start: "Start the stream relay",
   starting: "Starting…",

@@ -108,7 +108,7 @@ export const decisionsWords = {
   /** The list could not be read. */
   unavailable: "Decisions are not available",
   unavailableLine: (project: string, problem: string) =>
-    `The decision pages for ${project} could not be read: ${problem}`,
+    `Couldn't read decision pages for ${project}. ${problem}`,
   retry: "Retry",
   /** A page asked to open a link its own program does not name (dashboard frame-links.svelte.ts). */
   referenceNotOnPage:
@@ -148,9 +148,8 @@ export const decisionsWords = {
   /** The empty tab, with Caw able to start: his starters under him. */
   empty: "No decision pages yet",
   emptyCaw:
-    "Caw writes one when this project needs you to choose: each choice with its options, picked here and sent to the agents.",
+    "Caw writes a page when this project needs a choice. Your picks go to the agents.",
   /** The empty tab while Caw can't start: a session writes one. */
-  emptySession:
-    "A session writes decision pages; start one and ask for a page.",
+  emptySession: "Start a session and ask it for a decision page.",
   newSession: commonWords.newSession,
 };

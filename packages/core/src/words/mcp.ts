@@ -18,7 +18,7 @@ export const mcpWords = {
   syncing: "Syncing…",
   emptyTitle: "No MCP servers yet",
   emptyLine:
-    "Add a server and every machine gets it — the quick way is a package name.",
+    "Every machine gets the servers you add. Start with a package name.",
   remove: "Remove everywhere",
   /** A remote server's meta line leads with its transport. */
   transportOf: (transport: string, url: string) => `${transport} · ${url}`,

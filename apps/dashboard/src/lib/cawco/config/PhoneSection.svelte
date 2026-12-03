@@ -154,7 +154,7 @@
            Devices, then registers here once notifications are allowed. -->
       <EmptyState
         scene="phones"
-        line="Open the CawCo app on your phone, approve its code in Devices, and allow notifications to register it."
+        line="Open the mobile app, approve its code in Devices, and allow notifications."
         primary={{
           href: "/config/devices",
           icon: sectionOf("devices").icon,

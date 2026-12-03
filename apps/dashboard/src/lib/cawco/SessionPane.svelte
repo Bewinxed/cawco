@@ -1084,9 +1084,7 @@
         title: back
           ? "This machine is reconnecting"
           : "This machine is offline",
-        line: back
-          ? `${faultMessage(fault)}.`
-          : `${fault.message}. Try again once it is back online.`,
+        line: back ? `${faultMessage(fault)}.` : `${fault.message}.`,
         fix: null,
         retry: true,
       };
@@ -1096,7 +1094,7 @@
         scene: "transcript-unread" as const,
         kind: "failed" as const,
         title: "This transcript couldn't be read",
-        line: `Reading it failed: ${fault.message}. Try again; if it fails the same way, the hub's log has the cause.`,
+        line: `${fault.message}. Check the hub log if it keeps failing.`,
         fix: null,
         retry: true,
       };
@@ -2158,12 +2156,11 @@
     pad="transcript"
     scene="session-missing"
     primary={{ href: "/session", label: "Back to the fleet" }}
-    title="This session isn't reachable from here"
+    title="This session isn't reachable"
   >
     {#snippet line()}
-      The hub has no record of <code>{viewId}</code>, and no machine it can
-      reach has a transcript filed under it. It may live on a machine that is
-      offline, or it may have been deleted.
+      No online machine has <code>{viewId}</code>. It may be on an offline
+      machine or deleted.
     {/snippet}
   </EmptyState>
 {/snippet}

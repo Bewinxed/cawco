@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { commonWords } from "@cawco/core/words/common";
   /**
    * The WYSIWYG editor behind every markdown card. Milkdown's Crepe: you edit
    * the rendered document — headings look like headings, bold is bold, code
@@ -111,7 +112,9 @@
     in:crossIn
   >
     <p>The editor did not load: {failed}</p>
-    <Button onclick={load} size="sm" variant="primary">Retry</Button>
+    <Button onclick={load} size="sm" variant="primary"
+      >{commonWords.tryAgain}</Button
+    >
   </div>
 {/if}
 <section

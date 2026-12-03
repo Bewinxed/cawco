@@ -1936,7 +1936,7 @@
     <EmptyState
       kind="offline"
       line={unread ??
-        `The tasks for ${project?.name ?? "this project"} couldn't be read. Nothing was changed.`}
+        `Couldn't read tasks for ${project?.name ?? "this project"}.`}
       retry={readAgain}
       retrying={rereading}
       scene="board-unread"

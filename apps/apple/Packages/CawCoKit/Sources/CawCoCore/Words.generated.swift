@@ -3157,7 +3157,7 @@ public enum Words {
         public static let unavailable = "Decisions are not available"
 
         public static func unavailableLine(project: String, problem: String) -> String {
-            "The decision pages for \(project) could not be read: \(problem)"
+            "Couldn't read decision pages for \(project). \(problem)"
         }
 
         public static let retry = "Retry"
@@ -3225,10 +3225,10 @@ public enum Words {
         /// The empty tab, with Caw able to start: his starters under him.
         public static let empty = "No decision pages yet"
 
-        public static let emptyCaw = "Caw writes one when this project needs you to choose: each choice with its options, picked here and sent to the agents."
+        public static let emptyCaw = "Caw writes a page when this project needs a choice. Your picks go to the agents."
 
         /// The empty tab while Caw can't start: a session writes one.
-        public static let emptySession = "A session writes decision pages; start one and ask for a page."
+        public static let emptySession = "Start a session and ask it for a decision page."
 
         public static let newSession = "New session"
     }
@@ -3556,7 +3556,7 @@ public enum Words {
 
         public static let noSourcesLine = "Caw connects one when a routine should start on an event, like a merged pull request."
 
-        public static let connectSource = "Ask Caw for an event source"
+        public static let connectSource = "Ask Caw for a source"
 
         /// What the action puts in Caw's composer, unsent.
         public static let connectSourceAsk = "Connect an event source so a routine can start when something happens, like a merged pull request."
@@ -3590,7 +3590,7 @@ public enum Words {
         public static let unavailable = "Routines are not available"
 
         public static func unavailableLine(project: String, problem: String) -> String {
-            "The routines for \(project) could not be read: \(problem) Nothing was changed."
+            "Couldn't read routines for \(project). \(problem)"
         }
 
         public static let retry = "Retry"
@@ -4308,7 +4308,7 @@ public enum Words {
 
         public static let emptyTitle = "No delegate types yet"
 
-        public static let emptyLine = "Presets a session picks from when it hands work on, so each delegate starts with the right harness, model and tools."
+        public static let emptyLine = "Sessions use these presets to start delegates with a set harness, model, and tools."
 
         public static let remove = "Delete delegate type"
 
@@ -4472,7 +4472,7 @@ public enum Words {
 
         public static let emptyTitle = "No MCP servers yet"
 
-        public static let emptyLine = "Add a server and every machine gets it — the quick way is a package name."
+        public static let emptyLine = "Every machine gets the servers you add. Start with a package name."
 
         public static let remove = "Remove everywhere"
 

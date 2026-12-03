@@ -40,7 +40,7 @@ export function marked(label: string, mark: Glyph, dark: boolean) {
 /** Page not found: a window at an address, its page empty, a map pin lit at its middle. */
 export const pageMissing = () =>
   marked(
-    "A window at an address with its page empty: nothing is there. A map pin is lit at its middle.",
+    "Empty window with a highlighted map pin in the center.",
     "pin",
     false
   );
@@ -48,7 +48,7 @@ export const pageMissing = () =>
 /** Something went wrong: a window whose page broke, dark, a warning lit at its middle. */
 export const pageFailed = () =>
   marked(
-    "A window whose page broke: it stands dark, a warning lit at its middle.",
+    "Dark window with a highlighted warning icon in the center.",
     "alert",
     true
   );
@@ -56,14 +56,14 @@ export const pageFailed = () =>
 /** This artifact didn't open: the artifact's window blank, its cable from the hub pulled out. */
 export const artifactFailed = () =>
   cutWindow(
-    "An artifact's window with its page blank: it didn't open. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the window's port, which glows where it plugs in.",
+    "Blank artifact window with an unplugged cable from the hub behind it.",
     (k, face) => [address(k, face), k.tray(face, page(face))]
   );
 
 /** Sign-in didn't finish: an MCP server's sign-in card in a window, its fields empty, a warning lit by its button. */
 export const signInFailed = () =>
   onWindow(
-    "A window holding an MCP server's sign-in card: its plug glyph, its two fields empty and its button, and beside the button a warning, lit: the sign-in didn't finish.",
+    "MCP server sign-in card with empty fields and a highlighted warning beside the button.",
     (k, face) => {
       const r = page(face);
       const card: Rect = {

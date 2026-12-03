@@ -71,16 +71,15 @@
       line={EMPTY_LINES.starters(site, canStart)}
       primary={{ label: askLabel(FLEET_ASKS[site].what), onclick: nowhere }}
       scene={site}
-      title={site === "hooks" ? "Nothing runs yet" : "Nothing is watching yet"}
+      title={site === "hooks" ? "No hooks yet" : "No rules yet"}
     />
   {:else if site === "rules-waiting"}
     <EmptyState
       clear={nowhere}
       cleared="filter"
       kind="no-results"
-      line={EMPTY_LINES.rulesNoneWaiting}
       scene="rules-none-waiting"
-      title="No rule is waiting on an answer"
+      title="No rules waiting"
     />
   {:else if site === "mcp"}
     <EmptyState

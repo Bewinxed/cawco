@@ -215,7 +215,7 @@ function board() {
 export function review() {
   return figure(
     VIEW,
-    "A project's board: its four columns, ready, working, review and done, each a tray with its stage mark and name at its head. Tasks wait in ready, two are being worked on, three are done, and the review column is empty, its mark breathing.",
+    "Project board with tasks in ready, working, and done, and an empty review column.",
     [board()]
   );
 }

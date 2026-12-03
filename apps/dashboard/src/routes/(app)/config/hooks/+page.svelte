@@ -74,7 +74,7 @@
         `${starter.blurb} ${hookSentence(starter.draft).replaceAll("`", "")}`}
       {section}
       starters={HOOK_TEMPLATES}
-      title="Nothing runs yet"
+      title="No hooks yet"
     />
   {:else}
     <RowList label="Hooks">

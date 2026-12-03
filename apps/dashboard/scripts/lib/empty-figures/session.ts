@@ -32,7 +32,7 @@ function turns(k: Parts, face: Face) {
 /** No messages yet: one session's pane, its transcript empty, the caret blinking in its composer. */
 export const transcript = () =>
   onWindow(
-    "One session's pane: its head bar with the agent's mark and title, its transcript empty, nothing said yet, and its composer at its foot, the caret blinking where the first message goes.",
+    "Session pane with an empty transcript and a blinking cursor in the composer.",
     (k, face) => [
       k.sessionHead(face),
       k.tray(face, room(face)),
@@ -43,7 +43,7 @@ export const transcript = () =>
 /** This transcript couldn't be read: the pane blank, its cable from the hub pulled out of its port. */
 export const transcriptUnread = () =>
   cutWindow(
-    "One session's pane with its transcript blank: it couldn't be read. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the pane's port, which glows where it plugs in.",
+    "Blank session transcript with an unplugged cable from the hub behind it.",
     (k, face) => [
       k.sessionHead(face),
       k.tray(face, room(face)),
@@ -54,7 +54,7 @@ export const transcriptUnread = () =>
 /** This machine is offline: the session's pane, its last turns dimmed and its state's dot out, its laptop shut in front of it. */
 export const sessionOffline = () =>
   onWindow(
-    "One session's pane with its last turns dimmed and its state's dot out, and in front of it the laptop it runs on, its lid shut and its sleep light breathing: the machine is offline.",
+    "Dimmed session pane behind a closed, sleeping laptop.",
     (k, face) => [k.sessionHead(face), turns(k, face), k.composer(face)],
     laptopAway
   );
@@ -62,7 +62,7 @@ export const sessionOffline = () =>
 /** This session isn't reachable: the pane dark, a search lit at its middle. */
 export const sessionMissing = () =>
   onWindow(
-    "One session's pane, dark: no machine the hub reaches has its transcript. A search glyph is lit at its middle.",
+    "Dark session pane with a highlighted search icon in the center.",
     (k, face) => {
       const r = room(face);
       return [
@@ -77,7 +77,7 @@ export const sessionMissing = () =>
 /** Caw's panel before a conversation starts: the starters stacked over the composer, the first lit. */
 export const conversation = () =>
   onWindow(
-    "Caw's panel before a conversation starts: no message in it, three starter rows stacked over the composer, the first lit.",
+    "Empty Caw panel with three starter rows above the composer, the first highlighted.",
     (k, face) => [
       k.sessionHead(face, { state: "none" }),
       k.words(face, 2, 10, 24, "mid"),
@@ -118,7 +118,7 @@ export const conversation = () =>
 /** No files yet: the session's files, a sheet of four empty shelves (pages, canvases, previews, files), Ask the act. */
 export const files = () =>
   onSheet(
-    "A session's files: four shelves, for its pages, canvases, previews and the files it shares, each with its glyph and name and nothing on it. The Ask button by the search is lit.",
+    "Four empty shelves for pages, canvases, previews, and shared files, with a highlighted Ask button.",
     (k, face) => {
       const shelf = (face.h - 13) / 4;
       return [

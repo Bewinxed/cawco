@@ -27,6 +27,7 @@
     type RelaySummary,
     zoneOf,
   } from "@cawco/core/stream-relay";
+  import { commonWords } from "@cawco/core/words/common";
   import { STREAM_RELAY_WORDS as words } from "@cawco/core/words/stream-relay";
   import AskHere from "#lib/cawco/AskHere.svelte";
   import { Asker, type AskHereRequest } from "#lib/cawco/ask-here.svelte.js";
@@ -675,7 +676,7 @@
       <div class={CONTROLS}>
         <Button
           disabled={pending !== null}
-          label={words.retry}
+          label={commonWords.tryAgain}
           onclick={() => act("retry")}
           pending={pending === "retry"}
           size="sm"
