@@ -134,7 +134,7 @@
             />
           </div>
         {:else if empty && canTalk}
-          <div class="mx-auto w-full max-w-182" data-slot="first-use">
+          <div data-slot="first-use">
             <EmptyState
               actionWidth="fill"
               line={words.emptyCaw}
