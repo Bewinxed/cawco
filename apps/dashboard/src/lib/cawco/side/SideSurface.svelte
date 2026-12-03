@@ -594,8 +594,11 @@
 {/snippet}
 
 <!-- On a phone's preview sheet (SideSheet's `data-preview-sheet`) the card
-     is the sheet's own content: the sheet draws the surface and the corners,
-     and the card neither (no second sheet inside it). Beside the page its
+     is the sheet's own content: the sheet draws the surface and the edge,
+     and the card no second sheet inside it. It fills the sheet from its top,
+     clipped to the sheet's top corners, so what it holds meets the sheet's
+     arc and draws no square edge under it; its head's room takes the
+     grabber's strip (space-3) above the bar band. Beside the page its
      corner is a pane's (theme.css `--radius-pane`), concentric with its
      head's glass. -->
 <section
@@ -606,9 +609,11 @@
   aria-label={label}
   class={cn(
     floatingSurface(),
-    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
+    "rounded-pane group/card @container relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-0 timeline-scope-transcript-head data-side-surface-expanded:rounded-none data-side-surface-expanded:border-0 data-side-surface-expanded:shadow-none in-data-cawco-headed:rounded-none in-data-cawco-headed:border-0 in-data-cawco-headed:shadow-none in-data-preview-sheet:h-auto in-data-preview-sheet:max-h-(--card-max) in-data-preview-sheet:flex-1 in-data-preview-sheet:rounded-t-lg in-data-preview-sheet:rounded-b-none in-data-preview-sheet:border-0 in-data-preview-sheet:bg-transparent in-data-preview-sheet:shadow-none motion-safe:in-data-split-sliding:transition-[border-radius,box-shadow] motion-safe:in-data-split-sliding:duration-(--duration-slow) motion-safe:in-data-split-sliding:ease-drawer"
   )}
-  style:--side-room="var(--spacing-bar-band)"
+  style:--side-room={placement === "sheet"
+    ? "calc(var(--spacing-bar-band) + var(--spacing-space-3))"
+    : "var(--spacing-bar-band)"}
   style:--card-max="calc(100% - var(--sheet-hidden, 0px))"
   bind:this={section}
 >
@@ -634,7 +639,7 @@
     data-slot="side-head"
     data-fitted={all.length > 0 || undefined}
     data-placement={placement}
-    class="absolute inset-x-0 top-0 z-2 flex h-(--side-room) items-center gap-space-1 px-bar-inset opacity-(--head-shown) hit-gap-x-space-1 coarse:data-fitted:gap-space-2 coarse:data-fitted:hit-gap-x-space-2"
+    class="absolute inset-x-0 top-0 z-2 flex h-(--side-room) items-center gap-space-1 px-bar-inset data-[placement=sheet]:pt-space-3 opacity-(--head-shown) hit-gap-x-space-1 coarse:data-fitted:gap-space-2 coarse:data-fitted:hit-gap-x-space-2"
     bind:this={head}
   >
     {#if placement === "sheet"}
