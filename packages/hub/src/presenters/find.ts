@@ -108,9 +108,109 @@ const headOf = (answer: Searched): string => {
     : `${count(answer.hits.length, "thing")} said, newest first:`;
 };
 
-/** `find`: a page of hits, or the turns `around` one. */
-export const findWords = (answer: Searched | Around): string => {
+/** A statement's page (`sql`): each machine's rows under its name. */
+interface Logged {
+  columns: string[];
+  conversations?: Record<string, string>;
+  machines: { has_more: boolean; machine: string; rows: unknown[][] }[];
+  next_cursor?: string;
+  scoped_to?: string;
+  unsearched?: string[];
+}
+
+/** What `describe` answers. */
+interface Described {
+  examples: { call: Record<string, string>; does: string }[];
+  machines: (Record<string, string | number> & { machine: string })[];
+  rules: string[];
+  scoped_to?: string;
+  tables: { columns: string[]; holds: string; name: string }[];
+  unsearched?: string[];
+}
+
+/** A cell as a row line shows it: a ref or a whole id as the handle `around` takes, null as NULL, the rest as it came. */
+const cellLine = (cell: unknown): string => {
+  if (cell === null || cell === undefined) {
+    return "NULL";
+  }
+  if (typeof cell !== "string") {
+    return String(cell);
+  }
+  return WHOLE_ID.test(cell) || REF.test(cell) ? refWords(cell) : cell;
+};
+
+/** A ref, `<id>#<record>`, its id a whole one or `<machine>:<session>`. */
+const REF = /^[0-9a-f:-]{20,}#\S+$/u;
+
+/** A statement's page, a block per machine: its columns, then a line per row, a row's words on the line under it. */
+const loggedWords = (answer: Logged): string => {
+  const words = answer.columns.at(-1) === "words";
+  const shown = words ? answer.columns.slice(0, -1) : answer.columns;
+  const head =
+    answer.machines.length > 1
+      ? `${count(answer.machines.length, "machine")}, each its own rows: ORDER BY, LIMIT and aggregates are per machine.`
+      : undefined;
+  return lines(
+    head,
+    answer.machines.flatMap(({ machine, rows, has_more }) => [
+      `${machine}, ${count(rows.length, "row")}${has_more ? ", more on the next page" : ""}:`,
+      ...(rows.length > 0 ? [`  ${shown.join(" | ")}`] : []),
+      ...rows.flatMap((row) => {
+        const cells = words ? row.slice(0, -1) : row;
+        const said = words ? row.at(-1) : undefined;
+        return [
+          `  - ${cells.map(cellLine).join(" | ")}`,
+          ...(typeof said === "string" && said
+            ? [`    ${quote(excerptWords(said))}`]
+            : []),
+        ];
+      }),
+    ]),
+    answer.machines.length === 0 && "No machine gave rows.",
+    answer.conversations &&
+      `Conversations: ${Object.entries(answer.conversations)
+        .map(([id, named]) => `${id} ${quote(named)}`)
+        .join("; ")}.`,
+    answer.scoped_to && `Narrowed to ${answer.scoped_to}.`,
+    answer.next_cursor && `next_cursor: ${answer.next_cursor}`,
+    !!answer.unsearched?.length &&
+      `Not queried, or queried short: ${answer.unsearched.join("; ")}.`
+  );
+};
+
+/** What describe answers, as lines: the tables and their columns, the rules, each machine's values, the calls that work. */
+const describedWords = (answer: Described): string =>
+  lines(
+    answer.tables.flatMap((table) => [
+      `${table.name}: ${table.holds}`,
+      ...table.columns.map((column) => `  - ${column}`),
+    ]),
+    "Rules:",
+    answer.rules.map((rule) => `- ${rule}`),
+    answer.machines.flatMap(({ machine, ...held }) => [
+      `${machine}:`,
+      ...Object.entries(held).map(([key, value]) => `  - ${key}: ${value}`),
+    ]),
+    "Calls that work:",
+    answer.examples.map(
+      (example) => `- ${example.does}: ${JSON.stringify(example.call)}`
+    ),
+    answer.scoped_to && `Narrowed to ${answer.scoped_to}.`,
+    !!answer.unsearched?.length &&
+      `Not described, or described short: ${answer.unsearched.join("; ")}.`
+  );
+
+/** `find`: a page of hits, the turns `around` one, a statement's rows, or what describe tells. */
+export const findWords = (
+  answer: Searched | Around | Logged | Described
+): string => {
   const now = Date.now();
+  if ("tables" in answer) {
+    return describedWords(answer);
+  }
+  if ("columns" in answer) {
+    return loggedWords(answer);
+  }
   if ("around" in answer) {
     return lines(
       `${answer.around.kind} ${quote(answer.around.title)} ${idWords(answer.around.id)}${answer.around.where ? ` · ${whereWords(answer.around.where)}` : ""}:`,

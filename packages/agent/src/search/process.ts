@@ -1,12 +1,14 @@
 /**
  * The agent's side of its search processes (search/host.ts): the one place
  * the transcript index is asked, and where a question that runs too long
- * ends, with the process that held it. The agent runs three: the index's
- * writer, which syncs it, and two readers beside it, which answer questions:
- * one a person's typing asks, one agents' `find` asks (search/index.ts).
+ * ends, with the process that held it. The agent runs four: the index's
+ * writer, which syncs it, and three readers beside it, which answer
+ * questions: one a person's typing asks, one agents' `find` asks, and one
+ * that runs agents' statements of the index (search/index.ts).
  *
  * A question of the index (a search, a listing, a conversation's turns) goes
- * to a reader, and is given {@link TRANSCRIPT_READ_LIMIT_MS} from when it is asked,
+ * to a reader, and is given {@link TRANSCRIPT_READ_LIMIT_MS} from when it is
+ * asked (an agent's statement, {@link LOG_QUERY_LIMIT_MS}),
  * and may be let go sooner by its asker's signal (the hub stopped waiting).
  * Questions go to the reader one at a time, in the order they came: the one
  * there is the one running. One past its limit there is stopped by killing
@@ -30,7 +32,7 @@
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TRANSCRIPT_READ_LIMIT_MS } from "@cawco/core/find";
+import { LOG_QUERY_LIMIT_MS, TRANSCRIPT_READ_LIMIT_MS } from "@cawco/core/find";
 import { standalone } from "@cawco/core/runtime";
 import { unhandled } from "@cawco/core/unhandled";
 import { searchWords } from "@cawco/core/words/search";
@@ -142,6 +144,8 @@ interface Running {
 
 export class SearchProcess<R extends SearchRole> {
   readonly #role: R;
+  /** How long a question is given, ms: an agent's statement its own limit, any other question a reader's. */
+  readonly #limitMs: number;
   #running: Running | null = null;
   /** Closed: no process is started again. */
   #closed = false;
@@ -177,6 +181,8 @@ export class SearchProcess<R extends SearchRole> {
     after?: Promise<void>
   ) {
     this.#role = role;
+    this.#limitMs =
+      role === "query" ? LOG_QUERY_LIMIT_MS : TRANSCRIPT_READ_LIMIT_MS;
     this.#opened = opened;
     this.#gated = after !== undefined;
     after?.then(() => {
@@ -376,12 +382,12 @@ export class SearchProcess<R extends SearchRole> {
   }
 
   /**
-   * `op` asked of the index, given {@link TRANSCRIPT_READ_LIMIT_MS} from now and let go
+   * `op` asked of the index, given its role's limit from now and let go
    * when `signal` aborts: its answer, or a {@link SearchStopped} that says
    * why there is none.
    */
-  read<K extends RoleOp<"read">>(
-    this: SearchProcess<"read">,
+  read<Q extends "read" | "query", K extends RoleOp<Q>>(
+    this: SearchProcess<Q>,
     op: K,
     arg: SearchArg<K>,
     signal?: AbortSignal
@@ -419,8 +425,8 @@ export class SearchProcess<R extends SearchRole> {
       }
     };
     const timer = setTimeout(
-      () => end(searchWords.pastLimit(TRANSCRIPT_READ_LIMIT_MS / 1000), true),
-      TRANSCRIPT_READ_LIMIT_MS
+      () => end(searchWords.pastLimit(this.#limitMs / 1000), true),
+      this.#limitMs
     );
     const abandoned = () => end(searchWords.letGo, false);
     signal?.addEventListener("abort", abandoned, { once: true });

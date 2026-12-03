@@ -7,7 +7,13 @@
  * a file.
  */
 
-import type { DocAuthor, PlaceKind } from "@cawco/jsonl-parser";
+import type {
+  DocAuthor,
+  LogHeld,
+  LogRows,
+  LogScope,
+  PlaceKind,
+} from "@cawco/jsonl-parser";
 import { everyOf } from "./every-of";
 import type { CawStatus } from "./project-conversation";
 import type { StageKind } from "./views";
@@ -280,6 +286,108 @@ export interface TranscriptPlaces {
   /** When the newest record of the conversation the index holds was said; null when it holds none with a time. */
   through: string | null;
 }
+
+/**
+ * How long an agent's statement of a machine's transcript index
+ * (`queryTranscripts`) is given there, ms, from its ask: past it, the
+ * query reader running it is killed (agent search/process.ts) and the hub
+ * names that machine as stopped at its limit. A limit of its own, not
+ * {@link TRANSCRIPT_READ_LIMIT_MS}: a whole-history aggregate is what the
+ * mode is for, and the query reader is a process of its own, so a longer
+ * limit holds up only other agents' statements, never a search.
+ */
+// @limit measured: obelisk-of-light's index (4.0 GB, 2,351,613 records, 10,202 sessions), node:sqlite readOnly, a load average of about 7 on 48 cores (2026-12-03): `SELECT s.value, count(*) FROM docs d LEFT JOIN strings s ON s.id = d.model GROUP BY d.model` 13.1 s on the live file; through the views on a copy, `SELECT model, count(*) FROM events GROUP BY model` 1.7 to 2.2 s and per-conversation counts 1.7 s. 60 s leaves the slowest of those room for the load averages of 90 to 200 build-box was measured at (TRANSCRIPT_ANSWER_MS)
+export const LOG_QUERY_LIMIT_MS = 60_000;
+
+/** What the hub asks a machine's transcript index with an agent's `find` `sql` or `describe` (`queryTranscripts`). */
+export interface TranscriptLogAsk {
+  /** `events` holds only this author's records. */
+  author?: TranscriptAuthor;
+  /** `events` holds only records written at or before this ISO time. */
+  before?: string;
+  /** What the index holds under the scope, in place of a statement's rows. */
+  describe?: true;
+  /** How many rows. */
+  limit: number;
+  /** Rows stepped past before the page. */
+  offset: number;
+  /** The words `matched` holds the records of. */
+  query?: string;
+  /** Which sessions `events` holds, and each one's CawCo identity (hub views/find-engine.ts `scopeOn`). */
+  scope: LogScope;
+  /** `events` holds only records written at or after this ISO time. */
+  since?: string;
+  /** One SELECT of `events`, `calls` and `matched`; absent with {@link describe}. */
+  sql?: string;
+}
+
+/** What a statement gave on one machine: its page of rows, what its index holds, or SQLite's words for why it failed there. */
+export type TranscriptLogResult =
+  | ({ kind: "rows" } & LogRows)
+  | ({ kind: "held" } & LogHeld)
+  | { kind: "failed"; message: string };
+
+/** A machine's answer to a {@link TranscriptLogAsk}. */
+export interface TranscriptLogAnswer {
+  /** As {@link TranscriptAnswer.catchingUp}. */
+  catchingUp: boolean;
+  /** As {@link TranscriptAnswer.indexedThrough}. */
+  indexedThrough: number;
+  /** What the statement itself took on the machine, ms. */
+  queryMs: number;
+  result: TranscriptLogResult;
+  /** What bringing the index up to date took first, ms. */
+  syncMs: number;
+  /** As {@link TranscriptAnswer.unreadTranscripts}. */
+  unreadTranscripts: number;
+}
+
+/** A ref's mark between its conversation and its record. */
+const REF_MARK = "#";
+/** A ref's mark before when its record was said: seconds since the epoch, base 36, where its machine's index seeks it. */
+const AT_MARK = "@";
+
+/**
+ * A record's ref, which find's `around` takes: `<conversation>#<record>@<when>`
+ * ({@link AT_MARK}); without a time, `<conversation>#<record>`. A search
+ * moment's (hub find-tool.ts) and an `events` row's (jsonl-parser
+ * log-query.ts, on its machine) are made here alike.
+ */
+export const refOf = (
+  conversation: string,
+  record: string,
+  at: number | null
+): string =>
+  `${conversation}${REF_MARK}${record}${at ? `${AT_MARK}${Math.floor(at / 1000).toString(36)}` : ""}`;
+
+/** Where a ref's record part starts; -1 for no ref. */
+export const refMarkOf = (ref: string): number => ref.indexOf(REF_MARK);
+
+/** A ref's record part read back: the record, and when it was said when the ref says. */
+export const centreOf = (part: string): { at?: number; docId: string } => {
+  const mark = part.lastIndexOf(AT_MARK);
+  const seconds =
+    mark < 0 ? Number.NaN : Number.parseInt(part.slice(mark + 1), 36);
+  return Number.isFinite(seconds)
+    ? { docId: part.slice(0, mark), at: seconds * 1000 }
+    : { docId: part };
+};
+
+/** A whole ref read back: its conversation, record and time; null for what is no ref. */
+export const refParts = (
+  ref: string
+): { at?: number; conversation: string; record: string } | null => {
+  const mark = refMarkOf(ref);
+  if (mark <= 0) {
+    return null;
+  }
+  const { docId, at } = centreOf(ref.slice(mark + 1));
+  return {
+    conversation: ref.slice(0, mark),
+    record: docId,
+    ...(at === undefined ? {} : { at }),
+  };
+};
 
 /**
  * A purged or hub-made session's key, as the hub's `purged_sessions` and

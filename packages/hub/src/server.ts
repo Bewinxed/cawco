@@ -171,6 +171,7 @@ import {
   CONTROL_INTERRUPT,
   CONTROL_LIST_SESSIONS,
   CONTROL_MCP_FLEET_HEAL,
+  CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_SEARCH_TRANSCRIPTS,
   CONTROL_SET_PERMISSION_MODE,
   CONTROL_TRANSCRIPT_TURNS,
@@ -9704,6 +9705,32 @@ export const createServer = (
         const { result } = answer.value;
         if (!result) {
           return { error: "its answer to this search had no conversations" };
+        }
+        return result;
+      },
+      askLog: async ({ machineId, ask, caller }, signal) => {
+        const answer = await readStoppable(
+          machineId,
+          CONTROL_QUERY_TRANSCRIPTS,
+          [ask],
+          { caller, signal }
+        ).catch((error: unknown) => {
+          if (signal.aborted) {
+            return null;
+          }
+          throw error;
+        });
+        if (answer === null) {
+          return { error: "its asker let it go" };
+        }
+        if (answer.kind === "unanswered" || !answer.value.ok) {
+          return { error: searchMiss(answer) };
+        }
+        // An answer with no result (one that is not its type fails above)
+        // is named as one that did not answer, never read as no rows.
+        const { result } = answer.value;
+        if (!result) {
+          return { error: "its answer to this statement had no rows" };
         }
         return result;
       },

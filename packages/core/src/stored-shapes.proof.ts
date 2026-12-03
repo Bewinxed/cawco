@@ -6,6 +6,10 @@
  */
 import type {
   DocAuthor as DocAuthorType,
+  LogCell as LogCellType,
+  LogHeld as LogHeldType,
+  LogRows as LogRowsType,
+  LogWords as LogWordsType,
   PlaceKind as PlaceKindType,
 } from "@cawco/jsonl-parser";
 import type { HookScheme as HookSchemeType } from "@cawco/providers/connection/descriptor";
@@ -145,6 +149,8 @@ import type {
 import type { LinkMode as LinkModeType } from "./external-items";
 import type {
   TranscriptAnswer as TranscriptAnswerType,
+  TranscriptLogAnswer as TranscriptLogAnswerType,
+  TranscriptLogResult as TranscriptLogResultType,
   TranscriptPlaces as TranscriptPlacesType,
   TranscriptPlace as TranscriptPlaceType,
   TranscriptTurns as TranscriptTurnsType,
@@ -727,6 +733,10 @@ import type {
   LimitWindowOutput,
   LinkKindOutput,
   LinkModeOutput,
+  LogCellOutput,
+  LogHeldOutput,
+  LogRowsOutput,
+  LogWordsOutput,
   MachineActivityOutput,
   MachineCapabilityOutput,
   MachineHookScriptOutput,
@@ -922,6 +932,8 @@ import type {
   ToolWantsOutput,
   TrackerSyncStateOutput,
   TranscriptAnswerOutput,
+  TranscriptLogAnswerOutput,
+  TranscriptLogResultOutput,
   TranscriptPlaceOutput,
   TranscriptPlacesOutput,
   TranscriptTurnOutput,
@@ -1485,6 +1497,12 @@ prove<
     Same<TrackerSyncStateOutput, TrackerSyncStateType>,
     Same<DocAuthorOutput, DocAuthorType>,
     Same<TranscriptAnswerOutput, TranscriptAnswerType>,
+    Same<LogCellOutput, LogCellType>,
+    Same<LogWordsOutput, LogWordsType>,
+    Same<LogRowsOutput, LogRowsType>,
+    Same<LogHeldOutput, LogHeldType>,
+    Same<TranscriptLogResultOutput, TranscriptLogResultType>,
+    Same<TranscriptLogAnswerOutput, TranscriptLogAnswerType>,
     Same<PlaceKindOutput, PlaceKindType>,
     Same<TranscriptPlaceOutput, TranscriptPlaceType>,
     Same<TranscriptPlacesOutput, TranscriptPlacesType>,

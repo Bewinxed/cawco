@@ -2,8 +2,8 @@
  * Transcript search service: keeps the transcript index in sync with Claude
  * Code and pi transcripts and OpenCode sessions, in the background and
  * before a search, and asks it each search. Nothing of the index's SQLite
- * runs in the agent: its writer and its two readers (a person's typing, and
- * agents' `find`) are processes of their own (search/host.ts,
+ * runs in the agent: its writer and its three readers (a person's typing,
+ * agents' `find`, and agents' statements) are processes of their own (search/host.ts,
  * search/process.ts). A sync runs in the writer to its end
  * whatever happens to the searches; a question that runs past its limit, or
  * that its asker lets go, ends with the reader that ran it, and the next
@@ -14,6 +14,8 @@ import { readWithin } from "@cawco/core/bounded";
 import {
   TRANSCRIPT_SYNC_WAIT_MS,
   type TranscriptAnswer,
+  type TranscriptLogAnswer,
+  type TranscriptLogAsk,
   type TranscriptPlaces,
   type TranscriptPlacesQuery,
   type TranscriptQuery,
@@ -119,6 +121,18 @@ export class TranscriptSearchService {
    */
   readonly #callReader = new SearchProcess(
     "read",
+    this.#heardOpen,
+    this.#writer.firstOpen
+  );
+  /**
+   * The index's reader for agents' statements (`find`'s `sql` and
+   * `describe`, jsonl-parser log-query.ts), in a process of its own,
+   * started at its first question, at a limit of its own (core
+   * `LOG_QUERY_LIMIT_MS`): a statement that scans the whole history holds
+   * neither the person's Find nor agents' searches behind it.
+   */
+  readonly #queryReader = new SearchProcess(
+    "query",
     this.#heardOpen,
     this.#writer.firstOpen
   );
@@ -337,6 +351,29 @@ export class TranscriptSearchService {
   }
 
   /**
+   * An agent's statement of the index, or what it holds (core
+   * `TranscriptLogAsk`), brought up to date first as a search is: its page
+   * of rows, or SQLite's words for why it failed here.
+   */
+  async query(
+    ask: TranscriptLogAsk,
+    signal?: AbortSignal
+  ): Promise<TranscriptLogAnswer> {
+    const started = performance.now();
+    await this.#fresh();
+    const queried = performance.now();
+    const result = await this.#queryReader.read("query", ask, signal);
+    return {
+      result,
+      unreadTranscripts: this.#unread,
+      catchingUp: this.#syncing !== null && !this.#whole,
+      indexedThrough: this.#indexedThrough,
+      syncMs: Math.round(queried - started),
+      queryMs: Math.round(performance.now() - queried),
+    };
+  }
+
+  /**
    * What the index answers `query`: its matches, best first; with no words
    * and an author, that author's words newest first, off the index's author
    * and time order (fts5.ts `listed`), never a scan.
@@ -391,6 +428,7 @@ export class TranscriptSearchService {
     }
     this.#reader.close();
     this.#callReader.close();
+    this.#queryReader.close();
     this.#writer.close();
   }
 }
