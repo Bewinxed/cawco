@@ -29,7 +29,12 @@ import {
 } from "@cawco/core/stage";
 import type { ComparedStill } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
-import type { TuneAsk, TuneKeep, TuneWrote } from "@cawco/core/stage-tune";
+import type {
+  TuneAsk,
+  TuneKeep,
+  TuneTold,
+  TuneWrote,
+} from "@cawco/core/stage-tune";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { measureWords } from "@cawco/core/words/stage-measure";
@@ -509,6 +514,40 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       kept: written,
     };
     return read;
+  };
+
+  /** One word on Tune the session is owed (core stage-tune.ts `TuneTold`): a kept change that didn't take, files that never reached the page, or the person's Ask the agent. */
+  const toldSection = (told: TuneTold): string => {
+    if (told.kind === "ask") {
+      return `## Tune: asked of you\n- ${told.pin}`;
+    }
+    const { wrote } = told;
+    const at = `${wrote.file}:${wrote.lines.from}${wrote.lines.to === wrote.lines.from ? "" : `-${wrote.lines.to}`}`;
+    const what = `${wrote.property} ${wrote.from} → ${wrote.to}`;
+    return told.kind === "missed"
+      ? `## Tune check at ${at}\n- ${what} was written, and ${told.missed} of the elements it should move still don't show it. Find what overrides it.`
+      : `## Tune check at ${at}\n- ${what} was written, and the page never took the update, so nothing confirms it drew.`;
+  };
+
+  /**
+   * What the panel tells the session on Tune beyond a keep's own record
+   * (core stage-tune.ts `TuneTold`), owed to it as saves are, on a sheet's
+   * stage or a served preview alone.
+   */
+  const tellTune = (row: ArtifactRow, told: TuneTold[]) => {
+    if (!tuneTarget(row)) {
+      return problem(409, {
+        code: "artifact-tune-not-served",
+        detail: `${row.name} is a ${row.kind}: Tune works on a design graph's stage or a served preview.`,
+      });
+    }
+    docs.transact(row.id, "hub", (doc) => {
+      const meta = docMeta(doc);
+      const owed = meta.get("saves") ?? [];
+      meta.set("saves", [...owed, ...told.map(toldSection)]);
+    });
+    ctx.marked(row.id);
+    return { told: told.length };
   };
 
   /**
@@ -1641,6 +1680,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   };
 
   return {
+    tellTune,
     traceTune,
     argDialsRefused,
     askVerify,

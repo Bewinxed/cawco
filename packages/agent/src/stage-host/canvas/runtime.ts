@@ -914,7 +914,7 @@ export function bootPage(
     return true;
   };
 
-  /** A body dressed as a story drawn in `column` is: its scheme, width, forced state and the dials' variables. */
+  /** A body dressed as a story drawn in `column` is: its scheme, width and forced state. */
   function dressBody(
     body: HTMLElement,
     column: Column,
@@ -938,9 +938,6 @@ export function bootPage(
       for (const state of FORCED[column.interaction]) {
         body.classList.add(allClass(state));
       }
-    }
-    for (const value of dialVars) {
-      body.style.setProperty(value[0], value[1]);
     }
   }
 
@@ -1125,44 +1122,28 @@ export function bootPage(
         ]
       : [...pageErrors];
 
-  /* --- Dials: CSS variables on every body, or args through update -------- */
+  /* --- Dials: args through update ----------------------------------------- */
 
   /**
    * The agent's dials as the panel turned them (core `StageDials`), the
-   * whole set each time: a `cssVar` dial's value with its unit on every
-   * body, an `arg` dial's through each body's `update`; a dial the set no
-   * longer holds goes back to as written (its variable unset, its arg the
-   * story's own).
+   * whole set each time, each through every body's `update` of its arg; a
+   * dial the set no longer holds goes back to as written (the story's own
+   * arg).
    */
-  let dialVars = new Map<string, string>();
   let dialArgs: Record<string, unknown> = {};
   const applyDials = (values: Record<string, unknown>) => {
-    const { vars, args } = dialSetOf(spec.dials ?? [], values);
-    const unset = [...dialVars.keys()].filter((name) => !vars.has(name));
+    const args = dialSetOf(spec.dials ?? [], values);
     const back = Object.keys(dialArgs).filter((name) => !(name in args));
-    const argsChanged = JSON.stringify(args) !== JSON.stringify(dialArgs);
     // The set the page draws already: nothing to set.
-    if (
-      !argsChanged &&
-      JSON.stringify([...vars]) === JSON.stringify([...dialVars])
-    ) {
+    if (JSON.stringify(args) === JSON.stringify(dialArgs)) {
       return;
     }
-    dialVars = vars;
     dialArgs = args;
-    for (const { body, mounted, written } of mode?.bodies() ?? []) {
-      for (const name of unset) {
-        body.style.removeProperty(name);
-      }
-      for (const [name, value] of dialVars) {
-        body.style.setProperty(name, value);
-      }
-      if (argsChanged) {
-        mounted?.update({
-          ...Object.fromEntries(back.map((name) => [name, written?.[name]])),
-          ...args,
-        });
-      }
+    for (const { mounted, written } of mode?.bodies() ?? []) {
+      mounted?.update({
+        ...Object.fromEntries(back.map((name) => [name, written?.[name]])),
+        ...args,
+      });
     }
     later();
   };

@@ -20,6 +20,7 @@
 
 import { isAbsolute, relative, resolve } from "node:path";
 import {
+  isColorProperty,
   longhandOf,
   planOf,
   planText,
@@ -572,6 +573,28 @@ const ROOTS: Partial<Record<TuneProperty, Record<string, string>>> = {
     "bottom-right": "rounded-br",
     "bottom-left": "rounded-bl",
   },
+  "background-color": { all: "bg" },
+  "border-width": {
+    "top,right,bottom,left": "border",
+    "right,left": "border-x",
+    "top,bottom": "border-y",
+    top: "border-t",
+    right: "border-r",
+    bottom: "border-b",
+    left: "border-l",
+  },
+  "border-color": {
+    "top,right,bottom,left": "border",
+    "right,left": "border-x",
+    "top,bottom": "border-y",
+    top: "border-t",
+    right: "border-r",
+    bottom: "border-b",
+    left: "border-l",
+  },
+  "outline-width": { all: "outline" },
+  "outline-color": { all: "outline" },
+  "box-shadow": { all: "shadow" },
 };
 
 /** The utility root that writes exactly `sides` of `property` (`px` for padding across); a type size and a colour are `text`. */
@@ -590,7 +613,12 @@ function sidesSet(property: TuneProperty, written: string): TuneSide[] {
   const all = (["top", "right", "bottom", "left"] as const).filter((side) =>
     reaches(written, longhandOf(property, side))
   );
-  if (property === "padding" || property === "margin") {
+  if (
+    property === "padding" ||
+    property === "margin" ||
+    property === "border-width" ||
+    property === "border-color"
+  ) {
     return [...all];
   }
   if (property === "gap") {
@@ -631,7 +659,13 @@ function rootClass(
   sides: TuneSide[]
 ): string | null {
   const longhand = longhandOf(property, sides[0] ?? "all");
-  const seed = `${variants}${root}-[0px]`;
+  let sample = "[0px]";
+  if (isColorProperty(property)) {
+    sample = "[#000]";
+  } else if (property === "box-shadow") {
+    sample = "[0_1px_2px_#000]";
+  }
+  const seed = `${variants}${root}-${sample}`;
   return stepClass(tw, seed, token, longhand, property !== "font-size");
 }
 
@@ -2200,6 +2234,12 @@ function directiveNames(
   if (property === "radius" && sides.length === 4) {
     return ["border-radius"];
   }
+  if (property === "border-width" && sides.length === 4) {
+    return ["border-width"];
+  }
+  if (property === "border-color" && sides.length === 4) {
+    return ["border-color"];
+  }
   return sides.map((side) => longhandOf(property, side));
 }
 
@@ -2263,10 +2303,15 @@ export async function traced(
     tw: await tailwindOf(host, ask),
   };
   const scales: Record<string, { name: string; token: string }[]> = {};
+  const parts = await Promise.all(
+    ask.winners.map((winner) => tracePart(ctx, winner))
+  );
   const winners: TuneTracedWinner[] = [];
-  for (const winner of ask.winners) {
-    const one = await tracePart(ctx, winner);
-    scales[winner.property] ??= one.steps;
+  for (const [index, one] of parts.entries()) {
+    const winner = ask.winners[index];
+    if (winner) {
+      scales[winner.property] ??= one.steps;
+    }
     winners.push(one.traced);
   }
   return { root: host.root, scales, winners };

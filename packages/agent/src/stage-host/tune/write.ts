@@ -19,8 +19,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import {
+  isManualStep,
+  manualValueOf,
+  planKeyOf,
   plannedText,
   planOf,
+  planWritesCssValue,
   SCALE_OF,
   type TuneKeep,
   type TunePlan,
@@ -28,10 +32,16 @@ import {
   type TuneScale,
   type TuneWritten,
   type TuneWrote,
+  validManualValue,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { stepsOf } from "./scale";
-import { type Tailwind, tailwindAt, writtenBy } from "./tailwind";
+import {
+  isThemeShadowClass,
+  type Tailwind,
+  tailwindAt,
+  writtenBy,
+} from "./tailwind";
 
 /** How many times the writes are made again on a file's newer text before they are refused. */
 const WRITE_TRIES = 3;
@@ -89,10 +99,11 @@ function writesStep(text: string, token: string, tw: Tailwind | null): boolean {
   return (
     classes.length > 0 &&
     classes.every((one) => writtenBy(tw, one) !== null) &&
-    classes.some((one) =>
-      (writtenBy(tw, one) ?? []).some((each) =>
-        each.value.includes(`var(${token}`)
-      )
+    classes.some(
+      (one) =>
+        (writtenBy(tw, one) ?? []).some((each) =>
+          each.value.includes(`var(${token}`)
+        ) || isThemeShadowClass(tw, one, token)
     )
   );
 }
@@ -130,6 +141,29 @@ interface Checked {
 /** A refused change of a keep, by its place in it. */
 type Refusal = TuneWritten["refused"][number];
 
+/** Whether `step` writes a permitted scale token or validated manual value for `plan`. */
+function validStepWrite(
+  root: string,
+  plan: TunePlan,
+  step: string,
+  key: string,
+  tw: Tailwind | null
+): boolean {
+  if (!isManualStep(step)) {
+    return (
+      onScale(root, SCALE_OF[plan.property], step, tw) &&
+      writesStep(key, step, tw)
+    );
+  }
+  const raw = manualValueOf(step);
+  if (raw === null || validManualValue(plan.property, raw) === null) {
+    return false;
+  }
+  return (
+    planWritesCssValue(plan) || (tw !== null && writtenBy(tw, key) !== null)
+  );
+}
+
 /** One kept change read and checked against the host's own reading: its file and what it writes, or why it can't be written. */
 async function checked(
   root: string,
@@ -161,23 +195,19 @@ async function checked(
     ? await tailwindAt(root, resolve(root, plan.tailwind)).catch(() => null)
     : null;
   const made = plannedText(plan, change.step);
-  const key = Object.hasOwn(plan.keys, change.step)
-    ? plan.keys[change.step]
-    : undefined;
-  // Only a step: on the scale as read now, written as the class or `var()` that reads it, and nothing past it but the plan's own syntax.
-  const step =
+  const key = planKeyOf(plan, change.step);
+  const valid =
     made !== null &&
-    key !== undefined &&
+    key !== null &&
     made.includes(key) &&
     (MULTILINE.test(abs) || !made.includes("\n")) &&
-    onScale(root, SCALE_OF[plan.property], change.step, tw) &&
-    writesStep(key, change.step, tw);
-  if (!(step && made !== null)) {
+    validStepWrite(root, plan, change.step, key, tw);
+  if (!(valid && made !== null)) {
     return {
       change: index,
       refusal: refused("off-step", words.offStep(change.step, plan.property), {
         plan,
-        to: change.step,
+        to: key ?? change.step,
       }),
     };
   }
@@ -226,7 +256,7 @@ function spliced(
       property: plan.property,
       sides: plan.sides,
       from: plan.from,
-      to: plan.keys[step] ?? made,
+      to: planKeyOf(plan, step) ?? made,
       scope: plan.scope,
     };
   });

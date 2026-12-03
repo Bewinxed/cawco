@@ -10,6 +10,7 @@
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
+import type { TuneTold } from "@cawco/core/stage-tune";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import type { BlockPicks } from "../block-picks";
 import {
@@ -28,6 +29,7 @@ import {
   sheetBody,
   statementsBody,
   titleBody,
+  tuneToldBody,
   updateBody,
 } from "./bodies";
 import {
@@ -315,6 +317,13 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           ? change
           : await artifacts.sheetWrite(params.id, params.artifact, change);
       }
+    )
+    // The panel's word on Tune for the session: a kept change that didn't take, or the person's Ask the agent.
+    .post(
+      "/api/instances/:id/artifacts/:artifact/tune-told",
+      { body: tuneToldBody },
+      ({ params, body }) =>
+        artifacts.tuneTold(params.id, params.artifact, body.told as TuneTold[])
     )
     // The panel's Verify: a design system round on a design graph, its verdict to the canvas's session.
     .post(
