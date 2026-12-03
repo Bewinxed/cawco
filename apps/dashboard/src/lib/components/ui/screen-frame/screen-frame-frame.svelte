@@ -42,8 +42,13 @@
         </BarGlass>
       {/snippet}
     </BarFloat>
-    <p class="m-0 px-space-4 pt-control-lg type-body text-tx-2">
-      3 sessions this hour on build-box
-    </p>
+    <!-- Its words start on the title's text edge: the bar's side room, the
+         glass's own pad and a title item's (mark-box at the bar item's
+         height), the owner's pin 43: "the alignment on this is all wrong". -->
+    <div class="ps-space-3 pe-space-3 pt-control-lg">
+      <p class="m-0 mark-box mark-h-row-compact type-body text-tx-2">
+        3 sessions this hour on build-box
+      </p>
+    </div>
   </ScreenFrame>
 </div>
