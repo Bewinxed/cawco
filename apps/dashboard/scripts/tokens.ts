@@ -27,7 +27,9 @@
  *   0.05 lighter and 12% less chroma for each k;
  * - a tinted ring (`lift-tint`): the ink at 0.28 by day and 0.34 by night;
  * - a recess's edge: sunk below the page (level 0 and under), flat from
- *   level 1, where the level it lands on is some surface's own ground.
+ *   level 1, where the level it lands on is some surface's own ground;
+ * - one split level, `pane`: the session pane's bg-2, level -1 by day and
+ *   level 1 by night.
  *
  *   bun run tokens
  *   bun scripts/tokens.ts --check   (part of `bun run check`: writes nothing,
@@ -131,10 +133,27 @@ const NIGHT = [
   "{base-750}",
 ];
 
-/** The ground a piece at `level` stands on (theme.css's ladder). */
-const groundCss = (level: number) => {
-  const day = DAY[Math.min(DAY.length - 1, Math.max(0, level + 1))];
-  const night = NIGHT[Math.min(NIGHT.length - 1, Math.max(0, level))];
+/**
+ * Where a surface stands on the ladder, by day and by night: one level for
+ * both on every surface but a split one, whose ground is one role that
+ * stands at a different level in each scheme (the session pane's bg-2:
+ * level -1 by day, the day's floor, and level 1 by night).
+ */
+interface Place {
+  day: number;
+  night: number;
+}
+
+/** A place a whole level up or down. */
+const moved = (place: Place, by: number): Place => ({
+  day: place.day + by,
+  night: place.night + by,
+});
+
+/** The ground a piece at `place` stands on (theme.css's ladder). */
+const groundCss = (place: Place) => {
+  const day = DAY[Math.min(DAY.length - 1, Math.max(0, place.day + 1))];
+  const night = NIGHT[Math.min(NIGHT.length - 1, Math.max(0, place.night))];
   return `light-dark(${day}, ${night})`;
 };
 
@@ -166,14 +185,17 @@ const inkAt = (role: string, k: number) =>
         `light-dark({color.${role}}, oklch(from {color.${role}} calc(l + ${(0.05 * k).toFixed(2)}) calc(c * ${(1 - 0.12 * k).toFixed(2)}) h))`
       );
 
-/** What a surface at `level` declares for what stands in it. */
-const levelDecls = (level: number): string[] => {
-  const float = floatOf(level);
+/** What a surface at `place` declares for what stands in it. */
+const levelDecls = (place: Place): string[] => {
+  // A float's edge and a lifted ink differ by level only by night, and a
+  // recess is flat only where both schemes stand on a surface's own ground.
+  const level = place.night;
+  const float = floatOf(Math.max(place.day, place.night));
   return [
-    `--ground: ${pair(groundCss(level))};`,
-    `--ground-up: ${pair(groundCss(level + 1))};`,
-    `--ground-down: ${pair(groundCss(level - 1))};`,
-    `--glass-up: ${pair(`color-mix(in oklab, ${groundCss(level + 1)} 72%, transparent)`)};`,
+    `--ground: ${pair(groundCss(place))};`,
+    `--ground-up: ${pair(groundCss(moved(place, 1)))};`,
+    `--ground-down: ${pair(groundCss(moved(place, -1)))};`,
+    `--glass-up: ${pair(`color-mix(in oklab, ${groundCss(moved(place, 1))} 72%, transparent)`)};`,
     `--float-ring: ${float.ring};`,
     `--float-tier-a: ${float.a};`,
     `--float-tier-b: ${float.b};`,
@@ -182,7 +204,7 @@ const levelDecls = (level: number): string[] => {
     // it is sunk, the contact shadow inside its top, read where it stands
     // (theme.css `recess`); from level 1 that level is a surface's own
     // ground, and it is flat.
-    `--level-flat: ${level >= 1 ? "0 0 #0000" : "initial"};`,
+    `--level-flat: ${Math.min(place.day, place.night) >= 1 ? "0 0 #0000" : "initial"};`,
     ...INKS.flatMap((role) => [
       `--ink-${role}-up: ${inkAt(role, Math.max(0, level))};`,
       `--ink-${role}-here: ${inkAt(role, Math.max(0, level - 1))};`,
@@ -198,9 +220,20 @@ const levels: string[] = [];
 for (let level = BOTTOM; level <= TOP; level += 1) {
   const named = `[data-level="${level}"], .level-${level}`;
   levels.push(
-    block(level === 0 ? `:root,\n${named}` : named, levelDecls(level))
+    block(
+      level === 0 ? `:root,\n${named}` : named,
+      levelDecls({ day: level, night: level })
+    )
   );
 }
+/**
+ * The session pane (PaneLeaf): its ground is bg-2, the ladder's level -1 by
+ * day and level 1 by night, so what is lifted in it stands a real step
+ * above it in both schemes.
+ */
+levels.push(
+  block('[data-level="pane"], .level-pane', levelDecls({ day: -1, night: 1 }))
+);
 
 /** Each role's lifted ink and tinted ring, as `lift-ink` and `lift-tint` take it, the lift's own level's, a well's or a piece at its own level's. */
 /** What draws a lifted ink: `lift-ink`, and the two recipes that take it (`lift-tint`, `lift-solid`). */
@@ -262,6 +295,6 @@ await writeOrCheck({
   made,
   name: "tokens",
   out: OUT,
-  standing: `the ladder's ${TOP - BOTTOM + 1} levels and ${INKS.length} inks, as theme.css makes them`,
+  standing: `the ladder's ${TOP - BOTTOM + 1} levels, the pane's split one and ${INKS.length} inks, as theme.css makes them`,
   stale: "is unlike what theme.css makes",
 });
