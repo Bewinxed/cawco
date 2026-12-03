@@ -21,8 +21,16 @@
 
   let {
     edge,
+    again = 0,
   }: {
     edge: "measure" | "edge";
+    /**
+     * The graph's dials set the shapes' situation on every direction: with
+     * no machine nothing waits on anyone, so `waiting` changes nothing here,
+     * and Start over draws the guide again.
+     */
+    waiting?: "four" | "one" | "none";
+    again?: number;
   } = $props();
 </script>
 
@@ -33,7 +41,9 @@
   ]}
   data-empty-edge={edge}
 >
-  <Shell>
-    {#snippet children()}{/snippet}
-  </Shell>
+  {#key again}
+    <Shell>
+      {#snippet children()}{/snippet}
+    </Shell>
+  {/key}
 </div>
