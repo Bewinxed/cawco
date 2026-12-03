@@ -1344,7 +1344,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution status-failed:before:bg-bg-2 status-needs:before:bg-bg-2 motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-delegate-tray-tone={tone}
@@ -1668,7 +1668,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution data-needs:before:bg-bg-2",
+                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1699,7 +1699,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger before:bg-bg-2",
+                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger",
             })}
             data-tray-chip
             data-flip="pop"

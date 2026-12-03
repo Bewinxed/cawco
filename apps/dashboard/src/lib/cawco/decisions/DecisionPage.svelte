@@ -34,6 +34,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import decisionsRecordBones from "#lib/components/ui/skeleton/bones/decisions-record.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -247,6 +248,9 @@
       }
     });
   });
+
+  /** The dock shell's step on the surface ladder (ui/dock-shell). */
+  const shellLevel = above("panel");
 </script>
 
 <div class="relative flex min-h-0 flex-auto flex-col" data-slot="page-view">
@@ -411,6 +415,7 @@
     <div
       bind:this={shell}
       data-slot="cin"
+      data-level={shellLevel}
       class={dockShellVariants({
         class: "flex items-end gap-space-2 p-space-2 ps-space-3",
       })}
