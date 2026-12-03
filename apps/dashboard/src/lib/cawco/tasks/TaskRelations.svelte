@@ -28,6 +28,7 @@
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronDown, IconClose, IconLink } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
 
@@ -118,13 +119,18 @@
 
 {#snippet ref(id: string, remove?: () => void)}
   <span
-    class="flex items-center gap-space-1 min-h-control-sm min-w-0 pe-space-1 rounded-sm bg-bg-2"
+    class={wellVariants({
+      class: "flex items-center gap-space-1 min-h-control-sm p-0 pe-space-1",
+    })}
   >
-    <button
-      class="select-none flex flex-auto items-center gap-space-2 min-w-0 min-h-control-sm px-space-2 border-none border-current rounded-sm bg-transparent text-start press-tint focus-inset"
+    <Button
+      align="row"
+      class="flex-auto"
       onclick={() => onopen(id)}
+      size="sm"
       title={byId.get(id)?.title}
-      type="button"
+      variant="ghost"
+      width="shrink"
     >
       <span class="flex-none type-meta font-mono liga-none text-tx-2">{id}</span
       >
@@ -134,7 +140,7 @@
           >{byId.get(id)?.title}</span
         >
       {/if}
-    </button>
+    </Button>
     {#if remove}
       <Button
         aria-label="Unlink {id}"
@@ -159,7 +165,10 @@
       ? referenceOf(one.href)
       : null}
     <span
-      class="flex items-center gap-space-1 min-h-control-sm min-w-0 px-space-2 pe-space-1 rounded-sm bg-bg-2"
+      class={wellVariants({
+        class:
+          "flex items-center gap-space-1 min-h-control-sm py-0 ps-space-2 pe-space-1",
+      })}
     >
       <span class="flex-auto min-w-0 overflow-clip text-ellipsis type-label">
         {#if drawn?.draw === "element"}
