@@ -1312,7 +1312,7 @@
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="flex-none size-4.5 grid place-items-center"
+    class="mark-icon grid size-4.5 flex-none place-items-center [--mark-size:calc(var(--spacing)*4.5)]"
     data-box
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
