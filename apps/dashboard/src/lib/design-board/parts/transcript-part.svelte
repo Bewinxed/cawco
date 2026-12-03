@@ -26,6 +26,7 @@
     composerBindings,
     composerOf,
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
+  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { SESSIONS } from "./fleet";
   import SchemePair from "./SchemePair.svelte";
@@ -38,12 +39,15 @@
 
   const ID = SESSIONS.asking;
   const lent = $derived(composerBindings.get(ID));
+
+  // The pane the part stands in is the session pane (PaneLeaf).
+  standOnPane();
 </script>
 
 <SchemePair>
   {#snippet children()}
     <div
-      class="@container/leaf relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden bg-bg-2 contain-layout"
+      class="@container/leaf level-pane relative flex h-200 max-h-dvh min-w-0 flex-col overflow-hidden bg-(--ground) contain-layout"
       data-hang-layer={layer.id}
       data-slot="leaf"
     >
