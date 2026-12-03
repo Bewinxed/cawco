@@ -453,6 +453,19 @@ export function autosize(
       }
       fit(now.natural, now.field.cap, shown);
     };
+    /**
+     * Whether a frame's read asks a fit, and whether it is watched: a new
+     * text is, unless it follows a new width or face; the fitted text laid
+     * out again at another height (its face arrived after the fit, a web
+     * font wrapping the words anew, the field's width and face as they
+     * were) is fitted unwatched; nothing new asks none.
+     */
+    const refitOf = (now: Seen): boolean | "none" => {
+      if (now.at !== fitted) {
+        return !refit;
+      }
+      return !mount && now.natural !== natural ? false : "none";
+    };
     const sizes = frameObserver(
       () => {
         const now = seen;
@@ -469,11 +482,11 @@ export function autosize(
           }
           return;
         }
-        if (now.at === fitted || (held() && !typed)) {
+        const shown = refitOf(now);
+        if (shown === "none" || (held() && !typed)) {
           return;
         }
         fitted = now.at;
-        const shown = !refit;
         refit = false;
         typed = false;
         fitTo(now, shown);
