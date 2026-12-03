@@ -33,13 +33,19 @@ export type MachineState = "active" | "idle" | "locked" | "asleep";
  */
 export type DeviceForm = "phone" | "tablet" | "desk";
 
-/** One chat as a device draws it: its widths in CSS px, each rounded to {@link ROOM_STEP_PX}. */
+/**
+ * One chat as a device draws it: the widths a reply has there and its
+ * composer's, in CSS px as the page's CSS resolves them, each rounded to
+ * {@link ROOM_STEP_PX}.
+ */
 export interface ChatRoom {
   /** The composer's width; absent while the chat draws none (it cannot be written to). */
   readonly composerPx?: number;
+  /** The turn's whole width: what a `full` block, or a table wider than the column, takes (dashboard reply-frame.ts `data-block-wide`). */
+  readonly fullPx: number;
+  /** A reply's column: its words, and a block short of `full`, stand in it (dashboard reply-frame.ts, the measure never past the turn). */
+  readonly measurePx: number;
   readonly sessionId: string;
-  /** The transcript column's content width: what a reply and its blocks are drawn across. */
-  readonly transcriptPx: number;
 }
 
 /**

@@ -568,14 +568,16 @@ export type PresenceSaid = {
 
 /**
  * The room a session's reply is read in (core notifications.ts
- * `ReadingRoom`): the device, and the widths of this chat's transcript and
- * composer there, or of the chat in front there when this one is not drawn.
+ * `ReadingRoom`): the device, and this chat's widths there (a reply's
+ * column, the turn's whole width a `full` block takes, the composer), or
+ * the chat's in front there when this one is not drawn.
  */
 export interface RoomSaid {
   /** Absent while the chat draws no composer. */
   readonly composerPx?: number;
   readonly form: DeviceForm;
-  readonly transcriptPx: number;
+  readonly fullPx: number;
+  readonly measurePx: number;
 }
 
 const FORM_WORDS: Record<DeviceForm, string> = {
@@ -584,9 +586,9 @@ const FORM_WORDS: Record<DeviceForm, string> = {
   desk: "a desk computer",
 };
 
-/** The room in plain words: "They read on a phone: the transcript is 360px wide, the composer 390px." */
+/** The room in plain words: "They read on a desk computer: a reply's column is 720px wide, a full-width block 3010px, the composer 720px." */
 const roomLine = (room: RoomSaid): string =>
-  `They read on ${FORM_WORDS[room.form]}: the transcript is ${room.transcriptPx}px wide${room.composerPx === undefined ? "" : `, the composer ${room.composerPx}px`}.`;
+  `They read on ${FORM_WORDS[room.form]}: a reply's column is ${room.measurePx}px wide, a full-width block ${room.fullPx}px${room.composerPx === undefined ? "" : `, the composer ${room.composerPx}px`}.`;
 
 /** The room's sentence after a line, when one is named. */
 const withRoom = (line: string, room: RoomSaid | undefined): string =>

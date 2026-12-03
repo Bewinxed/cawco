@@ -1477,7 +1477,8 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
               chats: t.Array(
                 t.Object({
                   sessionId: t.String({ minLength: 1 }),
-                  transcriptPx: t.Integer({ minimum: 0 }),
+                  measurePx: t.Integer({ minimum: 0 }),
+                  fullPx: t.Integer({ minimum: 0 }),
                   composerPx: t.Optional(t.Integer({ minimum: 0 })),
                 })
               ),

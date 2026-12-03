@@ -11446,16 +11446,20 @@
             "composerPx": {
               "type": "number"
             },
+            "fullPx": {
+              "type": "number"
+            },
+            "measurePx": {
+              "type": "number"
+            },
             "sessionId": {
               "type": "string"
-            },
-            "transcriptPx": {
-              "type": "number"
             }
           },
           "required": [
-            "sessionId",
-            "transcriptPx"
+            "fullPx",
+            "measurePx",
+            "sessionId"
           ]
         }
       },

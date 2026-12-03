@@ -2410,7 +2410,8 @@ export const createSends = (ctx: SendsContext) => {
     }
     return {
       form: room.form,
-      transcriptPx: chat.transcriptPx,
+      measurePx: chat.measurePx,
+      fullPx: chat.fullPx,
       ...(chat.composerPx === undefined ? {} : { composerPx: chat.composerPx }),
     };
   };
@@ -2500,7 +2501,7 @@ export const createSends = (ctx: SendsContext) => {
   const saidInLog = (said: PresenceSaid): string => {
     const room =
       said.kind !== "away" && said.room
-        ? ` on a ${said.room.form}, transcript ${said.room.transcriptPx}px, composer ${said.room.composerPx ?? "none"}`
+        ? ` on a ${said.room.form}, column ${said.room.measurePx}px, full ${said.room.fullPx}px, composer ${said.room.composerPx ?? "none"}`
         : "";
     return `${said.kind}${room}${said.unanswered ? ", their last message unanswered" : ""}`;
   };

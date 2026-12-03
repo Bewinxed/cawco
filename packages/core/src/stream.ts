@@ -602,12 +602,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    with `one-plan-pinned-only`, where ChatGPT's was
  *    `chatgpt-pinned-only`. A page built for 119 reads the new code closed,
  *    so it reloads first.
+ * 121: a presence beat's reading room says two widths a reply has in each
+ *    chat, `measurePx` (its column) and `fullPx` (the turn's whole width),
+ *    where it said one, `transcriptPx`. A page built for 120 sends the one
+ *    the hub no longer reads, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 120;
+export const WIRE_PROTOCOL = 121;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds
