@@ -1,9 +1,9 @@
 /**
- * The dials an agent puts on the routine form for its design run's pages:
- * one of each kind, each on a value the form reads (the controls' radius
- * and height, its fields' fill (every field reads it; no one ink token
- * carries all the form's text: labels read `--color-tx`, values `--color-tx`), an arg that has every blank field show
- * its error).
+ * The dials the Controls face draws, one of each kind, as an agent puts
+ * them on the routine form for its design run's pages: each sets an arg
+ * (a dial sets a story arg alone; a value the person tunes is Tune's). The
+ * form reads `attempted`, which has every blank field show its error; the
+ * others stand for the kinds a component's args take.
  */
 import type { GraphDial } from "../dials";
 
@@ -16,20 +16,20 @@ export const ROUTINE_DIALS: GraphDial[] = [
     max: 20,
     step: 1,
     unit: "px",
-    target: { cssVar: "--radius-sm" },
+    target: { arg: "radius" },
   },
   {
     kind: "select",
     name: "height",
     label: "Field height",
     options: ["30px", "36px", "44px"],
-    target: { cssVar: "--spacing-control-md" },
+    target: { arg: "height" },
   },
   {
     kind: "color",
     name: "fill",
     label: "Field colour",
-    target: { cssVar: "--color-bg" },
+    target: { arg: "fill" },
   },
   {
     kind: "toggle",

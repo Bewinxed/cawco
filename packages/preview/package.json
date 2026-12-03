@@ -6,7 +6,9 @@
   "exports": {
     "./proxy": "./src/proxy.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",
-    "./overlay/host-origin": "./src/overlay/host-origin.ts"
+    "./overlay/host-origin": "./src/overlay/host-origin.ts",
+    "./overlay/tune-choose": "./src/overlay/tune-choose.ts",
+    "./overlay/tune-marks": "./src/overlay/tune-marks.ts"
   },
   "scripts": {
     "fmt": "bun ../../scripts/fmt.ts ."
