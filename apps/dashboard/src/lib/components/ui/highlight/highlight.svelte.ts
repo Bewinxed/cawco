@@ -1570,6 +1570,12 @@ export function highlight(options: HighlightOptions) {
     for (const type of SETTLES) {
       document.addEventListener(type, settled, true);
     }
+    // A picture in the list that loads takes its own height then, moving
+    // the rows under it without resizing them or the list's width, and no
+    // style or child changes: a reply's Pick of pictures, answered, kept
+    // its pill on the row's place before its pictures came in. `load` does
+    // not bubble; it is heard on the way down.
+    container.addEventListener("load", toRealign, true);
     /**
      * A move on the Web Animations API sends none of those events: a Svelte
      * transition (an `in:` or `out:` scaling the list), on the list itself
@@ -1641,6 +1647,7 @@ export function highlight(options: HighlightOptions) {
       for (const type of SETTLES) {
         document.removeEventListener(type, settled, true);
       }
+      container.removeEventListener("load", toRealign, true);
       rowWatch.disconnect();
       watch.disconnect();
       sizes.disconnect();
