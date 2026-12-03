@@ -36,7 +36,7 @@
 
 <div
   data-slot="transcript"
-  class="tx-columns min-h-0 bg-bg-2 ps-space-6 pe-space-6 pt-space-2 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
+  class="tx-columns level-pane min-h-0 bg-(--ground) ps-space-6 pe-space-6 pt-space-2 pb-space-6 max-desk:ps-space-4 max-desk:pe-space-4"
 >
   {#each shown as turn (turn.id)}
     {#if turn.you}
