@@ -60,6 +60,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronLeft,
     IconClose,
@@ -753,7 +754,10 @@
       data-not-sent=""
       class="flex shrink-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 type-meta"
     >
-      <p class="m-0 min-w-0 text-pretty wrap-anywhere text-red" role="status">
+      <p
+        class="m-0 min-w-0 text-pretty wrap-anywhere text-danger"
+        role="status"
+      >
         {said.notSent(whyNotSent)}
       </p>
       <Button
@@ -813,8 +817,10 @@
               <p class="mx-0 mt-space-1 mb-0 flex flex-wrap gap-space-1">
                 {#each entry.files as file (file)}
                   <code
-                    class="min-w-0 rounded-xs bg-bg-2 px-space-1 py-0 wrap-anywhere type-code"
-                    >{file}</code
+                    class={wellVariants({
+                      look: "code",
+                      class: "rounded-xs px-space-1 py-0 wrap-anywhere",
+                    })}>{file}</code
                   >
                 {/each}
               </p>

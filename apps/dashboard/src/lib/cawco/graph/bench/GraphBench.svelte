@@ -42,6 +42,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import type { SheetChange } from "../../artifact-api";
   import PinCard from "../../preview/PinCard.svelte";
+  import PinMark from "../../preview/PinMark.svelte";
   import { showMadeAction } from "../../preview/pane-sheet.svelte";
   import { SheetInspector } from "../../preview/sheet-inspector.svelte";
   import { ComposerDraft } from "../../transcript/composer-draft.svelte";
@@ -599,8 +600,8 @@
     <!-- Each pin made here stands on its element: the form's name field, marked as the overlay's pill would mark it. -->
     {#each madePins.filter((one) => !awayOf(one)) as one (one.id)}
       <span
-        class="fixed top-space-2 left-space-2 z-10 rounded-full bg-accent px-space-2 text-on-accent type-meta"
-        data-bench-pill={one.number}>{one.number}</span
+        class="fixed top-space-2 left-space-2 z-10"
+        data-bench-pill={one.number}><PinMark number={one.number} /></span
       >
     {/each}
   {/if}

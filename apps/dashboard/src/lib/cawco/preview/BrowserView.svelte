@@ -61,6 +61,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
@@ -1592,13 +1593,17 @@
         }}></textarea>
     {/if}
     {#if refusal}
-      <p
-        class="absolute inset-x-0 bottom-0 m-0 px-space-3 py-space-2 border-t border-ui bg-bg text-red text-base text-pretty wrap-anywhere"
+      <div
+        class="absolute inset-x-0 bottom-0 p-space-3"
         data-slot="browser-refusal"
-        role="alert"
       >
-        {refusal}
-      </p>
+        <Alert variant="destructive">
+          <AlertTitle
+            ><span class="text-pretty wrap-anywhere">{refusal}</span
+            ></AlertTitle
+          >
+        </Alert>
+      </div>
     {/if}
     {#if passkeyQr && browser?.key}
       <!-- A passkey QR from the browser's page: a card over the stream for

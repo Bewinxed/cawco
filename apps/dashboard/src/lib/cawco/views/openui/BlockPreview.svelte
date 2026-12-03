@@ -382,10 +382,8 @@
     class={elevatedVariants({
       look: "preview",
       class: cn(
-        cn(
-          "m-0 flex max-w-full min-w-0 flex-col gap-space-1 [&>[data-slot=direction-well]]:grow",
-          BLOCK_ROOM[size]
-        )
+        "m-0 flex max-w-full min-w-0 flex-col gap-space-1 [&>[data-slot=direction-well]]:grow",
+        BLOCK_ROOM[size]
       ),
     })}
     data-slot="block-preview"

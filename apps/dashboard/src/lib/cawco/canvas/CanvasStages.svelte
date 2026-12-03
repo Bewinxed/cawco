@@ -21,6 +21,11 @@
   import { commonWords } from "@cawco/core/words/common";
   import { Portal } from "bits-ui";
   import { onMount, untrack } from "svelte";
+  import {
+    Alert,
+    AlertAction,
+    AlertTitle,
+  } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../preview/FrameDown.svelte";
@@ -188,19 +193,21 @@
         {/if}
       {:else if stage.unreached}
         <!-- The hub's refusal (every preview port in use, a pass not given), in its words, and Try again asks again. -->
-        <div
-          class="flex flex-wrap items-center gap-space-3 m-0 p-space-4"
-          role="alert"
-        >
-          <p class="flex-1 basis-56 min-w-0 m-0 text-base text-red text-pretty">
-            {stage.unreached}
-          </p>
-          <Button
-            label={commonWords.tryAgain}
-            onclick={() => stage.again()}
-            size="sm"
-            variant="primary"
-          />
+        <div class="p-space-4">
+          <Alert variant="destructive">
+            <AlertTitle
+              ><span class="text-pretty wrap-anywhere">{stage.unreached}</span
+              ></AlertTitle
+            >
+            <AlertAction>
+              <Button
+                label={commonWords.tryAgain}
+                onclick={() => stage.again()}
+                size="sm"
+                variant="primary"
+              />
+            </AlertAction>
+          </Alert>
         </div>
       {/if}
       {#if stage.at === "composer" && stage.grab && stage.grabValue}

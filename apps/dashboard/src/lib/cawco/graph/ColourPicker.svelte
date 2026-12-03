@@ -14,6 +14,7 @@
     parseColor,
   } from "@ark-ui/svelte/color-picker";
   import { graphWords } from "@cawco/core/words/graph";
+  import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import { IconPipette } from "#lib/icons.js";
   import { colourLike, rgbaOf } from "./dials";
@@ -82,9 +83,13 @@
     {#if dropper}
       <ColorPicker.EyeDropperTrigger
         aria-label={words.eyedropper}
-        class="pointer-hit grid size-control-sm flex-none place-items-center rounded-sm text-tx-2 transition-control hover:bg-ui hover:text-tx press-tint"
+        class={buttonVariants({
+          variant: "ghost",
+          size: "icon-sm",
+          tone: "quiet",
+        })}
       >
-        <IconPipette class="size-icon-md" />
+        <IconPipette />
       </ColorPicker.EyeDropperTrigger>
     {/if}
     <div class="flex min-w-0 flex-1 flex-col gap-space-3 px-space-2">

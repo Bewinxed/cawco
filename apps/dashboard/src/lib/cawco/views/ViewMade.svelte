@@ -85,12 +85,12 @@
           data-you={task.kind === "you" || undefined}
           data-is-you={task.kind === "you" || undefined}
           data-slot="stage"
-          class="mark-line type-meta inline-flex items-center gap-space-1 text-tx-2 data-is-you:text-orange"
+          class="mark-line type-meta inline-flex items-center gap-space-1 text-tx-2 data-is-you:text-needs"
         >
           {#if task.kind === "you"}
             <IconNeedsYou
               data-view-made-glyph
-              class="size-icon-sm text-orange"
+              class="size-icon-sm text-needs"
             />
           {/if}
           <span>{stageLabel(task.stage)}</span>

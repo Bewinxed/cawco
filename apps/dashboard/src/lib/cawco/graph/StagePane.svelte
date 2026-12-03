@@ -157,7 +157,7 @@
         <BarGlass form="group" title={words.stale}>
           <p
             role="status"
-            class="mark-line m-0 inline-flex min-w-0 items-center gap-space-1 px-space-2 type-label text-orange"
+            class="mark-line m-0 inline-flex min-w-0 items-center gap-space-1 px-space-2 type-label text-caution"
             data-slot="stage-stale"
           >
             <IconCloudCross
