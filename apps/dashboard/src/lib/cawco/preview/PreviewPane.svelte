@@ -1219,14 +1219,14 @@
       data-ready={previewFrame.loaded ||
         previewFrame.standing !== null ||
         undefined}
-      class="absolute start-0 end-(--tune-room) top-(--page-top) block h-(--page-h) w-auto scheme-light scheme-dark:scheme-dark bg-system-canvas border-none border-current opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
+      class="absolute start-0 top-(--page-top) block h-(--page-h) w-(--page-w) scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-0 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
       style:--page-top={previewFrame.headRoomTaken || paneSheet.inGraph
         ? "0px"
         : "var(--side-room, 0px)"}
       style:--page-h="calc(100% - var(--page-top))"
-      style:--tune-room={tuneBeside && !paneLayout.railSheet
-        ? "calc(var(--spacing) * 72 + 2 * var(--spacing-space-3))"
-        : "0px"}
+      style:--page-w={tuneBeside && !paneLayout.railSheet
+        ? "calc(100% - var(--spacing) * 72 - 2 * var(--spacing-space-3))"
+        : "100%"}
       allow="clipboard-write"
       onerror={() => previewFrame.loadedFrame(key)}
       onload={() => {
