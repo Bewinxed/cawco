@@ -381,9 +381,12 @@
 {/snippet}
 
 {#if scene}
+  <!-- A scene that shows on its own fades in on the base clock; one a
+       skeleton hands over keeps the hand-over's own fade. -->
   <div
     class={cn(
       emptyStateVariants({ look: "scene", pad, actionWidth }),
+      "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in",
       className
     )}
     data-kind={kind}

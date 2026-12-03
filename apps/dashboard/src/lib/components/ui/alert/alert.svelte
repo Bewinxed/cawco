@@ -12,7 +12,7 @@
      cap top whether a line follows it or not, the notice's head
      (`lead-hang`, pin 27). */
   const alertVariants = tv({
-    base: "group/alert lead-grid lead-hang lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
+    base: "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in motion-safe:anim-dur-fast group/alert lead-grid lead-hang lead-inset-space-3 relative w-full rounded-sm text-left type-body [&>:not([data-slot=alert-action],[data-slot=icon-tile])]:col-start-2 [&>[data-slot=icon-tile]]:row-span-2",
     variants: {
       variant: {
         /* Every notice stands one step above the surface it is in (`lift`),
