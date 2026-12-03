@@ -738,8 +738,6 @@
     words.playhead(figure(Math.round(length)), figure(Math.round(length)))
       .length
   );
-  const bare =
-    "pointer-hit touch-hit grid size-control-sm flex-none place-items-center rounded-sm text-tx transition-control can-hover:hover:bg-ui";
 </script>
 
 {#snippet title()}
@@ -749,14 +747,16 @@
   <Popover.Root bind:open={titleOpen}>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <button
+        <Button
           {...props}
           aria-label={move.kind === "none"
             ? words.chooseMove
             : `${words.moves}: ${words.move(move.from, move.to)}`}
-          class="mark-line pointer-hit touch-hit -ms-space-2 inline-flex h-control-sm max-w-full min-w-0 items-center gap-space-1 rounded-sm px-space-2 type-label text-tx transition-control can-hover:hover:bg-ui"
+          class="-ms-space-2 max-w-full"
           data-slot="move-title"
-          type="button"
+          size="sm"
+          variant="ghost"
+          width="shrink"
         >
           <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
             >{move.kind === "none"
@@ -768,7 +768,7 @@
             class="size-icon-sm flex-none text-tx-2"
             data-box
           />
-        </button>
+        </Button>
       {/snippet}
     </Popover.Trigger>
     <Popover.Content
@@ -805,35 +805,35 @@
   >
     <Tip label={playing ? words.pause : words.play}>
       {#snippet children(tip)}
-        <button
+        <Button
           {...tip}
-          type="button"
-          data-box
           aria-label={playing ? words.pause : words.play}
-          class={bare}
+          data-box
           onclick={() => (playing ? onpause() : onplay())}
+          size="icon-sm"
+          variant="ghost"
         >
           {#if playing}
-            <IconPause aria-hidden="true" class="size-icon-md" />
+            <IconPause aria-hidden="true" />
           {:else}
-            <IconPlay aria-hidden="true" class="size-icon-md" />
+            <IconPlay aria-hidden="true" />
           {/if}
-        </button>
+        </Button>
       {/snippet}
     </Tip>
     <Tip label={words.replay}>
       {#snippet children(tip)}
-        <button
+        <Button
           {...tip}
-          type="button"
-          data-box
           aria-label={words.replay}
-          class={bare}
+          data-box
           data-slot="replay"
           onclick={onreplay}
+          size="icon-sm"
+          variant="ghost"
         >
-          <IconReplay aria-hidden="true" class="size-icon-md" />
-        </button>
+          <IconReplay aria-hidden="true" />
+        </Button>
       {/snippet}
     </Tip>
     <Tip label={words.repeat}>
@@ -846,24 +846,24 @@
           pressed={repeat}
           size="sm"
         >
-          <IconRepeat aria-hidden="true" class="size-icon-md" />
+          <IconRepeat aria-hidden="true" />
         </Toggle>
       {/snippet}
     </Tip>
     {#if zoomed}
       <Tip label={words.fit}>
         {#snippet children(tip)}
-          <button
+          <Button
             {...tip}
-            type="button"
-            data-box
             aria-label={words.fit}
-            class={bare}
+            data-box
             data-slot="fit"
             onclick={fit}
+            size="icon-sm"
+            variant="ghost"
           >
-            <IconZoomOut aria-hidden="true" class="size-icon-md" />
-          </button>
+            <IconZoomOut aria-hidden="true" />
+          </Button>
         {/snippet}
       </Tip>
     {/if}
@@ -1050,7 +1050,7 @@
       <!-- Why it didn't play, and the way back: Try again plays it once
          more from its from state, as it played on arrival. -->
       <div class="flex min-w-0 flex-col items-start gap-space-3" role="alert">
-        <p class="m-0 type-body text-red wrap-anywhere">
+        <p class="m-0 type-body text-danger wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
         <Button onclick={onretry} size="sm" variant="primary"

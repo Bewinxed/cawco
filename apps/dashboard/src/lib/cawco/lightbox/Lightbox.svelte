@@ -203,8 +203,7 @@
           data-slot="doc-head"
           class="flex items-center gap-space-1 -me-space-2 -mt-space-2"
         >
-          <DialogPrimitive.Title
-            class="min-w-0 flex-1 truncate text-base font-medium"
+          <DialogPrimitive.Title class="min-w-0 flex-1 truncate type-label"
             >{doc.name}</DialogPrimitive.Title
           >
           <CopyButton

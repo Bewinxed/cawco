@@ -111,6 +111,8 @@ export const passkeyWords = {
   extensionPrompt: "For easier scanning, install the CawCo Chrome extension",
   /** The extension prompt's link. */
   install: "Install",
+  /** Puts the QR away. */
+  dismiss: "Dismiss",
   /** The QR expired. */
   expired: "The passkey QR expired",
   /** The hub's relay of the phone's Bluetooth advert, by where it is, said under the QR. */

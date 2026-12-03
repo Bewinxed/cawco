@@ -126,7 +126,7 @@
             {words.machineOption(machineLabel(row.hostname), row.os)}
           </Select.Item>
         {:else}
-          <span data-slot="block" class="block px-2 py-1.5 type-label"
+          <span data-slot="block" class="block px-space-2 py-space-1 type-label"
             >{words.noMachines}</span
           >
         {/each}
@@ -159,7 +159,7 @@
       value={path}
     />
   {/if}
-  <div class="flex flex-wrap items-center gap-3 pt-space-1">
+  <div class="flex flex-wrap items-center gap-space-3 pt-space-1">
     <Button
       variant="primary"
       failed={problem !== null}
@@ -171,7 +171,9 @@
     />
     <Button label={words.cancel} onclick={oncancel} size="sm" variant="ghost" />
     {#if problem}
-      <span class="type-label text-red" role="alert" in:appear>{problem}</span>
+      <span class="type-label text-danger" role="alert" in:appear
+        >{problem}</span
+      >
     {/if}
   </div>
 </form>
