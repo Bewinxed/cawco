@@ -42,6 +42,10 @@
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { rise } from "#lib/components/ui/elevated/index.js";
+  import {
+    AgentMark,
+    type AgentMarkState,
+  } from "#lib/components/ui/agent-mark/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -71,10 +75,8 @@
   import { age } from "../find/find-rows";
   import HoverPanel from "../HoverPanel.svelte";
   import { conversationHref } from "../links";
-  import { markColour, markHue, sessionSprite } from "../mark";
   import { pressOutside } from "../press-outside";
   import RowFault from "../RowFault.svelte";
-  import { sessionPlace } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { delegatesStore, type TrayChild } from "../stores/delegates.svelte";
   import { needsStore } from "../stores/needs.svelte";
@@ -604,7 +606,7 @@
         }
       );
       for (const part of node.querySelectorAll(
-        '[data-slot="mark"], [data-chip-words], [data-slot="note"], [data-chip-slot]'
+        '[data-slot="mark"], [data-chip-words], [data-slot="note"]'
       )) {
         watch.observe(part);
       }
@@ -1246,15 +1248,29 @@
   }
 
   /**
-   * The glyph at the chip's end gives way to the next on the house's glyph
-   * swap (GlyphSwap, design.css `icon-swap`): the dot, the check or the
-   * triangle slide through its cell and fade, and no glyph scales or blurs
-   * (owner, 2026-11-24).
+   * What a chip's mark cell shows: the harness's live mark in the state it
+   * plays, or the check or the stop in its place (`mark`), each giving way
+   * to the next on the house's glyph swap (GlyphSwap, design.css
+   * `icon-swap`): it slides through its cell and fades, and no glyph scales
+   * or blurs (owner, 2026-11-24).
    */
-  /** What the chip's glyph cell shows: the ask's one glyph for both its tones. */
-  type Slot = Exclude<Tone, "asked" | "needs"> | "ask";
-  const slotOf = (tone: Tone): Slot =>
-    tone === "asked" || tone === "needs" ? "ask" : tone;
+  type MarkSlot = AgentMarkState | "done" | "cancelled";
+  const markSlotOf = (tone: Tone): MarkSlot => {
+    switch (tone) {
+      case "starting":
+      case "running":
+        return "working";
+      case "asked":
+      case "needs":
+        return "needs";
+      case "failed":
+        return "failed";
+      case "done":
+        return "done";
+      case "cancelled":
+        return "cancelled";
+    }
+  };
   const openChip = $derived(
     chips.find((chip) => chip.item.id === openKey) ?? null
   );
@@ -1285,17 +1301,38 @@
   const surfaceLevel = rise();
 </script>
 
-{#snippet mark(item: TrayChild, flies: boolean)}
-  {@const Sprite = sessionSprite(item.instanceId)}
+<!-- A delegate's mark: its harness's live mark (ui/agent-mark), playing
+     what it does. Given its chip's tone, the cell is the chip's one state
+     cell: the live mark while it works, waits or fails, and in its place,
+     on the house's glyph swap, the check once it is done or the stop once
+     it was cancelled; never a second glyph beside it. -->
+{#snippet mark(item: TrayChild, flies: boolean, tone?: Tone)}
+  {@const agent =
+    boardStore.instanceIndex.byId.get(item.instanceId)?.harness ?? "other"}
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="flex-none size-4.5 rounded-xs grid place-items-center bg-mark-overlay bg-(--mark-bg)"
+    class="flex-none size-4.5 grid place-items-center"
     data-box
-    style:--mark-bg={markColour(markHue(sessionPlace(item.instanceId)))}
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
-    ><Sprite class="size-icon-sm block text-bg" /></span
   >
+    {#if tone === undefined}
+      <AgentMark {agent} size="dot" state="idle" />
+    {:else}
+      <GlyphSwap shows={markSlotOf(tone)}>
+        {#snippet glyph(key: MarkSlot)}
+          {#if key === "done"}
+            <span class="text-success"><LiveDot size="md" status="done" /></span
+            >
+          {:else if key === "cancelled"}
+            <IconStop class="size-icon-md block text-tx-2" />
+          {:else}
+            <AgentMark {agent} size="dot" state={key} />
+          {/if}
+        {/snippet}
+      </GlyphSwap>
+    {/if}
+  </span>
 {/snippet}
 
 <!-- A state's glyph, in the chip's slot or the panel's state cell: 16px
@@ -1370,7 +1407,7 @@
     style:min-inline-size="{floorOf(item.id)}px"
     {@attach floorAttachment(item.id, `${item.title}, ${stateWords(chip)}`)}
   >
-    {@render mark(item, flies)}
+    {@render mark(item, flies, tone)}
     <span
       data-chip-words
       aria-hidden="true"
@@ -1411,18 +1448,6 @@
           >{tone}</span
         >
       {/if}
-    </span>
-    <span
-      data-chip-slot
-      aria-hidden="true"
-      class="flex-none size-icon-md grid place-items-center group-status-running/chip:text-tx-2 group-status-done/chip:text-success group-status-starting/chip:text-tx-2 group-status-asked/chip:text-tx-2 group-status-cancelled/chip:text-tx-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
-      data-box
-    >
-      <GlyphSwap shows={slotOf(tone)}>
-        {#snippet glyph(key: Slot)}
-          {@render glyphOf(key === "ask" ? "asked" : key)}
-        {/snippet}
-      </GlyphSwap>
     </span>
   </button>
 {/snippet}
