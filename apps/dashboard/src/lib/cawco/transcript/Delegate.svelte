@@ -689,23 +689,8 @@
                 />
               {/if}
               <Button
-                data-deny
-                aria-label={delegateReachWords.denyAsk(ask.short)}
-                answer="deny"
-                hit="always"
-                disabled={busy && answering?.allow === true}
-                icon={IconClose}
-                label={delegateReachWords.deny}
-                onclick={() => answerReach(ask.key, request, false)}
-                pending={busy && answering?.allow === false}
-                pendingLabel={delegateReachWords.denying}
-                size="sm"
-                variant="neutral"
-              />
-              <Button
                 data-approve
                 aria-label={delegateReachWords.allowAsk(ask.short)}
-                answer="approve"
                 hit="always"
                 disabled={busy && answering?.allow === false}
                 icon={IconTick}
@@ -713,6 +698,19 @@
                 onclick={() => answerReach(ask.key, request, true)}
                 pending={busy && answering?.allow === true}
                 pendingLabel={delegateReachWords.allowing}
+                size="sm"
+                variant="primary"
+              />
+              <Button
+                data-deny
+                aria-label={delegateReachWords.denyAsk(ask.short)}
+                hit="always"
+                disabled={busy && answering?.allow === true}
+                icon={IconClose}
+                label={delegateReachWords.deny}
+                onclick={() => answerReach(ask.key, request, false)}
+                pending={busy && answering?.allow === false}
+                pendingLabel={delegateReachWords.denying}
                 size="sm"
                 variant="neutral"
               />

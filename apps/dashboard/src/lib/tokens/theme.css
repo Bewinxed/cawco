@@ -1645,10 +1645,6 @@
   --control-intent: var(--color-caution);
 }
 
-@utility control-success {
-  --control-intent: var(--color-success);
-}
-
 /* Primary coral fill sheen and hover state derived from --color-accent. */
 @utility bg-accent-surface {
   background-image: linear-gradient(

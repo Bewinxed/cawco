@@ -494,15 +494,28 @@
           <Button href={target.href} size="sm" variant="primary">Answer</Button>
         </div>
       {:else}
-        <!-- Equal peers at opposite ends, each outlined in its tint
-             (DESIGN.md, The Peer Rule's apart form). -->
+        <!-- The two answers in the kit's button roles, as a permission's
+             are on its card (Prompt): Approve is the primary, Deny the
+             neutral, apart at the row's two ends. -->
         <div
           data-slot="choice"
           class="flex items-center justify-between gap-space-8"
         >
           <Button
+            data-approve
+            hit="always"
+            aria-label="{request.browserAsk
+              ? 'Take over'
+              : 'Approve'} {summary}"
+            onclick={() => accept(request)}
+            size="sm"
+            variant="primary"
+          >
+            <IconTick />
+            <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>
+          </Button>
+          <Button
             data-deny
-            answer="deny-edge"
             hit="always"
             aria-label="Deny {summary}"
             onclick={() => answer(request, "deny")}
@@ -511,20 +524,6 @@
           >
             <IconClose />
             <span>Deny</span>
-          </Button>
-          <Button
-            data-approve
-            answer="approve-edge"
-            hit="always"
-            aria-label="{request.browserAsk
-              ? 'Take over'
-              : 'Approve'} {summary}"
-            onclick={() => accept(request)}
-            size="sm"
-            variant="neutral"
-          >
-            <IconTick />
-            <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>
           </Button>
         </div>
         <!-- A refused take-over, under the buttons that asked: its words
