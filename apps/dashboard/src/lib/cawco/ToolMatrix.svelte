@@ -381,7 +381,7 @@
 {:else if machines.length === 0}
   <NoMachines
     fills
-    line="Tools install on your own machines, and none has joined this hub. Add one and it reports what it already has."
+    line="Tools install on your machines. Add one to see its tools."
   />
 {:else}
   <!-- One ledger per tool (DESIGN.md, ledger-header and ledger-row): its head

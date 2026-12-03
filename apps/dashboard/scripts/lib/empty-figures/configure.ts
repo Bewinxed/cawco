@@ -140,7 +140,7 @@ const ASK: Act = { mark: "chat", label: 7, lit: true };
 /** Nothing runs yet: the hooks page, its list empty, the starter hooks under it. */
 export const hooks = () =>
   section(
-    "Configure, with Hooks chosen in its rail: the hooks list is an empty tray, and under it lie the starter hooks the page offers. Its Add button is lit.",
+    "Empty Hooks list above starter hooks, with a highlighted Add button.",
     "hook",
     (k, page) => [
       emptyList(k, page, 14),
@@ -152,7 +152,7 @@ export const hooks = () =>
 /** Nothing is watching yet: the rules page, its list empty, the starter rules under it. */
 export const rules = () =>
   section(
-    "Configure, with Rules chosen in its rail: the rules list is an empty tray, and under it lie the starter rules the page offers. Its Add button is lit.",
+    "Empty Rules list above starter rules, with a highlighted Add button.",
     "shield",
     (k, page) => [
       emptyList(k, page, 14),
@@ -164,7 +164,7 @@ export const rules = () =>
 /** No rule is waiting: the rules page filtered to those waiting, the filter lit, the list under it empty. */
 export const rulesNoneWaiting = () =>
   section(
-    "Configure's Rules page with its Waiting filter on, the filter lit, and the list under it empty: rules exist, and none is waiting on an answer.",
+    "Rules page with the Waiting filter highlighted and an empty list.",
     "shield",
     (k, page) => [emptyList(k, page)],
     { act: { mark: "filter", label: 7, lit: true } }
@@ -173,7 +173,7 @@ export const rulesNoneWaiting = () =>
 /** No MCP servers yet: the servers list empty, the ask for one the act. */
 export const mcp = () =>
   section(
-    "Configure, with MCP servers chosen in its rail: the servers list is an empty tray, no server connected. The button that asks a session to add one is lit.",
+    "Empty MCP servers list with a highlighted button to add a server.",
     "plug",
     (k, page) => [emptyList(k, page)],
     { act: ASK }
@@ -182,7 +182,7 @@ export const mcp = () =>
 /** No delegate types yet: the types list empty, the ask for one the act. */
 export const delegateTypes = () =>
   section(
-    "Configure, with Delegate types chosen in its rail: the types list is an empty tray, none defined. The button that asks a session to write one is lit.",
+    "Empty Delegate types list with a highlighted button to write one.",
     "layers",
     (k, page) => [emptyList(k, page)],
     { act: ASK }
@@ -191,7 +191,7 @@ export const delegateTypes = () =>
 /** No subagents yet: the fleet's list empty, the ones a machine already has listed under it to adopt. */
 export const subagents = () =>
   section(
-    "Configure, with Subagents chosen in its rail: the fleet's subagents list is an empty tray, and under it the ones a machine already has, ready to adopt. The Write button is lit.",
+    "Empty Subagents list above machine subagents, with a highlighted Write button.",
     "person",
     (k, page) => [
       emptyList(k, page, 18),
@@ -204,7 +204,7 @@ export const subagents = () =>
 /** No accounts yet: each provider's group an empty tray with its usage meter at nothing, Add the act. */
 export const accounts = () =>
   section(
-    "Configure, with Accounts chosen in its rail: each provider's group an empty tray with its usage meter standing at nothing, no account signed in. The Add button is lit.",
+    "Empty Accounts page with zeroed usage meters and a highlighted Add button.",
     "key",
     (k, page) => {
       const half = (page.w - 9) / 2;
@@ -225,7 +225,7 @@ export const accounts = () =>
 /** No match: the memory page, its filter holding the words, its list of documents empty under it. */
 export const memoryNoMatch = () =>
   section(
-    "Configure's Memory page with words typed in its filter and the caret after them, and its list of documents empty under it: no document matches.",
+    "Memory page with text in the filter field and an empty document list.",
     "doc",
     (k, page) => [
       k.field(
@@ -240,7 +240,7 @@ export const memoryNoMatch = () =>
 /** The item an editor's address names, gone: its list with a gap where its row was, the gap lit. */
 export const configMissing = () =>
   section(
-    "A Configure list with a gap among its rows where the item the address names stood: it is gone. The gap is lit.",
+    "Configure list with a highlighted empty gap between rows.",
     "bolt",
     (k, page) => {
       const gap: Rect = { u: 3, v: 22, w: page.w - 6, h: 4.6 };
@@ -258,7 +258,7 @@ const PHONE: Plan = { x: 16, y: 56, w: 34, d: 17, r: 3.5 };
 /** No phones yet: the phone page empty, a phone lying beside it with its screen dark, Open Devices the act. */
 export const phones = () =>
   section(
-    "Configure's Phone page with its list of phones empty, and beside it a phone lying face up, its screen dark: no phone has registered. The button that opens Devices is lit.",
+    "Empty Phone page with a highlighted Devices button, beside a face-up phone with a dark screen.",
     "phone",
     (k, page) => [emptyList(k, page)],
     {
@@ -289,7 +289,7 @@ export const phones = () =>
 /** Nothing to install: the CLI tools page, its catalog four empty trays, Open Updates the act. */
 export const tools = () =>
   section(
-    "Configure's CLI tools page: its catalog of tools, four empty trays, nothing this hub's build offers to install. The button that opens Updates is lit.",
+    "CLI tools page with four empty trays and a highlighted Updates button.",
     "terminal",
     (k, page) => {
       const half = (page.w - 9) / 2;

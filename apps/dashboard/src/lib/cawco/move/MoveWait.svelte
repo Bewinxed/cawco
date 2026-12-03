@@ -23,6 +23,7 @@
   } from "@cawco/core/move";
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
+  import { commonWords } from "@cawco/core/words/common";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { type Component, untrack } from "svelte";
   import {
@@ -642,7 +643,7 @@
                         <Button
                           disabled={stopping}
                           failed={refused?.by === "retry"}
-                          label="Retry"
+                          label={commonWords.tryAgain}
                           onclick={retry}
                           pending={retrying}
                           pendingLabel="Retrying…"

@@ -201,7 +201,7 @@ export const routinesWords = {
   noSourcesTitle: "No event sources yet",
   noSourcesLine:
     "Caw connects one when a routine should start on an event, like a merged pull request.",
-  connectSource: "Ask Caw for an event source",
+  connectSource: "Ask Caw for a source",
   /** What the action puts in Caw's composer, unsent. */
   connectSourceAsk:
     "Connect an event source so a routine can start when something happens, like a merged pull request.",
@@ -224,7 +224,7 @@ export const routinesWords = {
   // The page unread.
   unavailable: "Routines are not available",
   unavailableLine: (project: string, problem: string) =>
-    `The routines for ${project} could not be read: ${problem} Nothing was changed.`,
+    `Couldn't read routines for ${project}. ${problem}`,
   retry: "Retry",
 
   // A routine opened in place.

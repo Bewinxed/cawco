@@ -4,11 +4,11 @@
  */
 export const rulesWords = {
   /** No rule yet. */
-  nothingWatching: "Nothing is watching yet",
+  nothingWatching: "No rules yet",
   /** The starters listed under the empty state. */
   starterRules: "Starter rules",
   /** The filter Waiting on an answer, with none waiting. */
-  noneWaiting: "No rule is waiting on an answer",
+  noneWaiting: "No rules waiting",
   /** A rule's ⋯. */
   deleteRule: "Delete rule",
   /** Said once in a session when a rule has fired its ceiling in a row and goes quiet. */

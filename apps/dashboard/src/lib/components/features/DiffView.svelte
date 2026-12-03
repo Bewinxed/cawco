@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { commonWords } from "@cawco/core/words/common";
   /**
    * A diff inline, in a box up to 400px tall, with a button that opens it
    * full size. The library draws nothing until its highlighter has loaded
@@ -146,7 +147,7 @@
         <IconAlert class="w-icon-lg h-icon-lg shrink-0" />
         <span>The diff did not draw: {failure}</span>
         <Button data-box onclick={retry} size="sm" variant="primary"
-          >Retry</Button
+          >{commonWords.tryAgain}</Button
         >
       </div>
     {:else}

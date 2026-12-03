@@ -481,7 +481,7 @@
     <div data-files-empty class="flex min-h-0 flex-1 flex-col" in:reveal>
       <EmptyState
         pad="pane"
-        line="Pages, canvases, previews and the files you and the agent share collect here."
+        line="Pages, canvases, previews, and shared files appear here."
         scene="files"
         actionSize="sm"
         primary={{ label: askLabel, onclick: onask }}

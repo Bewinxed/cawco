@@ -376,7 +376,7 @@ function mini() {
 export function machines() {
   return figure(
     VIEW,
-    "The machines a person joins to CawCo, on a desk: a desktop tower, a server unit, a laptop with its lid half closed and a small mini desktop. None has joined: every power and link light is dark, the laptop's screen is black, and its sleep light breathes.",
+    "Desktop tower, server unit, half-closed laptop, and mini desktop on a desk with lights off.",
     [bench(BENCH, true), tower(), server(), laptop(), mini()]
   );
 }

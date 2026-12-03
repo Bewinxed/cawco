@@ -32,7 +32,7 @@ export const Machines = {};
 export const Hooks = {
   args: {
     scene: "hooks",
-    title: "Nothing runs yet",
+    title: "No hooks yet",
     line: EMPTY_LINES.starters("hooks", true),
     act: "Ask for a hook",
   },
@@ -53,7 +53,6 @@ export const RulesNoneWaiting = {
   args: {
     scene: "rules-none-waiting",
     title: rulesWords.noneWaiting,
-    line: EMPTY_LINES.rulesNoneWaiting,
     act: undefined,
     way: "clear",
     cleared: "filter",
@@ -128,7 +127,7 @@ export const Phones = {
   args: {
     scene: "phones",
     title: "No phones yet",
-    line: "Open the CawCo app on your phone, approve its code in Devices, and allow notifications to register it.",
+    line: "Open the mobile app, approve its code in Devices, and allow notifications.",
     act: "Open Devices",
   },
 };

@@ -2,6 +2,7 @@
   import { bucketStart } from "@cawco/core/usage/tokens";
   import type { LimitWindow, UsageHarness } from "@cawco/core/usage/types";
   import { openedAt } from "@cawco/core/usage/windows";
+  import { commonWords } from "@cawco/core/words/common";
   import { cawOf, projectsStore } from "#lib/cawco/stores/projects.svelte.js";
   /**
    * Usage: will it last, first. The Limits block
@@ -244,7 +245,7 @@
         </p>
         <Button
           icon={IconRefresh}
-          label="Retry"
+          label={commonWords.tryAgain}
           onclick={reread}
           pending={rereading}
           pendingLabel="Retrying…"

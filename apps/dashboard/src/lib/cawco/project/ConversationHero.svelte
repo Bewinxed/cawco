@@ -41,9 +41,7 @@
   <EmptyState
     actionWidth="fill"
     scene="conversation"
-    line={off
-      ? "Caw is off, so he acts only when you write to him."
-      : undefined}
+    line={off ? "Caw is off and acts only when you write." : undefined}
     title="What’s next for {projectName}?"
   >
     {#snippet more()}

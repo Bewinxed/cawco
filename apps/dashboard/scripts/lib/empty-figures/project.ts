@@ -105,7 +105,7 @@ function columns(
 /** Nothing on the board yet: the board, its four columns empty, its New task button the act. */
 export const board = () =>
   onSheet(
-    "A project's board: its four columns, ready, working, review and done, each an empty tray with its stage mark at its head. No task is on it. The New task button in its head is lit.",
+    "Empty project board with ready, working, review, and done columns, and a highlighted New task button.",
     (k, face) => [
       head(k, face, { act: "plus", lit: true, tabs: true }),
       columns(k, face),
@@ -115,14 +115,14 @@ export const board = () =>
 /** Not set up yet: the board's plate with no stages cut in it, only scored where they will run, the first stage's mark lit. */
 export const setup = () =>
   onSheet(
-    "A project's board before it is set up: a bare plate with the project's name at its head, and four faint outlines scored where its stages will be cut. The first stage's mark is lit.",
+    "Empty project board with four faint stage outlines and the first stage mark highlighted.",
     (k, face) => [head(k, face, {}), columns(k, face, { cut: false, lit: 0 })]
   );
 
 /** Tasks are not available: the board with its columns blank, its cable from the hub pulled out of its port. */
 export const boardUnread = () =>
   cutSheet(
-    "A project's board with its columns blank: no task came. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the board's port, which glows where it plugs in.",
+    "Blank project board with an unplugged cable from the hub behind it.",
     (k, face) => [head(k, face, { tabs: true }), columns(k, face)]
   );
 
@@ -153,7 +153,7 @@ function starters(k: Parts, face: Face, v: number, count = 3) {
 /** No decision pages yet: the decisions list, its tray empty, the starters under it, the first one lit. */
 export const decisions = () =>
   onSheet(
-    "A project's decisions list, its tray empty: no page waits for an answer. Under it lie three starter cards that ask Caw for one, the first lit.",
+    "Empty decisions list above three starter cards, with the first highlighted.",
     (k, face) => {
       const list: Rect = {
         u: 3,
@@ -173,7 +173,7 @@ export const decisions = () =>
 /** Decisions are not available: the list blank, its cable from the hub pulled out. */
 export const decisionsUnread = () =>
   cutSheet(
-    "A project's decisions list, blank: no page came. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the list's port, which glows where it plugs in.",
+    "Blank decisions list with an unplugged cable from the hub behind it.",
     (k, face) => [
       head(k, face, { mark: "fork" }),
       k.tray(face, { u: 3, v: HEAD, w: face.w - 6, h: face.h - HEAD - 3 }),
@@ -183,7 +183,7 @@ export const decisionsUnread = () =>
 /** This decision page didn't open: the page standing, its cards' places only outlined, a warning lit in the first. */
 export const decisionPageFailed = () =>
   onWindow(
-    "A decision page standing with only the places of its cards outlined, nothing in them, and a warning lit in the first: the page didn't open.",
+    "Decision page with empty card outlines and a highlighted warning in the first.",
     (k, face) => [
       k.glyph(face, "fork", 3.4, 3.4, 2.8, "mid"),
       k.words(face, 6.6, 3.4, 22, "mid"),
@@ -240,7 +240,7 @@ function ledger(k: Parts, face: Face) {
 /** No routines yet: the routines ledger, its hours ruled and nothing on them, Create routine the act. */
 export const routines = () =>
   onSheet(
-    "A project's routines: a ledger with the day's hours ruled across its head and its rows empty, nothing scheduled to run. The Create routine button in its head is lit.",
+    "Empty routines ledger with hourly headers and a highlighted Create routine button.",
     (k, face) => [
       head(k, face, { mark: "clock", act: "plus", lit: true }),
       ledger(k, face),
@@ -250,14 +250,14 @@ export const routines = () =>
 /** Routines are not available: the ledger blank, its cable from the hub pulled out. */
 export const routinesUnread = () =>
   cutSheet(
-    "A project's routines ledger, blank: none came. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the ledger's port, which glows where it plugs in.",
+    "Blank routines ledger with an unplugged cable from the hub behind it.",
     (k, face) => [head(k, face, { mark: "clock" }), ledger(k, face)]
   );
 
 /** No sources connected: the sources ledger, its two columns headed and nothing under them, Connect the act. */
 export const sources = () =>
   onSheet(
-    "The sources a project's routines can watch: a ledger with its service and source columns headed and nothing under them, no source connected. The Connect button in its head is lit.",
+    "Empty event sources ledger with service and source columns, and a highlighted Connect button.",
     (k, face) => {
       const band: Rect = { u: 3, v: HEAD, w: face.w - 6, h: 4 };
       const split = band.u + band.w * 0.38;
@@ -282,7 +282,7 @@ export const sources = () =>
 /** This view didn't open: the view's page, its blocks only scored, a warning lit at its middle. */
 export const viewFailed = () =>
   onSheet(
-    "A project's view that didn't open: its page with the places of its blocks only scored and nothing in them, a warning glyph lit at its middle.",
+    "Empty project view with faint block outlines and a highlighted warning icon in the center.",
     (k, face) => {
       const half = (face.w - 9) / 2;
       const low = face.h - HEAD - 24;

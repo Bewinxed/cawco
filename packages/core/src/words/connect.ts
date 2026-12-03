@@ -32,7 +32,7 @@ export const connectWords = {
   addMachineOver: (way: string) => `Add machine · ${way}`,
   /** The empty fleet's line, under "No machines yet": why, and what to do. */
   noMachinesLine:
-    "Install the daemon on a machine and it joins this hub over your tailnet.",
+    "Install the daemon on a machine to connect it over your tailnet.",
   /** The window's two ways in, each a tab. */
   overSsh: "Over SSH",
   byCommand: "By a command",

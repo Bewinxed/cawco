@@ -13,7 +13,7 @@ const TERM = { x: 16, left: -4, w: 40, h: 24, t: 2.4, foot: WINDOW.foot };
 /** The preview's server isn't running: its window dark, and in front the terminal that runs it, stopped, the caret waiting at its prompt. */
 export const previewServer = () =>
   onWindow(
-    "A preview's window standing dark, and in front of it the terminal that runs its server, its last lines still and its prompt waiting, the caret blinking: the server isn't running.",
+    "Dark preview window behind an idle terminal with a blinking prompt.",
     (k, face) => [address(k, face), k.glass(face, page(face))],
     {
       points: [
@@ -40,7 +40,7 @@ export const previewServer = () =>
 /** The preview's machine isn't answering: its window dark, the laptop it runs on shut in front of it. */
 export const previewMachine = () =>
   onWindow(
-    "A preview's window standing dark, and in front of it the laptop that serves it, its lid shut and its sleep light breathing: the machine isn't answering.",
+    "Dark preview window behind a closed, sleeping laptop.",
     (k, face) => [address(k, face), k.glass(face, page(face))],
     laptopAway
   );
@@ -48,14 +48,14 @@ export const previewMachine = () =>
 /** The hub can't reach the preview: its window dark, its cable from the hub pulled out. */
 export const previewHub = () =>
   cutWindow(
-    "A preview's window standing dark. Behind it the hub stands on its feet, and the cable from it lies on the ground, its plug pulled out of the window's port, which glows where it plugs in.",
+    "Dark preview window with an unplugged cable from the hub behind it.",
     (k, face) => [address(k, face), k.glass(face, page(face))]
   );
 
 /** This version is gone: the preview's window empty, an archive lit at its middle. */
 export const previewGone = () =>
   marked(
-    "A preview's window with its page empty, an archive box lit at its middle: the version it showed is gone and can't come back.",
+    "Empty preview window with a highlighted archive box in the center.",
     "archive",
     false
   );
@@ -63,7 +63,7 @@ export const previewGone = () =>
 /** The page never drew: the preview's window blank, its load bar stopped partway, the part it filled lit. */
 export const previewStalled = () =>
   onWindow(
-    "A preview's window with its page blank and its load bar under the address stopped a third of the way, the part it filled lit: the page never drew.",
+    "Blank preview window with a stalled progress bar under the address bar.",
     (k, face) => [
       address(k, face),
       k.tray(face, page(face)),

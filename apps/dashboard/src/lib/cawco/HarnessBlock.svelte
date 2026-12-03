@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { commonWords } from "@cawco/core/words/common";
   /**
    * A machine's harness CLI refused (Claude Code, OpenCode or pi), in place
    * of what it blocks (Claude Code's sign-in, a session's start): why, in the
@@ -163,7 +164,9 @@
         disabled={!online}
         failed={block.fix.phase === "failed" || refused !== null}
         icon={IconDownload}
-        label={block.fix.phase === "failed" ? "Retry" : words.press(block)}
+        label={block.fix.phase === "failed"
+          ? commonWords.tryAgain
+          : words.press(block)}
         onclick={press}
         pending={asking}
         pendingLabel={words.pressing(block)}
