@@ -1661,6 +1661,18 @@
   );
 }
 
+/* A mark's tile over its hue (`bg-(--mark-bg)` beside it): a lift from the
+   page's ink at its top to a breath of the text's at its foot. Written here
+   with the other background images, where the class merge (utils.ts `cn`)
+   reads the `bg-*` image utilities from: in design.css it was read as a
+   colour, and dropped the hue beside it. */
+@utility bg-mark-overlay {
+  background-image: linear-gradient(
+    oklch(from var(--color-bg) l c h / 0.22),
+    oklch(from var(--color-tx) l c h / 0.06)
+  );
+}
+
 /* Dynamic project hue ink, holding >=4.5:1 on surfaces across all hues. */
 @utility identity-ink {
   color: light-dark(

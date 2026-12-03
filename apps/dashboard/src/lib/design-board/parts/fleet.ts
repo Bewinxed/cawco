@@ -1,0 +1,591 @@
+/**
+ * The fleet the parts page draws, written once a page into the stores the
+ * parts read, as the hub's reads and frames would write them: the sidebar's
+ * fleet (sidebar-fixture.ts: four projects, three machines with
+ * nimbus-build-02 away, a session in every state the rail draws), and on top
+ * of it what only the conversation parts read: the transcript of the
+ * session that is asking ("Why does the hub's migration check refuse a
+ * nightly branch", its Bash ask waiting), its three delegates (working,
+ * needing me, done), and a short tail of what each other session did, which
+ * its card shows.
+ *
+ * No hub stands behind the page: its reads are answered here (`standInHub`)
+ * for what a part asks by path (the @ menu's names, the work item a file
+ * chip was changed in), and any other read of the hub stays in flight, so
+ * what the stores hold is what the parts show.
+ */
+
+import type {
+  FindAnswer,
+  FindConversation,
+  FindResult,
+} from "@cawco/core/find";
+import { presentPermission } from "@cawco/core/permission-presentation";
+import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
+import { MINUTE_MS } from "@cawco/core/time";
+import { hubPath } from "@cawco/hub/client";
+import { idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
+import {
+  holdActivities,
+  takePermissionRequest,
+} from "#lib/cawco/stores/asks.svelte.js";
+import { patchBoardRows } from "#lib/cawco/stores/board.svelte.js";
+import {
+  session,
+  sessionsState,
+  takePulseFrame,
+} from "#lib/cawco/stores/sessions.svelte.js";
+import { takeWorkItem } from "#lib/cawco/stores/work-items.svelte.js";
+import { admit, left } from "#lib/cawco/transcript/tray.svelte.js";
+import type { Message } from "#lib/cawco/types.js";
+import { hub } from "#lib/platform/hub.js";
+
+/** The fleet's sessions the parts name, by what each is doing (sidebar-fixture.ts `SESSIONS`). */
+export const SESSIONS = {
+  /** Working, open in front: "Move the sidebar onto the kit's row grid and glyphs". */
+  working: idOf(1),
+  /** Waiting on my go for a Bash command: "Why does the hub's migration check refuse a nightly branch". */
+  asking: idOf(2),
+  /** Thinking, its title the longest: "Cut the hero video to six seconds and caption it in four languages". */
+  long: idOf(3),
+  /** Its turn ended, unread: "Checkout returns 404 after payment". */
+  unread: idOf(4),
+  /** Failed: "Reconcile the ledger export". */
+  failed: idOf(5),
+  /** On nimbus-build-02, which is away: "Nightly eval run on the long-context suite". */
+  away: idOf(6),
+  /** Idle, read: "Usage tracker cleanup". */
+  idle: idOf(7),
+} as const;
+
+/** The asking session's delegates. */
+const DELEGATES = {
+  /** At work: its card stands in the conversation. */
+  working: idOf(30),
+  /** Asking me to run a command on nimbus-build-02. */
+  needs: idOf(31),
+  /** Reported a minute ago. */
+  done: idOf(32),
+} as const;
+
+const BUILD = "m-build-box";
+const CWD = "/srv/cockpit";
+
+/** The work item the migration check's file was changed in: what its chip opens. */
+const CHANGED_IN = "wi-nightly-copy";
+
+let at = 0;
+/** A block of the asking session's transcript, `minutes` ago. */
+const block = (
+  type: Message["type"],
+  content: string,
+  minutes: number,
+  metadata: Message["metadata"] = {},
+  instanceId: string = SESSIONS.asking
+): Message => {
+  at += 1;
+  return {
+    id: `${instanceId}-parts-${at}`,
+    instanceId,
+    type,
+    content,
+    timestamp: new Date(Date.now() - minutes * MINUTE_MS).toISOString(),
+    metadata,
+  };
+};
+
+/** A call that ran (or is running) in session `instanceId`, `minutes` ago. */
+const call = (
+  tool: string,
+  input: Record<string, unknown>,
+  minutes: number,
+  result = "",
+  status: "success" | "error" | "pending" = "success",
+  instanceId: string = SESSIONS.asking
+): Message => {
+  const made = block(
+    "tool.use",
+    "",
+    minutes,
+    {
+      toolName: tool,
+      toolInput: input,
+      toolResult: result,
+      toolStatus: status,
+    },
+    instanceId
+  );
+  return { ...made, toolCallId: `toolu_${made.id}` };
+};
+
+/** The asking session's conversation: the person's words, prose and code, calls, a thought, a delegate, a failure. */
+function conversation(): Message[] {
+  return [
+    block(
+      "user",
+      "The migration check refuses the nightly branch with “schema is ahead of the hub”, and main passes. Why?",
+      26
+    ),
+    block(
+      "assistant",
+      `I'll start where the check reads its branch, then compare the two schemas on [build-box](cawco:machine/${BUILD}).`,
+      25
+    ),
+    block(
+      "thinking",
+      "The check compares the newest migration on the branch with the hub's schema_version row. Nightly carries 0142 from the ledger work; a hub last migrated from main stands at 0141, and the check reads that gap as the branch being ahead rather than a migration still to run.",
+      25,
+      { thinkingDurationMs: MINUTE_MS / 4 }
+    ),
+    call(
+      "Read",
+      { file_path: `${CWD}/scripts/migration-check.ts` },
+      24,
+      'const branchHead = newestMigration(branch);\nconst hubVersion = await readSchemaVersion(db);\nif (branchHead > hubVersion) {\n  refuse("schema is ahead of the hub");\n}'
+    ),
+    call(
+      "Grep",
+      { pattern: "schema_version", path: `${CWD}/packages/hub/src` },
+      24,
+      "packages/hub/src/db/migrate.ts:41\npackages/hub/src/db/schema.ts:12"
+    ),
+    call(
+      "Bash",
+      {
+        command:
+          "git log --oneline origin/main..origin/nightly -- packages/hub/migrations",
+        description: "List the migrations nightly adds over main",
+      },
+      23,
+      "a41c9e2 Ledger export keeps its cursor (0142_ledger_cursor.sql)"
+    ),
+    block(
+      "assistant",
+      [
+        `Nightly carries one migration main doesn't: \`0142_ledger_cursor.sql\`, from [Reconcile the ledger export](cawco:session/${SESSIONS.failed}). The check compares the newest file on the branch with the hub's own \`schema_version\`, and treats any gap as the branch being ahead:`,
+        "",
+        "```ts",
+        "if (branchHead > hubVersion) {",
+        '  refuse("schema is ahead of the hub");',
+        "}",
+        "```",
+        "",
+        `So it refuses a migration that simply hasn't run yet, not a broken one. The fix belongs in [migration-check.ts](cawco:file/${CHANGED_IN}/scripts/migration-check.ts): run what's pending on a copy of the hub's database first, and refuse only when one of them fails.`,
+      ].join("\n"),
+      21
+    ),
+    block("tool.handoff", "", 20, {
+      toolName: "mcp__cawco__delegate",
+      toolInput: {
+        title: "Run the nightly migrations on a copy of the hub's database",
+        prompt:
+          "Copy the hub's database on build-box, run every migration nightly adds over main against the copy, and report which pass and which fail, with each error whole.",
+      },
+      toolStatus: "success",
+      handoffKind: "delegate",
+      delegateInstanceId: DELEGATES.working,
+      delegateTitle:
+        "Run the nightly migrations on a copy of the hub's database",
+      handoffBrief:
+        "Copy the hub's database on build-box, run every migration nightly adds over main against the copy, and report which pass and which fail, with each error whole.",
+      toolResult: `Started ${DELEGATES.working}`,
+    }),
+    call(
+      "Bash",
+      {
+        command: "bun run check:migrations --branch nightly",
+        description: "Run the migration check against the nightly branch",
+      },
+      12,
+      "error: database is locked (SQLITE_BUSY)\n  at readSchemaVersion (scripts/migration-check.ts:18:9)",
+      "error"
+    ),
+    block(
+      "ui.error",
+      "The hub held its database open, so the check couldn't read it.",
+      11,
+      { errorTitle: "Turn failed" }
+    ),
+    block("user", "Try it against a copy, not the live file.", 8),
+    block(
+      "assistant",
+      `Copying it first, then I'll run the check on the copy on [build-box](cawco:machine/${BUILD}). That needs your go.`,
+      7
+    ),
+  ];
+}
+
+/** A short tail of what a session did: what its card's live tail shows. */
+const TAILS: [session: string, calls: [string, Record<string, unknown>][]][] = [
+  [
+    SESSIONS.working,
+    [
+      [
+        "Read",
+        { file_path: `${CWD}/apps/dashboard/src/lib/cawco/Sidebar.svelte` },
+      ],
+      ["Grep", { pattern: "row-grid", path: `${CWD}/apps/dashboard/src` }],
+      [
+        "Edit",
+        { file_path: `${CWD}/apps/dashboard/src/lib/cawco/SessionRow.svelte` },
+      ],
+    ],
+  ],
+  [
+    SESSIONS.long,
+    [
+      [
+        "Bash",
+        {
+          command: "ffprobe -v error -show_entries format=duration hero.mp4",
+          description: "Read the hero video's length",
+        },
+      ],
+      ["Read", { file_path: "/srv/caw-landing/captions/hero.en.vtt" }],
+    ],
+  ],
+  [
+    SESSIONS.unread,
+    [
+      [
+        "Read",
+        { file_path: "/srv/northwind/src/routes/checkout/+page.server.ts" },
+      ],
+      [
+        "Edit",
+        { file_path: "/srv/northwind/src/routes/checkout/+page.server.ts" },
+      ],
+      [
+        "Bash",
+        { command: "bun test checkout", description: "Run the checkout tests" },
+      ],
+    ],
+  ],
+  [
+    SESSIONS.failed,
+    [
+      ["Read", { file_path: "/srv/northwind/scripts/export-ledger.ts" }],
+      [
+        "Bash",
+        {
+          command: "bun scripts/export-ledger.ts --since 2026-10-01",
+          description: "Export the ledger since October",
+        },
+      ],
+    ],
+  ],
+  [
+    SESSIONS.away,
+    [
+      [
+        "Bash",
+        {
+          command: "uv run evals --suite long-context --shards 8",
+          description: "Run the long-context suite",
+        },
+      ],
+    ],
+  ],
+  [
+    SESSIONS.idle,
+    [
+      ["Read", { file_path: `${CWD}/apps/dashboard/src/lib/cawco/usage.ts` }],
+      ["Edit", { file_path: `${CWD}/apps/dashboard/src/lib/cawco/usage.ts` }],
+    ],
+  ],
+];
+
+/** One of the asking session's delegates, as the hub's `work_item` frame carries it. */
+const item = (
+  id: string,
+  instanceId: string,
+  title: string,
+  state: WorkItemSummary["state"],
+  minutes: number,
+  result = ""
+): WorkItemSummary => ({
+  id,
+  instanceId,
+  parentInstanceId: SESSIONS.asking,
+  title,
+  state,
+  createdAt: Date.now() - minutes * MINUTE_MS,
+  endedAt: state === "done" ? Date.now() - MINUTE_MS : null,
+  dismissedAt: null,
+  dismissReason: null,
+  replacedBy: null,
+  firstLines: { brief: title, result, error: "" },
+  machinePaused: null,
+  stalled: null,
+  queued: null,
+  checkQueue: null,
+  waitReason: null,
+  waitUntil: null,
+});
+
+const WORK: WorkItemSummary[] = [
+  item(
+    CHANGED_IN,
+    DELEGATES.working,
+    "Run the nightly migrations on a copy of the hub's database",
+    "running",
+    20
+  ),
+  item(
+    "wi-fleet-versions",
+    DELEGATES.needs,
+    "Check which hubs in the fleet still stand at 0141",
+    "running",
+    18
+  ),
+  item(
+    "wi-list-migrations",
+    DELEGATES.done,
+    "List the migrations nightly adds over main",
+    "done",
+    22,
+    "Nightly adds one migration over main: 0142_ledger_cursor.sql."
+  ),
+];
+
+/** A delegate's own row on the board, as the hub lists it: a session its work item runs. */
+const delegateRow = (work: WorkItemSummary): InstanceRow => ({
+  id: work.instanceId,
+  cwd: CWD,
+  harness: "claude",
+  kind: "mainline",
+  mayStart: [],
+  startingSet: null,
+  launchDir: "known",
+  machineId: BUILD,
+  sessionId: work.instanceId,
+  status: work.state === "done" ? "sleeping" : "running",
+  origin: "delegate",
+  parentInstanceId: work.parentInstanceId,
+  workItemId: work.id,
+  projectId: "p-cockpit",
+  title: work.title,
+  createdAt: work.createdAt,
+  wroteAt: null,
+  updatedAt: work.endedAt ?? Date.now(),
+  turnEndedAt: work.endedAt,
+  seenAt: work.endedAt,
+  lastError: null,
+});
+
+/** What the delegate that needs me is asking to run. */
+const DELEGATE_ASK = {
+  command:
+    "ssh nimbus-build-02 sqlite3 ~/.cawco/hub.db 'select version from schema_version'",
+  description: "Read the schema version of the hub on nimbus-build-02",
+};
+
+/** A conversation the @ menu offers, as the hub's find answers it. */
+const named = (
+  instanceId: string,
+  title: string,
+  machine: string,
+  state: FindConversation["state"]
+): FindConversation => ({
+  kind: "conversation",
+  id: instanceId,
+  instanceId,
+  handle: `cockpit#${instanceId.slice(-8)}`,
+  title,
+  cwd: CWD,
+  dir: "cockpit",
+  harness: "claude",
+  lastActivity: Date.now() - 6 * MINUTE_MS,
+  matched: ["title"],
+  project: { id: "p-cockpit", name: "cockpit" },
+  score: 1,
+  children: { count: 0, needsYou: 0 },
+  lastReport: null,
+  machine: { id: machine, name: machine.slice(2) },
+  moments: [],
+  parent: null,
+  purpose: null,
+  role: "session",
+  sessionId: instanceId,
+  state,
+  task: null,
+});
+
+/** The @ menu's candidates: two sessions, a machine and the project. */
+const CANDIDATES: FindResult[] = [
+  named(
+    SESSIONS.working,
+    "Move the sidebar onto the kit's row grid and glyphs",
+    BUILD,
+    "working"
+  ),
+  named(SESSIONS.idle, "Usage tracker cleanup", BUILD, "idle"),
+  {
+    kind: "machine",
+    id: BUILD,
+    handle: "build-box",
+    title: "build-box",
+    lastActivity: Date.now(),
+    matched: ["title"],
+    project: null,
+    score: 0.8,
+    online: true,
+  },
+  {
+    kind: "project",
+    id: "p-cockpit",
+    handle: "p-cockpit",
+    title: "cockpit",
+    lastActivity: Date.now(),
+    matched: ["title"],
+    project: null,
+    score: 0.7,
+  },
+];
+
+const FIND: FindAnswer = {
+  coverage: { asked: false, machines: [] },
+  leftOut: [],
+  next: null,
+  query: "",
+  results: CANDIDATES,
+  timing: { namesMs: 4, transcriptsMs: null },
+};
+
+/** What the stand-in hub answers, by path. */
+const ANSWERS: Record<string, () => unknown> = {
+  [hubPath(hub.api.find)]: () => FIND,
+  [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
+};
+
+let stood = false;
+
+/**
+ * Answers the page's reads of the hub: each path above as written, any
+ * other read left in flight, so what a part already shows stands. Once a
+ * page; a proxy of the native fetch, so what else it carries stays.
+ */
+function standInHub(): void {
+  if (stood) {
+    return;
+  }
+  stood = true;
+  globalThis.fetch = new Proxy(globalThis.fetch, {
+    apply: (native, _this, [input, init]: Parameters<typeof fetch>) => {
+      const { pathname } = new URL(new Request(input).url);
+      const answer = ANSWERS[pathname];
+      if (answer) {
+        return Promise.resolve(Response.json(answer()));
+      }
+      if (pathname.startsWith("/api/")) {
+        return new Promise<Response>(() => undefined);
+      }
+      return native(input, init);
+    },
+  });
+}
+
+/**
+ * The delegate that reported, reporting again now: a finished chip holds
+ * for its six seen seconds and goes (DelegateTray `HOLD`), so the tray part
+ * calls this as it mounts, and the done chip
+ * stands again for its hold.
+ */
+export function reportAgain(): void {
+  const done = WORK.find((one) => one.state === "done");
+  if (!done) {
+    return;
+  }
+  left.delete(done.id);
+  takeWorkItem({
+    kind: "work_item",
+    instanceId: SESSIONS.asking,
+    item: { ...done, endedAt: Date.now() },
+  });
+}
+
+let seeded = false;
+
+/** Writes the parts' fleet into the stores, once a page. */
+export function seedParts(): void {
+  if (seeded) {
+    return;
+  }
+  seeded = true;
+  standInHub();
+  seedSidebar();
+
+  const asking = session(SESSIONS.asking);
+  asking.machineId = BUILD;
+  asking.cwd = CWD;
+  asking.harness = "claude";
+  asking.model = "claude-opus-5-5";
+  asking.initialized = true;
+  const said = conversation();
+  asking.blocks = said;
+  asking.messages = said;
+
+  for (const [id, calls] of TAILS) {
+    const tail = session(id);
+    tail.initialized = true;
+    const rows = calls.map(([tool, input], n) =>
+      call(tool, input, calls.length - n, "", "success", id)
+    );
+    tail.blocks = rows;
+    tail.messages = rows;
+  }
+
+  const moved = patchBoardRows(WORK.map(delegateRow), []);
+  if (moved) {
+    holdActivities(moved);
+  }
+  for (const one of WORK) {
+    takeWorkItem({
+      kind: "work_item",
+      instanceId: SESSIONS.asking,
+      item: one,
+    });
+    // They were at work before the page loaded: their chips are simply there.
+    admit(one.instanceId, "none");
+  }
+  takePermissionRequest({
+    kind: "permission_request",
+    instanceId: DELEGATES.needs,
+    requestId: "parts-delegate-ask",
+    harness: "claude",
+    input: DELEGATE_ASK,
+    toolName: "Bash",
+    raisedAt: Date.now() - 3 * MINUTE_MS,
+    presentation: presentPermission("Bash", DELEGATE_ASK, {
+      asker: "Check which hubs in the fleet still stand at 0141",
+      project: "cockpit",
+      current: () => undefined,
+      memory: () => undefined,
+      projectName: () => undefined,
+    }),
+  });
+  // Its delegates' own sessions, so their cards and chips read a machine.
+  for (const id of Object.values(DELEGATES)) {
+    const one = session(id);
+    one.machineId = BUILD;
+    one.cwd = CWD;
+  }
+  sessionsState.sessions[DELEGATES.working].initialized = true;
+  // The one at work is in a turn, inside a command, as its machine says.
+  takePulseFrame({
+    kind: "pulse",
+    instanceId: DELEGATES.working,
+    pulse: {
+      activity: "working",
+      at: Date.now(),
+      busy: true,
+      currentTool: {
+        name: "Bash",
+        glance: "cp ~/.cawco/hub.db /tmp/hub-copy.db",
+        toolId: "toolu_parts_copy",
+      },
+      instanceId: DELEGATES.working,
+      runningSubagents: 0,
+    },
+  });
+}
