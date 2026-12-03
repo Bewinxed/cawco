@@ -211,7 +211,7 @@
     data-slot="board"
     bind:this={board}
     class={[
-      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-space-3 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-space-3 max-phone:auto-cols-(--cols-phone)",
+      "kit-edge-fade grid h-full min-h-0 min-w-0 flex-auto auto-cols-(--cols) grid-flow-col gap-space-3 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-space-3 edge-room-x max-phone:auto-cols-(--cols-phone)",
       "max-phone:snap-x max-phone:snap-mandatory max-phone:group-data-rail-open:hidden",
       tasks.length > 0 && "max-phone:h-auto",
     ]}
