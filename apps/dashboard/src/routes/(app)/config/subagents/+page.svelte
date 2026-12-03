@@ -6,6 +6,7 @@
   import { configureWords } from "@cawco/core/words/configure";
   import DeleteFault from "#lib/cawco/config/DeleteFault.svelte";
   import { deleteAgent } from "#lib/cawco/config/deletes.js";
+  import EditorSection from "#lib/cawco/config/EditorSection.svelte";
   import RowList from "#lib/cawco/config/RowList.svelte";
   import { RowActs } from "#lib/cawco/config/row-acts.svelte.js";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
@@ -25,7 +26,6 @@
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
     IconDownload,
@@ -234,11 +234,7 @@
     </p>
   {/each}
 
-  <div
-    data-slot="group"
-    class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4"
-  >
-    <SectionHeader hue={HUE} icon={IconLaptop} label="On machines" />
+  <EditorSection hue={HUE} icon={IconLaptop} label="On machines">
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
       The definition files each machine really has, read live off its disk. One
       the fleet does not keep can be adopted into it, and every other machine
@@ -310,5 +306,5 @@
         {/each}
       </RowList>
     {/if}
-  </div>
+  </EditorSection>
 </SectionFrame>

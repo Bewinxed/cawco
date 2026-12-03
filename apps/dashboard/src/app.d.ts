@@ -18,14 +18,11 @@ declare global {
   }
   /**
    * What `__cawcoDebug` holds (dev-debug.ts): the client's stores and
-   * handles (client.svelte.ts), the staged usage a bench writes
-   * (usage/forecast.svelte.ts), and the lists `devNote` grows.
+   * handles (client.svelte.ts), the areas (home/areas.svelte.ts), and the
+   * lists `devNote` grows.
    */
   interface CawcoDebug {
     accountsState: typeof import("#lib/cawco/stores/accounts.svelte.js").accountsState;
-    adoptInstances: (
-      rows: import("@cawco/core/protocol").InstanceRow[]
-    ) => void;
     /** The areas as home/areas.svelte.ts holds them. */
     areas: {
       areas: import("#lib/cawco/served-board.js").Area[];
@@ -33,26 +30,11 @@ declare global {
     };
     boardState: typeof import("#lib/cawco/stores/board.svelte.js").boardState;
     connectionState: typeof import("#lib/cawco/hub/socket.svelte.js").connectionState;
-    frame: typeof import("#lib/cawco/hub/frames.js").takeFrame;
     inflight: typeof import("#lib/cawco/hub/socket.svelte.js").inflight;
-    leaveHub: typeof import("#lib/cawco/hub/socket.svelte.js").leaveHub;
     plansState: typeof import("#lib/cawco/stores/plans.svelte.js").plansState;
     previewsState: typeof import("#lib/cawco/stores/previews.svelte.js").previewsState;
     projectsState: typeof import("#lib/cawco/stores/projects.svelte.js").projectsState;
     sessionsState: typeof import("#lib/cawco/stores/sessions.svelte.js").sessionsState;
-    standHub: (
-      answer: import("#lib/cawco/hub/socket.svelte.js").BenchHub,
-      spawn?: import("#lib/cawco/hub/socket.svelte.js").BenchSpawn | null,
-      control?: import("#lib/cawco/hub/socket.svelte.js").BenchControl | null
-    ) => void;
-    standStored: (stored: import("@cawco/core/protocol").StoredRecent) => void;
-    usage: {
-      staged: {
-        claude: import("#lib/cawco/usage/rings.js").ClaudeRings | null;
-        forecast: import("@cawco/core/accounts").ProviderForecast;
-        openCode: import("#lib/cawco/usage/rings.js").RingAccount | null;
-      } | null;
-    };
     usageState: typeof import("#lib/cawco/stores/usage.svelte.js").usageState;
     workItemsState: typeof import("#lib/cawco/stores/work-items.svelte.js").workItemsState;
     [note: string]: unknown;
@@ -73,27 +55,10 @@ declare global {
     postMessage: (message: { task: string; type: "cawco:open-task" }) => void;
   }
   interface Window {
-    /** The /motion/button-pending bench's work: `start`, then `stop` ends it well. */
-    __buttonBench: { start: () => void; stop: () => void };
     /** Dev only: the client's stores and handles, set once the app has started the client (client.svelte.ts `startClient`). */
     __cawcoDebug: CawcoDebug;
-    /** The /motion/find bench's finder. */
-    __find: ReturnType<
-      typeof import("#lib/cawco/find/conversation-find.svelte.js").findIn
-    >;
     /** Set once the touch long-press menus are installed (utils/longpress.ts); the probe reads it. */
     __longPressInstalled?: boolean;
-    /**
-     * A live hub's board for the /motion/recent bench to stand in, read
-     * from its database by whoever opens the bench: its machines, areas,
-     * sessions and projects.
-     */
-    __rbReal?: {
-      agents: import("@cawco/core/protocol").AgentRow[];
-      areas: { areas: import("#lib/cawco/served-board.js").Area[] };
-      instances: import("@cawco/core/protocol").InstanceRow[];
-      projects: import("#lib/cawco/projects.js").ProjectRow[];
-    };
     /** Dev only: how many times each transcript, by session id, has built its rows (row-build.svelte.ts `countBuild`); a probe counts them. */
     __transcriptBuilds?: Record<string, number>;
     /** The decision overlay's bridge, once its script has run (decisions/host/page.svelte.ts). */

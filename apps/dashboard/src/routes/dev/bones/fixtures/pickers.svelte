@@ -229,7 +229,7 @@
      place gives it (`data-bones-stretch`, SkeletonOf's `fill`), its rows
      cut where the place ends. -->
 <Piece name="pickers-diff">
-  <div class="flex flex-col font-mono text-sm" data-bones-stretch>
+  <div class="flex flex-col type-code" data-bones-stretch>
     {#each DIFF as [line, sign, code], k (k)}
       <div
         class={[

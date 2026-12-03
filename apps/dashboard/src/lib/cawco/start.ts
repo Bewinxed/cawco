@@ -32,7 +32,6 @@ import { startParked } from "./spawn/parked.svelte";
 import { stopWork } from "./stop-work.svelte";
 import { startMinute } from "./stores/clock.svelte";
 import { startConnectSignIns } from "./transcript/connect-sign-ins.svelte";
-import { startUsageBench } from "./usage/forecast.svelte";
 import { startWorkspace } from "./workspace/workspace.svelte";
 
 /** Starts every store once, in order; returns the stop, which stops them in the reverse order. */
@@ -58,8 +57,6 @@ export function startApp(): () => void {
     startContinue(),
     // Files reads a session again when an artifact reached the person.
     startFiles(),
-    // The usage bench's handle (dev only).
-    startUsageBench(),
     // A move between accounts, said and settled.
     startSwitch(),
     // The stops a reload left under way, resumed.

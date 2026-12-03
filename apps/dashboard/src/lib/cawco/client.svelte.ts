@@ -34,18 +34,13 @@ import {
 import { readHubMessage } from "./hub/hub-message";
 import { load } from "./hub/load";
 import {
-  type BenchControl,
-  type BenchHub,
-  type BenchSpawn,
   connectionCount,
   connectionState,
   inflight,
-  leaveHub,
   ModeUnchosen,
   openHub,
   settle,
   socketOpen,
-  standSocket,
   takeHubRestart,
   wireHub,
 } from "./hub/socket.svelte";
@@ -125,7 +120,7 @@ import {
   touchSession,
   trackWorking,
 } from "./stores/sessions.svelte";
-import { holdStored, takeStored } from "./stores/stored.svelte";
+import { takeStored } from "./stores/stored.svelte";
 import { rereadFollowed } from "./stores/subscriptions.svelte";
 import { readTailnetHttps, takeTailnet } from "./stores/tailnet.svelte";
 import {
@@ -158,19 +153,6 @@ import {
 } from "./stream";
 import { errorMessage } from "./transcript/local";
 import { updates } from "./updates/updates.svelte";
-
-/** Stands the page on a bench's hub: the socket closed, the hub said reached (dev only). */
-function standHub(
-  answer: BenchHub,
-  spawn: BenchSpawn | null = null,
-  control: BenchControl | null = null
-): void {
-  standSocket({ hub: answer, spawn, control });
-  // What the bench stood in is the fleet as read, live and stored alike.
-  boardState.fleetRead = true;
-  boardState.liveRead = true;
-  projectsState.projectsRead = true;
-}
 
 /**
  * Takes the hub's word on what is running — whether it was asked for or pushed.
@@ -547,11 +529,7 @@ function takeHubMessage(raw: unknown): void {
  * and unplugged, each port then failing by name as before the start.
  */
 export function startClient(): () => void {
-  // Lets the store be asserted from the console while developing, and a
-  // bench stand its conversation in as one the hub holds running
-  // (`adoptInstances`, as a snapshot does) and at work (`frame`, a hub frame
-  // taken as the socket takes it: a session's pulse lives in the store's own
-  // `Pulse`s, which no bench can write into `state`).
+  // Lets the store be asserted from the console while developing.
   const unexpose = import.meta.env.DEV
     ? devDebug({
         connectionState,
@@ -564,11 +542,6 @@ export function startClient(): () => void {
         workItemsState,
         usageState,
         inflight,
-        adoptInstances,
-        frame: takeFrame,
-        standHub,
-        leaveHub,
-        standStored: holdStored,
       })
     : () => undefined;
   // Every kind of frame the socket delivers, routed to what takes it.

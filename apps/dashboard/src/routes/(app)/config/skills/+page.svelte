@@ -16,6 +16,7 @@
     deletePlugin,
     deleteSkill,
   } from "#lib/cawco/config/deletes.js";
+  import EditorSection from "#lib/cawco/config/EditorSection.svelte";
   import FetchSkillPopover, {
     fetchParkedOn,
     reopenFetch,
@@ -83,7 +84,6 @@
     IconTrash,
   } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { connectionStore } from "../../../../lib/cawco/hub/socket.svelte";
   import MarketplaceListing from "./MarketplaceListing.svelte";
@@ -767,11 +767,7 @@
     </p>
   </div>
 
-  <div
-    data-slot="group"
-    class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4"
-  >
-    <SectionHeader hue={HUE} icon={IconShop} label={words.marketplaces} />
+  <EditorSection hue={HUE} icon={IconShop} label={words.marketplaces}>
     {#if marketplaces.length + links.length === 0}
       <EmptyState
         icon={IconShop}
@@ -877,9 +873,7 @@
               />
               {#if browsing === row.name}
                 {#if unread[row.name]}
-                  <p class="type-meta text-orange" role="alert" in:reveal>
-                    {unread[row.name]}
-                  </p>
+                  <RowFault reason={unread[row.name]} />
                 {:else}
                   <SkeletonOf
                     count={listings[row.name]?.length}
@@ -905,13 +899,9 @@
         {/each}
       </RowList>
     {/if}
-  </div>
+  </EditorSection>
 
-  <div
-    data-slot="group"
-    class="flex flex-col gap-space-2 border-t border-t-ui pt-space-4"
-  >
-    <SectionHeader hue={HUE} icon={IconLayers} label={words.plugins} />
+  <EditorSection hue={HUE} icon={IconLayers} label={words.plugins}>
     {#if plugins.length === 0}
       {@const first = marketplaces[0]}
       <EmptyState
@@ -1014,7 +1004,7 @@
     <p data-slot="note" class="type-meta max-w-measure text-tx-2">
       {words.pluginOff}
     </p>
-  </div>
+  </EditorSection>
 
   <MachineInventory
     kind="skills"

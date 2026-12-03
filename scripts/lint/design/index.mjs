@@ -221,7 +221,6 @@ const INLINE_STYLES = {
     "mask-image",
   ],
   "src/lib/components/ui/section-header/section-header.svelte": ["color"],
-  "src/routes/(app)/motion/delegate-tray/+page.svelte": ["width"],
   // A decision page's media measure their own box while mounted: Preview's
   // frame takes the height its page or design graph says it stands at,
   // and Canvas's frame the box its drawing's shape gives it in its well

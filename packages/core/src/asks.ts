@@ -189,7 +189,7 @@ export type AskKind = (typeof ASK_KINDS)[number];
  * ({@link ASK_KEPT}) put together (hub db/asks.ts), beside the asker's id,
  * its state and when it was raised.
  */
-export const ASK_RECORD = z.object({
+const ASK_RECORD = z.object({
   /** The tool call the card is drawn at. */
   toolUseId: z.string().optional(),
   asked: z.discriminatedUnion("kind", [APPROVE, QUESTION, PERMIT]),

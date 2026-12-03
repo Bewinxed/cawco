@@ -20,7 +20,6 @@ import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { hub } from "#lib/platform/hub.js";
 import { hubAsk } from "#lib/platform/hub-read.js";
-import { devDebug } from "../dev-debug";
 import { accountsStore, followAccounts } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { usageStore } from "../stores/usage.svelte";
@@ -83,27 +82,7 @@ export function startForecast(): void {
   }, 60_000);
 }
 
-/**
- * A bench's view (routes/motion/usage-relay/stage.ts): its forecast and the
- * rings it built from it with claudeRings/openCodeRing, in place of the
- * hub's. Under `vite dev` only, written through `__cawcoDebug.usage`
- * (dev-debug.ts); every other build folds each read of it away.
- */
-const bench = $state<CawcoDebug["usage"]>({ staged: null });
-
-/**
- * The bench's handle, `__cawcoDebug.usage`, exposed (dev only). The app
- * starts it once (start.ts `startApp`); importing this module exposes
- * nothing. Returns its withdrawal.
- */
-export const startUsageBench = (): (() => void) =>
-  import.meta.env.DEV ? devDebug({ usage: bench }) : () => undefined;
-const staged = $derived(import.meta.env.DEV ? bench.staged : null);
-
 const claude = $derived.by((): ClaudeRings | null => {
-  if (staged) {
-    return staged.claude;
-  }
   const view = accountsStore.accounts;
   const { forecast } = state;
   if (!(view && forecast)) {
@@ -127,9 +106,6 @@ const claude = $derived.by((): ClaudeRings | null => {
 });
 
 const openCode = $derived.by((): RingAccount | null => {
-  if (staged) {
-    return staged.openCode;
-  }
   const reading = speakingReading(usageStore.openCodeGoLimits)?.reading;
   if (!reading || reading.windows.length === 0) {
     return null;
@@ -152,9 +128,6 @@ const openCode = $derived.by((): RingAccount | null => {
  * `antigravityRings`), in the accounts' order; none without a reading.
  */
 const antigravity = $derived.by((): RingAccount[] => {
-  if (staged) {
-    return [];
-  }
   const view = accountsStore.accounts;
   if (!view) {
     return [];
@@ -199,10 +172,10 @@ export const usage = {
   },
   /** Who carries your new sessions across the 5-hour horizon, span by span. */
   get spans(): CarrySpan[] {
-    return (staged?.forecast ?? state.forecast)?.yours ?? [];
+    return state.forecast?.yours ?? [];
   },
   get read() {
-    return staged !== null || state.read;
+    return state.read;
   },
   /** The minute clock. */
   get now() {
