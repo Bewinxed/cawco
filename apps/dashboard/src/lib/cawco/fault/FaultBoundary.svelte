@@ -39,6 +39,7 @@
    */
   import type { Snippet } from "svelte";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import { above } from "#lib/components/ui/elevated/index.js";
   import RegionHeld from "../RegionHeld.svelte";
   import type { FaultCaw } from "./caw";
   import LineFault from "./LineFault.svelte";
@@ -88,6 +89,9 @@
     rebuild.threw(detailsOf(error));
     heard?.(error, reset);
   }
+
+  /** The dock shell's step on the surface ladder (ui/dock-shell). */
+  const shellLevel = above("panel");
 </script>
 
 <svelte:boundary {onerror}>
@@ -121,6 +125,7 @@
           style:--dock-foot={"var(--float-foot)"}
         >
           <div
+            data-level={shellLevel}
             class={dockShellVariants({
               class:
                 "pointer-events-auto w-(--composer-w) min-w-0 px-space-3 max-desk:mx-space-3 max-desk:w-auto max-desk:flex-1",
