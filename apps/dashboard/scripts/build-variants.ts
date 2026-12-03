@@ -86,6 +86,11 @@ const DATA_STATIC: { attr: string; value: string }[] = [
   // attachments' floors are.
   { attr: "artifacts-floor", value: "one" },
   { attr: "artifacts-floor", value: "two" },
+  // A skeleton's wait (SkeletonOf `data-busy`, read as `group-busy-true/sk:`
+  // and `group-busy-false/sk:`): its spoken name is a status inside it,
+  // which an `aria-busy` region would hold back.
+  { attr: "busy", value: "true" },
+  { attr: "busy", value: "false" },
 ];
 
 const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that hovers.

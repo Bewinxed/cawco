@@ -29,6 +29,7 @@
    * frame.
    */
   import { sidebarWords } from "@cawco/core/words/sidebar";
+  import { waitWords } from "@cawco/core/words/waits";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import pickersRecentListBones from "#lib/components/ui/skeleton/bones/pickers-recent-list.bones.json";
@@ -386,6 +387,7 @@
     <FilterMenu />
   </Sidebar.GroupLabel>
   <SkeletonOf
+    label={waitWords.recentSessions}
     count={entries.length}
     loading={!home.ready}
     bones={pickersRecentListBones}

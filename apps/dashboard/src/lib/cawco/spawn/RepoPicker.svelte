@@ -294,6 +294,7 @@
    * image's place held by its bones until it loads and gone quietly if it
    * fails.
    */
+  import { waitWords } from "@cawco/core/words/waits";
   import {
     createVirtualizer,
     observeElementRect,
@@ -1177,6 +1178,7 @@
     <!-- While the list is read, its rows stand as bones in the first row's
          place, over the rows' own cell: they fade as the rows arrive. -->
     <SkeletonOf
+      label={waitWords.repositories}
       class="col-span-full row-start-1"
       count={rows.length}
       loading={reading}
@@ -1316,6 +1318,7 @@
       out:unfold
     >
       <SkeletonOf
+        label={waitWords.image}
         loading={imageLoaded !== look.image}
         bones={pickersRepoImageBones}
         place={PICKERS_REPO_IMAGE_SLOT}

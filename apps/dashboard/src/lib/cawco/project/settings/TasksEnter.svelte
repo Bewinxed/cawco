@@ -6,6 +6,7 @@
   } from "@cawco/core/trackers";
   import { boardStatusWords } from "@cawco/core/words/board-statuses";
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import RowList from "#lib/cawco/config/RowList.svelte";
   import SectionRow from "#lib/cawco/config/SectionRow.svelte";
@@ -610,6 +611,7 @@
                   />
                 {:else}
                   <SkeletonOf
+                    label={waitWords.connections}
                     loading={connectionsRead?.state !== "read"}
                     bones={projectsTieConnectionsBones}
                     place="projects:tie-connections:{setupHome}"
@@ -687,6 +689,7 @@
                       />
                     {:else}
                       <SkeletonOf
+                        label={waitWords.teams}
                         loading={teamsRead?.state !== "read"}
                         bones={projectsTieTeamsBones}
                         place="projects:tie-teams"
@@ -757,6 +760,7 @@
                       </p>
                     {:else}
                       <SkeletonOf
+                        label={waitWords.boards}
                         loading={projectsRead?.state !== "read"}
                         bones={projectsTieBoardsBones}
                         place="projects:tie-boards"

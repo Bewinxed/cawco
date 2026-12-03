@@ -12,6 +12,7 @@
    * in the same place: the card does not move.
    */
   import { configureWords } from "@cawco/core/words/configure";
+  import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { provideSeat } from "#lib/components/ui/button/index.js";
@@ -187,6 +188,7 @@
     {:else}
       <!-- The toolbar acts on the rows, so it arrives with them. -->
       <SkeletonOf
+        label={waitWords.section(section.label)}
         loading={!ready}
         bones={viewsConfigRowsBones}
         place={rowsSlot}

@@ -93,6 +93,7 @@
           </div>
           <div class="col-start-1 row-start-1">
             <SkeletonOf
+              label={`Loading ${name}`}
               {bones}
               fill={stretches}
               loading

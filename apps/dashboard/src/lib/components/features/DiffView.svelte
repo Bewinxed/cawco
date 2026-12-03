@@ -1,5 +1,6 @@
 <script lang="ts">
   import { commonWords } from "@cawco/core/words/common";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * A diff inline, in a box up to 400px tall, with a button that opens it
    * full size. The library draws nothing until its highlighter has loaded
@@ -156,6 +157,7 @@
         style:height={drawn ? undefined : `${expected}px`}
       >
         <SkeletonOf
+          label={waitWords.diff}
           bones={pickersDiffBones}
           fill
           loading={!drawn}

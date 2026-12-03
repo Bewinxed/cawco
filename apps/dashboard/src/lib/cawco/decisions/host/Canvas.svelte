@@ -19,6 +19,7 @@
 <script lang="ts">
   import { type FrameSays, pageSaid } from "@cawco/core/page-wire";
   import { CANVAS_EMBED_SIZE } from "@cawco/core/stage";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Button } from "#lib/components/ui/button/index.js";
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -136,7 +137,13 @@
       />
     {:else if !shape}
       <div class="h-40 w-full" out:revealOut>
-        <SkeletonOf bones={embedBones} fill loading place="decisions:canvas" />
+        <SkeletonOf
+          label={waitWords.canvas}
+          bones={embedBones}
+          fill
+          loading
+          place="decisions:canvas"
+        />
       </div>
     {/if}
     <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load names the canvas to the frame's overlay. -->

@@ -36,6 +36,7 @@
   import { PREVIEW_LOCKED_MESSAGE } from "@cawco/core/preview/routes";
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { waitWords } from "@cawco/core/words/waits";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import {
     above,
@@ -292,6 +293,7 @@
       })}
     >
       <SkeletonOf
+        label={waitWords.preview}
         bones={pageBones}
         class="absolute inset-0"
         fill

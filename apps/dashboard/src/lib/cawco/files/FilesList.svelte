@@ -44,6 +44,7 @@
    */
   import type { ArtifactSummary } from "@cawco/core/protocol";
   import { filesWords } from "@cawco/core/words/files";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -815,6 +816,7 @@
           {@attach measured("artifacts", "[data-files-card]")}
         >
           <SkeletonOf
+            label={waitWords.artifacts}
             bones={artifactRowsBones}
             count={cards.length}
             loading={artifacts === null}
@@ -877,6 +879,7 @@
           {@attach highlight({ rows: "[data-files-row]" })}
         >
           <SkeletonOf
+            label={waitWords.attachments}
             bones={attachmentRowsBones}
             count={attachmentHits.length}
             loading={attachments === null}

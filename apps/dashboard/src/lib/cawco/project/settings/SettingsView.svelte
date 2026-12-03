@@ -1,5 +1,6 @@
 <script lang="ts">
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * The project's Settings view (ProjectPage's `settings` tab, JOURNEY.md
    * spec 3): the project's settings, mounted inside the project page's
@@ -246,6 +247,7 @@
     {:else}
       <!-- A section still reading stands as its piece's captured skeleton. -->
       <SkeletonOf
+        label={waitWords.settings}
         loading={loadingOf(section)}
         bones={SECTION_BONES[section]}
         place="projects:settings-{section}"

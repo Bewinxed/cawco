@@ -221,7 +221,6 @@
    tone-fail:, [aria-expanded="false"] is aria-expanded-false:. */
 @custom-variant active-keyboard (&[data-active="keyboard"]);
 @custom-variant active-pointer (&[data-active="pointer"]);
-@custom-variant aria-busy-false (&[aria-busy="false"]);
 @custom-variant aria-checked-false (&[aria-checked="false"]);
 @custom-variant aria-current-page (&[aria-current="page"]);
 @custom-variant artifacts-floor-cards (&[data-artifacts-floor="cards"]);
@@ -233,6 +232,8 @@
 @custom-variant axis-y (&[data-axis="y"]);
 @custom-variant body-capped (&[data-body="capped"]);
 @custom-variant body-fill (&[data-body="fill"]);
+@custom-variant busy-false (&[data-busy="false"]);
+@custom-variant busy-true (&[data-busy="true"]);
 @custom-variant covered-true (&[data-covered="true"]);
 @custom-variant delta-0 (&[data-delta="0"]);
 @custom-variant delta-1 (&[data-delta="1"]);

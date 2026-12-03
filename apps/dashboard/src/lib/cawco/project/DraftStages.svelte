@@ -23,6 +23,7 @@
    */
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import { setupPageWords } from "@cawco/core/words/onboarding";
+  import { waitWords } from "@cawco/core/words/waits";
   import { tick } from "svelte";
   import DraftColumn from "#lib/cawco/project/DraftColumn.svelte";
   import {
@@ -138,6 +139,7 @@
     <!-- A stage he has still to write: its column's captured skeleton,
          until the stage lands as a column of its own. -->
     <SkeletonOf
+      label={waitWords.stages}
       loading
       bones={projectsDraftColumnBones}
       place="projects:draft-column"

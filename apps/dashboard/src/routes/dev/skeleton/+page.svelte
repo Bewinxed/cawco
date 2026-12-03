@@ -97,6 +97,7 @@
       {#if grid}
         <div style:--card-cols={CARD_COLS}>
           <SkeletonOf
+            label={"Loading sessions"}
             bones={cardBones}
             count={n}
             grid={CARDS}
@@ -116,6 +117,7 @@
         {#if piece === "frame"}
           <div class="h-(--frame-tall)" style:--frame-tall="{tall}px">
             <SkeletonOf
+              label={"Loading page"}
               bones={frameBones}
               fill
               loading={!landed}
@@ -127,6 +129,7 @@
           </div>
         {:else}
           <SkeletonOf
+            label={`Loading ${piece}`}
             bones={BONES[piece]}
             count={n}
             empty={piece === "rows" ? rowsEmpty : undefined}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
   import { routinesWords as words } from "@cawco/core/words/routines";
+  import { waitWords } from "@cawco/core/words/waits";
   import { type ComponentProps, untrack } from "svelte";
   import { hubSeam } from "#lib/cawco/hub-live.js";
   import {
@@ -137,6 +138,7 @@
     </div>
   {:else}
     <SkeletonOf
+      label={waitWords.routines}
       count={page?.routines.length}
       loading={page === null}
       bones={viewsRoutinesBones}

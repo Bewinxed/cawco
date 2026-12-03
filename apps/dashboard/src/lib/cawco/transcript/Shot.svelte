@@ -111,6 +111,7 @@
 </script>
 
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import transcriptShotBones from "#lib/components/ui/skeleton/bones/transcript-shot.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -337,6 +338,7 @@
         <!-- The picture stands unseen under its skeleton, in the page so
              it loads, and the skeleton hands its place to it once it has. -->
         <SkeletonOf
+          label={waitWords.screenshot}
           bones={transcriptShotBones}
           class="w-full"
           column

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * A task's activity: what was said about it (its `## Comments`) and what
    * happened to it (its file's history, task-history.ts), in one stream,
@@ -243,6 +244,7 @@
     <RowFault again={rereadHistory} reason={historyProblem} />
   {/if}
   <SkeletonOf
+    label={waitWords.activity}
     count={pieces.length}
     loading={history === null && historyProblem === null && only === "all"}
     bones={tasksActivityBones}

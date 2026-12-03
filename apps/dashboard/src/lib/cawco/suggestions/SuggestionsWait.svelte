@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import findSuggestionsChipsBones from "#lib/components/ui/skeleton/bones/find-suggestions-chips.bones.json";
   import findSuggestionsListBones from "#lib/components/ui/skeleton/bones/find-suggestions-list.bones.json";
   import findSuggestionsListPanelBones from "#lib/components/ui/skeleton/bones/find-suggestions-list-panel.bones.json";
@@ -47,6 +48,7 @@
 </script>
 
 <SkeletonOf
+  label={waitWords.suggestions}
   {loading}
   count={suggestions.length}
   bones={BONES[piece]}

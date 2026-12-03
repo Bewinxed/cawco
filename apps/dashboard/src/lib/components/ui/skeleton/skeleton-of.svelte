@@ -31,9 +31,14 @@
    * with no other page:
    *
    *   import rows from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
-   *   <SkeletonOf bones={rows} place="fleet:machines" {loading} count={n}>…
+   *   <SkeletonOf bones={rows} label={waitWords.machines} place="fleet:machines" {loading} count={n}>…
    *
    * Content landed with `loading` false draws no bones and reads none.
+   *
+   * Every wait has a spoken name (`label`, "Loading diff", from core's
+   * waits words): a polite status, visually hidden, says it while the data
+   * is coming and falls silent once it has landed. The bones themselves are
+   * hidden from assistive technology.
    *
    * - `fill`: the piece's height is its place's (an embedded page's frame,
    *   a remote browser's view, a well as tall as what it will hold). The
@@ -101,6 +106,7 @@
   let {
     bones,
     empty,
+    label,
     place,
     loading,
     count,
@@ -117,6 +123,8 @@
     bones: PieceBones;
     /** A list's (or a grid's) empty state's bones, `bones/<name>.empty.bones.json`, drawn where it last held nothing. */
     empty?: PieceBones;
+    /** The wait's spoken name, said while the data is coming ("Loading diff"). */
+    label: string;
     /** This skeleton's place on its screen, a stable key: its last-seen shape is kept under it. */
     place: string;
     /** The piece's data is still coming. */
@@ -273,13 +281,13 @@
   const NATURAL = "grid h-0 grid-cols-[minmax(0,var(--sketch-natural))]";
   /** Once the content stands, the fading bones hold the width they waited at, over it. */
   const HELD =
-    "group-aria-busy-false/sk:absolute group-aria-busy-false/sk:top-0 group-aria-busy-false/sk:left-0 group-aria-busy-false/sk:w-[var(--sketch-held,100%)]";
+    "group-busy-false/sk:absolute group-busy-false/sk:top-0 group-busy-false/sk:left-0 group-busy-false/sk:w-[var(--sketch-held,100%)]";
   const looks = (item: Item, fades: boolean): string =>
     [
       "absolute top-(--sketch-y) left-(--sketch-x) box-border h-(--sketch-h) w-(--sketch-w) rounded-(--sketch-r) text-(length:--sketch-glyph) tracking-(--sketch-track)",
       LOOK[item.kind],
       item.icon ? ICON[item.icon] : "",
-      fades ? "group-aria-busy-false/sk:animate-sketch-out" : "",
+      fades ? "group-busy-false/sk:animate-sketch-out" : "",
     ].join(" ");
 
   /** A bone's corner: its own radius, or a circle's. */
@@ -465,11 +473,11 @@
            in reading order on the compositor. Not over the piece's own
            outline, which holds everything. -->
       <div
-        class="absolute inset-0 hidden group-aria-busy-false/sk:block motion-reduce:hidden"
+        class="absolute inset-0 hidden group-busy-false/sk:block motion-reduce:hidden"
       >
         {#each layer.items.filter((it) => it.kind !== "frame" && it.kind !== "shape") as item, k (k)}
           <span
-            class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-aria-busy-false/sk:animate-sketch-out"
+            class="sketch-pane absolute top-(--sketch-y) left-(--sketch-x) -m-1 h-[calc(var(--sketch-h)+var(--spacing)*2)] w-[calc(var(--sketch-w)+var(--spacing)*2)] rounded-(--sketch-r) group-busy-false/sk:animate-sketch-out"
             style:--sketch-at={item.at + from}
             style:--sketch-h={item.h}
             style:--sketch-r={radius(item)}
@@ -480,10 +488,10 @@
         {/each}
       </div>
       <div
-        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden group-aria-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-aria-busy/sk:animate-sketch-sweep"
+        class="loops sketch-light absolute inset-y-0 left-0 w-3/10 overflow-hidden group-busy-false/sk:hidden motion-reduce:hidden motion-safe:group-busy-true/sk:animate-sketch-sweep"
       >
         <div
-          class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 forced-colors:text-[Highlight] motion-safe:group-aria-busy/sk:animate-sketch-sweep-back"
+          class="loops sketch-lit absolute inset-y-0 left-0 text-accent opacity-80 forced-colors:text-[Highlight] motion-safe:group-busy-true/sk:animate-sketch-sweep-back"
         >
           {@render lines(
             layer.items.filter((it) => it.kind !== "frame"),
@@ -522,11 +530,15 @@
     fill && "h-full",
     className
   )}
-  aria-busy={loading}
+  data-busy={loading}
   data-slot="skeleton-of"
   style:--sketch-least={bonesShown ? `${drawing.least}px` : undefined}
   style:--sketch-natural={bonesShown ? `${drawing.natural}px` : undefined}
 >
+  <!-- The wait's name, read while it lasts: the status stands from the
+       first paint, so a wait that starts later is announced as its words
+       arrive, and it empties as the content lands. -->
+  <span class="sr-only" role="status">{loading ? label : ""}</span>
   {#if !loading || mounted}
     <!-- The content: its own box takes no part in the layout once it has
          landed, so its children stand in the skeleton's (`class`). While it

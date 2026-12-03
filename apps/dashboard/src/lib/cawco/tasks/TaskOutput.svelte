@@ -5,6 +5,7 @@
     parsePost,
   } from "@cawco/core/deliverables";
   import { madeWords } from "@cawco/core/words/made";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -219,6 +220,7 @@
         </p>
       {:else if read}
         <SkeletonOf
+          label={waitWords.output}
           loading={content === null}
           bones={BONES[piece]}
           place={`tasks:output:${kind}${compact ? ":compact" : ""}`}

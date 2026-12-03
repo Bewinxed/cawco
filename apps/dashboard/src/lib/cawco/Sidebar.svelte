@@ -18,6 +18,7 @@
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
@@ -1116,6 +1117,7 @@
           </div>
         </Sidebar.GroupLabel>
         <SkeletonOf
+          label={waitWords.projects}
           count={orderedProjects.length}
           loading={!home.ready}
           bones={pickersSidebarProjectsBones}

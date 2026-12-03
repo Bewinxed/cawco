@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import insetBones from "#lib/components/ui/skeleton/bones/files-artifact-inset.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -35,6 +36,7 @@
   <RowFault reason={session.refused} />
 {:else}
   <SkeletonOf
+    label={waitWords.artifact}
     bones={insetBones}
     class="min-w-0 flex-1"
     column

@@ -4,6 +4,7 @@
    * by MemberRecordLines. While it reads, its skeleton; a read that failed,
    * the hub's words and Try again.
    */
+  import { waitWords } from "@cawco/core/words/waits";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import decisionsMemberRecordBones from "#lib/components/ui/skeleton/bones/decisions-member-record.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -32,6 +33,7 @@
   <RowFault again={onretry} reason={read.reason} />
 {:else}
   <SkeletonOf
+    label={waitWords.record}
     loading={read.state === "reading"}
     bones={decisionsMemberRecordBones}
     place={`decisions:member-record:${member}`}

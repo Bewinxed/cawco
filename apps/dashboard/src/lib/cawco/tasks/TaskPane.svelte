@@ -2,6 +2,7 @@
   import { DECIDED_FIELD, decidedOf } from "@cawco/core/decisions";
   import { detach } from "@cawco/core/detach";
   import { commonWords } from "@cawco/core/words/common";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * A task, whole, in the page beside what it was opened from (DESIGN.md,
    * The Open Page Rule): on a desk the side card of a split (Split, through
@@ -433,6 +434,7 @@
         >
         <div class="min-w-0 flex-auto">
           <SkeletonOf
+            label={waitWords.task}
             loading={!shown}
             bones={tasksPaneFactsBones}
             place={`tasks:pane-facts:${taskId}`}
@@ -531,6 +533,7 @@
       <!-- Review fills the pane, its stage band scrolling on its own: its
            skeleton is as tall as the pane gives it. -->
       <SkeletonOf
+        label={waitWords.review}
         bones={tasksPaneReviewBones}
         class="flex-auto"
         column
@@ -550,6 +553,7 @@
       </SkeletonOf>
     {:else}
       <SkeletonOf
+        label={waitWords.details}
         loading={!shown}
         bones={tasksPaneDetailsBones}
         place={`tasks:pane-details:${taskId}`}

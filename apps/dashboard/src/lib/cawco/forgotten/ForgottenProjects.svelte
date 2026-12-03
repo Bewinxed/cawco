@@ -39,6 +39,7 @@
   } from "@cawco/core/forgotten-project";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { projectTrashWords } from "@cawco/core/words/project-trash";
+  import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -352,6 +353,7 @@
     <RowFault again={reread} reason={unread} />
   {:else}
     <SkeletonOf
+      label={waitWords.projects}
       count={rows.length}
       loading={list === null}
       bones={pickersForgottenLedgerBones}

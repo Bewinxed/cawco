@@ -103,6 +103,7 @@
     previewsNeedWords,
     previewUnreachedWords,
   } from "@cawco/core/words/preview-reach";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
@@ -849,7 +850,13 @@
      takes the box's height. -->
 {#snippet bonesIn(box: string, size?: { h: string; w?: string })}
   <div class={box} style:block-size={size?.h} style:inline-size={size?.w}>
-    <SkeletonOf bones={embedBones} fill loading place="decisions:embed" />
+    <SkeletonOf
+      label={waitWords.preview}
+      bones={embedBones}
+      fill
+      loading
+      place="decisions:embed"
+    />
   </div>
 {/snippet}
 

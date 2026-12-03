@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { waitWords } from "@cawco/core/words/waits";
   /**
    * The last six things a delegate did, one line each, read off its own live
    * transcript: the tray panel's answer to "what is it doing right now?".
@@ -341,6 +342,7 @@
   data-full={shown.length >= SLOTS || undefined}
 >
   <SkeletonOf
+    label={waitWords.transcript}
     bones={transcriptDelegateTailBones}
     empty={transcriptDelegateTailEmptyBones}
     place={`transcript:delegate-tail:${instanceId}`}
