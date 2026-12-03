@@ -7,6 +7,7 @@
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import { IconPhone } from "#lib/icons.js";
   import { hub } from "#lib/platform/hub.js";
@@ -135,16 +136,15 @@
     {#each testLines as line, index (index)}
       <p
         data-slot="num"
-        class="num mark-line group type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
+        class="num mark-line type-body flex items-center gap-space-2 text-tx-2 tone-ok:text-tx"
         data-tone={line.tone}
         transition:unfold
       >
-        <span
+        <LiveDot
           data-slot="dot"
-          aria-hidden="true"
-          class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-bad:bg-orange group-tone-bad:opacity-100 group-tone-ok:bg-green group-tone-ok:opacity-100"
-          data-box
-        ></span>
+          size="row"
+          status={line.tone === "ok" ? "done" : "failed"}
+        />
         <span>{line.text}</span>
       </p>
     {/each}
@@ -185,7 +185,7 @@
               <span
                 data-num
                 data-slot="meta"
-                class="num type-meta wrap-anywhere text-tx-2 tone-bad:text-red"
+                class="num type-meta wrap-anywhere text-tx-2 tone-bad:text-danger"
                 data-tone={device.lastError ? "bad" : "ok"}
               >
                 {#if device.lastError}
@@ -218,7 +218,7 @@
     {/if}
     {#if deviceError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >

@@ -44,12 +44,7 @@
   import { SectionHeader } from "#lib/components/ui/section-header/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import {
-    IconChevronRight,
-    IconImage,
-    IconTick,
-    IconWarningTriangle,
-  } from "#lib/icons.js";
+  import { IconChevronRight, IconImage } from "#lib/icons.js";
 
   let {
     hue,
@@ -135,6 +130,13 @@
     installing: words.installing,
     "not-ready": words.notReady,
   };
+  /** Each state's live mark: still where it stands ready or away, the 5×5 at work while it installs, the needs-you mark where it lacks something. */
+  const STATE_GLYPH = {
+    offline: "away",
+    ready: "done",
+    installing: "loading",
+    "not-ready": "needs",
+  } as const satisfies Record<State, string>;
   /** The lack worth saying: none while the machine is offline, whose line says Offline. */
   const shownLack = (machine: MachineImageReadiness) =>
     machine.online ? machine.lack : null;
@@ -196,24 +198,19 @@
                   class="mark-line num flex items-center gap-space-1 type-meta"
                   data-slot="standing"
                 >
-                  <!-- Every machine: the tick. Short of that, the warning glyph,
-                   in the attention hue only on the provider calls go to. -->
+                  <!-- Every machine: the done mark. Short of that, the needs-you
+                   mark, in its hue only on the provider calls go to. -->
                   {#if stands.ready === stands.of}
-                    <IconTick class="size-icon-sm flex-none text-green" />
+                    <LiveDot status="done" />
                     <span class="text-tx-2">{stands.words}</span>
                   {:else}
-                    <IconWarningTriangle
-                      aria-hidden="true"
-                      class={[
-                        "size-icon-sm flex-none",
-                        provider === value.provider
-                          ? "text-orange"
-                          : "text-tx-2",
-                      ]}
+                    <LiveDot
+                      status="needs"
+                      tone={provider === value.provider ? undefined : "muted"}
                     />
                     <span
                       class={provider === value.provider
-                        ? "text-orange"
+                        ? "text-caution"
                         : "text-tx-2"}>{stands.words}</span
                     >
                   {/if}
@@ -327,21 +324,7 @@
                       data-slot="state"
                       role="img"
                     >
-                      {#if state === "ready"}
-                        <IconTick class="size-icon-md text-green" data-box />
-                      {:else if state === "installing"}
-                        <LiveDot data-box data-pulse size="row" tone="muted" />
-                      {:else if state === "offline"}
-                        <!-- The machine list's offline mark: a still dot in the presence-off ink. -->
-                        <span class="size-1.5 rounded-pill bg-tx-2" data-box
-                        ></span>
-                      {:else}
-                        <IconWarningTriangle
-                          aria-hidden="true"
-                          class="size-icon-md text-orange"
-                          data-box
-                        />
-                      {/if}
+                      <LiveDot data-box size="md" status={STATE_GLYPH[state]} />
                     </span>
                   {/snippet}
                 </Tip>

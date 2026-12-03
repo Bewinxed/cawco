@@ -104,7 +104,7 @@
       ? [
           // The scroller reaches the sheet's edges, so the hero can too;
           // its own inset puts the rest back on the sheet's.
-          "-mx-4 min-h-0 overflow-y-auto px-4 pb-space-4",
+          "-mx-space-4 min-h-0 overflow-y-auto px-space-4 pb-space-4",
           sheetScroller,
         ]
       : "w-115 max-w-full",
@@ -136,7 +136,7 @@
         onchange={onchanges}
       />
       {#if refusedChanges}
-        <p data-slot="refused" class="m-0 text-red type-meta" role="alert">
+        <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">
           {refusedChanges}
         </p>
       {/if}
@@ -160,7 +160,7 @@
         readonly={hubAway}
       />
       {#if refusedChat}
-        <p data-slot="refused" class="m-0 text-red type-meta" role="alert">
+        <p data-slot="refused" class="m-0 text-danger type-meta" role="alert">
           {refusedChat}
         </p>
       {/if}

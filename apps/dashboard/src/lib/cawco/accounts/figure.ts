@@ -289,7 +289,7 @@ const PART = {
    * status khaki (DESIGN.md, The Reserved Hue Rule).
    */
   clockWash: `${AT} rounded-xs bg-accent/20 opacity-0`,
-  blocked: `${AT} ${META} font-medium text-right text-red opacity-0`,
+  blocked: `${AT} ${META} font-medium text-right text-danger opacity-0`,
   bar: `${STRIP} bg-ui`,
   headroom: `${STRIP} bg-(--c)/42 opacity-0`,
   fill: `${STRIP} bg-(--c) origin-left`,

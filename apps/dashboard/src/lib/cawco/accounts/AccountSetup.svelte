@@ -65,15 +65,16 @@
     putRouting,
   } from "#lib/cawco/stores/accounts.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
+  import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import {
     IconArrowUpRight,
     IconChevronRight,
-    IconSuccess,
     IconWarningTriangle,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -747,18 +748,12 @@
             class="group mark-line flex min-h-control-md items-center gap-space-3 rounded-sm px-space-3 type-label text-tx-2 transition-[background-color,color] duration-(--duration-base) ease-out @max-phone/setup:px-space-2 data-account-setup-done:text-tx data-cur:bg-ui data-cur:not-data-account-setup-done:text-accent"
             data-cur={place === step || undefined}
           >
-            {#if place < step}
-              <IconSuccess
-                aria-hidden="true"
-                class="size-icon-md flex-none text-green"
-              />
-            {:else}
-              <span
-                aria-hidden="true"
-                class="grid size-icon-md flex-none place-items-center after:size-space-2 after:rounded-pill after:bg-tx-2 after:transition-[background-color] after:duration-(--duration-base) after:ease-out group-data-cur:after:bg-accent"
-                data-box
-              ></span>
-            {/if}
+            <LiveDot
+              data-box
+              size="md"
+              status={place < step ? "done" : "idle"}
+              tone={place === step ? "accent" : undefined}
+            />
             <span
               data-slot="name"
               class="@max-phone/setup:group-not-data-cur:sr-only"
@@ -830,7 +825,7 @@
         {#if refused}
           <p
             data-slot="refused"
-            class="type-meta mt-space-3 text-red"
+            class="type-meta mt-space-3 text-danger"
             role="alert"
             in:appear
           >
@@ -911,7 +906,7 @@
             data-choice
             {...props}
             aria-disabled={free ? undefined : "true"}
-            class="select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-space-3 border-none border-current bg-transparent pr-space-4 pl-space-3 text-start text-inherit active:not-aria-disabled:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 aria-disabled:opacity-50"
+            class="select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-space-3 pr-space-4 pl-space-3 text-start text-inherit active:not-aria-disabled:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 aria-disabled:opacity-50"
             onclick={(event) => {
               if (free) {
                 choose(
@@ -978,29 +973,23 @@
       </h2>
     {/if}
     {#if joined || (signedIn > 0 && choice?.signin !== "device-code")}
-      <div
-        data-slot="signed-as"
-        class="mark-line mb-space-4 flex items-start gap-space-3 rounded-sm bg-bg px-space-4 py-space-3"
-        in:unfold
-        out:unfold
-      >
-        <span class="mark-cell"
-          ><IconSuccess
-            aria-hidden="true"
-            class="size-icon-md flex-none text-green"
-          /></span
-        >
-        {#if joined}
-          <span data-slot="joined" class="min-w-0 wrap-anywhere"
-            >{words.joined(email ?? accountsWords.signin.theAccount)}</span
-          >
-        {:else}
-          <span data-slot="signed-in" class="min-w-0 wrap-anywhere"
-            >{accountsWords.signin.signedInAs}
-            <b class="font-medium">{email ?? accountsWords.signin.theAccount}</b
-            ></span
-          >
-        {/if}
+      <div class="mb-space-4" in:unfold out:unfold>
+        <Alert.Root data-slot="signed-as" role="status" variant="success">
+          <Alert.Description>
+            {#if joined}
+              <span class="wrap-anywhere" data-slot="joined"
+                >{words.joined(email ?? accountsWords.signin.theAccount)}</span
+              >
+            {:else}
+              <span class="wrap-anywhere" data-slot="signed-in"
+                >{accountsWords.signin.signedInAs}
+                <b class="font-medium"
+                  >{email ?? accountsWords.signin.theAccount}</b
+                ></span
+              >
+            {/if}
+          </Alert.Description>
+        </Alert.Root>
       </div>
     {/if}
     {#if needsPlace}
@@ -1071,7 +1060,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1114,7 +1103,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={codex?.phase === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1141,16 +1130,13 @@
                 style:--area="name">{name}</b
               >
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-green data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-success data-warn:text-caution"
                 data-ok={done || undefined}
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
               >
                 {#if done}
-                  <IconSuccess
-                    aria-hidden="true"
-                    class="size-icon-sm text-green"
-                  /><span>{words.signedIn}</span>
+                  <LiveDot status="done" /><span>{words.signedIn}</span>
                 {:else if paste?.phase === "mismatch" || state === "mismatch"}
                   {@render someoneElse()}
                 {:else if !online}
@@ -1242,7 +1228,7 @@
               {#if paste?.problem}
                 <p
                   data-slot="row-problem"
-                  class="col-(--area) row-(--area) type-meta text-red"
+                  class="col-(--area) row-(--area) type-meta text-danger"
                   role="alert"
                   in:appear
                   style:--area="problem"
@@ -1252,7 +1238,7 @@
               {:else if paste?.phase === "mismatch"}
                 <p
                   data-slot="row-warn"
-                  class="col-(--area) row-(--area) type-meta text-orange"
+                  class="col-(--area) row-(--area) type-meta text-caution"
                   role="alert"
                   in:appear
                   style:--area="problem"
@@ -1282,7 +1268,7 @@
         >{words.howItShows}</span
       >
       <div class="flex max-w-90 min-w-0 items-center gap-space-3">
-        <AccountTile {hue} provider={choice?.provider ?? ""} size={28} />
+        <AccountTile {hue} provider={choice?.provider ?? ""} />
         <AccountName account={shown} />
       </div>
     </div>

@@ -48,7 +48,7 @@
     $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
 
   const name = $derived(type?.name ?? null);
 
@@ -257,12 +257,12 @@
       {name ? words.nameKept : words.nameRule}
     </p>
     {#if problemFor("name")}
-      <p class="type-meta text-red" in:appear>{problem}</p>
+      <p class="type-meta text-danger" in:appear>{problem}</p>
     {:else if duplicate}
-      <p class="type-meta text-red" in:appear>{duplicate}</p>
+      <p class="type-meta text-danger" in:appear>{duplicate}</p>
     {/if}
     {#if form.failed}
-      <p class="type-meta text-red" role="alert" in:appear>
+      <p class="type-meta text-danger" role="alert" in:appear>
         {form.failed}
       </p>
     {/if}

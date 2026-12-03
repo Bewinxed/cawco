@@ -50,6 +50,7 @@
   } from "#lib/cawco/stores/accounts.svelte.js";
   import { TabDraft } from "#lib/cawco/tab-draft.svelte.js";
   import { Button, buttonVariants } from "#lib/components/ui/button/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconLogout, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -61,7 +62,6 @@
     landedOn,
     settleHarness,
   } from "../harness-block.svelte";
-  import Check from "./Check.svelte";
   import DevicePanel from "./DevicePanel.svelte";
   import { DeviceFlow } from "./device.svelte";
   import {
@@ -365,7 +365,7 @@
           {#if word !== "signed-in"}
             <span
               data-slot="machine-state"
-              class="mark-line inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-orange"
+              class="mark-line inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-caution"
               data-parked={parked ? "" : undefined}
               data-state={word}
             >
@@ -450,10 +450,10 @@
                     {#if landedHere && flow.phase === "idle"}
                       <p
                         data-slot="landed"
-                        class="type-meta flex items-start gap-space-2 text-tx-2"
+                        class="mark-line type-meta flex items-start gap-space-2 text-tx-2"
                         role="status"
                       >
-                        <Check />
+                        <LiveDot size="md" status="done" />
                         <span>{landedHere}</span>
                       </p>
                     {/if}
@@ -496,7 +496,7 @@
                put away, until it is opened and tried again. -->
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-red"
+            class="col-span-full pb-space-2 type-meta text-danger"
             data-flip
             role="alert"
           >
@@ -506,7 +506,7 @@
         {#if refusals.get(place.key)}
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-red"
+            class="col-span-full pb-space-2 type-meta text-danger"
             data-flip
             role="alert"
           >

@@ -61,7 +61,7 @@
   let { rule, taken }: { rule: RuleRow | null; taken: string[] } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-yellow)";
+  const HUE = "var(--color-label-yellow)";
 
   let draft = $state<RuleDraft>(
     untrack(() => (rule ? draftOf(rule) : blankRule()))
@@ -358,7 +358,7 @@
         value={draft.watch}
       />
       {#if draft.watch !== "text" && draft.timing === "turn"}
-        <p class="type-meta text-orange" in:unfold out:unfold>
+        <p class="type-meta text-caution" in:unfold out:unfold>
           Reasoning is not kept once a turn is over. To watch thinking, fire on
           the message or the moment instead.
         </p>

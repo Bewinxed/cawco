@@ -19,10 +19,10 @@
   import { accountsWords } from "@cawco/core/words/accounts";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
   import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { quotedScreen } from "../signin-screen";
-  import Check from "./Check.svelte";
   import type { PasteSignin } from "./signin.svelte";
 
   let {
@@ -92,7 +92,7 @@
     role="alert"
     in:appear
   >
-    <p class="type-meta text-pretty wrap-anywhere text-red">
+    <p class="type-meta text-pretty wrap-anywhere text-danger">
       {sentence}
     </p>
     {#if lines}
@@ -181,12 +181,12 @@
   {:else if flow.phase === "signed-in"}
     <p
       data-slot="got"
-      class="type-meta flex items-start gap-space-2 self-start rounded-xs text-tx-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+      class="mark-line type-meta flex items-start gap-space-2 self-start rounded-xs text-tx-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
       role="status"
       tabindex="-1"
       bind:this={outcome}
     >
-      <Check />
+      <LiveDot size="md" status="done" />
       {#if got}
         <span>{got}</span>
       {:else}
@@ -201,7 +201,7 @@
   {:else if flow.phase === "mismatch"}
     <p
       data-slot="warn"
-      class="mark-line type-meta flex items-start gap-space-2 text-orange"
+      class="mark-line type-meta flex items-start gap-space-2 text-caution"
       role="alert"
       in:appear
     >

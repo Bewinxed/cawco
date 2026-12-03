@@ -2,9 +2,9 @@
   import type { FleetReportSection } from "@cawco/core/fleet";
   import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
-  import PendingContent, {
-    whileIdle,
-  } from "#lib/components/ui/button/pending-content.svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import {
     MachineRow,
     machineHue,
@@ -12,20 +12,14 @@
   } from "#lib/components/ui/machine-row/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import {
-    IconCheck,
-    IconInfo,
-    IconRefresh,
-    IconWarningTriangle,
-  } from "#lib/icons.js";
+  import { IconInfo, IconRefresh, IconWarningTriangle } from "#lib/icons.js";
   /**
    * Where one row has landed: "2/2 machines" on the row, and machine by
    * machine in the popover. A machine that refused it opens the full fault —
    * the same reading, remedy and retry the row's own alert gives — rather than
    * the raw string the machine printed.
    *
-   * The chip's glyph cross-fades between refused, landed everywhere and a
+   * The chip's live mark gives way (the house glyph swap) between refused, landed everywhere and a
    * sync on its way (--duration-fast) while its tint turns over --duration-slow.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -76,7 +70,10 @@
     pending: "Connecting",
   };
 
-  const glyph = $derived.by((): "fail" | "done" | "busy" | "none" => {
+  /** The chip's live mark for each of its glyphs. */
+  const GLYPH = { busy: "working", done: "done", fail: "failed" } as const;
+
+  const mark = $derived.by((): "fail" | "done" | "busy" | "none" => {
     if (syncing) {
       return "busy";
     }
@@ -118,24 +115,13 @@
       aria-hidden="true"
       class="group inline-grid w-icon-sm flex-none glyph-none:w-0 glyph-none:-me-space-1 motion-safe:transition-[width,margin] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
       data-box
-      data-glyph={glyph}
+      data-glyph={mark}
     >
-      <IconWarningTriangle
-        class="col-start-1 row-start-1 size-icon-sm flex-none opacity-0 group-glyph-fail:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-        data-for="fail"
-      />
-      <IconCheck
-        class="col-start-1 row-start-1 size-icon-sm flex-none opacity-0 group-glyph-done:opacity-100 motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-        data-for="done"
-      />
-      <Spinner
-        aria-hidden="true"
-        box="small"
-        class="col-start-1 row-start-1 flex-none"
-        data-for="busy"
-        reveal="glyph-busy"
-        role="presentation"
-      />
+      <GlyphSwap shows={mark === "none" ? null : mark}>
+        {#snippet glyph(shown)}
+          <LiveDot status={GLYPH[shown]} />
+        {/snippet}
+      </GlyphSwap>
     </span>
     <!-- A machine catching up ticks the count over rather than swapping it. -->
     <span data-slot="count" class="num text-inherit"
@@ -160,7 +146,7 @@
       {@const online = machine.status === "online"}
       <div data-slot="machine" class="flex flex-col gap-space-2">
         <div
-          class="flex min-h-control-lg items-center gap-space-3 rounded-sm px-space-2 py-space-2"
+          class="flex min-h-control-lg items-center gap-space-3 px-space-2 py-space-2"
         >
           <MachineRow
             hue={machineHue(index, online)}
@@ -173,37 +159,24 @@
           >
             {#snippet trailing()}
               {#if item?.state === "failed"}
-                <span data-slot="mark" class="inline-flex text-red"
-                  ><IconWarningTriangle class="size-icon-sm flex-none" /></span
-                >
+                <LiveDot data-slot="mark" status="failed" />
               {:else if item?.state === "applied"}
-                <span data-slot="mark" class="inline-flex text-tx-2"
-                  ><IconCheck class="size-icon-sm flex-none" /></span
-                >
+                <LiveDot data-slot="mark" status="done" />
               {:else}
                 {@const syncing = asked[machine.machineId] === true}
-                <button
-                  aria-busy={syncing || undefined}
-                  aria-disabled={syncing || undefined}
+                <Button
                   aria-label="Sync {machineLabel(machine.hostname)}"
                   data-slot="sync"
-                  class="select-none inline-flex h-space-6 items-center gap-space-1 rounded-sm px-space-2 type-label text-tx transition-control hover:enabled:bg-ui disabled:opacity-50 motion-safe:transition-control-press motion-safe:active:enabled:not-aria-busy:scale-(--press-scale)"
                   disabled={!online}
-                  onclick={whileIdle(
-                    () => syncing,
-                    () => resync(machine)
-                  )}
-                  style:--btn-icon="var(--spacing-icon-sm)"
-                  type="button"
-                >
-                  <PendingContent
-                    failed={refused[machine.machineId] !== undefined}
-                    icon={IconRefresh}
-                    label="Sync"
-                    pending={syncing}
-                    pendingLabel="Syncing…"
-                  />
-                </button>
+                  failed={refused[machine.machineId] !== undefined}
+                  icon={IconRefresh}
+                  label="Sync"
+                  onclick={() => resync(machine)}
+                  pending={syncing}
+                  pendingLabel="Syncing…"
+                  size="xs"
+                  variant="ghost"
+                />
               {/if}
             {/snippet}
           </MachineRow>
@@ -228,7 +201,7 @@
           <p
             data-rollout-chip-refused
             data-slot="note"
-            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-red"
+            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-danger"
             role="alert"
             in:appear
           >
