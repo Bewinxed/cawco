@@ -90,7 +90,6 @@ const EDGE_RECIPES = [
   ":(exclude)apps/dashboard/src/design.css",
   ":(exclude)apps/dashboard/src/app.css",
   ":(exclude)apps/dashboard/src/lib/components/ui/",
-  ":(exclude)apps/dashboard/src/lib/design-board/today/",
 ];
 const RULES: {
   name: string;

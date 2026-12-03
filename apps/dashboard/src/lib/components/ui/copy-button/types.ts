@@ -1,13 +1,11 @@
 import type { WithChildren, WithoutChildren } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { ButtonProps } from "#lib/components/ui/button/index.js";
-import type { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
 
 type CopyButtonPropsWithoutHTML = WithChildren<
   Pick<ButtonProps, "size" | "variant"> & {
     text: string;
     icon?: Snippet<[]>;
-    onCopy?: (status: UseClipboard["status"]) => void;
   }
 >;
 

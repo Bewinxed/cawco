@@ -43,22 +43,10 @@
         /** A generated table's other cells whose words wrap (an agent's block), on the row's spacing. */
         "view-wraps":
           "type-label num h-control-lg whitespace-normal border-b border-b-ui px-space-3 py-space-2 text-tx-2",
-        /** A matrix's cell, ruled from its neighbour on the left; its words wrap. */
-        matrix: "whitespace-normal border-ui-2 border-l px-space-4 py-space-2",
-        /** A matrix cell whose left rule goes where its row is a card. */
-        "matrix-stacks": "border-ui-2 border-l px-space-4 py-space-2",
-        /**
-         * `matrix-stacks` whose words wrap, and that sits right under the
-         * line above it in the card.
-         */
-        "matrix-stacks-under":
-          "whitespace-normal border-ui-2 border-l px-space-4 py-space-2",
       },
       rule: {
         /** A hairline over the cell. */
         top: "border-t border-t-ui",
-        /** A hairline over the cells of every row after another. */
-        between: "[tr+tr>&]:border-t [tr+tr>&]:border-t-ui",
       },
       ...tableColumn,
     },

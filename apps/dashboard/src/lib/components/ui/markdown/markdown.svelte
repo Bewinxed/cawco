@@ -38,7 +38,6 @@
 
   let {
     source,
-    invert = false,
     streaming = false,
     fades = false,
     look,
@@ -51,7 +50,6 @@
   }: MarkdownLooks &
     MarkdownSnippets & {
       source: string;
-      invert?: boolean;
       streaming?: boolean;
       /** Its prose root's own utilities, over the house prose (a surface whose
         type the prose takes, as the release notes' panel). */
@@ -201,12 +199,7 @@
 
 <div data-slot="md" class="contents">
   <Markdown
-    class={cn(
-      PROSE,
-      invert && "prose-invert",
-      markdownVariants({ look }),
-      className
-    )}
+    class={cn(PROSE, markdownVariants({ look }), className)}
     {animated}
     {code}
     {inlineCode}

@@ -5,17 +5,19 @@
  *
  * The house's own are the media and state conditions the components repeat:
  * hover only where a fine pointer can rest (Tailwind's own is `(hover:
- * hover)`), the pointer kinds, the two schemes, reduced transparency, and a
- * surface nobody can see (motion/rest.ts).
+ * hover)`), the pointer kinds, the two schemes and reduced transparency.
  *
- * The named ones: every `[data-<attr>="<value>"]` a component's selector
- * reads becomes `<attr>-<value>:` (`state-open:`, `tone-fail:`), so a class
- * names a state without an arbitrary variant. ARIA's true states are
- * Tailwind's own (`aria-expanded:`); each one the tree reads gets its false
- * branch here (`aria-expanded-false:`), and a non-boolean value its pair
- * (`aria-current-page:`). A variant once written is kept: the selectors
- * move from `<style>` into markup as the components are converted, and the
- * variant is what the markup then names.
+ * The named ones: a `[data-<attr>="<value>"]` state is `<attr>-<value>:`
+ * (`state-open:`, `tone-fail:`), so a class names a state without an
+ * arbitrary variant. ARIA's true states are Tailwind's own
+ * (`aria-expanded:`); a false branch is `aria-expanded-false:`, and a
+ * non-boolean value its pair (`aria-current-page:`). A state is a
+ * candidate when a component's selector reads it, the committed file
+ * already names it (its selector since moved into markup), or the lists
+ * below seed it; the file holds a candidate only while a class or a
+ * `@variant` rule in the tree names it, so a variant nothing uses goes. A
+ * class that names a state no selector reads and the file does not hold
+ * yet needs its pair in DATA_STATIC.
  *
  * The file is made formatted as `bun fmt` writes it (scripts/fmt.ts
  * `formatText`), so what is written is final.
@@ -37,6 +39,22 @@ const OUT = "src/lib/tokens/variants.css";
 /** The components, and the shared sheets beside them (spawn/ns-theme.css): every selector a state is read in. */
 const SOURCES = new Glob("src/lib/**/*.{svelte,css}");
 const ROUTES = new Glob("src/routes/**/*.svelte");
+/** Every file a class or a `@variant` rule can name a variant in. */
+const USES = new Glob("src/**/*.{svelte,ts,js,css}");
+/**
+ * A variant a class writes, `name:` or `name/group:`, with the utility or
+ * the next variant straight after it (a declaration's or a sentence's colon
+ * takes a space), and not an arbitrary property's (`[box-sizing:…]`) or a
+ * container's name (`@max-sm/stop-tray:`).
+ */
+const CLASS_VARIANT =
+  /(?<![\w[/@-])([a-z][a-z0-9-]*)(?:\/[\w-]+)?:(?=[\w[(*&!@-])/gu;
+/** A variant a stylesheet's `@variant name { … }` applies. */
+const AT_VARIANT = /@variant\s+([a-z][a-z0-9-]*)/gu;
+/** A prefix that takes a variant's name after it. */
+const PREFIX = /^(?:group|peer|not|in|has)-/u;
+/** A component's stylesheet, where `name:` is a declaration. */
+const STYLE = /<style\b[^>]*>[\s\S]*?<\/style>/gu;
 const PAIR = /\[(data|aria)-([a-z-]+)=["']?([a-z0-9-]+)["']?\]/gu;
 /** A variant the committed file names, however a printer spaced it. */
 const WRITTEN =
@@ -177,12 +195,6 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
-@custom-variant data-vertical {
-  &:where([data-orientation="vertical"]) {
-    @slot;
-  }
-}
-
 /* The theme class is the one switch (lib/theme.svelte.ts); a part of the
    page drawn in the other scheme says so with \`data-scheme\` (the design
    graph's stage), and what stands in it takes that scheme's look. */
@@ -205,11 +217,6 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
     @slot;
   }
 }
-
-
-/* A surface nobody can see (motion/rest.ts): a hidden tab, an element
-   scrolled out of view, an inert surface parked behind the one in front. */
-@custom-variant at-rest (&:where(:root[data-at-rest] *, [data-offscreen], [data-offscreen] *, [inert]:not([data-leaving]) *));
 
 /* A fluid tab held down by its own hit (components/ui/fluid-tabs TabItem):
    the press tints the whole segment, its trailing controls included; a
@@ -293,7 +300,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|at-rest|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|beside-ghost|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|details-marker|reordering|details-gliding|prose-root|prose-block|prose-heading|prose-block-heading|prose-item|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;
@@ -334,7 +341,36 @@ async function treePairs(): Promise<Pair[]> {
   return texts.flatMap(pairsIn);
 }
 
-/** The pairs the file already names: never dropped. */
+/**
+ * Every variant name a class or a `@variant` rule in the tree writes:
+ * `tone-fail:`, and under a prefix that takes a variant after it
+ * (`group-tone-fail/row:`, `peer-`, `not-`, `in-`, `has-`), the name
+ * after each prefix too. In a stylesheet only `@variant` names one.
+ */
+async function usedNames(): Promise<Set<string>> {
+  const paths = (await Array.fromAsync(USES.scan("."))).filter(
+    (path) => path !== OUT
+  );
+  const used = new Set<string>();
+  for (const path of paths) {
+    const text = await Bun.file(path).text();
+    const markup = path.endsWith(".css") ? "" : text.replace(STYLE, "");
+    for (const [, written = ""] of [
+      ...markup.matchAll(CLASS_VARIANT),
+      ...text.matchAll(AT_VARIANT),
+    ]) {
+      for (let name = written; name !== ""; name = name.replace(PREFIX, "")) {
+        used.add(name);
+        if (!PREFIX.test(name)) {
+          break;
+        }
+      }
+    }
+  }
+  return used;
+}
+
+/** The pairs the file already names: kept while something names them. */
 async function writtenPairs(): Promise<Pair[]> {
   const file = Bun.file(OUT);
   if (!(await file.exists())) {
@@ -370,9 +406,18 @@ for (const attr of ARIA_STATIC) {
 for (const { attr, value } of DATA_STATIC) {
   add({ kind: "data", attr, value });
 }
-const [written, read] = await Promise.all([writtenPairs(), treePairs()]);
+const [written, read, used] = await Promise.all([
+  writtenPairs(),
+  treePairs(),
+  usedNames(),
+]);
 for (const pair of [...written, ...read]) {
   add(pair);
+}
+for (const name of pairs.keys()) {
+  if (!used.has(name)) {
+    pairs.delete(name);
+  }
 }
 
 const named = [...pairs]

@@ -126,7 +126,6 @@
     portalProps,
     children,
     showCloseButton = true,
-    bodyClass,
     size,
     width,
     bodyPad,
@@ -142,8 +141,6 @@
       portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
       children: Snippet;
       showCloseButton?: boolean;
-      /** Classes for the content grid inside the raised body. */
-      bodyClass?: string;
       /**
        * Whether it holds the page (DESIGN.md, The Open Page Rule): false for
        * what only shows something (a diff), which stands over a live page
@@ -265,8 +262,7 @@
               tray.body(),
               body.grid(),
               headed &&
-                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-timeline-transcript-head",
-              bodyClass
+                "pt-(--dialog-room) phone:pt-(--dialog-room) scroll-timeline-transcript-head"
             )}
           >
             {@render children?.()}

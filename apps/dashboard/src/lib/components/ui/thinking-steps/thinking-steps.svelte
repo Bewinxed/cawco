@@ -11,18 +11,16 @@
 
   let {
     size,
-    defaultOpen = true,
     open,
     onOpenChange,
     class: className = "",
     ...rest
   }: Omit<Collapsible.RootProps, "open"> & {
     size?: SizeVariant;
-    defaultOpen?: boolean;
     open?: boolean;
   } = $props();
-  // Follows `defaultOpen`; a click overrides it until the prop changes.
-  let internalOpen = $derived(defaultOpen);
+  // Open until a click shuts it, unless the caller holds `open`.
+  let internalOpen = $state(true);
   const inherited = getSizeContext();
   const resolvedSize = $derived(size ?? inherited?.() ?? "default");
   setSizeContext(() => resolvedSize);

@@ -41,7 +41,7 @@
            drawn at 12px blurs into a blot on a 1x screen (the owner's pin 34
            on the well's Copy: "the icon is very distorted here … at this
            size"), and a 24px control holds a 16px glyph as the others do. */
-        xs: "h-6 mark-h-6 type-label [--mark-size:var(--spacing-icon-md)]",
+        xs: "h-control-xs mark-h-control-xs type-label [--mark-size:var(--spacing-icon-md)]",
         /* In a head control's compact form (side/head.ts, `data-form`), its
            words not drawn, it stands as its glyph: the mark box's sides
            round the glyph's cap-wide footprint make it the height's square,
@@ -54,10 +54,9 @@
            radius"): the default's recipe at the composer field's height. */
         composer: "h-control-md mark-h-control-md",
         icon: "size-control-md",
-        "icon-xs": "size-6 [--mark-size:var(--spacing-icon-md)]",
+        "icon-xs": "size-control-xs [--mark-size:var(--spacing-icon-md)]",
         "icon-sm":
           "size-control-sm glass-item:size-row-compact glass-item:[--mark-size:--spacing(4.5)]",
-        "icon-lg": "size-control-lg",
         /* A row's own square: the nav row's height (`--spacing-row`), for an
            action standing at the end of a row of the rail's (the sidebar
            header's Start session, beside the sheet's Close). */
@@ -100,7 +99,7 @@
       fit: {
         prompt: "rounded-sm type-label",
         "prompt-wide": "rounded-sm px-space-4 type-label",
-        "square-24": "h-6 w-6",
+        "square-24": "size-control-xs",
       },
       /** A control inset in a composer shell takes its concentric corner:
           the shell's radius less its inset and its edge; the prominent
@@ -126,7 +125,6 @@
       /** Pulled into what stands beside it, or set off from it. */
       margin: {
         "hairline-overlap": "-me-px",
-        "ghost-end": "-mr-1.5",
         "start-gap": "ml-2",
         "beside-num": "peer-data-num/place:ms-0",
       },
@@ -173,9 +171,6 @@
         unfilled: "control-open-clear",
         pressed: "",
       },
-      /** Set back while what it acts on is elsewhere (a page's Comment or
-          Draw mode): half strength, still pressable. */
-      dimmed: { true: "opacity-50" },
       /** A path, in the mono face at the label size. */
       face: { path: "font-mono font-normal type-label" },
       /** The last of a row of actions: its end padding moved to its start
@@ -305,7 +300,6 @@
     align,
     layout,
     expanded,
-    dimmed,
     face,
     toggle,
     figures,
@@ -357,7 +351,6 @@
         align,
         layout,
         expanded,
-        dimmed,
         face,
         toggle,
         figures,

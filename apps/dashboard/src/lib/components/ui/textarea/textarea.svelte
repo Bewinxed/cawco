@@ -13,7 +13,6 @@
       face: { mono: "font-mono" },
       text: {
         label: "type-label",
-        "pin-field": "group-data-sheet/pin:text-(length:--field-fs)",
       },
       height: { tall: "min-h-80" },
       /** An editor's field the reader may also stretch by its corner (a

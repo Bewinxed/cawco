@@ -949,9 +949,6 @@
    and it has no per-side style. Each is the shorthand itself, which sorts
    after every border utility of its variant, so it wins over the side's
    width and colour on the same element as the source rule did. */
-@utility border-t-none {
-  border-top: none;
-}
 @utility border-b-none {
   border-bottom: none;
 }
@@ -960,14 +957,6 @@
 }
 @utility border-r-none {
   border-right: none;
-}
-@utility border-s-none {
-  border-inline-start: none;
-}
-/* One side dashed, the others left as they are (`border-dashed` dashes all
-   four). */
-@utility border-t-dashed {
-  border-top-style: dashed;
 }
 
 /* No transition, as `transition: none` writes it: every longhand back to its
@@ -1113,9 +1102,6 @@
 @utility bg-system-canvas {
   background-color: Canvas;
 }
-@utility pointer-events-all {
-  pointer-events: all;
-}
 /* A foot sheet over the preview's well (the Comments sheet, a thread's or
    a new comment's sheet: PreviewPane, PinFloat): its cap the given percent of the well, and never taller
    than the well's room over a software keyboard, which lifts it by the
@@ -1134,12 +1120,6 @@
 @utility line-clamp-undo {
   -webkit-line-clamp: unset;
   line-clamp: none;
-}
-/* The meta size in the mono face as the `font` shorthand sets it: line
-   height normal, every other font subproperty reset. */
-@utility font-mono-meta {
-  --tw-sort: vertical-align;
-  font: var(--text-sm) var(--font-mono);
 }
 /* The box keywords Tailwind does not write (its `items-start` is
    `flex-start`), and the unsafe alignments. */
@@ -1186,16 +1166,8 @@
 @utility scroll-timeline-transcript-head {
   scroll-timeline: --transcript-head block;
 }
-/* A suggestion chip's tint, a mix per chip (`--tint`): the border takes the
-   fill's share at 1.5×, mixed in sRGB so the accent reads as if laid over
-   the surface. */
-@utility border-suggest-tint {
-  border-color: color-mix(
-    in srgb,
-    var(--color-accent) calc(var(--tint) * 1.5),
-    var(--color-bg)
-  );
-}
+/* A suggestion chip's tint, a mix per chip (`--tint`), mixed in sRGB so the
+   accent reads as if laid over the surface. */
 @utility bg-suggest-tint {
   background: color-mix(
     in srgb,
@@ -1666,10 +1638,6 @@
 @utility arc-ground {
   stroke: var(--ring-ground, var(--color-bg));
 }
-/* Svelte Flow's handle reads its colour off this property. */
-@utility xy-handle-brand {
-  --xy-handle-background-color: var(--color-accent);
-}
 /* ---- The transcript's columns. Every row kind lays out on these four
    edges, measured from the row's own inline start: the rail, the glyph cell
    a space-3 past it, the cell (tx-w-glyph), and the text column a space-2
@@ -2059,14 +2027,8 @@
 @utility w-vw-* {
   width: calc(--value(integer) * 1vw);
 }
-@utility pb-dvh-* {
-  padding-bottom: calc(--value(integer) * 1dvh);
-}
 @utility pb-vh-* {
   padding-bottom: calc(--value(integer) * 1vh);
-}
-@utility scroll-pb-dvh-* {
-  scroll-padding-bottom: calc(--value(integer) * 1dvh);
 }
 @utility h-x-height {
   height: 1ex;
@@ -2080,10 +2042,6 @@
 }
 @utility gap-word {
   gap: calc(1em * 0.25);
-}
-@utility translate-y-cap-lift {
-  --tw-translate-y: calc(1em * 0.1);
-  translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 @utility -translate-y-cap-lift {
   --tw-translate-y: calc(1em * -0.1);
@@ -3064,16 +3022,6 @@
    baseline, and a glyph beside it centres on the capitals' middle, as
    symbols do beside words (owner, 2026-11-24: equal padding round a
    button's words). */
-/* A chosen radio's mark: its edge in coral grown inward to leave a dot of
-   the ground on coral at its centre, one box drawn, so the dot is centred
-   in the ring at any pixel offset (a dot laid inside the ring as its own
-   box was rounded apart from it). */
-@utility radio-on {
-  border-style: solid;
-  border-color: var(--color-accent);
-  border-width: calc(var(--spacing) * 1.25);
-  background-color: var(--color-on-accent);
-}
 @utility mark-cap {
   --mark-edge: cap;
   --mark-band: 1cap;

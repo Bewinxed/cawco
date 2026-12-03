@@ -12,16 +12,8 @@
   import Motion from "./Motion.svelte";
   import Spacing from "./Spacing.svelte";
   import TypeSpecimen from "./TypeSpecimen.svelte";
-  import type { Pair } from "./type-pairs/pairs.js";
 
-  let {
-    foundation,
-    pair,
-  }: {
-    foundation: Foundation;
-    /** The font pair the board is set in: a new one reads the faces again. */
-    pair?: Pair;
-  } = $props();
+  let { foundation }: { foundation: Foundation } = $props();
 
   /** What the page computed for each specimen, read once after layout. */
   let readings = $state.raw(new Map<string, string>());
@@ -66,7 +58,7 @@
   };
 
   /** Reads every probe in one animation frame to avoid interleaved reflows. */
-  const readAll = (_pair: string | undefined) => (node: HTMLElement) => {
+  const readAll = (node: HTMLElement) => {
     const frame = requestAnimationFrame(() => {
       const read = new Map<string, string>();
       for (const one of node.querySelectorAll<HTMLElement>("[data-token]")) {
@@ -99,12 +91,9 @@
   const KIND_PREFIX =
     /^--(?:color|font-weight|font|text|leading|tracking|spacing|radius|shadow|duration|ease|breakpoint|container|layer)-/u;
 
-  /** The board's own names for a pair's faces (type-pairs/faces.css). */
-  const PAIR_PREFIX = /^Pair /u;
   /** The first family a face names. */
   const firstFace = (value: string | undefined) =>
-    value?.split(",")[0]?.replaceAll('"', "").replace(PAIR_PREFIX, "").trim() ??
-    "";
+    value?.split(",")[0]?.replaceAll('"', "").trim() ?? "";
 
   /**
    * Each type role: a line of what it sets in the product, and what it is
@@ -150,7 +139,7 @@
 {:else}
   <div
     class={flowing ? "columns-2 gap-space-4" : "flex flex-col gap-space-4"}
-    {@attach readAll(pair)}
+    {@attach readAll}
   >
     {#each foundation.shelves.filter((one) => one.names.length > 0) as shelf (shelf.title)}
       <div
@@ -310,7 +299,7 @@
       </div>
     {/each}
     {#if foundation.glyphs}
-      <TypeSpecimen {pair} />
+      <TypeSpecimen />
     {/if}
   </div>
 {/if}

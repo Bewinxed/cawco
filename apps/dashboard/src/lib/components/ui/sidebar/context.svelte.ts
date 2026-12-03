@@ -1,4 +1,4 @@
-import { getContext, setContext } from "svelte";
+import { setContext } from "svelte";
 import { IsMobile } from "#lib/hooks/is-mobile.svelte.js";
 
 type Getter<T> = () => T;
@@ -62,13 +62,4 @@ const SYMBOL_KEY = "scn-sidebar";
  */
 export function setSidebar(props: SidebarStateProps): SidebarState {
   return setContext(Symbol.for(SYMBOL_KEY), new SidebarState(props));
-}
-
-/**
- * Retrieves the `SidebarState` instance from the context. This is a class instance,
- * so you cannot destructure it.
- * @returns The `SidebarState` instance.
- */
-export function useSidebar(): SidebarState {
-  return getContext(Symbol.for(SYMBOL_KEY));
 }

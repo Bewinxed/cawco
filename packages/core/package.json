@@ -7,6 +7,7 @@
     "./decisions-spec": "./src/decisions-spec.json",
     "./views-spec": "./src/views-spec.json",
     "./blocks-spec": "./src/blocks-spec.json",
+    "./house-faces-coverage": "./src/house-faces.json",
     "./words/*": "./src/words/*.ts",
     "./*": "./src/*.ts"
   },
