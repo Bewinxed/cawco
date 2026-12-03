@@ -342,17 +342,56 @@ function familyClasses(tw: Tailwind, family: string): string[] {
   return classes;
 }
 
-/** Whether class `candidate` writes `var(token)` for a declaration that reaches `property` (a longhand, or its shorthand). */
+const SHADOW_NS = "--shadow";
+const SHADOW_PREFIX = `${SHADOW_NS}-`;
+
+/** Whether class `candidate` is a Tailwind v4 `shadow-<key>` utility matching `--shadow-<key>` (Tailwind v4 inlines shadow theme values into `--tw-shadow`). */
+export const isThemeShadowClass = (
+  tw: Tailwind,
+  candidate: string,
+  token: string
+): boolean => {
+  if (!token.startsWith(SHADOW_PREFIX)) {
+    return false;
+  }
+  const key = token.slice(SHADOW_PREFIX.length);
+  if (!tw.system.theme.namespace(SHADOW_NS).has(key)) {
+    return false;
+  }
+  const { base } = baseOf(candidate);
+  const [parsed] = tw.system.parseCandidate(base);
+  return (
+    parsed?.kind === "functional" &&
+    parsed.root === "shadow" &&
+    typeof parsed.value === "object" &&
+    parsed.value !== null &&
+    parsed.value.kind === "named" &&
+    parsed.value.value === key
+  );
+};
+
+/** Whether class `candidate` writes `var(token)` (or an inlined Tailwind v4 shadow token) for a declaration that reaches `property`. */
 const readsToken = (
   tw: Tailwind,
   candidate: string,
   token: string,
   property: string
-): boolean =>
-  (writtenBy(tw, candidate) ?? []).some(
-    (one) =>
-      reaches(one.property, property) && one.value.includes(`var(${token}`)
+): boolean => {
+  const written = writtenBy(tw, candidate) ?? [];
+  if (
+    written.some(
+      (one) =>
+        reaches(one.property, property) && one.value.includes(`var(${token}`)
+    )
+  ) {
+    return true;
+  }
+  return (
+    property === "box-shadow" &&
+    written.some((one) => reaches(one.property, "box-shadow")) &&
+    isThemeShadowClass(tw, candidate, token)
   );
+};
 
 /** Whether a declaration of `written` sets longhand `longhand`: itself, a shorthand of it, or a logical name of it. */
 export const reaches = (written: string, longhand: string): boolean =>
@@ -381,6 +420,66 @@ const NAMES_OF: Record<string, string[]> = {
   "border-bottom-left-radius": ["border-radius", "border-end-start-radius"],
   "font-size": ["font"],
   color: [],
+  "background-color": ["background"],
+  "border-top-width": [
+    "border",
+    "border-width",
+    "border-top",
+    "border-block-width",
+    "border-block-start-width",
+  ],
+  "border-right-width": [
+    "border",
+    "border-width",
+    "border-right",
+    "border-inline-width",
+    "border-inline-end-width",
+  ],
+  "border-bottom-width": [
+    "border",
+    "border-width",
+    "border-bottom",
+    "border-block-width",
+    "border-block-end-width",
+  ],
+  "border-left-width": [
+    "border",
+    "border-width",
+    "border-left",
+    "border-inline-width",
+    "border-inline-start-width",
+  ],
+  "border-top-color": [
+    "border",
+    "border-color",
+    "border-top",
+    "border-block-color",
+    "border-block-start-color",
+  ],
+  "border-right-color": [
+    "border",
+    "border-color",
+    "border-right",
+    "border-inline-color",
+    "border-inline-end-color",
+  ],
+  "border-bottom-color": [
+    "border",
+    "border-color",
+    "border-bottom",
+    "border-block-color",
+    "border-block-end-color",
+  ],
+  "border-left-color": [
+    "border",
+    "border-color",
+    "border-left",
+    "border-inline-color",
+    "border-inline-start-color",
+  ],
+  "outline-width": ["outline"],
+  "outline-color": ["outline"],
+  "box-shadow": [],
 };
 
 /**

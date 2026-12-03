@@ -33,6 +33,8 @@ const NAMESPACE: Record<TuneScale, string> = {
   radius: "--radius",
   "font-size": "--text",
   color: "--color",
+  "border-width": "--border-width",
+  shadow: "--shadow",
 };
 
 /** The theme namespaces a property's token can stand in, longest first: a type role is `--type-*`, a size `--text-*`. */
@@ -41,6 +43,8 @@ const NAMESPACES: Record<TuneScale, string[]> = {
   radius: ["--radius"],
   "font-size": ["--type", "--text", "--font-size"],
   color: ["--color"],
+  "border-width": ["--border-width"],
+  shadow: ["--shadow"],
 };
 
 /** The custom properties that name a scale's family in a project without Tailwind (the guides' rule for spacing, stage-host canvas guides.ts). */
@@ -49,6 +53,8 @@ const FAMILY: Record<TuneScale, RegExp> = {
   radius: /^--(?:radius|rounded)-[\w-]+$/u,
   "font-size": /^--(?:text|font-size|fs|type)-[\w-]+$/u,
   color: /^--colou?r-[\w-]+$/u,
+  "border-width": /^--border-width-[\w-]+$/u,
+  shadow: /^--shadow-[\w-]+$/u,
 };
 
 /** The scales the design manifest above the toolchain root lists (the repository's `design/manifest.json`, its `tune`); null where it lists none. */

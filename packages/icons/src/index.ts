@@ -47,6 +47,7 @@ export { default as IconAdd } from "~icons/solar/add-bold-duotone";
 export { default as IconAddLine } from "~icons/solar/add-line-duotone";
 /** Add machine, in Solar's linear cut among the popover's linear rows. */
 export { default as IconAddLinear } from "~icons/solar/add-linear";
+export { default as IconGapAcross } from "~icons/solar/align-horizontal-spacing-bold-duotone";
 export { default as IconAlignLeft } from "~icons/solar/align-left-bold-duotone";
 export { default as IconTextRightToLeftLinear } from "~icons/solar/align-right-linear";
 /*
@@ -72,6 +73,8 @@ export {
   default as IconArrowUpRight,
   default as IconExternalLinear,
 } from "~icons/solar/arrow-right-up-linear";
+/** Tune's Select parent on its Controls face (Select child is IconArrowDownDuotone). */
+export { default as IconArrowUpDuotone } from "~icons/solar/arrow-up-bold-duotone";
 export { default as IconArrowUp } from "~icons/solar/arrow-up-linear";
 /** What happened that nobody asked for: Caw's Notices section (CawPanel). */
 export { default as IconNotices } from "~icons/solar/bell-bold-duotone";
@@ -361,7 +364,20 @@ export { default as IconHook } from "~icons/solar/routing-2-bold-duotone";
 /** A design system: the project's look, written down (StarterCards' `system`). */
 /** A tab split under it (its menu's Split down). */
 export { default as IconSplitDown } from "~icons/solar/rows-2-bold-duotone";
+/*
+ * Tune (tsk-618) in a menu's bold-duotone cut: the mode menu's Tune where
+ * the tools have no room for its segments. Its Controls face's Gap and Type
+ * fields wear Solar's horizontal spacing and text; corners and the box's
+ * sides have no Solar glyph, and Tune draws its own (graph/tune/TuneGlyph.svelte).
+ */
+export { default as IconTune } from "~icons/solar/ruler-bold-duotone";
 export { default as IconRulerPen } from "~icons/solar/ruler-cross-pen-bold-duotone";
+/*
+ * Tune, the design graph's fourth tool beside Interact, Comment and Draw
+ * (tsk-618): Solar's ruler in the linear cut a bar's symbols wear, so it
+ * never reads as the Controls face's tuning glyph.
+ */
+export { default as IconTuneLinear } from "~icons/solar/ruler-linear";
 /** Two things weighed against each other: Jev. */
 export { default as IconJev } from "~icons/solar/scale-bold-duotone";
 export { default as IconServer } from "~icons/solar/server-2-bold-duotone";
@@ -419,6 +435,7 @@ export { default as IconSun } from "~icons/solar/sun-bold-duotone";
 export { default as IconTablet } from "~icons/solar/tablet-bold-duotone";
 export { default as IconTabletLinear } from "~icons/solar/tablet-linear";
 export { default as IconLab } from "~icons/solar/test-tube-bold-duotone";
+export { default as IconTypeSize } from "~icons/solar/text-bold-duotone";
 export { default as IconTextEmptyLinear } from "~icons/solar/text-cross-linear";
 /*
  * The Dials card's switch of the component's words (the owner's pin 14 on

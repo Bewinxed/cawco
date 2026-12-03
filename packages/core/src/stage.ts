@@ -838,8 +838,10 @@ export interface CanvasEdge {
 }
 
 /**
- * A property dial an agent declares on a canvas: a CSS variable on every
- * frame, or an arg re-rendered through `update`. `text` sets a line of
+ * A property dial an agent declares on a canvas: a story arg re-rendered
+ * through `update`, for a situation no press reaches. A value the person
+ * tunes (a padding, a corner, a colour) is his to click with Tune (core
+ * stage-tune.ts), never a dial. `text` sets a line of
  * words; `action` is a button whose press sets its arg to the count of
  * presses so far, so a story replays on it; `group` is the heading it
  * stands under in the design graph's Dials face.
@@ -853,7 +855,7 @@ export interface CanvasDial {
   name: string;
   options?: string[];
   step?: number;
-  target: { cssVar: string } | { arg: string };
+  target: { arg: string };
   unit?: string;
 }
 
@@ -1028,15 +1030,14 @@ const dialOf = (value: unknown): CanvasDial | undefined => {
   const kind = DIAL_KINDS.find((one) => one === value.kind);
   const name = textOf(value.name);
   const target = isRecord(value.target) ? value.target : undefined;
-  const cssVar = textOf(target?.cssVar);
   const arg = textOf(target?.arg);
-  if (!(kind && name && (cssVar || arg))) {
+  if (!(kind && name && arg)) {
     return;
   }
   return {
     kind,
     name,
-    target: cssVar ? { cssVar } : { arg: arg ?? "" },
+    target: { arg },
     ...withoutUndefined({
       group: textOf(value.group),
       label: textOf(value.label),
