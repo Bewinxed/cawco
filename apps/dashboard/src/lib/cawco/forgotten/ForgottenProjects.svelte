@@ -472,7 +472,7 @@
                       pending={busy}
                       pendingLabel={projectTrashWords.heldRetrying}
                       size="sm"
-                      variant="outline"
+                      variant="neutral"
                     />
                     <Button
                       aria-label={projectTrashWords.heldDeleteOne(one.name)}
@@ -620,7 +620,7 @@
                       pending={busy}
                       pendingLabel={projectEndWords.bringingBack}
                       size="sm"
-                      variant="outline"
+                      variant="neutral"
                     />
                     <Button
                       aria-label={projectEndWords.deleteOne(rowName(one))}

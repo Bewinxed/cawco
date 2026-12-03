@@ -24,8 +24,11 @@
     taken,
     down,
     onsaved,
+    variant = "neutral",
   }: {
     taken: string[];
+    /** Its trigger's role: the section's prominent action, or another. */
+    variant?: "primary" | "neutral";
     /** Why the hub cannot take a write, or null: the trigger and the submit
         are disabled on it and say it as their title. */
     down: string | null;
@@ -88,7 +91,7 @@
   }}
   bind:open={expanded}
 >
-  <WriteTrigger {down} icon={IconPlus} label={words.newDocument} />
+  <WriteTrigger {down} icon={IconPlus} label={words.newDocument} {variant} />
   <Popover.Content
     align="end"
     class="max-w-layer-room"
@@ -121,6 +124,7 @@
         </p>
       {/if}
       <Button
+        variant="primary"
         class="self-end"
         disabled={down !== null}
         failed={failed !== undefined}

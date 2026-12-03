@@ -48,7 +48,7 @@
       label={projectTrashWords.heldDismiss}
       onclick={ondismiss}
       size="sm"
-      variant="outline"
+      variant="neutral"
     />
   </AlertAction>
 </Alert>

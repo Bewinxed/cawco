@@ -244,7 +244,7 @@
         onclick={() => onretry(pin.id)}
         pending={retrying}
         size="sm"
-        variant="secondary"
+        variant="neutral"
       >
         <PendingContent icon={IconRefresh} pending={retrying} />
         <span>{said.tryAgain}</span>

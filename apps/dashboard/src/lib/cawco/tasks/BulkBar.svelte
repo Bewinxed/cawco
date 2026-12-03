@@ -155,7 +155,7 @@
       {/if}
     </span>
     {#if run.failed}
-      <Button onclick={onretry} size="sm" variant="outline"
+      <Button onclick={onretry} size="sm" variant="neutral"
         >{commonWords.tryAgain}</Button
       >
       <Button
@@ -212,8 +212,11 @@
             placeholder="label"
             bind:value={typed}
           />
-          <Button disabled={!labelOf(typed)} size="sm" type="submit"
-            >Label {picked.length}</Button
+          <Button
+            variant="primary"
+            disabled={!labelOf(typed)}
+            size="sm"
+            type="submit">Label {picked.length}</Button
           >
         </form>
         {#if labels.length > 0}

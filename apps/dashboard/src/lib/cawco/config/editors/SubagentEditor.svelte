@@ -232,7 +232,7 @@ You are a <role>, working in one repository at a time.
             disabled={saving}
             onclick={takeLatest}
             size="sm"
-            variant="outline"
+            variant="neutral"
           >
             {memoryWords.takeLatest}
           </Button>
@@ -243,7 +243,7 @@ You are a <role>, working in one repository at a time.
             pending={saving && forcing}
             pendingLabel={memoryWords.saving}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         </div>
       </div>

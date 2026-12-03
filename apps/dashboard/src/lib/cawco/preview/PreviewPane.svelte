@@ -22,7 +22,7 @@
     whileIdle,
   } from "#lib/components/ui/button/pending-content.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
@@ -44,7 +44,6 @@
   import { appear, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
-  import EmptyAsk from "../EmptyAsk.svelte";
   import DesignGraph from "../graph/DesignGraph.svelte";
   import { directionItems } from "../graph/graph-head";
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
@@ -317,21 +316,69 @@
     }
     return paneSubject.offerSession ? "askSession" : "start";
   });
+  /** A down state's ways back, as the kit's empty state draws them. */
+  interface DownWays {
+    byHand?: EmptyAct;
+    cant?: string;
+    onretry?: () => void;
+    primary?: EmptyAct;
+    secondary?: EmptyAct;
+  }
+  /** Its session, beside Try again, or the way by hand where it can't be asked here. */
+  const sessionOpen = $derived<EmptyAct | undefined>(
+    paneSubject.owner
+      ? {
+          href: paneSubject.fleet.sessionHref(paneSubject.owner.id),
+          label: previewWords.openSession(paneSubject.ownerName.mid),
+        }
+      : undefined
+  );
+  /**
+   * A frame that loaded no page, or the proxy's page naming the hop that
+   * failed: Try again (a reload of the frame), and the session that serves
+   * it.
+   */
+  const frameRetry = $derived<DownWays>({
+    onretry: previewFrame.retry,
+    secondary: paneSubject.offerSession ? sessionOpen : undefined,
+  });
+  /**
+   * A version that can't come back, or an unrecorded preview whose server
+   * stopped, fills again only as its session makes it again (The Empty
+   * Starts Work Rule): asked in that session's composer where it stands
+   * beside this pane, unsent, in `words`; else its session opened.
+   */
+  function askAgain(words: string): DownWays {
+    const composer = paneSubject.fleet.composer?.(instanceId);
+    return {
+      primary: {
+        label: previewWords.goneAskLabel(
+          composer?.agent ?? paneSubject.ownerName.mid
+        ),
+        onclick: () => composer?.ask(words),
+      },
+      cant: composer ? undefined : previewWords.goneCantAsk,
+      byHand: sessionOpen,
+    };
+  }
   /**
    * The down state's way back: a gone version asks its session to make it
    * again, a closed one opens its session, the rest Try again; none for a
    * machine or workspace the hub says is away, whose page loads by itself
    * as the hub's next word says it is back.
    */
-  const downAction = $derived.by(() => {
+  const downWays = $derived.by((): DownWays => {
     switch (previewFrame.down) {
       case "gone":
-        return goneAsk;
+        return askAgain(
+          previewWords.goneAskWords(paneSubject.artifact?.title ?? "")
+        );
       case "closed":
-        return closedOpen;
+        // A closed preview comes back only as its session shows it again: no Try again, its session where it isn't that session's own tab.
+        return { primary: paneSubject.offerSession ? sessionOpen : undefined };
       case "machine":
       case "workspace":
-        return previewFrame.hubHeld ? undefined : frameRetry;
+        return previewFrame.hubHeld ? {} : frameRetry;
       case "server":
       case "hub":
       case "reach":
@@ -517,88 +564,8 @@
   onmessage={pageWire.receive}
 />
 
-<!-- A frame that loaded no page, or the proxy's page naming the hop that
-     failed: Try again (a reload of the frame), and the session that serves
-     it, as the kit draws a link (Button `link`, as Caw's panel offers its
-     settings). -->
-{#snippet frameRetry()}
-  <div class="flex flex-wrap items-center gap-space-2">
-    <Button
-      icon={IconRefresh}
-      label={commonWords.tryAgain}
-      onclick={previewFrame.retry}
-      pending={previewFrame.retrying}
-      pendingLabel={previewWords.reloading}
-      size="sm"
-      variant="outline"
-    />
-    {#if paneSubject.offerSession && paneSubject.owner}
-      {@render sessionOpen()}
-    {/if}
-  </div>
-{/snippet}
-
-<!-- Its session, beside Try again, or the way by hand where it can't be asked here. -->
-{#snippet sessionOpen()}
-  {#if paneSubject.owner}
-    <Button
-      href={paneSubject.fleet.sessionHref(paneSubject.owner.id)}
-      pad="none"
-      label={previewWords.openSession(paneSubject.ownerName.mid)}
-      size="sm"
-      variant="link"
-    />
-  {/if}
-{/snippet}
-
-<!-- A closed preview comes back only as its session shows it again: no Try again, its session beside where it isn't that session's own tab. -->
-{#snippet closedOpen()}
-  {#if paneSubject.offerSession}
-    {@render sessionOpen()}
-  {/if}
-{/snippet}
-
-<!-- A version that can't come back, or an unrecorded preview whose server
-     stopped, fills again only as its session makes it again (The Empty
-     Starts Work Rule): asked in that session's composer where it stands
-     beside this pane, unsent, in `words`; else its session opened. -->
-{#snippet askAgain(words: string)}
-  {@const composer = paneSubject.fleet.composer?.(instanceId)}
-  <EmptyAsk
-    byHand={sessionOpen}
-    canStart={!!composer}
-    label={previewWords.goneAskLabel(
-      composer?.agent ?? paneSubject.ownerName.mid
-    )}
-    onask={() => composer?.ask(words)}
-    reason={previewWords.goneCantAsk}
-    size="sm"
-  />
-{/snippet}
-{#snippet goneAsk()}
-  {@render askAgain(
-    previewWords.goneAskWords(paneSubject.artifact?.title ?? "")
-  )}
-{/snippet}
-{#snippet unrecordedAsk()}
-  {@render askAgain(
-    previewWords.unrecordedAskWords(paneSubject.artifact?.title ?? "")
-  )}
-{/snippet}
-
-<!-- A stage that went down or never drew: Try again, and its own words
-     folded under Show details, as RowFault folds a machine's. -->
-{#snippet stageRetry()}
-  <Button
-    icon={IconRefresh}
-    label={sheetWords.tryAgain}
-    onclick={previewFrame.retry}
-    pending={previewFrame.retrying}
-    pendingLabel={sheetWords.tryingAgain}
-    size="sm"
-    variant="outline"
-  />
-{/snippet}
+<!-- A stage that went down or never drew: its own words folded under Show
+     details, as RowFault folds a machine's. -->
 {#snippet stageDetailsToggle()}
   <Button
     data-details
@@ -633,6 +600,7 @@
 {#snippet sendBar()}
   <!-- What of the page the session hasn't heard, picks and comments alike: one press sends it all. -->
   <Button
+    variant="primary"
     data-slot="send"
     aria-label={`${commentWords.send}, ${commentWords.heldWaiting(paneDoc.unsentCount)}`}
     onclick={() => paneSend.sendAll("panel-head")}
@@ -668,7 +636,7 @@
     pending={paneBrowser.browserActing}
     pendingLabel={holding ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    variant={holding ? "outline" : "default"}
+    variant={holding ? "neutral" : "primary"}
   />
 {/snippet}
 {#snippet controlMenu()}
@@ -1249,20 +1217,15 @@
         }}
         retrying={previewReach.probing}
         scene="preview-machine"
+        secondary={{
+          href: "/config/previews",
+          label: previewWords.previewSettings,
+        }}
         title={previewWords.cantBeReached}
       >
         {#snippet line()}
           {previewReach.unreachedBy?.said}
           {previewWords.tryingAgain}
-        {/snippet}
-        {#snippet action()}
-          <Button
-            href="/config/previews"
-            pad="none"
-            label={previewWords.previewSettings}
-            size="sm"
-            variant="link"
-          />
         {/snippet}
       </EmptyState>
     </div>
@@ -1377,7 +1340,11 @@
       transition:appear
     >
       <EmptyState
+        actionSize="sm"
         kind="failed"
+        retry={previewFrame.retry}
+        retrying={previewFrame.retrying}
+        retryingLabel={sheetWords.tryingAgain}
         scene="preview-server"
         title={paneSubject.served
           ? sheetWords.serverDownTitle(paneSubject.served.port)
@@ -1388,14 +1355,11 @@
             ? sheetWords.downLine(sheetWords.toolchains[staged.toolchain])
             : sheetWords.serverDownLine}
         {/snippet}
-        {#snippet action()}
-          <div class="flex flex-wrap items-center gap-space-2">
-            {@render stageRetry()}
-            {#if staged.message}
-              <!-- The stage's own words, as RowFault folds a machine's: under Show details. -->
-              {@render stageDetailsToggle()}
-            {/if}
-          </div>
+        {#snippet more()}
+          {#if staged.message}
+            <!-- The stage's own words, as RowFault folds a machine's: under Show details. -->
+            {@render stageDetailsToggle()}
+          {/if}
           {@render stageDetailsText(staged.message)}
         {/snippet}
       </EmptyState>
@@ -1411,8 +1375,18 @@
       transition:appear
     >
       <EmptyState
+        actionSize="sm"
         kind="failed"
+        retry={previewFrame.retry}
+        retrying={previewFrame.retrying}
+        retryingLabel={sheetWords.tryingAgain}
         scene="preview-stalled"
+        secondary={{
+          destructive: true,
+          icon: IconTrash,
+          label: sheetWords.remove,
+          onclick: stageCover.removeShown,
+        }}
         title={sheetWords.neverDrawnTitle}
       >
         {#snippet line()}
@@ -1420,21 +1394,11 @@
             Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
           )}
         {/snippet}
-        {#snippet action()}
-          <div class="flex flex-wrap items-center gap-space-2">
-            {@render stageRetry()}
-            <Button
-              icon={IconTrash}
-              label={sheetWords.remove}
-              onclick={stageCover.removeShown}
-              size="sm"
-              variant="ghost"
-            />
-            {#if stageCover.stageSaid}
-              <!-- The stage's own last words, folded as the down stage's are. -->
-              {@render stageDetailsToggle()}
-            {/if}
-          </div>
+        {#snippet more()}
+          {#if stageCover.stageSaid}
+            <!-- The stage's own last words, folded as the down stage's are. -->
+            {@render stageDetailsToggle()}
+          {/if}
           {@render stageDetailsText(stageCover.stageSaid)}
           <AskHere asker={stageCover.removeAsks} at="never-drawn-remove" />
         {/snippet}
@@ -1451,7 +1415,10 @@
       transition:appear
     >
       <EmptyState
-        action={unrecordedAsk}
+        actionSize="sm"
+        {...askAgain(
+          previewWords.unrecordedAskWords(paneSubject.artifact?.title ?? "")
+        )}
         kind="failed"
         scene="preview-gone"
         title={previewWords.unrecordedTitle}
@@ -1465,7 +1432,8 @@
   {#if previewFrame.down && (previewFrame.hubHeld || (!stageCover.unrecordedDown && stageCover.staged?.status !== "error" && !stageCover.neverDrawn))}
     <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it; a stage in error says it above. -->
     <FrameDown
-      action={downAction}
+      actionSize="sm"
+      {...downWays}
       class="absolute inset-0 pt-(--side-room,0px)"
       down={previewFrame.down}
       names={{
@@ -1473,6 +1441,8 @@
         port: paneSubject.downPort,
         server: serverBack,
       }}
+      retrying={previewFrame.retrying}
+      retryingLabel={previewWords.reloading}
       why={previewFrame.downWhy}
     />
   {/if}
@@ -1486,15 +1456,17 @@
       transition:appear
     >
       <EmptyState
+        actionSize="sm"
         kind="failed"
+        retry={previewFrame.retry}
+        retrying={previewFrame.retrying}
+        retryingLabel={previewWords.reloading}
         scene="preview-machine"
+        secondary={frameRetry.secondary}
         title={previewWords.notLoadedTitle}
       >
         {#snippet line()}
           {previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
-        {/snippet}
-        {#snippet action()}
-          {@render frameRetry()}
         {/snippet}
       </EmptyState>
     </div>
@@ -1682,7 +1654,7 @@
           pending={previewFrame.retrying}
           pendingLabel={previewWords.reloading}
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {:else if !paneNotice.failure && paneNotice.paneRefused}
         <Button
@@ -1692,7 +1664,7 @@
           pending={paneNotice.rerunning}
           pendingLabel={commonWords.tryingAgain}
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {/if}
     </div>

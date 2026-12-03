@@ -162,7 +162,7 @@
         data-connect-keep
         data-output-opener
         onclick={() => connect.openOutput()}
-        variant="outline">{connectWords.openOutput}</Button
+        variant="neutral">{connectWords.openOutput}</Button
       >
       <Button onclick={askStop} variant="destructive"
         >{connectWords.stopInstall}</Button

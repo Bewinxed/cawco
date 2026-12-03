@@ -351,6 +351,7 @@
               variant="ghost"
             />
             <Button
+              variant="primary"
               disabled={disabled ||
                 lfsAddressDraft.trim().length === 0 ||
                 lfsConnectionDraft.length === 0}

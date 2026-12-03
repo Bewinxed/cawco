@@ -461,7 +461,7 @@
           <ToggleGroup.Item value="phone">Phone 390, touch</ToggleGroup.Item>
         </ToggleGroup.Root>
       </div>
-      <Button label="Reset" onclick={reset} size="sm" variant="outline" />
+      <Button label="Reset" onclick={reset} size="sm" variant="neutral" />
     </div>
     {#if width === "phone"}
       {#key `${search}:${generation}`}

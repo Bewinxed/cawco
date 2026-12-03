@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import type { Component } from "svelte";
+  import type { SVGAttributes } from "svelte/elements";
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
@@ -66,6 +68,37 @@
     },
   });
 
+  /** One of an empty state's ways on, as data: the kit draws it in its role. */
+  export interface EmptyAct {
+    /** It removes or deletes: the destructive look in whichever place it stands. */
+    destructive?: boolean;
+    disabled?: boolean;
+    /** What it opens in place stands open. */
+    expanded?: boolean;
+    /** It opens a dialog or a menu. */
+    haspopup?: "dialog" | "menu";
+    /** Where it goes, for a way that is a page. */
+    href?: string;
+    /** Its glyph before its words. */
+    icon?: Component<SVGAttributes<SVGSVGElement>>;
+    /** Its words. */
+    label: string;
+    /** The press, with the button it came from (a popover hangs from it). */
+    onclick?: (anchor: HTMLElement) => void;
+    /** The work it started is running. */
+    pending?: boolean;
+    /** What it says while pending. */
+    pendingLabel?: string;
+    /** Why it is disabled. */
+    title?: string;
+  }
+
+  /** The look of a press the kit can't draw itself (`more`): its role's variant, at the block's action size. */
+  export interface EmptyActLook {
+    size: "sm" | undefined;
+    variant: "primary" | "neutral";
+  }
+
   type EmptyStateLooks = Pick<
     VariantProps<typeof emptyStateVariants>,
     "pad" | "actionWidth"
@@ -81,15 +114,16 @@
    *
    * Its kind sets the way on, so no empty stands without it (the HIG's
    * kinds; DESIGN.md, The Empty Starts Work Rule):
-   * - `empty` (no content, no selection, a first run): its `action`, the
-   *   work that would fill it, or where that can't start, why and the way
-   *   by hand (cawco/EmptyAsk);
+   * - `empty` (no content, no selection, a first run): its `primary`, the
+   *   work that would fill it, or where that can't start, why (`cant`) and
+   *   the way by hand (`byHand`);
    * - `no-results`: a search or a filter that found nothing: Clear search
-   *   (or Clear filter) first, then any `action`;
+   *   (or Clear filter) first, then any `secondary`;
    * - `offline`: what it needs isn't reachable: Try again first, then
-   *   where to fix it (`action`);
+   *   where to fix it (`secondary`);
    * - `failed`: a real failure, said as one, never as an empty: Try again
-   *   where a retry can help, and its recovery (`action`);
+   *   where a retry can help, and its recovery (`secondary`), or its way
+   *   back (`primary`);
    * - `waiting`: what fills it is under way (an install it waits on):
    *   nothing to press until it lands.
    *
@@ -97,9 +131,9 @@
    * Caw beside it, `caw`, where he has a part); a section's or a strip's
    * Solar duotone `icon`.
    */
-  import type { Component, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button, claimSeat } from "#lib/components/ui/button/index.js";
   import { IconRefresh } from "#lib/icons.js";
   import { cn } from "#lib/utils.js";
   import EmptyFigure from "./empty-figure.svelte";
@@ -122,42 +156,55 @@
         inline?: boolean;
       };
 
+  /*
+   * Its ways on are data, drawn by the kit in their roles (DESIGN.md,
+   * Empty states: "one primary action and a secondary only where it
+   * helps"): the first way is the primary button, any second the neutral
+   * one. Its kind's own way (Clear search, Try again) is the first, so a
+   * caller's action beside it is the second.
+   */
   type Way =
     | {
         kind?: "empty";
         /** The work that would fill it (The Empty Starts Work Rule). */
-        action: Snippet;
+        primary?: EmptyAct;
+        /** A second way, where it helps. */
+        secondary?: EmptyAct;
         clear?: never;
         retry?: never;
       }
     | {
         kind: "no-results";
-        /** Empties the search or lifts the filter. */
+        /** Empties the search or lifts the filter: the primary. */
         clear: () => void;
         /** Whether `clear` empties a search or lifts a filter. */
         cleared?: "search" | "filter";
-        action?: Snippet;
+        secondary?: EmptyAct;
+        primary?: never;
         retry?: never;
       }
     | {
         kind: "offline" | "failed";
-        /** Asks again. */
+        /** Asks again: the primary. */
         retry: () => void;
         /** Where to fix it, or the way back. */
-        action?: Snippet;
+        secondary?: EmptyAct;
+        primary?: never;
         clear?: never;
       }
     | {
         kind: "failed";
         retry?: never;
         /** The way back, where asking again can't help. */
-        action: Snippet;
+        primary?: EmptyAct;
+        secondary?: EmptyAct;
         clear?: never;
       }
     | {
         kind: "waiting";
         /** Something under way fills it, or makes it readable: nothing to press until it lands. */
-        action?: Snippet;
+        primary?: never;
+        secondary?: never;
         clear?: never;
         retry?: never;
       };
@@ -183,6 +230,25 @@
       title: string;
       /** `retry` is asking. */
       retrying?: boolean;
+      /** What Try again says while it asks, where the work names itself ("Reloading…"). */
+      retryingLabel?: string;
+      /**
+       * Why `primary` can't start, in a sentence (The Empty Starts Work
+       * Rule's second sentence): said in its place, over `byHand`.
+       */
+      cant?: string;
+      /** The way by hand while `primary` can't start: then the primary. */
+      byHand?: EmptyAct;
+      /** Its actions at the small size, in a small room of its own (a pane's down state). */
+      actionSize?: "sm";
+      /**
+       * What stands with its ways that the kit can't draw from data: starter
+       * cards, a form that unfolds, a popover's trigger, the harness's fix,
+       * a fault's own words under Show details. It is handed the look its
+       * press takes: the primary while no way above is drawn, else the
+       * neutral.
+       */
+      more?: Snippet<[EmptyActLook]>;
     };
 
   let {
@@ -191,12 +257,18 @@
     caw,
     title,
     line,
-    action,
+    primary,
+    secondary,
+    cant,
+    byHand,
+    actionSize,
+    more,
     kind = "empty",
     clear,
     cleared = "search",
     retry,
     retrying = false,
+    retryingLabel = commonWords.tryingAgain,
     inline = false,
     pad,
     actionWidth,
@@ -212,6 +284,27 @@
     return inline ? "inline" : "lead";
   }
   const look = $derived(lookOf());
+
+  /**
+   * The role of its first way: the primary where it fills a panel, the
+   * surface's one prominent act while it stands; the neutral in a section
+   * or a strip, one part of a surface whose own prominent act stands
+   * elsewhere (DESIGN.md, Empty states).
+   */
+  const firstRole = $derived<"primary" | "neutral">(
+    look === "scene" ? "primary" : "neutral"
+  );
+  /** A panel's empty holds its surface's primary while it stands (ui/button primary-seat). */
+  claimSeat(() => look === "scene");
+  /** The way drawn first: the kind's own, else the caller's (its by-hand way while it can't start). */
+  const first = $derived(
+    clear ?? retry ?? (cant === undefined ? primary : byHand)
+  );
+  /** The look `more`'s press takes: the first way's role while no way is drawn before it. */
+  const moreLook = $derived<EmptyActLook>({
+    variant: first || secondary ? "neutral" : firstRole,
+    size: actionSize,
+  });
 </script>
 
 {#snippet why()}
@@ -220,6 +313,25 @@
   {:else if line}
     {@render line()}
   {/if}
+{/snippet}
+
+{#snippet act(one: EmptyAct, variant: "primary" | "neutral")}
+  <Button
+    aria-expanded={one.expanded}
+    aria-haspopup={one.haspopup}
+    disabled={one.disabled}
+    href={one.href}
+    icon={one.icon}
+    label={one.label}
+    onclick={one.onclick &&
+      ((event: MouseEvent & { currentTarget: HTMLElement }) =>
+        one.onclick?.(event.currentTarget))}
+    pending={one.pending}
+    pendingLabel={one.pendingLabel}
+    size={actionSize}
+    title={one.title}
+    variant={one.destructive ? "destructive" : variant}
+  />
 {/snippet}
 
 {#snippet ways()}
@@ -234,20 +346,37 @@
           ? commonWords.clearFilter
           : commonWords.clearSearch}
         onclick={clear}
-        variant="outline"
+        size={actionSize}
+        variant={firstRole}
       />
-    {/if}
-    {#if retry}
+    {:else if retry}
       <Button
         icon={IconRefresh}
         label={commonWords.tryAgain}
         onclick={retry}
         pending={retrying}
-        pendingLabel={commonWords.tryingAgain}
-        variant="outline"
+        pendingLabel={retryingLabel}
+        size={actionSize}
+        variant={firstRole}
       />
+    {:else if cant !== undefined}
+      <!-- Why the work can't start, in its own meta line over the way by hand. -->
+      <p
+        class="w-full max-w-ch-60 type-meta text-tx-2 text-pretty"
+        data-empty-cant
+      >
+        {cant}
+      </p>
+      {#if byHand}
+        {@render act(byHand, firstRole)}
+      {/if}
+    {:else if primary}
+      {@render act(primary, firstRole)}
     {/if}
-    {@render action?.()}
+    {#if secondary}
+      {@render act(secondary, "neutral")}
+    {/if}
+    {@render more?.(moreLook)}
   </div>
 {/snippet}
 

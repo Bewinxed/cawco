@@ -170,7 +170,7 @@
                       onflow({ kind: "interrupt", agentId: agent.id })}
                     size="xs"
                     type="button"
-                    variant="outline"
+                    variant="neutral"
                   />
                 {/if}
               </li>
@@ -229,6 +229,7 @@
           variant="ghost"
         />
         <Button
+          variant="primary"
           disabled={disabled || !ready}
           label={title}
           pending={flow.sending}
@@ -243,11 +244,12 @@
             onclick={() => onflow({ kind: "callOff" })}
             size="sm"
             type="button"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       {:else}
         <Button
+          variant="primary"
           label={stepWords.done}
           onclick={() => onflow({ kind: "close" })}
           size="sm"

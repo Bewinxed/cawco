@@ -21,7 +21,6 @@
   import StarterCards from "#lib/cawco/project/StarterCards.svelte";
   import type { ProjectStarter } from "#lib/cawco/project-tasks.js";
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import DecisionPage from "./DecisionPage.svelte";
@@ -151,7 +150,7 @@
                   <CawSeat {lead} {projectId} {projectName} size={80} />
                 </div>
               {/snippet}
-              {#snippet action()}
+              {#snippet more()}
                 <!-- The ask is a starter: it opens his panel with its words
                      in his composer, nothing sent. -->
                 <StarterCards
@@ -166,15 +165,12 @@
             <EmptyState
               line={words.emptySession}
               scene="decisions"
+              primary={{
+                label: words.newSession,
+                onclick: () => newSession({ projectId }),
+              }}
               title={words.empty}
-            >
-              {#snippet action()}
-                <Button
-                  onclick={() => newSession({ projectId })}
-                  variant="outline">{words.newSession}</Button
-                >
-              {/snippet}
-            </EmptyState>
+            />
           </div>
         {:else}
           <DecisionsList

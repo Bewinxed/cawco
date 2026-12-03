@@ -73,7 +73,7 @@
       <span
         class="flex flex-col items-start gap-space-1 group-data-[align=center]/offer:items-center"
       >
-        <Button onclick={() => onKey(key)} size="sm" variant="outline"
+        <Button onclick={() => onKey(key)} size="sm" variant="neutral"
           >{words.key}</Button
         >
         <span class="type-meta text-tx-2 text-pretty">{words.keyCost}</span>
@@ -82,7 +82,7 @@
     <Button
       onclick={() => continueInNewSession(source)}
       size="sm"
-      variant="outline">{words.other}</Button
+      variant="neutral">{words.other}</Button
     >
   </div>
 {/if}

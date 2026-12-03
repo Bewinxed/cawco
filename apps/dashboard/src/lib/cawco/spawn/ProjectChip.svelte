@@ -184,11 +184,12 @@
             draft = null;
           }}
           size="sm"
-          variant="outline"
+          variant="neutral"
         >
           {spawnWords.form.back}
         </Button>
         <Button
+          variant="primary"
           disabled={!(draft.name.trim() && draft.path.trim())}
           failed={createError !== ""}
           label={spawnWords.project.create}

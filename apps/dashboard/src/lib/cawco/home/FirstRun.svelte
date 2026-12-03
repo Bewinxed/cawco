@@ -345,7 +345,7 @@
                 onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
                   act.run(event.currentTarget)}
                 size="sm"
-                variant={next === one.id ? "default" : "outline"}
+                variant={next === one.id ? "primary" : "neutral"}
               />
               {#if one.id === "relay"}
                 <Button

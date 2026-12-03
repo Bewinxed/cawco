@@ -40,7 +40,7 @@
     scene="board"
     title="Nothing on the board yet"
   >
-    {#snippet action()}
+    {#snippet more()}
       {#if starters.length > 0 && !open}
         <StarterCards onpick={onstarter} {starters} />
       {/if}

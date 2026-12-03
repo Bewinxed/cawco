@@ -44,7 +44,7 @@
       label={started ? "Open" : "Set up"}
       onclick={onopen}
       size="sm"
-      variant="outline"
+      variant="neutral"
     />
   </span>
 </div>

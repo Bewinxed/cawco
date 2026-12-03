@@ -19,20 +19,15 @@ import ButtonOnPanel from "./button-on-panel.svelte";
 export default {
   title: "Kit/Button",
   component: Button,
-  args: { label: "Start a session" },
+  args: { variant: "primary", label: "Start a session" },
 };
 
 /** The one primary action on the screen: start a session. */
 export const Primary = {};
 
-/** A second action beside the primary, edged. */
-export const Edged = {
-  args: { variant: "outline", label: "Open in a new tab" },
-};
-
-/** A quieter action on a recessed ground. */
-export const Quiet = {
-  args: { variant: "secondary", label: "Copy the session's link" },
+/** Every other action, beside the primary or alone: the neutral button. */
+export const Neutral = {
+  args: { variant: "neutral", label: "Open in a new tab" },
 };
 
 /** An action that stands as its words alone until the pointer reaches it. */
@@ -86,7 +81,7 @@ export const CapsuleGlyphAlone = {
   args: {
     shape: "capsule",
     size: "icon",
-    variant: "outline",
+    variant: "neutral",
     label: undefined,
     icon: IconPlus,
     "aria-label": "New task",
@@ -95,12 +90,12 @@ export const CapsuleGlyphAlone = {
 
 /** A small action in a row's trailing edge. */
 export const Small = {
-  args: { variant: "outline", size: "sm", label: "Retry" },
+  args: { variant: "neutral", size: "sm", label: "Retry" },
 };
 
 /** The smallest action, beside meta text. */
 export const ExtraSmall = {
-  args: { variant: "outline", size: "xs", label: "Undo" },
+  args: { variant: "neutral", size: "xs", label: "Undo" },
 };
 
 /** The large action that opens a phone sheet's foot. */
@@ -119,7 +114,7 @@ export const Sending = {
 
 /** The action's last try failed, its words back with no check. */
 export const Failed = {
-  args: { variant: "outline", label: "Push the branch", failed: true },
+  args: { variant: "neutral", label: "Push the branch", failed: true },
 };
 
 /** An action that can't be taken yet. */
@@ -142,7 +137,7 @@ export const PressFails = {
   component: ButtonFixture,
   args: {
     flow: "fails",
-    variant: "outline",
+    variant: "neutral",
     label: "Push the branch",
     pendingLabel: "Pushing",
     failedLabel: "Push failed",
@@ -168,7 +163,7 @@ export const PressToPin = {
   component: ButtonFixture,
   args: {
     flow: "icon",
-    variant: "outline",
+    variant: "neutral",
     icon: IconPin,
     iconFrom: "end",
     label: "Pin to the rail",

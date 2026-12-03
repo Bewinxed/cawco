@@ -70,9 +70,10 @@
       icon={IconPlus}
       label="New session"
       size={large ? "lg" : "sm"}
-      variant="outline"
+      variant="neutral"
     />
     <Button
+      variant="primary"
       icon={IconPlus}
       label="New session"
       size={large ? "default" : "xs"}
@@ -103,7 +104,7 @@
   <section class="relative min-h-40 w-64 max-w-full contain-layout">
     <h3 class="type-meta text-tx-2">Menu item</h3>
     <DropdownMenu.Root open>
-      <DropdownMenu.Trigger variant="outline"
+      <DropdownMenu.Trigger variant="neutral"
         ><IconFolder /><span>Folder</span></DropdownMenu.Trigger
       >
       <DropdownMenu.Content

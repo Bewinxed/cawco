@@ -68,7 +68,7 @@
     if (asked?.grant) {
       return "grant";
     }
-    return asked?.destructive ? "destructive" : "default";
+    return asked?.destructive ? "destructive" : "primary";
   });
   let running = $state(false);
   /** Why the last run was refused (the question stays), or null. */

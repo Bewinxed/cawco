@@ -4,12 +4,10 @@
    * for one (The Empty Starts Work Rule); with no machine online it says
    * why, and the page's own Add by hand.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
   import {
     EmptyState,
     type FigureScene,
   } from "#lib/components/ui/empty/index.js";
-  import EmptyAsk from "../EmptyAsk.svelte";
   import {
     askLabel,
     askNewSession,
@@ -35,17 +33,14 @@
   } = $props();
 </script>
 
-<EmptyState {line} {scene} {title}>
-  {#snippet action()}
-    <EmptyAsk
-      canStart={sessionCanStart()}
-      label={askLabel(FLEET_ASKS[ask].what)}
-      onask={(anchor) => askNewSession(FLEET_ASKS[ask].words, anchor)}
-      reason={NO_SESSION_CAN_START}
-    >
-      {#snippet byHand()}
-        <Button href={add.href} label={add.label} variant="outline" />
-      {/snippet}
-    </EmptyAsk>
-  {/snippet}
-</EmptyState>
+<EmptyState
+  byHand={add}
+  cant={sessionCanStart() ? undefined : NO_SESSION_CAN_START}
+  {line}
+  primary={{
+    label: askLabel(FLEET_ASKS[ask].what),
+    onclick: (anchor) => askNewSession(FLEET_ASKS[ask].words, anchor),
+  }}
+  {scene}
+  {title}
+/>

@@ -197,7 +197,7 @@
           pending={asking}
           pendingLabel={commentWords.askingAgain}
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
     {/if}

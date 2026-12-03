@@ -437,11 +437,12 @@
         size="icon-composer"
         style="--btn-icon: var(--spacing-icon-md)"
         type="submit"
-        variant="outline"
+        variant="neutral"
       />
       {#if primary}
         <span class="flex flex-none overflow-hidden">
           <Button
+            variant="primary"
             data-primary
             {failed}
             label={primary.label}

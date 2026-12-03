@@ -523,7 +523,7 @@
             class="mt-space-2"
             onclick={() => read(taskId)}
             size="sm"
-            variant="outline">Retry</Button
+            variant="primary">Retry</Button
           >
         </AlertDescription>
       </Alert>

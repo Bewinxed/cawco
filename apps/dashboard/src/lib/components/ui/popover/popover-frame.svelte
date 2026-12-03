@@ -30,7 +30,7 @@
   <Popover.Root open>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <Button {...props} variant="outline">Open</Button>
+        <Button {...props} variant="neutral">Open</Button>
       {/snippet}
     </Popover.Trigger>
     <Popover.Content

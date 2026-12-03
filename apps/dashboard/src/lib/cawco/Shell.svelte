@@ -1460,7 +1460,7 @@
 <a
   data-slot="skip"
   class={buttonVariants({
-    variant: "outline",
+    variant: "neutral",
     class:
       "sr-only z-(--z) focus:not-sr-only focus:absolute focus:start-space-4 focus:top-space-4",
   })}

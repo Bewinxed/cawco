@@ -23,7 +23,6 @@
   import { crossIn, rise } from "#lib/platform/motion/curves.svelte.js";
   import ChatgptOffer from "../accounts/ChatgptOffer.svelte";
   import { stopWords } from "../accounts/switch.svelte";
-  import EmptyAsk from "../EmptyAsk.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
   import { provideMarkdownBlocks } from "../markdown-blocks";
   import { provideSessionHere } from "../session-here";
@@ -599,20 +598,17 @@
       <EmptyState
         line={EMPTY_LINES.transcript}
         scene="transcript"
+        primary={{
+          label: firstAskLabel(session.harness),
+          onclick: (anchor) =>
+            askFirst(
+              session.instanceId,
+              paneDrafts.has(session.instanceId),
+              anchor
+            ),
+        }}
         title="No messages yet"
-      >
-        {#snippet action()}
-          <EmptyAsk
-            label={firstAskLabel(session.harness)}
-            onask={(anchor) =>
-              askFirst(
-                session.instanceId,
-                paneDrafts.has(session.instanceId),
-                anchor
-              )}
-          />
-        {/snippet}
-      </EmptyState>
+      />
     </div>
   {/if}
 
@@ -646,7 +642,7 @@
         data-retry
         onclick={() => readOlderPage(session.instanceId)}
         size="sm"
-        variant="outline"
+        variant="neutral"
       >
         {commonWords.tryAgain}
       </Button>

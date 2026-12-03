@@ -419,7 +419,7 @@
                     data-slot="port"
                     aria-label="Port 22. Change the port"
                     class={buttonVariants({
-                      variant: "outline",
+                      variant: "neutral",
                       class:
                         "mark-line col-start-1 row-start-1 w-full gap-space-1 type-body",
                     })}
@@ -533,7 +533,7 @@
               onclick={addOverSsh}
               {pending}
               pendingLabel="Adding…"
-              variant="default"
+              variant="primary"
             />
           </div>
         {:else}
@@ -557,7 +557,7 @@
                   pending={rereading}
                   pendingLabel="Reading…"
                   size="sm"
-                  variant="outline"
+                  variant="neutral"
                 />
               </div>
             {:else}
@@ -677,7 +677,7 @@
               data-copied={copied || undefined}
               disabled={!line || copied}
               onclick={copyCommand}
-              variant="default"
+              variant="primary"
             >
               <span class="grid" data-box>
                 <span

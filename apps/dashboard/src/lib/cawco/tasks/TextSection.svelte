@@ -99,7 +99,7 @@
           pending={saving}
           pendingLabel="Saving…"
           size="sm"
-          variant="outline"
+          variant="primary"
         />
       </div>
     </div>

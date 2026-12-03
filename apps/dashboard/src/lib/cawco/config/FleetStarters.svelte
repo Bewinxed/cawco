@@ -16,7 +16,6 @@
   import type { Component } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
-  import EmptyAsk from "../EmptyAsk.svelte";
   import {
     askLabel,
     askNewSession,
@@ -63,19 +62,15 @@
 </script>
 
 <EmptyState
+  cant={sessionCanStart() ? undefined : NO_SESSION_CAN_START}
   line={EMPTY_LINES.starters(kind, sessionCanStart())}
+  primary={{
+    label: askLabel(FLEET_ASKS[kind].what),
+    onclick: (anchor) => askNewSession(FLEET_ASKS[kind].words, anchor),
+  }}
   scene={kind}
   {title}
->
-  {#snippet action()}
-    <EmptyAsk
-      canStart={sessionCanStart()}
-      label={askLabel(FLEET_ASKS[kind].what)}
-      onask={(anchor) => askNewSession(FLEET_ASKS[kind].words, anchor)}
-      reason={NO_SESSION_CAN_START}
-    />
-  {/snippet}
-</EmptyState>
+/>
 <RowList {label}>
   {#each starters as starter (starter.title)}
     <SectionRow
@@ -93,7 +88,7 @@
           pending={acts.seeding === starter.title}
           pendingLabel="Adding…"
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {/snippet}
       {#snippet below()}
@@ -108,7 +103,7 @@
   {/each}
 </RowList>
 <div>
-  <Button href="/config/{kind}/new" variant="outline">
+  <Button href="/config/{kind}/new" variant="neutral">
     Or write one from scratch
   </Button>
 </div>

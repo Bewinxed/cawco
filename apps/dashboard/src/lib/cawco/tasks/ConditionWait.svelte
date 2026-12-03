@@ -225,7 +225,7 @@
         onclick={markMet}
         pending={acting === "met"}
         size="xs"
-        variant="secondary"
+        variant="primary"
       />
       <Button
         disabled={acting !== null}
@@ -244,7 +244,7 @@
           onclick={keepChecking}
           pending={acting === "keep"}
           size="xs"
-          variant="secondary"
+          variant="neutral"
         />
       {:else if standing === "failing"}
         <Button
@@ -253,7 +253,7 @@
           onclick={checkAgain}
           pending={acting === "again"}
           size="xs"
-          variant="secondary"
+          variant="neutral"
         />
       {:else if standing === "paused"}
         <Button
@@ -262,7 +262,7 @@
           onclick={resume}
           pending={acting === "resume"}
           size="xs"
-          variant="secondary"
+          variant="neutral"
         />
       {/if}
       {#if own}

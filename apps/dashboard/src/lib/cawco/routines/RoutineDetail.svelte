@@ -341,7 +341,7 @@
               )}
             pending={conditionActing === "met"}
             size="xs"
-            variant="secondary"
+            variant="primary"
           />
           <Button
             disabled={conditionActing !== null}
@@ -372,7 +372,7 @@
               )}
             pending={conditionActing === "again"}
             size="xs"
-            variant="secondary"
+            variant="neutral"
           />
           {#if condition.state !== "met"}
             <Button

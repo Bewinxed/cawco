@@ -9,8 +9,7 @@
    * panel's empty with the machines figure; in one section of a page or a
    * form, the section's glyph form.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { IconLaptop } from "#lib/icons.js";
   import { connect } from "../connect/installs.svelte";
 
@@ -23,24 +22,26 @@
     /** It is all its page shows. */
     fills?: boolean;
   } = $props();
+
+  const primary: EmptyAct = {
+    haspopup: "dialog",
+    label: connectWords.addMachine,
+    onclick: (anchor) => connect.openNew(anchor),
+  };
 </script>
 
-{#snippet action()}
-  <Button
-    aria-haspopup="dialog"
-    label={connectWords.addMachine}
-    onclick={(event) => connect.openNew(event.currentTarget)}
-    variant="outline"
-  />
-{/snippet}
-
 {#if fills}
-  <EmptyState {action} {line} scene="machines" title={commonWords.noMachines} />
+  <EmptyState
+    {line}
+    {primary}
+    scene="machines"
+    title={commonWords.noMachines}
+  />
 {:else}
   <EmptyState
-    {action}
     icon={IconLaptop}
     {line}
+    {primary}
     title={commonWords.noMachines}
   />
 {/if}

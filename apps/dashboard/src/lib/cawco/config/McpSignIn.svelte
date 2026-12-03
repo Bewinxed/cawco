@@ -85,7 +85,7 @@
       pending={starting}
       pendingLabel={words.startingSignIn}
       size="sm"
-      variant="outline"
+      variant="neutral"
     />
   {/if}
   <RowFault data-sign-in-fault again={signIn} reason={problem} />

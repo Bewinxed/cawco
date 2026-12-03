@@ -100,12 +100,12 @@ function offer(minutes: number): void {
       toast: "flex-wrap",
       content: "basis-full",
       actionButton: buttonVariants({
-        variant: "default",
+        variant: "primary",
         size: "sm",
         class: "rounded-sm [--toast-button-margin-start:0]",
       }),
       cancelButton: buttonVariants({
-        variant: "secondary",
+        variant: "neutral",
         size: "sm",
         class: "rounded-sm",
       }),

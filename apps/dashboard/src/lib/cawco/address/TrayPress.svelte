@@ -2,7 +2,9 @@
   /**
    * One of a tray's presses as its button: the words morph in their held
    * box, and a press that opens another page carries ↗ at its end.
-   * `primary` marks the tray's one primary (data-tray-primary).
+   * `primary` marks the tray's one primary (data-tray-primary), drawn as
+   * the primary button unless `variant` says otherwise (a failure's quiet
+   * way out); every other press is the neutral button.
    */
   import {
     Button,
@@ -35,7 +37,7 @@
   disabled={press.disabled}
   onclick={press.act}
   {size}
-  {variant}
+  variant={variant ?? (primary ? "primary" : "neutral")}
 >
   <MorphText text={press.label} />
   {#if press.away}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { shellWords } from "@cawco/core/words/shell";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   /**
    * Any route that fails, or any path nothing answers, lands here inside the
@@ -25,10 +24,7 @@
     line={missing
       ? `Nothing is at ${page.url.pathname}.`
       : `${page.error?.message}`}
+    primary={{ href: "/session", label: "Go to sessions" }}
     title={missing ? shellWords.pageNotFound : shellWords.somethingWentWrong}
-  >
-    {#snippet action()}
-      <Button href="/session" label="Go to sessions" />
-    {/snippet}
-  </EmptyState>
+  />
 </div>

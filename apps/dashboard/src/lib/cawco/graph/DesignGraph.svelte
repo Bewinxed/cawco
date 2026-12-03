@@ -1645,7 +1645,7 @@
     title={pickedFile === frontFile
       ? words.unpick(name)
       : words.pickNamed(name)}
-    variant={pickedFile === frontFile ? "outline" : "default"}
+    variant={pickedFile === frontFile ? "neutral" : "primary"}
   />
 {/snippet}
 {#snippet pickMenu()}

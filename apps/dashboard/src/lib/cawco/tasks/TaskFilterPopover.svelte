@@ -102,7 +102,7 @@
           {look}
           size={compact ? "icon-sm" : "sm"}
           title={find.problem ?? compactName}
-          variant={active > 0 ? "secondary" : "ghost"}
+          variant={active > 0 ? "neutral" : "ghost"}
         >
           {#if find.problem}
             <IconWarningTriangle data-find-problem="" />

@@ -32,9 +32,8 @@
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Virtualizer } from "virtua/svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
-  import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { IconSearch } from "#lib/icons.js";
   import { frameSize, sizesToContent } from "#lib/platform/frame-observer.js";
@@ -198,6 +197,16 @@
     }, 30_000);
     return () => clearInterval(clock);
   });
+
+  /** Every session: the words handed to Jump, and this conversation's find closed, so one find stands at a time. */
+  const everywhere: EmptyAct = {
+    label: findInWords.everywhere,
+    onclick: () => {
+      const words = find.words.trim();
+      find.close();
+      barGlass.jumpWith(words);
+    },
+  };
 </script>
 
 <div
@@ -213,19 +222,6 @@
 >
   {#if nothing}
     <div class="px-space-4 py-space-6 group-data-compact/places:py-space-4">
-      {#snippet everywhere()}
-        <Button
-          onclick={() => {
-            // Handed to Jump: this conversation's find closes, so one
-            // find stands at a time.
-            const words = find.words.trim();
-            find.close();
-            barGlass.jumpWith(words);
-          }}
-          size="sm"
-          variant="outline">{findInWords.everywhere}</Button
-        >
-      {/snippet}
       {#if fault?.retries}
         <EmptyState
           icon={IconSearch}
@@ -236,9 +232,9 @@
         />
       {:else if fault}
         <EmptyState
-          action={everywhere}
           icon={IconSearch}
           kind="failed"
+          primary={everywhere}
           line={fault.words}
           title={findInWords.nothingTitle(find.words.trim())}
         />
@@ -246,11 +242,11 @@
         <!-- Nothing matched: what is missing, alone on one line in a wide
              strip's room; Clear search first, then every session. -->
         <EmptyState
-          action={everywhere}
           clear={() => find.type("")}
           icon={IconSearch}
           inline={!compact}
           kind="no-results"
+          secondary={everywhere}
           title={findInWords.nothingTitle(find.words.trim())}
         />
       {/if}

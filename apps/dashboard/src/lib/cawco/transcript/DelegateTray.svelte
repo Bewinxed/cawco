@@ -1481,7 +1481,7 @@
           pending={doing === "retry"}
           pendingLabel="Retrying…"
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
         {#if later.length}
           <DropdownMenu.Root>
@@ -1564,7 +1564,7 @@
           pending={doing === "dismiss"}
           pendingLabel="Dismissing…"
           type="submit"
-          variant="outline"
+          variant="neutral"
         />
         <Button
           label="Cancel"
@@ -1847,7 +1847,7 @@
                     pending={allPending}
                     pendingLabel="Dismissing…"
                     type="submit"
-                    variant="outline"
+                    variant="neutral"
                   />
                   <Button
                     label="Cancel"
@@ -1911,7 +1911,7 @@
             />
             {#if tone === "needs"}
               <div data-slot="acts" class="mt-space-3 flex gap-space-2">
-                <Button href={hrefOf(item)} size="sm" variant="outline"
+                <Button href={hrefOf(item)} size="sm" variant="primary"
                   >Open question</Button
                 >
               </div>

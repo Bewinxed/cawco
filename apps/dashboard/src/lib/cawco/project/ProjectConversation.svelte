@@ -688,7 +688,7 @@
                       barGlass.open = "machines";
                     }}
                     size="sm"
-                    variant="outline"
+                    variant="neutral"
                   />
                 </AlertAction>
               </Alert>

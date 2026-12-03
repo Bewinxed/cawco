@@ -11,7 +11,6 @@
    */
   import { setupWords } from "@cawco/core/words/onboarding";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
 
   type Action = { kind: "ask"; ask: () => void } | { kind: "none" };
@@ -27,12 +26,6 @@
   } = $props();
 </script>
 
-{#snippet action()}
-  {#if act.kind === "ask"}
-    <Button label={setupWords.askSetup} onclick={act.ask} variant="outline" />
-  {/if}
-{/snippet}
-
 <div
   data-slot="setup-scene"
   class="flex h-full min-h-0 w-full flex-auto flex-col items-center justify-center px-space-4 pt-space-6 pb-space-4"
@@ -44,8 +37,10 @@
       caw={seat}
       line={setupWords.notSetUpLine}
       scene="setup"
+      primary={act.kind === "ask"
+        ? { label: setupWords.askSetup, onclick: act.ask }
+        : undefined}
       title={setupWords.notSetUp}
-      {action}
     />
   </div>
 </div>

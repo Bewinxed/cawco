@@ -484,18 +484,10 @@
         pad="pane"
         line="Pages, canvases, previews and the files you and the agent share collect here."
         scene="files"
+        actionSize="sm"
+        primary={{ label: askLabel, onclick: onask }}
         title="No files yet"
-      >
-        {#snippet action()}
-          <Button
-            data-files-ask
-            label={askLabel}
-            onclick={onask}
-            size="sm"
-            variant="outline"
-          />
-        {/snippet}
-      </EmptyState>
+      />
     </div>
   {:else}
     <div class="flex min-h-0 flex-1 flex-col" out:revealOut>
@@ -736,7 +728,7 @@
         label="{more[region]} more"
         onclick={() => scrollOn(region)}
         size="xs"
-        variant="outline"
+        variant="neutral"
       />
     </div>
   {/if}

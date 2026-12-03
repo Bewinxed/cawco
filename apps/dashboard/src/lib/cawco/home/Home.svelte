@@ -272,6 +272,7 @@
       style:--dock-foot="calc(var(--spacing-space-3) + var(--safe-bottom))"
     >
       <Button
+        variant="primary"
         class="w-full"
         onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
           newSession(undefined, event.currentTarget)}

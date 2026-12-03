@@ -573,13 +573,14 @@
                         failed={answerRefused !== null && pressed === DONT_MOVE}
                         onclick={() => answer(DONT_MOVE)}
                         size="sm"
-                        variant="secondary"
+                        variant="neutral"
                       >
                         <IconClose data-slot="deny" class="text-tx-2" />
                         <span>{DONT_MOVE}</span>
                       </Button>
                       <!-- The yes is the action, coral as in New session's step 2. -->
                       <Button
+                        variant="primary"
                         disabled={answered}
                         failed={answerRefused !== null && pressed === MOVE_IT}
                         onclick={() => answer(MOVE_IT)}
@@ -635,7 +636,7 @@
                           pending={stopping}
                           pendingLabel="Stopping…"
                           size="sm"
-                          variant="secondary"
+                          variant="neutral"
                         />
                         <Button
                           disabled={stopping}
@@ -645,7 +646,7 @@
                           pending={retrying}
                           pendingLabel="Retrying…"
                           size="sm"
-                          variant="secondary"
+                          variant="primary"
                         />
                       </span>
                       <RowFault
@@ -680,7 +681,7 @@
           onclick={cancel}
           pending={stopping}
           pendingLabel="Stopping…"
-          variant="secondary"
+          variant="neutral"
         />
         {#if !failed}
           <RowFault reason={refusedBy("cancel")} />
@@ -690,7 +691,7 @@
           data-foot-button
           class="group-data-phone/wait:w-full"
           onclick={() => workspace.close(job.targetInstanceId)}
-          variant="secondary">Close</Button
+          variant="neutral">Close</Button
         >
       {/if}
     </div>

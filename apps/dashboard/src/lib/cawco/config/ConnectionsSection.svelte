@@ -719,6 +719,7 @@
     <DropdownMenu.Trigger disabled={blocked !== null}>
       {#snippet child({ props })}
         <Button
+          variant="primary"
           {...props}
           icon={IconPlus}
           label={words.signInTo}
@@ -777,6 +778,7 @@
                 >
               {:else}
                 <Button
+                  variant="primary"
                   aria-label={words.ghConnectOne(one.login, one.machine)}
                   disabled={ghPending !== null && ghPending !== ghKey(one)}
                   label={words.ghConnect}
@@ -1003,6 +1005,7 @@
                     variant="ghost"
                   />
                   <Button
+                    variant="primary"
                     label={words.saveApp}
                     pending={appPending}
                     pendingLabel={words.saving}
@@ -1035,6 +1038,7 @@
                   bind:value={key}
                 />
                 <Button
+                  variant="primary"
                   label={words.saveKey}
                   pending={keyPending}
                   pendingLabel={words.saving}
@@ -1082,7 +1086,7 @@
                   appFor = row.name;
                 }}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             {:else if row.state !== "signed-in" && signsIn(row)}
               <!-- While one is under way the press starts a fresh sign-in;
@@ -1098,7 +1102,7 @@
                 pending={signing[row.name] ?? false}
                 pendingLabel={words.signingIn}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             {:else if row.state !== "signed-in" && takesKey(row) && keying !== row.name}
               <Button
@@ -1108,7 +1112,7 @@
                   keying = row.name;
                 }}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             {/if}
           {/snippet}

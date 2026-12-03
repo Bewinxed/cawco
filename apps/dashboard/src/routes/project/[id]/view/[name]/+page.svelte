@@ -12,7 +12,6 @@
   import { stageLabel } from "#lib/cawco/project-tasks.js";
   import ViewOpenUi from "#lib/cawco/views/ViewOpenUi.svelte";
   import { viewsOf } from "#lib/cawco/views-api.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import viewsFrameBones from "#lib/components/ui/skeleton/bones/views-frame.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -121,16 +120,9 @@
           kind="failed"
           line={problem}
           scene="view-failed"
+          primary={{ href: askHref, label: "Ask Caw for this view" }}
           title="This view didn't open"
-        >
-          {#snippet action()}
-            <Button
-              href={askHref}
-              label="Ask Caw for this view"
-              variant="outline"
-            />
-          {/snippet}
-        </EmptyState>
+        />
       {:else}
         <EmptyState
           kind="failed"

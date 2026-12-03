@@ -172,12 +172,9 @@
       <EmptyState
         line={connectWords.noMachinesLine}
         scene="machines"
+        primary={{ label: connectWords.addMachine }}
         title={commonWords.noMachines}
-      >
-        {#snippet action()}
-          <Button label={connectWords.addMachine} variant="outline" />
-        {/snippet}
-      </EmptyState>
+      />
     {/if}
   </div>
 {:else if piece === "card"}
@@ -195,7 +192,7 @@
       <!-- Open is the card's one primary act; Stop ends a running session,
            the neutral button in red ink (DESIGN.md: a destructive button is
            never filled; the owner's pins 38 and 39). -->
-      <Button size="sm">Open</Button>
+      <Button variant="primary" size="sm">Open</Button>
       <Button size="sm" variant="destructive">Stop</Button>
     </div>
   </div>

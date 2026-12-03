@@ -508,7 +508,7 @@
     pending={acting}
     pendingLabel={mine ? browserWords.handingBack : browserWords.takingOver}
     shape="capsule"
-    variant={mine ? "outline" : "default"}
+    variant={mine ? "neutral" : "primary"}
   />
 {/snippet}
 {#snippet controlMenu()}

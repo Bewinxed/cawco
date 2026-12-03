@@ -42,8 +42,8 @@
           <p class="m-0 type-label text-tx">Your large-file server</p>
           <Well look="code">https://lfs.build-box.tailnet/cockpit</Well>
           <div class="flex justify-end gap-space-2">
-            <Button size="sm" variant="outline">Cancel</Button>
-            <Button size="sm">Save</Button>
+            <Button size="sm" variant="neutral">Cancel</Button>
+            <Button variant="primary" size="sm">Save</Button>
           </div>
         </Elevated>
       {/if}

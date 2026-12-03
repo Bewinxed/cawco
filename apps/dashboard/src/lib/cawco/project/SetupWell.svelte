@@ -110,7 +110,7 @@
         label={setupWords.reviewDraft}
         onclick={onreview}
         size="sm"
-        variant="outline"
+        variant="primary"
       />
     </div>
   {/if}

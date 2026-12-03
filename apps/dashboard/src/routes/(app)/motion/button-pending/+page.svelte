@@ -31,6 +31,7 @@
 
 <div class="flex flex-wrap items-box-start gap-space-4 p-space-6">
   <Button
+    variant="primary"
     data-specimen
     data-case="label-cycle"
     label="Save"
@@ -38,6 +39,7 @@
     pendingLabel="Saving…"
   />
   <Button
+    variant="primary"
     data-specimen
     data-case="icon-rest"
     icon={IconRefresh}
@@ -45,6 +47,7 @@
     pendingLabel="Saving…"
   />
   <Button
+    variant="primary"
     data-specimen
     data-case="icon-pending"
     icon={IconRefresh}
@@ -59,7 +62,7 @@
     label={commonWords.tryAgain}
     pendingLabel="Trying again…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -69,7 +72,7 @@
     pending
     pendingLabel="Trying again…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
 </div>
 <div class="flex flex-wrap items-box-start gap-space-4 p-space-6">
@@ -79,7 +82,7 @@
     label="Reconnect now"
     pendingLabel="Reconnecting…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -87,7 +90,7 @@
     label="Fetch skill"
     pendingLabel="Fetching…"
     size="default"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -95,7 +98,7 @@
     label="Link"
     pendingLabel="Linking…"
     size="default"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -103,7 +106,7 @@
     label="Create and open"
     pendingLabel="Creating…"
     size="default"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -111,7 +114,7 @@
     label="Reset"
     pendingLabel="Resetting…"
     size="xs"
-    variant="secondary"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -119,7 +122,7 @@
     label="Cancel"
     pendingLabel="Stopping…"
     size="sm"
-    variant="secondary"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -127,7 +130,7 @@
     label="Retry"
     pendingLabel="Retrying…"
     size="sm"
-    variant="secondary"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -135,7 +138,7 @@
     label="Cancel"
     pendingLabel="Stopping…"
     size="default"
-    variant="secondary"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -143,7 +146,7 @@
     label={commonWords.tryAgain}
     pendingLabel="Reloading…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -151,7 +154,7 @@
     label={commonWords.tryAgain}
     pendingLabel="Closing…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -159,7 +162,7 @@
     label="Start"
     pendingLabel="Starting…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -167,7 +170,7 @@
     label="Add task"
     pendingLabel="Adding…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -175,7 +178,7 @@
     label={commonWords.tryAgain}
     pendingLabel="Starting…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -183,7 +186,7 @@
     label={commonWords.tryAgain}
     pendingLabel="Starting…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -191,7 +194,7 @@
     label={taskReviewWords.approve("Done")}
     pendingLabel={taskReviewWords.approving}
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -199,7 +202,7 @@
     label={taskReviewWords.comment}
     pendingLabel={taskReviewWords.commenting}
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -207,7 +210,7 @@
     label={taskReviewWords.sendBack("Ready")}
     pendingLabel={taskReviewWords.sendingBack}
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -215,7 +218,7 @@
     label="Save"
     pendingLabel="Saving…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -223,7 +226,7 @@
     label="Dismiss"
     pendingLabel="Dismissing…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -231,7 +234,7 @@
     label="Dismiss all"
     pendingLabel="Dismissing…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -239,7 +242,7 @@
     label="Dismiss"
     pendingLabel="Dismissing…"
     size="default"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -247,7 +250,7 @@
     label="Save"
     pendingLabel="Saving…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -255,7 +258,7 @@
     label="Save"
     pendingLabel="Saving…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -263,7 +266,7 @@
     label="Sign in"
     pendingLabel="Signing in…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -271,7 +274,7 @@
     label="Save key"
     pendingLabel="Saving…"
     size="xs"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -279,7 +282,7 @@
     label="Require paired devices"
     pendingLabel="Pairing this browser…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -295,7 +298,7 @@
     label="Disconnect"
     pendingLabel="Disconnecting…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -303,7 +306,7 @@
     label="Connect OpenRouter"
     pendingLabel="Opening OpenRouter…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -311,7 +314,7 @@
     label="Remove key"
     pendingLabel="Removing…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -319,7 +322,7 @@
     label="Save key"
     pendingLabel="Saving…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -327,7 +330,7 @@
     label="Send test push"
     pendingLabel="Sending…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -335,7 +338,7 @@
     label="Save"
     pendingLabel="Saving…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -343,7 +346,7 @@
     label="Push to machines"
     pendingLabel="Pushing…"
     size="default"
-    variant="outline"
+    variant="neutral"
   />
   <Button
     data-specimen
@@ -351,7 +354,7 @@
     label="Reset"
     pendingLabel="Resetting…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -359,7 +362,7 @@
     label="Switch to Nightly"
     pendingLabel="Switching…"
     size="sm"
-    variant="default"
+    variant="primary"
   />
   <Button
     data-specimen
@@ -367,6 +370,6 @@
     label={commonWords.checkForUpdates}
     pendingLabel="Checking…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
 </div>

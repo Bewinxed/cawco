@@ -707,14 +707,14 @@
           label={said.showPin}
           onclick={onshowmade}
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {/if}
       <Button
         label={placing ? "Cancel" : said.placeElsewhere}
         onclick={() => onplace(!placing)}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
     </div>
   {:else if pin.resolvedAt}
@@ -744,7 +744,7 @@
         onclick={onretry}
         pending={retrying}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
     </div>
   {/if}

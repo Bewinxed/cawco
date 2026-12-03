@@ -218,6 +218,7 @@
               variant="ghost"
             />
             <Button
+              variant="primary"
               label="Require paired devices"
               onclick={confirm}
               pending={saving}
@@ -341,7 +342,7 @@
                 )}
               pending={busy === `pair:${request.userCode}`}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             />
           </li>
         {/each}
@@ -386,7 +387,7 @@
                 )}
               pending={busy === `machine:${machine.machineId}`}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             />
           </li>
         {/each}

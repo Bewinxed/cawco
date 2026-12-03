@@ -230,7 +230,7 @@
       pendingLabel={words.sending}
       size="sm"
       type="submit"
-      variant={primary ? "default" : "outline"}
+      variant={primary ? "primary" : "neutral"}
     />
     {#if one && machines[0]}
       <span

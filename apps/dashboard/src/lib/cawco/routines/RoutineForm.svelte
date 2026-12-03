@@ -632,9 +632,10 @@
         disabled={saving}
         onclick={oncancel}
         type="button"
-        variant="outline">{words.cancel}</Button
+        variant="neutral">{words.cancel}</Button
       >
       <Button
+        variant="primary"
         failed={failure !== null}
         label={words.createRoutine}
         pending={saving}

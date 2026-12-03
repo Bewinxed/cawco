@@ -189,7 +189,12 @@
           {blocked.request.presentation.summary}
         </p>
         <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
-          <Button href={rowHref(blocked.instanceId)} label="Answer" size="sm" />
+          <Button
+            variant="primary"
+            href={rowHref(blocked.instanceId)}
+            label="Answer"
+            size="sm"
+          />
         </div>
       </section>
     {/each}
@@ -261,7 +266,7 @@
               disabled={deciding !== null}
               onclick={() => decide(action, "deny")}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconClose />
               <span>Deny</span>
@@ -274,7 +279,7 @@
               disabled={deciding !== null}
               onclick={() => decide(action, "approve")}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconTick />
               <span>Approve</span>
@@ -284,7 +289,7 @@
               disabled={deciding !== null}
               onclick={() => decide(action, "checked")}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconCheck />
               <span>Remove</span>
@@ -326,6 +331,7 @@
         <RowFault reason={retryProblem} />
         <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
           <Button
+            variant="primary"
             label={commonWords.tryAgain}
             onclick={retry}
             pending={retrying}
@@ -455,7 +461,7 @@
               label="Reopen"
               onclick={reopen}
               size="xs"
-              variant="secondary"
+              variant="neutral"
             />
           </div>
           <RowFault reason={reopenProblem} />

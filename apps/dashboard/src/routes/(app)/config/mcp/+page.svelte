@@ -116,8 +116,9 @@
   ready={store.fleet.value !== null}
   {section}
 >
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/mcp/new"
       title={down ?? undefined}
@@ -135,7 +136,7 @@
       pending={syncing}
       pendingLabel={words.syncing}
       size="sm"
-      variant="outline"
+      variant="neutral"
     />
     <RowFault again={syncAll} reason={syncProblem} />
   {/snippet}

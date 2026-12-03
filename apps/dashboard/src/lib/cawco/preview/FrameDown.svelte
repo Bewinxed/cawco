@@ -5,14 +5,15 @@
   canvas's and a transcript's Preview alike. The kit's empty state on the
   well's ground: the hop's figure, its title and line (core `downState`, the
   names the frame knows put in), its way back, Try again unless the frame
-  has another (`action`), and the machine's own words under Show details.
+  has another (`primary`, or why it can't start and the way by hand), and
+  the machine's own words under Show details.
   The frame places it: over its page, or in its page's place.
 -->
 <script lang="ts">
   import type { PreviewDown } from "@cawco/core/preview/protocol";
   import { type DownNames, downState } from "@cawco/core/words/preview-down";
-  import type { Snippet } from "svelte";
   import {
+    type EmptyAct,
     EmptyState,
     type FigureScene,
   } from "#lib/components/ui/empty/index.js";
@@ -27,7 +28,12 @@
     names,
     onretry,
     retrying = false,
-    action,
+    retryingLabel,
+    primary,
+    secondary,
+    cant,
+    byHand,
+    actionSize,
     class: className,
     style,
   }: {
@@ -38,8 +44,18 @@
     /** Try again: the frame loads its page afresh. */
     onretry?: () => void;
     retrying?: boolean;
+    /** What Try again says while it asks. */
+    retryingLabel?: string;
     /** The frame's own way back in place of Try again (the pane's: a closed preview's session, a gone version's ask). */
-    action?: Snippet;
+    primary?: EmptyAct;
+    /** A second way, beside Try again or the frame's own (the preview's session). */
+    secondary?: EmptyAct;
+    /** Why `primary` can't start. */
+    cant?: string;
+    /** The way by hand while `primary` can't start. */
+    byHand?: EmptyAct;
+    /** Its actions at the small size. */
+    actionSize?: "sm";
     /** Where the frame places it. */
     class?: string;
     style?: string;
@@ -69,9 +85,6 @@
 </script>
 
 {#snippet details()}
-  {#if action}
-    {@render action()}
-  {/if}
   {#if said.details}
     <ShowDetails controls={detailsId} bind:shown />
   {/if}
@@ -93,22 +106,30 @@
   {style}
   transition:appear|global
 >
-  {#if onretry && !action}
+  {#if onretry && !primary && cant === undefined}
     <EmptyState
-      action={details}
+      {actionSize}
       {kind}
       line={said.line}
+      more={details}
       retry={onretry}
       {retrying}
+      {retryingLabel}
       scene={SCENE[down]}
+      {secondary}
       title={said.title}
     />
   {:else}
     <EmptyState
-      action={details}
+      {actionSize}
+      {byHand}
+      {cant}
       kind="failed"
       line={said.line}
+      more={details}
+      {primary}
       scene={SCENE[down]}
+      {secondary}
       title={said.title}
     />
   {/if}

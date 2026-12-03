@@ -580,6 +580,7 @@
       <div data-slot="acts" class="flex flex-wrap items-center gap-space-2">
         {#if ended}
           <Button
+            variant="primary"
             disabled={acting !== null && acting !== "retry"}
             label={commonWords.tryAgain}
             onclick={tryAgain}
@@ -589,6 +590,7 @@
           />
         {:else if deciding && approveTo}
           <Button
+            variant="primary"
             disabled={acting !== null && acting !== "approve"}
             label={words.approve(stageLabel(approveTo.name))}
             onclick={approve}
@@ -605,7 +607,7 @@
             pendingLabel={words.commenting}
             size="sm"
             type="submit"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
         {#if back}
@@ -618,7 +620,7 @@
             pendingGlyph="sending"
             pendingLabel={words.sendingBack}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       </div>

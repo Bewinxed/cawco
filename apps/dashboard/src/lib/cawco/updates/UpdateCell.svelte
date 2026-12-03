@@ -98,7 +98,7 @@
               label="Install now"
               onclick={() => updates.installNow(machine)}
               size="xs"
-              variant="outline"
+              variant="neutral"
             />
           {/if}
         {/each}

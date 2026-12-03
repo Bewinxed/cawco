@@ -39,10 +39,13 @@
     machineId,
     online,
     relaunch,
+    variant = "neutral",
   }: {
     block: HarnessBlock;
     machineId: string;
     online: boolean;
+    /** Its fix's role: the primary where the fix is its surface's one way on (a session that can't be read), else the neutral. */
+    variant?: "primary" | "neutral";
     /** A session whose refused start goes again, with nothing to press, once this lands. */
     relaunch?: string;
   } = $props();
@@ -165,7 +168,7 @@
         pending={asking}
         pendingLabel={words.pressing(block)}
         size="sm"
-        variant="outline"
+        {variant}
       />
     </div>
   {/if}

@@ -158,7 +158,7 @@
   <DelegateTail instanceId={id} note={noteOf(id, tone)} />
   {#if open}
     <div data-slot="acts" class="mt-space-3 flex gap-space-2">
-      <Button href={open} size="sm" variant="outline"
+      <Button href={open} size="sm" variant="primary"
         >{commonWords.openSession}</Button
       >
     </div>

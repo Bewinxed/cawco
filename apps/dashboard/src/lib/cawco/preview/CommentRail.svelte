@@ -843,7 +843,7 @@
                   }
                 }}
                 shape="capsule"
-                variant={noting ? "outline" : "default"}
+                variant={noting ? "neutral" : "primary"}
                 ><span>{said.send}</span><span class="num">{held}</span></Button
               >
             {/if}
@@ -899,6 +899,7 @@
             >{said.cancelSearch}</Button
           >
           <Button
+            variant="primary"
             aria-keyshortcuts="Control+Enter Meta+Enter"
             data-slot="send-held-now"
             onclick={sendHeldNow}

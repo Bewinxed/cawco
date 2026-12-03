@@ -1053,7 +1053,7 @@
         <p class="m-0 type-body text-red wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
-        <Button onclick={onretry} size="sm" variant="outline"
+        <Button onclick={onretry} size="sm" variant="primary"
           >{words.tryAgain}</Button
         >
       </div>

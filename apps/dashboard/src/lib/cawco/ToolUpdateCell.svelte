@@ -99,7 +99,7 @@
     {pending}
     {pendingLabel}
     size="xs"
-    variant="outline"
+    variant="neutral"
   />
 {/snippet}
 

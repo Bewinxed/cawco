@@ -86,7 +86,7 @@
           label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
           onclick={again ? onreload : onretry}
           size="xs"
-          variant="outline"
+          variant="neutral"
         />
       </span>
     </div>

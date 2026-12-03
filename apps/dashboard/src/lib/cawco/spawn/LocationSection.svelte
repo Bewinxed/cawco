@@ -532,7 +532,7 @@
                 id="session-browse"
                 onclick={toggleBrowse}
                 size="sm"
-                variant="secondary"
+                variant="neutral"
               >
                 {#if browsing}
                   <Up class="size-icon-md flex-none text-tx-2" /><span
@@ -685,6 +685,7 @@
                   title={path}>{path}</span
                 >
                 <Button
+                  variant="primary"
                   class="flex-none max-phone:w-full"
                   onclick={useFolder}
                   size="sm"

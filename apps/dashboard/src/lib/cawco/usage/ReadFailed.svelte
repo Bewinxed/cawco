@@ -30,6 +30,6 @@
     pending={retrying}
     pendingLabel="Retrying…"
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
 </div>

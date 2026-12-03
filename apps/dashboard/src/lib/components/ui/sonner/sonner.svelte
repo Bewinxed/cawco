@@ -27,7 +27,7 @@
    * neutral look at the small size (the owner's pick): the one
    * place their look is said.
    */
-  const TOAST_BUTTON = buttonVariants({ variant: "outline", size: "sm" });
+  const TOAST_BUTTON = buttonVariants({ variant: "neutral", size: "sm" });
 
   let layer = $state<HTMLDivElement>();
 

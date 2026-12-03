@@ -1801,7 +1801,7 @@
                     pending={keeping === view.name}
                     pendingLabel={viewsWords.keeping}
                     size="sm"
-                    variant="outline"
+                    variant="neutral"
                   />
                   <Button
                     label={viewsWords.discard}
@@ -2002,11 +2002,11 @@
             scene="board"
             title="Nothing on the board yet"
           >
-            {#snippet action()}
+            {#snippet more(look)}
               <div class="flex flex-wrap items-start gap-space-2">
                 <NewTaskForm
                   oncreate={(title, stage) => board.create(title, stage)}
-                  primary
+                  primary={look.variant === "primary"}
                   stage={newIn ?? ""}
                   stages={stageList}
                   bind:open={adding}
@@ -2206,7 +2206,7 @@
                     pending={rereading}
                     pendingLabel="Retrying…"
                     size="sm"
-                    variant="outline"
+                    variant="neutral"
                   />
                 </AlertAction>
               </Alert>

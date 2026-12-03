@@ -230,7 +230,7 @@
       </div>
 
       <div class="flex justify-end">
-        <Button onclick={use} size="xs">
+        <Button variant="primary" onclick={use} size="xs">
           <IconCheck />
           <span>Use this directory</span>
         </Button>

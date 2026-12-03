@@ -77,7 +77,7 @@
             pending={busy[id] === true}
             pendingLabel={words.adding}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
         <RowFault reason={installFailed[id]} />

@@ -139,7 +139,7 @@
         label={setupWords.answer}
         onclick={onanswer}
         size="sm"
-        variant={barState === "drafting" ? "outline" : "default"}
+        variant={barState === "drafting" ? "neutral" : "primary"}
       />
     {:else if !drafting}
       <!-- Its own glyph, so the pending spinner takes the glyph's slot and
@@ -153,7 +153,7 @@
         pending={sending}
         pendingLabel={setupPageWords.sending}
         size="sm"
-        variant="default"
+        variant="primary"
       />
     {/if}
   </div>

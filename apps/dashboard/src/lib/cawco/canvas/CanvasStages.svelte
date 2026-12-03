@@ -197,7 +197,7 @@
             label={commonWords.tryAgain}
             onclick={() => stage.again()}
             size="sm"
-            variant="outline"
+            variant="primary"
           />
         </div>
       {/if}

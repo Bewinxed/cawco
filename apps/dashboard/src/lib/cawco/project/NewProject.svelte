@@ -312,7 +312,7 @@
                 fleet === "none" ? "none" : "offline"
               )}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         </div>
       </div>

@@ -210,6 +210,7 @@
           variant="ghost"
         />
         <Button
+          variant="primary"
           aria-busy={add.saving || undefined}
           onclick={() => (add.open ? who.nextKind() : who.addKind())}
           size="sm"
@@ -292,7 +293,7 @@
 {/snippet}
 
 {#snippet button(props: Record<string, unknown>)}
-  <Button {...props} size="sm" variant="secondary">
+  <Button {...props} size="sm" variant="neutral">
     <span>{decidesWords.kindsHead}</span>
     {#if who.read.state === "read"}
       <span class="text-tx-2 tabular-nums" aria-hidden="true"

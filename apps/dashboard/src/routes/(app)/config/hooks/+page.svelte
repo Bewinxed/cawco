@@ -46,8 +46,9 @@
   ready={store.hooks.value !== null}
   {section}
 >
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/hooks/new"
       title={down ?? undefined}

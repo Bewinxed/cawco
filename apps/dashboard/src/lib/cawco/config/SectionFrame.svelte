@@ -14,6 +14,7 @@
   import { configureWords } from "@cawco/core/words/configure";
   import { type Snippet, untrack } from "svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
+  import { provideSeat } from "#lib/components/ui/button/index.js";
   import viewsConfigRowsBones from "#lib/components/ui/skeleton/bones/views-config-rows.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -48,8 +49,10 @@
     ready?: boolean;
     problem?: string | null;
     /** Receives why writes are blocked, or null: the primary is disabled on it
-        and says it as its title. */
-    actions?: Snippet<[string | null]>;
+        and says it as its title; and the look the section's prominent action
+        takes: the primary, or the neutral while a panel's empty under it
+        holds the primary (ui/button primary-seat). */
+    actions?: Snippet<[string | null, "primary" | "neutral"]>;
     toolbar?: Snippet;
     children: Snippet;
     /** Rows are read, and more are still arriving (each machine's, say). */
@@ -57,6 +60,8 @@
   } = $props();
 
   const down = $derived(hubDown());
+  /** The section's one primary: its head's prominent action, or its empty's way on while that stands. */
+  const seat = provideSeat();
   /**
    * The card holds the height it settled at last time from the moment the
    * page loads until its rows have stopped arriving (a section can read in
@@ -165,7 +170,7 @@
           data-slot="actions"
           class="flex flex-wrap items-center gap-space-2"
         >
-          {@render actions(down)}
+          {@render actions(down, seat.look)}
         </div>
       {/if}
     </div>

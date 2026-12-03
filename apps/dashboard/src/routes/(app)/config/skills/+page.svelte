@@ -539,7 +539,7 @@
       pendingLabel={FETCHING}
       size="xs"
       title={words.fetchVersion(to)}
-      variant="secondary"
+      variant="neutral"
     />
   </div>
 {/snippet}
@@ -560,9 +560,10 @@
 {/snippet}
 
 <SectionFrame problem={store.fleet.error} ready={fleet !== null} {section}>
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <FetchSkillPopover
       {down}
+      variant={look}
       onasking={(name) => store.asking(`skill:${name}`)}
       onsaved={fetchedSkill}
       skills={fleet ? skills : null}
@@ -583,7 +584,7 @@
         pendingLabel={words.fetching}
         size="sm"
         title={hubDown() ?? undefined}
-        variant="outline"
+        variant="neutral"
       />
     {/if}
     <RowFault again={refetchAll} reason={refetchProblem} />
@@ -599,7 +600,7 @@
         pendingLabel={words.checking}
         size="sm"
         title={hubDown() ?? undefined}
-        variant="outline"
+        variant="neutral"
       />
       <RowFault again={checkUpdates} reason={checkProblem} />
     {/if}
@@ -628,9 +629,10 @@
            Link marketplace the page offers above, or browsing a linked
            marketplace. -->
       <EmptyState icon={IconBolt} line={words.noSkills} title="No skills yet">
-        {#snippet action()}
+        {#snippet more(look)}
           <FetchSkillPopover
             down={hubDown()}
+            variant={look.variant}
             onasking={(name) => store.asking(`skill:${name}`)}
             onsaved={fetchedSkill}
             skills={fleet ? skills : null}
@@ -710,7 +712,7 @@
                   label={words.openFetch}
                   onclick={(event) => reopenFetch(rowAt(event))}
                   size="sm"
-                  variant="outline"
+                  variant="neutral"
                 />
               {/if}
             {/snippet}
@@ -776,7 +778,7 @@
         line={words.noMarketplaces}
         title="No marketplaces yet"
       >
-        {#snippet action()}
+        {#snippet more()}
           {@render linkMarketplace("empty")}
         {/snippet}
       </EmptyState>
@@ -815,7 +817,7 @@
                 label={words.openLink}
                 onclick={(event) => reopenLink(link.source, rowAt(event))}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             {/snippet}
             {#snippet below()}
@@ -911,23 +913,23 @@
   >
     <SectionHeader hue={HUE} icon={IconLayers} label={words.plugins} />
     {#if plugins.length === 0}
+      {@const first = marketplaces[0]}
       <EmptyState
         icon={IconLayers}
         line={words.noPlugins}
+        primary={first
+          ? {
+              icon: IconShop,
+              label: `${words.browse} ${first.name}`,
+              onclick: () => browse(first),
+              pending: reading[first.name] === true,
+              pendingLabel: words.reading(first.name),
+            }
+          : undefined}
         title="No plugins yet"
       >
-        {#snippet action()}
-          {#if marketplaces[0]}
-            {@const first = marketplaces[0]}
-            <Button
-              icon={IconShop}
-              label="{words.browse} {first.name}"
-              onclick={() => browse(first)}
-              pending={reading[first.name] === true}
-              pendingLabel={words.reading(first.name)}
-              variant="outline"
-            />
-          {:else}
+        {#snippet more()}
+          {#if !first}
             {@render linkMarketplace("plugins")}
           {/if}
         {/snippet}

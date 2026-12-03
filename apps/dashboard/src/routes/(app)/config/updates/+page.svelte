@@ -165,6 +165,7 @@
 {#snippet resetAction(_down: string | null)}
   {#if updates.damaged}
     <Button
+      variant="primary"
       failed={resetFailed}
       label="Reset"
       onclick={resetPolicy}
@@ -191,6 +192,7 @@
         {#snippet right()}
           {#if differs || switching || holding}
             <Button
+              variant="primary"
               failed={switchFailed}
               label="Switch to {name(chosen)}"
               onclick={switchChannel}
@@ -271,6 +273,7 @@
           <div data-slot="actions" class="flex items-center gap-space-2">
             {#if waiting.length >= 2}
               <Button
+                variant="neutral"
                 label="Install on all {waiting.length}"
                 onclick={() => updates.installAll(machines, policy)}
                 size="sm"
@@ -283,7 +286,7 @@
               pending={checking}
               pendingLabel="Checking…"
               size="sm"
-              variant="outline"
+              variant="neutral"
             />
           </div>
         {/snippet}

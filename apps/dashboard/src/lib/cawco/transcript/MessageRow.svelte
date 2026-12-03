@@ -994,7 +994,7 @@
                   disabled={editPending}
                   onclick={cancelEditing}
                   size="xs"
-                  variant="outline"
+                  variant="neutral"
                 >
                   {transcriptWords.cancelEdit}
                 </Button>
@@ -1009,7 +1009,7 @@
                   pendingGlyph="sending"
                   pendingLabel="Sending…"
                   size="xs"
-                  variant="outline"
+                  variant="primary"
                   bind:ref={editSend}
                 />
               </div>

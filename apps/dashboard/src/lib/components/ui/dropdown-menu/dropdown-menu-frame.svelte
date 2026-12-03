@@ -30,7 +30,7 @@
   style:--frame-h={`${height}px`}
 >
   <DropdownMenu.Root open>
-    <DropdownMenu.Trigger variant="outline">Open</DropdownMenu.Trigger>
+    <DropdownMenu.Trigger variant="neutral">Open</DropdownMenu.Trigger>
     <DropdownMenu.Content
       forceMount
       onOpenAutoFocus={(event) => event.preventDefault()}

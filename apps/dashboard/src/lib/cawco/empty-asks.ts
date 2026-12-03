@@ -2,7 +2,7 @@
  * The Empty Starts Work Rule (DESIGN.md): an empty state's one action starts
  * the work that would fill it, its words written for the person and theirs
  * to edit before anything goes. Where the work can't start, the empty state
- * says why and offers the way by hand (EmptyAsk draws both).
+ * says why and offers the way by hand (EmptyState's `cant` and `byHand`).
  *
  * The routes it takes are the ones that already exist:
  * - inside a project, Caw's panel: his composer holds the words, unsent

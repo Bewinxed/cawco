@@ -166,7 +166,7 @@
       />
       <div data-slot="controls" class="flex gap-space-1">
         <button
-          class={buttonVariants({ variant: "outline", class: "type-label" })}
+          class={buttonVariants({ variant: "neutral", class: "type-label" })}
           type="button">Attach</button
         >
         <button

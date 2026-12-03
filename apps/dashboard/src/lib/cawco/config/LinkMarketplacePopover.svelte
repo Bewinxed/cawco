@@ -211,7 +211,7 @@
     icon={IconShop}
     label={words.linkMarketplace}
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
   <Popover.Content
     align="start"

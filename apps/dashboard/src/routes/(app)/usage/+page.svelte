@@ -230,7 +230,7 @@
             label="Export CSV"
             onclick={exportCsv}
             pending={exporting}
-            variant="outline"
+            variant="neutral"
           />
         </div>
       {/if}
@@ -249,7 +249,7 @@
           pending={rereading}
           pendingLabel="Retrying…"
           size="sm"
-          variant="outline"
+          variant="primary"
         />
       </div>
     {/if}

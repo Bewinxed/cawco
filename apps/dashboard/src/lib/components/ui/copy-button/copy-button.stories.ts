@@ -18,4 +18,4 @@ export default {
 export const Glyph = {};
 
 /** Copy a link, edged, at the small size. */
-export const Edged = { args: { variant: "outline", size: "icon-sm" } };
+export const Edged = { args: { variant: "neutral", size: "icon-sm" } };

@@ -101,7 +101,8 @@
             A paired device denied this browser. If that was a mistake, start
             again and approve the new code.
           </p>
-          <Button onclick={startPairing}>Start pairing</Button>
+          <Button variant="primary" onclick={startPairing}>Start pairing</Button
+          >
         {:else if stage.kind === "expired"}
           <h1
             data-slot="title"
@@ -112,7 +113,8 @@
           <p class="m-0 max-w-104 type-body text-center text-pretty text-tx-2">
             Nobody approved it within 10 minutes. Start again for a new code.
           </p>
-          <Button onclick={startPairing}>Start pairing</Button>
+          <Button variant="primary" onclick={startPairing}>Start pairing</Button
+          >
         {:else if stage.kind === "failed"}
           <h1
             data-slot="title"
@@ -124,7 +126,8 @@
             message={stage.message}
             title="The hub refused to start pairing"
           />
-          <Button onclick={startPairing}>Start pairing</Button>
+          <Button variant="primary" onclick={startPairing}>Start pairing</Button
+          >
         {:else}
           <h1
             data-slot="title"

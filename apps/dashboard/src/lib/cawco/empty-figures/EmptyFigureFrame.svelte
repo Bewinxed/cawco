@@ -7,7 +7,6 @@
    * its surface's; a press here goes nowhere.
    */
   import Caw from "#lib/cawco/home/Caw.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import {
     EmptyState,
@@ -41,17 +40,11 @@
   } = $props();
 
   const nowhere = () => undefined;
+  /** Its actions as the kit draws them: the primary first, the secondary after. */
+  const first = $derived(act === undefined ? undefined : { label: act });
+  const then = $derived(second === undefined ? undefined : { label: second });
   const status = $derived(CAW_IN[scene]);
 </script>
-
-{#snippet acts()}
-  {#if act}
-    <Button label={act} variant="outline" />
-  {/if}
-  {#if second}
-    <Button label={second} variant="ghost" />
-  {/if}
-{/snippet}
 
 {#snippet caw()}
   {#if status}
@@ -63,7 +56,6 @@
   <Elevated flush look="panel">
     {#if way === "clear"}
       <EmptyState
-        action={acts}
         caw={status ? caw : undefined}
         clear={nowhere}
         {cleared}
@@ -71,26 +63,28 @@
         {line}
         pad="pane"
         {scene}
+        secondary={first ?? then}
         {title}
       />
     {:else if way === "retry"}
       <EmptyState
-        action={acts}
         caw={status ? caw : undefined}
         kind="failed"
         {line}
         pad="pane"
         retry={nowhere}
         {scene}
+        secondary={first ?? then}
         {title}
       />
     {:else}
       <EmptyState
-        action={acts}
         caw={status ? caw : undefined}
         {line}
         pad="pane"
+        primary={first}
         {scene}
+        secondary={then}
         {title}
       />
     {/if}

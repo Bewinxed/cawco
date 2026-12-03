@@ -135,7 +135,7 @@
                   tray.stopping = false;
                 }}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
               <Button
                 label={removing ? "Remove address" : "Stop and sign out"}

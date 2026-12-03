@@ -88,7 +88,10 @@
     where = "head",
     onasking,
     onsaved,
+    variant = "neutral",
   }: {
+    /** Its trigger's role: the section's prominent action, or another. */
+    variant?: "primary" | "neutral";
     /** The fleet's skill rows (null until read): the one this popover asked for says how its fetch goes. */
     skills: FleetSkillMeta[] | null;
     /** Why the hub cannot take a write, or null: the trigger and the submit
@@ -192,7 +195,7 @@
 </script>
 
 <Popover.Root bind:open={() => seat.open, seat.setOpen}>
-  <WriteTrigger {down} icon={IconPlus} label={words.fetchSkill} />
+  <WriteTrigger {down} icon={IconPlus} label={words.fetchSkill} {variant} />
   <Popover.Content
     align="end"
     customAnchor={parked.fromRow}

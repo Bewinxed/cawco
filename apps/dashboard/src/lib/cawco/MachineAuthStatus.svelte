@@ -107,6 +107,7 @@
         </div>
         <div class="mt-auto flex justify-end">
           <Button
+            variant="primary"
             onclick={onclose}
             size="sm"
             type="button"
