@@ -68,6 +68,17 @@ export const GlyphAlone = {
   },
 };
 
+/** A glyph alone as tall as the row it ends, as Start session ends the sidebar's head. */
+export const GlyphAloneRowTall = {
+  args: {
+    variant: "ghost",
+    size: "icon-row",
+    label: undefined,
+    icon: IconPlus,
+    "aria-label": "Start session",
+  },
+};
+
 /** The prominent action beside a bar's glass: a capsule, its words clear of its round ends. */
 export const Capsule = { args: { shape: "capsule", label: "Deploy" } };
 

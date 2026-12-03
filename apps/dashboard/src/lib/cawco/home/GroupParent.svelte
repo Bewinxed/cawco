@@ -18,6 +18,7 @@
    * under a finger), as its row in Projects does; an end asked from it
    * unfolds under this row (`endAt`).
    */
+  import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import { IconCalendar, IconLayers } from "#lib/icons.js";
   import { landRegroup } from "../../platform/motion/share.svelte";
   import FolderMenu from "../FolderMenu.svelte";
@@ -64,8 +65,6 @@
   let rowEl = $state<HTMLElement | null>(null);
   /** Whether its rail is the phone's sheet, where its link is followed. */
   const inSheet = inRailSheet();
-  const rowClass =
-    "select-none mark-line press-tint focus-inset m-0 flex w-full min-w-0 h-row-compact coarse:h-control-lg items-center gap-space-2 rounded-sm border-none border-current bg-transparent py-0 ps-space-2 pe-space-2 text-start type-label text-tx no-underline";
 </script>
 
 {#snippet name()}
@@ -75,76 +74,82 @@
 {/snippet}
 
 <!-- A project's group is a link to its page, its mark the switch; any other
-     group is a disclosure, so a button. The rail's hover ghost lands on
-     either as on any row (`data-rail-row`). Under a finger it is the touch
-     floor tall. -->
+     group is a disclosure, so a button. Either is the rail's list row (the
+     kit's Sidebar.MenuButton `row="list"`, a project's row in Projects
+     too), which the rail's hover ghost lands on as on any row
+     (`data-rail-row`); under a finger it is the touch floor tall. -->
 {#snippet row()}
-  {#if project}
-    <a
-      bind:this={rowEl}
-      class={rowClass}
-      data-rail-row
-      data-regroup={regroupKey}
-      data-regroup-parent
-      href={projectHref(project.id)}
-      onclick={(event) => openProjectPress(event, project.id, inSheet())}
-      style:--mark-hit-gap="var(--spacing-space-2)"
-      {@attach landRegroup(() => regroupKey)}
-    >
-      <ProjectMark
-        count={open ? 0 : count}
-        holds="sessions"
-        hue={projectHue(groupKey)}
-        name={label}
-        ontoggle={() => grouping.toggle(path)}
-        {open}
-      />
-      {@render name()}
-    </a>
-  {:else}
-    <button
-      bind:this={rowEl}
-      aria-expanded={open}
-      class={rowClass}
-      data-rail-row
-      data-regroup={regroupKey}
-      data-regroup-parent
-      onclick={() => grouping.toggle(path)}
-      type="button"
-      {@attach landRegroup(() => regroupKey)}
-    >
-      {#if by === "project"}
-        <ProjectMark
-          count={open ? 0 : count}
-          hue={projectHue(groupKey)}
-          name={label}
-          {open}
-          rowToggles
-        />
-      {:else}
-        <!-- A bare glyph while it is open, as the rail's own glyphs stand; folded,
-           its count stands on a tile in its own hue, with the deck behind. -->
-        <TreeMark
-          count={open ? 0 : count}
-          countIsStatus
-          fill={open ? undefined : markColour(markHue(path))}
-          {open}
-          rowToggles
+  <Sidebar.MenuButton isActive={false} row="list">
+    {#snippet child({ props })}
+      {#if project}
+        <a
+          {...props}
+          bind:this={rowEl}
+          class="{props.class} text-tx"
+          data-regroup={regroupKey}
+          data-regroup-parent
+          href={projectHref(project.id)}
+          onclick={(event) => openProjectPress(event, project.id, inSheet())}
+          style:--mark-hit-gap="var(--spacing-space-2)"
+          {@attach landRegroup(() => regroupKey)}
         >
-          {#snippet face()}
-            {#if by === "machine"}
-              <OsMark class="size-icon-sm" os={machineOs(groupKey)} />
-            {:else if by === "area"}
-              <IconLayers aria-hidden="true" class="size-icon-sm" />
-            {:else}
-              <IconCalendar aria-hidden="true" class="size-icon-sm" />
-            {/if}
-          {/snippet}
-        </TreeMark>
+          <ProjectMark
+            count={open ? 0 : count}
+            holds="sessions"
+            hue={projectHue(groupKey)}
+            name={label}
+            ontoggle={() => grouping.toggle(path)}
+            {open}
+          />
+          {@render name()}
+        </a>
+      {:else}
+        <button
+          {...props}
+          bind:this={rowEl}
+          aria-expanded={open}
+          class="{props.class} text-tx"
+          data-regroup={regroupKey}
+          data-regroup-parent
+          onclick={() => grouping.toggle(path)}
+          type="button"
+          {@attach landRegroup(() => regroupKey)}
+        >
+          {#if by === "project"}
+            <ProjectMark
+              count={open ? 0 : count}
+              hue={projectHue(groupKey)}
+              name={label}
+              {open}
+              rowToggles
+            />
+          {:else}
+            <!-- A bare glyph while it is open, as the rail's own glyphs
+                 stand; folded, its count stands on a tile in its own hue,
+                 with the deck behind. -->
+            <TreeMark
+              count={open ? 0 : count}
+              countIsStatus
+              fill={open ? undefined : markColour(markHue(path))}
+              {open}
+              rowToggles
+            >
+              {#snippet face()}
+                {#if by === "machine"}
+                  <OsMark class="size-icon-sm" os={machineOs(groupKey)} />
+                {:else if by === "area"}
+                  <IconLayers aria-hidden="true" class="size-icon-sm" />
+                {:else}
+                  <IconCalendar aria-hidden="true" class="size-icon-sm" />
+                {/if}
+              {/snippet}
+            </TreeMark>
+          {/if}
+          {@render name()}
+        </button>
       {/if}
-      {@render name()}
-    </button>
-  {/if}
+    {/snippet}
+  </Sidebar.MenuButton>
 {/snippet}
 
 {#if project && endAt}
