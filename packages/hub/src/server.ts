@@ -11480,6 +11480,7 @@ export const createServer = (
     instance: (id) => db.getInstancesByIds([id])[0],
     instancesByPrefix: (prefix) =>
       db.getInstancesByIds(db.find.idsByPrefix(prefix)),
+    purged: () => db.find.purged(),
     machines: () =>
       db.namedMachines().map((agent) => ({
         id: agent.machineId,
