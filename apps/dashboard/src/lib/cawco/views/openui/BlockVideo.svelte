@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconVideo } from "#lib/icons.js";
   import MediaPlayer from "../../tasks/MediaPlayer.svelte";
   import { blockMediaHere, clipStills, namedFile } from "./block-media";
@@ -96,7 +97,10 @@
     {:else}
       <!-- mark-line: the glyph stands above its word -->
       <div
-        class="grid aspect-16/9 w-full place-items-center content-center gap-space-1 rounded-sm bg-bg-2 text-tx-2"
+        class={wellVariants({
+          class:
+            "grid aspect-16/9 w-full place-items-center content-center gap-space-1 text-tx-2",
+        })}
         data-slot="clip-still"
       >
         <IconVideo class="size-icon-md" />

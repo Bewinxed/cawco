@@ -21,6 +21,7 @@
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import { popoverTriggerVariants } from "#lib/components/ui/popover/popover-trigger.svelte";
   import ColourPicker from "./ColourPicker.svelte";
   import { isColour } from "./dials";
 
@@ -119,7 +120,7 @@
   <button
     aria-expanded={open}
     aria-label={words.pick(label)}
-    class="pointer-hit touch-hit grid place-items-center rounded-xs outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-1"
+    class={popoverTriggerVariants({ look: "swatch" })}
     data-vaul-no-drag
     onclick={() => {
       open = !open;

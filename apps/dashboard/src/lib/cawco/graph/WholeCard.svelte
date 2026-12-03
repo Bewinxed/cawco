@@ -13,6 +13,7 @@
    * one it is compared with, the change ring's edge.
    */
   import type { Snippet } from "svelte";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconError, IconWarningTriangle } from "#lib/icons.js";
   import type { StateCard } from "./state-card";
@@ -29,19 +30,23 @@
     children?: Snippet;
   } = $props();
   const uid = $props.id();
+  /** A card in the page's flow, one step above the map or list it stands in; what opens in it rises from there. */
+  const level = rise("panel");
 </script>
 
 <div
-  data-slot="whole-state"
+  class={elevatedVariants({
+    look: "inset",
+    class: [
+      "flex min-w-0 flex-col gap-space-1 px-space-3 py-space-2 transition-control",
+      wide ? "w-auto" : "w-52",
+      card.kept ? "edge-ink-accent" : "can-hover:has-[button:hover]:bg-ui",
+      card.against && "outline-solid outline-2 outline-green",
+    ],
+  })}
   data-kept={card.kept ? "" : undefined}
-  class={[
-    "relative flex min-w-0 flex-col gap-space-1 rounded-sm border bg-bg px-space-3 py-space-2 transition-control",
-    wide ? "w-auto" : "w-52",
-    card.kept
-      ? "border-accent"
-      : "border-ui-2 can-hover:has-[button:hover]:bg-ui",
-    card.against && "outline-solid outline-2 outline-green",
-  ]}
+  data-level={level}
+  data-slot="whole-state"
   style:--xy-handle-background-color="transparent"
   style:--xy-handle-border-color="transparent"
 >

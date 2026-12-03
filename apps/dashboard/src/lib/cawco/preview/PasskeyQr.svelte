@@ -14,6 +14,7 @@
   import { PASSKEY_QR_TTL_MS } from "@cawco/core/browser";
   import { isRecord } from "@cawco/core/is-record";
   import { passkeyWords } from "@cawco/core/words/browser";
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     above,
     edgeVariants,
@@ -176,13 +177,12 @@
       </p>
 
       <!-- Dismiss button. -->
-      <button
-        class="m-0 border-0 bg-transparent p-0 type-meta text-tx-2 underline decoration-ui underline-offset-2 hover:text-tx"
+      <Button
+        label={passkeyWords.dismiss}
         onclick={dismiss}
-        type="button"
-      >
-        Dismiss
-      </button>
+        size="xs"
+        variant="link"
+      />
     </div>
   </div>
 {/if}
