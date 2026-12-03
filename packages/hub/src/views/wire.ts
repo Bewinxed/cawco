@@ -12,6 +12,8 @@ import type {
   FindResult,
   MomentAuthor,
   TranscriptAnswer,
+  TranscriptLogAnswer,
+  TranscriptLogAsk,
   TranscriptQuery,
   WaitingAnswer,
 } from "@cawco/core/find";
@@ -20,7 +22,13 @@ import type { StageKind } from "@cawco/core/views";
 import { Effect, Schema } from "effect";
 import type { Listed } from "./catalogs";
 import type { ViewChanges } from "./changes";
-import type { FindPage, FindRequest, WaitingFrom } from "./find-engine";
+import type {
+  FindPage,
+  FindRequest,
+  LogPage,
+  LogRequest,
+  WaitingFrom,
+} from "./find-engine";
 import type { StoredHeld } from "./stored";
 
 /** The live facts each ask carries: which machines' sockets the hub holds, which sessions wait on the person. */
@@ -58,6 +66,11 @@ export interface ViewOps {
     };
     answer: { atLimit: boolean; coverage: FindCoverage; results: FindResult[] };
   };
+  /** An agent's statement or `describe`, asked of the machines (find-engine.ts `logQuery`). */
+  logQuery: {
+    arg: { live: LiveFacts; request: LogRequest };
+    answer: LogPage;
+  };
   named: {
     arg: { live: LiveFacts; names: string[] };
     answer: Record<string, FindConversation | null>;
@@ -72,6 +85,16 @@ export interface ViewOps {
 
 /** What the views thread asks the hub's thread, each with what it answers. */
 export interface HubOps {
+  /** An agent's statement asked of one machine's transcript index (core `CONTROL_QUERY_TRANSCRIPTS`). */
+  askLog: {
+    arg: {
+      ask: TranscriptLogAsk;
+      caller: string;
+      machineId: string;
+      requestId: number;
+    };
+    answer: TranscriptLogAnswer | { error: string };
+  };
   askMachine: {
     arg: {
       caller: string;

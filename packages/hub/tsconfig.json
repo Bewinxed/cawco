@@ -15,6 +15,7 @@
     { "path": "../providers" },
     { "path": "../auth" },
     { "path": "../design-tokens" },
+    { "path": "../jsonl-parser" },
     { "path": "../preview" }
   ]
 }

@@ -12,6 +12,10 @@
     "./fts5": {
       "types": "./src/fts5.ts",
       "default": "./src/fts5.ts"
+    },
+    "./log-query": {
+      "types": "./src/log-query.ts",
+      "default": "./src/log-query.ts"
     }
   },
   "main": "./src/index.ts",
@@ -28,6 +32,10 @@
       "./fts5": {
         "types": "./dist/fts5.d.ts",
         "default": "./dist/fts5.js"
+      },
+      "./log-query": {
+        "types": "./dist/log-query.d.ts",
+        "default": "./dist/log-query.js"
       }
     }
   },

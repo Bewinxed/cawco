@@ -43,12 +43,31 @@
  * (its transcript deleted) is no hit: the engine leaves it out of every
  * find (find.ts `purgedOut`), though a machine's index still holds its
  * words.
+ *
+ * `sql` asks the same indexes by their structure (tsk-644, approved
+ * 2026-12-03, ask_c50daec3): one SELECT run on every machine the call
+ * reaches, over views that hold each record's structure and none of its
+ * words (jsonl-parser log-query.ts), each machine's rows under its name,
+ * unmerged; `describe` lists the views and what each machine holds. The
+ * statement is checked here first on the shape database, so one every
+ * machine would refuse is refused once. Each machine's views hold only the
+ * sessions of a scope the engine sends with it (views/find-engine.ts
+ * `scopeOn`): none find leaves out, a delegate's own project unless it
+ * names one, so a purged session is in no row, count or match. Every text
+ * cell, and every row's words (a row that selects `ref`), passes the secret
+ * filter before it is cut.
  */
+
+import { createHash } from "node:crypto";
 import {
+  centreOf,
   FIND_KINDS,
   type FindMoment,
   type FindResult,
+  LOG_QUERY_LIMIT_MS,
   type MomentAuthor,
+  refMarkOf,
+  refOf,
   sessionKey,
   type TranscriptTurn,
   type TranscriptTurns,
@@ -66,6 +85,14 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { DAY_MS } from "@cawco/core/time";
 import { searchWords } from "@cawco/core/words/search";
+import {
+  checkShape,
+  LOG_TABLES,
+  type LogCell,
+  type LogHeld,
+  LogRefused,
+  type LogWords,
+} from "@cawco/jsonl-parser/log-query";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import { decodeCursor, type Find } from "./find";
@@ -81,7 +108,12 @@ import {
   redactSecrets,
   secretRanges,
 } from "./secret-filter";
-import type { FindPage, HeldMoment } from "./views/find-engine";
+import type {
+  FindPage,
+  HeldMoment,
+  LogMachine,
+  LogPage,
+} from "./views/find-engine";
 import { cursorAt } from "./views/pages";
 
 export const FIND_TOOL = "find";
@@ -137,24 +169,29 @@ const WHO: Record<MomentAuthor, string> = {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const SPACES = /\s+/gu;
-/** A moment's ref: its hit's id, then the record it is. */
-const REF_MARK = "#";
-/** Then, after this, when it was said: seconds since the epoch, base 36, where its machine's index seeks it. */
-const AT_MARK = "@";
 
-/** A moment's ref: `<hit id>#<record>@<when>` ({@link AT_MARK}); without a time, `<hit id>#<record>`. */
-const refOf = (id: string, docId: string, at: number | null): string =>
-  `${id}${REF_MARK}${docId}${at ? `${AT_MARK}${Math.floor(at / 1000).toString(36)}` : ""}`;
-
-/** A ref's record part read back: the record, and when it was said when the ref says. */
-const centreOf = (part: string): { at?: number; docId: string } => {
-  const mark = part.lastIndexOf(AT_MARK);
-  const seconds =
-    mark < 0 ? Number.NaN : Number.parseInt(part.slice(mark + 1), 36);
-  return Number.isFinite(seconds)
-    ? { docId: part.slice(0, mark), at: seconds * 1000 }
-    : { docId: part };
-};
+/** Rows a statement's page holds of each machine by default, and at most. */
+// @limit measured: a page; next_cursor rides the answer, and a row past ANSWER_MAX_CHARS (61,250) moves to the next page. An aggregate's row is a few short cells; a row that selects ref carries its words cut to 200 characters concise, so 50 of them are about 17,000 characters a machine
+const LOG_LIMIT = 50;
+/** A statement's text cell (a name, a path, an id), cut to this, by format. */
+const CELL_CHARS = { concise: 500, detailed: 2000 } as const;
+/** A row's record's words, cut to this, by format: a hit's excerpt, `around`'s detailed turn. */
+const ROW_WORDS = {
+  concise: EXCERPT_MAX,
+  detailed: AROUND.detailed.chars,
+} as const;
+/** The column a row's record's words arrive in, after the statement's own. */
+const WORDS_COLUMN = "words";
+/** A statement that works, as a refusal gives it. */
+const SQL_EXAMPLE =
+  '{"sql": "SELECT c.tool, count(*) AS calls FROM calls c JOIN events e ON e.id = c.id GROUP BY c.tool ORDER BY calls DESC", "since": "2026-12-01"}';
+/** Words and structure together, as a refusal of a words column gives it. */
+const WORDS_EXAMPLE =
+  '{"query": "prc_v2", "sql": "SELECT e.ref, e.ts, e.tools FROM matched m JOIN events e ON e.id = m.id ORDER BY m.score DESC"}';
+const DESCRIBE_EXAMPLE = '{"describe": true}';
+/** SQLite's refusal of a column of words: none of the views holds one. */
+const WORDS_COLUMN_REFUSED =
+  /no such column: (?:\w+\.)?(?:text|thinking|output|words|content|snippet)\b/iu;
 
 const EXAMPLE = '{"query": "caching the bun install"}';
 /** A listing that works, as a refusal gives it. */
@@ -214,12 +251,26 @@ const INPUT = {
   limit: z
     .number()
     .optional()
-    .describe(`Default ${DEFAULT_LIMIT}, max ${MAX_LIMIT}.`),
+    .describe(
+      `Default ${DEFAULT_LIMIT}, max ${MAX_LIMIT}; with sql, rows a machine, default ${LOG_LIMIT}.`
+    ),
   cursor: z.string().optional().describe("next_cursor."),
   around: z
     .string()
     .optional()
     .describe("A hit's ref or id: its neighbouring turns, not a search."),
+  sql: z
+    .string()
+    .optional()
+    .describe(
+      "One SQLite SELECT, run on each machine's transcript records: events(id, ref, conversation, record, project, session, harness, model, role, author, cwd, ts, sidechain, tools, text_chars, thinking_chars, output_chars), calls(id, tool), matched(id, score) for query's words. Rows, ORDER BY and aggregates are per machine. A row that selects ref brings that record's words. Narrowed by project, machine, since, before and by."
+    ),
+  describe: z
+    .literal(true)
+    .optional()
+    .describe(
+      "The sql tables' columns, the values each machine holds, and statements that work."
+    ),
 };
 const SCHEMA = z.object(INPUT);
 export type FindInput = z.infer<typeof SCHEMA> & {
@@ -227,7 +278,7 @@ export type FindInput = z.infer<typeof SCHEMA> & {
 };
 
 const DESCRIPTION =
-  "Everything said or made across the fleet, unlanded work included, and what tools returned in any session, best first, each hit dated with an excerpt. Use it before reading transcripts, files or the database for what was said or made.";
+  "Everything said or made across the fleet, unlanded work included, and what tools returned in any session, best first, each hit dated with an excerpt; with sql, transcripts by their structure: which tools ran, by which model, in what order, how often. Use it before reading transcripts, files or the database for what was said, made or done.";
 
 export interface FindToolDeps {
   find: Find;
@@ -439,7 +490,10 @@ const indexedWho = (turn: TranscriptTurn): string => {
  * tools it called; at the centre (`here`), what a tool answered or what was
  * thought too, the words a moment may have matched in. Null for no words.
  */
-const indexedText = (turn: TranscriptTurn, here: boolean): string | null => {
+const indexedText = (
+  turn: Pick<TranscriptTurn, "output" | "text" | "thinking" | "tools">,
+  here: boolean
+): string | null => {
   if (turn.text.trim()) {
     return turn.text;
   }
@@ -605,20 +659,35 @@ const shownMoment = async (
   words: readonly string[]
 ): Promise<FindMoment> => {
   const { context, ...shown } = moment;
-  const text = context ?? moment.excerpt;
-  const marked = withWords(marksOf(text), words);
-  const secrets =
-    context === undefined
-      ? await outOfSentenceRanges(marked.plain)
-      : await secretRanges(marked.plain);
   return {
     ...shown,
-    excerpt: rendered(
-      marked,
-      secrets,
-      excerptWindow(marked, words, EXCERPT_MAX)
+    excerpt: await excerptAround(
+      context ?? moment.excerpt,
+      context !== undefined,
+      words,
+      EXCERPT_MAX
     ),
   };
+};
+
+/**
+ * Words cut to `max` around their best match of `words`, as a moment's
+ * excerpt is ({@link shownMoment}): `text` marked by its machine's index
+ * (「 」), every query word it did not mark marked here, read by the secret
+ * filter first; words read without their sentences (`inSentences` false) masked
+ * harder.
+ */
+const excerptAround = async (
+  text: string,
+  inSentences: boolean,
+  words: readonly string[],
+  max: number
+): Promise<string> => {
+  const marked = withWords(marksOf(text), words);
+  const secrets = inSentences
+    ? await secretRanges(marked.plain)
+    : await outOfSentenceRanges(marked.plain);
+  return rendered(marked, secrets, excerptWindow(marked, words, max));
 };
 
 /** A name or id among `things`, or the refusal listing them with one call that works. */
@@ -818,6 +887,208 @@ const withExample = (refused: AnyProblem) =>
     code: "find-cursor-unknown",
     detail: `${refused.response.detail} Example: ${EXAMPLE}`,
   });
+
+/** How the statement mode reads, as describe says it: one line each. */
+const LOG_RULES = [
+  "One SELECT a call, in SQLite's dialect with its built-in functions: dates, strings, JSON, window functions, CTEs.",
+  "Each machine runs it on its own index: rows, ORDER BY, LIMIT and aggregates are that machine's. Add machines' counts yourself.",
+  "The tables hold no words: query's words fill matched, and a row that selects ref brings its record's words. A word most records hold makes matched slow; add a rarer one.",
+  "id, ts and conversation are the fast ways in: ORDER BY id DESC for the newest, a ts range or since for a window, conversation = '<a hit's id>' for one session.",
+  `EXPLAIN QUERY PLAN before a statement shows how it runs. A statement runs ${LOG_QUERY_LIMIT_MS / 1000} s at most on a machine.`,
+];
+
+/** Statements that work, each a whole call, as describe gives them. */
+const LOG_EXAMPLES: { call: Record<string, string>; does: string }[] = [
+  {
+    does: "Every call of one tool, newest first",
+    call: {
+      sql: "SELECT e.ts, e.ref FROM calls c JOIN events e ON e.id = c.id WHERE c.tool = 'Bash' ORDER BY e.id DESC",
+    },
+  },
+  {
+    does: "What each model called since a day",
+    call: {
+      sql: "SELECT e.model, c.tool, count(*) AS calls FROM calls c JOIN events e ON e.id = c.id GROUP BY e.model, c.tool ORDER BY calls DESC",
+      since: "2026-12-01",
+    },
+  },
+  {
+    does: "One session's records from a position on",
+    call: {
+      sql: "WITH s AS (SELECT ref, role, tools, row_number() OVER (ORDER BY ts, id) AS position FROM events WHERE conversation = '<a hit's id>') SELECT * FROM s WHERE position >= 76 ORDER BY position",
+    },
+  },
+  {
+    does: "Tool results that hold some words, with the tool that returned them",
+    call: {
+      query: "prc_v2",
+      sql: "WITH o AS (SELECT id, ref, output_chars, lag(tools) OVER (PARTITION BY session ORDER BY ts, id) AS called FROM events WHERE conversation = '<a hit's id>') SELECT o.ref, o.called FROM o JOIN matched m ON m.id = o.id WHERE o.output_chars > 0 ORDER BY m.score DESC",
+    },
+  },
+  {
+    does: "Sessions by last activity",
+    call: {
+      sql: "SELECT conversation, project, count(*) AS records, max(ts) AS last FROM events GROUP BY conversation ORDER BY last DESC",
+    },
+  },
+];
+
+/** Where a statement's next page starts: each machine with rows left, at its next row, for the statement and filters `of` hashes. */
+interface LogCursor {
+  at: Record<string, number>;
+  of: string;
+}
+
+/** What a statement's pages are of: its SQL, words and filters, hashed, so a cursor pages only its own. */
+const logOf = (input: FindInput): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify([
+        input.sql ?? "",
+        input.query ?? "",
+        input.project ?? "",
+        input.machine ?? "",
+        input.since ?? "",
+        input.before ?? "",
+        input.by ?? "",
+        input.limit ?? LOG_LIMIT,
+      ])
+    )
+    .digest("base64url")
+    .slice(0, 16);
+
+const logCursor = (cursor: LogCursor): string =>
+  Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+
+/** A statement's cursor read back, or the refusal; none for its first page. */
+const logFrom = (input: FindInput) => {
+  const { cursor } = input;
+  if (!cursor) {
+    return;
+  }
+  try {
+    const read = z
+      .object({ at: z.record(z.string(), z.number()), of: z.string() })
+      .safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
+    if (read.success && read.data.of === logOf(input)) {
+      const from: LogCursor = read.data;
+      return from;
+    }
+  } catch {
+    // Not a statement's cursor: refused below.
+  }
+  return problem(400, {
+    code: "find-sql-cursor-unknown",
+    detail: `"${cursor}" is not a next_cursor of this statement: pass the one its last page gave, with the same sql and filters, or none for its first page. Example: ${SQL_EXAMPLE}`,
+  });
+};
+
+/** The fields of a search that a statement or describe does not take. */
+const SEARCH_ONLY = ["kinds", "around"] as const;
+/** The fields describe takes beside project and machine: none of them. */
+const NOT_DESCRIBED = [
+  "query",
+  "since",
+  "before",
+  "by",
+  "limit",
+  "cursor",
+] as const;
+
+/**
+ * A statement's page size, once the call is one of the statement mode
+ * alone; or the refusal, with one call that works. The statement is
+ * prepared on the shape database first (jsonl-parser log-query.ts
+ * `checkShape`), so one any machine would refuse is refused once, here.
+ */
+const logChecked = (input: FindInput) => {
+  if (input.sql !== undefined && input.describe) {
+    return problem(400, {
+      code: "find-sql-and-describe",
+      detail: `Pass sql or describe, one a call. Example: ${DESCRIBE_EXAMPLE}`,
+    });
+  }
+  const searchOnly = SEARCH_ONLY.filter((field) => input[field] !== undefined);
+  if (searchOnly.length > 0) {
+    return problem(400, {
+      code: "find-sql-search-field",
+      detail: `${searchOnly.join(" and ")} belong${searchOnly.length === 1 ? "s" : ""} to find's search; sql and describe read transcript records alone. Example: ${SQL_EXAMPLE}`,
+    });
+  }
+  if (input.describe) {
+    const extra = NOT_DESCRIBED.filter((field) => input[field] !== undefined);
+    return extra.length > 0
+      ? problem(400, {
+          code: "find-describe-field",
+          detail: `describe takes project and machine only, not ${extra.join(", ")}. Example: {"describe": true, "project": "all"}`,
+        })
+      : { limit: 0 };
+  }
+  const limit = Math.trunc(input.limit ?? LOG_LIMIT);
+  if (!(limit >= 1 && limit <= LOG_LIMIT)) {
+    return problem(400, {
+      code: "find-limit-out-of-range",
+      detail: `limit is ${input.limit}: give 1 to ${LOG_LIMIT} rows a machine. Example: ${SQL_EXAMPLE}`,
+    });
+  }
+  try {
+    checkShape(input.sql ?? "");
+  } catch (error) {
+    if (!(error instanceof LogRefused)) {
+      throw error;
+    }
+    return problem(400, {
+      code: "find-sql-refused",
+      detail: WORDS_COLUMN_REFUSED.test(error.message)
+        ? `sql refused: ${error.message}. The tables hold no words: query's words fill matched, and a row that selects ref brings its record's words. Example: ${WORDS_EXAMPLE}`
+        : `sql refused: ${error.message}. sql is one SELECT of events, calls and matched in SQLite's dialect; describe lists their columns. Example: ${SQL_EXAMPLE}`,
+    });
+  }
+  return { limit };
+};
+
+/** A row's record's words as an agent reads them ({@link LogWords}): around the query's words when they are there, else what it said, called, got back or thought; through the secret filter before the cut. */
+const rowWords = async (
+  words: LogWords,
+  query: readonly string[],
+  max: number
+): Promise<string> => {
+  if (words.context !== undefined && query.length > 0) {
+    return await excerptAround(words.context, true, query, max);
+  }
+  return clip(await redactSecrets(indexedText(words, true) ?? ""), max);
+};
+
+/** A statement's cell as an agent reads it: text through the secret filter, then cut. */
+const cellWords = async (cell: LogCell, max: number): Promise<LogCell> =>
+  typeof cell === "string" ? clip(await redactSecrets(cell), max) : cell;
+
+/** One machine's rows in a statement's answer. */
+interface MachineRows {
+  has_more: boolean;
+  machine: string;
+  /** Its id, for the next page's cursor; the answer names a machine by `machine`. */
+  machineId: string;
+  /** The row it started at. */
+  offset: number;
+  rows: LogCell[][];
+}
+
+/**
+ * The machines' rows that fit {@link ANSWER_MAX_CHARS}: past it, the last
+ * row of the machine with the most moves to its next page.
+ */
+const boundedRows = (machines: MachineRows[]): void => {
+  const size = () => JSON.stringify(machines).length;
+  while (size() > ANSWER_MAX_CHARS - 2000) {
+    const [most] = machines.toSorted((a, b) => b.rows.length - a.rows.length);
+    if (!most || most.rows.length <= 1) {
+      return;
+    }
+    most.rows.pop();
+    most.has_more = true;
+  }
+};
 
 export const createFindTool = (deps: FindToolDeps) => {
   /** The project a call narrows to: its own word, else a delegate's own project (`scoped`). */
@@ -1030,7 +1301,7 @@ export const createFindTool = (deps: FindToolDeps) => {
     signal: AbortSignal
   ) => {
     const { side, chars } = AROUND[format];
-    const mark = ref.indexOf(REF_MARK);
+    const mark = refMarkOf(ref);
     const head = wholeId((mark < 0 ? ref : ref.slice(0, mark)).trim());
     const asRef = mark >= 0 && targetOf(head, signal) !== undefined;
     const id = mark < 0 || asRef ? head : wholeId(ref.trim());
@@ -1321,6 +1592,211 @@ export const createFindTool = (deps: FindToolDeps) => {
     };
   };
 
+  /**
+   * The machines that gave a statement no rows, in words: as a search
+   * names them ({@link unsearchedOf}), one stopped at its limit with how to
+   * narrow, one whose SQLite refused or failed the statement with its words.
+   */
+  const logUnsearched = (machines: LogMachine[]): string[] => {
+    const limit = searchWords.pastLimit(LOG_QUERY_LIMIT_MS / 1000);
+    const coverage = machines.map(({ coverage: each }) =>
+      each.reason?.includes(limit)
+        ? {
+            ...each,
+            reason: `${each.reason}: narrow it by conversation, a ts range, since or a query`,
+          }
+        : each
+    );
+    return [
+      ...unsearchedOf({ asked: true, machines: coverage }, Date.now()),
+      ...machines.flatMap(({ coverage: each, answer }) =>
+        answer?.result.kind === "failed"
+          ? [`${each.name}: ${answer.result.message}`]
+          : []
+      ),
+    ];
+  };
+
+  /** What an answer says when it was narrowed to the asker's project unasked: a count of it is the project's, not the fleet's. */
+  const scopedTo = (scoped: { name: string } | undefined) =>
+    scoped
+      ? {
+          scoped_to: `project ${scoped.name}, this session's own: project "all" queries every project`,
+        }
+      : {};
+
+  /** Each conversation a page's rows name, by its title and project, through the secret filter. */
+  const conversationsOf = async (page: LogPage) =>
+    Object.fromEntries(
+      await Promise.all(
+        Object.entries(page.conversations).map(
+          async ([id, { title, project }]) =>
+            [
+              id,
+              `${clip(await redactSecrets(title), TITLE_MAX)}${project ? ` · project ${project}` : ""}`,
+            ] as const
+        )
+      )
+    );
+
+  /** A statement's page: each machine's rows under its name, every text cell and row's words through the secret filter, then cut. */
+  const rowsOf = async (
+    page: LogPage,
+    input: FindInput,
+    from: LogCursor | undefined,
+    scoped: { name: string } | undefined,
+    format: "concise" | "detailed"
+  ) => {
+    const words = wordsOf(input.query ?? "");
+    let columns: string[] | undefined;
+    const machines: MachineRows[] = [];
+    for (const { coverage, answer } of page.machines) {
+      const result = answer?.result;
+      if (result?.kind !== "rows") {
+        continue;
+      }
+      const recordWords = result.words;
+      columns ??= [...result.columns, ...(recordWords ? [WORDS_COLUMN] : [])];
+      const rows = await Promise.all(
+        result.rows.map(async (row, rowAt) => {
+          const cells = await Promise.all(
+            row.map((cell) => cellWords(cell, CELL_CHARS[format]))
+          );
+          if (!recordWords) {
+            return cells;
+          }
+          const said = recordWords[rowAt];
+          return [
+            ...cells,
+            said ? await rowWords(said, words, ROW_WORDS[format]) : null,
+          ];
+        })
+      );
+      machines.push({
+        machine: coverage.name,
+        machineId: coverage.machineId,
+        offset: from?.at[coverage.machineId] ?? 0,
+        rows,
+        has_more: result.hasMore,
+      });
+    }
+    boundedRows(machines);
+    const at = Object.fromEntries(
+      machines.flatMap((each) =>
+        each.has_more ? [[each.machineId, each.offset + each.rows.length]] : []
+      )
+    );
+    const conversations = await conversationsOf(page);
+    const unsearched = logUnsearched(page.machines);
+    return {
+      columns: columns ?? [],
+      machines: machines.map(({ machine, rows, has_more }) => ({
+        machine,
+        rows,
+        has_more,
+      })),
+      ...(Object.keys(conversations).length > 0 ? { conversations } : {}),
+      ...scopedTo(scoped),
+      ...(Object.keys(at).length > 0
+        ? { next_cursor: logCursor({ at, of: logOf(input) }) }
+        : {}),
+      ...(unsearched.length > 0 ? { unsearched } : {}),
+    };
+  };
+
+  /** One machine's index as describe tells it: its records, their span, and the values its newest hold, through the secret filter. */
+  const heldOf = async (name: string, held: LogHeld) => {
+    const values = async (seen: [string, number][]) =>
+      (
+        await Promise.all(
+          seen.map(
+            async ([value, records]) =>
+              `${clip(await redactSecrets(value), CELL_CHARS.concise)} (${records})`
+          )
+        )
+      ).join(", ") || "none";
+    return {
+      machine: name,
+      records: held.records,
+      ...(held.first ? { from: held.first } : {}),
+      ...(held.last ? { to: held.last } : {}),
+      values_of: `its newest ${held.sample} records`,
+      harness: await values(held.values.harness),
+      model: await values(held.values.model),
+      author: await values(held.values.author),
+      tool: `${await values(held.values.tool)}${held.toolsMore > 0 ? `, and ${held.toolsMore} more` : ""}`,
+    };
+  };
+
+  /** describe's answer: the tables, how a statement reads, what each machine holds under the call's scope, statements that work. */
+  const describedOf = async (
+    page: LogPage,
+    scoped: { name: string } | undefined
+  ) => {
+    const machines = await Promise.all(
+      page.machines.flatMap(({ coverage, answer }) =>
+        answer?.result.kind === "held"
+          ? [heldOf(coverage.name, answer.result)]
+          : []
+      )
+    );
+    const unsearched = logUnsearched(page.machines);
+    return {
+      tables: LOG_TABLES.map((table) => ({
+        name: table.name,
+        holds: table.holds,
+        columns: table.columns.map(
+          (column) => `${column.name} ${column.type}: ${column.holds}`
+        ),
+      })),
+      rules: LOG_RULES,
+      machines,
+      examples: LOG_EXAMPLES,
+      ...scopedTo(scoped),
+      ...(unsearched.length > 0 ? { unsearched } : {}),
+    };
+  };
+
+  /**
+   * `sql` or `describe`: asked of every machine the call's scope reaches
+   * (find.ts `logQuery`), each answering from its own index through views
+   * that hold no words (jsonl-parser log-query.ts); a page of each one's
+   * rows, or what each holds.
+   */
+  const logged = async (
+    actor: InstanceRow,
+    input: FindInput,
+    format: "concise" | "detailed",
+    signal: AbortSignal
+  ) => {
+    const checkedLog = logChecked(input);
+    if (checkedLog instanceof ElysiaStatus) {
+      return checkedLog;
+    }
+    const scope = scopeOf(actor, input);
+    if (scope instanceof ElysiaStatus) {
+      return scope;
+    }
+    const from = logFrom(input);
+    if (from instanceof ElysiaStatus) {
+      return from;
+    }
+    const query = input.query?.trim();
+    const page = await deps.find.logQuery({
+      asks: input.describe ? { describe: true } : { sql: input.sql ?? "" },
+      caller: `the find tool of session ${actor.id}`,
+      signal,
+      limit: checkedLog.limit,
+      where: scope.where,
+      ...(from ? { offsets: from.at } : {}),
+      ...(query ? { query } : {}),
+      ...(input.by ? { author: AUTHOR[input.by] } : {}),
+    });
+    return input.describe
+      ? await describedOf(page, scope.scoped)
+      : await rowsOf(page, input, from, scope.scoped, format);
+  };
+
   /** One `find` call, its input parsed: a search, or `around` a hit; `format` the form asked; `signal` its asker's, which lets its machine reads go. */
   const call = async (
     actor: InstanceRow,
@@ -1329,6 +1805,9 @@ export const createFindTool = (deps: FindToolDeps) => {
     signal: AbortSignal
   ) => {
     const input: FindInput = { ...asked, response_format: format };
+    if (input.sql !== undefined || input.describe) {
+      return await logged(actor, input, format, signal);
+    }
     if (input.around?.trim()) {
       return await around(
         input.around,
@@ -1345,7 +1824,7 @@ export const createFindTool = (deps: FindToolDeps) => {
 export type FindTool = ReturnType<typeof createFindTool>;
 
 /** What a malformed `find` is told, after what it got wrong. */
-const INPUT_HELP = `Kinds: ${FIND_KINDS.join(", ")}. Example: ${EXAMPLE}`;
+const INPUT_HELP = `Kinds: ${FIND_KINDS.join(", ")}. Example: ${EXAMPLE} or ${SQL_EXAMPLE}`;
 
 const FIND_DEFINITION = defineTool(FIND_TOOL, DESCRIPTION, INPUT, findWords, {
   annotations: {

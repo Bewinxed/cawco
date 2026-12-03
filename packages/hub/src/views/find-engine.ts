@@ -41,11 +41,13 @@ import type {
   FindResult,
   MomentAuthor,
   TranscriptAnswer,
+  TranscriptLogAnswer,
+  TranscriptLogAsk,
   TranscriptQuery,
   WaitingAnswer,
   WaitingItem,
 } from "@cawco/core/find";
-import { sessionKey } from "@cawco/core/find";
+import { refMarkOf, sessionKey } from "@cawco/core/find";
 import {
   marksOf,
   matchOf,
@@ -173,6 +175,39 @@ export interface FindRequest {
   where?: FindWhere;
 }
 
+/** What an agent's statement (`find`'s `sql`) or `describe` asks the machines (find-tool.ts). */
+export interface LogRequest {
+  /** One statement, or what each index holds. */
+  asks: { describe: true } | { sql: string };
+  /** `events` holds only this author's records. */
+  author?: MomentAuthor;
+  /** Who asks, as a machine's slow answer is logged by. */
+  caller: string;
+  /** Rows per machine. */
+  limit: number;
+  /** Each machine's next row, for a page past the first: only these machines are asked. Absent: every machine `where` reaches, from its first row. */
+  offsets?: Record<string, number>;
+  /** `matched`'s words. */
+  query?: string;
+  /** As {@link FindRequest.requestId}. */
+  requestId: number;
+  /** `events` holds only what this narrows to, as a search is narrowed. */
+  where?: FindWhere;
+}
+
+/** One machine's part in a statement's answer: what it gave, or why it gave nothing ({@link FindMachineCoverage.reason}). */
+export interface LogMachine {
+  answer: TranscriptLogAnswer | null;
+  coverage: FindMachineCoverage;
+}
+
+/** A statement's answer as the engine gives it: each machine's part, and each conversation its rows name. */
+export interface LogPage {
+  /** Each conversation id the rows hold (a cell, or a ref's part before `#`), with its session's title and project. */
+  conversations: Record<string, { project: string | null; title: string }>;
+  machines: LogMachine[];
+}
+
 /**
  * A moment as the engine holds it: the words around its excerpt ride along
  * when asked (`FindRequest.context`), for
@@ -203,6 +238,30 @@ const purgedOut = (result: FindResult, purged: ReadonlySet<string>): boolean =>
   result.kind === "conversation" &&
   result.sessionId !== null &&
   purged.has(sessionKey(result.machine.id, result.sessionId));
+
+/**
+ * Whether find leaves a machine's session out, by its harness session id:
+ * one the person purged (db `purged_sessions`) or one the hub made for its
+ * own use ({@link Names.hubMade}). One rule for a search's hits
+ * ({@link createFindEngine}'s `foldTranscripts`) and a statement's scope
+ * (`scopeOn`), so an agent's count never holds a session its search would
+ * not show.
+ */
+const leftOutBy =
+  (held: Names, purged: ReadonlySet<string>) =>
+  (machineId: string, sessionId: string): boolean => {
+    const key = sessionKey(machineId, sessionId);
+    return held.hubMade.has(key) || purged.has(key);
+  };
+
+/** The conversation a statement's cell may name: the cell, or a ref's part before its `#`; undefined for a cell that is no text. */
+const conversationIn = (cell: unknown): string | undefined => {
+  if (typeof cell !== "string") {
+    return;
+  }
+  const mark = refMarkOf(cell);
+  return mark > 0 ? cell.slice(0, mark) : cell;
+};
 
 /** `result` as `where` keeps it, or null when `where` leaves it out. */
 const within = (
@@ -376,6 +435,16 @@ const offsetOf = (cursor: string | undefined): number | null => {
 };
 
 export interface EngineDeps {
+  /**
+   * One machine's answer to an agent's statement, or why it gave none:
+   * asked of the hub's thread as {@link askMachine} is (core
+   * `CONTROL_QUERY_TRANSCRIPTS`).
+   */
+  askLog: (
+    machineId: string,
+    ask: TranscriptLogAsk,
+    asker: Pick<FindRequest, "caller" | "requestId">
+  ) => Promise<TranscriptLogAnswer | { error: string }>;
   /**
    * One machine's transcript answer, or why it gave none: asked of the hub's
    * thread, which holds its socket, waited on while the machine's beats
@@ -647,12 +716,12 @@ export const createFindEngine = (deps: EngineDeps) => {
     now: number,
     words: readonly string[]
   ) => {
-    // The hub's own conversations are no hit, nor the measure of one.
+    // The hub's own conversations and purged ones are no hit, nor the measure of one.
+    const leftOut = leftOutBy(held, index.purged());
     const hits = asked.map(({ coverage, answer }) => ({
       machine: { id: coverage.machineId, name: coverage.name },
       conversations: (answer?.conversations ?? []).filter(
-        (hit) =>
-          !held.hubMade.has(sessionKey(coverage.machineId, hit.sessionId))
+        (hit) => !leftOut(coverage.machineId, hit.sessionId)
       ),
     }));
     const top = Math.max(
@@ -1017,7 +1086,191 @@ export const createFindEngine = (deps: EngineDeps) => {
     return fresh;
   };
 
+  /** A held session's every harness session id, each with its id and its project's name, as a statement's scope names them. */
+  const heldSessions = (
+    row: FindInstanceRow
+  ): TranscriptLogAsk["scope"]["held"] => {
+    const project = row.projectId ? index.project(row.projectId) : undefined;
+    return [row.sessionId, ...row.priorSessionIds].flatMap((sessionId) =>
+      sessionId ? [[sessionId, row.id, project?.name ?? null] as const] : []
+    );
+  };
+
+  /**
+   * Which sessions a statement's `events` holds on `machineId` (jsonl-parser
+   * log-query.ts `LogScope`): each held session there by every harness
+   * session id it went by, with its id and project's name; narrowed to a
+   * project, that project's alone, mapped as a search's are
+   * ({@link askMachines}); none find leaves out ({@link leftOutBy}).
+   */
+  const scopeOn = (
+    machineId: string,
+    held: Names,
+    where: FindWhere | undefined
+  ): TranscriptLogAsk["scope"] => {
+    const leftOut = leftOutBy(held, index.purged());
+    const projectId = where?.projectId;
+    const sessions = [...held.conversations.values()].flatMap(({ row }) =>
+      row.machineId === machineId &&
+      (projectId === undefined || row.projectId === projectId)
+        ? heldSessions(row).filter(
+            ([sessionId]) => !leftOut(machineId, sessionId)
+          )
+        : []
+    );
+    const prefix = `${machineId}:`;
+    const out = [...index.purged(), ...held.hubMade].flatMap((key) =>
+      key.startsWith(prefix) ? [key.slice(prefix.length)] : []
+    );
+    return {
+      machineId,
+      held: sessions,
+      leftOut: [...new Set(out)],
+      ...(projectId === undefined ? {} : { heldOnly: true }),
+    };
+  };
+
+  /** One machine's part in a statement: its answer, or why it gave none, as a search's coverage says it ({@link askOne}). */
+  const askLogOn = async (
+    machine: ViewMachine,
+    ask: TranscriptLogAsk,
+    request: LogRequest,
+    liveNow: Live
+  ): Promise<LogMachine> => {
+    const base = {
+      machineId: machine.machineId,
+      name: machineLabel(machine.hostname),
+      indexAgeMs: null,
+      indexedThrough: null,
+      indexing: false,
+      unreadTranscripts: 0,
+    };
+    if (!liveNow.online.has(machine.machineId)) {
+      return {
+        coverage: {
+          ...base,
+          answered: false,
+          reason: "it is offline",
+          tookMs: null,
+        },
+        answer: null,
+      };
+    }
+    const started = performance.now();
+    const answer = await deps.askLog(machine.machineId, ask, request);
+    const tookMs = Math.round(performance.now() - started);
+    if ("error" in answer) {
+      return {
+        coverage: { ...base, answered: false, reason: answer.error, tookMs },
+        answer: null,
+      };
+    }
+    const through = answer.indexedThrough > 0 ? answer.indexedThrough : null;
+    return {
+      coverage: {
+        ...base,
+        answered: true,
+        reason: null,
+        indexAgeMs: through === null ? null : Math.max(0, Date.now() - through),
+        indexedThrough: through,
+        indexing: answer.catchingUp,
+        tookMs,
+        unreadTranscripts: answer.unreadTranscripts,
+      },
+      answer,
+    };
+  };
+
+  /** A conversation's title and project, by its id: a session the hub holds by its board title, one it never started on a machine asked by its stored conversation's or its short id; undefined for an id of neither. */
+  const nameOf = (
+    id: string,
+    held: Names,
+    asked: ReadonlySet<string>
+  ): LogPage["conversations"][string] | undefined => {
+    const one = held.conversations.get(id);
+    if (one) {
+      const project = one.row.projectId
+        ? index.project(one.row.projectId)
+        : undefined;
+      return { title: boardTitle(one.row), project: project?.name ?? null };
+    }
+    const colon = id.indexOf(":");
+    if (colon > 0 && asked.has(id.slice(0, colon))) {
+      return {
+        title:
+          held.stored.get(id)?.result.title ?? shortId(id.slice(colon + 1)),
+        project: null,
+      };
+    }
+  };
+
+  /**
+   * Each conversation the machines' rows name, with its session's title and
+   * project: a cell that is a conversation's id, or a ref's part before its
+   * `#`; a session the hub holds by its board title, one it never started
+   * by its stored conversation's, or its short id.
+   */
+  const namedIn = (
+    machines: LogMachine[],
+    held: Names
+  ): LogPage["conversations"] => {
+    const named: LogPage["conversations"] = {};
+    const asked = new Set(machines.map((each) => each.coverage.machineId));
+    for (const { answer } of machines) {
+      const rows = answer?.result.kind === "rows" ? answer.result.rows : [];
+      for (const cell of rows.flat()) {
+        const id = conversationIn(cell);
+        const name =
+          id === undefined || id in named ? undefined : nameOf(id, held, asked);
+        if (id !== undefined && name) {
+          named[id] = name;
+        }
+      }
+    }
+    return named;
+  };
+
   return {
+    /**
+     * An agent's statement (`find`'s `sql`) or `describe`, asked of every
+     * machine `request.where` reaches (one, when it names one; on a page
+     * past the first, those with rows left), each with its own scope
+     * ({@link scopeOn}). Each machine's rows stay its own: none are merged.
+     */
+    async logQuery(request: LogRequest, liveNow: Live): Promise<LogPage> {
+      const held = namesNow(Date.now(), liveNow);
+      const { where, offsets } = request;
+      const machines = [...held.machines.values()].filter(
+        (machine) =>
+          (!where?.machineId || machine.machineId === where.machineId) &&
+          (!offsets || machine.machineId in offsets)
+      );
+      const answered = await Promise.all(
+        machines.map((machine) =>
+          askLogOn(
+            machine,
+            {
+              ...request.asks,
+              scope: scopeOn(machine.machineId, held, where),
+              limit: request.limit,
+              offset: offsets?.[machine.machineId] ?? 0,
+              ...(request.query ? { query: request.query } : {}),
+              ...(request.author ? { author: request.author } : {}),
+              ...(where?.since === undefined
+                ? {}
+                : { since: new Date(where.since).toISOString() }),
+              ...(where?.before === undefined
+                ? {}
+                : { before: new Date(where.before).toISOString() }),
+            },
+            request,
+            liveNow
+          )
+        )
+      );
+      return { machines: answered, conversations: namedIn(answered, held) };
+    },
+
     /** One page of a find; `cursor` names one this hub did not give when it is not one. */
     async find(
       request: FindRequest,

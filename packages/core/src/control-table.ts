@@ -56,6 +56,8 @@ import type {
 } from "./continuation-read";
 import type {
   TranscriptAnswer,
+  TranscriptLogAnswer,
+  TranscriptLogAsk,
   TranscriptPlaces,
   TranscriptPlacesQuery,
   TranscriptQuery,
@@ -447,6 +449,7 @@ interface ControlTable {
   previewStop: Unread<[ask: PreviewStopArgs]>;
   probeAccount: Entry<[account: string], AccountProbe>;
   probeCapabilities: Entry<[], MachineCapabilities>;
+  queryTranscripts: Entry<[ask: TranscriptLogAsk], TranscriptLogAnswer>;
   readAccountUsage: Entry<[account: string], ProviderAccountReading | null>;
   readContinuation: Entry<
     [sessionKey: string, options?: ContinuationReadOptions | null],

@@ -35,6 +35,10 @@ const RESTART_MS = 1000;
 
 /** What the views thread asks of this one, each answered here; `signal` is the find's asker's, for a machine's search. */
 export interface HubAnswers {
+  askLog: (
+    arg: HubOps["askLog"]["arg"],
+    signal: AbortSignal
+  ) => Promise<HubOps["askLog"]["answer"]>;
   askMachine: (
     arg: HubOps["askMachine"]["arg"],
     signal: AbortSignal
@@ -108,6 +112,14 @@ export const createViewsThread = (deps: ViewsThreadDeps) => {
           op: "askMachine",
           // A request no longer running has no asker left to wait.
           value: await deps.hub.askMachine(
+            asked.arg,
+            signals.get(asked.arg.requestId) ?? AbortSignal.abort()
+          ),
+        };
+      case "askLog":
+        return {
+          op: "askLog",
+          value: await deps.hub.askLog(
             asked.arg,
             signals.get(asked.arg.requestId) ?? AbortSignal.abort()
           ),
@@ -212,6 +224,12 @@ export const createViewsThread = (deps: ViewsThreadDeps) => {
       ask(
         { op: "listing", arg },
         (answer) => (answer.op === "listing" ? answer : undefined),
+        signal
+      ),
+    logQuery: (arg: ViewOps["logQuery"]["arg"], signal?: AbortSignal) =>
+      ask(
+        { op: "logQuery", arg },
+        (answer) => (answer.op === "logQuery" ? answer : undefined),
         signal
       ),
     named: (arg: ViewOps["named"]["arg"]) =>

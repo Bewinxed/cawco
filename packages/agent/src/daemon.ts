@@ -142,6 +142,7 @@ import {
 } from "@cawco/core/protocol";
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
+  CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_SEARCH_TRANSCRIPTS,
   CONTROL_TRANSCRIPT_PLACES,
   CONTROL_TRANSCRIPT_TURNS,
@@ -3967,6 +3968,9 @@ const startDaemon = (rediscover = false) =>
     );
     supervisor.declareRead(CONTROL_TRANSCRIPT_PLACES, (signal, query) =>
       search.places(query, signal)
+    );
+    supervisor.declareRead(CONTROL_QUERY_TRANSCRIPTS, (signal, ask) =>
+      search.query(ask, signal)
     );
 
     phase("connecting");

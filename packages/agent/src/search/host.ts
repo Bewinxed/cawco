@@ -14,6 +14,10 @@
  *   passes its limit, or holds it too long after its asker let it go
  *   (process.ts `LET_GO_MS`), and starts another; one let go otherwise
  *   runs to its end here, its answer dropped.
+ * - `query`: runs agents' statements of the index (`find`'s `sql` and
+ *   `describe`) on a read-only `node:sqlite` connection of its own
+ *   (jsonl-parser log-query.ts), stopped as a reader is, at a limit of its
+ *   own (core `LOG_QUERY_LIMIT_MS`).
  *
  * Processes, not threads: a query inside `sqlite3_step()` stops for
  * nothing a JavaScript thread can send it. bun:sqlite has no
@@ -35,6 +39,12 @@
  * in the writer, written only by a sync that committed.
  */
 import { dirname } from "node:path";
+import {
+  refOf,
+  refParts,
+  type TranscriptLogAsk,
+  type TranscriptLogResult,
+} from "@cawco/core/find";
 import { makeFolder } from "@cawco/core/folders";
 import { transcriptIndexPath } from "@cawco/core/paths/cawco";
 import { listClaudeFiles, listPiFiles } from "@cawco/core/paths/claude";
@@ -48,6 +58,7 @@ import {
   TranscriptIndex,
   type TurnsOptions,
 } from "@cawco/jsonl-parser/fts5";
+import { LogIndex } from "@cawco/jsonl-parser/log-query";
 import { listAgyTranscripts } from "../harnesses/agy-store-files";
 import { readOpenCodeDocs } from "../harnesses/opencode-docs";
 
@@ -65,6 +76,16 @@ const BEAT_MS = 1000;
 
 /** How an op says how far it has come, before it answers. */
 type Tell = (value: unknown) => void;
+
+/** Why an op failed, as its asker hears it: the error's message, and its code when it has one. */
+const failure = (error: unknown): { code?: string; message: string } => {
+  const code =
+    error instanceof Error && "code" in error ? error.code : undefined;
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    ...(typeof code === "string" ? { code } : {}),
+  };
+};
 
 /** What the writer is asked, by name: each op takes one argument, and answers once. */
 const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
@@ -139,16 +160,58 @@ const readOps = (index: TranscriptIndex) => ({
   },
 });
 
-/** A search process's role: the index's one writer, or a reader beside it. */
-export type SearchRole = "read" | "write";
+/**
+ * An agent's statement of the index, or what it holds, answered: a
+ * statement refused or failing on this machine is its `failed` with
+ * SQLite's own words, which the hub says for this machine.
+ */
+const logResult = (
+  index: LogIndex,
+  ask: TranscriptLogAsk
+): TranscriptLogResult => {
+  const filter = {
+    ...(ask.author ? { author: ask.author } : {}),
+    ...(ask.since ? { since: ask.since } : {}),
+    ...(ask.before ? { before: ask.before } : {}),
+    ...(ask.query ? { query: ask.query } : {}),
+  };
+  try {
+    if (ask.describe) {
+      return { kind: "held", ...index.describe(ask.scope, filter) };
+    }
+    return {
+      kind: "rows",
+      ...index.run({
+        ...filter,
+        sql: ask.sql ?? "",
+        scope: ask.scope,
+        offset: ask.offset,
+        limit: ask.limit,
+      }),
+    };
+  } catch (error) {
+    return { kind: "failed", message: failure(error).message };
+  }
+};
+
+/** What the query reader is asked, by name. */
+const queryOps = (index: LogIndex) => ({
+  query: (ask: TranscriptLogAsk) => Promise.resolve(logResult(index, ask)),
+});
+
+/** A search process's role: the index's one writer, a reader beside it, or the reader of agents' statements. */
+export type SearchRole = "read" | "write" | "query";
 
 type WriteOps = ReturnType<typeof writeOps>;
 type ReadOps = ReturnType<typeof readOps>;
-export type SearchOps = WriteOps & ReadOps;
+type QueryOps = ReturnType<typeof queryOps>;
+export type SearchOps = WriteOps & ReadOps & QueryOps;
 /** What each role is asked. */
 export type RoleOp<R extends SearchRole> = R extends "write"
   ? keyof WriteOps
-  : keyof ReadOps;
+  : R extends "read"
+    ? keyof ReadOps
+    : keyof QueryOps;
 export type SearchOp = keyof SearchOps;
 export type SearchArg<K extends SearchOp> = Parameters<SearchOps[K]>[0];
 export type SearchAnswer<K extends SearchOp> = Awaited<
@@ -188,33 +251,29 @@ const say = (said: SearchSaid): void => {
   process.send?.(said);
 };
 
-const failure = (error: unknown): { code?: string; message: string } => {
-  const code =
-    error instanceof Error && "code" in error ? error.code : undefined;
-  return {
-    message: error instanceof Error ? error.message : String(error),
-    ...(typeof code === "string" ? { code } : {}),
-  };
-};
-
 /** This process's role, its last argument (search/process.ts `HOST`). */
 const role = process.argv.at(-1);
 
 /** The index opened for `role`, and each ask answered as it comes. */
 const serve = async (): Promise<void> => {
-  if (role !== "read" && role !== "write") {
+  if (role !== "read" && role !== "write" && role !== "query") {
     throw new Error(
-      `a search process is started as read or write, not ${role}`
+      `a search process is started as read, write or query, not ${role}`
     );
   }
   const path = transcriptIndexPath();
   let ops: Handlers;
-  let index: TranscriptIndex;
-  if (role === "write") {
+  let index: Pick<TranscriptIndex, "meta">;
+  if (role === "query") {
+    const log = new LogIndex(path, { make: refOf, read: refParts });
+    index = log;
+    ops = queryOps(log);
+  } else if (role === "write") {
     await makeFolder(dirname(path));
-    index = new TranscriptIndex(path);
+    const writer = new TranscriptIndex(path);
+    index = writer;
     const watermarks = new Map<string, number>();
-    const rows = index.db
+    const rows = writer.db
       .query<{ key: string; value: string }, [string]>(
         "SELECT key, value FROM meta WHERE key LIKE ?"
       )
@@ -222,18 +281,19 @@ const serve = async (): Promise<void> => {
     for (const row of rows) {
       watermarks.set(row.key, Number(row.value));
     }
-    ops = writeOps(index, watermarks);
+    ops = writeOps(writer, watermarks);
     // An index made before its prefix index builds it beside the old one,
     // between this writer's syncs (fts5.ts `rebuildFts`); one stopped here
     // goes on the next time a writer opens the index.
-    index.rebuildFts().catch((error: unknown) => {
+    writer.rebuildFts().catch((error: unknown) => {
       console.warn(
         `[search] transcript index: its prefix index build stopped (${failure(error).message}); it goes on when the index next opens`
       );
     });
   } else {
-    index = new TranscriptIndex(path, { readonly: true });
-    ops = readOps(index);
+    const reader = new TranscriptIndex(path, { readonly: true });
+    index = reader;
+    ops = readOps(reader);
   }
   process.on("message", async (ask: SearchAsk) => {
     try {
