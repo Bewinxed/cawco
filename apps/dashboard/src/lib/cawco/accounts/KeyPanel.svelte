@@ -14,9 +14,9 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconEye, IconEyeClosed, IconWarningTriangle } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import Check from "./Check.svelte";
   import {
     type AccountMachine,
     machineName,
@@ -118,7 +118,7 @@
     <span
       data-slot="ok"
       class="mark-line type-meta inline-flex items-center gap-space-1 text-tx"
-      ><Check /><span>{words.sent}</span></span
+      ><LiveDot size="md" status="done" /><span>{words.sent}</span></span
     >
   {:else if result}
     <span

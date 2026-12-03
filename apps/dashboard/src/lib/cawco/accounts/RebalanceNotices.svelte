@@ -72,7 +72,7 @@
         >
           {#snippet lead()}
             {#if first && provider}
-              <AccountTile hue={first.hue} {provider} size={28} />
+              <AccountTile hue={first.hue} {provider} />
             {/if}
           {/snippet}
           <span

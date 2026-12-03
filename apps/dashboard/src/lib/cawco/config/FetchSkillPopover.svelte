@@ -295,7 +295,7 @@
               data-slot="choice"
               class={menuItemVariants({
                 class:
-                  "select-none px-space-3 text-start font-(family-name:--font-mono) text-sm text-tx focus-inset",
+                  "select-none px-space-3 text-start type-code text-tx focus-inset",
               })}
               data-menu-item
               disabled={busy}

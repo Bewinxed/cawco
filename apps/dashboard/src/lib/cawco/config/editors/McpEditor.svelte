@@ -55,7 +55,7 @@
   }: { server: FleetMcpServerView | null; taken: string[] } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
 
   type Mode = McpFields["mode"];
   const HOW: Record<Mode, string> = {

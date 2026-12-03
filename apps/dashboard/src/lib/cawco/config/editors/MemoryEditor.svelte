@@ -14,7 +14,7 @@
   import DiffView from "#lib/components/features/DiffView.svelte";
   import MarkdownEditor from "#lib/components/features/MarkdownEditor.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconDocument, IconHistory, IconLaptop } from "#lib/icons.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
@@ -74,7 +74,7 @@
   let { path }: { path: string } = $props();
 
   const store = configStore();
-  const HUE = "var(--color-cyan)";
+  const HUE = "var(--color-label-cyan)";
   const LATEST = 5;
   const main = untrack(() => path === MAIN);
 
@@ -609,7 +609,7 @@
                         in:crossIn
                         out:crossOut
                       >
-                        <Spinner class="shrink-0" /><span
+                        <LiveDot status="loading" /><span
                           >{words.readingVersion}</span
                         >
                       </p>

@@ -91,9 +91,7 @@
               {new Date(version.createdAt).toLocaleString()}
               · from {versionSource(version.source)}
               ·
-              <span class="font-(family-name:--font-mono)"
-                >{version.hash.slice(0, 7)}</span
-              >
+              <span class="font-mono">{version.hash.slice(0, 7)}</span>
             </span>
           </span>
           <Button

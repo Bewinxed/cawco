@@ -16,13 +16,14 @@
   import type { TransitionConfig } from "svelte/transition";
   import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconWarningTriangle } from "#lib/icons.js";
   import {
     dur,
     easeOut,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import Check from "./Check.svelte";
   import type { DeviceFlow } from "./device.svelte";
 
   let {
@@ -85,8 +86,11 @@
 
 <div class="flex min-w-0 flex-col gap-space-2">
   {#if flow?.phase === "signed-in"}
-    <p class="type-meta flex items-center gap-space-2 text-tx" role="status">
-      <Check />
+    <p
+      class="mark-line type-meta flex items-center gap-space-2 text-tx"
+      role="status"
+    >
+      <LiveDot size="md" status="done" />
       <span
         >{accountsWords.signin.signedInAs}
         <b class="font-medium text-tx"
@@ -99,7 +103,10 @@
       <div
         data-slot="well"
         data-dim={phase === "expired" || undefined}
-        class="flex items-center rounded-sm bg-bg-2 px-space-4 py-space-3 transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50"
+        class={wellVariants({
+          class:
+            "flex items-center px-space-4 transition-[opacity] duration-(--duration-base) ease-out data-dim:opacity-50",
+        })}
         in:openPlace
       >
         <span class="sr-only">{words.said(flow?.code ?? "")}</span>

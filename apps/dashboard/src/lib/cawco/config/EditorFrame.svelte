@@ -21,6 +21,7 @@
   import { onMount, type Snippet, untrack } from "svelte";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import viewsEditorSectionsBones from "#lib/components/ui/skeleton/bones/views-editor-sections.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -118,6 +119,8 @@
     });
   });
 
+  /** The card's step on the surface ladder: one panel above the page. */
+  const level = rise("panel");
   const down = $derived(hubDown());
   /** The section this editor belongs to: its tile heads the editor, the same tile its row carries in the list. */
   const section = $derived(
@@ -146,8 +149,13 @@
   >
     <div
       data-slot="body"
-      class="flex grow shrink-0 basis-auto flex-col gap-space-6 max-w-245 pt-space-6 px-space-6 rounded-lg bg-bg"
+      class={elevatedVariants({
+        look: "panel",
+        class:
+          "flex grow shrink-0 basis-auto flex-col gap-space-6 max-w-245 px-space-6 pt-space-6 pb-0",
+      })}
       bind:this={body}
+      data-level={level}
       style:min-height={card === null ? undefined : `${card}px`}
       {@attach connectionStore.hub === "connected" && !settling
         ? rememberCard(page.url.pathname)

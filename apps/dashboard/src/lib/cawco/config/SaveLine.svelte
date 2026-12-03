@@ -1,14 +1,12 @@
 <script lang="ts">
   /**
-   * A setting's save, said in its group's head: Saving… with a pulse, Saved
-   * with a tick, or Not saved with the fail glyph, nothing while idle. One
+   * A setting's save, said in its group's head: Saving…, Saved or Not saved,
+   * each with the kit's live mark of it, nothing while idle. One
    * grid cell the words cross-fade in, so the head keeps its height whatever
    * it says. Models › Images and Helpers & step lists draw it.
    */
-  import { blur } from "svelte/transition";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import { IconError, IconTick } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
 
   let {
     phase,
@@ -17,12 +15,6 @@
     phase: "idle" | "saving" | "saved" | "failed";
     words: { saving: string; saved: string; notSaved: string };
   } = $props();
-
-  const lineBlur = (tier: "--duration-slow" | "--duration-base") => ({
-    duration: dur(tier),
-    easing: easeOut,
-    amount: 2,
-  });
 </script>
 
 <p
@@ -33,17 +25,16 @@
   {#key phase}
     <span
       class="mark-line col-start-1 row-start-1 flex items-center gap-space-2"
-      in:blur={lineBlur("--duration-slow")}
-      out:blur={lineBlur("--duration-base")}
+      transition:crossIn
     >
       {#if phase === "saving"}
-        <LiveDot data-pulse size="row" tone="muted" />
+        <LiveDot size="row" tone="muted" />
         <span>{words.saving}</span>
       {:else if phase === "saved"}
-        <IconTick class="size-icon-md flex-none text-success" />
+        <LiveDot size="row" status="done" />
         <span class="text-tx">{words.saved}</span>
       {:else if phase === "failed"}
-        <IconError aria-hidden="true" class="size-icon-md flex-none text-danger" />
+        <LiveDot size="row" status="failed" />
         <span class="text-danger">{words.notSaved}</span>
       {/if}
     </span>

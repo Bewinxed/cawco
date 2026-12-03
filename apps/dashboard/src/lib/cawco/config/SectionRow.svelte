@@ -19,9 +19,8 @@
    */
   import type { Component, Snippet } from "svelte";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
-  import { IconCheck, IconWarningTriangle } from "#lib/icons.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import RowMenu, { type RowAction } from "./RowMenu.svelte";
 
@@ -82,6 +81,9 @@
     share?: string;
     flash?: boolean;
   } = $props();
+
+  /** A note's live mark: under way, done, or failed. */
+  const NOTE_GLYPH = { busy: "working", done: "done", fail: "failed" } as const;
 </script>
 
 <li
@@ -131,7 +133,7 @@
           >
         {:else if onpress}
           <button
-            class="truncate border-none bg-transparent p-0 text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent focus-visible:after:outline-solid"
+            class="truncate text-start text-inherit outline-off after:absolute after:inset-0 after:rounded-inherit focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent focus-visible:after:outline-solid"
             data-link
             onclick={onpress}
             type="button">{name}</button
@@ -206,13 +208,7 @@
           role={note.tone === "fail" ? "alert" : "status"}
         >
           <span class="mark-cell">
-            {#if note.tone === "busy"}
-              <Spinner aria-hidden="true" box="small" class="flex-none" />
-            {:else if note.tone === "fail"}
-              <IconWarningTriangle class="size-icon-sm flex-none" />
-            {:else}
-              <IconCheck class="size-icon-sm flex-none" />
-            {/if}
+            <LiveDot status={NOTE_GLYPH[note.tone]} />
           </span>
           <span>{note.text}</span>
         </p>
