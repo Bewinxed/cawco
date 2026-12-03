@@ -19,55 +19,44 @@
     fill: var(--figure-paper);
     stroke: none;
   }
+  /* Every body's tone bands and top, each edged in its own fill at a
+     hairline so no seam shows between them (the owner's pin 41: the seams
+     read as aliasing); a lit body's in its lit fills. */
   .empty-figure .iso-shade,
   .empty-figure .iso-top {
-    stroke: none;
+    stroke-width: 0.4px;
   }
   .empty-figure .iso-shade.shade-0 {
     fill: var(--figure-shade-0);
+    stroke: var(--figure-shade-0);
   }
   .empty-figure .iso-shade.shade-1 {
     fill: var(--figure-shade-1);
+    stroke: var(--figure-shade-1);
   }
   .empty-figure .iso-shade.shade-2 {
     fill: var(--figure-shade-2);
+    stroke: var(--figure-shade-2);
   }
   .empty-figure .iso-shade.shade-3 {
     fill: var(--figure-shade-3);
+    stroke: var(--figure-shade-3);
   }
   .empty-figure .iso-top {
     fill: var(--figure-top);
+    stroke: var(--figure-top);
   }
   .empty-figure .iso-solid.lit > .iso-top {
     fill: var(--figure-lit-top);
+    stroke: var(--figure-lit-top);
   }
   .empty-figure .iso-solid.lit > .iso-shade {
     fill: var(--figure-lit-shade);
+    stroke: var(--figure-lit-shade);
   }
   .empty-figure .iso-solid.lit > .iso-edge,
   .empty-figure .iso-line.fig-lit-line {
     stroke: var(--figure-lit);
-  }
-  /* A smooth body's tone bands, each edged in its own fill so no seam shows between them. */
-  .empty-figure .iso-solid.seamless > .iso-shade.shade-0 {
-    stroke: var(--figure-shade-0);
-    stroke-width: 0.4px;
-  }
-  .empty-figure .iso-solid.seamless > .iso-shade.shade-1 {
-    stroke: var(--figure-shade-1);
-    stroke-width: 0.4px;
-  }
-  .empty-figure .iso-solid.seamless > .iso-shade.shade-2 {
-    stroke: var(--figure-shade-2);
-    stroke-width: 0.4px;
-  }
-  .empty-figure .iso-solid.seamless > .iso-shade.shade-3 {
-    stroke: var(--figure-shade-3);
-    stroke-width: 0.4px;
-  }
-  .empty-figure .iso-solid.seamless > .iso-top {
-    stroke: var(--figure-top);
-    stroke-width: 0.4px;
   }
   .empty-figure .iso-halo {
     fill: var(--figure-halo);
