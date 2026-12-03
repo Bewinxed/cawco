@@ -9,6 +9,7 @@
  * and a phone's.
  */
 import ComposerPart from "./composer-part.svelte";
+import InlineChipsPart from "./inline-chips-part.svelte";
 import TabsPart from "./tabs-part.svelte";
 import TranscriptPart from "./transcript-part.svelte";
 import TrayPart from "./tray-part.svelte";
@@ -29,3 +30,9 @@ export const Composer = { component: ComposerPart };
 
 /** The delegates' chips over the composer: one working, one needing me, one done. */
 export const DelegateTray = { component: TrayPart };
+
+/** Every inline chip a conversation draws, one kind to a line: sessions, machines, a project, a file, a task and its to-do, a plan and its step, artifacts, a pin, a change, a decision, a routine, a workspace and a commit. */
+export const InlineChips = {
+  component: InlineChipsPart,
+  parameters: { viewport: 1440 },
+};
