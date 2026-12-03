@@ -1050,7 +1050,7 @@
       <!-- Why it didn't play, and the way back: Try again plays it once
          more from its from state, as it played on arrival. -->
       <div class="flex min-w-0 flex-col items-start gap-space-3" role="alert">
-        <p class="m-0 type-body text-red wrap-anywhere">
+        <p class="m-0 type-body text-danger wrap-anywhere">
           {words.moveFailed(move.why)}
         </p>
         <Button onclick={onretry} size="sm" variant="primary"

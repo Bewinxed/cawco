@@ -89,10 +89,13 @@
               data-box
             >
               {#if mark.tone === "fail"}
-                <IconError class="size-icon-sm flex-none text-red" data-box />
+                <IconError
+                  class="size-icon-sm flex-none text-danger"
+                  data-box
+                />
               {:else}
                 <IconWarningTriangle
-                  class="size-icon-sm flex-none text-orange"
+                  class="size-icon-sm flex-none text-caution"
                   data-box
                 />
               {/if}

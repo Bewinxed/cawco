@@ -735,7 +735,10 @@
       data-not-sent=""
       class="flex shrink-0 flex-wrap items-baseline gap-x-space-2 gap-y-space-1 type-meta"
     >
-      <p class="m-0 min-w-0 text-pretty wrap-anywhere text-red" role="status">
+      <p
+        class="m-0 min-w-0 text-pretty wrap-anywhere text-danger"
+        role="status"
+      >
         {said.notSent(whyNotSent)}
       </p>
       <Button

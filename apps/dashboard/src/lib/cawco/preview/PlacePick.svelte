@@ -171,7 +171,9 @@
     />
     <Button label={words.cancel} onclick={oncancel} size="sm" variant="ghost" />
     {#if problem}
-      <span class="type-label text-red" role="alert" in:appear>{problem}</span>
+      <span class="type-label text-danger" role="alert" in:appear
+        >{problem}</span
+      >
     {/if}
   </div>
 </form>

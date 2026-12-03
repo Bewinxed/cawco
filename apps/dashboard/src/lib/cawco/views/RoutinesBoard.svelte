@@ -770,7 +770,7 @@
     >
   {/if}
   {#if said.needs > 0}
-    <span data-slot="needs" class="inline-flex text-orange" title={said.said}
+    <span data-slot="needs" class="inline-flex text-needs" title={said.said}
       ><IconNeedsYou aria-hidden="true" class="size-icon-sm" /><span
         class="sr-only">, {said.said}</span
       ></span
@@ -899,7 +899,7 @@
             <span
               data-slot="lead"
               aria-label={rowLead.said}
-              class="grid w-row-compact place-items-center text-tx-2 lead-expiring:text-orange lead-paused:text-tx-2"
+              class="grid w-row-compact place-items-center text-tx-2 lead-expiring:text-caution lead-paused:text-tx-2"
               data-lead={leadOf(routine)}
               role="img"><rowLead.glyph class="size-icon-md" /></span
             >
@@ -940,7 +940,7 @@
                 <span data-slot="sub-words">{line.words}</span>
               {/if}
               {#if line.off}
-                <span class="text-orange"
+                <span class="text-caution"
                   >{drawn ? line.off : `· ${line.off}`}</span
                 >
               {/if}
@@ -1471,7 +1471,7 @@
           variant="ghost">{words.moreActions(actionsLeft)}</Button
         >
         {#if actionsFault}
-          <p class="m-0 type-meta text-red" role="status">
+          <p class="m-0 type-meta text-danger" role="status">
             {actionsFault}
           </p>
         {/if}

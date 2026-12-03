@@ -890,7 +890,7 @@
           bind:value={note}
         />
         {#if noteRefused}
-          <p class="m-0 text-red type-meta" role="alert">
+          <p class="m-0 text-danger type-meta" role="alert">
             {noteRefused}
           </p>
         {/if}
