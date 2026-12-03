@@ -67,6 +67,9 @@ const twMergeConfig = {
     },
     classGroups: {
       "font-size": ["text-input-floor"],
+      // Every `@utility bg-*` in theme.css paints a background image (a
+      // background colour is a token, `bg-<role>`): an image utility written
+      // anywhere else is read as a colour and drops the colour beside it.
       "bg-image": [{ bg: utilities("bg") }],
       // The theme's transition utilities, and app.css's `transition-off`.
       transition: [{ transition: [...utilities("transition"), "off"] }],
