@@ -34,7 +34,7 @@
   ]}
 >
   {#if secondary}
-    <TrayPress press={secondary} {size} variant="outline" />
+    <TrayPress press={secondary} {size} variant="neutral" />
   {/if}
   <TrayPress press={primary} primary {size} />
 </div>

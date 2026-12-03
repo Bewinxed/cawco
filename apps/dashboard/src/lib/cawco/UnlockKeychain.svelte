@@ -257,7 +257,12 @@
                 <Button onclick={close} size="sm" type="button" variant="ghost">
                   Cancel
                 </Button>
-                <Button disabled={!password} size="sm" type="submit">
+                <Button
+                  variant="primary"
+                  disabled={!password}
+                  size="sm"
+                  type="submit"
+                >
                   Unlock
                 </Button>
               </div>

@@ -211,7 +211,7 @@
               onclick={() =>
                 onflow({ kind: "open", act: "find", placeId: place.id })}
               size="sm"
-              variant="outline"
+              variant="neutral"
             />
           {/if}
         {/snippet}
@@ -230,7 +230,7 @@
                 label={folderWords.callOff}
                 onclick={() => onplace("callOffLocate", place.id)}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             </div>
             <RowFault
@@ -264,6 +264,7 @@
                   variant="ghost"
                 />
                 <Button
+                  variant="destructive"
                   {disabled}
                   label={words.places.drop}
                   onclick={() => {
@@ -352,6 +353,7 @@
             variant="ghost"
           />
           <Button
+            variant="primary"
             disabled={disabled ||
               !activeMachineId ||
               pathDraft.trim().length === 0}

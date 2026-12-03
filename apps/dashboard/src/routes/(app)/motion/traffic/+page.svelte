@@ -458,24 +458,24 @@
       data-slot="controls"
       class="flex flex-wrap items-center gap-space-2 hit-gap-x-space-2 hit-gap-y-space-2 coarse:gap-y-space-4 coarse:hit-gap-y-space-4"
     >
-      <Button onclick={() => reset(14)} size="xs" variant="outline"
+      <Button onclick={() => reset(14)} size="xs" variant="neutral"
         >Load history</Button
       >
-      <Button onclick={() => run(6, 900)} size="xs" variant="outline"
+      <Button onclick={() => run(6, 900)} size="xs" variant="neutral"
         >6 tools at 900ms</Button
       >
-      <Button onclick={() => run(6, 120)} size="xs" variant="outline"
+      <Button onclick={() => run(6, 120)} size="xs" variant="neutral"
         >6 tools at 120ms</Button
       >
       <Button
         onclick={() => assistant("A settled turn.")}
         size="xs"
-        variant="outline">Assistant turn</Button
+        variant="neutral">Assistant turn</Button
       >
-      <Button onclick={() => note("task done")} size="xs" variant="outline"
+      <Button onclick={() => note("task done")} size="xs" variant="neutral"
         >Note</Button
       >
-      <Button onclick={() => reset(0)} size="xs" variant="outline">Reset</Button
+      <Button onclick={() => reset(0)} size="xs" variant="neutral">Reset</Button
       >
       <span data-slot="count" class="num type-meta text-tx-2"
         >{session.messages.length} messages</span
@@ -495,14 +495,9 @@
         line="Load a history, or send traffic from the controls above or from window.__traffic."
         pad="transcript"
         scene="transcript"
+        primary={{ label: "Load history", onclick: () => reset(14) }}
         title="Nothing has arrived yet"
-      >
-        {#snippet action()}
-          <Button onclick={() => reset(14)} variant="outline"
-            >Load history</Button
-          >
-        {/snippet}
-      </EmptyState>
+      />
     {/if}
     {#key generation}
       <Transcript

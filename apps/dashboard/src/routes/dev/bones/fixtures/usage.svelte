@@ -155,7 +155,7 @@
 </script>
 
 {#snippet setBudget()}
-  <Button aria-label="Change budget" size="sm" variant="outline">Change</Button>
+  <Button aria-label="Change budget" size="sm" variant="neutral">Change</Button>
 {/snippet}
 
 <Piece name="usage-limits"

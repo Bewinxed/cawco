@@ -9,7 +9,6 @@
    * a credential: the code is spent once, by the hub, with the verifier only
    * the hub has.
    */
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -58,12 +57,9 @@
       kind="failed"
       line={failure}
       scene="sign-in-failed"
+      primary={{ href: "/config/mcp", label: "Back to MCP servers" }}
       title="Sign-in didn't finish"
-    >
-      {#snippet action()}
-        <Button href="/config/mcp" label="Back to MCP servers" />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if signedIn}
     <p class="type-body text-tx-2" role="status">
       {signedIn}

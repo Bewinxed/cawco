@@ -60,7 +60,6 @@
   import { frameSize } from "../platform/frame-observer";
   import { deadlineIn, failureWords } from "../platform/hub-read";
   import { cleanDetail } from "./command-detail";
-  import EmptyAsk from "./EmptyAsk.svelte";
   import { askFirst, firstAskLabel } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
   import DirectionStage from "./graph/DirectionStage.svelte";
@@ -1977,11 +1976,12 @@
       scene={view.scene}
       title={view.title}
     >
-      {#snippet action()}
+      {#snippet more(look)}
         <HarnessBlock
           block={fix.block}
           machineId={fix.machineId}
           online={fix.online}
+          variant={look.variant}
         />
       {/snippet}
     </EmptyState>
@@ -2039,7 +2039,7 @@
               onclick={() =>
                 detach(readBeside(projectId), "read the task beside")}
               size="sm"
-              variant="outline">{commonWords.tryAgain}</Button
+              variant="primary">{commonWords.tryAgain}</Button
             >
           </AlertDescription>
         </Alert>
@@ -2053,15 +2053,13 @@
     kind="failed"
     pad="transcript"
     scene="session-missing"
+    primary={{ href: "/session", label: "Back to the fleet" }}
     title="This session isn't reachable from here"
   >
     {#snippet line()}
       The hub has no record of <code>{viewId}</code>, and no machine it can
       reach has a transcript filed under it. It may live on a machine that is
       offline, or it may have been deleted.
-    {/snippet}
-    {#snippet action()}
-      <Button href="/session" variant="outline">Back to the fleet</Button>
     {/snippet}
   </EmptyState>
 {/snippet}
@@ -2135,15 +2133,12 @@
           <EmptyState
             pad="transcript"
             scene="transcript"
+            primary={{
+              label: firstAskLabel(session?.harness),
+              onclick: (anchor) => askFirst(viewId, writable, anchor),
+            }}
             title="No messages yet"
-          >
-            {#snippet action()}
-              <EmptyAsk
-                label={firstAskLabel(session?.harness)}
-                onask={(anchor) => askFirst(viewId, writable, anchor)}
-              />
-            {/snippet}
-          </EmptyState>
+          />
         </div>
       {:else if veiled || mounted}
         <!-- The transcript stands mounted under the skeleton of its rows,

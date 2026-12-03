@@ -167,7 +167,7 @@
           pending={checking}
           pendingLabel={words.problem.checking}
           size="xs"
-          variant="outline"
+          variant="neutral"
         />
         {#if said}
           <span

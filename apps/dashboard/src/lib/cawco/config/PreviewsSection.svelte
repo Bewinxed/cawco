@@ -243,6 +243,7 @@
     {/if}
     <div>
       <Button
+        variant="primary"
         disabled={!changed || saving}
         label="Save"
         onclick={save}

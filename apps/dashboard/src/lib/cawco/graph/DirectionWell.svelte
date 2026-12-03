@@ -80,7 +80,7 @@
           label={graphWords.drawAgain}
           onclick={onretry}
           size="xs"
-          variant="outline"
+          variant="primary"
         />
       {/if}
     </div>

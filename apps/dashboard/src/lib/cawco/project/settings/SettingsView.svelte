@@ -194,7 +194,7 @@
         label={words.tryAgain}
         onclick={() => onreread(stage)}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
     </AlertAction>
   </Alert>
@@ -207,7 +207,7 @@
     href={hrefOf("fleetDecides")}
     label={words.waits.fleetDefaults}
     size="xs"
-    variant="outline"
+    variant="neutral"
   />
 {/snippet}
 

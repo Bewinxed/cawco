@@ -441,7 +441,7 @@
             pending={syncPending}
             pendingLabel={words.tasks.syncing}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/snippet}
         {#snippet below()}
@@ -545,6 +545,7 @@
             variant="ghost"
           />
           <Button
+            variant="primary"
             {disabled}
             label={words.tasks.leaveTie.act}
             onclick={leaveTie}
@@ -630,7 +631,7 @@
                           href={hrefOf("connections")}
                           label={words.tasks.openConnections}
                           size="sm"
-                          variant="outline"
+                          variant="neutral"
                         />
                       </div>
                     {:else}
@@ -795,6 +796,7 @@
                   variant="ghost"
                 />
                 <Button
+                  variant="primary"
                   disabled={!canSaveTie}
                   label={words.tasks.saveTie}
                   onclick={saveTie}

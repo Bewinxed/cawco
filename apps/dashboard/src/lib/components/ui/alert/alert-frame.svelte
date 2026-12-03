@@ -43,7 +43,7 @@
     {/if}
     {#if action}
       <AlertAction>
-        <Button size="sm" variant="outline">{action}</Button>
+        <Button size="sm" variant="neutral">{action}</Button>
       </AlertAction>
     {/if}
   </Alert>

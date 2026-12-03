@@ -104,7 +104,7 @@
             pending={restoring === version.id}
             pendingLabel="Restoring…"
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
           <RowFault
             class="basis-full"

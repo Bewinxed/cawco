@@ -434,6 +434,7 @@
             variant="ghost"
           />
           <Button
+            variant="primary"
             data-slot="save"
             disabled={!!stateProps.saving}
             label={words.dials.save}

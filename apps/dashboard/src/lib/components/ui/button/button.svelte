@@ -15,9 +15,12 @@
       /* Its look on the control surface (theme.css `control`): every
          edge, fill and state is the surface's, set by these names. */
       variant: {
-        default: "control-primary text-on-accent",
-        outline: "",
-        secondary: "",
+        /* The surface's one prominent action, filled coral (DESIGN.md,
+           Colour, focus and type: "Coral is the act: one per view"). A
+           surface holds at most one; every other action is the neutral. */
+        primary: "control-primary text-on-accent",
+        /* Every other action: the control surface's own edge and fill. */
+        neutral: "",
         ghost: "control-quiet",
         /* Destructive rests as the neutral button in red ink, never the
            filled primary (owner's pick, 2026-11-24; HIG Buttons: a
@@ -191,7 +194,7 @@
       },
     },
     defaultVariants: {
-      variant: "default",
+      variant: "neutral",
       size: "default",
     },
   });
@@ -280,7 +283,7 @@
 
   let {
     class: className,
-    variant = "default",
+    variant = "neutral",
     size = "default",
     tone,
     answer,

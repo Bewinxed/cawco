@@ -64,7 +64,7 @@
           aria-label="{label}: {chosen}"
           class="w-full"
           data-picker-field
-          variant="outline"
+          variant="neutral"
         >
           <span
             data-slot="num"

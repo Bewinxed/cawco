@@ -502,7 +502,7 @@
             disabled={busy}
             onclick={takeLatest}
             size="sm"
-            variant="outline"
+            variant="neutral"
           >
             {words.takeLatest}
           </Button>
@@ -514,7 +514,7 @@
             pending={busy && forcing}
             pendingLabel={words.saving}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         </div>
       </div>
@@ -587,7 +587,7 @@
                   class="ml-auto"
                   onclick={() => openVersion(row)}
                   size="sm"
-                  variant={shown === row.id ? "secondary" : "outline"}
+                  aria-expanded={shown === row.id}
                 >
                   {shown === row.id ? words.hide : words.compare}
                 </Button>
@@ -634,7 +634,7 @@
                           pending={restoring === row.id}
                           pendingLabel={words.restoring}
                           size="sm"
-                          variant="outline"
+                          variant="neutral"
                         />
                         <RowFault
                           reason={restoreFailed?.id === row.id

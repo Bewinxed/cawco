@@ -449,7 +449,7 @@
             pending={disconnecting}
             pendingLabel="Disconnecting…"
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {:else}
           <Button
@@ -460,7 +460,7 @@
             pending={connecting}
             pendingLabel="Opening OpenRouter…"
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       {/snippet}
@@ -538,6 +538,7 @@
             />
           {/if}
           <Button
+            variant="primary"
             disabled={removingKey}
             failed={jevError !== null}
             label="Save key"

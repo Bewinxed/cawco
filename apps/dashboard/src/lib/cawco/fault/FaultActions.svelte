@@ -42,7 +42,7 @@
       data-lead
       label={again ? regionFaultWords.reloadPage : commonWords.tryAgain}
       onclick={again ? onreload : onretry}
-      variant={outline ? "outline" : undefined}
+      variant={outline ? "neutral" : "primary"}
     />
     <ShowDetails controls={detailsId} bind:shown />
   </div>

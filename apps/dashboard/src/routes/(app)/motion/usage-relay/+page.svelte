@@ -124,7 +124,7 @@
           aria-pressed={theme.resolved === option.value}
           onclick={() => theme.set(option.value)}
           size="xs"
-          variant={theme.resolved === option.value ? "default" : "outline"}
+          variant={theme.resolved === option.value ? "primary" : "neutral"}
           >{option.label}</Button
         >
       {/each}
@@ -139,13 +139,13 @@
               : undefined}
             href={hrefOf(each.key, option.value)}
             size="xs"
-            variant={current(each.key) === option.value ? "default" : "outline"}
+            variant={current(each.key) === option.value ? "primary" : "neutral"}
             >{option.label}</Button
           >
         {/each}
       </span>
     {/each}
-    <Button onclick={openStrip} size="xs" variant="outline">Open</Button>
+    <Button onclick={openStrip} size="xs" variant="neutral">Open</Button>
   </nav>
 {/if}
 

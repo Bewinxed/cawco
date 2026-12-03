@@ -240,7 +240,7 @@
           icon={IconKey}
           label="Sign in an account"
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {/if}
     </div>

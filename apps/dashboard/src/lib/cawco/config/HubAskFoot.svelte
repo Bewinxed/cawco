@@ -36,6 +36,7 @@
   </p>
 {/if}
 <Button
+  variant="primary"
   class="self-end"
   disabled={down !== null || !ready}
   failed={failed !== null}

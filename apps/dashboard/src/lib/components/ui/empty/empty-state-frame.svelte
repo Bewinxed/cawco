@@ -1,11 +1,10 @@
 <script lang="ts">
   /**
    * The kit's EmptyState in a frame of its own (its states file's): its
-   * mark, its title, its why and the kit Button as the one way on, as the
-   * fleet's empty lists compose it.
+   * mark, its title, its why and its one way on, as the fleet's empty
+   * lists compose it.
    */
   import type { Component } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import EmptyState from "./empty-state.svelte";
 
   let {
@@ -29,11 +28,10 @@
 </script>
 
 <div class="w-sm max-w-full">
-  <EmptyState {icon} {...inline ? { inline: true as const } : { line }} {title}>
-    {#snippet action()}
-      {#if act}
-        <Button label={act} variant="outline" />
-      {/if}
-    {/snippet}
-  </EmptyState>
+  <EmptyState
+    {icon}
+    {...inline ? { inline: true as const } : { line }}
+    primary={act === undefined ? undefined : { label: act }}
+    {title}
+  />
 </div>

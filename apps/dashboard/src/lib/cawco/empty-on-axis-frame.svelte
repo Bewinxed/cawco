@@ -36,7 +36,7 @@
       scene="board"
       title="Nothing on the board yet"
     >
-      {#snippet action()}
+      {#snippet more()}
         {#if look === "starters"}
           <StarterCards onpick={() => undefined} {starters} />
         {/if}

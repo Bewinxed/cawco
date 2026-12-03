@@ -48,6 +48,6 @@
     label={projectWords.askCaw}
     onclick={onask}
     size="sm"
-    variant="outline"
+    variant="neutral"
   />
 </div>

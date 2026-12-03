@@ -215,6 +215,7 @@
       />
       {#if way?.auth !== "gh"}
         <Button
+          variant="primary"
           label={words.signIn}
           {pending}
           pendingLabel={words.signingIn}

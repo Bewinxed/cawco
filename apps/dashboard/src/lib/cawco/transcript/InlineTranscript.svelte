@@ -182,7 +182,7 @@
               ? readTranscript(id, "retry")
               : readOlderPage(id))}
           size="sm"
-          variant="outline"
+          variant="neutral"
         >
           {commonWords.tryAgain}
         </Button>

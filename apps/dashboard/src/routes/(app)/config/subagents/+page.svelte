@@ -176,7 +176,7 @@
   settling={Object.keys(reading).length > 0}
   {section}
 >
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
       disabled={down !== null || agents.length === 0}
       failed={pushFailed}
@@ -185,10 +185,11 @@
       pending={pushing}
       pendingLabel="Pushing…"
       title={down ?? undefined}
-      variant="outline"
+      variant="neutral"
     />
     <RowFault again={push} reason={pushProblem} />
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/subagents/new"
       title={down ?? undefined}
@@ -202,16 +203,9 @@
     <EmptyState
       line="Write one, or adopt one a machine already has from the list below."
       scene="subagents"
+      primary={{ href: "/config/subagents/new", label: "Write a subagent" }}
       title="No subagents yet"
-    >
-      {#snippet action()}
-        <Button
-          href="/config/subagents/new"
-          label="Write a subagent"
-          variant="outline"
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {:else}
     <RowList label="Fleet subagents">
       {#each agents as row (row.name)}
@@ -305,7 +299,7 @@
                   pending={acts.busy[key] === true}
                   pendingLabel="Adopting…"
                   size="sm"
-                  variant="outline"
+                  variant="neutral"
                 />
               {/if}
             {/snippet}

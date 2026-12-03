@@ -195,7 +195,7 @@
                 <TrayPress
                   press={words.secondary}
                   size={form === "phone" ? "lg" : "default"}
-                  variant="outline"
+                  variant="neutral"
                 />
               {/if}
               {#if primary}
@@ -204,7 +204,7 @@
                   press={primary}
                   primary
                   size={primarySize}
-                  variant={primary.quiet ? "outline" : "default"}
+                  variant={primary.quiet ? "neutral" : "primary"}
                 />
               {/if}
             </span>

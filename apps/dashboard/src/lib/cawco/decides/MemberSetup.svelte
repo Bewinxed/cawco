@@ -731,7 +731,7 @@
               aria-busy={setup.saving || undefined}
               onclick={press}
               size="sm"
-              variant={removeAsked ? "secondary" : "default"}
+              variant={removeAsked ? "neutral" : "primary"}
             >
               <span
                 class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
@@ -755,7 +755,7 @@
               pending={setup.saving}
               pendingLabel={decidesWords.saving}
               size="sm"
-              variant={removeAsked ? "secondary" : "default"}
+              variant={removeAsked ? "neutral" : "primary"}
             />
           {/if}
         </div>

@@ -69,7 +69,7 @@
     onclick={() => clipboard.copy(text)}
     size="xs"
     type="button"
-    variant="outline"
+    variant="neutral"
   >
     <Documents aria-hidden="true" class="size-icon-sm text-tx-2" data-box />
     <span aria-live="polite">{said}</span>

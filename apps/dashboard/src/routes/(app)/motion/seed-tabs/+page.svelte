@@ -62,7 +62,7 @@
       Pass their ids as <code>?ids=</code>, comma separated: they open as one
       group's tabs, the first in front.
     {/snippet}
-    {#snippet action()}
+    {#snippet more(look)}
       <form
         class="flex w-120 max-w-full gap-space-2"
         data-sveltekit-reload
@@ -76,7 +76,7 @@
           name="ids"
           required
         />
-        <Button label="Open as tabs" type="submit" />
+        <Button label="Open as tabs" type="submit" variant={look.variant} />
       </form>
     {/snippet}
   </EmptyState>

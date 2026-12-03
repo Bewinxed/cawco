@@ -480,7 +480,7 @@
             pending={starting}
             pendingLabel={askWords.signingIn(connect.server)}
             size="sm"
-            variant="secondary"
+            variant="neutral"
           />
           <Button
             class="flex-none"

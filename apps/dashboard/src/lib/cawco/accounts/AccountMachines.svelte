@@ -389,7 +389,7 @@
                 onclick={() => keepCodex(place)}
                 pending={keeping.get(place.key) === true}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
             {:else if online && (state !== "signed-in" || open)}
               <NsPopover
@@ -403,7 +403,7 @@
                 onchange={(next) => setOpen(place, next)}
                 {open}
                 triggerClass={buttonVariants({
-                  variant: "outline",
+                  variant: "neutral",
                   size: "sm",
                 })}
                 width="calc(var(--spacing) * 85)"

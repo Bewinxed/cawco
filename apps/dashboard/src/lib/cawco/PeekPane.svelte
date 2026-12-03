@@ -490,9 +490,7 @@
              in the session — never guessed at from out here; a connect ask
              is answered by signing in, on its card there. -->
         <div class="flex items-center justify-end">
-          <Button href={target.href} size="sm" variant="secondary"
-            >Answer</Button
-          >
+          <Button href={target.href} size="sm" variant="primary">Answer</Button>
         </div>
       {:else}
         <!-- Equal peers at opposite ends, each outlined in its tint
@@ -508,7 +506,7 @@
             aria-label="Deny {summary}"
             onclick={() => answer(request, "deny")}
             size="sm"
-            variant="secondary"
+            variant="neutral"
           >
             <IconClose />
             <span>Deny</span>
@@ -522,7 +520,7 @@
               : 'Approve'} {summary}"
             onclick={() => accept(request)}
             size="sm"
-            variant="secondary"
+            variant="neutral"
           >
             <IconTick />
             <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>

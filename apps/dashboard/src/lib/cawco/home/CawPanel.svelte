@@ -284,7 +284,7 @@
               pending={resetting}
               pendingLabel="Resetting…"
               size="xs"
-              variant="secondary"
+              variant="neutral"
             />
             {#if resetProblem}
               <p class="col-span-full m-0 type-meta text-tx-2">

@@ -28,7 +28,7 @@
   {#if showCloseButton}
     <DialogPrimitive.Close>
       {#snippet child({ props })}
-        <Button variant="outline" {...props}>Close</Button>
+        <Button variant="neutral" {...props}>Close</Button>
       {/snippet}
     </DialogPrimitive.Close>
   {/if}

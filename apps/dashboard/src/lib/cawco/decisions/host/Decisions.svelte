@@ -367,6 +367,7 @@
         </span>
       </p>
       <Button
+        variant="primary"
         aria-keyshortcuts="Meta+Enter Control+Enter"
         data-send
         disabled={!bridge()}

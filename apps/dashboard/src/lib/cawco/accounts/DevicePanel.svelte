@@ -116,7 +116,7 @@
     {/if}
     <div data-slot="row" class="flex flex-wrap items-center gap-space-2">
       {#if flow?.phase === "waiting"}
-        <CopyButton size="sm" text={flow.code ?? ""} variant="outline"
+        <CopyButton size="sm" text={flow.code ?? ""} variant="neutral"
           >{words.copy}</CopyButton
         >
         <Button
@@ -126,7 +126,7 @@
           rel="noopener noreferrer"
           size="sm"
           target="_blank"
-          variant="outline"
+          variant="primary"
         />
       {:else if online}
         <Button
@@ -137,7 +137,7 @@
           pending={phase === "starting"}
           pendingLabel={words.starting}
           size="sm"
-          variant="outline"
+          variant="primary"
         />
       {/if}
     </div>

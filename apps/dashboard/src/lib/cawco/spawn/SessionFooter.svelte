@@ -50,12 +50,13 @@
   >
     <MorphText text={held} wrap />
   </p>
-  <Button inert={busy && !cancellable} onclick={oncancel} variant="outline">
+  <Button inert={busy && !cancellable} onclick={oncancel} variant="neutral">
     {spawnWords.form.cancel}
   </Button>
   <!-- Pending, it takes no press and says so (the kit Button's own
        `pending`, `aria-busy` and idle guard). -->
   <Button
+    variant="primary"
     aria-describedby={held ? "session-start-held" : undefined}
     class="min-w-(--min-w)"
     style="--min-w: calc(var(--spacing) * 24)"

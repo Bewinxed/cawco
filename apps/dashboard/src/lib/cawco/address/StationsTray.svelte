@@ -287,7 +287,7 @@
             <Button
               label="Close"
               onclick={() => tray.park()}
-              variant="outline"
+              variant="neutral"
             />
           </span>
           <TrayDetails
@@ -471,6 +471,7 @@
           <AddressList {tray} />
           <div class={form === "desk" ? "flex justify-end" : "grid"}>
             <Button
+              variant="primary"
               data-tray-primary
               label="Done"
               onclick={() => tray.finish()}

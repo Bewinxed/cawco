@@ -556,15 +556,15 @@
   /** Stop waiting parks Caw off's stops: nothing calls back a Caw already off. */
   const cancelPress = () =>
     (phase === "stopping" || phase === "fail") && !picks ? onkeep() : leave();
-  /** The confirm's look: Caw off's plain with nothing to stop, else destructive; a delete's destructive; plain once ended. */
+  /** The confirm's role: the tray's one prominent act, so the primary (Caw off with nothing to stop, a forget, which can be brought back); destructive where it stops work or deletes for good; neutral once ended. */
   const confirmLook = $derived.by(() => {
     if (phase === "done") {
-      return "outline";
+      return "neutral";
     }
     if (picks) {
-      return choosing && listed === 0 ? "default" : "destructive";
+      return choosing && listed === 0 ? "primary" : "destructive";
     }
-    return job.kind === "delete" ? "destructive" : "outline";
+    return job.kind === "delete" ? "destructive" : "primary";
   });
 
   /** Still listed: not folded shut; Caw off's, once pressed, only what he stops. */

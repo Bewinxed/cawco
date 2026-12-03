@@ -144,7 +144,7 @@
       >
         <IconAlert class="w-icon-lg h-icon-lg shrink-0" />
         <span>The diff did not draw: {failure}</span>
-        <Button data-box onclick={retry} size="sm" variant="outline"
+        <Button data-box onclick={retry} size="sm" variant="primary"
           >Retry</Button
         >
       </div>

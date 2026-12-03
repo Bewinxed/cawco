@@ -152,7 +152,7 @@
           pendingLabel={decidesWords.renaming}
           size="sm"
           type="submit"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
     </form>

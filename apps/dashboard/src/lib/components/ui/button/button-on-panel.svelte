@@ -10,8 +10,8 @@
 
 {#snippet pair()}
   <div class="flex items-center gap-space-2">
-    <Button label="Open in a new tab" variant="outline" />
-    <Button label="Start a session" />
+    <Button label="Open in a new tab" variant="neutral" />
+    <Button variant="primary" label="Start a session" />
   </div>
 {/snippet}
 

@@ -84,14 +84,14 @@
         open = true;
       }}
       size="sm"
-      variant="outline">Open</Button
+      variant="neutral">Open</Button
     >
     <Button
       onclick={() => {
         open = false;
       }}
       size="sm"
-      variant="outline">Close</Button
+      variant="neutral">Close</Button
     >
   </div>
   <div class="flex min-h-0 flex-1">

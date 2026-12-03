@@ -122,7 +122,7 @@
       </Select.Content>
     </Select.Root>
     <DropdownMenu.Root open={open === "menu"}>
-      <DropdownMenu.Trigger data-open="menu" size="sm" variant="outline"
+      <DropdownMenu.Trigger data-open="menu" size="sm" variant="neutral"
         >Session</DropdownMenu.Trigger
       >
       <DropdownMenu.Content>

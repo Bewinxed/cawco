@@ -1136,7 +1136,7 @@
                         rel="noopener"
                         size="sm"
                         target="_blank"
-                        variant="secondary"
+                        variant="neutral"
                       />
                     </div>
                   {/if}
@@ -1193,7 +1193,7 @@
               label={presenceWords.skip}
               onclick={skipHere}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             />
             {#if item.agent !== null || item.idle || item.notify}
               <Button
@@ -1204,7 +1204,7 @@
                 pending={person.pending === "allow"}
                 pendingLabel={presenceWords.allowing}
                 size="sm"
-                variant="secondary"
+                variant="primary"
               />
             {/if}
           </span>
@@ -1249,7 +1249,7 @@
             pending={answering && pressed === "deny"}
             pendingLabel="Denying…"
             size="sm"
-            variant="secondary"
+            variant="neutral"
           />
           <Button
             data-approve
@@ -1269,7 +1269,7 @@
               ? askWords.takingOver
               : "Approving…"}
             size="sm"
-            variant="secondary"
+            variant="neutral"
           />
         </div>
       {:else if item.kind === "tailnet" && item.done}
@@ -1285,7 +1285,7 @@
             rel="noopener"
             size="sm"
             target="_blank"
-            variant="secondary"
+            variant="neutral"
           />
         </div>
       {:else if item.kind === "pairing" || item.kind === "admission"}
@@ -1312,7 +1312,7 @@
             pending={admitting === false}
             pendingLabel="Denying…"
             size="sm"
-            variant="secondary"
+            variant="neutral"
           />
           <Button
             data-approve
@@ -1326,7 +1326,7 @@
             pending={admitting === true}
             pendingLabel={item.kind === "pairing" ? "Approving…" : "Admitting…"}
             size="sm"
-            variant="secondary"
+            variant="neutral"
           />
         </div>
       {:else if item.kind === "action"}
@@ -1350,7 +1350,7 @@
               onclick={() => decide("deny")}
               {onkeydown}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconClose />
               <span>Deny</span>
@@ -1365,7 +1365,7 @@
               onclick={() => decide("approve")}
               {onkeydown}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconTick />
               <span>Approve</span>
@@ -1377,7 +1377,7 @@
               disabled={held || deciding}
               onclick={() => decide("checked")}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             >
               <IconCheck />
               <span>Remove</span>
@@ -1401,7 +1401,7 @@
               pending={offering === "no"}
               pendingLabel={lfsWords.dismissing}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             />
           {:else}
             <Button
@@ -1411,7 +1411,7 @@
               pending={offering === "no"}
               pendingLabel={offerWords.notNowPending}
               size="sm"
-              variant="secondary"
+              variant="neutral"
             />
             <Button
               disabled={held || offering === "no"}
@@ -1420,7 +1420,7 @@
               pending={offering === "yes"}
               pendingLabel={offerWords.filing}
               size="sm"
-              variant="secondary"
+              variant="primary"
             />
           {/if}
         </div>

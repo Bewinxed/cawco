@@ -847,7 +847,7 @@
             data-slot="search"
             aria-haspopup="dialog"
             class={buttonVariants({
-              variant: "outline",
+              variant: "neutral",
               size: "lg",
               class:
                 "mark-line press-tint focus-inset w-full justify-start gap-space-2 px-space-3 type-body text-tx-2 cursor-text",

@@ -344,7 +344,7 @@
             margin={outranked ? undefined : "hairline-overlap"}
             onclick={() => onaction(action)}
             size="sm"
-            variant={outranked ? "secondary" : "default"}
+            variant={outranked ? "neutral" : "primary"}
           />
         {/if}
       </div>

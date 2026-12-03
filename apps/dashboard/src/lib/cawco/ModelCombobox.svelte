@@ -137,7 +137,7 @@
         title={unreported
           ? "Read from this session's next turn — it has not said which model answers"
           : value || "The model the harness picks for itself"}
-        variant="outline"
+        variant="neutral"
         {width}
       >
         <span

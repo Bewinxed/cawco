@@ -51,8 +51,8 @@
       </Dialog.Header>
       <p class="text-tx-2 type-body">{line}</p>
       <Dialog.Footer>
-        <Button variant="outline">Not now</Button>
-        <Button>{confirm}</Button>
+        <Button variant="neutral">Not now</Button>
+        <Button variant="primary">{confirm}</Button>
       </Dialog.Footer>
     </Dialog.Content>
   </Dialog.Root>

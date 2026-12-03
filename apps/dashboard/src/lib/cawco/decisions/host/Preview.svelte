@@ -1016,7 +1016,7 @@
               attempt += 1;
             }}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         </div>
       {:else}
@@ -1110,7 +1110,7 @@
           );
         }}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
     </div>
   {:else}

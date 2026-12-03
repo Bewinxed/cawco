@@ -358,7 +358,7 @@
             pending={connectionStore.status === "connecting"}
             pendingLabel="Reconnecting…"
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       </div>

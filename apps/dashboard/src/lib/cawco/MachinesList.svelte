@@ -268,7 +268,7 @@
             onclick={() => answer(machine.machineId, true)}
             pending={answering === machine.machineId}
             size="xs"
-            variant="secondary"
+            variant="neutral"
           />
         </span>
       </li>

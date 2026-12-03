@@ -304,7 +304,7 @@
       {pendingLabel}
       size="xs"
       tone={quiet ? "muted" : undefined}
-      variant={quiet ? "ghost" : "outline"}
+      variant={quiet ? "ghost" : "neutral"}
     />
   {/snippet}
 
@@ -630,7 +630,7 @@
             onchange={(next) => setOpen(machine.machineId, spec.id, next, now)}
             onclosefocus={() => closeFocus(key)}
             {open}
-            triggerClass={buttonVariants({ variant: "outline", size: "xs" })}
+            triggerClass={buttonVariants({ variant: "neutral", size: "xs" })}
             width="calc(var(--spacing) * 85)"
           >
             {#snippet trigger()}
@@ -692,12 +692,9 @@
   <EmptyState
     line={EMPTY_LINES.cliTools}
     scene="tools"
+    primary={{ href: "/config/updates", label: "Open Updates" }}
     title="Nothing to install"
-  >
-    {#snippet action()}
-      <Button href="/config/updates" label="Open Updates" variant="outline" />
-    {/snippet}
-  </EmptyState>
+  />
 {:else if machines.length === 0}
   <NoMachines
     fills

@@ -103,7 +103,7 @@
       <Sheet.Root bind:open={open.sheet}>
         <Sheet.Trigger data-open="sheet">
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Sheet</Button>
+            <Button {...props} size="sm" variant="neutral">Sheet</Button>
           {/snippet}
         </Sheet.Trigger>
         <Sheet.Content side="left" title="Sheet">
@@ -111,8 +111,10 @@
             data-slot="body"
             class={["min-h-0 flex-1 overflow-y-auto p-space-4", Sheet.scroller]}
           >
-            <Button data-inside="sheet" onclick={() => inside("sheet")}
-              >Press</Button
+            <Button
+              variant="primary"
+              data-inside="sheet"
+              onclick={() => inside("sheet")}>Press</Button
             >
           </div>
         </Sheet.Content>
@@ -123,15 +125,17 @@
       <Dialog.Root bind:open={open.dialog}>
         <Dialog.Trigger data-open="dialog">
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Dialog</Button>
+            <Button {...props} size="sm" variant="neutral">Dialog</Button>
           {/snippet}
         </Dialog.Trigger>
         <Dialog.Content>
           <Dialog.Header>
             <Dialog.Title>Dialog</Dialog.Title>
           </Dialog.Header>
-          <Button data-inside="dialog" onclick={() => inside("dialog")}
-            >Press</Button
+          <Button
+            variant="primary"
+            data-inside="dialog"
+            onclick={() => inside("dialog")}>Press</Button
           >
         </Dialog.Content>
       </Dialog.Root>
@@ -141,7 +145,7 @@
       <Dialog.Root bind:open={open["alert-dialog"]}>
         <Dialog.Trigger data-open="alert-dialog">
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Alert dialog</Button>
+            <Button {...props} size="sm" variant="neutral">Alert dialog</Button>
           {/snippet}
         </Dialog.Trigger>
         <Dialog.Content role="alertdialog" showCloseButton={false}>
@@ -153,9 +157,10 @@
               onclick={() => {
                 open["alert-dialog"] = false;
               }}
-              variant="outline">Cancel</Button
+              variant="neutral">Cancel</Button
             >
             <Button
+              variant="primary"
               data-inside="alert-dialog"
               onclick={() => inside("alert-dialog")}>Press</Button
             >
@@ -168,7 +173,7 @@
       <Drawer.Root bind:open={open.drawer}>
         <Drawer.Trigger data-open="drawer">
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Drawer</Button>
+            <Button {...props} size="sm" variant="neutral">Drawer</Button>
           {/snippet}
         </Drawer.Trigger>
         <Drawer.Content title="Drawer">
@@ -176,8 +181,10 @@
             data-slot="body"
             class={["min-h-0 overflow-y-auto p-space-4", Drawer.scroller]}
           >
-            <Button data-inside="drawer" onclick={() => inside("drawer")}
-              >Press</Button
+            <Button
+              variant="primary"
+              data-inside="drawer"
+              onclick={() => inside("drawer")}>Press</Button
             >
           </div>
         </Drawer.Content>
@@ -189,7 +196,7 @@
         <DropdownMenu.Trigger
           data-open="dropdown-menu"
           size="sm"
-          variant="outline">Dropdown menu</DropdownMenu.Trigger
+          variant="neutral">Dropdown menu</DropdownMenu.Trigger
         >
         <DropdownMenu.Content>
           <DropdownMenu.Item
@@ -205,12 +212,14 @@
       <Popover.Root bind:open={open.popover}>
         <Popover.Trigger data-open="popover">
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Popover</Button>
+            <Button {...props} size="sm" variant="neutral">Popover</Button>
           {/snippet}
         </Popover.Trigger>
         <Popover.Content>
-          <Button data-inside="popover" onclick={() => inside("popover")}
-            >Press</Button
+          <Button
+            variant="primary"
+            data-inside="popover"
+            onclick={() => inside("popover")}>Press</Button
           >
         </Popover.Content>
       </Popover.Root>

@@ -103,7 +103,7 @@
         onchange(presses);
       }}
       size="sm"
-      variant="outline">{name}</Button
+      variant="neutral">{name}</Button
     >
   {:else}
     <label

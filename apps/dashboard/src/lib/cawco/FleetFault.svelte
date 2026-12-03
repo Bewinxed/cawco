@@ -446,7 +446,7 @@
               pending={busy}
               pendingLabel="Syncing…"
               size="xs"
-              variant="outline"
+              variant="neutral"
             />
             <span class="text-sm font-normal opacity-80"
               >{online
@@ -464,7 +464,7 @@
               pending={busy}
               pendingLabel="Fetching…"
               size="xs"
-              variant="outline"
+              variant="neutral"
             />
             <span class="text-sm font-normal opacity-80">{actionHint}</span>
           {:else if copy.action === "settle" && group.scope === "skills"}
@@ -480,7 +480,7 @@
                 pending={settling[fault.key] === "adopt"}
                 pendingLabel="Adopting…"
                 size="xs"
-                variant="outline"
+                variant="neutral"
               />
               <Button
                 disabled={!online || settling[fault.key] === "adopt"}
@@ -491,7 +491,7 @@
                 pendingGlyph="sending"
                 pendingLabel="Sending…"
                 size="xs"
-                variant="outline"
+                variant="neutral"
               />
             {/each}
             <span class="text-sm font-normal opacity-80"
@@ -499,7 +499,7 @@
               the fleet’s.</span
             >
           {:else if copy.action === "settle" && href}
-            <Button {href} size="xs" variant="outline"
+            <Button {href} size="xs" variant="neutral"
               >Compare the two copies</Button
             >
             <span class="text-sm font-normal opacity-80"
@@ -507,7 +507,7 @@
               the fleet’s.</span
             >
           {:else if href}
-            <Button {href} size="xs" variant="outline">Open the section</Button>
+            <Button {href} size="xs" variant="neutral">Open the section</Button>
           {/if}
         </div>
         <MachineAway away={waits.away("act")} />

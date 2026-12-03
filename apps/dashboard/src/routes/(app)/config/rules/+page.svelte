@@ -74,8 +74,9 @@
   ready={store.rules.value !== null}
   {section}
 >
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/rules/new"
       title={down ?? undefined}

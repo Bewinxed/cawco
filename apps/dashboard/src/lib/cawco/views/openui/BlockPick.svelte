@@ -240,6 +240,7 @@
          button's width held (`holdsIcon`), so nothing pops in or moves. -->
     <div class="flex">
       <Button
+        variant="primary"
         disabled={picking.length === 0}
         holdsIcon
         icon={picking.length > 0 ? IconCheck : undefined}

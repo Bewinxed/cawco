@@ -378,7 +378,7 @@
       onclick={() => {
         onclear();
       }}
-      variant="outline"
+      variant="neutral"
     />
   </div>
 {:else}

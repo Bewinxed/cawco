@@ -136,6 +136,7 @@
             why.
           </p>
           <Button
+            variant="primary"
             aria-haspopup="dialog"
             onclick={() => {
               barGlass.open = "machines";

@@ -70,8 +70,9 @@
   settling={store.projectTypes.loading}
   {section}
 >
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/delegate-types/new"
       title={down ?? undefined}

@@ -65,7 +65,7 @@
       <RowFault again={copy} data-copy-refused reason={refusals.reason(key)} />
 
       <Dialog.Footer>
-        <Button onclick={copy} type="button" variant="outline">
+        <Button onclick={copy} type="button" variant="neutral">
           <span class="icon-swap" style:--icon-swap-dur="var(--duration-fast)">
             <span data-active={!copied}><IconCopy /></span>
             <span data-active={copied}><IconCheck /></span>
@@ -79,7 +79,7 @@
             dialogOpen = false;
           }}
           type="button"
-          variant="outline"
+          variant="neutral"
         >
           Close
         </Button>

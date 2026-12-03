@@ -242,7 +242,7 @@
             onclick={acted.onclick}
             size="sm"
             style="--action-off: calc(var(--spacing-space-4) + 1px)"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       </div>

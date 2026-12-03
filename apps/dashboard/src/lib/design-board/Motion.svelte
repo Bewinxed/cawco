@@ -110,7 +110,7 @@
 
 <div class="flex flex-col gap-space-3" {@attach read}>
   <div class="flex justify-end">
-    <Button label="Play all" onclick={playAll} size="sm" variant="outline" />
+    <Button label="Play all" onclick={playAll} size="sm" variant="neutral" />
   </div>
   <ul class="grid gap-space-3 @phone:grid-cols-2">
     {#each SPECIMENS as specimen (specimen.id)}
@@ -154,7 +154,7 @@
                 </p>
               </Collapsible.Content>
             </Collapsible.Root>
-            <Button label="Press" size="sm" variant="outline" />
+            <Button label="Press" size="sm" variant="neutral" />
           {:else if specimen.id === "toggles"}
             <Switch aria-label="Notify" bind:checked={on} />
             <Checkbox aria-label="Done" bind:checked={on} />
@@ -167,7 +167,7 @@
                   opened = !opened;
                 }}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
               <div
                 class="transition-[opacity,translate,scale] duration-(--duration-slow) ease-drawer data-[open=false]:pointer-events-none data-[open=false]:-translate-y-1 data-[open=false]:scale-95 data-[open=false]:opacity-0 motion-reduce:transition-[opacity] motion-reduce:data-[open=false]:translate-y-0 motion-reduce:data-[open=false]:scale-100"
@@ -192,6 +192,7 @@
             </ToggleGroup.Root>
           {:else if specimen.id === "send"}
             <Button
+              variant="primary"
               doneLabel="Sent"
               icon={IconSend}
               label="Send"

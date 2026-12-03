@@ -1063,7 +1063,7 @@
               icon={IconKey}
               label="Sign in an account"
               size="xs"
-              variant="outline"
+              variant="neutral"
             />
           {/if}
         </div>
@@ -1096,7 +1096,7 @@
         href="/usage"
         label="Open usage"
         size={sheet ? "lg" : "sm"}
-        variant="outline"
+        variant="neutral"
       />
     </div>
   </div>

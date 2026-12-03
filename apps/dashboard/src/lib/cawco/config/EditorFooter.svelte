@@ -141,11 +141,12 @@
       disabled={saving}
       onclick={oncancel}
       type="button"
-      variant="outline"
+      variant="neutral"
     >
       {configureWords.cancel}
     </Button>
     <Button
+      variant="primary"
       class="min-w-(--min-w)"
       style="--min-w: calc(var(--spacing) * 24)"
       disabled={down !== null || deleting || !canSave}

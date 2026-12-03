@@ -96,7 +96,7 @@
             disabled={!online}
             onclick={oncompare}
             size="sm"
-            variant={comparingThis ? "secondary" : "outline"}
+            aria-expanded={comparingThis}
           >
             {comparingThis ? words.hide : words.compare}
           </Button>
@@ -109,7 +109,7 @@
           pending={settle === "adopt"}
           pendingLabel={words.adopting}
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
         {#if drifted}
           <Button
@@ -121,7 +121,7 @@
             pendingGlyph="sending"
             pendingLabel={words.sending}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       </span>

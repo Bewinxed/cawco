@@ -26,8 +26,9 @@
 </script>
 
 <SectionFrame ready={accountsStore.accounts !== null} {section}>
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <Button
+      variant={look}
       disabled={down !== null}
       href="/config/accounts/new"
       title={down ?? undefined}
@@ -38,16 +39,17 @@
   {/snippet}
 
   {#if groups.length === 0}
-    <EmptyState line={words.noneLine} scene="accounts" title={words.none}>
-      {#snippet action()}
-        <Button
-          href="/config/accounts/new"
-          icon={IconPlus}
-          label={words.add}
-          size="sm"
-        />
-      {/snippet}
-    </EmptyState>
+    <EmptyState
+      actionSize="sm"
+      line={words.noneLine}
+      primary={{
+        href: "/config/accounts/new",
+        icon: IconPlus,
+        label: words.add,
+      }}
+      scene="accounts"
+      title={words.none}
+    />
   {:else}
     <div class="flex min-w-0 flex-col gap-space-6" {@attach reflow()}>
       {#each groups as group (group.provider)}

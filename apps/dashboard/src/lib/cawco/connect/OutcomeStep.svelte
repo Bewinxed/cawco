@@ -142,7 +142,7 @@
             barGlass.showMachine(id);
           }
         }}
-        variant="default">Open {name}</Button
+        variant="primary">Open {name}</Button
       >
     </div>
     {#if machine}
@@ -254,7 +254,7 @@
           data-connect-keep
           data-output-opener
           onclick={() => connect.openOutput()}
-          variant="outline">{connectWords.openOutput}</Button
+          variant="neutral">{connectWords.openOutput}</Button
         >
       {/if}
       <span class="flex-1"></span>
@@ -270,7 +270,7 @@
         onclick={retry}
         pending={retrying}
         pendingLabel="Retrying…"
-        variant="default"
+        variant="primary"
       />
     </div>
   {/if}

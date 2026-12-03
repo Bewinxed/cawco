@@ -700,7 +700,7 @@
       disabled={busy}
       label={configureWords.cancel}
       onclick={cancel}
-      variant="outline"
+      variant="neutral"
     />
   {/snippet}
 
@@ -820,7 +820,7 @@
               disabled={step === 0 || busy || (step === 1 && signedIn > 0)}
               label={words.back}
               onclick={back}
-              variant="outline"
+              variant="neutral"
             />
             <Button
               disabled={!canGo}
@@ -828,7 +828,7 @@
               onclick={next}
               pending={busy}
               pendingLabel={configureWords.saving}
-              variant={keyFirst ? "outline" : "default"}
+              variant={keyFirst ? "neutral" : "primary"}
             />
           </div>
         </StickyFoot>
@@ -1125,7 +1125,7 @@
                     label={words.signIn}
                     onclick={() => pasteFor(machine.machineId).open()}
                     size="sm"
-                    variant="outline"
+                    variant="neutral"
                   />
                 {/if}
               </span>
@@ -1159,7 +1159,7 @@
                       label={accountsWords.signin.openLink}
                       rel="noopener noreferrer"
                       target="_blank"
-                      variant="outline"
+                      variant="neutral"
                     />
                   {:else}
                     <Button
@@ -1168,7 +1168,7 @@
                       label={accountsWords.signin.openLink}
                       pending={paste.phase === "opening"}
                       pendingLabel={accountsWords.signin.opening}
-                      variant="outline"
+                      variant="neutral"
                     />
                   {/if}
                   <Input
@@ -1190,6 +1190,7 @@
                     bind:value={paste.code}
                   />
                   <Button
+                    variant="primary"
                     disabled={paste.url === null || paste.code.trim() === ""}
                     failed={paste.problem !== null}
                     label={accountsWords.signin.done}

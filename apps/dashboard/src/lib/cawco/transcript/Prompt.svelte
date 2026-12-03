@@ -888,7 +888,7 @@
           pending={pendingOf("allow")}
           pendingLabel="Taking over…"
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
         <Button
           answer="deny-strong"
@@ -905,7 +905,7 @@
           pending={pendingOf("deny")}
           pendingLabel="Denying…"
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
     </div>
@@ -1085,6 +1085,7 @@
     >
       <div class="flex gap-space-2">
         <Button
+          variant="primary"
           fit="prompt-wide"
           disabled={disabledOf("answer") || !(out || allAnswered)}
           failed={failedOf("answer")}
@@ -1104,7 +1105,7 @@
           pending={pendingOf("deny")}
           pendingLabel="Dismissing…"
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       </div>
       {@render wait()}
@@ -1269,7 +1270,7 @@
           pending={pendingOf("allow")}
           pendingLabel="Approving…"
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
         <Button
           answer="deny-strong"
@@ -1286,7 +1287,7 @@
           pending={pendingOf("deny")}
           pendingLabel="Denying…"
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
       {@render wait()}

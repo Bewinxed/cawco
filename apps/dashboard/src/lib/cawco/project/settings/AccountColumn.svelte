@@ -131,7 +131,7 @@
             href={hrefOf("accounts")}
             label={words.account.openAccounts}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         </AlertAction>
       </Alert>

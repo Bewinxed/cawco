@@ -83,7 +83,7 @@
                   flow.stopping = false;
                 }}
                 size="sm"
-                variant="outline"
+                variant="neutral"
               />
               <Button
                 data-stop="confirm"

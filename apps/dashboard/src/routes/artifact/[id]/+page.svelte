@@ -13,7 +13,6 @@
   import { ArtifactSession } from "#lib/cawco/preview/artifact-session.svelte.js";
   import PreviewPane from "#lib/cawco/preview/PreviewPane.svelte";
   import { setPaneFleet } from "#lib/cawco/preview/pane-fleet.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import paneBones from "#lib/components/ui/skeleton/bones/files-preview-pane.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -70,17 +69,11 @@
         <EmptyState
           kind="failed"
           scene="artifact-failed"
+          primary={{ href: "/session", label: "Back to the fleet" }}
           title="This artifact didn't open"
         >
           {#snippet line()}
             {session.refused}
-          {/snippet}
-          {#snippet action()}
-            <Button
-              href="/session"
-              label="Back to the fleet"
-              variant="outline"
-            />
           {/snippet}
         </EmptyState>
       </div>

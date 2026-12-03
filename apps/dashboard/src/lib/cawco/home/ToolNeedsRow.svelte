@@ -202,7 +202,7 @@
           pending={sending}
           pendingLabel={words.pressing}
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
     {/if}

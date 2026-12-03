@@ -19,7 +19,7 @@
 <script lang="ts">
   /**
    * The states file's seam (EmptyStarts.stories.ts): each empty state the
-   * rule covers, drawn with the real EmptyState, EmptyAsk and CantStart and
+   * rule covers, drawn with the real EmptyState and
    * the words its own surface reads (core's words, empty-asks.ts), so each
    * can be judged without its page's live store. A press here goes nowhere;
    * on its surface it puts the words where they go.
@@ -30,8 +30,6 @@
   import { mcpWords } from "@cawco/core/words/mcp";
   import { memoryWords } from "@cawco/core/words/memory";
   import { routinesWords } from "@cawco/core/words/routines";
-  import CantStart from "#lib/cawco/CantStart.svelte";
-  import EmptyAsk from "#lib/cawco/EmptyAsk.svelte";
   import {
     askLabel,
     EMPTY_LINES,
@@ -40,7 +38,6 @@
     NO_SESSION_CAN_START,
   } from "#lib/cawco/empty-asks.js";
   import { stageLabel } from "#lib/cawco/project-tasks.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import EmptyState from "#lib/components/ui/empty/empty-state.svelte";
 
   let {
@@ -67,34 +64,15 @@
   const nowhere = () => undefined;
 </script>
 
-{#snippet addMachine()}
-  <Button
-    aria-haspopup="dialog"
-    label={connectWords.addMachine}
-    variant="outline"
-  />
-{/snippet}
-
-{#snippet createRoutine()}
-  <Button label={routinesWords.createRoutine} variant="outline" />
-{/snippet}
-
 <div class="w-full min-w-0" data-empty-site={site}>
   {#if site === "hooks" || site === "rules"}
     <EmptyState
+      cant={canStart ? undefined : NO_SESSION_CAN_START}
       line={EMPTY_LINES.starters(site, canStart)}
+      primary={{ label: askLabel(FLEET_ASKS[site].what), onclick: nowhere }}
       scene={site}
       title={site === "hooks" ? "Nothing runs yet" : "Nothing is watching yet"}
-    >
-      {#snippet action()}
-        <EmptyAsk
-          {canStart}
-          label={askLabel(FLEET_ASKS[site].what)}
-          onask={nowhere}
-          reason={NO_SESSION_CAN_START}
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "rules-waiting"}
     <EmptyState
       clear={nowhere}
@@ -106,23 +84,13 @@
     />
   {:else if site === "mcp"}
     <EmptyState
+      byHand={{ label: mcpWords.add }}
+      cant={canStart ? undefined : NO_SESSION_CAN_START}
       line={mcpWords.emptyLine}
+      primary={{ label: askLabel(FLEET_ASKS.mcp.what), onclick: nowhere }}
       scene="mcp"
       title={mcpWords.emptyTitle}
-    >
-      {#snippet action()}
-        <EmptyAsk
-          {canStart}
-          label={askLabel(FLEET_ASKS.mcp.what)}
-          onask={nowhere}
-          reason={NO_SESSION_CAN_START}
-        >
-          {#snippet byHand()}
-            <Button label={mcpWords.add} variant="outline" />
-          {/snippet}
-        </EmptyAsk>
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "memory-no-match"}
     <EmptyState
       clear={nowhere}
@@ -133,93 +101,68 @@
     />
   {:else if site === "delegate-types"}
     <EmptyState
+      byHand={{ label: delegateTypesWords.add }}
+      cant={canStart ? undefined : NO_SESSION_CAN_START}
       line={delegateTypesWords.emptyLine}
+      primary={{
+        label: askLabel(FLEET_ASKS.delegateTypes.what),
+        onclick: nowhere,
+      }}
       scene="delegate-types"
       title={delegateTypesWords.emptyTitle}
-    >
-      {#snippet action()}
-        <EmptyAsk
-          {canStart}
-          label={askLabel(FLEET_ASKS.delegateTypes.what)}
-          onask={nowhere}
-          reason={NO_SESSION_CAN_START}
-        >
-          {#snippet byHand()}
-            <Button label={delegateTypesWords.add} variant="outline" />
-          {/snippet}
-        </EmptyAsk>
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "cli-tools"}
     <EmptyState
       line={EMPTY_LINES.cliTools}
+      primary={{ label: "Open Updates" }}
       scene="tools"
       title="Nothing to install"
-    >
-      {#snippet action()}
-        <Button label="Open Updates" variant="outline" />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "session-blank"}
-    <EmptyState pad="transcript" scene="transcript" title="No messages yet">
-      {#snippet action()}
-        <EmptyAsk label={firstAskLabel(harness)} onask={nowhere} />
-      {/snippet}
-    </EmptyState>
+    <EmptyState
+      pad="transcript"
+      primary={{ label: firstAskLabel(harness), onclick: nowhere }}
+      scene="transcript"
+      title="No messages yet"
+    />
   {:else if site === "transcript-empty"}
     <EmptyState
       line={EMPTY_LINES.transcript}
+      primary={{ label: firstAskLabel(harness), onclick: nowhere }}
       scene="transcript"
       title="No messages yet"
-    >
-      {#snippet action()}
-        <EmptyAsk label={firstAskLabel(harness)} onask={nowhere} />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "routines-caw-away"}
     <EmptyState
+      byHand={{ label: routinesWords.createRoutine }}
+      cant={CAW_NO_MACHINE}
       line={routinesWords.emptyWhat(project)}
       scene="routines"
       title={routinesWords.empty}
-    >
-      {#snippet action()}
-        <CantStart byHand={createRoutine} reason={CAW_NO_MACHINE} />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "sources"}
     <EmptyState
+      actionSize="sm"
+      byHand={{ haspopup: "dialog", label: connectWords.addMachine }}
+      cant={canStart ? undefined : CAW_NO_MACHINE}
       line={routinesWords.noSourcesLine}
+      primary={{ label: routinesWords.connectSource, onclick: nowhere }}
       scene="sources"
       title={routinesWords.noSourcesTitle}
-    >
-      {#snippet action()}
-        <EmptyAsk
-          byHand={addMachine}
-          {canStart}
-          label={routinesWords.connectSource}
-          onask={nowhere}
-          reason={CAW_NO_MACHINE}
-          size="sm"
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {:else if site === "view-missing"}
     <EmptyState
       kind="failed"
       line="The project has no view called {view}."
+      primary={{
+        href: `/project/${encodeURIComponent(project)}?ask=${encodeURIComponent(
+          `Make a view called ${stageLabel(view)} for this project.`
+        )}`,
+        label: "Ask Caw for this view",
+      }}
       scene="view-failed"
       title="This view didn't open"
-    >
-      {#snippet action()}
-        <Button
-          href="/project/{encodeURIComponent(project)}?ask={encodeURIComponent(
-            `Make a view called ${stageLabel(view)} for this project.`
-          )}"
-          label="Ask Caw for this view"
-          variant="outline"
-        />
-      {/snippet}
-    </EmptyState>
+    />
   {:else}
     <EmptyState
       kind="failed"

@@ -437,7 +437,7 @@
       label={copyWord(copyLabel)}
       onclick={() => clipboard.copy(text)}
       size="sm"
-      variant="secondary"
+      variant="neutral"
     />
   </div>
 {/snippet}
@@ -473,7 +473,7 @@
     label={words.skipName}
     onclick={() => act("skip-name")}
     size="sm"
-    variant="secondary"
+    variant="neutral"
   />
 {/snippet}
 
@@ -503,7 +503,7 @@
       onclick={() => run({ act: "pick", machineId: choice.machineId })}
       pending={pending === "pick"}
       size="sm"
-      variant="outline"
+      variant="neutral"
     />
   </li>
 {/snippet}
@@ -542,6 +542,7 @@
     </Field>
     <div class={CONTROLS}>
       <Button
+        variant="primary"
         disabled={typed.trim() === "" || pending !== null}
         label={words.useName}
         onclick={() => run({ act: "name", name: typed.trim() })}
@@ -579,7 +580,7 @@
             tokenOpenHere = !tokenOpen;
           }}
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       {/if}
       {@render skipName()}
@@ -589,6 +590,7 @@
         {@render tokenField(zone, step.tokenWhy)}
         <div class={CONTROLS}>
           <Button
+            variant="primary"
             disabled={token.trim() === "" || pending !== null}
             label={words.addRecord}
             onclick={() => run({ act: "add-record", token: token.trim() })}
@@ -655,6 +657,7 @@
       {@render tokenField(zone ?? relayName, step.tokenWhy)}
       <div class={CONTROLS}>
         <Button
+          variant="primary"
           disabled={token.trim() === "" || pending !== null}
           label={words.useToken}
           onclick={() => run({ act: "token", token: token.trim() })}
@@ -673,7 +676,7 @@
           onclick={() => act("retry")}
           pending={pending === "retry"}
           size="sm"
-          variant="secondary"
+          variant="primary"
         />
       </div>
     {:else}
@@ -698,7 +701,7 @@
           onclick={() => act("start-again")}
           pending={pending === "start-again"}
           size="sm"
-          variant="secondary"
+          variant="primary"
         />
       </div>
     {:else}
@@ -754,7 +757,7 @@
             onclick={() => act("start-again")}
             pending={pending === "start-again"}
             size="sm"
-            variant="secondary"
+            variant="primary"
           />
         {/if}
         <Button
@@ -763,7 +766,7 @@
           onclick={() => act("check-again")}
           pending={pending === "check-again"}
           size="sm"
-          variant="secondary"
+          variant="neutral"
         />
       </div>
     {/if}
@@ -876,6 +879,7 @@
       {words.entryShort(domain)}
     </p>
     <Button
+      variant="primary"
       class="@max-sm:w-full"
       label={words.setUp}
       onclick={() => {
@@ -902,6 +906,7 @@
         {domain ? words.leadDomain(domain) : words.leadPlain}
       </p>
       <Button
+        variant="primary"
         class="@max-sm:w-full"
         data-relay-set-up
         label={words.setUp}
@@ -937,7 +942,7 @@
         href="/config/browsers"
         label={words.openSettings}
         size="sm"
-        variant="secondary"
+        variant="neutral"
       />
     </div>
   </section>
@@ -984,7 +989,7 @@
             onclick={() => act("start")}
             pending={pending === "start"}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {:else}
           <!-- The machine runs one relay command at a time: a stop sent
@@ -1078,7 +1083,7 @@
           onclick={() => act("check-again")}
           pending={pending === "check-again"}
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
         {#if !summary.name}
           <p class="min-w-0 type-meta text-tx-2 text-pretty">
@@ -1091,7 +1096,7 @@
             onclick={() => act("add-name")}
             pending={pending === "add-name"}
             size="sm"
-            variant="outline"
+            variant="neutral"
           />
         {/if}
       </div>

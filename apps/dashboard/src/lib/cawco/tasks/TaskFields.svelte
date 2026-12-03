@@ -158,7 +158,7 @@
         placeholder="value"
         bind:value={newValue}
       />
-      <Button size="xs" type="submit" variant="outline">Add</Button>
+      <Button size="xs" type="submit" variant="neutral">Add</Button>
       <Button
         onclick={() => {
           adding = false;

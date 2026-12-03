@@ -124,7 +124,7 @@
           pendingGlyph="sending"
           pendingLabel="Sending…"
           size="sm"
-          variant="outline"
+          variant="neutral"
         />
       {/snippet}
     </SectionHeader>
@@ -155,17 +155,13 @@
       <EmptyState
         scene="phones"
         line="Open the CawCo app on your phone, approve its code in Devices, and allow notifications to register it."
+        primary={{
+          href: "/config/devices",
+          icon: sectionOf("devices").icon,
+          label: "Open Devices",
+        }}
         title="No phones yet"
-      >
-        {#snippet action()}
-          <Button
-            href="/config/devices"
-            icon={sectionOf("devices").icon}
-            label="Open Devices"
-            variant="outline"
-          />
-        {/snippet}
-      </EmptyState>
+      />
     {:else}
       <ul class="flex flex-col">
         {#each devices as device (device.id)}

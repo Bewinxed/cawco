@@ -220,7 +220,7 @@
                         pending={busy[key] === true}
                         pendingLabel={words.adopting}
                         size="sm"
-                        variant="outline"
+                        variant="neutral"
                       />
                     {:else if taken.includes(row.name) && !row.managed}
                       <span

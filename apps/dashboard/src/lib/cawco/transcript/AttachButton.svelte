@@ -136,7 +136,7 @@
     data-att-btn
     aria-label="Attach a file or image"
     class={buttonVariants({
-      variant: "outline",
+      variant: "neutral",
       size: "icon-composer",
       shape: "inset",
       tone: "quiet",

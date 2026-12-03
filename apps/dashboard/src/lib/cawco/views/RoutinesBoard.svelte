@@ -12,11 +12,9 @@
   import BlockPage, {
     type BlockItem,
   } from "#lib/cawco/blocks/BlockPage.svelte";
-  import CantStart from "#lib/cawco/CantStart.svelte";
 
   import RowMenu, { type RowAction } from "#lib/cawco/config/RowMenu.svelte";
   import { connect } from "#lib/cawco/connect/installs.svelte.js";
-  import EmptyAsk from "#lib/cawco/EmptyAsk.svelte";
   import { hubSeam } from "#lib/cawco/hub-live.js";
   import { rowHref } from "#lib/cawco/links.js";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
@@ -805,7 +803,7 @@
             askDraft.focusWanted = asking;
           }}
           size="sm"
-          variant="outline">{words.askCaw}</Button
+          variant="neutral">{words.askCaw}</Button
         >
       {/if}
       <Button
@@ -818,7 +816,7 @@
           }
         }}
         size="sm"
-        variant="outline">{words.createRoutine}</Button
+        variant="primary">{words.createRoutine}</Button
       >
     </span>
   {/if}
@@ -1152,7 +1150,7 @@
     disabled={busy}
     onclick={() => answerTrim("on")}
     size="sm"
-    variant="outline">{words.trimTurnOn}</Button
+    variant="neutral">{words.trimTurnOn}</Button
   >
 {/snippet}
 
@@ -1208,7 +1206,7 @@
                 />
               </div>
             {/snippet}
-            {#snippet action()}
+            {#snippet more()}
               <!-- The starters as the kit's option chips, a press putting its
                    words in the composer under them, unsent. -->
               <div class="flex w-full flex-col gap-space-3">
@@ -1243,17 +1241,16 @@
              form in this place, as every can't-start empty state has it. -->
         <div class="max-w-182">
           <EmptyState
+            byHand={{
+              expanded: making,
+              label: words.createRoutine,
+              onclick: openForm,
+            }}
+            cant={cawProblem ?? CAW_NO_MACHINE}
             line={words.emptyWhat(project.name)}
             scene="routines"
             title={words.empty}
-          >
-            {#snippet action()}
-              <CantStart
-                byHand={createByHand}
-                reason={cawProblem ?? CAW_NO_MACHINE}
-              />
-            {/snippet}
-          </EmptyState>
+          />
         </div>
       {/if}
     </div>
@@ -1323,43 +1320,6 @@
   />
 {/snippet}
 
-{#snippet createByHand()}
-  <Button
-    aria-expanded={making}
-    label={words.createRoutine}
-    onclick={openForm}
-    variant="outline"
-  />
-{/snippet}
-
-{#snippet addMachineByHand()}
-  <Button
-    aria-haspopup="dialog"
-    label={connectWords.addMachine}
-    onclick={(event) => connect.openNew(event.currentTarget)}
-    variant="outline"
-  />
-{/snippet}
-
-{#snippet connectSource()}
-  <EmptyAsk
-    byHand={addMachineByHand}
-    canStart={canTalk}
-    label={words.connectSource}
-    onask={() => {
-      if (!empty) {
-        asking = true;
-        making = false;
-        askDraft.focusWanted = true;
-      }
-      // The page's own words, no starter's: its send tells no outcome.
-      askDraft.ask(words.connectSourceAsk);
-    }}
-    reason={cawProblem ?? CAW_NO_MACHINE}
-    size="sm"
-  />
-{/snippet}
-
 {#snippet sourcesBody()}
   {#if sourceCount === 0}
     <!-- Its one action puts the ask in Caw's composer, unsent (The Empty
@@ -1367,8 +1327,26 @@
          start on by hand. -->
     <div class="px-space-3">
       <EmptyState
-        action={connectSource}
+        actionSize="sm"
+        byHand={{
+          haspopup: "dialog",
+          label: connectWords.addMachine,
+          onclick: (anchor) => connect.openNew(anchor),
+        }}
+        cant={canTalk ? undefined : (cawProblem ?? CAW_NO_MACHINE)}
         line={words.noSourcesLine}
+        primary={{
+          label: words.connectSource,
+          onclick: () => {
+            if (!empty) {
+              asking = true;
+              making = false;
+              askDraft.focusWanted = true;
+            }
+            // The page's own words, no starter's: its send tells no outcome.
+            askDraft.ask(words.connectSourceAsk);
+          },
+        }}
         scene="sources"
         title={words.noSourcesTitle}
       />

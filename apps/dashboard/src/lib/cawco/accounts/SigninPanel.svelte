@@ -112,7 +112,7 @@
         rel="noopener noreferrer"
         size="sm"
         target="_blank"
-        variant="outline"
+        variant="neutral"
       />
     {:else}
       <Button
@@ -126,8 +126,8 @@
         pendingLabel={words.opening}
         size="sm"
         variant={flow.phase === "idle" || flow.phase === "opening"
-          ? undefined
-          : "outline"}
+          ? "primary"
+          : "neutral"}
       />
     {/if}
     <span class="type-meta text-tx-2">{words.thenPaste}</span>
@@ -166,7 +166,7 @@
       pending={flow.phase === "checking"}
       pendingLabel={words.checking}
       type="submit"
-      variant={flow.url === null ? "outline" : undefined}
+      variant={flow.url === null ? "neutral" : "primary"}
     />
   </form>
   {#if flow.problem && flow.url !== null}

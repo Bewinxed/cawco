@@ -508,6 +508,7 @@
     <div class="flex flex-wrap items-center gap-space-2">
       {#if ownAnswer || (item.kind === "card" && item.card.multiple && chosen.length > 0)}
         <Button
+          variant="primary"
           fit="prompt"
           icon={IconCheck}
           label={words.answer}
@@ -521,14 +522,14 @@
         label={words.dismiss}
         onclick={dismiss}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
       <Button
         fit="prompt"
         label={item.kind === "directions" ? words.openGraph : words.openPage}
         onclick={onopen}
         size="sm"
-        variant="outline"
+        variant="neutral"
       />
     </div>
   </div>

@@ -46,7 +46,7 @@
       : undefined}
     title="What’s next for {projectName}?"
   >
-    {#snippet action()}
+    {#snippet more()}
       {#if starters.length > 0}
         <StarterCards {onpick} rows {starters} />
       {/if}

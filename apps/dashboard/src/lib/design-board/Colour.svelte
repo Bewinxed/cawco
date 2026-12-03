@@ -106,7 +106,7 @@ await deploy(machine, { retries: 3, dry: false });
     </ul>
     <OutputBlock language="ts" text={CODE} />
     <div class="flex items-center gap-space-3">
-      <Button>Deploy</Button>
+      <Button variant="primary">Deploy</Button>
       <span class="text-tx-2 type-meta">accent · the one act on a view</span>
     </div>
   </figure>

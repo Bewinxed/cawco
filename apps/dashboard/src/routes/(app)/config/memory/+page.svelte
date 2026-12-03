@@ -93,9 +93,10 @@
 </script>
 
 <SectionFrame problem={store.fleet.error} ready={fleet !== null} {section}>
-  {#snippet actions(down)}
+  {#snippet actions(down, look)}
     <NewMemoryPopover
       {down}
+      variant={look}
       onsaved={created}
       taken={docs.map((doc) => doc.path)}
     />

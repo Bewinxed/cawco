@@ -210,7 +210,7 @@
           {...props}
           aria-label={cap ? "Change budget" : "Set budget"}
           size="sm"
-          variant="outline">{cap ? "Change" : "Set"}</Button
+          variant="neutral">{cap ? "Change" : "Set"}</Button
         >
       {/snippet}
     </Popover.Trigger>
@@ -301,6 +301,7 @@
             />
           {/if}
           <Button
+            variant="primary"
             label="Save"
             pending={capSaving}
             pendingLabel="Saving…"
@@ -323,7 +324,7 @@
             ? "Change the attempt limit"
             : "Set the attempt limit"}
           size="sm"
-          variant="outline">{spend?.budget ? "Change" : "Set"}</Button
+          variant="neutral">{spend?.budget ? "Change" : "Set"}</Button
         >
       {/snippet}
     </Popover.Trigger>
@@ -380,6 +381,7 @@
           </p>
         {/if}
         <Button
+          variant="primary"
           class="self-end"
           label="Save"
           pending={saving}
