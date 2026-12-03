@@ -54,6 +54,36 @@ export const sessionThingOf = (
 export const isThingParent = (id: string | null | undefined): boolean =>
   !!id?.startsWith(THING_PARENT);
 
+/** What a routine's runs name as their parent: `routine:<id>`, which no session's row has. */
+export const ROUTINE_PARENT = "routine:";
+
+/** What started a session the hub or Caw started on their own for a project, as the rails mark it. */
+export type StartedBy = "event" | "task" | "routine";
+
+/**
+ * What started a session whose parent id is no session's ({@link
+ * thingParentId}, {@link ROUTINE_PARENT}): a task's trigger, a routine's
+ * run, else an event (a webhook, an inbound event, a comment on an artifact
+ * or a card). Undefined for any other session, one a trigger on a session
+ * started included: that one stands under its session
+ * (`aboutInstanceId`).
+ */
+export const startedByOf = (
+  parentId: string | null | undefined
+): StartedBy | undefined => {
+  if (parentId?.startsWith(ROUTINE_PARENT)) {
+    return "routine";
+  }
+  if (!isThingParent(parentId) || sessionThingOf(parentId)) {
+    return;
+  }
+  const kind = parentId?.slice(THING_PARENT.length).split(":")[0];
+  if (kind === "task") {
+    return "task";
+  }
+  return kind === "routine" ? "routine" : "event";
+};
+
 /**
  * How long a fresh session may sit idle with nothing pending before the hub
  * ends it: five minutes, Devin's own idle sleep ("Devin sleeps

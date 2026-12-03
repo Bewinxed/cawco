@@ -1869,6 +1869,22 @@ public enum Words {
 
         public static let byMachine = "Machine"
 
+        /// The filter menu beside the groupings on Recent: its button's name, its heading, and its two switches.
+        public static let filterSessions = "Filter sessions"
+
+        public static let filterShow = "Show"
+
+        public static let showDelegates = "Delegates"
+
+        public static let showUnattended = "Unattended"
+
+        /// The mark on a session the hub or Caw started on their own: what started it, for screen readers.
+        public static let startedByEvent = "Started by an event"
+
+        public static let startedByTask = "Started by a task"
+
+        public static let startedByRoutine = "Started by a routine"
+
         /// The day groups: a session falls in the day the person last wrote to it or started it.
         public static let today = "Today"
 

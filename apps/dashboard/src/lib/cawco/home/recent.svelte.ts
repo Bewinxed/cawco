@@ -65,6 +65,7 @@ import {
   machineName,
 } from "./home-state.svelte";
 import { delegatesByTop } from "./session-branches";
+import { filterShows } from "./session-filter.svelte";
 
 export type RecentStatus = "working" | "needs" | "yours";
 type Day = "today" | "yesterday" | "older";
@@ -85,7 +86,7 @@ interface EntryBase {
 export interface SessionEntry extends EntryBase {
   kind: "session";
   row: BoardRow;
-  /** Every listed row under it, at any depth: its delegates. */
+  /** Every listed row under it, at any depth, that the filter shows (session-filter.svelte.ts): its delegates. */
   under: BoardRow[];
 }
 
@@ -279,11 +280,12 @@ export function recentEntries(): RecentEntry[] {
       kind: "session",
       row,
       status,
+      // A failed delegate's dot whether or not the filter lists it.
       mark: markOf(row, status, delegates),
       unread: endedUnseen(row),
       at,
       day: dayOf(at, now),
-      under: delegates,
+      under: delegates.filter((one) => filterShows(one, sessions.byId)),
     });
   }
   for (const entry of stored.entries) {
