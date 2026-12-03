@@ -230,6 +230,23 @@ const tileCss = (["dot", "row", "list"] as const).flatMap((size) => {
   ];
 });
 
+/**
+ * A bare glyph's box at a grid's own side (LiveDot `lg`), so its ink is its
+ * box: a box larger than the grid by an odd count of pixels can't centre it
+ * on a whole pixel, and the room round its ink reads one pixel apart on its
+ * two sides (the owner's pin 50 on the design system board: the 19px grid
+ * in a 24px box stood 2px in at its start and 3px in at its foot).
+ */
+const fitCss = (["row"] as const).flatMap((size) => {
+  const side = sideOf(5, GEOMETRY[size]);
+  return [
+    `.dm-fit-${size} {`,
+    `  inline-size: ${side}px;`,
+    `  block-size: ${side}px;`,
+    "}",
+  ];
+});
+
 const agentCss = (["dot", "row", "list"] as const).flatMap((size) =>
   AGENTS.flatMap((agent, i) =>
     AGENT_STATES.flatMap((state: AgentState) => {
@@ -491,6 +508,7 @@ const shared = await formatText(
     "@layer components {",
     ...SHARED,
     ...tileCss,
+    ...fitCss,
     ...glyphCss,
     ...barCss,
     "}",

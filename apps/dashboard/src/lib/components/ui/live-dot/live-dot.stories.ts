@@ -1,7 +1,7 @@
 /**
  * The kit's LiveDot (Component Story Format 3, live components) in a frame
  * of its own (live-dot-frame): each status's dot-matrix glyph at 12, 16 and
- * 24px, and the 12px glyph in a row beside its words. The meta's args are every story's; a story's own args
+ * 19px, and the 12px glyph in a row beside its words. The meta's args are every story's; a story's own args
  * are what it changes.
  */
 import LiveDotFrame from "./live-dot-frame.svelte";
@@ -53,11 +53,11 @@ const ROWS = [
   { status: "failed", words: "Migrations on build-box" },
 ];
 
-/** The four statuses a session's row shows, beside their sessions, at 12px and at 24px. */
+/** The four statuses a session's row shows, beside their sessions, at 12px and at 19px. */
 export const InRows = { args: { view: "rows", rows: ROWS } };
 
 /** The four statuses in rows at 12px, as Sessions draws them today. */
 export const InRows12 = { args: { view: "rows", rows: ROWS, sizes: ["dot"] } };
 
-/** The four statuses in rows at 24px: a row mark's grid, 3px squares on a 4px step. */
+/** The four statuses in rows at 19px: a row mark's grid, 3px squares on a 4px step. */
 export const InRows24 = { args: { view: "rows", rows: ROWS, sizes: ["lg"] } };

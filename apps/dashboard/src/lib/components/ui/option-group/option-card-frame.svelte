@@ -3,7 +3,7 @@
    * The kit's option card (OptionCard): its question over two options that
    * each show their answer (OptionShown, the picture in its well over the
    * bare name), in a frame of their own (their states file's): the status
-   * marks in Sessions' rows at 12px and at 24px, the larger one recommended.
+   * marks in Sessions' rows at 12px and at 19px, the larger one recommended.
    */
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -24,7 +24,7 @@
       recommended: false,
     },
     {
-      name: "24px",
+      name: "19px",
       size: "lg",
       line: "The row mark's grid: reads at a glance in a dense list",
       recommended: true,
