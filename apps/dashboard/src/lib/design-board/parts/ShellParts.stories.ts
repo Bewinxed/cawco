@@ -24,7 +24,10 @@ export default {
 export const Sidebar = {};
 
 /** The bar across the top of the screen, a conversation open under it. */
-export const TopBar = { component: TopBarPart };
+export const TopBar = {
+  component: TopBarPart,
+  parameters: { viewport: 1440 },
+};
 
 /** A session's card when I rest on its row: working, idle, away, needing me, and failed. */
 export const SessionCards = { component: CardsPart };

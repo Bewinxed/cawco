@@ -15,8 +15,10 @@
    *
    * - `desk`: the rail at its default width beside the page, the desk's
    *   sidebar toggle over its brand row (RailToggle).
-   * - `away`: the rail put away, the toggle alone in its glass in the
-   *   shell's corner: the desk's collapsed sidebar.
+   * - `away`: the rail put away, as the shell's top bar stands then: the
+   *   toggle in its glass in the shell's corner, and the bar hosting the
+   *   conversation's tabs after it (PaneTabs, hosted), on its shelf over
+   *   the pane.
    * - `sheet`: a phone, the sidebar open as its sheet from the leading edge
    *   over its scrim, drawn in place (the portal off) in a phone-wide box
    *   that holds its fixed surface (`contain: layout`).
@@ -24,9 +26,13 @@
    * Every press does what it does in the app, the stage's navigation
    * stubbed.
    */
+  import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import RailToggle from "./RailToggle.svelte";
   import Sidebar from "./Sidebar.svelte";
+  import { idOf } from "./sidebar-fixture";
+  import PaneTabs from "./workspace/PaneTabs.svelte";
+  import type { LeafNode } from "./workspace/workspace.svelte.js";
 
   let {
     at,
@@ -37,6 +43,16 @@
 
   /** The rail is put away: where the story stands it, until the toggle is pressed. */
   let away = $derived(at === "away");
+
+  /** The conversation open in front and two more beside it, as the bar hosts them. */
+  const drawing = $props.id();
+  const leaf = $state<LeafNode>({
+    id: `rail-away-${drawing}`,
+    t: "l",
+    tabs: [idOf(1), idOf(2), idOf(4)],
+    active: idOf(1),
+  });
+  const layer = provideHangLayer(drawing);
 </script>
 
 {#if at === "sheet"}
@@ -67,12 +83,31 @@
   <div
     class={[
       "relative flex w-(--frame-w) max-w-full overflow-clip bg-bg-2",
-      away ? "h-top-bar" : "h-190",
+      away ? "h-(--away-h) flex-col" : "h-190",
     ]}
+    data-hang-layer={layer.id}
     data-slot="shell"
     style:--frame-w="calc(var(--spacing-rail) + var(--spacing-board-column))"
+    style:--away-h="calc(var(--spacing-top-bar) + var(--spacing-space-8))"
   >
-    {#if !away}
+    {#if away}
+      <!-- The top bar hosting the tabs: the toggle's room, then the strip,
+           on the shelf (Shell `top`), the pane's ground under it. -->
+      <header
+        class="flex h-top-bar shrink-0 items-center shelf-hairline"
+        data-slot="top"
+      >
+        <div
+          aria-hidden="true"
+          class="box-content h-control-md w-control-md flex-none ps-space-2"
+          data-slot="rail-show"
+        ></div>
+        <div class="flex min-w-0 flex-1 self-stretch">
+          <PaneTabs hosted {leaf} />
+        </div>
+      </header>
+      <div class="level-pane flex-auto bg-(--ground)"></div>
+    {:else}
       <aside
         class="flex w-rail min-w-0 flex-none border-e border-e-ui bg-bg"
         data-slot="rail"
