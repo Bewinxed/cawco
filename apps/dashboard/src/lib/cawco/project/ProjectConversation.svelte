@@ -572,7 +572,10 @@
       {/snippet}
     </BarFloat>
   {/if}
-  <div data-slot="well" class="relative flex min-h-0 flex-auto flex-col">
+  <div
+    data-slot="conversation-body"
+    class="relative flex min-h-0 flex-auto flex-col"
+  >
     {#if shown}
       <!-- The conversation stays laid out under Preview, so going back to it
            finds it as it was; only the tab on show takes the pointer. -->
