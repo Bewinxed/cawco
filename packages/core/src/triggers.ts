@@ -42,6 +42,14 @@ const THING_PARENT = "thing:";
 export const thingParentId = (thing: Thing): string =>
   `${THING_PARENT}${thing.kind}:${thing.id}`;
 
+const SESSION_THING = `${THING_PARENT}session:`;
+
+/** The session a fresh session's parent id names when its thing is a session ({@link thingParentId}): what it is about. */
+export const sessionThingOf = (
+  id: string | null | undefined
+): string | undefined =>
+  id?.startsWith(SESSION_THING) ? id.slice(SESSION_THING.length) : undefined;
+
 /** Whether a parent id is a thing's ({@link thingParentId}): its session is a fresh session for that thing. */
 export const isThingParent = (id: string | null | undefined): boolean =>
   !!id?.startsWith(THING_PARENT);

@@ -52,6 +52,7 @@ export const ROW_KEYS = [
   "titleSource",
   "derivedTitle",
   "parentInstanceId",
+  "aboutInstanceId",
   "continuedInto",
   "createdAt",
   "updatedAt",

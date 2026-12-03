@@ -49745,6 +49745,10 @@
       "InstanceRow": {
         "type": "object",
         "properties": {
+          "aboutInstanceId": {
+            "description": "The session a run the hub started on its own is about (core\n`SpawnPayload.about`: a triage run's watched session, a fresh session a\ntrigger on a session woke), which the rails nest it under where it has\nno {@link parentInstanceId} of a listed session; null on every other.",
+            "type": "string"
+          },
           "accountId": {
             "description": "The account the session runs on (`instances.account_id`): placed once as\nit starts and kept for its whole life. Null on a harness without accounts\nand on a session from before accounts existed.",
             "type": "string"
@@ -62744,6 +62748,18 @@
         "description": "`spawn`: start a session on a harness. `harness` chooses the adapter; `options`\nrides through to that adapter verbatim — only the callbacks the agent must own\nitself (`canUseTool`/permission hooks, abort) are filled in on arrival, since\nfunctions do not survive the wire. `resume` is the harness-neutral way to\nre-open or fork a stored session; `persistSession: false` asks for a session\nthat is never stored (a spin-off's transcript).",
         "type": "object",
         "properties": {
+          "about": {
+            "description": "The session a run the hub started on its own is about (fleet watch's\ntriage of a stuck session, a fresh session a trigger on a session\nwoke): the rails hang it under that session, and it is kept on its row\nas {@link InstanceRow.aboutInstanceId}. Unlike {@link parent}, it\nroutes no report, grants no reach and holds no turn's push, since that\nsession never started it. Never forwarded to a machine.",
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId"
+            ]
+          },
           "account": {
             "description": "The account the session must run on, picked by whoever started it (the\ndashboard, `delegate`, `start_session`). The hub refuses a pick the\nsession's machine, project or task does not allow, and never forwards\nthis field: what reaches the machine is {@link accountDir}.",
             "type": "string"
@@ -93233,6 +93249,9 @@
         "items": {
           "type": "object",
           "properties": {
+            "aboutInstanceId": {
+              "type": "string"
+            },
             "accountId": {
               "type": "string"
             },
@@ -121397,6 +121416,9 @@
       "patchApiInstancesById200": {
         "type": "object",
         "properties": {
+          "aboutInstanceId": {
+            "type": "string"
+          },
           "accountId": {
             "type": "string"
           },

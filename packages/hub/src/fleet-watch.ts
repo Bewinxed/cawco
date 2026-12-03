@@ -231,9 +231,9 @@ interface Episode {
 interface Watch {
   /** Its turn runs now, as its last pulse said. */
   busy: boolean;
+  changedThisTurn: boolean;
   /** Its file changes whose results have not come back, by tool_use id. */
   changing: Set<string>;
-  changedThisTurn: boolean;
   episode?: Episode;
   /** Normalised tool errors with the turn each came in. */
   errors: { key: string; turn: number }[];
@@ -265,6 +265,8 @@ interface Triage {
   id: string;
   lines: string[];
   steward: Steward;
+  /** Its session's title, the label of the link each of its lines carries. */
+  title: string;
   watched: string;
 }
 
@@ -701,6 +703,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     );
     const triage: Triage = {
       id,
+      title: `Triage · ${deps.name(row)}`,
       watched: row.id,
       episode: queued.episode,
       steward,
@@ -767,8 +770,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           harness,
           ...(model ? { model } : {}),
           ...(row.projectId ? { projectId: row.projectId } : {}),
-          title: `Triage · ${deps.name(row)}`,
+          title: triage.title,
           role: "overseer",
+          // Nested under the session it checks in the rails, there to open
+          // while it runs and after.
+          about: { instanceId: row.id },
           requestId: crypto.randomUUID(),
         },
         // The hub's own reader, which nobody watches: it never parks on a
@@ -827,11 +833,15 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   /** A triage run is over: its session ends, and an undecided one says so in the watched transcript. */
+  /** The triage run's session, as a link its lines end with: it opens there, running or stopped. */
+  const runLink = (triage: Triage): string =>
+    sessionLink(triage.id, triage.title);
+
   const finish = (triage: Triage, undecided: string) => {
     if (!triage.decided) {
       deps.line(
         triage.watched,
-        `${triage.lines.join(" · ")} · triage didn't decide\nIts turn ended without a decision: ${undecided}.`
+        `${triage.lines.join(" · ")} · triage didn't decide\nIts turn ended without a decision: ${undecided}.\n${runLink(triage)}`
       );
     }
     deps.end(triage.id);
@@ -895,7 +905,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (!(row && watch?.episode?.id === triage.episode)) {
       deps.line(
         triage.watched,
-        `${signals} · it moved on before triage decided\nTriage said ${decision}: ${reason}`
+        `${signals} · it moved on before triage decided\nTriage said ${decision}: ${reason}\n${runLink(triage)}`
       );
       return "The session moved on before you decided, so nothing was done. End your turn.";
     }
@@ -904,7 +914,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const done =
       decision === "nudge" && steward.kind === "you" ? "tell" : decision;
     const line = `${signals} · ${decisionWords(done, steward.name)}`;
-    deps.line(row.id, `${line}\n${reason}`);
+    deps.line(row.id, `${line}\n${reason}\n${runLink(triage)}`);
     if (done === "nudge") {
       nudge(row, steward, line, words);
     } else if (done === "interrupt") {
@@ -917,7 +927,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     // The steward's own line, where the nudge itself is not it.
     const stewardId = stewardSession(steward);
     if (done !== "nudge" && stewardId && stewardId !== row.id) {
-      deps.line(stewardId, `${deps.name(row)}: ${line}\n${reason}`);
+      deps.line(
+        stewardId,
+        `${deps.name(row)}: ${line}\n${reason}\n${runLink(triage)}`
+      );
     }
     return `Done: ${decisionWords(done, steward.name)}. End your turn now.`;
   };
@@ -973,6 +986,36 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
+  /** A tool's error, toward `error`: the same one three times in its recent turns opens it. */
+  const countError = (id: string, watch: Watch, text: string): void => {
+    note(watch, clip(`✗ ${text}`, ENTRY_LIMIT));
+    // CawCo's word that a machine was slow or away is the machine's
+    // state, not the session's loop: never counted here. A machine lost
+    // for good is said once, by its contact rule (machine-contact.ts).
+    // 2026-10-20, build-box: one 10 s read of the hub's own machine, missed
+    // three times, reached the owner as "Same error 3 times".
+    if (isMachineSilence(text)) {
+      return;
+    }
+    watch.errorThisTurn = true;
+    const key = errorKey(text);
+    const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
+    watch.errors = [
+      ...watch.errors.filter((each) => each.turn > since),
+      { key, turn: watch.turn },
+    ];
+    const same = watch.errors.filter((each) => each.key === key).length;
+    if (same >= FLEET_WATCH_LIMITS.sameError) {
+      openSignal(
+        id,
+        watch,
+        "error",
+        signalLine("error", clip(text.split("\n")[0] ?? text, 60))
+      );
+    }
+  };
+
+  /** Tool results: a file change's clean one is progress, an error counts toward `error`. */
   const observeResults = (
     id: string,
     watch: Watch,
@@ -987,40 +1030,13 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         continue;
       }
       const changing = watch.changing.delete(block.tool_use_id);
-      if (changing && !block.is_error) {
+      if (block.is_error) {
+        countError(id, watch, resultText(block.content).trim());
+      } else if (changing) {
         watch.changedThisTurn = true;
         watch.quietTurns = 0;
         closeSignals(watch, ["error", "repeat", "quiet"]);
         progressed(id, watch);
-      }
-      if (!block.is_error) {
-        continue;
-      }
-      const text = resultText(block.content).trim();
-      note(watch, clip(`✗ ${text}`, ENTRY_LIMIT));
-      // CawCo's word that a machine was slow or away is the machine's
-      // state, not the session's loop: never counted here. A machine lost
-      // for good is said once, by its contact rule (machine-contact.ts).
-      // 2026-10-20, build-box: one 10 s read of the hub's own machine, missed
-      // three times, reached the owner as "Same error 3 times".
-      if (isMachineSilence(text)) {
-        continue;
-      }
-      watch.errorThisTurn = true;
-      const key = errorKey(text);
-      const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
-      watch.errors = [
-        ...watch.errors.filter((each) => each.turn > since),
-        { key, turn: watch.turn },
-      ];
-      const same = watch.errors.filter((each) => each.key === key).length;
-      if (same >= FLEET_WATCH_LIMITS.sameError) {
-        openSignal(
-          id,
-          watch,
-          "error",
-          signalLine("error", clip(text.split("\n")[0] ?? text, 60))
-        );
       }
     }
   };

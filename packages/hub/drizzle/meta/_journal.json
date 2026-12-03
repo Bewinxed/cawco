@@ -3494,6 +3494,13 @@
       "when": 1796144362110,
       "tag": "0506_agy_one_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 507,
+      "version": "6",
+      "when": 1796279588690,
+      "tag": "0507_session_about",
+      "breakpoints": true
     }
   ]
 }

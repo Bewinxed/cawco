@@ -82,11 +82,21 @@ export function projectAt<P extends MemberProject>(
   return best?.project;
 }
 
-/** A session row as the tree reads it: its id and the one it is a delegate of. */
+/** A session row as the tree reads it: its id, the one it is a delegate of, and the one a run the hub started is about. */
 export interface MemberTreeRow {
+  aboutInstanceId?: string | null;
   id: string;
   parentInstanceId?: string | null;
 }
+
+/**
+ * The session a row hangs under in the rails: the one a hub-started run is
+ * about (a triage run's watched session, a fresh session a trigger on a
+ * session woke), else the one that started it. Only the rails' nesting
+ * reads this; reports, reach and pushes read `parentInstanceId` alone.
+ */
+export const railParentOf = (row: MemberTreeRow): string | null =>
+  row.aboutInstanceId ?? row.parentInstanceId ?? null;
 
 /**
  * The session at the top of a row's chain of parents, over every row known
@@ -102,8 +112,10 @@ export function topsIn<T extends MemberTreeRow>(
 ): (row: T) => T {
   /** Each walked row's top; null while its own walk is on it. */
   const tops = new Map<string, T | null>();
-  const parentOf = (row: T): T | undefined =>
-    row.parentInstanceId ? byId.get(row.parentInstanceId) : undefined;
+  const parentOf = (row: T): T | undefined => {
+    const parent = railParentOf(row);
+    return parent ? byId.get(parent) : undefined;
+  };
   /** Up from `row` to a row with no parent here, one already answered, or the one the chain closes on. */
   const walk = (row: T): T => {
     const chain: T[] = [];
@@ -128,7 +140,5 @@ export function topsIn<T extends MemberTreeRow>(
     return top;
   };
   // A row with no parent here is its own top: answered with nothing held.
-  return (row) =>
-    tops.get(row.id) ??
-    (row.parentInstanceId && byId.has(row.parentInstanceId) ? walk(row) : row);
+  return (row) => tops.get(row.id) ?? (parentOf(row) ? walk(row) : row);
 }

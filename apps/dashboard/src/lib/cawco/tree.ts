@@ -1,6 +1,8 @@
 /**
  * Sessions as the tree they are: a delegate names the session that started
- * it (`parentInstanceId`) and hangs under it, depth by depth. One builder and
+ * it (`parentInstanceId`), a run the hub started names the session it is
+ * about (`aboutInstanceId`), and each hangs under that one (core
+ * `railParentOf`), depth by depth. One builder and
  * one collapse model for every list that nests sessions (the rail's
  * projects, Working and Finished), so they nest, fold and open the same way
  * everywhere. Nothing here knows what a row is beyond its id and its
@@ -19,7 +21,11 @@
  * a parent turning from context to a listed row, or back, keeps its place.
  */
 
-import { type MemberTreeRow, topsIn } from "@cawco/core/project-membership";
+import {
+  type MemberTreeRow,
+  railParentOf,
+  topsIn,
+} from "@cawco/core/project-membership";
 import type { SessionOrigin } from "@cawco/core/protocol";
 
 export type TreeRow = MemberTreeRow;
@@ -74,7 +80,7 @@ function liftChains<T extends TreeRow>(
   for (const row of rows) {
     const chain: T[] = [];
     let child = row;
-    let parent = row.parentInstanceId;
+    let parent = railParentOf(row);
     while (context && parent && parent !== child.id && !byId.has(parent)) {
       const found = context(parent);
       if (!found) {
@@ -84,7 +90,7 @@ function liftChains<T extends TreeRow>(
       standIns.add(parent);
       chain.unshift(found);
       child = found;
-      parent = found.parentInstanceId;
+      parent = railParentOf(found);
     }
     members.push(...chain, row);
   }
@@ -120,7 +126,7 @@ export function tree<T extends TreeRow>(
   const { members, standIns } = liftChains(rows, byId, context);
 
   const parentOf = (row: T): string | null => {
-    const parent = row.parentInstanceId;
+    const parent = railParentOf(row);
     return parent && parent !== row.id && byId.has(parent) ? parent : null;
   };
   const topOf = topsIn(byId);
