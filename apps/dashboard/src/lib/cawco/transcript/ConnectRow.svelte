@@ -59,7 +59,7 @@
   <div
     data-slot="trow"
     data-connect={kind}
-    class="rail-line w-full min-h-6.5 coarse:min-h-control-lg text-base font-medium text-tx"
+    class="rail-line w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx"
   >
     <span data-slot="rail-cell" class="rail-cell">
       <span

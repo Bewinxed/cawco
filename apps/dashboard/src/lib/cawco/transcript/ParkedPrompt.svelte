@@ -335,7 +335,7 @@
 >
   <h2
     class={[
-      "mb-space-2 flex items-center gap-space-2 mark-line text-base font-medium text-tx",
+      "mb-space-2 flex items-center gap-space-2 mark-line type-label text-tx",
       PART,
     ]}
     style:--part="0"

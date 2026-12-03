@@ -216,7 +216,7 @@
                as the next step. -->
           <span
             data-slot="tail"
-            class="flex justify-end flex-auto min-w-0 overflow-hidden text-tx-2 text-sm font-normal whitespace-nowrap tail-fade"
+            class="flex justify-end flex-auto min-w-0 overflow-hidden text-tx-2 type-meta whitespace-nowrap tail-fade"
             in:tailIn
             out:tailOut><span class="flex-none">{tail}</span></span
           >
@@ -240,7 +240,7 @@
           >
         {:else}
           <span
-            class="flex items-center inset-y-0 whitespace-nowrap rail-line text-base font-medium"
+            class="flex items-center inset-y-0 whitespace-nowrap rail-line type-label"
             in:faceIn
             out:faceOut
             ><span data-slot="rail-cell" class="rail-cell"

@@ -73,7 +73,7 @@
   data-slot="behind"
   data-level={floating ? floatLevel : undefined}
   class={[
-    "flex flex-wrap items-center justify-center gap-x-space-2 p-space-2 text-sm font-normal text-tx-2 text-center",
+    "flex flex-wrap items-center justify-center gap-x-space-2 p-space-2 type-meta text-tx-2 text-center",
     floating &&
       elevatedVariants({
         look: "note",

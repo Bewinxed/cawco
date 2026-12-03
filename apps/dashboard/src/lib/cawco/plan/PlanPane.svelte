@@ -172,10 +172,7 @@
     data-slot="plan-head"
     class="absolute inset-x-0 top-0 z-2 flex h-control-lg items-center gap-space-2 pe-space-2 ps-space-4"
   >
-    <h2
-      class="flex-auto min-w-0 m-0 truncate text-base font-medium text-tx"
-      id={titleId}
-    >
+    <h2 class="flex-auto min-w-0 m-0 truncate type-label text-tx" id={titleId}>
       {cardTitle}
     </h2>
     <BarGlass form="group">

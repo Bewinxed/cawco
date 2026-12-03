@@ -968,7 +968,7 @@
       <!-- specificity-trap: as the row's ink, `data-own` stands only on a draft. -->
       <span
         data-slot="num"
-        class="num text-sm font-normal text-tx-2 whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out group-data-own/ghost:text-transparent group-aria-selected/ghost:group-not-data-draft/ghost:text-accent"
+        class="num type-meta text-tx-2 whitespace-nowrap transition-[color] duration-(--duration-fast) ease-out group-data-own/ghost:text-transparent group-aria-selected/ghost:group-not-data-draft/ghost:text-accent"
         >{meta(entry.entry)}</span
       >
     </div>
@@ -987,7 +987,7 @@
       class={wellVariants({
         flush: true,
         class:
-          "mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill text-sm font-medium text-tx whitespace-nowrap",
+          "mark-line inline-flex items-center gap-space-1 max-w-9/20 py-space-1 px-space-2 rounded-pill type-meta font-medium text-tx whitespace-nowrap",
       })}
       {@attach measureChip}
     >

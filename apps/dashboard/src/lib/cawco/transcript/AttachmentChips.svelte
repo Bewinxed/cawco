@@ -135,15 +135,15 @@
   const REMOVE = pressVariants({
     press: "scale",
     class:
-      "select-none grid place-items-center size-icon-lg border-none border-current rounded-xs bg-transparent text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
+      "select-none grid place-items-center size-icon-lg rounded-xs text-tx-2 flex-none hover:bg-bg-2 hover:text-tx touch-hit pointer-hit",
   });
   const CHIP = chipVariants({
     variant: "tray",
     class:
-      "gap-space-2 max-w-full ps-space-1 pe-space-1 text-base font-medium text-tx mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
+      "gap-space-2 max-w-full ps-space-1 pe-space-1 type-label text-tx mark-line hit-gap-x-space-2 coarse:hit-gap-x-space-3",
   });
   const BODY =
-    "select-none inline-flex items-center gap-space-2 min-w-0 h-full p-0 border-none bg-transparent text-start text-tx rounded-xs touch-hit pointer-hit mark-line";
+    "select-none inline-flex items-center gap-space-2 min-w-0 h-full p-0 text-start text-tx rounded-xs touch-hit pointer-hit mark-line";
 </script>
 
 {#snippet face(chip: Chip)}
@@ -185,7 +185,7 @@
       <span
         data-slot="att-meta"
         class={[
-          "flex-none whitespace-nowrap text-sm font-normal tabular-nums",
+          "flex-none whitespace-nowrap type-meta tabular-nums",
           chip.failed ? "text-red" : "text-tx-2",
         ]}>{chip.meta}</span
       >

@@ -173,7 +173,7 @@
   aria-label={row.brief === null || failed
     ? undefined
     : `Compacted, ${open ? "hide" : "show"} the summary`}
-  class="group/divider touch-hit mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 border-none border-current bg-transparent p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-red"
+  class="group/divider touch-hit mt-space-2 flex min-h-control-sm w-full items-center gap-space-2 p-0 text-accent focus-inset transition-[color] duration-(--duration-fast) ease-out divider-chevron select-none type-meta hover:enabled:text-accent data-failed:block data-failed:text-start data-failed:text-red"
   disabled={row.brief === null || failed}
   onclick={() => disclosed.set(!open)}
   type="button"
@@ -307,7 +307,7 @@
          rail is a 2px band of the failure ink down its start edge. -->
     <span
       style:--fail-pad="calc(var(--x-glyph) - var(--x-rail) - 2px)"
-      class="ms-(--x-rail) block border-s-2 border-red ps-(--fail-pad) text-base leading-base font-medium"
+      class="ms-(--x-rail) block border-s-2 border-red ps-(--fail-pad) type-label"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"

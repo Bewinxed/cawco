@@ -5,9 +5,10 @@
   import type { DelegateAskStatus } from "@cawco/core/protocol";
   import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
   import { delegateReachWords } from "@cawco/core/words/delegates";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
-  import { Elevated, edgeVariants } from "#lib/components/ui/elevated/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
    * A fleet delegate — a session this one spawned with `delegate` or
    * `start_session` — folded onto the parent's spine the way a subagent branch
@@ -364,6 +365,21 @@
     }
     return phase === "reported" ? "done" : "idle";
   });
+  /** Each tone as the kit's row-state badge says it: its glyph and its look. */
+  const TONE_GLYPH = {
+    fail: "failed",
+    attn: "needs",
+    live: "working",
+    done: "done",
+    idle: undefined,
+  } as const;
+  const TONE_BADGE = {
+    fail: "fail",
+    attn: "attn",
+    live: "live",
+    done: "done",
+    idle: "ghost",
+  } as const;
   const phaseWord = $derived(phase === "blocked" ? "needs an answer" : phase);
   /** What the pill says before its clock: the phase, and how many reports. */
   const pillWords = $derived(
@@ -515,56 +531,41 @@
         <!-- Its words on their x-height in the box (.mark-text): the trim's
              room given back as padding, so the box keeps its row-mark line. -->
         {#if started}
-          <span
-            data-slot="kind"
-            class={[
-              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
-              edgeVariants({ rise: "flat" }),
-            ]}
-            data-box
-            style:--kind-py="calc((1lh - 1ex) / 2)">session</span
-          >
+          <Badge data-box data-slot="kind" variant="outline">session</Badge>
         {:else if type}
-          <span
-            data-slot="kind"
-            class={[
-              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
-              edgeVariants({ rise: "flat" }),
-            ]}
-            data-box
-            style:--kind-py="calc((1lh - 1ex) / 2)">{type}</span
-          >
+          <Badge data-box data-slot="kind" variant="outline">{type}</Badge>
         {/if}
         <!-- Narrow: the model and harness give way before the name does. -->
         {#if harness}
           <span
             data-slot="meta"
-            class="text-tx-2 text-sm font-normal flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
+            class="text-tx-2 type-meta flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
             >{harness}</span
           >
         {/if}
         {#if model}
           <span
             data-slot="meta"
-            class="text-tx-2 text-sm font-normal flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
+            class="text-tx-2 type-meta flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
             >{modelLabel(model)}</span
           >
         {/if}
         {#if mayDelegate}
-          <span
-            class="flex-none text-sm font-normal text-accent whitespace-nowrap"
+          <span class="flex-none type-meta text-accent whitespace-nowrap"
             >may delegate</span
           >
         {/if}
         <!-- Its words on their x-height in the box (.mark-text): a row gap
              past the trim's room given back, so the box keeps its height. A phase
              change carries its tone across with its words. -->
-        <span
-          class="mark-text ms-auto flex-none text-sm font-normal num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 whitespace-nowrap transition-[background-color,color] duration-(--duration-fast) ease-out tone-live:bg-bg-2 tone-live:text-cyan tone-attn:bg-bg-2 tone-attn:text-orange tone-done:bg-bg-2 tone-done:text-green tone-fail:bg-bg-2 tone-fail:text-red"
-          data-tone={tone}
-          data-delegate-tone={tone}
+        <Badge
+          class="ms-auto"
           data-box
-          style:--pill-py="calc(var(--spacing-space-1) + (1lh - 1ex) / 2)"
+          figures="tabular"
+          data-delegate-tone={tone}
+          data-tone={tone}
+          status={TONE_GLYPH[tone]}
+          variant={TONE_BADGE[tone]}
         >
           <MorphText text={pillWords} />
           {#if elapsed}
@@ -584,20 +585,21 @@
               {@attach clock.watch}>{elapsed}</span
             >
           {/if}
-        </span>
+        </Badge>
       </Collapsible.Trigger>
       <!-- The way out to the delegate's own view — a glyph beside the head,
            in the muted ink until pointed at, so the head stays a disclosure
            and this stays a link. -->
       {#if id}
-        <a
+        <Button
           aria-label="Open {label} in its own view"
-          class="touch-hit flex-none size-6.5 grid place-items-center rounded-xs text-tx-2 transition-[color,background] duration-(--duration-fast) ease-out hover:text-accent hover:bg-ui"
           href={conversationHref(id, boardStore.instanceIndex)}
+          icon={IconExternal}
+          size="icon-xs"
           title="Open {label} in its own view"
-        >
-          <IconExternal class="size-icon-sm block" />
-        </a>
+          tone="muted"
+          variant="ghost"
+        />
       {/if}
     </div>
 
@@ -621,7 +623,7 @@
         {#key status.kind}
           <p
             data-slot="now"
-            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start text-sm font-normal text-tx data-err:text-red leading-base max-w-measure"
+            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-red leading-base max-w-measure"
             data-err={status.err || undefined}
             in:lineSwap
             out:lineSwap
@@ -667,11 +669,9 @@
           title={ask.detail}
         >
           <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
-            ><span data-slot="dot" class="size-1.5 rounded-pill bg-orange"
-            ></span></span
+            ><LiveDot status="needs" /></span
           >
-          <span
-            class="flex-none text-sm font-normal text-orange uppercase tracking-caps"
+          <span class="flex-none type-meta text-orange uppercase tracking-caps"
             >{ask.status}</span
           >
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
@@ -738,7 +738,7 @@
               data-failed={report.failed || undefined}
             >
               <h4
-                class="text-base font-medium tracking-caps uppercase text-tx-2 group-data-failed/report:text-red mb-space-2"
+                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-red mb-space-2"
               >
                 {report.failed ? "Report — failed" : "Report"}
                 {#if report.count > 1}

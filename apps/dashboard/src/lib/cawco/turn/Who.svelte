@@ -117,7 +117,7 @@
   data-turn-who
   data-grouped={grouped || undefined}
   class={[
-    "flex gap-space-2 text-base text-tx-2 font-medium mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:text-sm data-grouped:min-w-ch-9 data-grouped:min-h-(--who-line-h) data-grouped:mb-0 data-grouped:ms-space-3",
+    "flex gap-space-2 type-label text-tx-2 mb-space-2 data-grouped:float-end data-grouped:items-baseline data-grouped:justify-end data-grouped:type-meta data-grouped:min-w-ch-9 data-grouped:min-h-(--who-line-h) data-grouped:mb-0 data-grouped:ms-space-3",
     !grouped && "lead-axis",
   ]}
   style:--who-line-h={LINE_H}
@@ -126,7 +126,7 @@
     <span class="sr-only">{name}</span>
     <span
       aria-hidden="true"
-      class="w-0 overflow-clip text-base leading-(--who-lead,var(--leading-base))"
+      class="w-0 overflow-clip type-body leading-(--who-lead,var(--leading-base))"
       data-slot="strut">&#8203;</span
     >
   {:else}
@@ -163,9 +163,7 @@
         <IconUser class="block size-2.75" />
       </span>
     {/if}
-    <span data-slot="role" class="lead-words text-base font-medium text-tx"
-      >{name}</span
-    >
+    <span data-slot="role" class="lead-words type-label text-tx">{name}</span>
   {/if}
   {#if note}
     {#if noteLive}
@@ -173,8 +171,7 @@
     {/if}
     <span
       data-slot="note"
-      class={["text-sm font-normal text-tx-2", !noteLive && "ms-auto"]}
-      >{note}</span
+      class={["type-meta text-tx-2", !noteLive && "ms-auto"]}>{note}</span
     >
   {/if}
   <!-- The controls name themselves; the heading says who, the note and
@@ -193,7 +190,7 @@
       data-after-note={note || (actions ? "" : undefined)}
       data-shown={shown || undefined}
       data-part={(grouped && you) || undefined}
-      class="ms-auto text-sm font-normal text-tx-2 tabular-nums opacity-0 data-shown:opacity-100 data-part:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 no-hover:opacity-100 coarse:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out data-after-note:ms-0"
+      class="ms-auto type-meta text-tx-2 tabular-nums opacity-0 data-shown:opacity-100 data-part:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 no-hover:opacity-100 coarse:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out data-after-note:ms-0"
       datetime={validAt.toISOString()}>{clock}</time
     >
   {/if}
