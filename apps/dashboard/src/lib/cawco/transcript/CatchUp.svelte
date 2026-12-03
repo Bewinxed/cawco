@@ -30,7 +30,7 @@
   class={elevatedVariants({
     look: "note",
     class:
-      "mark-line inline-flex items-center gap-space-2 text-base font-medium text-tx",
+      "mark-line inline-flex items-center gap-space-2 type-label text-tx",
   })}
   role="status"
   in:rise={"--duration-slow"}

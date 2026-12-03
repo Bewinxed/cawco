@@ -134,7 +134,7 @@
     data-parked-record={item.kind}
     style="--hitl-start: {HITL_START}"
   >
-    <h2 class="mb-space-2 rail-line text-base font-medium text-tx">
+    <h2 class="mb-space-2 rail-line type-label text-tx">
       <span class="rail-cell inline-grid" data-slot="rail-cell">
         <span
           class={[
@@ -154,7 +154,7 @@
       <span class="inline-grid" data-box>
         <span
           class={[
-            "inline-flex h-icon-lg items-center rounded-pill px-space-2 mark-line py-0 text-base font-medium whitespace-nowrap",
+            "inline-flex h-icon-lg items-center rounded-pill px-space-2 mark-line py-0 type-label whitespace-nowrap",
             done ? "bg-bg-2 text-green" : "bg-bg-2 text-tx-2",
           ]}><span>{stateWord(item)}</span></span
         >
@@ -188,7 +188,7 @@
         in:crossIn
       >
         <span
-          class="flex-none text-base font-medium tracking-caps text-tx-2 uppercase"
+          class="flex-none type-label tracking-caps text-tx-2 uppercase"
           >{note.label}</span
         >{note.text}
       </p>

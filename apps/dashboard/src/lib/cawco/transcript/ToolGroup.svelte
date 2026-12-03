@@ -486,7 +486,7 @@
            chevron stay inside the row. -->
       {#if d.label}
         <span
-          class="font-medium text-tx text-base flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+          class="text-tx type-label flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
           >{d.label}</span
         >
       {/if}
@@ -547,7 +547,7 @@
         <!-- What the call changed on the page, or the comment it answered: each a chip that opens it there. -->
         <p
           data-slot="call-chips"
-          class="flex flex-wrap items-baseline gap-x-space-1 gap-y-space-1 m-0 ms-(--x-hang) mt-space-1 mb-space-2 text-base"
+          class="flex flex-wrap items-baseline gap-x-space-1 gap-y-space-1 m-0 ms-(--x-hang) mt-space-1 mb-space-2 type-body"
         >
           {#each pointedBy(m) as pointed (pointed.href)}
             {@const drawn = referenceOf(pointed.href)}
@@ -616,7 +616,7 @@
                 aria-disabled={busy || !called || undefined}
                 aria-label={preview?.title || name}
                 data-slot="artifact-open"
-                class="select-none flex items-center gap-space-2 flex-1 min-w-0 border-none border-current p-space-2 bg-transparent text-tx text-base font-medium text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-visible:outline-off"
+                class="select-none flex items-center gap-space-2 flex-1 min-w-0 border-none border-current p-space-2 bg-transparent text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-visible:outline-off"
                 onclick={whileIdle(
                   () => busy || !called,
                   () => {
@@ -666,7 +666,7 @@
               <!-- What happened and the way back, under the row that asked;
                    the row itself is still the way to open it. -->
               <p
-                class="max-w-110 mb-space-2 text-red text-sm font-normal"
+                class="max-w-110 mb-space-2 text-red type-meta"
                 role="alert"
               >
                 Couldn't open {name}: {openFailed.get(callId(m))}
@@ -687,7 +687,7 @@
               aria-controls={opened.has(callId(m)) ? body : undefined}
               aria-expanded={disclosed.get()}
               data-slot="trow"
-              class="select-none group/trow rail-line press-tint w-full min-h-6.5 coarse:min-h-control-lg text-base font-medium text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
+              class="select-none group/trow rail-line press-tint w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
               data-state={disclosed.get() ? "open" : "closed"}
               onclick={() => disclosed.set(!disclosed.get())}
               type="button"
@@ -733,7 +733,7 @@
                             said.by === "agent" ? IconAgent : IconUser}
                           <li
                             data-slot="exchange-entry"
-                            class="flex items-start gap-space-2 min-w-0 text-base leading-base"
+                            class="flex items-start gap-space-2 min-w-0 type-body"
                             data-by={said.by}
                           >
                             <span class="sr-only"
@@ -779,7 +779,7 @@
                         {#if refusal}
                           <p
                             data-slot="refusal"
-                            class="ms-(--diffs-inset) text-base text-red wrap-anywhere"
+                            class="ms-(--diffs-inset) type-body text-red wrap-anywhere"
                           >
                             {refusal}
                           </p>
@@ -812,7 +812,7 @@
                           data-slot="tool-group-field"
                           class="flex flex-col gap-space-1 min-w-0"
                         >
-                          <span class="text-base font-medium text-tx-2"
+                          <span class="type-label text-tx-2"
                             >result</span
                           >
                           <pre
@@ -838,7 +838,7 @@
                             data-slot="tool-group-field"
                             class="flex flex-col gap-space-1 min-w-0"
                           >
-                            <span class="text-base font-medium text-tx-2"
+                            <span class="type-label text-tx-2"
                               >{f.key}</span
                             >
                             <pre
@@ -850,7 +850,7 @@
                             data-slot="tool-group-field"
                             class="flex flex-col gap-space-1 min-w-0"
                           >
-                            <span class="text-base font-medium text-tx-2"
+                            <span class="type-label text-tx-2"
                               >result</span
                             >
                             <pre
@@ -858,7 +858,7 @@
                             {#if result.more}
                               <span
                                 data-slot="more"
-                                class="text-sm font-normal text-tx-2"
+                                class="type-meta text-tx-2"
                                 >… {result.more.toLocaleString()} more chars</span
                               >
                             {/if}
@@ -873,7 +873,7 @@
           {:else}
             <div
               data-slot="trow"
-              class="rail-line w-full min-h-6.5 coarse:min-h-control-lg text-base font-medium text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
+              class="rail-line w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
             >
               {@render line()}
             </div>

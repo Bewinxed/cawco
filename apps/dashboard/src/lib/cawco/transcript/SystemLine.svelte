@@ -216,7 +216,7 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     {#if harness.body}
       <Collapsible.Root bind:open={disclosed.get, disclosed.set}>
@@ -239,7 +239,7 @@
       <!-- Nothing to open, so nothing that looks openable: a chevron over an
            empty body is the dead disclosure the tool rows already refuse. -->
       <span
-        class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
+        class="inline-flex max-w-full type-label text-tx-2 rail-line"
       >
         {@render harnessHead(harness)}
       </span>
@@ -253,10 +253,10 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><IconInfo class="size-icon-sm" /></span
@@ -281,10 +281,10 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><IconTerminal class="size-icon-sm" /></span
@@ -297,7 +297,7 @@
       class={wellVariants({
         look: "code",
         class:
-          "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+          "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
       })}
       data-slot="well"
       style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{message?.content}</pre>
@@ -308,10 +308,10 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><IconStop class="size-icon-sm" /></span
@@ -329,12 +329,12 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 data-waiting:opacity-70 rail-row"
+    class="type-label text-tx-2 data-waiting:opacity-70 rail-row"
     data-artifact-responses={responses.id}
     data-waiting={message?.state === "pending" || undefined}
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 gap-space-2 items-baseline rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 gap-space-2 items-baseline rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><ResponseGlyph class="size-icon-sm" /></span
@@ -364,14 +364,14 @@
     {#if message?.state === "failed" && message.metadata?.sendFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 text-sm font-normal text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-red rail-hang"
       >
         {message.metadata.sendFailed}
       </p>
     {:else if openFailed}
       <p
         data-slot="reason"
-        class="mt-space-1 mb-0 text-sm font-normal text-red rail-hang"
+        class="mt-space-1 mb-0 type-meta text-red rail-hang"
       >
         {openFailed}
       </p>
@@ -384,10 +384,10 @@
     data-tx-rail
     data-slot="note"
     data-moved
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-tx-2 rail-line"
+      class="inline-flex max-w-full type-label text-tx-2 rail-line"
     >
       <span data-slot="rail-cell" class="text-cyan rail-cell"
         ><IconSuccess class="size-icon-sm" /></span
@@ -400,7 +400,7 @@
     </span>
     {#if message?.content}
       <p
-        class="mt-space-1 mb-0 text-sm font-normal leading-base text-tx-2 rail-hang"
+        class="mt-space-1 mb-0 type-meta leading-base text-tx-2 rail-hang"
       >
         {message.content}
       </p>
@@ -414,10 +414,10 @@
     data-tx-rail
     data-slot="note"
     style:--rail-head={"linear-gradient(var(--color-red), var(--color-red))"}
-    class="text-base font-medium text-red rail-row"
+    class="type-label text-red rail-row"
   >
     <span
-      class="inline-flex max-w-full text-base font-medium text-inherit rail-line"
+      class="inline-flex max-w-full type-label text-inherit rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell"
         ><IconError class="size-icon-sm" /></span
@@ -427,7 +427,7 @@
       >
     </span>
     <p
-      class="mt-space-1 mb-0 text-base font-medium leading-base whitespace-pre-wrap rail-hang"
+      class="mt-space-1 mb-0 type-label whitespace-pre-wrap rail-hang"
     >
       {message?.content}
     </p>
@@ -436,7 +436,7 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <Collapsible.Root bind:open={disclosed.get, disclosed.set}>
       <Collapsible.Trigger look="note">
@@ -449,7 +449,7 @@
             class={wellVariants({
               look: "code",
               class:
-                "mt-space-2 ms-(--well-x) overflow-x-auto text-base whitespace-pre-wrap",
+                "mt-space-2 ms-(--well-x) overflow-x-auto whitespace-pre-wrap",
             })}
             data-slot="well"
             style="--well-x: calc(var(--x-hang) - var(--spacing-space-3))">{foldCommand}</pre>
@@ -467,7 +467,7 @@
   <div
     data-tx-rail
     data-slot="note"
-    class="text-base font-medium text-tx-2 rail-row"
+    class="type-label text-tx-2 rail-row"
   >
     <span class="inline-flex max-w-full rail-line">
       {@render foldHead()}

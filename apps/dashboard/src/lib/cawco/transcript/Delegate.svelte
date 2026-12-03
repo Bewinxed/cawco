@@ -477,7 +477,7 @@
           <span
             data-slot="kind"
             class={[
-              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
+              "mark-text flex-none type-meta text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
               edgeVariants({ rise: "flat" }),
             ]}
             data-box
@@ -487,7 +487,7 @@
           <span
             data-slot="kind"
             class={[
-              "mark-text flex-none text-sm font-normal text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
+              "mark-text flex-none type-meta text-tx rounded-xs py-(--kind-py) px-space-2 leading-4.5 whitespace-nowrap",
               edgeVariants({ rise: "flat" }),
             ]}
             data-box
@@ -498,20 +498,20 @@
         {#if harness}
           <span
             data-slot="meta"
-            class="text-tx-2 text-sm font-normal flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
+            class="text-tx-2 type-meta flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
             >{harness}</span
           >
         {/if}
         {#if model}
           <span
             data-slot="meta"
-            class="text-tx-2 text-sm font-normal flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
+            class="text-tx-2 type-meta flex-initial min-w-0 overflow-clip text-ellipsis whitespace-nowrap max-desk:hidden"
             >{modelLabel(model)}</span
           >
         {/if}
         {#if mayDelegate}
           <span
-            class="flex-none text-sm font-normal text-accent whitespace-nowrap"
+            class="flex-none type-meta text-accent whitespace-nowrap"
             >may delegate</span
           >
         {/if}
@@ -519,7 +519,7 @@
              past the trim's room given back, so the box keeps its height. A phase
              change carries its tone across with its words. -->
         <span
-          class="mark-text ms-auto flex-none text-sm font-normal num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 whitespace-nowrap transition-[background-color,color] duration-(--duration-fast) ease-out tone-live:bg-bg-2 tone-live:text-cyan tone-attn:bg-bg-2 tone-attn:text-orange tone-done:bg-bg-2 tone-done:text-green tone-fail:bg-bg-2 tone-fail:text-red"
+          class="mark-text ms-auto flex-none type-meta num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 whitespace-nowrap transition-[background-color,color] duration-(--duration-fast) ease-out tone-live:bg-bg-2 tone-live:text-cyan tone-attn:bg-bg-2 tone-attn:text-orange tone-done:bg-bg-2 tone-done:text-green tone-fail:bg-bg-2 tone-fail:text-red"
           data-tone={tone}
           data-delegate-tone={tone}
           data-box
@@ -580,7 +580,7 @@
         {#key status.kind}
           <p
             data-slot="now"
-            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start text-sm font-normal text-tx data-err:text-red leading-base max-w-measure"
+            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-red leading-base max-w-measure"
             data-err={status.err || undefined}
             in:lineSwap
             out:lineSwap
@@ -630,7 +630,7 @@
             ></span></span
           >
           <span
-            class="flex-none text-sm font-normal text-orange uppercase tracking-caps"
+            class="flex-none type-meta text-orange uppercase tracking-caps"
             >{ask.status}</span
           >
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
@@ -654,7 +654,7 @@
               data-failed={report.failed || undefined}
             >
               <h4
-                class="text-base font-medium tracking-caps uppercase text-tx-2 group-data-failed/report:text-red mb-space-2"
+                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-red mb-space-2"
               >
                 {report.failed ? "Report — failed" : "Report"}
                 {#if report.count > 1}

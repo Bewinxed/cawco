@@ -121,14 +121,14 @@
         {#if title !== branch.subagentType}
           <span
             data-slot="task"
-            class="min-w-0 max-w-max grow basis-ch-6 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 text-sm font-normal"
+            class="min-w-0 max-w-max grow basis-ch-6 overflow-clip text-ellipsis whitespace-nowrap text-tx-2 type-meta"
             >{title}</span
           >
         {/if}
         {#if model}
           <span
             data-slot="model"
-            class="flex-none whitespace-nowrap text-tx-2 text-sm font-normal"
+            class="flex-none whitespace-nowrap text-tx-2 type-meta"
             >{modelLabel(model)}</span
           >
         {/if}
@@ -138,7 +138,7 @@
            words on their x-height in the box (.mark-text): 2px past the
            trim's room given back, so the box keeps its height. -->
       <span
-        class="mark-text ms-auto flex-none text-sm font-normal num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 status-running:bg-bg-2 status-running:text-cyan status-done:bg-bg-2 status-done:text-green status-failed:bg-bg-2 status-failed:text-red"
+        class="mark-text ms-auto flex-none type-meta num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 status-running:bg-bg-2 status-running:text-cyan status-done:bg-bg-2 status-done:text-green status-failed:bg-bg-2 status-failed:text-red"
         data-status={phase}
         data-subagent-phase={phase}
         data-box
@@ -162,7 +162,7 @@
          running is said by its hue and the pill, not a loop. -->
     {#if view.running}
       <p
-        class="rail-line items-start mt-space-1 mb-0 text-sm font-normal text-tx leading-base max-w-measure"
+        class="rail-line items-start mt-space-1 mb-0 type-meta text-tx leading-base max-w-measure"
       >
         <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
           ><LiveDot /></span
@@ -171,14 +171,14 @@
     {:else if failed && branch.error}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start text-sm font-normal text-red leading-base max-w-measure"
+        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-red leading-base max-w-measure"
       >
         {headline(branch.error)}
       </p>
     {:else if view.report}
       <p
         data-slot="now"
-        class="rail-hang mt-space-1 mb-0 items-box-start text-sm font-normal text-tx leading-base max-w-measure"
+        class="rail-hang mt-space-1 mb-0 items-box-start type-meta text-tx leading-base max-w-measure"
       >
         {headline(view.report)}
       </p>
@@ -228,7 +228,7 @@
               class={elevatedVariants({
                 look: "inset",
                 class:
-                  "mt-space-4 text-base font-normal text-red whitespace-pre-wrap",
+                  "mt-space-4 type-body text-red whitespace-pre-wrap",
               })}
             >
               {branch.error}
@@ -236,7 +236,7 @@
           {:else if view.report}
             <Elevated as="section" look="inset" class="mt-space-4">
               <h4
-                class="text-base font-medium tracking-caps uppercase text-tx-2 mb-space-2"
+                class="type-label tracking-caps uppercase text-tx-2 mb-space-2"
               >
                 Report
               </h4>

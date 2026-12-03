@@ -85,7 +85,7 @@
       class={chipVariants({
         variant: "tray",
         class:
-          "h-control-sm gap-space-2 max-w-full ps-space-2 pe-space-3 text-tx text-base font-medium whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint can-hover:hover:before:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair",
+          "h-control-sm gap-space-2 max-w-full ps-space-2 pe-space-3 text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint can-hover:hover:before:bg-suggest-tint-hover mark-line touch-hit hit-edge-hair",
       })}
       onclick={() => onchoose(candidate)}
       title={`Likely needed · ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
@@ -135,7 +135,7 @@
   {#if chips.length > 1}
     <span
       aria-hidden="true"
-      class="inline-flex items-center gap-space-1 text-tx-2 text-sm font-normal whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
+      class="inline-flex items-center gap-space-1 text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto coarse:hidden"
       ><KbdGroup keys="⇧ Tab" /> all</span
     >
   {/if}

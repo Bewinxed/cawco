@@ -199,7 +199,7 @@
       {#if failure}
         <p
           data-slot="suggest-fail"
-          class="m-0 text-tx-2 text-sm font-normal whitespace-nowrap flex-none pointer-events-auto"
+          class="m-0 text-tx-2 type-meta whitespace-nowrap flex-none pointer-events-auto"
           role="status"
           in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
         >

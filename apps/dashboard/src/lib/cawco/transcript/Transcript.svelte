@@ -504,7 +504,7 @@
     <div
       data-tx-rail
       data-slot="livetool"
-      class="min-h-6.5 coarse:min-h-control-lg text-base font-medium text-tx rail-row rail-line"
+      class="min-h-6.5 coarse:min-h-control-lg type-label text-tx rail-row rail-line"
     >
       <span data-slot="rail-cell" class="rail-cell {d.color}"
         ><LiveIcon class="size-icon-md" /></span
@@ -575,7 +575,7 @@
   {#if (session.loading || session.cursor !== null) && rowDraw.renderedRows.length === 0}
     <p
       data-slot="transcript-empty"
-      class="mark-line isolate flex items-center gap-space-2 text-sm font-normal text-tx-2 py-space-4"
+      class="mark-line isolate flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
       style:padding-top={headRoom
         ? `calc(var(--spacing-space-4) + ${headRoom})`
         : undefined}
@@ -627,7 +627,7 @@
     {#if rowDraw.renderedRows.length > 0 && session.olderFault}
       <p
         data-slot="transcript-empty"
-        class="text-sm font-normal text-tx-2 py-space-4"
+        class="type-meta text-tx-2 py-space-4"
       >
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
@@ -649,7 +649,7 @@
     {:else if rowDraw.renderedRows.length > 0 && rowBuild.built.before}
       <p
         data-slot="transcript-empty"
-        class="mark-line flex items-center gap-space-2 text-sm font-normal text-tx-2 py-space-4"
+        class="mark-line flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
       >
         <LiveDot /><span>Loading transcript…</span>
       </p>
@@ -844,7 +844,7 @@
           class={elevatedVariants({
             look: "note",
             class:
-              "max-w-full text-sm font-normal text-tx-2 text-center text-balance",
+              "max-w-full type-meta text-tx-2 text-center text-balance",
           })}
           data-open-at={seek.unfound}
           in:rise={"--duration-slow"}
@@ -890,7 +890,7 @@
         <div class="isolate">
           <p
             data-slot="transcript-empty"
-            class="mark-line flex items-center gap-space-2 text-sm font-normal text-tx-2 py-space-4"
+            class="mark-line flex items-center gap-space-2 type-meta text-tx-2 py-space-4"
           >
             <LiveDot /><span>Loading transcript…</span>
           </p>

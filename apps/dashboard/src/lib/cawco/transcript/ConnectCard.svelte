@@ -378,12 +378,12 @@
             role="alert"
           >
             <p
-              class="m-0 max-w-measure text-base font-medium leading-base text-tx text-balance wrap-anywhere"
+              class="m-0 max-w-measure type-label text-tx text-balance wrap-anywhere"
             >
               {failed.happened}
             </p>
             <p
-              class="m-0 max-w-measure text-base text-tx-2 text-pretty wrap-anywhere"
+              class="m-0 max-w-measure type-body text-tx-2 text-pretty wrap-anywhere"
             >
               {failed.next}
             </p>
@@ -416,22 +416,22 @@
           {#if reach}
             <p
               data-slot="connect-reach"
-              class="m-0 max-w-measure text-base leading-base text-tx text-pretty wrap-anywhere"
+              class="m-0 max-w-measure type-body text-tx text-pretty wrap-anywhere"
             >
               {reach}
             </p>
           {/if}
-          <p class="m-0 min-w-0 text-sm">
+          <p class="m-0 min-w-0 type-meta">
             <ConnectAddress url={connect.url} />
           </p>
-          <p class="m-0 max-w-measure text-base text-tx-2 text-pretty">
+          <p class="m-0 max-w-measure type-body text-tx-2 text-pretty">
             {askWords.connectReach(connect.server)}
           </p>
         {/if}
         {#if signingIn}
           <p
             data-slot="wait"
-            class="m-0 text-sm text-tx-2"
+            class="m-0 type-meta text-tx-2"
             role="status"
             transition:unfold
           >
@@ -440,7 +440,7 @@
         {:else if !(reachable || done)}
           <p
             data-slot="wait"
-            class="m-0 text-sm text-tx-2"
+            class="m-0 type-meta text-tx-2"
             role="status"
             transition:unfold
           >
@@ -449,7 +449,7 @@
         {:else if declineRefused}
           <p
             data-slot="wait"
-            class="m-0 text-sm text-red wrap-anywhere"
+            class="m-0 type-meta text-red wrap-anywhere"
             role="alert"
             transition:unfold
           >

@@ -155,14 +155,14 @@
       {#if loading}
         <p
           data-slot="inline-transcript-empty"
-          class="mark-line flex items-center gap-space-2 p-space-2 text-sm font-normal text-tx-2"
+          class="mark-line flex items-center gap-space-2 p-space-2 type-meta text-tx-2"
         >
           <LiveDot /><span>Loading its transcript…</span>
         </p>
       {:else if shown.length === 0 && fault}
         <p
           data-slot="inline-transcript-empty"
-          class="p-space-2 text-sm font-normal text-tx-2"
+          class="p-space-2 type-meta text-tx-2"
         >
           {#if fault.reason !== "offline"}
             Its transcript couldn't be read:
@@ -189,7 +189,7 @@
       {:else if shown.length === 0}
         <p
           data-slot="inline-transcript-empty"
-          class="p-space-2 text-sm font-normal text-tx-2"
+          class="p-space-2 type-meta text-tx-2"
         >
           {id
             ? "Nothing in its transcript yet."

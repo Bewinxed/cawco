@@ -307,7 +307,7 @@
          rail is a 2px band of the failure ink down its start edge. -->
     <span
       style:--fail-pad="calc(var(--x-glyph) - var(--x-rail) - 2px)"
-      class="ms-(--x-rail) block border-s-2 border-red ps-(--fail-pad) text-base leading-base font-medium"
+      class="ms-(--x-rail) block border-s-2 border-red ps-(--fail-pad) type-label"
       in:fade={{ duration: dur("--duration-base"), easing: easeOut }}
     >
       <span class="rail-line"
