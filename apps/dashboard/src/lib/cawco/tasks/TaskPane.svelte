@@ -41,7 +41,6 @@
    * failed is read again from its source (the tracker's sync for the record
    * and Linear, the GitHub poll for the rest), and the task with it.
    */
-  import { thingParentId } from "@cawco/core/triggers";
   import { commonWords } from "@cawco/core/words/common";
   import { type Snippet, untrack } from "svelte";
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
@@ -68,7 +67,6 @@
   import { track } from "#lib/platform/track.js";
   import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
   import { artifactNamed } from "../artifact-names.svelte";
-  import { epochOf } from "../board.svelte";
   import { rowHref } from "../links";
   import {
     addComment,
@@ -92,11 +90,10 @@
   } from "../project-tasks";
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
+  import StartedByMark from "../StartedByMark.svelte";
   import { sessionPlace, sessionTitle } from "../session-names.svelte";
-  import { sessionStatus } from "../session-status";
   import PageSurface from "../side/PageSurface.svelte";
   import SideSurface from "../side/SideSurface.svelte";
-  import { boardStore } from "../stores/board.svelte";
   import { tickersStore } from "../stores/tickers.svelte";
   import type { MarkStatus } from "../TreeMark.svelte";
   import { openBeside } from "./beside.svelte";
@@ -217,22 +214,9 @@
       )
     )
   );
-  /**
-   * The sessions a trigger on it started (core triggers.ts: a fresh session
-   * whose parent is the task), which are not its attempts, newest first, as
-   * the board lists them.
-   */
-  const triggerRuns = $derived.by(() => {
-    const parent = thingParentId({ kind: "task", id: taskId });
-    return boardStore.listedInstances
-      .filter(
-        (row) => row.parentInstanceId === parent && row.projectId === projectId
-      )
-      .sort((a, b) => epochOf(b, "createdAt") - epochOf(a, "createdAt"));
-  });
-  /** Its attempts and its trigger runs: every session the Sessions list holds. */
+  /** Its attempts and the sessions a trigger on it started: every session the Sessions list holds. */
   const sessionCount = $derived(
-    (shown?.attempts.length ?? 0) + triggerRuns.length
+    (shown?.attempts.length ?? 0) + (shown?.triggerRuns.length ?? 0)
   );
 
   /** Where a comment goes past the file (TaskActivity `reaches`). */
@@ -854,33 +838,42 @@
                   </a>
                 </li>
               {/each}
-              {#each triggerRuns as run (run.id)}
+              {#each shown.triggerRuns as run (run.instanceId)}
+                {@const word = attemptWord(run.state)}
                 <li>
                   <a
                     data-slot="session"
                     class="flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 rounded-sm bg-surface-recess text-ink-strong no-underline hover:bg-surface-hover mark-line press-tint focus-inset"
-                    href={rowHref(run.id)}
+                    href={rowHref(run.instanceId)}
                     onclick={(event) => {
                       event.preventDefault();
-                      openBeside(run.id, projectId, taskId);
+                      openBeside(run.instanceId, projectId, taskId);
                     }}
                   >
                     <SessionMark
-                      id={run.id}
-                      place={sessionPlace(run.id)}
-                      status={sessionStatus(run)}
+                      id={run.instanceId}
+                      place={sessionPlace(run.instanceId)}
+                      status={TONE[word] ?? "idle"}
                     />
                     <span
                       class="flex-initial min-w-0 overflow-clip type-label text-ellipsis whitespace-nowrap"
-                      >{sessionTitle(run.id) ?? commonWords.itsSession}</span
+                      >{sessionTitle(run.instanceId) ??
+                        commonWords.itsSession}</span
                     >
+                    <StartedByMark by="task" />
+                    <Badge data-box variant={TINT[word] ?? "secondary"}>
+                      {#if word === "Failed"}
+                        <IconError />
+                      {/if}
+                      <span>{word}</span>
+                    </Badge>
                     <time
                       class="ms-auto type-meta text-ink-muted"
                       datetime={new Date(
-                        epochOf(run, "createdAt")
+                        run.endedAt ?? run.startedAt
                       ).toISOString()}
                       >{formatDistanceToNow(
-                        new Date(epochOf(run, "createdAt"))
+                        new Date(run.endedAt ?? run.startedAt)
                       )}</time
                     >
                   </a>

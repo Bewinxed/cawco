@@ -94,6 +94,7 @@ import type {
   TaskRoutine,
   TaskSummary,
   TaskTimes,
+  TaskTriggerRun,
   TaskWait,
   WaitState,
 } from "@cawco/core/task-views";
@@ -495,6 +496,8 @@ export interface TaskStore {
   ) => string | null;
   /** One message from the hub to a live session: a wait of its task moved (closed, answered differently). */
   readonly tell?: (instanceId: string, text: string) => void;
+  /** The sessions a trigger on a task started, newest first (db `taskTriggerRuns`). */
+  readonly triggerRuns: (projectId: string, taskId: string) => TaskTriggerRun[];
   /** The indexed tasks that wait on a task (db `taskWaiters`). */
   readonly waiters: (
     projectId: string,
@@ -586,6 +589,8 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   stage: string;
   title: string;
   todos: Todo[];
+  /** The sessions a trigger on it started, newest first: no attempts, listed beside them. */
+  triggerRuns: TaskTriggerRun[];
   type: string | null;
   waitsOn: string[];
 }
@@ -1373,8 +1378,10 @@ const viewOf = (
   times: TaskTimes,
   result: TaskResult | null,
   links: ExternalRef[],
-  carried: ExternalComment[]
+  carried: ExternalComment[],
+  triggerRuns: TaskTriggerRun[]
 ): TaskView => ({
+  triggerRuns,
   id: taskId(number),
   number,
   path,
@@ -3644,7 +3651,8 @@ export const createTasks = (store: TaskStore) => {
         store.attemptSummary
       ),
       store.links(projectId, taskId(number)),
-      store.carried(projectId, taskId(number))
+      store.carried(projectId, taskId(number)),
+      store.triggerRuns(projectId, taskId(number))
     );
     return routine
       ? {

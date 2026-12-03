@@ -2,8 +2,8 @@
  * Which sessions the sidebar's trees list, kept per browser (and copied to
  * the server for the first paint, kept.svelte.ts) as grouping.svelte.ts
  * keeps the groupings: Recent's Filter menu, read by Recent and by the
- * project trees in the rail alike. Two switches, both on until the reader
- * turns one off:
+ * project trees in the rail alike. Two switches; until the reader picks,
+ * Delegates is off and Unattended on:
  *
  * - **Delegates**: the rows nested under the session that started them.
  * - **Unattended**: the sessions the hub or Caw started on their own (core
@@ -28,10 +28,11 @@ export interface SessionFilter {
 }
 
 const KEY = "cawco-session-filter";
-const ALL: SessionFilter = { delegates: true, unattended: true };
+/** Until the reader picks: delegates hidden under their sessions, unattended sessions listed. */
+const DEFAULT: SessionFilter = { delegates: false, unattended: true };
 
 const filterOf = (raw: string | null): SessionFilter => ({
-  ...ALL,
+  ...DEFAULT,
   ...parseJson(
     raw,
     z.object({

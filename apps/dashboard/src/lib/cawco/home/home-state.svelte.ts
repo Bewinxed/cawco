@@ -29,6 +29,7 @@ import type { NeedsRow, NeedsRowTask } from "@cawco/core/needs-rows";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import {
   projectAt as projectHolding,
+  railParentOf,
   topsIn,
 } from "@cawco/core/project-membership";
 import { questionsOf } from "@cawco/core/question";
@@ -960,7 +961,7 @@ const enteredWorking = new Map<string, number>();
  * Work another session started: a delegate, Caw's work or an agent's
  * check, which only ever nests under the session that started it (tree.ts
  * `standsAlone`), or any session under a parent the fleet holds. The one
- * test the Delegates switch and the tabs' counts both read.
+ * test the rail's lists and the tabs' counts both read.
  */
 export const isDelegate = (row: BoardRow): boolean =>
   isDelegateOf(row, (id) => boardStore.instanceIndex.byId.has(id));
@@ -1036,17 +1037,19 @@ class Home {
 
   /**
    * What hangs directly under each session, as every list nests it (a
-   * session's delegates): the rows' own parents.
+   * session's delegates, the runs the hub started about it): core
+   * `railParentOf`.
    */
   readonly #children = $derived.by(() => {
     const children = new Map<string, string[]>();
     for (const row of boardStore.instanceIndex.byId.values()) {
-      if (row.parentInstanceId) {
-        const held = children.get(row.parentInstanceId);
+      const parent = railParentOf(row);
+      if (parent) {
+        const held = children.get(parent);
         if (held) {
           held.push(row.id);
         } else {
-          children.set(row.parentInstanceId, [row.id]);
+          children.set(parent, [row.id]);
         }
       }
     }
@@ -1072,7 +1075,7 @@ class Home {
   }
 
   /**
-   * A row and everything under it, listed or not (the Delegates switch hides
+   * A row and everything under it, listed or not (the Filter menu hides
    * rows, not what they are): what archiving a parent takes off Recent.
    */
   treeOf(id: string): string[] {

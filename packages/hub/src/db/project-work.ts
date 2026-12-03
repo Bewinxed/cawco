@@ -7,7 +7,8 @@
  */
 
 import type { MachinePath } from "@cawco/core/machine-path";
-import type { WaitWitness } from "@cawco/core/task-views";
+import type { TaskTriggerRun, WaitWitness } from "@cawco/core/task-views";
+import { thingParentId } from "@cawco/core/triggers";
 import type { WorkspaceCut } from "@cawco/core/workspace/controls";
 import {
   and,
@@ -499,6 +500,11 @@ export interface WorkRowsDb {
     machineId: string,
     repoRoot: MachinePath
   ) => void;
+  /** The sessions a trigger on one of the project's tasks started (core `thingParentId`), newest first. */
+  readonly taskTriggerRuns: (
+    projectId: string,
+    taskId: string
+  ) => TaskTriggerRun[];
   /**
    * What a session's delegate tray can still show, oldest first: of the
    * items it delegated, the live and undismissed failed ones, and any other
@@ -591,6 +597,32 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           .where(and(eq(instances.id, from), eq(instances.workItemId, itemId)))
           .run();
       }),
+    taskTriggerRuns: (projectId, taskId) =>
+      db
+        .select({
+          instanceId: workItems.instanceId,
+          state: workItems.state,
+          createdAt: workItems.createdAt,
+          endedAt: workItems.endedAt,
+        })
+        .from(workItems)
+        .where(
+          and(
+            eq(workItems.projectId, projectId),
+            eq(
+              workItems.parentInstanceId,
+              thingParentId({ kind: "task", id: taskId })
+            )
+          )
+        )
+        .orderBy(desc(workItems.createdAt), desc(workItems.id))
+        .all()
+        .map((item) => ({
+          instanceId: item.instanceId,
+          state: item.state,
+          startedAt: item.createdAt.getTime(),
+          endedAt: item.endedAt?.getTime() ?? null,
+        })),
     projectAttempts: (projectId) => {
       // A routine's runs are read from its ledger, capped (routines.ts):
       // their work items stay out of the project's attempts.

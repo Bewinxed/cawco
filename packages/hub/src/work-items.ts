@@ -1091,14 +1091,15 @@ const sessionOf = (
   // is; the workspace, not the session, owns the checkout.
   scratch: {},
   parent: { instanceId: parent.id },
-  // A fresh session a trigger on a session woke is about that session.
-  ...aboutOf(parent.id),
+  // A design check is about its builder's session; a fresh session a
+  // trigger on a session woke is about that session.
+  ...aboutOf(parent),
   spawnedBy: { instanceId: parent.id },
   mayStart,
 });
 
-const aboutOf = (parentId: string): Pick<SpawnPayload, "about"> => {
-  const about = sessionThingOf(parentId);
+const aboutOf = (parent: Parent): Pick<SpawnPayload, "about"> => {
+  const about = parent.about ?? sessionThingOf(parent.id);
   return about ? { about: { instanceId: about } } : {};
 };
 

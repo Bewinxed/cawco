@@ -428,6 +428,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
           ...(at.patch ? { inputs: [at.patch] } : {}),
         },
         verifierParent({
+          instanceId: db.workItem(check.itemId)?.instanceId,
           itemId: check.itemId,
           projectId: brief.projectId,
           machineId: workspace.machineId,

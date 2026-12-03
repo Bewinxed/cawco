@@ -134,6 +134,7 @@ import {
   originsFor,
 } from "@cawco/core/preview/hub-previews";
 import { previewEnterUrl } from "@cawco/core/preview/routes";
+import { railParentOf } from "@cawco/core/project-membership";
 import type {
   AgentRow,
   BuildInfo,
@@ -3257,18 +3258,17 @@ export const createServer = (
   /**
    * What the hub knows for `archiveRefusal` (core archive.ts): a session's
    * live pulse (a turn, or an ask on the owner), and what hangs under it the
-   * way every list nests it: its delegates.
+   * way every list nests it (core `railParentOf`): its delegates, and the
+   * runs the hub started about it.
    */
   const archiveView = (): ArchiveView => {
     const rows = db.listInstances();
     const delegates = db.runningDelegateCounts();
     const children = new Map<string, string[]>();
     for (const row of rows) {
-      if (row.parentInstanceId) {
-        children.set(row.parentInstanceId, [
-          ...(children.get(row.parentInstanceId) ?? []),
-          row.id,
-        ]);
+      const parent = railParentOf(row);
+      if (parent) {
+        children.set(parent, [...(children.get(parent) ?? []), row.id]);
       }
     }
     const starting = new Set(
@@ -9039,6 +9039,7 @@ export const createServer = (
     },
     attempts: db.projectAttempts,
     attemptSummary: (workItemId) => db.workItemTexts(workItemId).summary,
+    triggerRuns: db.taskTriggerRuns,
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
     saveResult: (workItemId, taskResult) => {
