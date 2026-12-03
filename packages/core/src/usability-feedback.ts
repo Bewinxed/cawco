@@ -332,8 +332,8 @@ export interface CauseReport {
   readonly finding: string;
   /** The harnesses its sessions ran on. */
   readonly harnesses: readonly string[];
-  /** How many sessions hit it. */
-  readonly sessions: number;
+  /** The sessions that hit it, by id: each linked from the issue (story 20), its title left out as the person's. */
+  readonly sessions: readonly string[];
   /** What should have happened, in one line. */
   readonly title: string;
   /** The tool, as its fingerprint names it. */
@@ -346,8 +346,9 @@ export const causeTitle = (report: CauseReport): string =>
 
 /**
  * A cause's issue body, and a recurrence's comment: the tool, the
- * harnesses, what happens, how many sessions hit it and the reporting
- * hub's version, then the fingerprint, marked as an agent's report of the
+ * harnesses, what happens, the sessions that hit it (their CawCo links,
+ * in code so nothing on the forge resolves them) and the reporting hub's
+ * version, then the fingerprint, marked as an agent's report of the
  * same refusal is, so the two land on one issue.
  */
 export const causeBody = (
@@ -362,6 +363,10 @@ export const causeBody = (
     "",
     fenced(report.finding),
     "",
-    `<sub>Found by CawCo ${version}'s fleet watch across ${report.sessions} ${report.sessions === 1 ? "session" : "sessions"} · fingerprint ${fingerprint}</sub>`,
+    "**Sessions**",
+    "",
+    ...report.sessions.map((id) => `- \`cawco:session/${id}\``),
+    "",
+    `<sub>Found by CawCo ${version}'s fleet watch across ${report.sessions.length} ${report.sessions.length === 1 ? "session" : "sessions"} · fingerprint ${fingerprint}</sub>`,
     feedbackMarker(fingerprint),
   ].join("\n");

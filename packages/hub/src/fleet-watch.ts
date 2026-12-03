@@ -811,7 +811,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           title: said,
           finding: cause.finding ?? "",
           harnesses: [...new Set(hits.map((hit) => hit.harness))],
-          sessions: new Set(hits.map((hit) => hit.instanceId)).size,
+          sessions: [...new Set(hits.map((hit) => hit.instanceId))],
         })
       )
       .then(async (filed) => {
