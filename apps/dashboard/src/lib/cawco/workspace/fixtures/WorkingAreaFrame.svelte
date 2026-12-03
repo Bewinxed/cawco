@@ -514,7 +514,7 @@
 >
   <div
     data-slot="leaf"
-    class="@container/leaf relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-bg-2"
+    class="@container/leaf level-pane relative flex min-h-0 min-w-0 flex-auto flex-col overflow-hidden bg-(--ground)"
   >
     <PaneTabs {leaf} />
     <div
