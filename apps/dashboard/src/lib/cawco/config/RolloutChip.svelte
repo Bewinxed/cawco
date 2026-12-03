@@ -173,7 +173,7 @@
           >
             {#snippet trailing()}
               {#if item?.state === "failed"}
-                <span data-slot="mark" class="inline-flex text-red"
+                <span data-slot="mark" class="inline-flex text-danger"
                   ><IconWarningTriangle class="size-icon-sm flex-none" /></span
                 >
               {:else if item?.state === "applied"}
@@ -228,7 +228,7 @@
           <p
             data-rollout-chip-refused
             data-slot="note"
-            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-red"
+            class="mark-line flex items-start gap-space-2 px-space-2 pt-0 pb-space-2 type-meta wrap-anywhere text-danger"
             role="alert"
             in:appear
           >

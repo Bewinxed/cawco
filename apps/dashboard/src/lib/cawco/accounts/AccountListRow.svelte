@@ -131,7 +131,7 @@
     >
     {#if problem}
       <span
-        class="mark-line col-(--area) row-(--area) flex min-w-0 items-start gap-space-1 type-meta text-orange transition-[color] duration-(--duration-slow) ease-out"
+        class="mark-line col-(--area) row-(--area) flex min-w-0 items-start gap-space-1 type-meta text-caution transition-[color] duration-(--duration-slow) ease-out"
         data-flip
         style:--area="problem"
       >

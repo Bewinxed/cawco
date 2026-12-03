@@ -358,7 +358,7 @@
         value={draft.watch}
       />
       {#if draft.watch !== "text" && draft.timing === "turn"}
-        <p class="type-meta text-orange" in:unfold out:unfold>
+        <p class="type-meta text-caution" in:unfold out:unfold>
           Reasoning is not kept once a turn is over. To watch thinking, fire on
           the message or the moment instead.
         </p>

@@ -200,7 +200,7 @@
       {#if note}
         <p
           data-slot="note"
-          class="flex items-start gap-space-2 mark-line wrap-anywhere text-tx-2 type-meta tone-fail:text-red"
+          class="flex items-start gap-space-2 mark-line wrap-anywhere text-tx-2 type-meta tone-fail:text-danger"
           data-flip
           data-tone={note.tone}
           role={note.tone === "fail" ? "alert" : "status"}

@@ -363,7 +363,7 @@
           {#if word !== "signed-in"}
             <span
               data-slot="machine-state"
-              class="mark-line inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-orange"
+              class="mark-line inline-flex items-center gap-space-1 type-meta whitespace-nowrap text-tx-2 transition-[color] duration-(--duration-slow) ease-out state-mismatch:text-caution"
               data-parked={parked ? "" : undefined}
               data-state={word}
             >
@@ -491,7 +491,7 @@
                put away, until it is opened and tried again. -->
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-red"
+            class="col-span-full pb-space-2 type-meta text-danger"
             data-flip
             role="alert"
           >
@@ -501,7 +501,7 @@
         {#if refusals.get(place.key)}
           <p
             data-slot="refused"
-            class="col-span-full pb-space-2 type-meta text-red"
+            class="col-span-full pb-space-2 type-meta text-danger"
             data-flip
             role="alert"
           >

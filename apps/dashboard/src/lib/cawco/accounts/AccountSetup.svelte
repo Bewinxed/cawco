@@ -724,7 +724,7 @@
             {#if place < step}
               <IconSuccess
                 aria-hidden="true"
-                class="size-icon-md flex-none text-green"
+                class="size-icon-md flex-none text-success"
               />
             {:else}
               <span
@@ -804,7 +804,7 @@
         {#if refused}
           <p
             data-slot="refused"
-            class="type-meta mt-space-3 text-red"
+            class="type-meta mt-space-3 text-danger"
             role="alert"
             in:appear
           >
@@ -961,7 +961,7 @@
         <span class="mark-cell"
           ><IconSuccess
             aria-hidden="true"
-            class="size-icon-md flex-none text-green"
+            class="size-icon-md flex-none text-success"
           /></span
         >
         {#if joined}
@@ -1035,7 +1035,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1078,7 +1078,7 @@
                 />
               </div>
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-warn:text-caution"
                 data-warn={codex?.phase === "mismatch" || undefined}
                 style:--area="st"
               >
@@ -1105,7 +1105,7 @@
                 style:--area="name">{name}</b
               >
               <span
-                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-green data-warn:text-orange"
+                class="mark-line col-(--area) row-(--area) flex items-center gap-space-2 justify-self-box-end type-meta whitespace-nowrap text-tx-2 data-ok:not-data-warn:text-success data-warn:text-caution"
                 data-ok={done || undefined}
                 data-warn={state === "mismatch" || undefined}
                 style:--area="st"
@@ -1113,7 +1113,7 @@
                 {#if done}
                   <IconSuccess
                     aria-hidden="true"
-                    class="size-icon-sm text-green"
+                    class="size-icon-sm text-success"
                   /><span>{words.signedIn}</span>
                 {:else if paste?.phase === "mismatch" || state === "mismatch"}
                   {@render someoneElse()}
@@ -1203,7 +1203,7 @@
               {#if paste?.problem}
                 <p
                   data-slot="row-problem"
-                  class="col-(--area) row-(--area) type-meta text-red"
+                  class="col-(--area) row-(--area) type-meta text-danger"
                   role="alert"
                   in:appear
                   style:--area="problem"
@@ -1213,7 +1213,7 @@
               {:else if paste?.phase === "mismatch"}
                 <p
                   data-slot="row-warn"
-                  class="col-(--area) row-(--area) type-meta text-orange"
+                  class="col-(--area) row-(--area) type-meta text-caution"
                   role="alert"
                   in:appear
                   style:--area="problem"

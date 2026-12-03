@@ -142,7 +142,7 @@
         <span
           data-slot="dot"
           aria-hidden="true"
-          class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-bad:bg-orange group-tone-bad:opacity-100 group-tone-ok:bg-green group-tone-ok:opacity-100"
+          class="size-space-2 flex-none rounded-pill bg-tx-2 opacity-50 group-tone-bad:bg-caution group-tone-bad:opacity-100 group-tone-ok:bg-success group-tone-ok:opacity-100"
           data-box
         ></span>
         <span>{line.text}</span>
@@ -185,7 +185,7 @@
               <span
                 data-num
                 data-slot="meta"
-                class="num type-meta wrap-anywhere text-tx-2 tone-bad:text-red"
+                class="num type-meta wrap-anywhere text-tx-2 tone-bad:text-danger"
                 data-tone={device.lastError ? "bad" : "ok"}
               >
                 {#if device.lastError}
@@ -218,7 +218,7 @@
     {/if}
     {#if deviceError}
       <p
-        class="type-meta wrap-anywhere whitespace-pre-wrap text-red"
+        class="type-meta wrap-anywhere whitespace-pre-wrap text-danger"
         role="alert"
         transition:unfold
       >

@@ -28,7 +28,7 @@
 {#if failed}
   <p
     data-slot="refused"
-    class="type-meta wrap-anywhere text-red"
+    class="type-meta wrap-anywhere text-danger"
     role="alert"
     transition:unfold
   >
