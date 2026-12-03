@@ -1279,9 +1279,12 @@
              the pill and cut to the shape as it grows and folds, across the
              composer's width: over the pill, as the wheel's rows and the
              editing row are, so the pill's row is the card's own and no
-             empty band stands under it. -->
+             empty band stands under it. It stands at the pill's level, so
+             what is lifted in it (its buttons, its chips) stands a step
+             above the grown shape's ground. -->
         <div
           data-slot="ask"
+          data-level={shellLevel}
           class="absolute inset-x-0 bottom-0 z-3"
           inert={!grown.askShown}
           bind:this={grown.askPanel}
