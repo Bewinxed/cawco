@@ -4,7 +4,10 @@
   folder in a reply, from beside the page once kept. An animated GIF, WebP
   or PNG plays as it is. Pressed, it opens full size among the block's
   other pictures (`data-block-gallery`), in the Lightbox in a reply and in
-  PhotoSwipe on a kept page.
+  PhotoSwipe on a kept page. Shown by a Pick's Option, it is that option's
+  picture and takes no press of its own: the option's open act opens it
+  among the Pick's pictures (BlockOption, BlockPick `view`), never among
+  the block's others.
 
   Sized by its agent it takes that room (block-size.ts); unsized it stands
   at its own size up to the reply's measure, and in a Row it shares the
@@ -17,6 +20,7 @@
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
   import { blockMediaHere, namedFile } from "./block-media";
+  import { optionHere, pickHere } from "./block-pick";
   import { BLOCK_ROOM, blockSize, PICTURE_ROOM } from "./block-size";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
@@ -44,6 +48,17 @@
     on(node, "error", () => {
       failed = node.getAttribute("src");
     });
+
+  /** The Option it shows, in a Pick: the option's open act opens it among the Pick's pictures. */
+  const option = optionHere();
+  const pick = pickHere();
+  $effect(() => {
+    if (!(option && pick && src && failed !== src)) {
+      return;
+    }
+    const { value } = option;
+    return option.opens(() => pick.view(value));
+  });
 
   /** The block's pictures, this one among them, opened full size at this one. */
   function open(): void {
@@ -76,7 +91,17 @@
   class={["m-0 min-w-0 max-w-full", size ? BLOCK_ROOM[size] : PICTURE_ROOM]}
   data-slot="block-picture"
 >
-  {#if src && failed !== src}
+  {#if src && failed !== src && option}
+    <img
+      {alt}
+      class="block h-auto w-full rounded-sm outline-1 -outline-offset-1 outline-tx/10"
+      data-option-picture
+      decoding="async"
+      loading="lazy"
+      {src}
+      {@attach whenFailed}
+    />
+  {:else if src && failed !== src}
     <button
       aria-haspopup="dialog"
       aria-label={transcriptWords.blockPictureOpen(alt)}

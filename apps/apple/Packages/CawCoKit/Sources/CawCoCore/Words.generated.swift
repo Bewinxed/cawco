@@ -1096,6 +1096,14 @@ public enum Words {
         /// A session, a task or a page waits on the person: the state word.
         public static let needsYou = "Needs you"
 
+        /// A picture's open act (an option's, OptionShown): what opens large, by its name.
+        public static func openNamed(name: String) -> String {
+            "Open \(name)"
+        }
+
+        /// The house's picture viewer, at an option of a question still asked: the option's own press.
+        public static let pickThis = "Pick this"
+
         /// A row's or a head's ⋯, named for what it holds.
         public static func moreFor(label: String) -> String {
             "More for \(label)"

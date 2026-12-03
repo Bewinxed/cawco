@@ -6,9 +6,17 @@
  * PhotoSwipe loads the first time a picture is opened; its own sheet comes
  * with the page that opens it (Lightbox imports it, the decision host's
  * sheet carries it).
+ *
+ * Its slides are pictures, and drawings shown as they stand (a diagram's
+ * SVG, on the house's diagram look, `[data-slot=diagram]`): PhotoSwipe's
+ * HTML slide, which it fits to the screen and fades in where a picture
+ * zooms out of its box, and which takes no pinch zoom. Under each, where
+ * its opener asks for it (`describeShots`), the description bar says its caption and its path, offers the picture's
+ * original, and, for a slide that is an option of a question still asked,
+ * the option's own press (`pick`), which answers and closes the viewer.
  */
 import type PhotoSwipe from "photoswipe";
-import type { PhotoSwipeOptions } from "photoswipe";
+import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { type Component, mount, unmount } from "svelte";
 import {
   IconChevronLeft,
@@ -17,6 +25,33 @@ import {
   IconZoomIn,
 } from "#lib/icons.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import ViewerPick from "./ViewerPick.svelte";
+
+/** One slide: a picture, or a drawing shown as it stands; with its words and, where it answers, its press. */
+export type ViewerShot = {
+  alt: string;
+  caption?: string;
+  /** Where its file is, said under it in the mono face. */
+  path?: string;
+  /** Answers the question the slide is an option of, as a press on the option does; none once nothing waits. */
+  pick?: () => void;
+  height: number;
+  width: number;
+} & (
+  | {
+      kind?: "picture";
+      src: string;
+      /** Drawn cropped (`object-fit: cover`), so the zoom opens out of the crop. */
+      cropped?: boolean;
+      /** The thumbnail on the page it zooms out of and back into. */
+      element?: HTMLElement;
+    }
+  | {
+      kind: "drawing";
+      /** Its SVG's markup, drawn on the house's diagram look. */
+      svg: string;
+    }
+);
 
 /** A glyph component's markup, for PhotoSwipe's `…SVG` button options. */
 function markup(glyph: Component): string {
@@ -26,6 +61,25 @@ function markup(glyph: Component): string {
   unmount(drawn);
   return html;
 }
+
+/** A shot as PhotoSwipe's slide. */
+export const slideOf = (shot: ViewerShot): SlideData =>
+  shot.kind === "drawing"
+    ? {
+        html: `<div class="pswp__drawing type-label" data-slot="diagram">${shot.svg}</div>`,
+        width: shot.width,
+        height: shot.height,
+        alt: shot.alt,
+      }
+    : {
+        src: shot.src,
+        msrc: shot.src,
+        width: shot.width,
+        height: shot.height,
+        alt: shot.alt,
+        element: shot.element,
+        thumbCropped: shot.cropped,
+      };
 
 /**
  * PhotoSwipe, loaded: a maker of a viewer on the house's look, `options`
@@ -51,4 +105,85 @@ export async function loadPhotoSwipe(): Promise<
       zoomSVG: markup(IconZoomIn),
       ...options,
     });
+}
+
+/** A viewer made of `shots` (its `dataSource`, `slideOf` each) draws each one's description bar under it. */
+export function describeShots(
+  gallery: PhotoSwipe,
+  shots: readonly ViewerShot[]
+): void {
+  gallery.on("uiRegister", () => {
+    gallery.ui?.registerElement({
+      name: "description",
+      appendTo: "root",
+      onInit: (bar, pswp) => describe(bar, pswp, shots),
+    });
+  });
+}
+
+/**
+ * The bar under the slide in view: its caption and path, the picture's
+ * original, and its option's press while its question waits (a kit
+ * Button in the primary role, mounted once and shown for a slide that
+ * answers).
+ */
+function describe(
+  bar: HTMLElement,
+  pswp: PhotoSwipe,
+  shots: readonly ViewerShot[]
+): void {
+  const lines = document.createElement("div");
+  lines.className = "lines";
+  const original = document.createElement("a");
+  const act = document.createElement("div");
+  act.className = "act";
+  let answers: (() => void) | undefined;
+  const pick = mount(ViewerPick, {
+    target: act,
+    props: {
+      onpick: () => {
+        answers?.();
+        pswp.close();
+      },
+    },
+  });
+  pswp.on("destroy", () => unmount(pick));
+  bar.append(lines, original, act);
+
+  const show = (shot: ViewerShot | undefined) => {
+    lines.replaceChildren(
+      ...[
+        [shot?.caption, "caption"],
+        [shot?.path, "path"],
+      ].flatMap(([text, kind]) => {
+        if (!text) {
+          return [];
+        }
+        const line = document.createElement("span");
+        line.className = kind ?? "";
+        line.textContent = text;
+        return [line];
+      })
+    );
+    // A base64 image has no page to open: Chrome refuses top-level data:
+    // navigation, so it is offered as a file instead. A drawing has no
+    // original apart from what it shows.
+    original.hidden = shot?.kind === "drawing" || !shot;
+    if (shot && shot.kind !== "drawing") {
+      original.href = shot.src;
+      if (shot.src.startsWith("data:")) {
+        original.download = shot.path?.split("/").pop() ?? shot.alt;
+        original.removeAttribute("target");
+        original.textContent = "Save original";
+      } else {
+        original.removeAttribute("download");
+        original.target = "_blank";
+        original.rel = "noreferrer";
+        original.textContent = "Open original";
+      }
+    }
+    answers = shot?.pick;
+    act.hidden = !answers;
+  };
+  pswp.on("change", () => show(shots[pswp.currIndex]));
 }

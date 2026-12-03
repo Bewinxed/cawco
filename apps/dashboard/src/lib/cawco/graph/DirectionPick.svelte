@@ -12,11 +12,14 @@
    *
    * A press, Space or the digit picks, handing the direction's file to
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
-   * does; `picked` marks the one picked wherever it was. `still`: a
+   * does; `picked` marks the one picked wherever it was. The open act over
+   * each drawing (OptionShown `open`) hands the direction to `onopen`,
+   * which opens its design in the panel. `still`: a
    * replaced block's, its tiles a record at rest, unmarked, taking no
    * press; with no `onpick`, a record of the pick as it stands.
    */
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
+  import { commonWords } from "@cawco/core/words/common";
   import type { Snippet } from "svelte";
   import {
     OptionCard,
@@ -33,6 +36,7 @@
     drawing,
     foot,
     onpick,
+    onopen,
   }: {
     artifact: ParkedArtifact;
     directions: ParkedDirection[];
@@ -48,6 +52,8 @@
     foot?: Snippet;
     /** A direction picked, by its file. */
     onpick?: (file: string) => void;
+    /** A direction's drawing opened large: its design in the panel; none where it opens nowhere. */
+    onopen?: (direction: ParkedDirection) => void;
   } = $props();
 
   const uid = $props.id();
@@ -78,6 +84,12 @@
     <OptionShown
       digit={at < 9 && !still && onpick ? at + 1 : undefined}
       id="{id}-{at}"
+      open={onopen
+        ? {
+            label: commonWords.openNamed(direction.name),
+            open: () => onopen(direction),
+          }
+        : undefined}
       value={direction.file}
     >
       {#snippet picture()}{@render drawing(direction)}{/snippet}

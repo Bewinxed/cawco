@@ -5,19 +5,23 @@
   its line, every tile's words on one text edge. One that shows its answer
   (a design's Preview, a picture, a diagram) stands it in its own well over
   its name and line, which stand bare (OptionShown, the look the owner
-  picked for a design's directions, 2026-12-01). While its question waits on him the tile is
+  picked for a design's directions, 2026-12-01), the well's open act
+  opening what it shows large, as the picture says it opens (`provideOption`:
+  a picture or a diagram among the Pick's in the house's viewer, a design
+  in the panel). While its question waits on him the tile is
   a press that answers it, its digit picking it; else it is a record of
   the pick, marked when he chose it (the group's `readonly`).
 -->
 <script lang="ts">
   import { pickAskLabel } from "@cawco/core/inline-blocks";
+  import { commonWords } from "@cawco/core/words/common";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     OptionGroupItem,
     OptionShown,
   } from "#lib/components/ui/option-group/index.js";
-  import { pickHere } from "./block-pick";
+  import { pickHere, provideOption } from "./block-pick";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
   let {
@@ -40,6 +44,22 @@
     pick?.live && place >= 0 && place < 9 ? place + 1 : undefined
   );
   const shown = $derived(props.shows !== undefined && props.shows !== null);
+
+  /** How its picture opens large, as the picture said; null while it says none. */
+  let opens = $state<(() => void) | null>(null);
+  provideOption({
+    get value() {
+      return value;
+    },
+    opens: (open) => {
+      opens = open;
+      return () => {
+        if (opens === open) {
+          opens = null;
+        }
+      };
+    },
+  });
 </script>
 
 {#snippet words()}
@@ -64,7 +84,11 @@
 {:else if pick.shows}
   <!-- What the option shows, in its own well, over its bare name and line:
        the option under it is the press that answers. -->
-  <OptionShown {digit} {value}>
+  <OptionShown
+    {digit}
+    open={opens ? { label: commonWords.openNamed(label), open: opens } : undefined}
+    {value}
+  >
     {#snippet picture()}
       <div class="grid min-w-0" data-slot="option-picture">
         {#if shown}{@render renderNode(props.shows)}{/if}

@@ -32,48 +32,14 @@
   import { closeInto, land } from "#lib/platform/motion/share.svelte.js";
   import { hold } from "#lib/platform/page-marks.js";
   import { extensionOf } from "./extension";
-  import {
-    type LightboxShot,
-    type LightboxView,
-    lightbox,
-  } from "./lightbox-state.svelte";
-  import { loadPhotoSwipe } from "./photoswipe";
+  import { type LightboxView, lightbox } from "./lightbox-state.svelte";
+  import { describeShots, loadPhotoSwipe, slideOf } from "./photoswipe";
 
   onDestroy(lightbox.close);
 
   // ── Pictures ────────────────────────────────────────────────────────────
 
   let gallery: PhotoSwipe | undefined;
-
-  /** The caption, path and original under the picture on screen. */
-  function describe(bar: HTMLElement, shot: LightboxShot): void {
-    const lines = document.createElement("div");
-    lines.className = "lines";
-    for (const [text, kind] of [
-      [shot.caption, "caption"],
-      [shot.path, "path"],
-    ] as const) {
-      if (text) {
-        const line = document.createElement("span");
-        line.className = kind;
-        line.textContent = text;
-        lines.append(line);
-      }
-    }
-    // A base64 image has no page to open: Chrome refuses top-level data:
-    // navigation, so it is offered as a file instead.
-    const original = document.createElement("a");
-    original.href = shot.src;
-    if (shot.src.startsWith("data:")) {
-      original.download = shot.path?.split("/").pop() ?? shot.alt;
-      original.textContent = "Save original";
-    } else {
-      original.target = "_blank";
-      original.rel = "noreferrer";
-      original.textContent = "Open original";
-    }
-    bar.replaceChildren(lines, original);
-  }
 
   async function showPictures(
     view: Extract<LightboxView, { kind: "image" }>
@@ -87,26 +53,10 @@
       return;
     }
     const opened = photoSwipe({
-      dataSource: view.shots.map((shot) => ({
-        src: shot.src,
-        msrc: shot.src,
-        width: shot.width,
-        height: shot.height,
-        alt: shot.alt,
-        element: shot.element,
-        thumbCropped: shot.cropped,
-      })),
+      dataSource: view.shots.map(slideOf),
       index: view.index,
     });
-    opened.on("uiRegister", () => {
-      opened.ui?.registerElement({
-        name: "description",
-        appendTo: "root",
-        onInit: (bar, pswp) => {
-          pswp.on("change", () => describe(bar, view.shots[pswp.currIndex]));
-        },
-      });
-    });
+    describeShots(opened, view.shots);
     // Open from its init, which puts its root into the body, until it takes
     // the root out on destroy: said on the root for the screen's edges
     // (ScreenEdges, page-marks).

@@ -243,6 +243,8 @@ const FILES = {
   [`${ASSETS}/paywall-story.mp4`]: paywallStory,
   [`${ASSETS}/release-narration.mp3`]: releaseNarration,
   [`${ASSETS}/reply-scroll.mp4`]: replyScroll,
+  [`${ASSETS}/status-rows-12.png`]: rows12Light,
+  [`${ASSETS}/status-rows-24.png`]: rows24Light,
 };
 
 /** Two screenshots side by side: the reply while the agent wrote it, and once it was written. */
@@ -603,6 +605,50 @@ export const PickBetweenDesigns = {
 mark = Pick("mark", "Which mark leads a working session's row?", [dot, agent], null, "Keeping the dot until you pick")
 dot = Option("Status dot", Preview("row-mark-dot", null, "small"), "The 5×5 working glyph, as today")
 agent = Option("Agent mark", Preview("row-mark-agent", null, "small"), "The agent's own mark, so the row says who is working", true)`,
+  },
+};
+
+const SHOTS_BLOCK = "Status mark captures";
+const SHOTS = pickKey(SHOTS_BLOCK, "shots");
+
+/** The size question asked over two captures: each option a picture, opened large from its own corner. */
+const SHOTS_ARGS = {
+  name: SHOTS_BLOCK,
+  asked: "can you show me the two sizes side by side before I pick?",
+  before: "Here are Sessions' rows captured at each size:",
+  after: "",
+  files: FILES,
+  source: `root = Column([shots])
+shots = Pick("shots", "Which size for the status marks in Sessions' rows?", [small, large], "Committing the status marks")
+small = Option("12px", Image("${ASSETS}/status-rows-12.png", "Four sessions' rows with 12px status marks"), "As today: the mark stands as tall as the row's capitals")
+large = Option("24px", Image("${ASSETS}/status-rows-24.png", "Four sessions' rows with 24px status marks"), "The row mark's grid: reads at a glance in a dense list", true)`,
+};
+
+/** A Pick between two pictures, still asked: each opens large among both, with Pick this under it. */
+export const PickBetweenPictures = {
+  args: {
+    ...SHOTS_ARGS,
+    picks: {
+      [SHOTS]: { open: true, record: pickRecord(SHOTS_BLOCK, "shots", {}) },
+    },
+  },
+};
+
+/** The same Pick answered: its pictures still open large, with nothing to pick there. */
+export const PickBetweenPicturesAnswered = {
+  args: {
+    ...SHOTS_ARGS,
+    picks: {
+      [SHOTS]: {
+        open: false,
+        record: pickRecord(SHOTS_BLOCK, "shots", {
+          state: "answered",
+          outcome: "answered",
+          answers: ["24px (recommended)"],
+          by: { via: "page", behavior: "allow" },
+        }),
+      },
+    },
   },
 };
 

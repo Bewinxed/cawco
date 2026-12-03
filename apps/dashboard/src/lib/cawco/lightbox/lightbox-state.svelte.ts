@@ -1,16 +1,7 @@
-/** One picture in an image view: what PhotoSwipe draws and zooms out of. */
-export interface LightboxShot {
-  alt: string;
-  caption?: string;
-  /** Drawn cropped (`object-fit: cover`), so the zoom opens out of the crop. */
-  cropped?: boolean;
-  /** The thumbnail on the page it zooms out of and back into. */
-  element?: HTMLElement;
-  height: number;
-  path?: string;
-  src: string;
-  width: number;
-}
+import type { ViewerShot } from "./photoswipe";
+
+/** One slide in an image view: a picture PhotoSwipe zooms out of its thumbnail, or a drawing (photoswipe.ts). */
+export type LightboxShot = ViewerShot;
 
 /**
  * What the lightbox shows: the pictures of one message, swiped between, or
