@@ -2989,6 +2989,13 @@
 @utility mark-px-* {
   --mark-px: --value(--spacing-*, [*]);
 }
+/* A mark of its own size in a mark box (a live agent mark's 18px tile in a
+   chip): the size its box's room and its own pull into it are worked from,
+   in place of the box's icon-md. */
+@utility mark-size-* {
+  --mark-size: --value(--spacing-*, [*]);
+  --mark-size: calc(var(--spacing) * --value(number));
+}
 @utility mark-h-* {
   --mark-py: calc((--value(--spacing-*, [*]) - 1lh) / 2 - var(--box-edge, 0px));
   --mark-py: calc(
