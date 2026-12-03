@@ -91,7 +91,7 @@ export const sidebarWords = {
   filterSessions: "Filter sessions",
   filterShow: "Show",
   showDelegates: "Delegates",
-  showUnattended: "Unattended",
+  showUnattended: "Automatic sessions",
   /** The mark on a session the hub or Caw started on their own: what started it, for screen readers. */
   startedByEvent: "Started by an event",
   startedByTask: "Started by a task",
