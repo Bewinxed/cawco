@@ -137,7 +137,6 @@
 )::before,
 :where(.\@max-desk\/shell\:before\:clip-join-phone)::before,
 :where(.active\:before\:bg-ui-2:active)::before,
-:where(.aria-pressed\:before\:bg-ui-2[aria-pressed="true"])::before,
 :where(.before\:-bottom-px)::before,
 :where(.before\:-scale-y-100)::before,
 :where(.before\:-top-px)::before,
@@ -148,13 +147,14 @@
 :where(
   .before\:\[--gap-to\:calc\(var\(--neck-end\)\+var\(--neck-flare-end\,0px\)\)\]
 )::before,
+:where(
+  .before\:\[background-image\:linear-gradient\(var\(--tray-chip-wash\)\,var\(--tray-chip-wash\)\)\]
+)::before,
 :where(.before\:\[clip-path\:var\(--neck-cut\,none\)\])::before,
 :where(.before\:absolute)::before,
 :where(.before\:bg-\(--hang-neck\))::before,
-:where(.before\:bg-\(color\:--tray-chip-fill\))::before,
 :where(.before\:bg-accent)::before,
 :where(.before\:bg-bg)::before,
-:where(.before\:bg-bg-2)::before,
 :where(.before\:bg-linear-to-b)::before,
 :where(.before\:bg-linear-to-b\/srgb)::before,
 :where(.before\:bg-suggest-tint)::before,
@@ -286,7 +286,6 @@
 :where(
   .data-mention-field-empty\:before\:whitespace-nowrap[data-mention-field-empty]
 )::before,
-:where(.data-needs\:before\:bg-bg-2[data-needs])::before,
 :where(.data-runs-on\:before\:edge-open-bottom[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-ee-none[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-es-none[data-runs-on])::before,
@@ -373,8 +372,6 @@
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
-:where(.status-failed\:before\:bg-bg-2[data-status="failed"])::before,
-:where(.status-needs\:before\:bg-bg-2[data-status="needs"])::before,
 :where([data-guides] [data-slot="alert"])::before,
 :where([data-guides] [data-slot="row-list"])::before,
 :where([data-sonner-toast][data-swiping="false"][data-removed="true"])::before,
