@@ -2048,12 +2048,6 @@
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
-@utility bg-mark-overlay {
-  background-image: linear-gradient(
-    oklch(from var(--color-bg) l c h / 0.22),
-    oklch(from var(--color-tx) l c h / 0.06)
-  );
-}
 @utility mask-head-tint {
   /* Its stops (tokens.css `--head-tint-mask`): a mask reads alpha alone. */
   mask-image: var(--head-tint-mask);
