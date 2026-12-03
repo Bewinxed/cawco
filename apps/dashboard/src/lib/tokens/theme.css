@@ -1765,7 +1765,8 @@
    white and the sides step down from the ground, by night the ground steps
    up through the sides to the top, so the light falls from above in both.
    Its lines in four inks from strong to faint, the text's own at the
-   strong end; its one lit part coral (`accent`), a lit solid's faces that
+   strong end; by night its lines stand a step above the faces they edge,
+   never near-white, so no edge glows (the owner's pick, "midlines"); its one lit part coral (`accent`), a lit solid's faces that
    coral over its tones; a dark screen's glass; the soft shadow under a
    part that stands on another. */
 @utility figure-inks {
@@ -1794,15 +1795,15 @@
   --figure-ink-hi: var(--color-tx);
   --figure-ink-mid: light-dark(
     var(--neutral-48),
-    oklch(from var(--base-300) l c h / 0.75)
+    oklch(from var(--figure-ground) calc(l + 0.33) c h)
   );
   --figure-ink-lo: light-dark(
     var(--neutral-70),
-    oklch(from var(--base-300) l c h / 0.48)
+    oklch(from var(--figure-ground) calc(l + 0.27) c h)
   );
   --figure-ink-faint: light-dark(
     var(--neutral-85),
-    oklch(from var(--base-300) l c h / 0.28)
+    oklch(from var(--figure-ground) calc(l + 0.19) c h)
   );
   --figure-lit: var(--color-accent);
   --figure-lit-top: color-mix(
@@ -1824,9 +1825,11 @@
     oklch(from var(--neutral-50) l c h / 0.3),
     oklch(from var(--neutral-0) l c h / 0.75)
   );
-  /* Its line weight on screen, and the blur of the shadow and of the lit
-     part's glow, in the drawing's own units. */
-  --figure-weight: 0.7px;
+  /* Its line weight on screen, one whole pixel so a slanted edge holds as
+     a line at 1x (0.7px broke into a faint dotted line: the owner's pin 41,
+     "the illustration is aliased"), and the blur of the shadow and of the
+     lit part's glow, in the drawing's own units. */
+  --figure-weight: 1px;
   --figure-halo-blur: 6px;
   --figure-glow-blur: 1.5px;
 }
