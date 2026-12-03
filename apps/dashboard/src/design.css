@@ -2376,11 +2376,11 @@
     opacity: calc(0.3 / 0.7);
     --breath-floor: 0.08;
     mask:
-      linear-gradient(90deg, #000 var(--sketch-dot), transparent 0)
+      linear-gradient(90deg, currentColor var(--sketch-dot), transparent 0)
         var(--sketch-at, 0 0) / var(--sketch-pitch) var(--sketch-pitch),
-      linear-gradient(#000 var(--sketch-dot), transparent 0)
+      linear-gradient(currentColor var(--sketch-dot), transparent 0)
         var(--sketch-at, 0 0) / var(--sketch-pitch) var(--sketch-pitch),
-      radial-gradient(closest-side, #000 35%, transparent);
+      radial-gradient(closest-side, currentColor 35%, transparent);
     mask-composite: intersect;
   }
   &::after {
@@ -2995,13 +2995,16 @@
 @utility tile-words-inset {
   padding-inline: calc(var(--spacing-tile-bare-px) + 1px);
 }
-/* A bare option reaching `--tile-bleed` past its box on every side, its
+/* A bare option reaching `--tile-bleed` past its box above and below, its
    words held where they stood by as much padding: its pick's highlight
-   keeps that room round them, over its name as under its line, and a badge
-   on its name's line stands inside it (its top, into the picture's gap). */
+   keeps that room over its name and under its line, and a badge on its
+   name's line stands inside it (its top, into the picture's gap). Across,
+   it keeps the picture's own edges, never wider than the well over it (the
+   owner's pin 44, 2026-12-03: "the highlight shouldn't bleed past the
+   above container"). */
 @utility tile-bleed {
-  margin: calc(var(--tile-bleed, 0px) * -1);
-  --mark-px: calc(var(--spacing-tile-bare-px) + var(--tile-bleed, 0px));
+  margin-block: calc(var(--tile-bleed, 0px) * -1);
+  --mark-px: var(--spacing-tile-bare-px);
   padding-block: calc(var(--mark-py) + var(--tile-bleed, 0px));
 }
 /* A box whose sides take a spacing step of their own in place of the even

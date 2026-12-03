@@ -75,13 +75,10 @@
             // group's rows, shared by subgrid).
             "row-span-2 grid h-full min-w-0 grid-rows-subgrid items-box-start justify-items-start gap-y-tile-gap control-dashed-off text-start disabled:bg-transparent disabled:text-tx-2",
             // Bare: no fill and no edge at rest; the pick's pill and the
-            // pointer's ring still mark it. It reaches past its box by the
-            // bleed on both sides (`tile-bleed`), so the chip's cap at its
-            // box's width gives way, or it would stand the bleed short of
-            // its trailing side (the owner's pin 26: "the selection box in
-            // this layout is not horizontally aligned").
+            // pointer's ring still mark it, on the picture's own edges
+            // across (`tile-bleed`).
             tile === "bare"
-              ? "control-quiet mark-py-0 tile-bleed max-w-none"
+              ? "control-quiet mark-py-0 tile-bleed"
               : "mark-py-tile-py mark-px-tile-px",
           ]),
     className
