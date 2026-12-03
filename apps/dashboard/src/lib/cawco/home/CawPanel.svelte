@@ -21,8 +21,7 @@
    * The panel is the notices' one surface: there is no update toast and no
    * Home card. Rows arrive and leave on the Nothing Jumps Rule (`reflow`),
    * and the popover tweens to its new height (`morph`). What it lists and
-   * where its acts land is its `feed` (caw-feed): NeedsCaw's live fleet, or
-   * the dev bench's fixture (/motion/caw-notices).
+   * where its acts land is its `feed` (caw-feed): NeedsCaw's live fleet.
    */
   import { commonWords } from "@cawco/core/words/common";
   import { damagedHubRecordWords } from "@cawco/core/words/damaged";

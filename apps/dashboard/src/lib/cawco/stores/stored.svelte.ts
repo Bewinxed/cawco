@@ -75,7 +75,7 @@ const storedNow = (): StoredRecent =>
  * each older session into the board's index (board.svelte.ts
  * `holdOlderRows`), each one it no longer holds out of it.
  */
-export function holdStored(stored: StoredRecent): void {
+function holdStored(stored: StoredRecent): void {
   const moved = holdOlderRows(stored.rows);
   if (moved) {
     holdActivities(moved);
