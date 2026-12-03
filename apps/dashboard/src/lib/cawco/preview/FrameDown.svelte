@@ -98,16 +98,14 @@
 <div
   data-slot="down"
   data-down={down}
-  class={cn(
-    "min-w-0 overflow-auto overscroll-contain px-space-6 bg-bg-2",
-    className
-  )}
+  class={cn("min-w-0 overflow-auto overscroll-contain bg-bg-2", className)}
   role="alert"
   {style}
   transition:appear|global
 >
   {#if onretry && !primary && cant === undefined}
     <EmptyState
+      pad="pane"
       {actionSize}
       {kind}
       line={said.line}
@@ -121,6 +119,7 @@
     />
   {:else}
     <EmptyState
+      pad="pane"
       {actionSize}
       {byHand}
       {cant}

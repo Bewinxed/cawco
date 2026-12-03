@@ -126,7 +126,7 @@
 
 <div class="flex min-h-0 flex-auto flex-col">
   {#if page === null && problem !== null}
-    <div class="max-w-measure" in:reveal>
+    <div in:reveal>
       <EmptyState
         kind="offline"
         line={words.unavailableLine(project.name, problem)}

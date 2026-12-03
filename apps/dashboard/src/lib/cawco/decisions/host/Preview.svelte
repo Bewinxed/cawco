@@ -945,7 +945,7 @@
     <!-- The hub knows it can't be shown now (its machine away or paused, its workspace retired, its version gone): every frame's down state in the picture's place and shape, no frame loaded. The page takes its media again as the hub's word moves (Host.svelte's `cawco:revision`), and it frames then. -->
     <FrameDown
       class={[
-        "flex w-full flex-col justify-center rounded-xs",
+        "w-full rounded-xs",
         heldHeight === null ? "aspect-16/10 max-h-vb-80" : "min-h-(--held-h)",
       ].join(" ")}
       down={unavailable.down}
@@ -972,7 +972,7 @@
         <!-- Every frame's down state, in the picture's own place and shape (`heldHeight`, else the kit picture's 16:10). -->
         <FrameDown
           class={[
-            "flex w-full flex-col justify-center rounded-xs",
+            "w-full rounded-xs",
             heldHeight === null
               ? "aspect-16/10 max-h-vb-80"
               : "min-h-(--held-h)",
