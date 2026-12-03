@@ -1,0 +1,31 @@
+/**
+ * CawCo's session parts as the design system builds them (Component Story
+ * Format 3, live components): a conversation group's tab strip, the
+ * conversation, the composer and the delegate tray, each the real
+ * component mounted whole, light beside dark (SchemePair), over one
+ * product-shaped fleet (fleet.ts). The conversation is the fleet's session
+ * that is waiting on me: "Why does the hub's migration check refuse a
+ * nightly branch". The design graph's View draws each at a desk's width
+ * and a phone's.
+ */
+import ComposerPart from "./composer-part.svelte";
+import TabsPart from "./tabs-part.svelte";
+import TranscriptPart from "./transcript-part.svelte";
+import TrayPart from "./tray-part.svelte";
+
+export default {
+  title: "Parts/Session",
+  component: TabsPart,
+};
+
+/** My open conversations as tabs: one in front, one under my pointer, one waiting on me, and a long title. */
+export const Tabs = {};
+
+/** A conversation: my messages, the agent's work, a delegate, a failed turn, and a command waiting on my go. */
+export const Transcript = { component: TranscriptPart };
+
+/** The composer empty, with a draft, with things attached, sending, and with the @ menu open. */
+export const Composer = { component: ComposerPart };
+
+/** The delegates' chips over the composer: one working, one needing me, one done. */
+export const DelegateTray = { component: TrayPart };
