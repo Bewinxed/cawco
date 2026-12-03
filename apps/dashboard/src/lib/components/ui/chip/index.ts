@@ -34,7 +34,8 @@ import { tv } from "#lib/utils.js";
  *
  * - `inline`: a chip set in a line of text (a session named in written
  *   words, a mention or a skill in the composer and the transcript), which
- *   sits in its line as a word does. Its label (`data-slot="label"`) is the
+ *   sits in its line as a word does, one step above the surface it is in
+ *   (theme.css `lift`), as a badge stands. Its label (`data-slot="label"`) is the
  *   chip's baseline (`align-self: baseline`), and the chip stands on the
  *   text's (`vertical-align: baseline`), so the label shares the words'
  *   baseline at any size of text. Its line is the mark's height
@@ -85,7 +86,7 @@ export const chipVariants = tv({
         "group/option control hitbox mark-box min-h-control-sm max-w-full items-start text-start hit-edge-hair mark-h-control-sm pointer-coarse:hitbox:touch-area",
       tray: "pointer-events-auto hitbox relative isolate mark-box h-row-compact touch-manipulation border-0 bg-transparent transition-[color] duration-(--duration-fast) ease-out select-none [--tray-chip-fill:var(--color-bg)] mark-h-row-compact touch-callout-none before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:bg-(color:--tray-chip-fill) before:edge-flow before:transition-[background-color] before:duration-(--duration-fast) before:ease-out motion-safe:transition-[color,transform] motion-safe:active:[transform:scale(var(--press-scale))] can-hover:hover:[--tray-chip-fill:var(--color-ui)] pointer-coarse:hitbox:touch-area",
       inline:
-        "-my-space-1 max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--spacing-space-1))] recess py-space-1 ps-space-1 pe-space-2 align-baseline leading-4.5 whitespace-nowrap motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-icon-md [&>svg]:flex-none",
+        "-my-space-1 max-w-full gap-space-1 rounded-[calc(var(--radius-xs)+var(--spacing-space-1))] lift py-space-1 ps-space-1 pe-space-2 align-baseline leading-4.5 whitespace-nowrap motion-safe:transition-[background-color,transform] motion-safe:duration-(--duration-fast) motion-safe:ease-out motion-safe:enabled:active:[transform:scale(var(--press-scale))] can-hover:enabled:hover:bg-ui [&>[data-slot=label]]:max-w-ch-32 [&>[data-slot=label]]:min-w-0 [&>[data-slot=label]]:self-baseline [&>[data-slot=label]]:overflow-clip [&>[data-slot=label]]:text-ellipsis [&>svg]:size-icon-md [&>svg]:flex-none",
       setting:
         "control hitbox mark-box h-control-sm max-w-full leading-none whitespace-nowrap hit-edge-hair mark-h-control-sm aria-disabled:opacity-50 variant-static:control-static pointer-coarse:hitbox:touch-area [&_[data-slot=chip-label]]:min-w-0 [&_[data-slot=chip-label]]:overflow-hidden [&_[data-slot=chip-label]]:text-ellipsis [&>[data-slot=chevron]]:text-tx-2 [&>[data-slot=chevron]]:[--mark-size:var(--spacing-icon-sm)]",
     },

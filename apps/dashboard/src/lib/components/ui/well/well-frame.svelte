@@ -11,8 +11,8 @@
   let {
     look = "well",
   }: {
-    /** The well it shows: what it holds, a line and its act, code, a lane of cards, a bar, a picture, a run of parts. */
-    look?: "well" | "line" | "code" | "lane" | "bar" | "picture" | "run";
+    /** The well it shows: what it holds, a line and its act, code, a lane of cards, a bar, a picture. */
+    look?: "well" | "line" | "code" | "lane" | "bar" | "picture";
   } = $props();
 
   const OUTPUT = `$ bun run check
@@ -58,24 +58,13 @@ biome check (every file) · 8.4s · ok`;
       >
       <span class="type-meta text-tx-2">Not saved</span>
     </Well>
-  {:else if look === "picture"}
+  {:else}
     <Well
       class="grid aspect-16/10 place-items-center type-meta text-tx-2"
       flush
     >
       Preview not drawn yet
     </Well>
-  {:else}
-    <div>
-      {#each ["Make the board's cards one step up", "And the wells one step down", "Keep the chips as they are"] as words, index (words)}
-        <Well
-          class="px-space-3 py-space-2 type-body"
-          data-grouped={index > 0 || undefined}
-          data-runs-on={index < 2 || undefined}
-          look="run">{words}</Well
-        >
-      {/each}
-    </div>
   {/if}
 {/snippet}
 

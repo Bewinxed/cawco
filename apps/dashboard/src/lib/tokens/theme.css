@@ -522,8 +522,9 @@
   --tracking-caps: 0.05em;
 
   /* =========================================================================
-     Shape — 5 radii (4px grid + pill). Edges and shadows are the edge rule's
-     (outside @theme, below), so no component names a shadow of its own
+     Shape — 6 radii (4px grid, pill, and a pane's, concentric with its
+     bar). Edges and shadows are the edge rule's (outside @theme, below), so
+     no component names a shadow of its own
      ========================================================================= */
 
   --radius-xs: 4px;
@@ -531,6 +532,11 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-pill: 999px;
+  /* A pane whose head is the Liquid Glass bar (the side panel, SideSurface):
+     its corner concentric with the bar's capsule at the bar's inset
+     (`bar-inset`), so the capsule in its corner sits even in it; any
+     smaller and the capsule reads rounder than the pane round it. */
+  --radius-pane: calc(var(--spacing-control-md) / 2 + var(--spacing-bar-inset));
 
   /* Tailwind's bare `ring` is a flat edge's width, the edge rule's ring. */
   --default-ring-width: 1px;
