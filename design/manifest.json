@@ -6,39 +6,28 @@
       "--spacing-space-2",
       "--spacing-space-3",
       "--spacing-space-4",
-      "--spacing-space-5",
       "--spacing-space-6",
-      "--spacing-space-7",
       "--spacing-space-8"
     ],
     "radius": [
-      "--radius-hair",
       "--radius-xs",
-      "--radius-well",
       "--radius-sm",
-      "--radius-md",
       "--radius-lg",
-      "--radius-modal",
+      "--radius-xl",
       "--radius-pill"
     ],
-    "font-size": [
-      "--type-meta",
-      "--type-label",
-      "--type-body",
-      "--type-row",
-      "--type-prose",
-      "--type-button",
-      "--type-title",
-      "--type-kpi",
-      "--type-code",
-      "--type-caps"
-    ],
+    "font-size": ["--text-sm", "--text-base", "--text-lg", "--text-xl"],
     "color": [
-      "--color-ink-strong",
-      "--color-ink-row",
-      "--color-ink-muted",
-      "--color-ink-subtle",
-      "--color-on-ink"
+      "--color-tx",
+      "--color-tx-2",
+      "--color-tx-3",
+      "--color-accent",
+      "--color-on-accent",
+      "--color-bg",
+      "--color-bg-2",
+      "--color-ui",
+      "--color-ui-2",
+      "--color-ui-3"
     ]
   },
   "files": {

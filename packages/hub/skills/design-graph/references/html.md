@@ -20,7 +20,7 @@ A design is a **screen** unless you mark it: the graph draws a screen at its wid
 - `"chart"`: one chart or a few beside each other;
 - `"deck"`: slides.
 
-The graph shows marked content at the panel's own width, in the person's own scheme, with comments and your dials; it offers no widths and no light or dark. Write it to read at that one width: a document holds its text to a column of about 70ch, a chart fills the width it gets, a deck scales its slides to the frame. The mark stands across `artifact_update` until you send another; `"screen"` takes it off.
+The graph shows marked content at the panel's own width, in the person's own scheme, with comments; it offers no widths and no light or dark. Write it to read at that one width: a document holds its text to a column of about 70ch, a chart fills the width it gets, a deck scales its slides to the frame. The mark stands across `artifact_update` until you send another; `"screen"` takes it off.
 
 ## Packages
 
@@ -42,10 +42,10 @@ A screen is written for the graph's widths and schemes; marked content keeps to 
 
 - **One page is one state.** The graph draws it at its widths (390, 768, 1440, 1920) as the frame's own viewport, so the page's media queries and `vw` answer each one; a width wider than the panel is scaled to fit. The page scrolls inside the frame as on a device. Write it responsive, never at one fixed width.
 - **Dark is the page's CSS.** The graph's scheme reaches the page as its preferred colour scheme: style dark with `@media (prefers-color-scheme: dark)` or `light-dark()` under `:root { color-scheme: light dark }`. A script's `matchMedia` hears the browser's own scheme in Chromium, so keep the scheme in CSS. A page that names no dark draws light in both.
-- **A dial is a CSS variable.** Each dial's target is `{ cssVar: "--radius" }`, set on the page's root; the page reads it (`border-radius: var(--radius)`) and declares its default on `:root`, which the dial shows as written. An `arg` dial is refused: a page has no props.
+- **A page takes no dials.** A dial sets a story arg, and a page has none, so a design folder's dials are refused. Put each situation the person should see on a page of its own, as a direction or a state.
 - **Real words, product-shaped data**, as on any design: real names, counts and the longest text a user has.
 - **State that lasts, and the person's files**: a page that keeps state across reloads and devices, or opens a file the person hands it, reads `references/page-store.md` first.
 
 ## What comes back
 
-`artifact_read` answers their pins, their dial values (`dials`), with directions their `picked`, and the stage's `errors`. A pin anchors on the element they pointed at and carries no `file:line`: find the element by what the pin names. The hub draws no frame of the page and keeps no render report, so read it yourself before you open it: a screen at each width and in both schemes, marked content at the panel's width (600, and 390 for a phone) in both. Save into code, the Animation face, Compare and the states' Map stay with live stories: a page has no states file to write and no move to play.
+`artifact_read` answers their pins, with directions their `picked`, and the stage's `errors`. A pin anchors on the element they pointed at and carries no `file:line`: find the element by what the pin names. The hub draws no frame of the page and keeps no render report, so read it yourself before you open it: a screen at each width and in both schemes, marked content at the panel's width (600, and 390 for a phone) in both. Save into code, the Animation face, Compare and the states' Map stay with live stories: a page has no states file to write and no move to play.
