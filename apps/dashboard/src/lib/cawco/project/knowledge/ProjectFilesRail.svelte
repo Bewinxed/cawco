@@ -224,7 +224,7 @@
   <div class="flex-auto">
     {#if problem && entries === null}
       <div class="flex flex-col items-start gap-space-2 px-space-3 py-space-2">
-        <p class="type-meta m-0 text-ink-muted">{words.unread(problem)}</p>
+        <p class="type-meta m-0 text-tx-2">{words.unread(problem)}</p>
         <Button
           label={words.retry}
           onclick={onretry}
@@ -233,20 +233,20 @@
         />
       </div>
     {:else if entries === null}
-      <div aria-busy="true" class="flex flex-col gap-space-row px-space-2">
+      <div aria-busy="true" class="flex flex-col gap-space-1 px-space-2">
         {#each [0, 1, 2, 3, 4] as row (row)}
           <Skeleton class="w-full" height="control-sm" />
         {/each}
       </div>
     {:else if rows.length === 0}
-      <p class="type-meta m-0 px-space-3 py-space-2 text-ink-muted">
+      <p class="type-meta m-0 px-space-3 py-space-2 text-tx-2">
         {words_ ? words.noMatch(query.trim()) : words.emptyFolder}
       </p>
     {:else}
       <ul
         aria-label={words.projectFiles(project)}
         class="kit-tree kit-tree-rail m-0 flex w-full list-none flex-col p-0 px-space-2"
-        style:--line-root-gap="var(--spacing-space-row)"
+        style:--line-root-gap="var(--spacing-space-1)"
       >
         {#each rows as row (row.key)}
           {@const node = row.node}
@@ -270,22 +270,22 @@
                 row="list"
               >
                 <span
-                  class="inline-flex size-space-5 shrink-0 items-center justify-center text-ink-muted"
+                  class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
                   data-box
                 >
                   <IconFolder class="size-icon-md" />
                 </span>
                 <span
-                  class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap text-ink-muted"
+                  class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap text-tx-2"
                   >{node.name}</span
                 >
                 {#if liveUnder(path)}
                   <LiveDot size="row" />
                 {/if}
                 {#if folded.has(path) && !words_}
-                  <IconChevronRight class="text-ink-subtle" />
+                  <IconChevronRight class="text-tx-2" />
                 {:else}
-                  <IconChevronDown class="text-ink-subtle" />
+                  <IconChevronDown class="text-tx-2" />
                 {/if}
               </Sidebar.MenuButton>
             {:else}
@@ -308,7 +308,7 @@
                     title={path}
                   >
                     <span
-                      class="inline-flex size-space-5 shrink-0 items-center justify-center text-ink-muted"
+                      class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
                       data-box
                     >
                       <Glyph class="size-icon-md" />
@@ -326,7 +326,7 @@
                         <span>{words.marks[mark]}</span>
                       </Badge>
                     {:else if node.entry.size !== undefined}
-                      <span class="type-meta num flex-none text-ink-subtle"
+                      <span class="type-meta num flex-none text-tx-2"
                         >{humanSize(node.entry.size)}</span
                       >
                     {/if}
@@ -338,7 +338,7 @@
         {/each}
       </ul>
       {#if truncated}
-        <p class="type-meta m-0 px-space-3 py-space-2 text-ink-subtle">
+        <p class="type-meta m-0 px-space-3 py-space-2 text-tx-2">
           {words.truncated(
             (entries ?? []).filter((entry) => entry.kind === "file").length
           )}
@@ -350,7 +350,7 @@
   <!-- The project's rules and its connections, held at the rail's foot
        under the files. -->
   <div
-    class="sticky bottom-0 mt-space-3 border-t border-border-hairline bg-surface-page px-space-2 pt-space-2"
+    class="sticky bottom-0 mt-space-3 border-t border-ui bg-bg px-space-2 pt-space-2"
   >
     <Sidebar.Menu aria-label={words.projectFiles(project)} gap="tight">
       <Sidebar.MenuItem>
@@ -358,7 +358,7 @@
           {#snippet child({ props })}
             <a {...props} class="{props.class} no-underline" href={rulesHref}>
               <span
-                class="inline-flex size-space-5 shrink-0 items-center justify-center text-ink-muted"
+                class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
                 data-box><IconRules class="size-icon-md" /></span
               >
               <span>{words.styleRules}</span>
@@ -371,7 +371,7 @@
           {#snippet child({ props })}
             <a {...props} class="{props.class} no-underline" href={connectHref}>
               <span
-                class="inline-flex size-space-5 shrink-0 items-center justify-center text-ink-muted"
+                class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
                 data-box><IconConnection class="size-icon-md" /></span
               >
               <span>{words.connectApps}</span>

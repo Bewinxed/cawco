@@ -198,7 +198,7 @@
   data-slot="deck-view"
   {@attach (node) => on(node, "keydown", keys)}
 >
-  <div class="flex min-h-0 flex-1 p-space-5">
+  <div class="flex min-h-0 flex-1 p-space-4">
     <div
       class="flex min-h-0 min-w-0 flex-1 items-center justify-center"
       {@attach frameSize(
@@ -214,7 +214,7 @@
       <canvas
         bind:this={canvas}
         class={[
-          "block aspect-(--slide-ratio) w-(--slide-width) rounded-sm bg-surface-raised ring-1 ring-border-hairline",
+          "block aspect-(--slide-ratio) w-(--slide-width) rounded-sm bg-bg ring-1 ring-ui",
           hidden && "opacity-50",
         ]}
         aria-label={fileCardWords.slideOf(slide + 1, slides)}
@@ -226,7 +226,7 @@
     </div>
   </div>
   <div
-    class="flex flex-none items-center gap-space-2 border-t border-border-hairline bg-surface-raised px-space-3 py-space-2"
+    class="flex flex-none items-center gap-space-2 border-t border-ui bg-bg px-space-3 py-space-2"
     data-slot="slide-switcher"
   >
     <Button
@@ -237,7 +237,7 @@
       size="icon-sm"
       variant="ghost"><IconChevronLeft aria-hidden="true" /></Button
     >
-    <span class="type-label num text-ink-strong" data-slot="slide-at"
+    <span class="type-label num text-tx" data-slot="slide-at"
       >{slides > 0 ? fileCardWords.slideOf(slide + 1, slides) : ""}</span
     >
     <Button
@@ -263,16 +263,16 @@
   </div>
   {#if onEdit && readSlideText && editing}
     <div
-      class="flex-none border-t border-border-hairline bg-surface-raised"
+      class="flex-none border-t border-ui bg-bg"
       data-slot="slide-text"
       id="deck-slide-text"
     >
       {#if linesUnread}
-        <p class="m-0 px-space-4 py-space-3 type-meta text-error-11">
+        <p class="m-0 px-space-4 py-space-3 type-meta text-danger">
           {linesUnread}
         </p>
       {:else if lines && shown.length === 0}
-        <p class="m-0 px-space-4 py-space-3 type-meta text-ink-muted">
+        <p class="m-0 px-space-4 py-space-3 type-meta text-tx-2">
           {fileCardWords.noText}
         </p>
       {:else if lines}
@@ -283,7 +283,7 @@
           {#each shown as group (`${slide}:${group.shape}`)}
             <section class="flex flex-col gap-space-1">
               {#if group.name}
-                <h3 class="m-0 type-meta text-ink-muted">{group.name}</h3>
+                <h3 class="m-0 type-meta text-tx-2">{group.name}</h3>
               {/if}
               <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
                 {#each group.lines as line (`${slide}:${line.shape}:${line.paragraph}:${line.text}`)}
@@ -303,13 +303,13 @@
   {/if}
   <Collapsible.Root bind:open={notesOpen}>
     <div
-      class="flex-none border-t border-border-hairline bg-surface-raised px-space-3 py-space-1"
+      class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
       data-slot="notes"
     >
       <Collapsible.Trigger class="group w-full" look="fold">
         <IconChevronRight
           aria-hidden="true"
-          class="size-icon-sm flex-none transition-[transform] duration-(--duration-control) ease-out group-state-open:transform-(--chev-turn)"
+          class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
           style="--chev-turn: rotate(90deg)"
         />
         <span>{fileCardWords.notes}</span>
@@ -318,7 +318,7 @@
         <p
           class={[
             "m-0 max-h-40 max-w-measure overflow-y-auto px-space-2 pt-space-1 pb-space-3 type-body whitespace-pre-wrap",
-            notes ? "text-ink-strong" : "text-ink-muted",
+            notes ? "text-tx" : "text-tx-2",
           ]}
           data-slot="notes-text"
         >

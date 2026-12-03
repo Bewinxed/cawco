@@ -276,17 +276,14 @@
 
 {#snippet storedBadge()}
   {#if stored}
-    <span class="flex-none type-meta text-ink-muted" data-slot="stored"
+    <span class="flex-none type-meta text-tx-2" data-slot="stored"
       >{fileCardWords.storedValues}</span
     >
   {/if}
 {/snippet}
 
 <div class="ooxml-house flex min-h-0 flex-1 flex-col" data-slot="sheet-view">
-  <div
-    class="flex-none border-b border-border-hairline bg-surface-raised"
-    data-slot="formula-bar"
-  >
+  <div class="flex-none border-b border-ui bg-bg" data-slot="formula-bar">
     <div
       class={[
         "flex items-center gap-space-3 px-space-4",
@@ -295,13 +292,12 @@
     >
       <span
         class={[
-          "w-14 flex-none truncate font-mono liga-none num text-size-code",
-          dirty ? "text-selected-ink" : "text-ink-strong",
+          "w-14 flex-none truncate font-mono liga-none num text-sm",
+          dirty ? "text-accent" : "text-tx",
         ]}
         data-slot="cell-at">{draft?.at ?? cell?.at ?? ""}</span
       >
-      <span class="h-4 w-px flex-none bg-border-hairline" aria-hidden="true"
-      ></span>
+      <span class="h-4 w-px flex-none bg-ui" aria-hidden="true"></span>
       {#if onEdit}
         <Input
           aria-describedby={refused ? "sheet-edit-refused" : undefined}
@@ -334,11 +330,11 @@
               variant="ghost"><IconClose aria-hidden="true" /></Button
             >
           {:else}
-            <span aria-hidden="true" class="size-c-btn-h-sm"></span>
+            <span aria-hidden="true" class="size-control-sm"></span>
           {/if}
           {#if saving}
             <span
-              class="flex size-c-btn-h-sm items-center justify-center"
+              class="flex size-control-sm items-center justify-center"
               data-slot="cell-saving"
             >
               <Spinner aria-label={fileCardWords.saving} tone="muted" />
@@ -352,16 +348,14 @@
               variant="ghost"><IconCheck aria-hidden="true" /></Button
             >
           {:else}
-            <span aria-hidden="true" class="size-c-btn-h-sm"></span>
+            <span aria-hidden="true" class="size-control-sm"></span>
           {/if}
         </div>
       {:else}
         <span
           class={[
             "min-w-0 flex-1 truncate liga-none num",
-            cell?.formula
-              ? "font-mono text-size-code text-ink-strong"
-              : "type-body text-ink-strong",
+            cell?.formula ? "font-mono text-sm text-tx" : "type-body text-tx",
           ]}
           data-slot="cell-says"
           title={cell?.says}>{cell?.says ?? ""}</span
@@ -371,7 +365,7 @@
     </div>
     {#if refused}
       <p
-        class="m-0 px-space-4 pb-space-2 type-meta text-error-11"
+        class="m-0 px-space-4 pb-space-2 type-meta text-danger"
         data-slot="cell-refused"
         id="sheet-edit-refused"
         role="alert"
@@ -387,7 +381,7 @@
   ></div>
   {#if sheets.length > 1}
     <div
-      class="flex-none overflow-x-auto border-t border-border-hairline bg-surface-raised px-space-3 py-space-2 no-scrollbar"
+      class="flex-none overflow-x-auto border-t border-ui bg-bg px-space-3 py-space-2 no-scrollbar"
       data-slot="sheet-tabs"
     >
       <Tabs.Root onValueChange={pick} value={shown}>

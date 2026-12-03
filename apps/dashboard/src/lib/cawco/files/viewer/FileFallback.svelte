@@ -29,7 +29,7 @@
   data-slot="file-fallback"
   in:reveal
 >
-  <div class="max-w-details">
+  <div class="max-w-120">
     <EmptyState
       centre="block"
       icon={IconDocument}

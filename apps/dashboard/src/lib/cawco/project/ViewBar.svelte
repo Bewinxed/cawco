@@ -234,7 +234,6 @@
       <Button
         aria-label={knowledgeWorkWords.filesSheet}
         onclick={onfiles}
-        press="tint"
         shape="inset"
         size="icon-composer"
         title={knowledgeWorkWords.filesSheet}

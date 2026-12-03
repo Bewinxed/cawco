@@ -1256,15 +1256,11 @@
         value={railMode}
       >
         <div class="px-space-2 pt-space-1">
-          <Tabs.List aria-label={knowledgeWorkWords.railSwitch} class="w-full">
-            <Tabs.Trigger class="flex-1" data-rail-side="fleet" value="fleet"
+          <Tabs.List aria-label={knowledgeWorkWords.railSwitch} fill>
+            <Tabs.Trigger data-rail-side="fleet" value="fleet"
               >{knowledgeWorkWords.fleet}</Tabs.Trigger
             >
-            <Tabs.Trigger
-              class="min-w-0 flex-1"
-              data-rail-side="files"
-              value="files"
-            >
+            <Tabs.Trigger class="min-w-0" data-rail-side="files" value="files">
               <span class="min-w-0 truncate"
                 >{knowledgeWorkWords.projectFiles(project.name)}</span
               >

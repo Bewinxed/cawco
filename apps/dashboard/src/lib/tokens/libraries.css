@@ -115,23 +115,23 @@
      colour below: computed, a token's light-dark() is the colour of the
      scheme in force, which a canvas can paint. */
   .ooxml-house {
-    --ooxml-xlsx-chrome-background: var(--color-surface-recess);
-    --ooxml-xlsx-chrome-surface: var(--color-surface-raised);
-    --ooxml-xlsx-chrome-surface-muted: var(--color-surface-recess);
-    --ooxml-xlsx-chrome-text: var(--color-ink-strong);
-    --ooxml-xlsx-chrome-text-muted: var(--color-ink-muted);
-    --ooxml-xlsx-chrome-border: var(--color-border-hairline);
-    --ooxml-xlsx-chrome-selection-background: var(--color-selected-bg);
-    --ooxml-xlsx-chrome-accent: var(--color-action-solid);
+    --ooxml-xlsx-chrome-background: var(--color-bg-2);
+    --ooxml-xlsx-chrome-surface: var(--color-bg);
+    --ooxml-xlsx-chrome-surface-muted: var(--color-bg-2);
+    --ooxml-xlsx-chrome-text: var(--color-tx);
+    --ooxml-xlsx-chrome-text-muted: var(--color-tx-2);
+    --ooxml-xlsx-chrome-border: var(--color-ui);
+    --ooxml-xlsx-chrome-selection-background: var(--color-ui);
+    --ooxml-xlsx-chrome-accent: var(--color-accent);
     --ooxml-comment-font-family: var(--font-sans);
     --ooxml-comment-date-font-family: var(--font-sans);
-    --ooxml-comment-card-background: var(--color-surface-raised);
-    --ooxml-comment-card-border: var(--color-border-hairline);
-    --ooxml-comment-card-radius: var(--radius-md);
-    --ooxml-comment-author-color: var(--color-ink-strong);
-    --ooxml-comment-body-color: var(--color-ink-strong);
-    --ooxml-comment-muted-color: var(--color-ink-muted);
-    --ooxml-comment-reply-border: var(--color-border-hairline);
+    --ooxml-comment-card-background: var(--color-bg);
+    --ooxml-comment-card-border: var(--color-ui);
+    --ooxml-comment-card-radius: var(--radius-sm);
+    --ooxml-comment-author-color: var(--color-tx);
+    --ooxml-comment-body-color: var(--color-tx);
+    --ooxml-comment-muted-color: var(--color-tx-2);
+    --ooxml-comment-reply-border: var(--color-ui);
   }
 }
 

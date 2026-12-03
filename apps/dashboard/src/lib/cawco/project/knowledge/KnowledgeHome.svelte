@@ -101,7 +101,7 @@
 
   /** A group's rows: one raised list, hairlines between its rows. */
   const LIST =
-    "m-0 flex list-none flex-col divide-y divide-border-hairline overflow-clip rounded-lg bg-surface-raised p-0 shadow-tile inset-ring inset-ring-border-hairline";
+    "m-0 flex list-none flex-col divide-y divide-ui overflow-clip rounded-lg bg-bg p-0 shadow-tile inset-ring inset-ring-ui";
   const ROW = "flex min-w-0 flex-col gap-space-2 px-space-3 py-space-3";
 
   /** A link's plain press acts in place; a modified one is the browser's. */
@@ -116,23 +116,23 @@
 </script>
 
 {#snippet head(id: string, label: string, count: number)}
-  <h2 {id} class="type-label m-0 flex items-center gap-space-2 text-ink-muted">
+  <h2 {id} class="type-label m-0 flex items-center gap-space-2 text-tx-2">
     <span>{label}</span>
-    <span class="type-meta num text-ink-subtle">{count}</span>
+    <span class="type-meta num text-tx-2">{count}</span>
   </h2>
 {/snippet}
 
 {#snippet title(id: string | null, name: string)}
   {#if id}
     <a
-      class="type-label min-w-0 flex-auto rounded-xs text-pretty wrap-break-word text-ink-strong no-underline hover:text-brand-ink focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-focus-ring focus-visible:outline-offset-(--focus-ring-offset)"
+      class="type-label min-w-0 flex-auto rounded-xs text-pretty wrap-break-word text-tx no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2"
       aria-current={openTask === id ? "page" : undefined}
       href={taskHref(id)}
       onclick={inPlace(() => onopentask(id))}>{name}</a
     >
   {:else}
     <span
-      class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-ink-strong"
+      class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-tx"
       >{name}</span
     >
   {/if}
@@ -148,12 +148,9 @@
            the attention ink; nothing filled in its hue. -->
       <h2
         id="{uid}-needs"
-        class="type-label m-0 flex items-center gap-space-2 text-status-attn-ink"
+        class="type-label m-0 flex items-center gap-space-2 text-caution"
       >
-        <IconNeedsYou
-          aria-hidden="true"
-          class="size-icon-md text-status-attn-glyph"
-        />
+        <IconNeedsYou aria-hidden="true" class="size-icon-md text-caution" />
         <span>{words.needsYou}</span>
         <span class="type-meta num">{needs.length}</span>
       </h2>
@@ -162,11 +159,11 @@
           <li class={ROW}>
             <div class="flex min-w-0 items-baseline gap-space-3">
               {@render title(row.taskId, row.title)}
-              <span class="type-meta num flex-none text-ink-subtle"
+              <span class="type-meta num flex-none text-tx-2"
                 >{formatAgeShort(row.at, now)}</span
               >
             </div>
-            <p class="type-body m-0 text-ink-strong">{row.line}</p>
+            <p class="type-body m-0 text-tx">{row.line}</p>
             {#if row.quick || row.deliverables.length > 0 || row.taskId}
               <div class={chipsVariants()}>
                 {#if row.quick}
@@ -209,11 +206,11 @@
     <section aria-labelledby="{uid}-working" class="flex flex-col gap-space-3">
       <h2
         id="{uid}-working"
-        class="type-label m-0 flex items-center gap-space-2 text-ink-muted"
+        class="type-label m-0 flex items-center gap-space-2 text-tx-2"
       >
         <LiveDot />
         <span>{words.working}</span>
-        <span class="type-meta num text-ink-subtle">{working.length}</span>
+        <span class="type-meta num text-tx-2">{working.length}</span>
       </h2>
       <ul class={LIST}>
         {#each working as row (row.key)}
@@ -221,7 +218,7 @@
             <div class="flex min-w-0 flex-wrap items-baseline gap-x-space-3">
               {@render title(row.taskId, row.title)}
               <span
-                class="type-meta flex flex-none items-baseline gap-space-2 text-status-live-ink"
+                class="type-meta flex flex-none items-baseline gap-space-2 text-live"
               >
                 <span>{row.phase}</span>
                 {#if row.since !== null}
@@ -257,25 +254,25 @@
           <li class={ROW}>
             <div class="flex min-w-0 items-baseline gap-space-3">
               {@render title(row.taskId, row.title)}
-              <span class="type-meta num flex-none text-ink-subtle"
+              <span class="type-meta num flex-none text-tx-2"
                 >{formatAgeShort(row.at, now)}</span
               >
             </div>
             {#if row.exception}
               <!-- What went wrong, first: by glyph, then word, then hue. -->
               <p
-                class="type-body m-0 flex items-start gap-space-2 text-status-attn-ink"
+                class="type-body m-0 flex items-start gap-space-2 text-caution"
               >
                 <IconWarningTriangle
                   aria-hidden="true"
-                  class="mt-(--icon-drop) size-icon-md flex-none text-status-attn-glyph"
+                  class="mt-(--icon-drop) size-icon-md flex-none text-caution"
                   style="--icon-drop: calc((1lh - var(--spacing-icon-md)) / 2)"
                 />
                 <span>{row.exception}</span>
               </p>
             {/if}
             {#if row.verdict}
-              <p class="type-body m-0 text-ink-muted">{row.verdict}</p>
+              <p class="type-body m-0 text-tx-2">{row.verdict}</p>
             {/if}
             <div class="flex flex-wrap items-center gap-space-2">
               {#each row.deliverables as file (file.path)}
@@ -334,23 +331,23 @@
         {#each pages as page (page.name)}
           <li>
             <a
-              class="press-tint focus-inset flex min-h-c-btn-h items-center gap-space-3 px-space-3 py-space-2 text-inherit no-underline hover:bg-surface-hover"
+              class="press-tint focus-inset flex min-h-c-btn-h items-center gap-space-3 px-space-3 py-space-2 text-inherit no-underline hover:bg-ui"
               href={pageHref(page.name)}
               onclick={inPlace(() => onopenpage(page.name))}
               title={decisionsWords.lastChanged(formatAgeShort(page.at, now))}
             >
               <IconArtifactPage
                 aria-hidden="true"
-                class="size-icon-md flex-none text-ink-muted"
+                class="size-icon-md flex-none text-tx-2"
               />
               <span
-                class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-ink-strong"
+                class="type-label min-w-0 flex-auto text-pretty wrap-break-word text-tx"
                 >{page.title}</span
               >
               <span
                 class={[
                   "type-meta num flex-none",
-                  page.open ? "text-status-attn-ink" : "text-ink-subtle",
+                  page.open ? "text-caution" : "text-tx-2",
                 ]}>{page.line}</span
               >
             </a>

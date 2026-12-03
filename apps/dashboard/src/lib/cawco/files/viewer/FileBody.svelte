@@ -146,15 +146,15 @@
 </script>
 
 <div
-  class="relative flex min-h-0 flex-1 flex-col border-t border-border-hairline bg-surface-well"
+  class="relative flex min-h-0 flex-1 flex-col border-t border-ui bg-bg-2"
   data-slot="file-body"
 >
   {#if media}
-    <div class="min-h-0 flex-1 overflow-y-auto p-space-5">
+    <div class="min-h-0 flex-1 overflow-y-auto p-space-4">
       <TaskOutput bare {path} {projectId} {source} />
     </div>
   {:else if read.state === "reading"}
-    <div class="flex flex-col gap-space-2 p-space-5" out:revealOut>
+    <div class="flex flex-col gap-space-2 p-space-4" out:revealOut>
       <Skeleton class="w-2/3" line="body" />
       <Skeleton class="w-1/2" line="body" />
     </div>
@@ -185,7 +185,7 @@
       {/if}
     {/key}
   {:else if kind === "markdown"}
-    <div class="min-h-0 flex-1 overflow-y-auto p-space-5" in:reveal>
+    <div class="min-h-0 flex-1 overflow-y-auto p-space-4" in:reveal>
       <div class="max-w-measure">
         <Markdown source={read.text} />
       </div>
