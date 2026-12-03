@@ -19,6 +19,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconError, IconHandoff, IconReport, IconRules } from "#lib/icons.js";
   import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { plainMarkdown, plainStreaming } from "../plain-markdown";
   import { sessionAnswer, sessionFacts } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
@@ -43,6 +44,14 @@
   // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
   const SLOTS = 6;
 
+  /**
+   * The last line of words as the person reads them: written through the
+   * transcript's own renderer and read back flat (plain-markdown.ts, as the
+   * peek reads a reply), so a reference reads as its label, a link as its
+   * text, code without its backticks. A one-line tail holds words, never a
+   * chip: a chip's box, its peek and its press have no room in a row that
+   * ends in an ellipsis.
+   */
   const lastLine = (text: string): string =>
     text
       .split("\n")
@@ -79,7 +88,7 @@
       case "thinking":
         return m.content.trim() ? { key, kind: "reason" } : null;
       case "assistant": {
-        const text = lastLine(m.content);
+        const text = lastLine(plainMarkdown(m.content));
         return text ? { key, kind: "say", text } : null;
       }
       case "user.rule":
@@ -176,7 +185,9 @@
     if (branch?.thinkingStream && out.at(-1)?.kind !== "reason") {
       out.push({ key: `live:reason:${at}`, kind: "reason" });
     }
-    const streaming = branch?.streaming ? lastLine(branch.streaming) : "";
+    const streaming = branch?.streaming
+      ? lastLine(plainStreaming(branch.streaming))
+      : "";
     if (streaming) {
       out.push({ key: `live:say:${at}`, kind: "stream", text: streaming });
     }
