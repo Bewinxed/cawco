@@ -59,6 +59,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconChevronLeft,
     IconClose,
@@ -782,8 +783,10 @@
               <p class="mx-0 mt-space-1 mb-0 flex flex-wrap gap-space-1">
                 {#each entry.files as file (file)}
                   <code
-                    class="min-w-0 rounded-xs bg-bg-2 px-space-1 py-0 wrap-anywhere type-code"
-                    >{file}</code
+                    class={wellVariants({
+                      look: "code",
+                      class: "rounded-xs px-space-1 py-0 wrap-anywhere",
+                    })}>{file}</code
                   >
                 {/each}
               </p>

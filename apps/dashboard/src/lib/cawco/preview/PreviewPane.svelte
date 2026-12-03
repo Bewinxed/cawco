@@ -16,6 +16,11 @@
   import { sideWords } from "@cawco/core/words/side";
   import { Portal } from "bits-ui";
   import type { Snippet } from "svelte";
+  import {
+    Alert,
+    AlertAction,
+    AlertTitle,
+  } from "#lib/components/ui/alert/index.js";
   import { BarItem, BarSegments } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import PendingContent, {
@@ -1636,37 +1641,42 @@
     <div
       data-slot="failure"
       data-pane-failure
-      class="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-x-space-3 gap-y-space-2 px-space-3 py-space-2 bg-bg border-t border-ui"
-      role="alert"
+      class="absolute inset-x-0 bottom-0 p-space-3"
       transition:appear
     >
-      <p
-        class="flex-1 basis-56 min-w-0 m-0 text-red text-base font-normal text-pretty wrap-anywhere"
-      >
-        {paneNotice.failure
-          ? paneNotice.failure.message
-          : paneNotice.paneRefused?.reason}
-      </p>
-      {#if paneNotice.failure?.again === "reload"}
-        <Button
-          label={commonWords.tryAgain}
-          onclick={previewFrame.retry}
-          pending={previewFrame.retrying}
-          pendingLabel={previewWords.reloading}
-          size="sm"
-          variant="neutral"
-        />
-      {:else if !paneNotice.failure && paneNotice.paneRefused}
-        <Button
-          data-again
-          label={commonWords.tryAgain}
-          onclick={paneNotice.rerun}
-          pending={paneNotice.rerunning}
-          pendingLabel={commonWords.tryingAgain}
-          size="sm"
-          variant="neutral"
-        />
-      {/if}
+      <Alert variant="destructive">
+        <AlertTitle
+          ><span class="text-pretty wrap-anywhere"
+            >{paneNotice.failure
+              ? paneNotice.failure.message
+              : paneNotice.paneRefused?.reason}</span
+          ></AlertTitle
+        >
+        {#if paneNotice.failure?.again === "reload" || (!paneNotice.failure && paneNotice.paneRefused)}
+          <AlertAction>
+            {#if paneNotice.failure?.again === "reload"}
+              <Button
+                label={commonWords.tryAgain}
+                onclick={previewFrame.retry}
+                pending={previewFrame.retrying}
+                pendingLabel={previewWords.reloading}
+                size="sm"
+                variant="neutral"
+              />
+            {:else if !paneNotice.failure && paneNotice.paneRefused}
+              <Button
+                data-again
+                label={commonWords.tryAgain}
+                onclick={paneNotice.rerun}
+                pending={paneNotice.rerunning}
+                pendingLabel={commonWords.tryingAgain}
+                size="sm"
+                variant="neutral"
+              />
+            {/if}
+          </AlertAction>
+        {/if}
+      </Alert>
     </div>
   {/if}
   {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph)}

@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
   import { transcriptWords } from "@cawco/core/words/transcript";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAudio } from "#lib/icons.js";
   import MediaPlayer from "../../tasks/MediaPlayer.svelte";
   import { blockMediaHere, namedFile } from "./block-media";
@@ -32,7 +33,11 @@
     </p>
   {:else if media.still}
     <p
-      class="mark-line m-0 flex min-h-control-md items-center gap-space-2 rounded-pill bg-bg-2 px-space-3 text-tx-2"
+      class={wellVariants({
+        look: "bar",
+        class:
+          "mark-line m-0 flex min-h-control-md items-center gap-space-2 py-0 text-tx-2",
+      })}
       data-slot="sound-still"
     >
       <IconAudio class="size-icon-md flex-none" />

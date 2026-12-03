@@ -167,9 +167,8 @@
           {#if clipped.has(at) || opened.has(at)}
             <!-- The line's words past its three lines, opened in place. -->
             <div class="flex justify-end">
-              <button
+              <Button
                 aria-expanded={opened.has(at)}
-                class="select-none px-space-2 py-0 rounded-sm border-none bg-transparent type-meta font-medium text-tx underline underline-offset-2 can-hover:hover:bg-ui press-tint focus-inset"
                 data-slot="change-more"
                 onclick={() => {
                   if (opened.has(at)) {
@@ -178,10 +177,12 @@
                     opened.add(at);
                   }
                 }}
-                type="button"
+                ring="inset"
+                size="xs"
+                variant="link"
               >
                 {opened.has(at) ? commentWords.less : commentWords.more}
-              </button>
+              </Button>
             </div>
           {/if}
         </li>
