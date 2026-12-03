@@ -2,11 +2,11 @@
 
 ## System
 - One source of truth: `apps/dashboard/src/lib/tokens/theme.css` declares every design token once, by hand, in Tailwind's `@theme`. Hold the whole set in your head:
-  - **Colour**, in two layers: the palette, raw steps named by hue and lightness (`--red-47`, `--neutral-17`) outside `@theme`, which no component names; and the roles in `@theme`, each pointing at its light and dark step. Flexoki's model (stephango.com/flexoki) on a neutral base: 8 base roles (`bg`, `bg-2` grounds; `ui`, `ui-2`, `ui-3` edges and the hover and pressed fills; `tx`, `tx-2`, `tx-3` text), 4 statuses (`danger`, `caution`, `success`, `live`), 8 labels (`label-red` … `label-magenta`), and Caw coral (`accent`, `on-accent`). A colour laid at a share is a role of its own (`highlight`, `veil`, `line`, `image-edge`, the shadow inks, a label's `-wash`), never a share a component picks. A status's fill is its own wash (a badge: its ink on a solid tint of it). Text roles and status inks hold 4.5:1 on both grounds. Plus 3 brand art pigments for Caw's art (`spark`, `paper`, `crow-ink`).
+  - **Colour**, in two layers: the palette, raw steps named by hue and lightness (`--red-47`, `--neutral-17`) outside `@theme`, which no component names; and the roles in `@theme`, each pointing at its light and dark step. Flexoki's model (stephango.com/flexoki) on a neutral base: 8 base roles (`bg`, `bg-2` grounds; `ui`, `ui-2`, `ui-3` edges and the hover and pressed fills; `tx`, `tx-2`, `tx-3` text), 5 statuses (`danger`, `caution`, `needs`, `success`, `live`), 8 labels (`label-red` … `label-magenta`), and Caw coral (`accent`, `on-accent`). A colour laid at a share is a role of its own (`highlight`, `veil`, `line`, `image-edge`, the shadow inks, a label's `-tint`), never a share a component picks. A status badge is its ink on a tint of that ink; a solid status tile is its `-fill` under `on-fill`. Text roles and status inks hold 4.5:1 on both grounds. Plus 3 brand art pigments for Caw's art (`spark`, `paper`, `crow-ink`).
   - **Typography**: 3 house faces (Geist, Geist Mono, Nunito wordmark), 2 UI weights (`normal` 400, `medium` 500 — never above 500), **4 sizes** (`sm` 12px, `base` 14px, `lg` 18px, `xl` 24px), **3 line-heights as 4px-grid lengths** (`sm` 16px, `base` 20px, `lg` 24px), and 2 trackings (`tight`, `caps`), driving **6 type roles** (`type-meta`, `type-code`, `type-body`, `type-label`, `type-title`, `type-kpi`).
-  - **4px spatial grid**: one base unit (`--spacing: 0.25rem`), 6 rhythm steps (`space-1/2/3/4/6/8` = 4–32px, every step ≥33% apart), and 9 semantic sizes (`icon-sm/md/lg`, `control-sm/md/lg`, `row-compact` 28px, `row` 40px stepping to 44px on coarse/phone, `measure` 72ch) — every length derived via `calc(var(--spacing) * n)`.
-  - **Shape, depth, motion & layout**: 5 radii (`xs` 4px, `sm` 8px, `lg` 12px, `xl` 16px, `pill`), one surface ladder (`surface`, `ui/elevated`: a surface stands a step above the one it opens in), 4 durations (`fast` 120ms, `base` 200ms, `slow` 320ms, `loop` 1000ms), 3 curves (`ease-out`, `ease-in-out`, `ease-drawer`), 2 breakpoints (`phone` 640px, `desk` 900px), 4 containers (`xs`, `sm`, `phone`, `desk`), 4 z-layers (`bar`, `sheet`, `float`, `top`), and 4 shared mechanics (`blur-glass`, `press-scale`, `pop-scale`, `breath-floor`).
-- **Rules for choosing**: Never add feature-named tokens or component-private dimensions to `theme.css`, and never smuggle them onto `:root` in `design.css`. A value either belongs to the system above or is derived from `--spacing` / system tokens inside the component that needs it (Tailwind's numeric scale `w-*`, `h-*`, `size-*` is valid for one-off component dimensions; rhythm `p/m/gap/space` stays on `space-*`). Never write `±1px` / `±2px` spacing arithmetic.
+  - **4px spatial grid**: one base unit (`--spacing: 0.25rem`), 6 rhythm steps (`space-1/2/3/4/6/8` = 4–32px, every step ≥33% apart), and 10 semantic sizes (`icon-sm/md/lg`, `control-xs/sm/md/lg`, `row-compact` 28px, `row` 40px stepping to 44px on coarse/phone, `measure` 72ch) — every length derived via `calc(var(--spacing) * n)`.
+  - **Shape, depth, motion & layout**: 5 radii (`xs` 4px, `sm` 8px, `lg` 12px, `xl` 16px, `pill`), one surface ladder (`surface`, `ui/elevated`: a surface stands a step above the one it opens in), 4 durations (`fast` 120ms, `base` 200ms, `slow` 320ms, `loop` 1000ms), 5 curves (`ease-out`, `ease-in-out`, `ease-drawer`, `ease-elastic`, `ease-spring`), 2 breakpoints (`phone` 640px, `desk` 900px), 5 containers (`xs`, `sm`, `phone`, `desk`, `tiles-pair`), 4 z-layers (`bar`, `sheet`, `float`, `top`), and 5 shared mechanics (`blur-glass`, `press-scale`, `pop-scale`, `breath-floor`, `dot-off`).
+- **Rules for choosing**: A value several places share is a token in `theme.css`, declared once from `--spacing` or system tokens, with a comment naming who reads it. A size only one component needs is written in that component on Tailwind's number scale (`w-*`, `h-*`, `size-*`); rhythm `p/m/gap/space` stays on `space-*`. Never write `±1px` / `±2px` spacing arithmetic.
 
 ## Flow
 - A flow happens where the person's attention already is, and the thing they acted on shows its own result.
@@ -19,20 +19,20 @@
 ## State
 - Show the system's state as it changes; a thing is done when the system says so.
 - Claim empty only once the data is known to be empty.
-- Running work shows a live mark and names what is running.
+- Running work shows a live mark (`LiveDot`, its status's dot-matrix glyph) and names what is running; a wait with no status turns the dot-matrix `Spinner`.
 - Live marks breathe in step; finished things are still.
 
 ## Empty states
 - An empty state's one action starts the work that would fill it, with the agent already asking and the words editable. Where that cannot start, it says why and offers the way by hand.
-- An empty that fills a panel takes the HIG form: its own figure centred over the words, a title saying what is missing, one line saying why and what to do next, one primary action and a secondary only where it helps. The words and actions keep one start edge.
+- An empty that fills a panel takes the HIG form at its room's top-start, one reading measure (60ch) wide: its own figure centred over the measure, a title saying what is missing, one line saying why and what to do next, one primary action and a neutral secondary only where it helps, the words and actions on the measure's start edge.
 - Its figure shows CawCo's own objects, literally, in the state its words say, in the isometric figure style. Caw is never drawn into it; where he has a part, the product's own Caw stands beside it.
-- An empty in one section of a larger page keeps its glyph; one in a strip, a list, a menu or a popover says what is missing on one line. Neither takes a figure.
+- An empty in one section of a larger page keeps its glyph; one in a strip, a list, a menu or a popover says what is missing on one line. Neither takes a figure, and its way is `neutral`.
 - No results offers Clear search, or Clear filter. Offline offers Try again and where to fix it. A real failure says it failed, with Try again or its way back, and never reads as an empty.
 
 ## Colour, focus and type
 - Colour appears only where it means something: the act, status, identity, focus, and data past a threshold.
-- Coral (`accent`) is the act: one per view, on the act the view is for. It also marks what is selected, focused or checked. Advice wears a badge; status wears a status hue.
-- Status: `danger` failed, `caution` needs you, `success` done, `live` working. A label (`label-<hue>`) is a hue picked to tell things apart (accounts, columns, charts) and means nothing else.
+- Coral (`accent`) is the act: one `primary` button per surface, on the act the surface is for. Every other button is `neutral`, or `ghost` where quiet, `destructive` (red ink, filled only under the pointer), `grant` or `link`. It also marks what is selected, focused or checked. Advice wears a badge; status wears a status hue.
+- Status: `danger` failed, `caution` warns, `needs` waits on you (yellow), `success` done, `live` working. A label (`label-<hue>`) is a hue picked to tell things apart (accounts, columns, charts) and means nothing else.
 - Status reads by glyph, then word, then hue.
 - The focus ring (`accent`) means focus. A text field shows focus by its caret and its frame's edge, with no ring.
 - The option chip is the one control that picks an answer. A setting that cannot change where it is shown is the same chip, sunk.
@@ -54,11 +54,11 @@
 - Lists of rows own their column tracks once (`ui/row`: `rows-grid` on the list, `row-cells` subgrid on each row), so lead marks, body text, controls, and `below` notes share rails across every row by construction.
 - Equal-option tile grids (`OptionTiles`) use `grid-rows-subgrid` (`row-span-2`) so names and notes align across every card in a row.
 - Text that is read starts on one left edge: anything longer than a title and two lines, or standing over cards, rows, chips or a field, takes the edge of what is under it.
-- A short block alone in open room may be centred, as one block.
+- A short block alone in open room stands at its room's top-start, one reading measure wide, its words on the measure's start edge.
 - A mark sits nearer its text than anything else. A picture is centred over what is drawn under it; a small glyph starts on its text's edge; in a row the mark sits in the row's lead column.
-- A block follows its surface: on the page's edge where the page reads from one, centred only in room with no edge of its own.
+- A block follows its surface: on the page's edge where the page reads from one, at its room's top-start where the room has no edge of its own.
 - A row carries at most four kinds of text: its name, the thing itself, quieter facts about it, and an unread fact at full ink. The name gives way first when room runs short.
-- A page's name is its bar's title. A bar's trailing group runs: actions on the view, More, the prominent action, Close.
+- A page's name is its bar's title. A bar's trailing group runs: actions on the view, More, the prominent action, Close. A dialog, sheet or drawer has one Close (`LayerClose`), last on its header line's trailing end.
 - The only card inside a card is the stat tile's well.
 
 ## Permissions
@@ -85,7 +85,7 @@
 - A phone or a finger: `mobile-native`.
 
 ## Where the rest is
-- Tokens: `apps/dashboard/src/lib/tokens/theme.css` (4px grid checked by `scripts/token-grid-check.ts`, WCAG contrast checked by `scripts/token-contrast-check.ts`).
+- Tokens: `apps/dashboard/src/lib/tokens/theme.css` (a raw length or colour refused by `scripts/lint/design/raw-values.mjs` and `scripts/lint/no-raw-css-values.grit`, WCAG contrast checked by `scripts/token-contrast-check.ts`).
 - Components: `apps/dashboard/src/lib/components/ui` (`Row`/`RowList` subgrid rows, `OptionTiles` row-subgrid cards, `Dialog`, `FluidTabs`, `IconToggle`).
 - Board: `apps/dashboard/src/lib/design-board/`, showing roles, scales, and core kit components in both schemes.
 - Checks: `bun run check`.
