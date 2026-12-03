@@ -32,18 +32,16 @@
   } = $props();
 </script>
 
-<div data-slot="caw-empty" class="mx-auto w-full max-w-182">
-  <EmptyState
-    actionWidth="fill"
-    caw={seat}
-    {line}
-    scene="board"
-    title="Nothing on the board yet"
-  >
-    {#snippet more()}
-      {#if starters.length > 0 && !open}
-        <StarterCards onpick={onstarter} {starters} />
-      {/if}
-    {/snippet}
-  </EmptyState>
-</div>
+<EmptyState
+  actionWidth="fill"
+  caw={seat}
+  {line}
+  scene="board"
+  title="Nothing on the board yet"
+>
+  {#snippet more()}
+    {#if starters.length > 0 && !open}
+      <StarterCards onpick={onstarter} {starters} />
+    {/if}
+  {/snippet}
+</EmptyState>

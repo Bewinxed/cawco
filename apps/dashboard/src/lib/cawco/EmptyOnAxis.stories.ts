@@ -1,9 +1,9 @@
 /**
- * The board's empty states (DESIGN.md, The Alignment Rule), in the
- * project page's pane inset (ProjectPaneFrame). On an empty board, Caw
- * alone centred over the column, the title, the line and the starters on
- * its left edge; before setup, Caw (or the folder glyph where he can't
- * start), the title, the line and the button centred as one block.
+ * The board's empty states, in the project page's pane inset
+ * (ProjectPaneFrame), each placed as the kit places every panel's empty
+ * (ui/empty): at the pane's top-start, one reading measure wide, its
+ * figure (Caw beside it where he can start) centred over that measure,
+ * the title, the line and the starters or the button on its start edge.
  */
 import { inProjectPane } from "#lib/cawco/project/pane-frame.js";
 import EmptyOnAxis from "./empty-on-axis-frame.svelte";

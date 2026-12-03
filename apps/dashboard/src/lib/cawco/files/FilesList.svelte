@@ -480,7 +480,6 @@
     <!-- What the skeleton stood in for, in its reveal (reveal). -->
     <div data-files-empty class="flex min-h-0 flex-1 flex-col" in:reveal>
       <EmptyState
-        class="flex-1"
         pad="pane"
         line="Pages, canvases, previews and the files you and the agent share collect here."
         scene="files"

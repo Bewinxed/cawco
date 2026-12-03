@@ -1183,77 +1183,72 @@
         <!-- Create routine: the form in the empty state's place. -->
         <div class="max-w-182">{@render routineForm()}</div>
       {:else if canTalk}
-        <!-- The routines ledger's figure with Caw beside it, centred over
-             what is drawn under them (DESIGN.md's The Alignment Rule); the
-             title, the line, the chips and his composer start on the
-             column's one left edge, as on the empty board and Decisions. -->
-        <div data-slot="caw-empty" class="mx-auto w-full max-w-182">
-          <EmptyState
-            actionWidth="fill"
-            line={words.emptyCaw(project.name)}
-            scene="routines"
-            title={words.empty}
-          >
-            {#snippet caw()}
-              <div
-                data-slot="caw-80"
-                data-share="caw:{project.id}"
-                out:sitDown|global
-              >
-                <CawSeat
-                  {lead}
-                  projectId={project.id}
-                  projectName={project.name}
-                  size={80}
-                />
-              </div>
-            {/snippet}
-            {#snippet more()}
-              <!-- The starters as the kit's option chips, a press putting its
+        <!-- The routines ledger's figure with Caw beside it; the title, the
+             line, the chips and his composer under them (the kit places
+             it: ui/empty, One measure). -->
+        <EmptyState
+          actionWidth="fill"
+          line={words.emptyCaw(project.name)}
+          scene="routines"
+          title={words.empty}
+        >
+          {#snippet caw()}
+            <div
+              data-slot="caw-80"
+              data-share="caw:{project.id}"
+              out:sitDown|global
+            >
+              <CawSeat
+                {lead}
+                projectId={project.id}
+                projectName={project.name}
+                size={80}
+              />
+            </div>
+          {/snippet}
+          {#snippet more()}
+            <!-- The starters as the kit's option chips, a press putting its
                    words in the composer under them, unsent. -->
-              <div class="flex w-full flex-col gap-space-3">
-                {#if starters.length > 0 || offered}
-                  <ul
-                    data-slot="routine-starters"
-                    aria-label={words.startersLabel}
-                    class={chipsVariants({
-                      class: "m-0 list-none p-0",
-                    })}
-                  >
-                    {#each starters as starter (starter.text)}
-                      {@render chip(starter.glyph, starter.text, () =>
-                        pick(starter.text)
-                      )}
-                    {/each}
-                    {#if offered}
-                      <!-- Caw's suggestion, after the project's own. -->
-                      {@render chip("routine", words.trimAsk, suggest)}
-                    {/if}
-                  </ul>
-                {/if}
-                {@render composer(true)}
-              </div>
-            {/snippet}
-          </EmptyState>
-        </div>
+            <div class="flex w-full flex-col gap-space-3">
+              {#if starters.length > 0 || offered}
+                <ul
+                  data-slot="routine-starters"
+                  aria-label={words.startersLabel}
+                  class={chipsVariants({
+                    class: "m-0 list-none p-0",
+                  })}
+                >
+                  {#each starters as starter (starter.text)}
+                    {@render chip(starter.glyph, starter.text, () =>
+                      pick(starter.text)
+                    )}
+                  {/each}
+                  {#if offered}
+                    <!-- Caw's suggestion, after the project's own. -->
+                    {@render chip("routine", words.trimAsk, suggest)}
+                  {/if}
+                </ul>
+              {/if}
+              {@render composer(true)}
+            </div>
+          {/snippet}
+        </EmptyState>
       {:else}
         <!-- Caw makes routines and can't start (The Empty Starts Work
              Rule's second sentence): the line says what the page is for, his
              reason stands in its own line over the way by hand, the routine
              form in this place, as every can't-start empty state has it. -->
-        <div class="max-w-182">
-          <EmptyState
-            byHand={{
-              expanded: making,
-              label: words.createRoutine,
-              onclick: openForm,
-            }}
-            cant={cawProblem ?? CAW_NO_MACHINE}
-            line={words.emptyWhat(project.name)}
-            scene="routines"
-            title={words.empty}
-          />
-        </div>
+        <EmptyState
+          byHand={{
+            expanded: making,
+            label: words.createRoutine,
+            onclick: openForm,
+          }}
+          cant={cawProblem ?? CAW_NO_MACHINE}
+          line={words.emptyWhat(project.name)}
+          scene="routines"
+          title={words.empty}
+        />
       {/if}
     </div>
   {:else}

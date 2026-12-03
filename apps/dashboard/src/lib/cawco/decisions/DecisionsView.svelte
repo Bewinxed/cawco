@@ -4,9 +4,9 @@
    * The project page's Decisions tab: its decision pages as one list
    * (DecisionsList, the owner's pick of 10-24), each row opening its page in
    * this same pane (DecisionPage), and its back symbol returning to the
-   * list. Empty, Caw stands centred over the column, the title, the why and
-   * the starters on its left edge, a press asking him for a page in his
-   * panel (Empty Starts Work; The Alignment Rule); while the list is first
+   * list. Empty, its figure with Caw beside it, the title, the why and the
+   * starters, placed as the kit places every panel's empty (ui/empty), a
+   * press asking him for a page in his panel (Empty Starts Work); while the list is first
    * read, its frame's skeleton stands (The Claim Of Nothing Rule). The page
    * and the card live in the URL.
    */
@@ -134,32 +134,30 @@
             />
           </div>
         {:else if empty && canTalk}
-          <div class="mx-auto w-full max-w-182" data-slot="first-use">
-            <EmptyState
-              actionWidth="fill"
-              line={words.emptyCaw}
-              scene="decisions"
-              title={words.empty}
-            >
-              {#snippet caw()}
-                <div
-                  data-slot="caw-80"
-                  data-share="caw:{projectId}"
-                  out:sitDown|global
-                >
-                  <CawSeat {lead} {projectId} {projectName} size={80} />
-                </div>
-              {/snippet}
-              {#snippet more()}
-                <!-- The ask is a starter: it opens his panel with its words
-                     in his composer, nothing sent. -->
-                <StarterCards
-                  onpick={(text) => lead.ask(text, "decisions")}
-                  {starters}
-                />
-              {/snippet}
-            </EmptyState>
-          </div>
+          <EmptyState
+            actionWidth="fill"
+            line={words.emptyCaw}
+            scene="decisions"
+            title={words.empty}
+          >
+            {#snippet caw()}
+              <div
+                data-slot="caw-80"
+                data-share="caw:{projectId}"
+                out:sitDown|global
+              >
+                <CawSeat {lead} {projectId} {projectName} size={80} />
+              </div>
+            {/snippet}
+            {#snippet more()}
+              <!-- The ask is a starter: it opens his panel with its words
+                   in his composer, nothing sent. -->
+              <StarterCards
+                onpick={(text) => lead.ask(text, "decisions")}
+                {starters}
+              />
+            {/snippet}
+          </EmptyState>
         {:else if empty}
           <div data-slot="state">
             <EmptyState

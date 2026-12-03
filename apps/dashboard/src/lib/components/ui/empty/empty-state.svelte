@@ -9,13 +9,16 @@
    *
    * `scene`, the block that fills a panel alone: the HIG empty state
    * (Apple's ContentUnavailableView): its own figure (ui/empty scenes.ts),
-   * centred over the words (DESIGN.md: "A picture is centred over what is
-   * drawn under it"), then the title, one line saying why and what to do
-   * next, and its primary action with a secondary only where it helps; the
-   * words and the actions on one start edge, 8px apart (the owner's pins:
-   * "the subtitle needs to be left aligned with the title"; "I didn't say
-   * center the whole block!"). The block takes its words' width, or its
-   * column's where its action fills it, and its surface places it.
+   * then the title, one line saying why and what to do next, and its
+   * primary action with a secondary only where it helps. It places itself,
+   * so no caller does (the owner's pick, One measure, on the Empty state
+   * placement graph, 2026-12-03): it stands at its room's top-start, one
+   * reading measure wide, its figure centred over that measure and the
+   * words and the actions on its start edge, 8px apart (his pins: "the
+   * subtitle needs to be left aligned with the title"; "I didn't say
+   * center the whole block!"; board pin 48, "some illustrations are on the
+   * left and some are centered"). The measure is fixed, never its words'
+   * width, so every figure stands at the same place in every room.
    *
    * `icon`, an empty inside one section of a larger page or form (a
    * page's skills group, a form's machines): the glyph in the lead column
@@ -34,7 +37,10 @@
     base: "py-space-6 text-start",
     variants: {
       look: {
-        scene: "grid max-w-full justify-items-start gap-space-2",
+        // At its room's top-start whatever the room's own alignment; the
+        // measure is its inner column (`empty-measure`), so a pad stands
+        // outside it.
+        scene: "me-auto w-full min-w-0 self-start justify-self-start",
         lead: "lead-grid lead-hang",
         inline:
           "mark-line flex flex-row flex-wrap items-center gap-x-space-2 gap-y-space-1 py-0",
@@ -43,12 +49,7 @@
         pane: "px-space-6",
         transcript: "px-space-6 max-desk:px-space-4",
       },
-      actionWidth: { fill: "" },
     },
-    compoundVariants: [
-      { look: "scene", actionWidth: "fill", class: "w-full" },
-      { look: "scene", actionWidth: undefined, class: "w-fit" },
-    ],
   });
 
   /**
@@ -64,7 +65,9 @@
         lead: "mt-space-4",
         inline: "flex-none",
       },
-      actionWidth: { fill: "flex-col items-stretch self-stretch" },
+      actionWidth: {
+        fill: "flex-col items-stretch self-stretch justify-self-stretch",
+      },
     },
   });
 
@@ -99,10 +102,8 @@
     variant: "primary" | "neutral";
   }
 
-  type EmptyStateLooks = Pick<
-    VariantProps<typeof emptyStateVariants>,
-    "pad" | "actionWidth"
-  >;
+  type EmptyStateLooks = Pick<VariantProps<typeof emptyStateVariants>, "pad"> &
+    Pick<VariantProps<typeof emptyActionVariants>, "actionWidth">;
 </script>
 
 <script lang="ts">
@@ -385,7 +386,7 @@
        skeleton hands over keeps the hand-over's own fade. -->
   <div
     class={cn(
-      emptyStateVariants({ look: "scene", pad, actionWidth }),
+      emptyStateVariants({ look: "scene", pad }),
       "motion-safe:not-in-data-[slot=skeleton-of]:animate-fade-in",
       className
     )}
@@ -394,35 +395,42 @@
     data-slot="empty"
     {...restProps}
   >
-    <!-- The figure, centred over the words, Caw beside it on its ground
-         line where he has a part; never wider than the block. -->
+    <!-- One reading measure: the figure centred over it, the words and the
+         ways on its start edge. -->
     <div
-      class="mb-space-2 flex max-w-full items-end gap-space-3 justify-self-center"
-      data-slot="empty-figure"
+      class="grid w-full max-w-ch-60 justify-items-start gap-space-2"
+      data-slot="empty-measure"
     >
-      <div class="min-w-0"><EmptyFigure svg={figureOf(scene)} /></div>
-      {#if caw}
-        <div class="flex-none">{@render caw()}</div>
-      {/if}
-    </div>
-    <!-- The title in the title role, the why in muted body, each at the
-         short reading measure; a name with no break in it (a view's, a
-         filter's) breaks rather than pushing the block past its column. -->
-    <p
-      class="max-w-ch-60 type-title text-tx text-balance wrap-anywhere"
-      data-slot="empty-title"
-    >
-      {title}
-    </p>
-    {#if line}
-      <p
-        class="max-w-ch-60 type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
-        data-slot="empty-line"
+      <!-- The figure, Caw beside it on its ground line where he has a part;
+           never wider than the measure. -->
+      <div
+        class="mb-space-2 flex max-w-full items-end gap-space-3 justify-self-center"
+        data-slot="empty-figure"
       >
-        {@render why()}
+        <div class="min-w-0"><EmptyFigure svg={figureOf(scene)} /></div>
+        {#if caw}
+          <div class="flex-none">{@render caw()}</div>
+        {/if}
+      </div>
+      <!-- The title in the title role, the why in muted body; a name with no
+           break in it (a view's, a filter's) breaks rather than pushing the
+           block past its measure. -->
+      <p
+        class="type-title text-tx text-balance wrap-anywhere"
+        data-slot="empty-title"
+      >
+        {title}
       </p>
-    {/if}
-    {@render ways()}
+      {#if line}
+        <p
+          class="type-body text-tx-2 text-pretty wrap-anywhere [&_code]:type-label"
+          data-slot="empty-line"
+        >
+          {@render why()}
+        </p>
+      {/if}
+      {@render ways()}
+    </div>
   </div>
 {:else if inline}
   <!-- mark-line: the strip's one line is a mark line through emptyStateVariants' `inline` look -->

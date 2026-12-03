@@ -1288,11 +1288,12 @@
     <div
       data-slot="down"
       data-unopened
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         kind="offline"
         retry={() => {
           previewReach.addressTries += 1;
@@ -1311,11 +1312,12 @@
          own cause, its fix, and where to switch how previews are reached. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         kind="offline"
         retry={() => {
           previewReach.probe += 1;
@@ -1339,11 +1341,12 @@
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}
@@ -1372,12 +1375,13 @@
     <!-- On its way past the time its stage is given: never an endless cover. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       data-never-drawn
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}
@@ -1412,11 +1416,12 @@
     <div
       data-slot="down"
       data-down="unrecorded"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         actionSize="sm"
         {...askAgain(
           previewWords.unrecordedAskWords(paneSubject.artifact?.title ?? "")
@@ -1450,12 +1455,13 @@
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     <div
       data-slot="down"
-      class="absolute inset-0 overflow-auto px-space-6 pt-(--side-room,0px) bg-bg-2"
+      class="absolute inset-0 overflow-auto pt-(--side-room,0px) bg-bg-2"
       data-not-loaded
       role="alert"
       transition:appear
     >
       <EmptyState
+        pad="pane"
         actionSize="sm"
         kind="failed"
         retry={previewFrame.retry}

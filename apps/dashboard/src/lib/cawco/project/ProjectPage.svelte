@@ -1933,17 +1933,15 @@
          own, never the refusal it has not had (a quick read drew "Tasks are
          not available" for a beat on every open from the rail). -->
   {:else if !board.list}
-    <div class="max-w-measure">
-      <EmptyState
-        kind="offline"
-        line={unread ??
-          `The tasks for ${project?.name ?? "this project"} couldn't be read. Nothing was changed.`}
-        retry={readAgain}
-        retrying={rereading}
-        scene="board-unread"
-        title="Tasks are not available"
-      />
-    </div>
+    <EmptyState
+      kind="offline"
+      line={unread ??
+        `The tasks for ${project?.name ?? "this project"} couldn't be read. Nothing was changed.`}
+      retry={readAgain}
+      retrying={rereading}
+      scene="board-unread"
+      title="Tasks are not available"
+    />
   {:else if notSetUp && !adding && drafting}
     <SetupBoard
       aim={draft.aim}
@@ -1996,7 +1994,7 @@
           />
         </div>
       {:else}
-        <div class="max-w-measure" in:reveal>
+        <div in:reveal>
           <EmptyState
             line="Add a task by hand while Caw can’t start."
             scene="board"
