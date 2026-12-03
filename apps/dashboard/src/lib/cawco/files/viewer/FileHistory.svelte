@@ -44,7 +44,7 @@
 
 <section
   aria-label={fileCardWords.copies}
-  class="border-y border-border-hairline"
+  class="border-y border-ui"
   data-slot="file-history"
 >
   {#if copies.state === "reading"}
@@ -53,24 +53,24 @@
       <Skeleton class="w-1/2" line="body" />
     </div>
   {:else if copies.state === "unread"}
-    <p class="m-0 py-space-3 type-body text-ink-muted">
+    <p class="m-0 py-space-3 type-body text-tx-2">
       {copies.why}
     </p>
   {:else}
     <ol class="m-0 list-none p-0">
       {#each copies.copies as copy, at (copy.sha)}
         <li
-          class="flex flex-col gap-space-1 border-border-hairline py-space-3 not-first:border-t"
+          class="flex flex-col gap-space-1 border-ui py-space-3 not-first:border-t"
           data-copy={copy.sha}
         >
           <div class="flex min-w-0 items-center gap-space-3">
-            <div class="flex min-w-0 flex-1 flex-col gap-space-row">
-              <span class="min-w-0 wrap-break-word type-label text-ink-strong"
+            <div class="flex min-w-0 flex-1 flex-col gap-space-1">
+              <span class="min-w-0 wrap-break-word type-label text-tx"
                 >{copy.subject}</span
               >
-              <span class="type-meta num text-ink-muted">
+              <span class="type-meta num text-tx-2">
                 {copy.by}, {formatTimestamp(new Date(copy.at))}
-                <span class="font-mono liga-none text-ink-subtle"
+                <span class="font-mono liga-none text-tx-2"
                   >{shortSha(copy.sha)}</span
                 >
               </span>
@@ -92,16 +92,15 @@
             {/if}
           </div>
           {#if refused?.sha === copy.sha}
-            <p class="m-0 type-meta text-status-fail-ink" role="alert">
+            <p class="m-0 type-meta text-danger" role="alert">
               {refused.why}
             </p>
           {/if}
         </li>
       {/each}
       {#if copies.copies.length === 1}
-        <li class="border-t border-border-hairline py-space-3">
-          <span class="type-meta text-ink-muted">{fileCardWords.noEarlier}</span
-          >
+        <li class="border-t border-ui py-space-3">
+          <span class="type-meta text-tx-2">{fileCardWords.noEarlier}</span>
         </li>
       {/if}
     </ol>

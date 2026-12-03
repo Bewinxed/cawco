@@ -32,7 +32,7 @@
 
 <a
   aria-current={open ? "page" : undefined}
-  class="group/file mark-line press-tint type-label inline-flex min-h-c-btn-h-sm max-w-full items-center gap-space-2 rounded-sm border border-border-control bg-surface-raised px-space-3 py-space-1 text-ink-strong no-underline transition-[background-color] duration-(--duration-control) ease-out hover:bg-surface-hover focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-focus-ring focus-visible:outline-offset-(--focus-ring-offset) aria-current-page:bg-selected-bg aria-current-page:text-selected-ink"
+  class="group/file mark-line press-tint type-label inline-flex min-h-c-btn-h-sm max-w-full items-center gap-space-2 rounded-sm border border-ui-2 bg-bg px-space-3 py-space-1 text-tx no-underline transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2 aria-current-page:bg-ui aria-current-page:text-selected-ink"
   data-deliverable={file.path}
   {href}
   onclick={onopen}
@@ -40,7 +40,7 @@
 >
   <Glyph
     aria-hidden="true"
-    class="size-icon-md flex-none text-ink-muted group-aria-current-page/file:text-selected-icon"
+    class="size-icon-md flex-none text-tx-2 group-aria-current-page/file:text-selected-icon"
   />
   <bdi class="min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap"
     >{file.name}</bdi

@@ -235,7 +235,7 @@
           data-project-page
           data-safe-bottom
           data-slot="project-page"
-          style:--bar-reach={"calc(var(--spacing-c-composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
+          style:--bar-reach={"calc(var(--composer-panel) + var(--spacing-space-4) + var(--safe-bottom) + var(--spacing-space-3))"}
         >
           <ProjectHead
             {lead}
@@ -249,7 +249,7 @@
             setup={null}
           />
           <div
-            class="flex w-full min-w-0 ps-space-7 pe-space-6 pb-space-4 max-desk:ps-space-5 max-desk:pe-space-5 max-phone:hidden"
+            class="flex w-full min-w-0 ps-space-7 pe-space-6 pb-space-4 max-desk:ps-space-4 max-desk:pe-space-4 max-phone:hidden"
           >
             <ViewTabs
               current="home"

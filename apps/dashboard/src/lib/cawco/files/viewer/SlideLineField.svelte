@@ -91,7 +91,7 @@
     />
     <!-- Save's room is kept while the line is as the deck has it, so the
          field holds its width as typing starts. -->
-    <span class="flex h-c-input-h w-16 flex-none items-center justify-center">
+    <span class="flex h-control-md w-16 flex-none items-center justify-center">
       {#if saving}
         <Spinner aria-label={fileCardWords.saving} role="status" tone="muted" />
       {:else if dirty}
@@ -102,7 +102,7 @@
     </span>
   </div>
   {#if refused}
-    <p class="m-0 type-meta text-error-11" id="{id}-refused" role="alert">
+    <p class="m-0 type-meta text-danger" id="{id}-refused" role="alert">
       {refused}
     </p>
   {/if}

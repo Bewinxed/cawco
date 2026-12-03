@@ -44,7 +44,7 @@
       <bdi class="font-mono liga-none wrap-anywhere">{clash.copy}</bdi></span
     >
     {#if refused}
-      <span class="text-status-fail-ink" role="alert">{refused}</span>
+      <span class="text-danger" role="alert">{refused}</span>
     {/if}
     <span class="mt-space-2 flex flex-wrap gap-space-2">
       <Button

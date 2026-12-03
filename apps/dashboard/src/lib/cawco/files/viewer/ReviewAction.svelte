@@ -64,7 +64,7 @@
     {/each}
   </div>
   {#if refused}
-    <p class="m-0 type-meta text-error-11" role="alert">
+    <p class="m-0 type-meta text-danger" role="alert">
       {refused}
     </p>
   {/if}

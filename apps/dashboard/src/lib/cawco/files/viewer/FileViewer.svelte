@@ -174,19 +174,19 @@
     data-folder-file={path}
   >
     <div
-      class="flex flex-none flex-col gap-space-3 px-space-5 pt-space-1 pb-space-3"
+      class="flex flex-none flex-col gap-space-3 px-space-4 pt-space-1 pb-space-3"
       data-slot="file-facts"
     >
       <div class="flex min-w-0 flex-col gap-space-1">
         <!-- Its path, which the bar names by the file alone: words to read
              and copy, wrapping where it runs long. -->
         <bdi
-          class="type-meta font-mono liga-none wrap-anywhere text-ink-subtle"
+          class="type-meta font-mono liga-none wrap-anywhere text-tx-2"
           data-slot="page-path">{path}</bdi
         >
         {#if latest}
           <p
-            class="m-0 type-meta num text-ink-muted"
+            class="m-0 type-meta num text-tx-2"
             data-slot="provenance"
             title={new Date(latest.at).toLocaleString()}
           >

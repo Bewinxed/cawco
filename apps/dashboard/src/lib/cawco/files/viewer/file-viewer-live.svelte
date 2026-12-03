@@ -128,9 +128,7 @@
   );
 </script>
 
-<div
-  class="flex h-dvh min-h-0 w-full flex-col bg-surface-page p-space-4 max-desk:p-0"
->
+<div class="flex h-dvh min-h-0 w-full flex-col bg-bg p-space-4 max-desk:p-0">
   <FileViewer
     clash={kept}
     {copies}

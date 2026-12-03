@@ -162,7 +162,7 @@
         comments: { cards: margin, markers: true },
         enableTextSelection: true,
         background: "transparent",
-        pageShadow: "0 0 0 1px var(--color-border-hairline)",
+        pageShadow: "0 0 0 1px var(--color-ui)",
         gap: SIDE_PX,
         paddingTop: SIDE_PX,
         refitOnResize: false,
@@ -214,17 +214,17 @@
   {#if onEdit && changes.length > 0}
     <Collapsible.Root bind:open={changesOpen}>
       <div
-        class="flex-none border-t border-border-hairline bg-surface-raised px-space-3 py-space-1"
+        class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
         data-slot="changes"
       >
         <Collapsible.Trigger class="group w-full" look="fold">
           <IconChevronRight
             aria-hidden="true"
-            class="size-icon-sm flex-none transition-[transform] duration-(--duration-control) ease-out group-state-open:transform-(--chev-turn)"
+            class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
             style="--chev-turn: rotate(90deg)"
           />
           <span>{fileCardWords.changes}</span>
-          <span class="num text-ink-muted">{changes.length}</span>
+          <span class="num text-tx-2">{changes.length}</span>
         </Collapsible.Trigger>
         <Collapsible.Content fade reveal>
           <ol
@@ -233,11 +233,11 @@
             {#each changes as change (change.key)}
               <li class="flex items-start gap-space-3" data-change={change.key}>
                 <div
-                  class="flex min-w-0 flex-1 flex-col gap-space-row"
+                  class="flex min-w-0 flex-1 flex-col gap-space-1"
                   id="doc-change-{change.key}"
                 >
-                  <span class="type-meta num text-ink-muted">
-                    <span class="type-label text-ink-strong"
+                  <span class="type-meta num text-tx-2">
+                    <span class="type-label text-tx"
                       >{change.author ?? fileCardWords.someone}</span
                     >
                     {fileCardWords.changeKind(change.kind)}
@@ -249,8 +249,8 @@
                     class={[
                       "m-0 max-w-measure type-body whitespace-pre-wrap wrap-anywhere",
                       change.kind === "deletion" || change.kind === "moveFrom"
-                        ? "text-ink-muted line-through"
-                        : "text-ink-strong",
+                        ? "text-tx-2 line-through"
+                        : "text-tx",
                     ]}
                   >
                     {change.text}
@@ -300,17 +300,17 @@
   {#if comments.length > 0 && (onEdit || !inMargin)}
     <Collapsible.Root bind:open={commentsOpen}>
       <div
-        class="flex-none border-t border-border-hairline bg-surface-raised px-space-3 py-space-1"
+        class="flex-none border-t border-ui bg-bg px-space-3 py-space-1"
         data-slot="comments"
       >
         <Collapsible.Trigger class="group w-full" look="fold">
           <IconChevronRight
             aria-hidden="true"
-            class="size-icon-sm flex-none transition-[transform] duration-(--duration-control) ease-out group-state-open:transform-(--chev-turn)"
+            class="size-icon-sm flex-none transition-[transform] duration-(--duration-fast) ease-out group-state-open:transform-(--chev-turn)"
             style="--chev-turn: rotate(90deg)"
           />
           <span>{fileCardWords.comments}</span>
-          <span class="num text-ink-muted">{comments.length}</span>
+          <span class="num text-tx-2">{comments.length}</span>
         </Collapsible.Trigger>
         <Collapsible.Content fade reveal>
           <ol
@@ -325,11 +325,11 @@
                 data-comment={comment.id}
               >
                 <div
-                  class="flex min-w-0 flex-1 flex-col gap-space-row"
+                  class="flex min-w-0 flex-1 flex-col gap-space-1"
                   id="doc-comment-{comment.id}"
                 >
-                  <span class="type-meta num text-ink-muted">
-                    <span class="type-label text-ink-strong"
+                  <span class="type-meta num text-tx-2">
+                    <span class="type-label text-tx"
                       >{comment.author ?? fileCardWords.someone}</span
                     >
                     {#if comment.date}
@@ -337,7 +337,7 @@
                     {/if}
                   </span>
                   <p
-                    class="m-0 max-w-measure type-body whitespace-pre-wrap text-ink-strong"
+                    class="m-0 max-w-measure type-body whitespace-pre-wrap text-tx"
                   >
                     {comment.text}
                   </p>
@@ -367,7 +367,7 @@
   {/if}
   {#if pages > 0}
     <p
-      class="m-0 flex-none border-t border-border-hairline px-space-5 py-space-2 type-meta num text-ink-muted"
+      class="m-0 flex-none border-t border-ui px-space-4 py-space-2 type-meta num text-tx-2"
       data-slot="page-count"
     >
       {fileCardWords.pageOf(page, pages)}

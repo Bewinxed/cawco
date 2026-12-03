@@ -121,7 +121,7 @@
 </script>
 
 <div
-  class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-space-5"
+  class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-space-4"
   data-slot="pdf-view"
 >
   <ol
@@ -137,7 +137,7 @@
       <li>
         <canvas
           aria-label={fileCardWords.pageOf(at + 1, sizes.length)}
-          class="block aspect-(--page-ratio) w-full rounded-xs bg-surface-raised ring-1 ring-border-hairline"
+          class="block aspect-(--page-ratio) w-full rounded-xs bg-bg ring-1 ring-ui"
           data-slot="pdf-page"
           role="img"
           style:--page-ratio={size.width / size.height}

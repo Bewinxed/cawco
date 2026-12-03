@@ -55,11 +55,11 @@
 >
   {#if plain}
     <pre
-      class="m-0 p-space-5 font-mono liga-none text-size-code wrap-anywhere whitespace-pre-wrap text-ink-strong"
+      class="m-0 p-space-4 font-mono liga-none text-sm wrap-anywhere whitespace-pre-wrap text-tx"
       in:reveal>{text}</pre>
   {:else}
     {#if !drawn}
-      <div class="flex flex-col gap-space-2 p-space-5">
+      <div class="flex flex-col gap-space-2 p-space-4">
         <Skeleton class="w-2/3" line="body" />
         <Skeleton class="w-1/2" line="body" />
       </div>
