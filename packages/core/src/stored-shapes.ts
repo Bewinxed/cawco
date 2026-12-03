@@ -6105,6 +6105,87 @@ const TranscriptAnswerShape = declared(
 export const TranscriptAnswerSchema = TranscriptAnswerShape;
 export type TranscriptAnswerOutput = z.output<typeof TranscriptAnswerShape>;
 
+const LogCellShape = declared(
+  z.union([z.string(), z.number()]).nullable(),
+  "LogCell",
+  "packages/jsonl-parser/src/log-query.ts"
+);
+export type LogCellOutput = z.output<typeof LogCellShape>;
+
+const LogWordsShape = declared(
+  z.object({
+    author: z.string(),
+    context: z.string().optional(),
+    output: z.string().nullable(),
+    role: z.string(),
+    text: z.string(),
+    thinking: z.string().nullable(),
+    tools: z.string().nullable(),
+  }),
+  "LogWords",
+  "packages/jsonl-parser/src/log-query.ts"
+);
+export type LogWordsOutput = z.output<typeof LogWordsShape>;
+
+const LogRowsShape = declared(
+  z.object({
+    columns: z.array(z.string()),
+    hasMore: z.boolean(),
+    rows: z.array(z.array(LogCellShape)),
+    words: z.array(LogWordsShape.nullable()).optional(),
+  }),
+  "LogRows",
+  "packages/jsonl-parser/src/log-query.ts"
+);
+export type LogRowsOutput = z.output<typeof LogRowsShape>;
+
+const LogHeldShape = declared(
+  z.object({
+    last: z.string().nullable(),
+    first: z.string().nullable(),
+    records: z.number(),
+    sample: z.number(),
+    toolsMore: z.number(),
+    values: z.record(
+      z.enum(["author", "harness", "model", "tool"]),
+      z.array(z.tuple([z.string(), z.number()]))
+    ),
+  }),
+  "LogHeld",
+  "packages/jsonl-parser/src/log-query.ts"
+);
+export type LogHeldOutput = z.output<typeof LogHeldShape>;
+
+const TranscriptLogResultShape = declared(
+  z.union([
+    z.object({ kind: z.literal("failed"), message: z.string() }),
+    z.intersection(z.object({ kind: z.literal("rows") }), LogRowsShape),
+    z.intersection(z.object({ kind: z.literal("held") }), LogHeldShape),
+  ]),
+  "TranscriptLogResult",
+  "packages/core/src/find.ts"
+);
+export type TranscriptLogResultOutput = z.output<
+  typeof TranscriptLogResultShape
+>;
+
+const TranscriptLogAnswerShape = declared(
+  z.object({
+    catchingUp: z.boolean(),
+    indexedThrough: z.number(),
+    queryMs: z.number(),
+    result: TranscriptLogResultShape,
+    syncMs: z.number(),
+    unreadTranscripts: z.number(),
+  }),
+  "TranscriptLogAnswer",
+  "packages/core/src/find.ts"
+);
+export const TranscriptLogAnswerSchema = TranscriptLogAnswerShape;
+export type TranscriptLogAnswerOutput = z.output<
+  typeof TranscriptLogAnswerShape
+>;
+
 const PlaceKindShape = declared(
   z.union([DocAuthorShape.exclude(["injected"]), z.literal("output")]),
   "PlaceKind",

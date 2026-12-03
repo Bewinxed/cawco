@@ -385,6 +385,24 @@ const ARGS: {
     }),
   ]),
   abandon: tuple([text]),
+  queryTranscripts: tuple([
+    object({
+      author: optional(TranscriptAuthor),
+      before: optional(text),
+      describe: optional(literal(true)),
+      limit: count,
+      offset: count,
+      query: optional(text),
+      scope: object({
+        held: array(tuple([text, text, nullable(text)])),
+        heldOnly: optional(boolean()),
+        leftOut: texts,
+        machineId: text,
+      }),
+      since: optional(text),
+      sql: optional(text),
+    }),
+  ]),
   transcriptTurns: tuple([
     object({
       at: optional(count),

@@ -27,6 +27,8 @@ import { ElysiaStatus, problem, t } from "elysia";
 import type { ViewsThread } from "./views/client";
 import type {
   FindRequest as EngineRequest,
+  LogPage,
+  LogRequest,
   WaitingFrom,
 } from "./views/find-engine";
 import { DEFAULT_LIMIT } from "./views/pages";
@@ -106,6 +108,17 @@ export const createFind = (deps: FindDeps) => {
       deps.settle();
       return views.withRequest(signal, (requestId) =>
         views.listing({ live: deps.live(), request: { ...asked, requestId } })
+      );
+    },
+    /** An agent's statement or `describe`, asked of the machines (views/find-engine.ts `logQuery`). */
+    logQuery(
+      request: Omit<LogRequest, "requestId"> & { signal: AbortSignal }
+    ): Promise<LogPage> {
+      const { signal, ...asked } = request;
+      signal.throwIfAborted();
+      deps.settle();
+      return views.withRequest(signal, (requestId) =>
+        views.logQuery({ live: deps.live(), request: { ...asked, requestId } })
       );
     },
     /** What waits on the person's eyes (views/find-engine.ts `waiting`). */

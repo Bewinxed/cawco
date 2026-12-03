@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
  * a table of the connection's own, in memory (`temp_store`), with the
  * index's columns and tokenizer, holding the moments of one search at a time.
  */
-const MARKING = `
+export const MARKING = `
 CREATE VIRTUAL TABLE IF NOT EXISTS temp.marking USING fts5(
   text, thinking, tools, output,
   tokenize='porter unicode61'
@@ -259,7 +259,7 @@ const AUTHOR_WEIGHT: Record<DocAuthor, number> = {
  * tool's name for less still, and what a tool answered least: it is long and
  * repeats what was said about it. Our own call.
  */
-const COLUMN_WEIGHTS = "1.0, 0.35, 0.25, 0.2";
+export const COLUMN_WEIGHTS = "1.0, 0.35, 0.25, 0.2";
 
 /** The columns a search reads unless it asks for what tools answered too. */
 const SAID_COLUMNS = "{text thinking tools}";
@@ -489,7 +489,7 @@ export type TurnsAnswer =
 /** The shortest start of a record's id that `turns` takes for it: a handle's eight characters, less a margin. */
 const DOC_ID_PREFIX_MIN = 6;
 /** Each column of a turn `turns` answers, cut to this: the hub shows 2,000 characters of one at most. */
-const TURN_CHARS = 8000;
+export const TURN_CHARS = 8000;
 /**
  * How many records a walk through the time order reads for one side of
  * `turns`, at most: the index holds no order by conversation (see the
@@ -590,7 +590,7 @@ function uncut(marked: string, from: number, to: number): string {
  * terms, cut {@link CONTEXT_CHARS} either side of that place; undefined when
  * no column holds a mark (a match in the names of the tools it called).
  */
-function contextOf(doc: {
+export function contextOf(doc: {
   output: string | null;
   text: string;
   thinking: string | null;
@@ -718,7 +718,7 @@ const EDGE_CHARS = 64;
  * whitespace so no word is cut in two, and an ellipsis where words were cut
  * away (punctuation to the tokenizer: no token, no mark).
  */
-function stretch(column: string | null, words: readonly string[]): string | null {
+export function stretch(column: string | null, words: readonly string[]): string | null {
   if (column === null || column.length <= MARKED_CHARS) {
     return column;
   }
@@ -885,7 +885,7 @@ export function matchQueries(
 }
 
 /** `words` quoted as FTS5 phrases, the last also as a prefix when `prefix`, joined by `join`. */
-const phrases = (words: readonly string[], prefix: boolean, join: " " | " OR "): string =>
+export const phrases = (words: readonly string[], prefix: boolean, join: " " | " OR "): string =>
   words.map((word, i) => `"${word}"${prefix && i === words.length - 1 ? "*" : ""}`).join(join);
 
 /**
