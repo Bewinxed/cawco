@@ -615,8 +615,8 @@ const handedToHub = (policy: Policy, path: string): boolean => {
   }
 };
 
-/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`, agy's `mcp_cawco_<tool>`. */
-const CAWCO_PREFIX: Record<HarnessKind, string | undefined> = {
+/** The cawco tool a harness's tool name is: Claude Code's and Codex's `mcp__cawco__<tool>`, OpenCode's `cawco_<tool>`, agy's `mcp_cawco_<tool>`; none for pi's bare names. Its own copy of core cawco-tools.ts `cawcoToolPrefix`, as this file runs alone; scripts/cawco-prefix-check.ts holds the two alike. */
+export const CAWCO_PREFIX: Record<HarnessKind, string | undefined> = {
   claude: "mcp__cawco__",
   opencode: "cawco_",
   pi: undefined,

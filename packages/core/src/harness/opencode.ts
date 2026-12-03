@@ -74,6 +74,7 @@ export const OPENCODE = {
   // `edit`, so `Write` denies `edit` too. Its to-do list, plan-mode tools
   // and `LS` do not exist in 2.0 (a directory is read by `read`): those
   // names deny nothing there.
+  cawcoTools: "mcp",
   deniedTools: {
     by: "equivalents",
     equivalents: {

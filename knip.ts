@@ -155,6 +155,8 @@ export default {
         // scripts/check.ts
         "scripts/fixed-ports-check.ts",
         // scripts/check.ts
+        "scripts/cawco-prefix-check.ts",
+        // scripts/check.ts
         "scripts/patched-dependencies-check.ts",
         // scripts/check.ts
         "scripts/page-imports-check.ts",

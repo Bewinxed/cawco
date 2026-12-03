@@ -14,6 +14,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS } from "@cawco/core/time";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
+import { isHubParent } from "@cawco/core/triggers";
 import type { WorkItemState } from "@cawco/core/work-items";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
@@ -24,7 +25,6 @@ import { sessionLabel } from "./labels";
 import type { Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 import { type Step, stepsEnough, stepsOf } from "./transcript-steps";
-import { isHubParent } from "./work-item-state";
 import type { PersonWait, QueuedDelegate } from "./work-items";
 import type { HeldWork, Unlanded } from "./workspaces";
 

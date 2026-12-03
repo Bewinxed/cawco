@@ -240,6 +240,13 @@ interface HarnessDescriptorFacts<K extends string> {
    * the catalog is the harness's whole store.
    */
   readonly catalogProvesGone: boolean;
+  /**
+   * How CawCo's own tools reach it: `mcp`, as CawCo's MCP server, each named
+   * as its MCP tools are (core cawco-tools.ts `cawcoToolPrefix`);
+   * `extension`, registered by CawCo's own extension under their own bare
+   * names, which no prefix tells apart from its others.
+   */
+  readonly cawcoTools: "mcp" | "extension";
 
   /**
    * Why a session of it can't start clean (none of the machine's fleet

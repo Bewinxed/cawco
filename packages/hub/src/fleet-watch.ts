@@ -17,7 +17,7 @@
  *   transcript signal; a different call closes `repeat`; a turn that ends
  *   cleanly closes `error`; any output or the turn's end closes `stall`.
  *   CawCo's own waits and no_reply_needed never count toward `repeat`, by
- *   every harness's name for them (`CAWCO_TOOL`, agy's `mcp_cawco_` too).
+ *   every harness's name for them (core `cawcoToolOf`).
  * - **Episodes.** A session's first open signal starts an episode; it ends
  *   only on progress the session made (a file change that landed, or a turn
  *   that ended cleanly) with every signal closed. A signal closed any other
@@ -57,6 +57,7 @@
  * on (its stale-verdict skip); and nothing here answers a permission.
  */
 
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { boundedRead, Gone } from "@cawco/core/effect/bounded";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import {
@@ -85,6 +86,7 @@ import { sessionLink } from "@cawco/core/references";
 import type { NeutralMessage } from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
 import { FILE_CHANGE_TOOLS } from "@cawco/core/tool-names";
+import { thingParentId } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { decisionWords, signalLine } from "@cawco/core/words/fleet-watch";
 import { Deferred, Effect, Exit } from "effect";
@@ -107,7 +109,6 @@ import { MEANING_THRESHOLD } from "./meaning";
 import { sessionWord } from "./session-word";
 import type { SpawnProblem } from "./spawn-problems";
 import type { TriggerEvent } from "./trigger-event";
-import { CAWCO_TOOL } from "./web-reads";
 import { isLive } from "./work-item-state";
 
 /** Triage runs at once, fleet-wide; the rest wait their turn. */
@@ -176,11 +177,10 @@ const stable = (value: unknown): string => {
  * the same empty input at every silent turn's end.
  */
 const neverRepeats = (name: string): boolean => {
-  if (!CAWCO_TOOL.test(name)) {
-    return false;
-  }
-  const own = name.replace(CAWCO_TOOL, "");
-  return FLEET_WATCH_WAITS.has(own) || own === NO_REPLY_TOOL;
+  const own = cawcoToolOf(name);
+  return (
+    own !== undefined && (FLEET_WATCH_WAITS.has(own) || own === NO_REPLY_TOOL)
+  );
 };
 
 /** A call's identity: its name and its input, the model's own `description` left out. */
@@ -772,9 +772,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           ...(row.projectId ? { projectId: row.projectId } : {}),
           title: triage.title,
           role: "overseer",
-          // Nested under the session it checks in the rails, there to open
-          // while it runs and after.
-          about: { instanceId: row.id },
+          // Its thing is the session it checks (core `thingParentId`):
+          // nested under it in the rails (core `railParentOf`), there to
+          // open while it runs and after.
+          parent: {
+            instanceId: thingParentId({ kind: "session", id: row.id }),
+          },
           requestId: crypto.randomUUID(),
         },
         // The hub's own reader, which nobody watches: it never parks on a

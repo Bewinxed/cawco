@@ -14,6 +14,8 @@
 import type { ReferenceMark } from "@cawco/core/reference-faces";
 import type { Component } from "svelte";
 import {
+  IconBolt,
+  IconCalendar,
   IconDecisions,
   IconFileCode,
   IconRefresh,
@@ -65,8 +67,8 @@ export interface MarkLook {
  * Each mark a reference's chip wears before its words (core
  * reference-faces.ts `ReferenceMark`): a session's sprite on its hue, an
  * artifact's kind's glyph (an artifact's chip, a pin's), a decision page's
- * glyph (a card's), the change glyph in the change ring's ink, and a
- * task's, a commit's and a file's finder row mark. The dashboard's chips
+ * glyph (a card's), the change glyph in the change ring's ink, a task's, a
+ * commit's, a file's and a routine's finder row mark, and an event's. The dashboard's chips
  * and a page of another origin draw each by this one map.
  */
 export function markLook(mark: ReferenceMark): MarkLook {
@@ -85,6 +87,10 @@ export function markLook(mark: ReferenceMark): MarkLook {
       return { glyph: IconTerminal };
     case "file":
       return { glyph: IconFileCode };
+    case "routine":
+      return { glyph: IconCalendar };
+    case "event":
+      return { glyph: IconBolt };
     default:
       return mark satisfies never;
   }

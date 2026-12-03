@@ -233,6 +233,7 @@ typeOverrides:
     SyncTargetKind: OpenEnums.SyncTargetKind
     TailnetHttpsState: OpenEnums.TailnetHttpsState
     TailnetHttpsStep: OpenEnums.TailnetHttpsStep
+    TaskAttemptBy: OpenEnums.TaskAttemptBy
     TaskCommentAuthorMover: OpenEnums.TaskCommentAuthorMover
     TaskHistoryKind: OpenEnums.TaskHistoryKind
     TaskHistoryState: OpenEnums.TaskHistoryState

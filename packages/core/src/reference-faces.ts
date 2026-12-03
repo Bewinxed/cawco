@@ -46,7 +46,10 @@ export type ReferenceMark =
   /** A task's, a commit's and a file's: the mark their finder row wears. */
   | { of: "task" }
   | { of: "commit" }
-  | { of: "file" };
+  | { of: "file" }
+  /** A routine's, as its finder row wears it; and an event's (a webhook, an inbound event). */
+  | { of: "routine" }
+  | { of: "event" };
 
 /** A reference's face: what its chip shows, as the dashboard reads it now. */
 export interface ReferenceFace {
@@ -96,6 +99,8 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
     case "task":
     case "commit":
     case "file":
+    case "routine":
+    case "event":
       return { of: value.of };
     default:
       return undefined;

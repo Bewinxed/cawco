@@ -42,6 +42,7 @@ import {
   AGENT_RESTARTING,
 } from "@cawco/core/binary-updates";
 import type { Bounded } from "@cawco/core/bounded";
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
 import {
   type MayStart,
@@ -88,7 +89,7 @@ import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
-import { sessionThingOf } from "@cawco/core/triggers";
+import { isHubParent, isRoutineParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
@@ -181,14 +182,7 @@ import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
 import { unwatchedMode } from "./unwatched-mode";
-import { CAWCO_TOOL } from "./web-reads";
-import {
-  isHubParent,
-  isRoutineParent,
-  LIVE,
-  type Parent,
-  WAIT_ITEM_LIMIT,
-} from "./work-item-state";
+import { LIVE, type Parent, WAIT_ITEM_LIMIT } from "./work-item-state";
 import {
   type BudgetColumns,
   budgetColumns,
@@ -1091,17 +1085,9 @@ const sessionOf = (
   // is; the workspace, not the session, owns the checkout.
   scratch: {},
   parent: { instanceId: parent.id },
-  // A design check is about its builder's session; a fresh session a
-  // trigger on a session woke is about that session.
-  ...aboutOf(parent),
   spawnedBy: { instanceId: parent.id },
   mayStart,
 });
-
-const aboutOf = (parent: Parent): Pick<SpawnPayload, "about"> => {
-  const about = parent.about ?? sessionThingOf(parent.id);
-  return about ? { about: { instanceId: about } } : {};
-};
 
 /**
  * Where a workspace is, as a delegate's result names it: its clone, its
@@ -1208,10 +1194,10 @@ const restsInWait = (tool: string): boolean => {
   if (tool === "ToolSearch" || tool === CODE_MODE_TOOL) {
     return true;
   }
-  if (!CAWCO_TOOL.test(tool)) {
+  const name = cawcoToolOf(tool);
+  if (name === undefined) {
     return false;
   }
-  const name = tool.replace(CAWCO_TOOL, "");
   return (
     WAIT_TOOLS.has(name) || name === NO_REPLY_TOOL || CAWCO_READ.test(name)
   );

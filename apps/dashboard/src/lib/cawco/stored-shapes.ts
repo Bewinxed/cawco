@@ -1433,6 +1433,7 @@ const WaitWitnessShape = z.object({ target: z.string(), value: z.string() });
 export type WaitWitnessOutput = z.output<typeof WaitWitnessShape>;
 
 const TaskAttemptShape = z.object({
+  by: z.enum(["attempt", "trigger"]),
   endedAt: z.number().nullable(),
   endedHow: z.string().nullable(),
   headline: z.string().nullable(),

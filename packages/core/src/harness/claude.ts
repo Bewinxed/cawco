@@ -103,6 +103,7 @@ export const CLAUDE = {
   trimmerDenied: [...BOARD_ONLY, ...FETCH, ...SEARCH],
   // Denied-tool lists are written in its names: Claude Code refuses a
   // lowercase rule in settings.json.
+  cawcoTools: "mcp",
   deniedTools: { by: "own-settings" },
   hooks: { runs: "harness" },
 

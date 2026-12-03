@@ -162,7 +162,7 @@ const attemptWords = (
   if (task.queuedStart) {
     return ["its start waits for owned files"];
   }
-  const [last] = task.attempts;
+  const last = task.attempts.find((attempt) => attempt.by === "attempt");
   if (task.lastAttemptFailed || task.lastAttemptStopped) {
     return [
       `last attempt ${task.lastAttemptFailed ? "failed" : "stopped"}${last?.endedHow ? `: ${last.endedHow}` : ""}`,

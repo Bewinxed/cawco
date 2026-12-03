@@ -15,11 +15,11 @@ import {
 import type { KeptStep } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { canvasOf } from "@cawco/core/stage";
+import { isVerifierParent } from "@cawco/core/triggers";
 import { TUNED_MAP, tunedEntryOf } from "@cawco/core/tuned";
 import type { Doc } from "yjs";
 import type { ArtifactRow } from "../db/artifacts";
 import { readKept } from "../decision-program";
-import { isVerifierParent } from "../work-item-state";
 import { boardOf } from "./access";
 import type { ArtifactServiceDeps } from "./deps";
 import type { ArtifactFacts, ArtifactSessions } from "./needs";

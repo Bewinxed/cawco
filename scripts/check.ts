@@ -599,6 +599,8 @@ const gated: Gated[] = [
   bun("scripts/docker-client-check.ts"),
   bun("scripts/browser-image-check.ts"),
   bun("scripts/fixed-ports-check.ts"),
+  // workspace-judge.ts's own copy of CawCo's tool prefixes is core's.
+  bun("scripts/cawco-prefix-check.ts"),
   // A screen on the 4px base re-declares every token built from its bases.
   bun("scripts/grid-scope-check.ts"),
   bun("scripts/patched-dependencies-check.ts"),

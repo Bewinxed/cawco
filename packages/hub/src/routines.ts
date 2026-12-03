@@ -97,6 +97,7 @@ import type {
 import { shortId } from "@cawco/core/short-id";
 import type { TaskRoutine } from "@cawco/core/task-views";
 import { DAY_MS } from "@cawco/core/time";
+import { isRoutineParent } from "@cawco/core/triggers";
 import type { StageKind } from "@cawco/core/views";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { conditionWords } from "@cawco/core/words/conditions";
@@ -160,7 +161,6 @@ import {
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
 import { TRIM_CRON, TRIM_NAME, TRIM_PROMPT } from "./unused-trim";
-import { isRoutineParent } from "./work-item-state";
 import { titleProblem, type WorkItems } from "./work-items";
 import { budgetProblem } from "./work-limits";
 

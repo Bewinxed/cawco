@@ -215,9 +215,7 @@
     )
   );
   /** Its attempts and the sessions a trigger on it started: every session the Sessions list holds. */
-  const sessionCount = $derived(
-    (shown?.attempts.length ?? 0) + (shown?.triggerRuns.length ?? 0)
-  );
+  const sessionCount = $derived(shown?.attempts.length ?? 0);
 
   /** Where a comment goes past the file (TaskActivity `reaches`). */
   const reaches = $derived.by(() => {
@@ -814,6 +812,9 @@
                       >{sessionTitle(attempt.instanceId) ??
                         commonWords.itsSession}</span
                     >
+                    {#if attempt.by === "trigger"}
+                      <StartedByMark by="task" />
+                    {/if}
                     <Badge data-box variant={TINT[word] ?? "secondary"}>
                       {#if word === "Failed"}
                         <IconError />
@@ -835,47 +836,6 @@
                         >{attempt.endedHow}</span
                       >
                     {/if}
-                  </a>
-                </li>
-              {/each}
-              {#each shown.triggerRuns as run (run.instanceId)}
-                {@const word = attemptWord(run.state)}
-                <li>
-                  <a
-                    data-slot="session"
-                    class="flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 rounded-sm bg-surface-recess text-ink-strong no-underline hover:bg-surface-hover mark-line press-tint focus-inset"
-                    href={rowHref(run.instanceId)}
-                    onclick={(event) => {
-                      event.preventDefault();
-                      openBeside(run.instanceId, projectId, taskId);
-                    }}
-                  >
-                    <SessionMark
-                      id={run.instanceId}
-                      place={sessionPlace(run.instanceId)}
-                      status={TONE[word] ?? "idle"}
-                    />
-                    <span
-                      class="flex-initial min-w-0 overflow-clip type-label text-ellipsis whitespace-nowrap"
-                      >{sessionTitle(run.instanceId) ??
-                        commonWords.itsSession}</span
-                    >
-                    <StartedByMark by="task" />
-                    <Badge data-box variant={TINT[word] ?? "secondary"}>
-                      {#if word === "Failed"}
-                        <IconError />
-                      {/if}
-                      <span>{word}</span>
-                    </Badge>
-                    <time
-                      class="ms-auto type-meta text-ink-muted"
-                      datetime={new Date(
-                        run.endedAt ?? run.startedAt
-                      ).toISOString()}
-                      >{formatDistanceToNow(
-                        new Date(run.endedAt ?? run.startedAt)
-                      )}</time
-                    >
                   </a>
                 </li>
               {/each}

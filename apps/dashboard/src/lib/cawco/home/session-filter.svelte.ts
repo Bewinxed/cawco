@@ -5,22 +5,23 @@
  * project trees in the rail alike. Two switches; until the reader picks,
  * Delegates is off and Unattended on:
  *
- * - **Delegates**: the rows nested under the session that started them.
- * - **Unattended**: the sessions the hub or Caw started on their own (core
- *   `startedByOf`: a trigger on a task or an event, a routine's run) and
- *   the runs the hub started about a session (`aboutInstanceId`: fleet
- *   watch's triage, a trigger on a session).
+ * - **Delegates**: work another session started (home-state.svelte.ts
+ *   `isDelegate`, the test the rail's lists and the tabs' counts read).
+ * - **Unattended**: the sessions the hub started on its own, whose parent
+ *   id is the hub's (core `isHubParent`: a trigger on a thing, a session
+ *   among them, a routine's run, a design check's verifier).
  *
  * A switch off takes rows off the lists, with everything nested under them;
  * it changes nothing of what a row is, what it counts toward, or whether it
  * may be archived.
  */
 import { railParentOf } from "@cawco/core/project-membership";
-import { isThingParent, ROUTINE_PARENT } from "@cawco/core/triggers";
+import { isHubParent } from "@cawco/core/triggers";
 import { z } from "zod";
 import { parseJson, stored, writeJson } from "../../platform/storage";
 import { drawnFrom } from "../kept.svelte";
 import type { BoardRow } from "../links";
+import { isDelegate } from "./home-state.svelte";
 
 export interface SessionFilter {
   delegates: boolean;
@@ -44,14 +45,6 @@ const filterOf = (raw: string | null): SessionFilter => ({
 });
 
 const state = $state({ filter: filterOf(stored("local", KEY)) });
-
-/** A session the hub or Caw started on their own, or a run the hub started about a session. */
-const isUnattended = (
-  row: Pick<BoardRow, "aboutInstanceId" | "parentInstanceId">
-): boolean =>
-  !!row.aboutInstanceId ||
-  isThingParent(row.parentInstanceId) ||
-  !!row.parentInstanceId?.startsWith(ROUTINE_PARENT);
 
 export const sessionFilter = {
   get delegates(): boolean {
@@ -83,15 +76,15 @@ export function filterShows(
   let at: BoardRow | undefined = row;
   while (at && !seen.has(at.id)) {
     seen.add(at.id);
-    const own = isUnattended(at);
+    const own = isHubParent(at.parentInstanceId);
     if (own && !unattended) {
+      return false;
+    }
+    if (!(own || delegates) && isDelegate(at)) {
       return false;
     }
     const parentId = railParentOf(at);
     const parent = parentId ? byId.get(parentId) : undefined;
-    if (parent && !own && !delegates) {
-      return false;
-    }
     at = parent;
   }
   return true;

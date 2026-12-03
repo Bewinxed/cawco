@@ -7,6 +7,7 @@ import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { isVerifierParent } from "@cawco/core/triggers";
 import { USABILITY_FEEDBACK_TOOL } from "@cawco/core/words/usability-feedback";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -113,7 +114,6 @@ import {
   type UsabilityFeedback,
 } from "./usability-feedback";
 import type { WorkItemCalls } from "./work-item-calls";
-import { isVerifierParent } from "./work-item-state";
 
 type ToolFactory = typeof handoffTools;
 type CawTool = ReturnType<Caw["tools"]>[number];
