@@ -47,7 +47,6 @@
     IconSettings,
     IconShield,
     IconTransfer,
-    IconWorking,
   } from "#lib/icons.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
@@ -416,16 +415,12 @@
         {/snippet}
         {#snippet badge()}
           {#if syncPending || tie.sync.kind === "syncing"}
-            <Badge variant="live"
-              ><IconWorking aria-hidden="true" /><span
-                >{words.tasks.syncing}</span
-              ></Badge
+            <Badge status="working" variant="live"
+              ><span>{words.tasks.syncing}</span></Badge
             >
           {:else if tie.sync.kind === "first"}
-            <Badge variant="live"
-              ><IconWorking aria-hidden="true" /><span
-                >{words.tasks.firstSync}</span
-              ></Badge
+            <Badge status="working" variant="live"
+              ><span>{words.tasks.firstSync}</span></Badge
             >
           {:else if tie.sync.kind === "refused"}
             <Badge variant="fail"

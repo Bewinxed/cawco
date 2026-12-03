@@ -687,7 +687,7 @@
     <p
       data-wait
       data-slot="refused"
-      class="mt-space-2 type-meta text-red"
+      class="mt-space-2 type-meta text-danger"
       role="status"
     >
       {takeRefused ?? refused}

@@ -967,7 +967,7 @@
             : `Show the question from ${ask.asker}: ${summary}`}
           class={chipVariants({
             variant: "tray",
-            class: "touch-hit w-full min-w-0 text-orange before:bg-bg-2",
+            class: "touch-hit w-full min-w-0 text-caution before:bg-bg-2",
           })}
           data-tray-chip
           onclick={() => grown.restoreAsk()}
@@ -1117,7 +1117,7 @@
            machine's words, and the way on. -->
       <div
         data-slot="relaunch-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta wrap-anywhere text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >
@@ -1134,7 +1134,7 @@
     {:else if sender.sendNotice}
       <div
         data-slot="send-error"
-        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta text-red group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+        class="pointer-events-auto flex flex-wrap items-center gap-x-space-2 px-space-3 type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
         role="alert"
         transition:unfold
       >

@@ -1344,7 +1344,7 @@
     class={chipVariants({
       variant: "tray",
       class:
-        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-red status-needs:text-orange status-failed:before:bg-bg-2 status-needs:before:bg-bg-2 motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
+        "group/chip touch-hit flex-initial min-w-30 max-w-56 data-end:ms-auto status-failed:text-danger status-needs:text-caution status-failed:before:bg-bg-2 status-needs:before:bg-bg-2 motion-safe:data-fly:not-data-finished:before:animate-fade-in motion-safe:data-fly:not-data-finished:before:anim-dur-fast motion-safe:data-fly:not-data-finished:before:anim-delay-fast motion-reduce:data-fly:animate-fade-in motion-reduce:data-fly:anim-dur-fast data-finished:before:animate-finish",
     })}
     data-tray-chip
     data-delegate-tray-tone={tone}
@@ -1415,7 +1415,7 @@
     <span
       data-chip-slot
       aria-hidden="true"
-      class="flex-none size-icon-md grid place-items-center group-status-running/chip:text-tx-2 group-status-done/chip:text-green group-status-starting/chip:text-tx-2 group-status-asked/chip:text-tx-2 group-status-cancelled/chip:text-tx-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
+      class="flex-none size-icon-md grid place-items-center group-status-running/chip:text-tx-2 group-status-done/chip:text-success group-status-starting/chip:text-tx-2 group-status-asked/chip:text-tx-2 group-status-cancelled/chip:text-tx-2 motion-safe:group-data-fly/chip:animate-fade-in motion-safe:group-data-fly/chip:anim-dur-fast motion-safe:group-data-fly/chip:anim-delay-fast"
       data-box
     >
       <GlyphSwap shows={slotOf(tone)}>
@@ -1462,7 +1462,7 @@
       />
     </div>
     <p
-      class="m-0 ps-(--sacts-start) type-meta text-red overflow-clip text-ellipsis whitespace-nowrap"
+      class="m-0 ps-(--sacts-start) type-meta text-danger overflow-clip text-ellipsis whitespace-nowrap"
     >
       {item.error || "It failed without saying why."}
     </p>
@@ -1595,14 +1595,14 @@
       >
       <!-- A folded delegate's state gives way before its title does. -->
       <span
-        class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-orange status-failed:text-red"
+        class="flex-initial ms-auto type-meta text-tx-2 whitespace-nowrap min-w-0 overflow-clip text-ellipsis status-needs:text-caution status-failed:text-danger"
         data-delegate-tray-tone={tone}
         data-status={chip.item.stalled ? "failed" : tone}
         >{stateWords(chip)}</span
       >
       <span
         aria-hidden="true"
-        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-green status-failed:text-red status-needs:text-orange"
+        class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
         data-delegate-tray-tone={tone}
         data-box
         data-status={tone}
@@ -1668,7 +1668,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-orange data-needs:before:bg-bg-2",
+                "touch-hit flex-none min-w-0 w-13 justify-center num data-needs:text-caution data-needs:before:bg-bg-2",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1699,7 +1699,7 @@
             class={chipVariants({
               variant: "tray",
               class:
-                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-red before:bg-bg-2",
+                "touch-hit flex-none min-w-0 max-w-56 whitespace-nowrap ms-auto text-danger before:bg-bg-2",
             })}
             data-tray-chip
             data-flip="pop"
@@ -1893,7 +1893,7 @@
               >
               <span
                 aria-label={stateWords(openChip)}
-                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-green status-failed:text-red status-needs:text-orange"
+                class="flex-none size-icon-md grid place-items-center text-tx-2 status-done:text-success status-failed:text-danger status-needs:text-caution"
                 data-delegate-tray-tone={tone}
                 data-box
                 data-status={tone}

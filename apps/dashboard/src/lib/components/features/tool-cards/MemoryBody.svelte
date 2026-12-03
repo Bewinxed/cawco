@@ -250,15 +250,12 @@
         place="pickers:memory-diff"
       >
         {#if before.kind === "missing"}
-          <p class="text-base text-tx-2" role="alert">
+          <p class="type-body text-tx-2" role="alert">
             The version this {removes ? "removed" : "replaced"} can't be shown:
             {before.why}.
           </p>
         {:else if before.kind === "unchanged"}
-          <p
-            data-slot="memory-body-label"
-            class="text-base font-medium text-tx-2"
-          >
+          <p data-slot="memory-body-label" class="type-label text-tx-2">
             Saved unchanged: the content matched what was there.
           </p>
         {:else if before.kind !== "loading"}
@@ -281,7 +278,7 @@
       <span data-slot="foot" class="type-code text-tx-2 num">{footer}</span>
     {/if}
   {:else if action === "list_docs" && listed.kind === "missing"}
-    <p class="text-base text-tx-2" role="alert" in:reveal>
+    <p class="type-body text-tx-2" role="alert" in:reveal>
       The documents it listed can't be shown: {listed.why}.
     </p>
   {:else if action === "list_docs"}

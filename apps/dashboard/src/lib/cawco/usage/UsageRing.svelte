@@ -49,7 +49,7 @@
     stroke-width={STROKE}
   ></circle>
   <circle
-    class="fill-none stroke-tx-2 group-state-near/ring:stroke-orange group-state-over/ring:stroke-red group-state-reached/ring:stroke-red group-state-stale/ring:stroke-tx-2 motion-safe:transition-[stroke-dasharray] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+    class="fill-none stroke-tx-2 group-state-near/ring:stroke-caution group-state-over/ring:stroke-danger group-state-reached/ring:stroke-danger group-state-stale/ring:stroke-tx-2 motion-safe:transition-[stroke-dasharray] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
     cx="8"
     cy="8"
     pathLength="100"

@@ -418,7 +418,7 @@
       {#if ended && newest?.endedHow}
         <p
           data-slot="ended"
-          class="m-0 type-body text-tx-2 wrap-anywhere data-fail:text-red"
+          class="m-0 type-body text-tx-2 wrap-anywhere data-fail:text-danger"
           data-fail={newest.state === "failed" || undefined}
         >
           {newest.endedHow}

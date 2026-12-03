@@ -559,7 +559,7 @@
         />
       {:else if item.kind === "desk"}
         {#if item.done}
-          <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+          <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
         {:else if onPhone()}
           <!-- The device asked about: this phone, or this computer. -->
           <IconPhone aria-hidden="true" class="size-icon-md" />
@@ -568,7 +568,7 @@
         {/if}
       {:else if item.kind === "tailnet"}
         {#if item.done}
-          <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+          <IconSuccess aria-hidden="true" class="size-icon-md text-success" />
         {:else}
           <IconTailnetHttps aria-hidden="true" class="size-icon-md" />
         {/if}
@@ -755,7 +755,7 @@
                to turn it on are the whole point of it. -->
             <p
               data-slot="desk-refusal"
-              class="type-meta m-0 w-full text-pretty wrap-anywhere text-red"
+              class="type-meta m-0 w-full text-pretty wrap-anywhere text-danger"
               role="alert"
             >
               {person.refusal.title}. {person.refusal.message}

@@ -743,7 +743,7 @@
       class="isolate flex flex-col gap-space-2 mt-space-3 mb-space-1"
       data-slot="loose-stop"
     >
-      <p class="text-center type-meta text-red wrap-anywhere" role="alert">
+      <p class="text-center type-meta text-danger wrap-anywhere" role="alert">
         {looseStop.words}
       </p>
       <ChatgptOffer

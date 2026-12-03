@@ -181,7 +181,7 @@
   {:else if flow.phase === "signed-in"}
     <p
       data-slot="got"
-      class="mark-line type-meta flex items-start gap-space-2 self-start rounded-xs text-tx-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+      class="mark-line type-meta flex items-start gap-space-2 self-start rounded-xs text-tx-2"
       role="status"
       tabindex="-1"
       bind:this={outcome}

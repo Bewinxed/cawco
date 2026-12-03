@@ -906,7 +906,7 @@
             data-choice
             {...props}
             aria-disabled={free ? undefined : "true"}
-            class="select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-space-3 pr-space-4 pl-space-3 text-start text-inherit active:not-aria-disabled:bg-ui focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 aria-disabled:opacity-50"
+            class="select-none mark-line grid min-h-control-lg w-full grid-cols-(--choice-cols) items-center gap-space-3 pr-space-4 pl-space-3 text-start text-inherit active:not-aria-disabled:bg-ui aria-disabled:opacity-50 focus-inset"
             onclick={(event) => {
               if (free) {
                 choose(

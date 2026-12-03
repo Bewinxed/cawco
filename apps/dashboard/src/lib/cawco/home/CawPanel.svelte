@@ -222,7 +222,7 @@
         <span
           data-slot="needs"
           data-caw-panel-glyph
-          class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-orange"
+          class="me-space-1 grid w-row-compact flex-none place-items-center self-center text-caution"
           data-box
           ><IconNeedsYou aria-hidden="true" class="size-icon-md" /></span
         >
@@ -307,7 +307,7 @@
             style:--damaged-cols="1fr auto"
             style:--damaged-lead="var(--spacing-card-text)"
           >
-            <p data-slot="words" class="m-0 type-meta text-red" role="alert">
+            <p data-slot="words" class="m-0 type-meta text-danger" role="alert">
               {damagedHubRecordWords("notices", damaged)}
             </p>
             <Button

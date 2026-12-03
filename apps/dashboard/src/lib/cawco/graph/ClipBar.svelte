@@ -341,8 +341,6 @@
     effect: "bg-green",
     other: "bg-tx-2",
   };
-  const ring =
-    "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2";
   const ms = (t: number) => words.ms(figureOf(Math.round(t), lang));
   /**
    * An end's grip, px wide, and the most it takes a pointer's press: the
@@ -419,7 +417,6 @@
         holding?.id === run.id && holding.part === "body"
           ? "cursor-grabbing"
           : "cursor-grab",
-        ring,
       ]}
       data-run={run.id}
       data-slot="run-bar"
@@ -465,7 +462,7 @@
             end === "start"
               ? "coarse:-translate-x-full coarse:justify-items-end coarse:rtl:translate-x-full"
               : "coarse:translate-x-full coarse:justify-items-start coarse:rtl:-translate-x-full",
-            "focus-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent",
+            "focus-inset",
           ]}
           data-run-end={end}
           data-slot={end}
@@ -497,7 +494,6 @@
             aria-valuetext={ms(span.from + offset * (span.to - span.from))}
             class={[
               "pointer-hit absolute inset-y-0 start-(--at) grid w-space-2 -translate-x-1/2 cursor-ew-resize touch-none place-items-center rtl:translate-x-1/2",
-              ring,
             ]}
             data-slot="leg-end"
             onkeydown={(event) => {

@@ -405,7 +405,7 @@
       </p>
       <p class="m-0 type-meta text-tx-2">{checkWords.hint}</p>
       {#if !check.approved}
-        <p class="m-0 type-body text-orange">
+        <p class="m-0 type-body text-caution">
           {checkWords.unapprovedLine}
         </p>
       {/if}
@@ -570,14 +570,14 @@
                   {#if href}
                     <a
                       data-slot="result"
-                      class="block truncate text-tx no-underline group-outcome-failed/run:text-red hover:underline hover:underline-offset-3 hover:not-group-outcome-failed/run:text-accent"
+                      class="block truncate text-tx no-underline group-outcome-failed/run:text-danger hover:underline hover:underline-offset-3 hover:not-group-outcome-failed/run:text-accent"
                       {href}
                       title={result || undefined}>{result || words.readRun}</a
                     >
                   {:else}
                     <span
                       data-slot="result"
-                      class="block truncate text-tx group-outcome-failed/run:text-red"
+                      class="block truncate text-tx group-outcome-failed/run:text-danger"
                       title={result || undefined}>{result}</span
                     >
                   {/if}
@@ -598,7 +598,7 @@
         >
       {/if}
       {#if readFault}
-        <p class="m-0 type-meta text-red" role="status">
+        <p class="m-0 type-meta text-danger" role="status">
           {readFault}
         </p>
       {/if}

@@ -147,7 +147,7 @@
           look: "inset",
           press: true,
           class:
-            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui/45 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+            "group flex min-w-0 flex-col gap-space-3 text-start aria-checked:edge-ink-accent aria-checked:bg-ui/45",
         })}
         data-slot="strategy-picker-card"
         aria-checked={checked}

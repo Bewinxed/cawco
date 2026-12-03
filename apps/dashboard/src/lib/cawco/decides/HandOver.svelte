@@ -60,7 +60,7 @@
     {#each members as member (member.id)}
       <li class="min-w-0">
         <button
-          class="flex min-h-control-lg w-full items-start gap-x-space-2 concentric-xs p-space-2 text-start transition-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid can-hover:hover:bg-ui"
+          class="flex min-h-control-lg w-full items-start gap-x-space-2 concentric-xs p-space-2 text-start transition-control can-hover:hover:bg-ui focus-inset"
           onclick={() => onpick(member.id)}
           type="button"
         >

@@ -148,7 +148,7 @@
       {#if kind === "you"}
         <IconNeedsYou
           aria-hidden="true"
-          class="-me-space-1 size-icon-md flex-none text-orange"
+          class="-me-space-1 size-icon-md flex-none text-caution"
         />
       {:else if kind}
         {@const mark = markOf({ kind, icon, color })}
@@ -176,7 +176,7 @@
     </span>
     <span
       data-slot="kind"
-      class="flex-none type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-orange"
+      class="flex-none type-meta whitespace-nowrap text-tx-2 group-kind-you/col:text-caution"
       >{kindWord}</span
     >
   </header>

@@ -64,7 +64,7 @@
             data-state={reading.state}
           >
             <span
-              class="absolute inset-y-0 start-0 w-(--fill-w) rounded-pill bg-tx-2 group-state-near/bar:bg-orange group-state-over/bar:bg-red group-state-reached/bar:bg-red group-state-stale/bar:bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
+              class="absolute inset-y-0 start-0 w-(--fill-w) rounded-pill bg-tx-2 group-state-near/bar:bg-caution group-state-over/bar:bg-danger group-state-reached/bar:bg-danger group-state-stale/bar:bg-tx-2 motion-safe:transition-[inline-size] motion-safe:duration-(--duration-base) motion-safe:ease-drawer"
               data-slot="fill"
               style:--fill-w={share > 0 ? `max(${share}%, 1ex)` : "0px"}
             ></span>

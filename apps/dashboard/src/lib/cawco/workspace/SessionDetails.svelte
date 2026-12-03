@@ -850,7 +850,7 @@
       in:crossIn
       out:crossOut
     >
-      <p class="m-0 min-w-0 flex-initial type-body wrap-anywhere text-red">
+      <p class="m-0 min-w-0 flex-initial type-body wrap-anywhere text-danger">
         {failure(slot)}
       </p>
       {#if again}
@@ -887,7 +887,10 @@
       in:crossIn
       out:crossOut
     >
-      <IconCheck aria-hidden="true" class="size-icon-md flex-none text-green" />
+      <IconCheck
+        aria-hidden="true"
+        class="size-icon-md flex-none text-success"
+      />
       <span>{DONE[slot]()}</span>
     </p>
   {/if}

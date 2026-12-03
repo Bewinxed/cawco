@@ -170,7 +170,7 @@
       data-slot="step"
       class={[
         "mark-line flex min-w-0 items-center gap-space-2 type-meta",
-        past ? "text-orange" : "text-tx-2",
+        past ? "text-caution" : "text-tx-2",
       ]}
     >
       <StepMark state={lead} size="sm" />

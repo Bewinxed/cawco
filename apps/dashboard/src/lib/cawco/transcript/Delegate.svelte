@@ -623,7 +623,7 @@
         {#key status.kind}
           <p
             data-slot="now"
-            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-red leading-base max-w-measure"
+            class="rail-line col-start-1 row-start-1 mt-space-1 mb-0 items-box-start type-meta text-tx data-err:text-danger leading-base max-w-measure"
             data-err={status.err || undefined}
             in:lineSwap
             out:lineSwap
@@ -671,7 +671,7 @@
           <span data-slot="rail-cell" aria-hidden="true" class="rail-cell h-lh"
             ><LiveDot status="needs" /></span
           >
-          <span class="flex-none type-meta text-orange uppercase tracking-caps"
+          <span class="flex-none type-meta text-caution uppercase tracking-caps"
             >{ask.status}</span
           >
           <span class="min-w-0 wrap-anywhere">{ask.short}</span>
@@ -738,7 +738,7 @@
               data-failed={report.failed || undefined}
             >
               <h4
-                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-red mb-space-2"
+                class="type-label tracking-caps uppercase text-tx-2 group-data-failed/report:text-danger mb-space-2"
               >
                 {report.failed ? "Report — failed" : "Report"}
                 {#if report.count > 1}
