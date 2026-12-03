@@ -294,6 +294,7 @@
   } from "#lib/cawco/workspace/composer-dock.svelte.js";
   import PaneTabs from "#lib/cawco/workspace/PaneTabs.svelte";
   import type { LeafNode } from "#lib/cawco/workspace/workspace.svelte.js";
+  import { standOnPane } from "#lib/components/ui/elevated/index.js";
   import { provideHangLayer } from "#lib/components/ui/hang-card/hang-layer.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { store } from "#lib/platform/storage.js";
@@ -481,6 +482,7 @@
   setPaneFleet(fleetPane);
   const layerId = $props.id();
   const layer = provideHangLayer(layerId);
+  standOnPane();
 
   const leaf = $state<LeafNode>({
     id: "working-area",
