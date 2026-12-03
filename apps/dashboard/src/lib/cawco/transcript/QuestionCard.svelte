@@ -3,6 +3,7 @@
   import { questionsOf } from "@cawco/core/question";
   import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
   import { untrack } from "svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     chipsVariants,
     chipVariants,
@@ -65,6 +66,19 @@
       (message.metadata.toolResult.startsWith(CLI_REJECTED) ||
         message.metadata.toolResult.startsWith(QUESTION_UNSHOWN))
   );
+  /** The card's state, the badge's key: a change cross-fades one badge into the next. */
+  const stateKey = $derived.by(() => {
+    if (answered) {
+      return "done";
+    }
+    if (dismissed) {
+      return "dismissed";
+    }
+    if (withdrawn) {
+      return "withdrawn";
+    }
+    return failed ? "failed" : "needs";
+  });
   const answers = $derived<UserAnswers>(
     result?.outcome === "answered" ? result.answers : {}
   );
@@ -281,38 +295,27 @@
     </span>
     <span>Question from {asker}</span>
     <span class="inline-grid" data-box>
-      {#if answered}
+      <!-- The question's state: the kit's row-state badge, its glyph and word. -->
+      {#key stateKey}
         <span
-          data-slot="done"
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-green"
+          data-slot={stateKey === "done" ? "done" : undefined}
+          class="col-start-1 row-start-1 inline-flex"
           in:pillSwap
-          out:pillSwap><span>answered</span></span
+          out:pillSwap
         >
-      {:else if dismissed}
-        <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
-          in:pillSwap
-          out:pillSwap><span>dismissed</span></span
-        >
-      {:else if withdrawn}
-        <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
-          in:pillSwap
-          out:pillSwap><span>withdrawn</span></span
-        >
-      {:else if failed}
-        <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-tx-2"
-          in:pillSwap
-          out:pillSwap><span>not asked</span></span
-        >
-      {:else}
-        <span
-          class="mark-line col-start-1 row-start-1 inline-flex items-center h-icon-lg py-0 px-space-2 rounded-pill type-label whitespace-nowrap bg-bg-2 text-orange"
-          in:pillSwap
-          out:pillSwap><span>needs you</span></span
-        >
-      {/if}
+          {#if stateKey === "done"}
+            <Badge status="done" variant="done"><span>answered</span></Badge>
+          {:else if stateKey === "dismissed"}
+            <Badge variant="secondary"><span>dismissed</span></Badge>
+          {:else if stateKey === "withdrawn"}
+            <Badge variant="secondary"><span>withdrawn</span></Badge>
+          {:else if stateKey === "failed"}
+            <Badge variant="secondary"><span>not asked</span></Badge>
+          {:else}
+            <Badge status="needs" variant="attn"><span>needs you</span></Badge>
+          {/if}
+        </span>
+      {/key}
     </span>
   </h2>
 
@@ -360,8 +363,7 @@
         class="rail-hang type-body text-tx max-w-measure flex gap-space-2 items-baseline"
         in:crossIn
       >
-        <span
-          class="type-label uppercase tracking-caps text-tx-2 flex-none"
+        <span class="type-label uppercase tracking-caps text-tx-2 flex-none"
           >Answered</span
         >{otherText(q)}
       </p>
@@ -373,8 +375,7 @@
       class="rail-hang type-body text-tx max-w-measure flex gap-space-2 items-baseline"
       in:crossIn
     >
-      <span
-        class="type-label uppercase tracking-caps text-tx-2 flex-none"
+      <span class="type-label uppercase tracking-caps text-tx-2 flex-none"
         >In your own words</span
       >{freeform}
     </p>

@@ -532,19 +532,10 @@
 <!-- Off-screen, and the only thing on this surface that speaks. Two channels:
      what just arrived (polite, queued behind the reader), and what is blocking
      (assertive, because the run has stopped). -->
-<p
-  aria-atomic="true"
-  aria-live="polite"
-  class="sr-only border-none border-current"
-  role="status"
->
+<p aria-atomic="true" aria-live="polite" class="sr-only" role="status">
   {region.announcement}
 </p>
-<p
-  aria-atomic="true"
-  aria-live="assertive"
-  class="sr-only border-none border-current"
->
+<p aria-atomic="true" aria-live="assertive" class="sr-only">
   {region.blockedNote || region.trayAlert}
 </p>
 
@@ -625,10 +616,7 @@
     {@attach older.keepPlace}
   >
     {#if rowDraw.renderedRows.length > 0 && session.olderFault}
-      <p
-        data-slot="transcript-empty"
-        class="type-meta text-tx-2 py-space-4"
-      >
+      <p data-slot="transcript-empty" class="type-meta text-tx-2 py-space-4">
         {#if session.olderFault.reason !== "offline"}
           The turns before these couldn't be read:
         {:else if reconnectingNow(session.olderFault)}
@@ -843,8 +831,7 @@
           data-level={floatLevel}
           class={elevatedVariants({
             look: "note",
-            class:
-              "max-w-full type-meta text-tx-2 text-center text-balance",
+            class: "max-w-full type-meta text-tx-2 text-center text-balance",
           })}
           data-open-at={seek.unfound}
           in:rise={"--duration-slow"}

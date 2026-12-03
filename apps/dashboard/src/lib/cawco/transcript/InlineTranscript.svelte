@@ -16,6 +16,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import MessageBody from "../MessageBody.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import {
@@ -147,7 +148,9 @@
          row above it. -->
     <div
       data-slot="inner"
-      class="mt-space-2 mb-0 ms-(--well-start) me-0 p-space-1 rounded-sm bg-bg-2"
+      class={wellVariants({
+        class: "mt-space-2 mb-0 ms-(--well-start) me-0 p-space-1",
+      })}
       style:--well-start="var(--well-at, 0)"
       style:--rail-head="var(--rail)"
       style:--rail-gap="var(--spacing-space-4)"

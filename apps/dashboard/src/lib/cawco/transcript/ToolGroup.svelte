@@ -52,6 +52,7 @@
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconAgent,
     IconChevronRight,
@@ -616,7 +617,7 @@
                 aria-disabled={busy || !called || undefined}
                 aria-label={preview?.title || name}
                 data-slot="artifact-open"
-                class="select-none flex items-center gap-space-2 flex-1 min-w-0 border-none border-current p-space-2 bg-transparent text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-visible:outline-off"
+                class="select-none flex items-center gap-space-2 flex-1 min-w-0 p-space-2 text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-visible:outline-off"
                 onclick={whileIdle(
                   () => busy || !called,
                   () => {
@@ -665,10 +666,7 @@
             {#if openFailed.has(callId(m))}
               <!-- What happened and the way back, under the row that asked;
                    the row itself is still the way to open it. -->
-              <p
-                class="max-w-110 mb-space-2 text-red type-meta"
-                role="alert"
-              >
+              <p class="max-w-110 mb-space-2 text-red type-meta" role="alert">
                 Couldn't open {name}: {openFailed.get(callId(m))}
               </p>
             {/if}
@@ -687,7 +685,7 @@
               aria-controls={opened.has(callId(m)) ? body : undefined}
               aria-expanded={disclosed.get()}
               data-slot="trow"
-              class="select-none group/trow rail-line press-tint w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
+              class="select-none group/trow rail-line press-tint w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
               data-state={disclosed.get() ? "open" : "closed"}
               onclick={() => disclosed.set(!disclosed.get())}
               type="button"
@@ -725,7 +723,10 @@
                            text column. Nothing in it is cut or capped. -->
                       <ol
                         data-slot="pin-exchange"
-                        class="flex flex-col gap-space-3 m-0 mt-space-1 mb-space-3 ms-(--fields-start) p-space-3 list-none rounded-sm bg-bg-2"
+                        class={wellVariants({
+                          class:
+                            "flex flex-col gap-space-3 m-0 mt-space-1 mb-space-3 ms-(--fields-start) list-none",
+                        })}
                         style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         {#each exchange as said (said.key)}
@@ -805,16 +806,17 @@
                            at the row's text column; the well reaches out past
                            them by its own padding. -->
                       <div
-                        class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start) p-space-3 rounded-sm bg-bg-2"
+                        class={wellVariants({
+                          class:
+                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start)",
+                        })}
                         style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         <div
                           data-slot="tool-group-field"
                           class="flex flex-col gap-space-1 min-w-0"
                         >
-                          <span class="type-label text-tx-2"
-                            >result</span
-                          >
+                          <span class="type-label text-tx-2">result</span>
                           <pre
                             class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{result.text}</pre>
                         </div>
@@ -830,7 +832,10 @@
                       </div>
                     {:else}
                       <div
-                        class="flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start) p-space-3 rounded-sm bg-bg-2"
+                        class={wellVariants({
+                          class:
+                            "flex flex-col gap-space-2 mt-space-2 mb-space-3 ms-(--fields-start)",
+                        })}
                         style:--fields-start={"calc(var(--x-hang) - var(--spacing-space-3))"}
                       >
                         {#each fields as f (f.key)}
@@ -838,9 +843,7 @@
                             data-slot="tool-group-field"
                             class="flex flex-col gap-space-1 min-w-0"
                           >
-                            <span class="type-label text-tx-2"
-                              >{f.key}</span
-                            >
+                            <span class="type-label text-tx-2">{f.key}</span>
                             <pre
                               class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{f.text}</pre>
                           </div>
@@ -850,15 +853,11 @@
                             data-slot="tool-group-field"
                             class="flex flex-col gap-space-1 min-w-0"
                           >
-                            <span class="type-label text-tx-2"
-                              >result</span
-                            >
+                            <span class="type-label text-tx-2">result</span>
                             <pre
                               class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{result.text}</pre>
                             {#if result.more}
-                              <span
-                                data-slot="more"
-                                class="type-meta text-tx-2"
+                              <span data-slot="more" class="type-meta text-tx-2"
                                 >… {result.more.toLocaleString()} more chars</span
                               >
                             {/if}
@@ -873,7 +872,7 @@
           {:else}
             <div
               data-slot="trow"
-              class="rail-line w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx bg-transparent border-none border-current rounded-xs p-0 m-0 text-start"
+              class="rail-line w-full min-h-6.5 coarse:min-h-control-lg type-label text-tx rounded-xs p-0 m-0 text-start"
             >
               {@render line()}
             </div>

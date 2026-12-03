@@ -69,6 +69,7 @@
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
     IconAsk,
     IconCheck,
@@ -691,19 +692,11 @@
       {takeRefused ?? refused}
     </p>
   {:else if !out && offline}
-    <p
-      data-slot="wait"
-      class="mt-space-2 type-meta text-tx-2"
-      role="status"
-    >
+    <p data-slot="wait" class="mt-space-2 type-meta text-tx-2" role="status">
       Machine offline — can't answer yet.
     </p>
   {:else if !(out || reachable)}
-    <p
-      data-slot="wait"
-      class="mt-space-2 type-meta text-tx-2"
-      role="status"
-    >
+    <p data-slot="wait" class="mt-space-2 type-meta text-tx-2" role="status">
       Reconnecting — can't answer yet.
     </p>
   {/if}
@@ -806,7 +799,10 @@
       >
         {browserAsk.reason}
       </p>
-      <p data-slot="browser-meta" class="mb-space-2 min-w-0 type-meta text-tx-2">
+      <p
+        data-slot="browser-meta"
+        class="mb-space-2 min-w-0 type-meta text-tx-2"
+      >
         <!-- Broken only after its dots, never inside a label. -->
         <code
           data-slot="browser-origin"
@@ -1210,7 +1206,9 @@
            name over its value, values that run long scrolling in place. -->
       {#if presentation.fields.length > 0}
         <dl
-          class="flex flex-col gap-space-2 mb-space-3 p-space-3 rounded-sm bg-bg-2"
+          class={wellVariants({
+            class: "flex flex-col gap-space-2 mb-space-3",
+          })}
         >
           {#each presentation.fields as field, i (`${i}:${field.key}`)}
             <div
@@ -1298,8 +1296,7 @@
              10.25px micro-label step. -->
         <div class="mt-space-8 pt-space-4 border-t border-t-ui">
           <p class="type-body text-tx-2 mb-space-2 max-w-measure">
-            This would allow <span
-              class="type-body font-mono">{rule.full}</span
+            This would allow <span class="type-body font-mono">{rule.full}</span
             >
             for
             {rule.scope}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import CollapsibleLazy from "#lib/components/ui/collapsible/collapsible-lazy.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import {
@@ -7,6 +8,7 @@
     elevatedVariants,
   } from "#lib/components/ui/elevated/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
   import type { SubagentState } from "#lib/utils/flow-types.js";
@@ -65,6 +67,18 @@
         Date.parse(branch.startedAt)
     )
   );
+
+  /** Each phase as the kit's row-state badge says it: its glyph and its look. */
+  const PHASE_GLYPH = {
+    running: "working",
+    done: "done",
+    failed: "failed",
+  } as const;
+  const PHASE_BADGE = {
+    running: "live",
+    done: "done",
+    failed: "fail",
+  } as const;
 
   /** Its step on the surface ladder (ui/elevated). */
   const panelLevel = above("panel");
@@ -137,12 +151,14 @@
            and its steps are read when they change, not every second. Its
            words on their x-height in the box (.mark-text): 2px past the
            trim's room given back, so the box keeps its height. -->
-      <span
-        class="mark-text ms-auto flex-none type-meta num rounded-xs py-(--pill-py) px-space-2 bg-transparent text-tx-2 status-running:bg-bg-2 status-running:text-cyan status-done:bg-bg-2 status-done:text-green status-failed:bg-bg-2 status-failed:text-red"
+      <Badge
+        class="ms-auto"
+        data-box
+        figures="tabular"
         data-status={phase}
         data-subagent-phase={phase}
-        data-box
-        style:--pill-py="calc(var(--spacing-space-1) + (1lh - 1ex) / 2)"
+        status={PHASE_GLYPH[phase]}
+        variant={PHASE_BADGE[phase]}
         {@attach clock.watch}
       >
         {phase}
@@ -150,7 +166,7 @@
           · {view.steps} step{view.steps === 1 ? "" : "s"}
         {/if}
         <span role="timer">· {elapsed}</span>
-      </span>
+      </Badge>
     </Collapsible.Trigger>
 
     <!-- Always visible: the observability at a glance, no expand needed. -->
@@ -194,7 +210,9 @@
       <CollapsibleLazy count={1} open={open.get()}>
         <div
           data-slot="inner"
-          class="mt-space-2 mb-0 ms-(--inner-start) me-0 p-space-1 rounded-sm bg-bg-2"
+          class={wellVariants({
+            class: "mt-space-2 mb-0 ms-(--inner-start) me-0 p-space-1",
+          })}
           style:--inner-start="calc(var(--x-hang) - var(--spacing-space-1))"
           style:--rail-head="var(--rail)"
           style:--rail-gap="var(--spacing-space-4)"
@@ -227,8 +245,7 @@
               data-level={panelLevel}
               class={elevatedVariants({
                 look: "inset",
-                class:
-                  "mt-space-4 type-body text-red whitespace-pre-wrap",
+                class: "mt-space-4 type-body text-red whitespace-pre-wrap",
               })}
             >
               {branch.error}
