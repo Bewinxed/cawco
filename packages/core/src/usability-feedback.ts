@@ -325,3 +325,43 @@ export const feedbackBody = (
     `<sub>Filed by an agent through CawCo's usability_feedback · fingerprint ${fingerprint}</sub>`,
     feedbackMarker(fingerprint),
   ].join("\n");
+
+/** A cause fleet watch found and its overseer judged CawCo's bug (hub fleet-watch.ts), as the hub reports it, scrubbed. */
+export interface CauseReport {
+  /** What happens and why, as the overseer found it. */
+  readonly finding: string;
+  /** The harnesses its sessions ran on. */
+  readonly harnesses: readonly string[];
+  /** How many sessions hit it. */
+  readonly sessions: number;
+  /** What should have happened, in one line. */
+  readonly title: string;
+  /** The tool, as its fingerprint names it. */
+  readonly tool: string;
+}
+
+/** A cause's issue title: the tool, then what should have happened, cut at a word. */
+export const causeTitle = (report: CauseReport): string =>
+  derivedName(`${report.tool}: ${report.title.replace(SPACES, " ").trim()}`);
+
+/**
+ * A cause's issue body, and a recurrence's comment: the tool, the
+ * harnesses, what happens, how many sessions hit it and the reporting
+ * hub's version, then the fingerprint, marked as an agent's report of the
+ * same refusal is, so the two land on one issue.
+ */
+export const causeBody = (
+  report: CauseReport,
+  fingerprint: string,
+  version: string
+): string =>
+  [
+    `**Tool:** \`${report.tool}\` · **Harness:** ${report.harnesses.join(", ")}`,
+    "",
+    "**What happens**",
+    "",
+    fenced(report.finding),
+    "",
+    `<sub>Found by CawCo ${version}'s fleet watch across ${report.sessions} ${report.sessions === 1 ? "session" : "sessions"} · fingerprint ${fingerprint}</sub>`,
+    feedbackMarker(fingerprint),
+  ].join("\n");

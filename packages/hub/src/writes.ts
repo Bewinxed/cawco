@@ -25,8 +25,9 @@
  *   before they read an event of the container, so an issue a session opens
  *   is CawCo's when the poll or a webhook brings it back, however soon.
  * - **Composed ops.** `issue_once` (usability feedback) is
- *   `issue.find-marked`, then `comment.create` on the issue it found, else
- *   `issue.create` ({@link Writes.issueOnce}).
+ *   `issue.find-marked`, then `comment.create` on the issue it found (and
+ *   `issue.update` reopening a closed one the reporter's code is newer
+ *   than), else `issue.create` ({@link Writes.issueOnce}).
  */
 import {
   type ForgeAsk,
@@ -447,19 +448,23 @@ export const createWrites = (deps: WritesDeps) => {
   };
 
   /**
-   * An issue once (usability feedback): a comment on the open issue whose
-   * body holds `marker`, else a new issue. Two of one marker at one moment
-   * would both open one: the caller sends one marker's at a time.
+   * An issue once (usability feedback): a comment on the issue whose body
+   * holds `marker`, an open one first, else a new issue. A closed one is
+   * reopened as a regression only when the reporter's code (`codeAt`, when
+   * its commit was made) is newer than its close; else the comment alone
+   * says it came back. Two of one marker at one moment would both open one:
+   * the caller sends one marker's at a time.
    */
   const issueOnce = Effect.fnUntraced(function* (input: {
     body: string;
     by: WriteBy;
+    codeAt?: number;
     marker: string;
     projectId: string | null;
     search: string;
     target: { machine: string; repo: string };
     title: string;
-  }): Effect.fn.Return<MachineWritten, WriteRefused> {
+  }): Effect.fn.Return<MachineWritten & { reopened?: true }, WriteRefused> {
     const base = {
       by: input.by,
       projectId: input.projectId,
@@ -474,15 +479,30 @@ export const createWrites = (deps: WritesDeps) => {
       },
     });
     if (found.item) {
+      const { key } = found.item;
       const commented = yield* post({
         ...base,
         op: {
           op: "comment.create",
-          on: { kind: "issue", key: found.item.key },
+          on: { kind: "issue", key },
           body: input.body,
         },
       });
-      return { ...commented, existing: true };
+      const regressed =
+        found.closedAt !== undefined &&
+        input.codeAt !== undefined &&
+        input.codeAt > found.closedAt;
+      if (regressed) {
+        yield* post({
+          ...base,
+          op: { op: "issue.update", key, stateToken: "open" },
+        });
+      }
+      return {
+        ...commented,
+        existing: true,
+        ...(regressed ? { reopened: true as const } : {}),
+      };
     }
     return yield* post({
       ...base,

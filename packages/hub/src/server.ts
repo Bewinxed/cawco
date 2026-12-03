@@ -3124,6 +3124,10 @@ export const createServer = (
     changed: (on) => {
       // Every session's tools listed again, and every machine's gate told.
       toolInputsChangedPort.now()();
+      // Fleet watch's drafts of CawCo's bugs post now.
+      if (on) {
+        watchPort.now()?.feedbackOn();
+      }
       fleetChanged(`usability feedback turned ${on ? "on" : "off"}`);
     },
     writes: writeDoor,
@@ -9761,6 +9765,33 @@ export const createServer = (
   // Read whole once on its own thread; from here on it hears what moved.
   viewsThread.start();
   lifetime.onClose(() => viewsThread.close());
+  /** A task moved by the hub to its project's first stage of `kind`, and why. */
+  const moveToKind = async (
+    projectId: string,
+    taskId: string,
+    kind: "done" | "todo",
+    why: string
+  ): Promise<void> => {
+    const read = await tasks.stages(projectId);
+    const stage =
+      read instanceof ElysiaStatus
+        ? undefined
+        : read.stages.find((one) => one.kind === kind);
+    if (!stage) {
+      return;
+    }
+    const moved = await tasks.move(
+      projectId,
+      taskId,
+      stage.name,
+      hubActor(why)
+    );
+    if (moved instanceof ElysiaStatus) {
+      console.warn(
+        `[fleet-watch] ${taskId}: not moved to ${stage.name}: ${moved.response.detail}`
+      );
+    }
+  };
   // Fleet watch (fleet-watch.ts): code detectors, and an overseer run the
   // trigger router starts on the stuck session, which decides once.
   watchPort.fill(
@@ -9791,6 +9822,42 @@ export const createServer = (
         }),
       online: (machineId) => Boolean(registry.agent(machineId)),
       above: (row) => reach.above(row),
+      feedback: usabilityFeedback,
+      taskOf: async (projectId, taskId) => {
+        const task = await tasks.get(projectId, taskId);
+        return task instanceof ElysiaStatus
+          ? undefined
+          : { title: task.title, completedAt: task.completedAt };
+      },
+      // A cause's task moved by the hub: linked to its issue and done, or
+      // back to its first open stage on a regression.
+      closeTask: async (projectId, taskId, url) => {
+        const task = await tasks.get(projectId, taskId);
+        if (task instanceof ElysiaStatus) {
+          return;
+        }
+        const linked = await tasks.update(
+          projectId,
+          taskId,
+          { links: [...task.links.map((link) => link.url), url] },
+          hubActor("fleet watch posted its cause")
+        );
+        if (linked instanceof ElysiaStatus) {
+          console.warn(
+            `[fleet-watch] ${taskId}: not linked to ${url}: ${linked.response.detail}`
+          );
+          return;
+        }
+        await moveToKind(projectId, taskId, "done", "its issue posted");
+      },
+      reopenTask: async (projectId, taskId) => {
+        await moveToKind(
+          projectId,
+          taskId,
+          "todo",
+          "fleet watch saw its cause again after it was done"
+        );
+      },
       // A cause's task, and a hub comment on it, as the hub writes them.
       fileTask: async (projectId, draft) => {
         const made = await tasks.create(

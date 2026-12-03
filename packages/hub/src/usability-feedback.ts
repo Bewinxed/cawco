@@ -27,7 +27,11 @@
 
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { runtimeCommittedAt, runtimeVersion } from "@cawco/core/runtime";
 import {
+  type CauseReport,
+  causeBody,
+  causeTitle,
   FEEDBACK_HOST,
   type FeedbackConsent,
   type FeedbackState,
@@ -54,9 +58,10 @@ import { awayProblem } from "./machine-answers";
 import { defineTool, refusalCode, withoutRefusalCode } from "./mcp-tool";
 import type { Writes } from "./writes";
 
-/** What a report came to: a new issue, or a comment on the one already open. */
+/** What a report came to: a new issue, or a comment on the one it found (reopened, when it was closed and this build is newer). */
 interface Filed {
   kind: "opened" | "commented";
+  reopened?: true;
   url: string;
 }
 
@@ -236,6 +241,23 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       report.tool,
       refusalIdentity(report.got, heard)
     );
+    return await send(sender, fingerprint, {
+      by: `${actor.id}'s report on ${report.tool}`,
+      title: feedbackTitle(report),
+      body: feedbackBody(report, fingerprint),
+    });
+  };
+
+  /**
+   * One filing, through the write door on `sender`, under its fingerprint's
+   * lock: a new issue, or a comment on the one marked so (reopened when it
+   * was closed before this build's code: writes.ts `issueOnce`).
+   */
+  const send = async (
+    sender: string,
+    fingerprint: string,
+    report: { body: string; by: string; title: string }
+  ) => {
     const outcome = await deps.lifetime.run(
       byFingerprint.withLock(
         fingerprint,
@@ -244,10 +266,13 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
             by: "hub",
             projectId: null,
             target: { machine: sender, repo: deps.repo },
-            title: feedbackTitle(report),
-            body: feedbackBody(report, fingerprint),
+            title: report.title,
+            body: report.body,
             marker: feedbackMarker(fingerprint),
             search: fingerprint,
+            ...(runtimeCommittedAt === undefined
+              ? {}
+              : { codeAt: runtimeCommittedAt }),
           })
         )
       )
@@ -279,16 +304,53 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
     const filed: Filed = {
       kind: made.existing ? "commented" : "opened",
       url,
+      ...(made.reopened ? { reopened: true as const } : {}),
     };
     console.info(
-      `[feedback] ${actor.id}'s report on ${report.tool} ${filed.kind === "opened" ? "opened" : "commented on"} ${filed.url}`
+      `[feedback] ${report.by} ${filed.kind === "opened" ? "opened" : "commented on"} ${filed.url}${filed.reopened ? ", reopening it" : ""}`
     );
     return filed;
+  };
+
+  /**
+   * A cause fleet watch's overseer judged CawCo's bug (fleet-watch.ts),
+   * filed as the hub's own report: behind the person's consent and a
+   * signed-in machine, scrubbed of what the hub knows to be private about
+   * `actor`, the session that hit it, on the issue its fingerprint marks,
+   * the one an agent's report of the same refusal lands on.
+   */
+  const fileCause = async (
+    actor: InstanceRow,
+    fingerprint: string,
+    cause: CauseReport
+  ) => {
+    if (!on()) {
+      return problem(409, { code: "feedback-off", detail: words.off });
+    }
+    const sender = senderFor(actor);
+    if (!sender) {
+      const [away = ""] = senders;
+      return awayProblem(away, words.noSender);
+    }
+    const known = deps.privateKnown(actor);
+    const scrub = (text: string): string =>
+      scrubPrivate(text, known, [cause.tool]);
+    const report: CauseReport = {
+      ...cause,
+      title: scrub(cause.title),
+      finding: scrub(cause.finding),
+    };
+    return await send(sender, fingerprint, {
+      by: `fleet watch's cause ${fingerprint}`,
+      title: causeTitle(report),
+      body: causeBody(report, fingerprint, runtimeVersion),
+    });
   };
 
   return {
     /** Whether agents are listed the tool and refusals name it now. */
     on,
+    fileCause,
     /** What the dashboard reads. */
     state: (): FeedbackState => ({
       consent: deps.consent(),

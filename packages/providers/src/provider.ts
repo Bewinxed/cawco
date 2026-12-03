@@ -514,7 +514,7 @@ export type WriteOp =
       op: "change-request.open";
       title: string;
     }
-  /** The open issue whose body holds `marker`; `search` is a word of it the service's issue search finds it by. */
+  /** The issue whose body holds `marker`, an open one first, else a closed one (its `closedAt` said); `search` is a word of it the service's issue search finds it by. */
   | { marker: string; op: "issue.find-marked"; search: string }
   /** Issue `key` put in column `option` of a board: added to it first when it is not on it (`boardItem` null). */
   | {
@@ -544,6 +544,8 @@ export interface MadeComment {
  * same branches).
  */
 export interface WriteMade {
+  /** `issue.find-marked`: when the issue it found was closed, ms epoch; absent while it is open. */
+  closedAt?: number;
   comment?: MadeComment;
   /**
    * The natural keys of the events the write itself caused, read off what

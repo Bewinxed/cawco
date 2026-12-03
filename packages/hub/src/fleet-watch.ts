@@ -108,6 +108,7 @@ import {
   signalLine,
   triageWords,
 } from "@cawco/core/words/fleet-watch";
+import { ElysiaStatus } from "elysia";
 import { z } from "zod";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
@@ -123,6 +124,7 @@ import { talksWithPerson } from "./roles";
 import { sessionWord } from "./session-word";
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
+import type { UsabilityFeedback } from "./usability-feedback";
 import { isLive } from "./work-item-state";
 
 /** How often running turns are looked at for a stall. */
@@ -373,6 +375,8 @@ export interface FleetWatchDeps {
   above: (row: InstanceRow) => ReadonlySet<string>;
   /** Whether the session waits on someone now: on you (core `waitingOnYou`: an ask parked, a card or canvas in Needs you), or on its parent agent (an ask routed there). */
   asking: (instanceId: string) => boolean;
+  /** A task linked to the issue its cause posted as, and moved to its project's done stage. */
+  closeTask: (projectId: string, taskId: string, url: string) => Promise<void>;
   /** A hub comment on a task, made once by its `id` (tasks.ts `comment`, as the hub). */
   commentTask: (
     projectId: string,
@@ -397,6 +401,8 @@ export interface FleetWatchDeps {
   >;
   /** Ends an overseer run's item once it decided (work-items.ts `endForHub`), with its headline. */
   endRun: (itemId: string, headline: string) => void;
+  /** Usability feedback (usability-feedback.ts): whether the person allows it, and a cause filed on CawCo's repository through it. */
+  feedback: Pick<UsabilityFeedback, "fileCause" | "on">;
   /** A task filed by the hub (tasks.ts `create`): its id and title, or why it was not. */
   fileTask: (
     projectId: string,
@@ -422,12 +428,19 @@ export interface FleetWatchDeps {
   online: (machineId: string) => boolean;
   /** A notice to the person's phone. */
   push: (notice: FleetWatchNotice) => void;
+  /** A done task moved back to its project's first open stage: its cause came back. */
+  reopenTask: (projectId: string, taskId: string) => Promise<void>;
   /** A trigger on the stuck session, to the router (triggers.ts `route`): where it went. */
   route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   /** Delivers one message to a session through the hub's one send path. */
   send: (envelope: HubEnvelope<"send">) => void;
   /** Stops a session's process. */
   stop: (instanceId: string) => void;
+  /** A task's title and when it moved into a done stage (ms; null while open), or undefined when it is gone. */
+  taskOf: (
+    projectId: string,
+    taskId: string
+  ) => Promise<{ completedAt: number | null; title: string } | undefined>;
 }
 
 export const createFleetWatch = (deps: FleetWatchDeps) => {
@@ -709,10 +722,122 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
     if (opened.cause.taskId) {
       commentHit(row, opened.cause, line);
+      cameBack(row, watch, episode, opened.cause, line);
     }
     if (!opened.cause.verdict && before.size > 0) {
       wakeCause(row, watch, episode, line, "second");
     }
+  };
+
+  /**
+   * A new session on a filed cause (invariant 11): CawCo's bug is posted
+   * again, a comment on its issue, which reopens it when this build's code
+   * is newer than its close; a project's bug whose task was done before the
+   * session started moves back, a regression. Either way back, the cause's
+   * overseer is woken.
+   */
+  const cameBack = (
+    row: InstanceRow,
+    watch: Watch,
+    episode: Episode,
+    cause: FleetCauseRow,
+    line: string
+  ): void => {
+    const { taskId } = cause;
+    if (!taskId) {
+      return;
+    }
+    if (cause.verdict === "cawco-bug") {
+      postCause(row, cause, undefined, () =>
+        wakeCause(row, watch, episode, line, "regression")
+      );
+      return;
+    }
+    const started = Number(row.createdAt ?? 0);
+    deps
+      .taskOf(cause.projectId, taskId)
+      .then(async (task) => {
+        if (
+          task?.completedAt === null ||
+          task === undefined ||
+          started <= task.completedAt
+        ) {
+          return;
+        }
+        await deps.reopenTask(cause.projectId, taskId);
+        deps.line(row.id, `${line} · ${causeWords.regressed}`);
+        wakeCause(row, watch, episode, line, "regression");
+      })
+      .catch((error: unknown) =>
+        log(
+          row,
+          row.id,
+          `its cause's task was not read: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  };
+
+  /**
+   * CawCo's bug, filed on CawCo's repository through usability feedback
+   * (usability-feedback.ts `fileCause`, behind its consent): the first post
+   * links the cause's task to its issue and moves the task to done; a later
+   * one comments, and `reopened` runs when it reopened the issue. Nothing
+   * is posted while feedback is off: the task stays the draft.
+   */
+  const postCause = (
+    actor: InstanceRow,
+    cause: FleetCauseRow,
+    title: string | undefined,
+    reopened?: () => void
+  ): void => {
+    const { taskId } = cause;
+    if (!(taskId && cause.finding && deps.feedback.on())) {
+      return;
+    }
+    const ref: CauseRef = {
+      projectId: cause.projectId,
+      fingerprint: cause.fingerprint,
+    };
+    const hits = db.fleetWatch.hitsOf(ref);
+    const named = title
+      ? Promise.resolve(title)
+      : deps
+          .taskOf(FLEET_PROJECT_ID, taskId)
+          .then((task) => task?.title ?? cause.identity);
+    named
+      .then((said) =>
+        deps.feedback.fileCause(actor, cause.fingerprint, {
+          tool: cause.tool,
+          title: said,
+          finding: cause.finding ?? "",
+          harnesses: [...new Set(hits.map((hit) => hit.harness))],
+          sessions: new Set(hits.map((hit) => hit.instanceId)).size,
+        })
+      )
+      .then(async (filed) => {
+        if (filed instanceof ElysiaStatus) {
+          log(
+            actor,
+            actor.id,
+            `its cause was not posted: ${filed.response.detail}`
+          );
+          return;
+        }
+        if (!cause.issueUrl) {
+          db.fleetWatch.setCauseIssue(ref, filed.url);
+          await deps.closeTask(FLEET_PROJECT_ID, taskId, filed.url);
+        }
+        if (filed.reopened) {
+          reopened?.();
+        }
+      })
+      .catch((error: unknown) =>
+        log(
+          actor,
+          actor.id,
+          `its cause was not posted: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
   };
 
   const closeSignals = (watch: Watch, kinds: readonly FleetWatchSignal[]) => {
@@ -1345,6 +1470,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           return;
         }
         db.fleetWatch.setCauseTask(ref, task.id);
+        const kept = db.fleetWatch.cause(ref);
+        const actor = rowOf(sessions.at(-1)?.instanceId ?? "");
+        if (kept?.verdict === "cawco-bug" && actor) {
+          postCause(actor, kept, task.title);
+        }
         const link = taskLink(projectId, task.id, task.title);
         for (const hit of sessions) {
           deps.line(
@@ -1400,7 +1530,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     watch: Watch,
     episode: Episode,
     line: string,
-    why: "second" | "steward" | "person",
+    why: "second" | "steward" | "person" | "regression",
     kind?: FleetWatchSignal
   ): void => {
     const cause = episode.hit
@@ -1923,6 +2053,25 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     itemEnded(item: { instanceId: string | null }): void {
       if (item.instanceId) {
         dropNotice(item.instanceId);
+      }
+    },
+
+    /**
+     * Usability feedback turned on: each cause judged CawCo's bug whose task
+     * is still the draft is posted now, as the session that hit it last.
+     */
+    feedbackOn(): void {
+      for (const cause of db.fleetWatch.unposted()) {
+        const [last] = db.fleetWatch
+          .hitsOf({
+            projectId: cause.projectId,
+            fingerprint: cause.fingerprint,
+          })
+          .toReversed();
+        const actor = last ? rowOf(last.instanceId) : undefined;
+        if (actor) {
+          postCause(actor, cause, undefined);
+        }
       }
     },
 

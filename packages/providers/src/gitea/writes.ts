@@ -210,7 +210,7 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
   "issue.find-marked": () =>
     Effect.fail(
       refusedWith(
-        "CawCo finds no open issue by its text on Gitea, so it files usability feedback on GitHub or GitLab only."
+        "CawCo finds no issue by its text on Gitea, so it files usability feedback on GitHub or GitLab only."
       )
     ),
 

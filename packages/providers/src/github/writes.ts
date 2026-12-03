@@ -321,40 +321,63 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
   "issue.find-marked": (octokit, repo, op) =>
     Effect.gen(function* () {
       const target = yield* repoParts(repo);
+      interface Listed {
+        body?: string | null;
+        closed_at?: string | null;
+        html_url: string;
+        pull_request?: unknown;
+        state?: string;
+      }
       // A pull request is an issue to this API: its `pull_request` key tells it apart.
-      const marked = (each: { body?: string | null; pull_request?: unknown }) =>
+      const marked = (each: Listed) =>
         !each.pull_request && (each.body ?? "").includes(op.marker);
+      /** The marked issue among `issues`, an open one first, with when a closed one closed. */
+      const pick = (issues: readonly Listed[]) =>
+        Effect.gen(function* () {
+          const all = issues.filter(marked);
+          const one = all.find((each) => each.state === "open") ?? all[0];
+          if (!one) {
+            return;
+          }
+          const closedAt =
+            one.state === "open" || !one.closed_at
+              ? undefined
+              : Date.parse(one.closed_at);
+          return {
+            item: yield* itemAt(one.html_url),
+            ...(closedAt === undefined ? {} : { closedAt }),
+          };
+        });
       const { data: recent } = yield* githubAsk(
         REQUEST_MS,
-        "list the open issues",
+        "list the issues",
         repo,
         (signal) =>
           octokit.rest.issues.listForRepo({
             ...target,
-            state: "open",
+            state: "all",
             sort: "created",
             direction: "desc",
             per_page: MARKED_PAGE,
             request: { signal },
           })
       );
-      const fresh = recent.find(marked);
+      const fresh = yield* pick(recent);
       if (fresh) {
-        return { item: yield* itemAt(fresh.html_url) };
+        return fresh;
       }
       const { data: found } = yield* githubAsk(
         REQUEST_MS,
-        "search the open issues",
+        "search the issues",
         repo,
         (signal) =>
           octokit.rest.search.issuesAndPullRequests({
-            q: `repo:${target.owner}/${target.repo} is:issue is:open in:body ${op.search}`,
+            q: `repo:${target.owner}/${target.repo} is:issue in:body ${op.search}`,
             per_page: MARKED_PAGE,
             request: { signal },
           })
       );
-      const older = found.items.find(marked);
-      return { item: older ? yield* itemAt(older.html_url) : null };
+      return (yield* pick(found.items)) ?? { item: null };
     }),
 
   "board.place": (octokit, repo, op) =>

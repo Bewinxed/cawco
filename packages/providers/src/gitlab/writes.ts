@@ -146,21 +146,30 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
 
   "issue.find-marked": (client, path, op) =>
     Effect.gen(function* () {
-      const open = yield* ask("search the open issues", () =>
+      const issues = yield* ask("search the issues", () =>
         client.api.Issues.all({
           projectId: path,
-          state: "opened",
           search: op.search,
           in: "description",
         })
       );
-      const found = open.find((each) =>
+      const all = issues.filter((each) =>
         (typeof each.description === "string" ? each.description : "").includes(
           op.marker
         )
       );
+      // An open one first, else a closed one, with when it closed.
+      const found = all.find((each) => each.state === "opened") ?? all[0];
+      if (!found) {
+        return { item: null };
+      }
+      const closedAt =
+        found.state === "opened" || typeof found.closed_at !== "string"
+          ? undefined
+          : Date.parse(found.closed_at);
       return {
-        item: found ? yield* itemAt(String(found.web_url)) : null,
+        item: yield* itemAt(String(found.web_url)),
+        ...(closedAt === undefined ? {} : { closedAt }),
       };
     }),
 
