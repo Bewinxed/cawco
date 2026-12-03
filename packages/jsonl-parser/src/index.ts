@@ -6,9 +6,12 @@
  *                                     scanner, lazy parse, text extraction,
  *                                     checkpoints, worker fan-out
  * - `@cawco/jsonl-parser/fts5`      BM25 index over parsed docs (bun:sqlite)
+ * - `@cawco/jsonl-parser/log-query` read-only SQL over that index
+ *                                     (node:sqlite); its types are here too
  */
 
 export type { FileHarness, TranscriptFile } from "./docs.ts";
+export type { LogCell, LogHeld, LogRows, LogScope, LogWords } from "./log-query.ts";
 export {
   type Checkpoint,
   fileStamp,

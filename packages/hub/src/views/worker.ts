@@ -107,6 +107,19 @@ const startViews = (path: string) => {
         },
         (answer) => (answer.op === "askMachine" ? answer : undefined)
       ),
+    askLog: (machineId, logAsk, asker) =>
+      ask(
+        {
+          op: "askLog",
+          arg: {
+            machineId,
+            ask: logAsk,
+            caller: asker.caller,
+            requestId: asker.requestId,
+          },
+        },
+        (answer) => (answer.op === "askLog" ? answer : undefined)
+      ),
   });
   index.start();
 
@@ -124,6 +137,14 @@ const startViews = (path: string) => {
         return {
           op: "listing",
           value: await engine.listing(
+            asked.arg.request,
+            liveOf(asked.arg.live)
+          ),
+        };
+      case "logQuery":
+        return {
+          op: "logQuery",
+          value: await engine.logQuery(
             asked.arg.request,
             liveOf(asked.arg.live)
           ),

@@ -109,6 +109,7 @@ import {
 import type { ControlName, ControlResult } from "./control-table";
 import type {
   TranscriptAnswer,
+  TranscriptLogAnswer,
   TranscriptPlaces,
   TranscriptTurns,
 } from "./find";
@@ -212,6 +213,7 @@ import {
   CONTROL_MCP_STATUS,
   CONTROL_MCP_TOGGLE,
   CONTROL_MODEL_CATALOG,
+  CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_READ_SESSION_CONTEXT,
   CONTROL_READ_TRANSCRIPT_WINDOW,
   CONTROL_REINITIALIZE,
@@ -356,6 +358,7 @@ import {
   SupportedCommandsSchema,
   TaskOutputSchema,
   TranscriptAnswerSchema,
+  TranscriptLogAnswerSchema,
   TranscriptPlacesSchema,
   TranscriptTurnsSchema,
   TranscriptWindowSchema,
@@ -560,6 +563,9 @@ const CONTROLS = {
     TranscriptTurnsSchema.nullable()
   ),
   [CONTROL_TRANSCRIPT_PLACES]: reply<TranscriptPlaces>(TranscriptPlacesSchema),
+  [CONTROL_QUERY_TRANSCRIPTS]: reply<TranscriptLogAnswer>(
+    TranscriptLogAnswerSchema
+  ),
   [CONTROL_CARRY_SESSIONS]: reply<Record<string, CarrySessionOutcome>>(
     z.record(z.string(), CarrySessionOutcomeSchema)
   ),

@@ -280,6 +280,7 @@
         "@cawco/auth": "workspace:*",
         "@cawco/core": "workspace:*",
         "@cawco/design-tokens": "workspace:*",
+        "@cawco/jsonl-parser": "workspace:*",
         "@cawco/preview": "workspace:*",
         "@cawco/providers": "workspace:*",
         "@elysia/eden": "2.0.0-rc.1",
