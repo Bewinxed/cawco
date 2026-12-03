@@ -13,10 +13,6 @@
            wide to the midpoint between them (The 44 Touch Rule). */
         "inline-end":
           "order-last pe-space-3 has-[>button]:-me-space-1 coarse:in-data-[look=bar]:has-[>button]:ps-space-6 coarse:in-data-[look=bar]:has-[>button]:hit-gap-x-space-6",
-        "block-start":
-          "order-first w-full justify-start px-space-3 pt-space-3 [.border-b]:pb-space-3",
-        "block-end":
-          "order-last w-full justify-start px-space-3 pb-space-3 [.border-t]:pt-space-3",
       },
       /**
        * `unit`: a figure's unit after it, the field glyph's room on, in the figure's own role, muted (a dial's "px");

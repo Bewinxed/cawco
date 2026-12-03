@@ -17,9 +17,6 @@ import { tv } from "#lib/utils.js";
  *   a menu or a card it tints and stands still (`opens-layer:`, its
  *   `--press-scale` 1, design.css).
  * - `tint`: `press-tint`, with the control's colours eased.
- * - `pressable`: the house's own compact press (app.css `.pressable`): it
- *   scales and eases only its transform and shadow, so its colours change at
- *   once.
  */
 export const pressVariants = tv({
   variants: {
@@ -27,7 +24,6 @@ export const pressVariants = tv({
       scale:
         "transition-control-press motion-safe:pressed:not-disabled:not-aria-busy:not-glass-item:[transform:scale(var(--press-scale))] opens-layer:press-tint glass-item:press-tint",
       tint: "press-tint transition-control",
-      pressable: "pressable",
     },
   },
 });

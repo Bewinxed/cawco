@@ -7,8 +7,7 @@
  * variable file, so a page draws every character the font holds, not only a
  * web subset's. The Geist files are `Geist/variable/Geist[wght].ttf` and
  * `GeistMono/variable/GeistMono[wght].ttf` from Vercel's geist-font v1.9.2
- * release (`geist-font-v1.9.2.zip`, the release scripts/type-pairs.ts
- * measured, SHA-256
+ * release (`geist-font-v1.9.2.zip`, SHA-256
  * 15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8), kept
  * with their licence (its `OFL.txt`) in the repository's `assets/fonts/`;
  * the Nunito file is Nunito 3.602's latin cut (Fontsource's latin subset, as

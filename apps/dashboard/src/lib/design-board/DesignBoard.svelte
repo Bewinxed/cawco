@@ -11,7 +11,6 @@
    */
   import type { Snippet } from "svelte";
   import InlineBlockConversation from "#lib/cawco/transcript/inline-block-conversation-frame.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
@@ -19,63 +18,7 @@
   import { type Family, framesOf, GROUPS, titleOf } from "./families.js";
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
   import "./guides.css";
-  import "./type-pairs/faces.css";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import {
-    PAIRS,
-    type Pair,
-    type Slug,
-    slugOf,
-    TODAY,
-  } from "./type-pairs/pairs.js";
-
-  /** The Sans + Mono pair the whole board is set in (its switcher's). */
-  let { pair = TODAY }: { pair?: Pair } = $props();
-
-  /**
-   * The pair whose hold button is down, by pointer or by key: the board
-   * stands in it for as long as it is held (`data-pair`). A state of the
-   * board's own, never a `:has(:active)` on the board's root: Chromium
-   * restyled the root on every node put anywhere under it (a toast's
-   * mount, "Affected by :has()"), each time matching its pairs' `:has()`
-   * over the board's 26,000 elements, 20ms a toast.
-   */
-  let held = $state<Slug | null>(null);
-
-  /** A hold button's presses: down holds its pair, up or away lets go. */
-  const holding = (slug: Slug) => ({
-    onpointerdown: (event: PointerEvent) => {
-      if (event.button !== 0) {
-        return;
-      }
-      if (event.currentTarget instanceof Element) {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }
-      held = slug;
-    },
-    onpointerup: () => {
-      held = null;
-    },
-    onpointercancel: () => {
-      held = null;
-    },
-    onlostpointercapture: () => {
-      held = null;
-    },
-    onkeydown: (event: KeyboardEvent) => {
-      if ((event.key === " " || event.key === "Enter") && !event.repeat) {
-        held = slug;
-      }
-    },
-    onkeyup: (event: KeyboardEvent) => {
-      if (event.key === " " || event.key === "Enter") {
-        held = null;
-      }
-    },
-    onblur: () => {
-      held = null;
-    },
-  });
 
   /** The layout guides drawn over the kit's lead-grid pieces (guides.css). */
   let guides = $state(false);
@@ -150,14 +93,14 @@
     wide: group.families.filter((one) => one.wide).map(cardOf),
   }));
 
-  /** A conversation as the transcript draws it: type in use, to judge a pair by. */
+  /** A conversation as the transcript draws it: type in use. */
   const TRANSCRIPT = "Transcript";
   const REPLIES = [
     [
       "The deploy to **build-box** finished, and all 14 checks passed. Two things changed since the last run:",
       "",
       "1. The hub now restarts `cawco-hub` only after its migrations land, so a session no longer sees a half-written database.",
-      "2. The board reads `--font-sans` and `--font-mono` from one place, so a pair changes every role at once.",
+      "2. The board reads `--font-sans` and `--font-mono` from one place, so a face changes every role at once.",
       "",
       "```ts",
       'const machine = "build-box";',
@@ -299,7 +242,7 @@
 
 {#snippet foundationCard(one: Group)}
   {#snippet pane()}
-    <Foundation foundation={one} {pair} />
+    <Foundation foundation={one} />
   {/snippet}
   {@render shell(one.title, pane, one.note, true)}
 {/snippet}
@@ -308,22 +251,6 @@
   {#each groups as one (one.title)}
     {@render foundationCard(one)}
   {/each}
-{/snippet}
-
-{#snippet holds()}
-  <div class="flex flex-col gap-space-1">
-    <p class="text-tx-2 type-meta">Hold to see the board in</p>
-    {#each PAIRS as { short, slug } (slug)}
-      <Button
-        align="row"
-        data-pair-hold={slug}
-        {...holding(slug)}
-        label={short}
-        size="sm"
-        variant="ghost"
-      />
-    {/each}
-  </div>
 {/snippet}
 
 {#snippet index()}
@@ -350,16 +277,12 @@
   class="flex h-dvh bg-bg text-tx"
   data-board
   data-guides={guides || undefined}
-  data-pair={held ?? slugOf(pair)}
 >
   <nav
     aria-label="Sections"
     class="h-dvh w-56 flex-none overflow-y-auto overscroll-contain border-e border-ui px-space-4 pb-space-4 pt-(--stage-room,0px) max-desk:hidden"
   >
-    <div class="pt-space-4">
-      {@render holds()}
-      <div class="mt-space-6">{@render index()}</div>
-    </div>
+    <div class="pt-space-4">{@render index()}</div>
   </nav>
   <div
     {@attach remember}
@@ -394,7 +317,7 @@
       {@render shell(
         TRANSCRIPT,
         transcript,
-        "A conversation as the transcript draws it: words, code, a list and a table in the pair the board is set in.",
+        "A conversation as the transcript draws it: words, code, a list and a table.",
         true
       )}
 

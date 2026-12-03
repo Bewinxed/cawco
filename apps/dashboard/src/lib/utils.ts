@@ -82,12 +82,9 @@ const twMergeConfig = {
       // tailwind-merge would otherwise read as that side's colour and drop
       // beside the side's real colour. They sort after every border utility,
       // so they stand beside them.
-      "border-none-t": ["border-t-none"],
       "border-none-b": ["border-b-none"],
       "border-none-l": ["border-l-none"],
       "border-none-r": ["border-r-none"],
-      "border-none-s": ["border-s-none"],
-      "border-style-t": ["border-t-dashed"],
       // app.css's `outline: none` and `background` shorthands, a group each
       // (`outline-off` would be read as an outline colour). They stand beside
       // the longhands' utilities, and the sheet's order decides: `background-*`
@@ -108,15 +105,13 @@ const twMergeConfig = {
       "font-family": ["font-family-inherit"],
       gap: ["gap-inherit"],
       "color-scheme": ["scheme-inherit"],
-      "pointer-events": ["pointer-events-all"],
       "max-h": ["max-h-inherit"],
       "align-items": ["items-box-start", "items-box-end", "items-unsafe-end"],
       "justify-content": ["justify-box-end"],
       "justify-self": ["justify-self-box-start"],
       "align-content": ["content-unsafe-end"],
-      "border-color": ["border-suggest-tint"],
       "bg-color": ["bg-suggest-tint", "bg-suggest-tint-hover"],
-      "font-shorthand": ["font-inherit", "font-mono-meta"],
+      "font-shorthand": ["font-inherit"],
       "line-clamp-undo": ["line-clamp-undo"],
       "translate-raw": [{ "translate-raw": arbitrary }],
       "clip-margin": [{ "clip-margin": [validators.isAny] }],
