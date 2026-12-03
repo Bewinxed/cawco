@@ -702,6 +702,8 @@
   )[data-vaul-handle] {
     touch-action: none;
     position: absolute;
+    /* Over the content the sheet holds from its top (SideSurface). */
+    z-index: 3;
     top: var(--spacing-space-1);
     left: calc(50% - calc(var(--spacing) * 25) / 2);
     width: calc(var(--spacing) * 25);
