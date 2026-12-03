@@ -11,9 +11,11 @@
    */
   import { shortSha } from "@cawco/core/short-id";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import rowsBones from "#lib/components/ui/skeleton/bones/kit-rows.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
   import type { FileCopies } from "./file-viewer";
@@ -66,9 +68,15 @@
     </p>
   {/if}
   {#if copies.state === "reading"}
-    <div class="flex flex-col gap-space-2 py-space-3">
-      <Skeleton class="w-2/3" line="body" />
-      <Skeleton class="w-1/2" line="body" />
+    <!-- Until the store answers, the copies stand as the kit's rows. -->
+    <div class="py-space-3">
+      <SkeletonOf
+        bones={rowsBones}
+        label={waitWords.history}
+        loading
+        place="files:file-history"
+        typical={{ count: 3 }}
+      />
     </div>
   {:else if copies.state === "unread"}
     <p class="m-0 py-space-3 type-body text-tx-2">
@@ -97,16 +105,14 @@
               <Badge kind="meta">{fileCardWords.current}</Badge>
             {:else}
               <Button
-                aria-busy={restoring === copy.sha || undefined}
-                disabled={restoring !== null}
+                disabled={restoring !== null && restoring !== copy.sha}
+                label={fileCardWords.restore}
                 onclick={() => restore(copy.sha)}
+                pending={restoring === copy.sha}
+                pendingLabel={fileCardWords.restoring}
                 size="sm"
-                variant="outline"
-              >
-                {restoring === copy.sha
-                  ? fileCardWords.restoring
-                  : fileCardWords.restore}
-              </Button>
+                variant="neutral"
+              />
             {/if}
           </div>
           {#if refused?.sha === copy.sha}

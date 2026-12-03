@@ -6,13 +6,15 @@
    * has drawn it stands a skeleton; one that fails to draw shows the words
    * as they are.
    */
+  import { waitWords } from "@cawco/core/words/waits";
   import { isHighlighterLoaded } from "@pierre/diffs";
   import {
     fileName,
     languageOf,
   } from "#lib/components/features/diff-language.js";
   import { houseFile } from "#lib/components/features/diff-theme.svelte.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import textBones from "#lib/components/ui/skeleton/bones/projects-folder-file-text.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { reveal } from "#lib/platform/motion/curves.svelte.js";
 
@@ -58,12 +60,16 @@
       class="m-0 p-space-4 font-mono liga-none text-sm wrap-anywhere whitespace-pre-wrap text-tx"
       in:reveal>{text}</pre>
   {:else}
-    {#if !drawn}
-      <div class="flex flex-col gap-space-2 p-space-4">
-        <Skeleton class="w-2/3" line="body" />
-        <Skeleton class="w-1/2" line="body" />
-      </div>
-    {/if}
-    <div class={[!drawn && "invisible"]} {@attach draw}></div>
+    <!-- The file's lines stand as their bones until the highlighter has
+         drawn them, laid out unseen beneath. -->
+    <SkeletonOf
+      bones={textBones}
+      label={waitWords.file}
+      loading={!drawn}
+      mounted
+      place="files:code-view"
+    >
+      <div {@attach draw}></div>
+    </SkeletonOf>
   {/if}
 </div>

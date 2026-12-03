@@ -11,19 +11,23 @@
    */
   import { humanSize } from "@cawco/core/attachments";
   import { knowledgeWorkWords as words } from "@cawco/core/words/knowledge-work";
+  import { waitWords } from "@cawco/core/words/waits";
   import { SvelteSet } from "svelte/reactivity";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import LiveDot from "#lib/components/ui/live-dot/live-dot.svelte";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import railRowsBones from "#lib/components/ui/skeleton/bones/pickers-sidebar-projects.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import {
     IconAdd,
     IconChevronDown,
     IconChevronRight,
     IconClose,
     IconConnection,
+    IconFiles,
     IconFolder,
     IconRules,
     IconSearch,
@@ -148,11 +152,12 @@
       ([file, mark]) => mark === "live" && file.startsWith(`${path}/`)
     );
 
+  /** A mark's row-state badge: its ink, and the live glyph of its state where it has one. */
   const MARK_LOOK = {
-    clash: "fail",
-    live: "live",
-    new: "done",
-    edited: "secondary",
+    clash: { variant: "fail", status: "failed" },
+    live: { variant: "live", status: "working" },
+    new: { variant: "done", status: "done" },
+    edited: { variant: "secondary", status: undefined },
   } as const;
 </script>
 
@@ -195,7 +200,7 @@
       pendingLabel={words.adding}
       size="icon"
       title={words.addLabel(project)}
-      variant="outline"
+      variant="neutral"
     />
     <input
       bind:this={picker}
@@ -223,25 +228,47 @@
 
   <div class="flex-auto">
     {#if problem && entries === null}
-      <div class="flex flex-col items-start gap-space-2 px-space-3 py-space-2">
-        <p class="type-meta m-0 text-tx-2">{words.unread(problem)}</p>
-        <Button
-          label={words.retry}
-          onclick={onretry}
-          size="sm"
-          variant="outline"
+      <!-- A listing refused says it failed, with Try again. -->
+      <div class="px-space-3 py-space-2">
+        <EmptyState
+          actionSize="sm"
+          icon={IconFolder}
+          inline
+          kind="failed"
+          retry={onretry}
+          title={words.unread(problem)}
         />
       </div>
-    {:else if entries === null}
-      <div aria-busy="true" class="flex flex-col gap-space-1 px-space-2">
-        {#each [0, 1, 2, 3, 4] as row (row)}
-          <Skeleton class="w-full" height="control-sm" />
-        {/each}
-      </div>
-    {:else if rows.length === 0}
-      <p class="type-meta m-0 px-space-3 py-space-2 text-tx-2">
-        {words_ ? words.noMatch(query.trim()) : words.emptyFolder}
-      </p>
+    {:else if entries === null || rows.length === 0}
+      <!-- Until the folder is read, the rail's rows stand as their bones. -->
+      <SkeletonOf
+        bones={railRowsBones}
+        count={rows.length}
+        label={waitWords.directory}
+        loading={entries === null}
+        place="knowledge:rail-files"
+        typical={{ count: 5 }}
+      >
+        {#if words_}
+          <div class="px-space-3 py-space-2">
+            <EmptyState
+              actionSize="sm"
+              clear={() => {
+                query = "";
+              }}
+              cleared="filter"
+              icon={IconSearch}
+              inline
+              kind="no-results"
+              title={words.noMatch(query.trim())}
+            />
+          </div>
+        {:else}
+          <div class="px-space-3 py-space-2">
+            <EmptyState icon={IconFiles} inline title={words.emptyFolder} />
+          </div>
+        {/if}
+      </SkeletonOf>
     {:else}
       <ul
         aria-label={words.projectFiles(project)}
@@ -269,12 +296,7 @@
                 }}
                 row="list"
               >
-                <span
-                  class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
-                  data-box
-                >
-                  <IconFolder class="size-icon-md" />
-                </span>
+                <IconFolder class="size-icon-md text-tx-2" data-box />
                 <span
                   class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap text-tx-2"
                   >{node.name}</span
@@ -307,24 +329,18 @@
                     }}
                     title={path}
                   >
-                    <span
-                      class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
-                      data-box
-                    >
-                      <Glyph class="size-icon-md" />
-                    </span>
+                    <Glyph class="size-icon-md text-tx-2" data-box />
                     <span
                       class="min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap"
                       >{node.name}</span
                     >
                     {#if mark}
                       <Badge
+                        status={MARK_LOOK[mark].status}
                         title={words.markTitles[mark]}
-                        variant={MARK_LOOK[mark]}
+                        variant={MARK_LOOK[mark].variant}
+                        ><span>{words.marks[mark]}</span></Badge
                       >
-                        {#if mark === "live"}<LiveDot size="row" />{/if}
-                        <span>{words.marks[mark]}</span>
-                      </Badge>
                     {:else if node.entry.size !== undefined}
                       <span class="type-meta num flex-none text-tx-2"
                         >{humanSize(node.entry.size)}</span
@@ -357,10 +373,7 @@
         <Sidebar.MenuButton row="list">
           {#snippet child({ props })}
             <a {...props} class="{props.class} no-underline" href={rulesHref}>
-              <span
-                class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
-                data-box><IconRules class="size-icon-md" /></span
-              >
+              <IconRules class="size-icon-md text-tx-2" data-box />
               <span>{words.styleRules}</span>
             </a>
           {/snippet}
@@ -370,10 +383,7 @@
         <Sidebar.MenuButton row="list">
           {#snippet child({ props })}
             <a {...props} class="{props.class} no-underline" href={connectHref}>
-              <span
-                class="inline-flex size-space-4 shrink-0 items-center justify-center text-tx-2"
-                data-box><IconConnection class="size-icon-md" /></span
-              >
+              <IconConnection class="size-icon-md text-tx-2" data-box />
               <span>{words.connectApps}</span>
             </a>
           {/snippet}

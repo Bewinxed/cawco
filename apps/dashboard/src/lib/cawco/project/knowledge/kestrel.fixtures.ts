@@ -102,6 +102,7 @@ export const MEMO_TEXT = `# Kestrel IC memo
 const attempt = (
   over: Partial<TaskAttempt> & Pick<TaskAttempt, "startedAt">
 ): TaskAttempt => ({
+  by: "attempt",
   endedAt: null,
   endedHow: null,
   headline: null,

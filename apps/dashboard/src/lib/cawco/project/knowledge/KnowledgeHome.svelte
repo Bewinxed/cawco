@@ -32,6 +32,7 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import LiveDot from "#lib/components/ui/live-dot/live-dot.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import {
@@ -108,9 +109,8 @@
   /** Each group's heading names its list, apart from any other Home drawn beside it. */
   const uid = $props.id();
 
-  /** A group's rows: one raised list, hairlines between its rows. */
-  const LIST =
-    "m-0 flex list-none flex-col divide-y divide-ui overflow-clip rounded-lg bg-bg p-0 shadow-sm ring-1 ring-ui";
+  /** A group's rows: one panel on the surface ladder (Elevated), hairlines between its rows. */
+  const LIST = "m-0 flex list-none flex-col divide-y divide-ui";
   const ROW = "flex min-w-0 flex-col gap-space-3 px-space-4 py-space-3";
   /** A shelf's tiles: as many of at least 148px as its row holds, two in Home's 404px column. */
   const SHELF = "repeat(auto-fill, minmax(calc(var(--spacing) * 37), 1fr))";
@@ -176,77 +176,79 @@
 
 {#snippet needsGroup()}
   <section aria-labelledby="{uid}-needs" class="flex flex-col gap-space-3">
-    <!-- Needs you is a mark: its glyph in the attention spark, its word in
-         the attention ink; nothing filled in its hue. -->
+    <!-- Needs you is a mark: its glyph and its word in the needs ink;
+         nothing filled in its hue. -->
     <h2
       id="{uid}-needs"
-      class="type-label m-0 flex items-center gap-space-2 text-caution"
+      class="type-label m-0 flex items-center gap-space-2 text-needs"
     >
-      <IconNeedsYou aria-hidden="true" class="size-icon-md text-caution" />
+      <IconNeedsYou aria-hidden="true" class="size-icon-md text-needs" />
       <span>{words.needsYou}</span>
       <span class="type-meta num">{needs.length}</span>
     </h2>
-    <ul class={LIST}>
-      {#each needs as row (row.key)}
-        <li class={ROW} data-needs={row.page ? "page" : "ask"}>
-          <div class="flex min-w-0 items-baseline gap-space-3">
-            {@render title(row.taskId, row.title)}
-            {#if row.page}
-              <Badge class="flex-none self-center" size="tally" variant="attn"
-                >{words.pageWaits(row.page.open)}</Badge
+    <Elevated flush look="panel">
+      <ul class={LIST}>
+        {#each needs as row (row.key)}
+          <li class={ROW} data-needs={row.page ? "page" : "ask"}>
+            <div class="flex min-w-0 items-baseline gap-space-3">
+              {@render title(row.taskId, row.title)}
+              {#if row.page}
+                <Badge class="flex-none self-center" size="tally" variant="attn"
+                  >{words.pageWaits(row.page.open)}</Badge
+                >
+              {/if}
+              <span class="type-meta num flex-none text-tx-2"
+                >{formatAgeShort(row.at, now)}</span
               >
+            </div>
+            {#if row.line}
+              <p class="type-body m-0 text-tx">{row.line}</p>
             {/if}
-            <span class="type-meta num flex-none text-tx-2"
-              >{formatAgeShort(row.at, now)}</span
-            >
-          </div>
-          {#if row.line}
-            <p class="type-body m-0 text-tx">{row.line}</p>
-          {/if}
-          <!-- Its answer: a row of buttons of its own, apart from its files. -->
-          {#if row.quick}
-            {@const quick = row.quick}
-            {@const sending = answering.has(quick.ask.request.requestId)}
-            <fieldset
-              class="m-0 flex min-w-0 flex-wrap items-center gap-space-2 border-0 p-0"
-              data-slot="answers"
-            >
-              <legend class="sr-only">{quick.question}</legend>
-              {#each quick.options as option (option)}
+            <!-- Its answer: a row of buttons of its own, apart from its files. -->
+            {#if row.quick}
+              {@const quick = row.quick}
+              {@const sending = answering.has(quick.ask.request.requestId)}
+              <fieldset
+                class="m-0 flex min-w-0 flex-wrap items-center gap-space-2 border-0 p-0"
+                data-slot="answers"
+              >
+                <legend class="sr-only">{quick.question}</legend>
+                {#each quick.options as option (option)}
+                  <Button
+                    disabled={sending || quick.ask.stale}
+                    label={option}
+                    onclick={() => onanswer(quick.ask, quick.question, option)}
+                    size="sm"
+                    variant="neutral"
+                  />
+                {/each}
+              </fieldset>
+            {:else if row.page}
+              {@const name = row.page.name}
+              <div class="flex items-center" data-slot="answers">
                 <Button
-                  disabled={sending || quick.ask.stale}
-                  label={option}
-                  onclick={() => onanswer(quick.ask, quick.question, option)}
+                  href={pageHref(name)}
+                  label={words.review}
+                  onclick={inPlace(() => onopenpage(name))}
                   size="sm"
-                  variant="outline"
+                  variant="neutral"
                 />
-              {/each}
-            </fieldset>
-          {:else if row.page}
-            {@const name = row.page.name}
-            <div class="flex items-center" data-slot="answers">
-              <Button
-                href={pageHref(name)}
-                label={words.review}
-                onclick={inPlace(() => onopenpage(name))}
-                size="sm"
-                variant="outline"
-              />
-            </div>
-          {:else if row.taskId}
-            <div class="flex items-center" data-slot="answers">
-              <Button
-                label={words.answer}
-                onclick={() => onanswerthere(row)}
-                size="sm"
-                variant="outline"
-              />
-            </div>
-          {/if}
-          {@render shelf(row.deliverables, null)}
-        </li>
-      {/each}
-    </ul>
+              </div>
+            {:else if row.taskId}
+              <div class="flex items-center" data-slot="answers">
+                <Button
+                  label={words.answer}
+                  onclick={() => onanswerthere(row)}
+                  size="sm"
+                  variant="neutral"
+                />
+              </div>
+            {/if}
+            {@render shelf(row.deliverables, null)}
+          </li>
+        {/each}
+      </ul>
+    </Elevated>
   </section>
 {/snippet}
 
@@ -260,102 +262,108 @@
       <span>{words.working}</span>
       <span class="type-meta num text-tx-2">{working.length}</span>
     </h2>
-    <ul class={LIST}>
-      {#each working as row (row.key)}
-        <li class={ROW}>
-          <div class="flex min-w-0 flex-wrap items-baseline gap-x-space-3">
-            {@render title(row.taskId, row.title)}
-            <span
-              class="type-meta flex flex-none items-baseline gap-space-2 text-live"
-            >
-              <span>{row.phase}</span>
-              {#if row.since !== null}
-                <span class="num">{formatDuration(now - row.since)}</span>
-              {/if}
-            </span>
-          </div>
-          {@render shelf(
-            row.file
-              ? [
-                  row.file,
-                  ...row.deliverables.filter(
-                    (one) => one.path !== row.file?.path
-                  ),
-                ]
-              : row.deliverables,
-            row.file?.path ?? null
-          )}
-        </li>
-      {/each}
-    </ul>
+    <Elevated flush look="panel">
+      <ul class={LIST}>
+        {#each working as row (row.key)}
+          <li class={ROW}>
+            <div class="flex min-w-0 flex-wrap items-baseline gap-x-space-3">
+              {@render title(row.taskId, row.title)}
+              <span
+                class="type-meta flex flex-none items-baseline gap-space-2 text-live"
+              >
+                <span>{row.phase}</span>
+                {#if row.since !== null}
+                  <span class="num">{formatDuration(now - row.since)}</span>
+                {/if}
+              </span>
+            </div>
+            {@render shelf(
+              row.file
+                ? [
+                    row.file,
+                    ...row.deliverables.filter(
+                      (one) => one.path !== row.file?.path
+                    ),
+                  ]
+                : row.deliverables,
+              row.file?.path ?? null
+            )}
+          </li>
+        {/each}
+      </ul>
+    </Elevated>
   </section>
 {/snippet}
 
 {#snippet finishedGroup()}
   <section aria-labelledby="{uid}-finished" class="flex flex-col gap-space-3">
     {@render head(`${uid}-finished`, words.finished, finished.length)}
-    <ul class={LIST}>
-      {#each finished as row (row.key)}
-        {@const starting = runningAgain === row.key}
-        <li class={ROW}>
-          <div class="flex min-w-0 items-baseline gap-space-3">
-            {@render title(row.taskId, row.title)}
-            <span class="type-meta num flex-none text-tx-2"
-              >{formatAgeShort(row.at, now)}</span
-            >
-            <span class="flex-none self-center">
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  aria-busy={starting || undefined}
-                  aria-label={words.runAgainFor(row.title)}
-                  disabled={starting}
-                  size="sm"
-                  variant="ghost"
-                >
-                  {#if starting}
-                    <Spinner aria-label={words.runningAgain} tone="muted" />
-                  {:else}
-                    <IconRepeat />
-                  {/if}
-                  <span>{words.runAgain}</span>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" class="w-auto">
-                  <DropdownMenu.Item onSelect={() => onrunagain(row, "now")}>
-                    <IconReplay />
-                    <span>{words.runNow}</span>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    onSelect={() => onrunagain(row, "routine")}
+    <Elevated flush look="panel">
+      <ul class={LIST}>
+        {#each finished as row (row.key)}
+          {@const starting = runningAgain === row.key}
+          <li class={ROW}>
+            <div class="flex min-w-0 items-baseline gap-space-3">
+              {@render title(row.taskId, row.title)}
+              <span class="type-meta num flex-none text-tx-2"
+                >{formatAgeShort(row.at, now)}</span
+              >
+              <span class="flex-none self-center">
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger
+                    aria-busy={starting || undefined}
+                    aria-label={words.runAgainFor(row.title)}
+                    disabled={starting}
+                    size="sm"
+                    variant="ghost"
                   >
-                    <IconClock />
-                    <span>{words.makeRoutine}</span>
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </span>
-          </div>
-          {#if row.exception}
-            <!-- What went wrong, first: by glyph, then word, then hue. -->
-            <p class="type-body m-0 flex items-start gap-space-2 text-caution">
-              <IconWarningTriangle
-                aria-hidden="true"
-                class="mt-(--icon-drop) size-icon-md flex-none text-caution"
-                style="--icon-drop: calc((1lh - var(--spacing-icon-md)) / 2)"
-              />
-              <span>{row.exception}</span>
-            </p>
-          {/if}
-          {#if row.verdict}
-            <p class="type-body m-0 text-tx-2">{row.verdict}</p>
-          {/if}
-          {@render shelf(row.deliverables, null)}
-          <RowFault
-            again={() => onrunagain(row, "now")}
-            reason={runAgainRefused(row)}
-          />
-        </li>
-      {/each}
-    </ul>
+                    {#if starting}
+                      <Spinner aria-label={words.runningAgain} tone="muted" />
+                    {:else}
+                      <IconRepeat />
+                    {/if}
+                    <span>{words.runAgain}</span>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content align="end" class="w-auto">
+                    <DropdownMenu.Item onSelect={() => onrunagain(row, "now")}>
+                      <IconReplay />
+                      <span>{words.runNow}</span>
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => onrunagain(row, "routine")}
+                    >
+                      <IconClock />
+                      <span>{words.makeRoutine}</span>
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              </span>
+            </div>
+            {#if row.exception}
+              <!-- What went wrong, first: by glyph, then word, then hue. -->
+              <p
+                class="type-body m-0 flex items-start gap-space-2 text-caution"
+              >
+                <IconWarningTriangle
+                  aria-hidden="true"
+                  class="mt-(--icon-drop) size-icon-md flex-none text-caution"
+                  style="--icon-drop: calc((1lh - var(--spacing-icon-md)) / 2)"
+                />
+                <span>{row.exception}</span>
+              </p>
+            {/if}
+            {#if row.verdict}
+              <p class="type-body m-0 text-tx-2">{row.verdict}</p>
+            {/if}
+            {@render shelf(row.deliverables, null)}
+            <RowFault
+              again={() => onrunagain(row, "now")}
+              reason={runAgainRefused(row)}
+            />
+          </li>
+        {/each}
+      </ul>
+    </Elevated>
   </section>
 {/snippet}
 

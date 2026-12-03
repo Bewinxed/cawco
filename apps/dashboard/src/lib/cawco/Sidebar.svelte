@@ -960,8 +960,7 @@
                   onclick={() => onfiles()}
                   type="button"
                 >
-                  <IconFiles class="size-icon-md" data-box /><span>Files</span
-                  >
+                  <IconFiles class="size-icon-md" data-box /><span>Files</span>
                 </button>
               {/snippet}
             </Sidebar.MenuButton>

@@ -53,7 +53,6 @@
     IconDownload,
     IconHistory,
     IconPen,
-    IconPenLinear,
   } from "#lib/icons.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -236,7 +235,7 @@
     count={reviewOpen ? undefined : reviewCount || undefined}
     data-slot="review"
     expanded={reviewOpen}
-    icon={IconPenLinear}
+    icon={IconPen}
     label={fileCardWords.review}
     onclick={page
       ? () => {
