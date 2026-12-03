@@ -2,17 +2,11 @@
   import type { VariantProps } from "tailwind-variants";
   import { tv } from "#lib/utils.js";
 
-  /** Its callers' looks: a list of things one of which is current
-      (`aria-current`, in the strong ink, over a destructive item's ink as
-      the list's own rule was) and any of which may be busy (`aria-busy`,
-      at half). An artifact's row stands on the artifact row's measure
-      (Files' surface brief, Files: "rows on the artifact row's measure (44px)"). */
+  /** Its callers' looks: an artifact's row stands on the artifact row's
+      measure (Files' surface brief, Files: "rows on the artifact row's
+      measure (44px)"). */
   const dropdownMenuItemVariants = tv({
     variants: {
-      marks: {
-        "current-busy":
-          "aria-busy:opacity-50 aria-current:text-tx aria-current:data-[variant=destructive]:text-tx aria-current:data-[variant=destructive]:focus:text-tx",
-      },
       row: { artifact: "min-h-control-lg mark-h-control-lg" },
     },
   });
@@ -30,7 +24,6 @@
     class: className,
     inset,
     variant = "default",
-    marks,
     row,
     ...restProps
   }: DropdownMenuPrimitive.ItemProps &
@@ -53,7 +46,7 @@
     "[&_svg:not([class*='size-'])]:size-icon-md",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
     "data-[variant=destructive]:[&>svg]:text-danger",
-    dropdownMenuItemVariants({ marks, row }),
+    dropdownMenuItemVariants({ row }),
     className
   )}
   data-inset={inset}

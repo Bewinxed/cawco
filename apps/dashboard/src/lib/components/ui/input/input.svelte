@@ -37,7 +37,6 @@
       },
       measure: {
         shrink: { box: "min-w-0" },
-        "cap-sm": { box: "max-w-64" },
         "cap-md": { box: "max-w-96" },
         /** A key's width in a list of keys and values (a task's own
             fields), its column's. */
