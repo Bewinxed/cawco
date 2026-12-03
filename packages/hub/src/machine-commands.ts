@@ -7,6 +7,7 @@ import {
 import { cutShort } from "@cawco/core/words/helpers";
 import { queueWords } from "@cawco/core/words/queue";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { Effect } from "effect";
 import type { ClosureContext } from "./closure-context";
 import { folderStandsOn } from "./folder-stands";
 import type { CommandOptions } from "./machine-pause";
@@ -16,12 +17,11 @@ import { unreachable } from "./unreachable";
 
 export type MachineCommandsContext = Pick<
   ClosureContext,
-  | "callAgent"
-  | "commandQueues"
   | "db"
+  | "lifetime"
+  | "machineCalls"
   | "machinePause"
   | "projectsChanged"
-  | "readAgent"
   | "silentWords"
   | "unansweredFault"
 >;
@@ -60,7 +60,7 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       throwIfStopped(how, cmd);
       const paused = how.noWait ? ctx.machinePause.words(machineId) : undefined;
       if (paused) {
-        throw new WouldWait(paused);
+        throw new WouldWait({ message: paused });
       }
       await pauseOver(machineId, how.onWait, how.stop);
       throwIfStopped(how, cmd);
@@ -77,9 +77,9 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
         return result;
       }
       if (how.noWait) {
-        throw new WouldWait(
-          ctx.machinePause.words(machineId) ?? "its machine's pause"
-        );
+        throw new WouldWait({
+          message: ctx.machinePause.words(machineId) ?? "its machine's pause",
+        });
       }
       console.log(
         `[pause] ${machineId}: a command it stopped waits for the pause's end, then runs again`
@@ -101,7 +101,9 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       return;
     }
     onWait?.(`waiting: ${words}`);
-    await Promise.race([ctx.machinePause.free(machineId), whenStopped(stop)]);
+    await ctx.lifetime.run(
+      Effect.raceFirst(ctx.machinePause.free(machineId), whenStopped(stop))
+    );
     onWait?.(null);
   };
 
@@ -121,8 +123,8 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
     );
     const answers = await Promise.all(
       runs.map(async ([runId]) => {
-        const answer = await ctx
-          .callAgent(machineId, CONTROL_CANCEL_COMMAND, [runId], 15_000)
+        const answer = await ctx.machineCalls
+          .callAgent(machineId, CONTROL_CANCEL_COMMAND, [runId])
           .catch((error: unknown) =>
             error instanceof Error ? error.message : String(error)
           );
@@ -160,11 +162,10 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
    * machine's words when it could not.
    */
   const cancelRun = async (machineId: string, runId: string): Promise<void> => {
-    const answer = await ctx.callAgent(
+    const answer = await ctx.machineCalls.callAgent(
       machineId,
       CONTROL_CANCEL_COMMAND,
-      [runId],
-      15_000
+      [runId]
     );
     switch (answer.kind) {
       case "unanswered":
@@ -192,6 +193,7 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       id: crypto.randomUUID(),
       queueMaxMs: QUEUE_WAIT_MAX_MS,
       ...(how.moves ? { moves: how.moves } : {}),
+      ...(how.landsOn ? { landsOn: how.landsOn } : {}),
     };
     const { onWait } = how;
     /**
@@ -203,9 +205,16 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       console.log(
         `[command] ${machineId}: cancelling command run ${run.id}, its owner stopped: \`${cutShort(cmd, 120)}\``
       );
-      cancelRun(machineId, run.id).catch((error: unknown) =>
-        console.warn(
-          `[command] ${machineId}: run ${run.id}, stopped with its owner, could not be cancelled: ${error instanceof Error ? error.message : String(error)}`
+      ctx.lifetime.fork(
+        "cancel a run its owner stopped",
+        Effect.tryPromise(() => cancelRun(machineId, run.id)).pipe(
+          Effect.catch(({ cause }) =>
+            Effect.sync(() =>
+              console.warn(
+                `[command] ${machineId}: run ${run.id}, stopped with its owner, could not be cancelled: ${cause instanceof Error ? cause.message : String(cause)}`
+              )
+            )
+          )
         )
       );
     };
@@ -213,7 +222,7 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
     /** A `noWait` run's slot wait, which cancelled it: its words. */
     let waited: string | undefined;
     if (onWait || how.noWait) {
-      ctx.commandQueues.set(run.id, (queue) => {
+      ctx.machineCalls.commandQueues.set(run.id, (queue) => {
         if (!(how.noWait && queue) || queue.slot === "boundary") {
           onWait?.(queue ? queueWords(queue) : null);
           return;
@@ -222,20 +231,26 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
           return;
         }
         waited = queueWords(queue);
-        cancelRun(machineId, run.id).catch((error: unknown) =>
-          console.warn(
-            `[command] ${machineId}: a run that may not wait (${waited}) could not be cancelled: ${error instanceof Error ? error.message : String(error)}`
+        ctx.lifetime.fork(
+          "cancel a run that may not wait",
+          Effect.tryPromise(() => cancelRun(machineId, run.id)).pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() =>
+                console.warn(
+                  `[command] ${machineId}: a run that may not wait (${waited}) could not be cancelled: ${cause instanceof Error ? cause.message : String(cause)}`
+                )
+              )
+            )
           )
         );
       });
     }
     commandsInFlight.set(run.id, { machineId });
     try {
-      const response = await ctx.callAgent(
+      const response = await ctx.machineCalls.callAgent(
         machineId,
         CONTROL_RUN_COMMAND,
-        [cwd, cmd, timeoutMs, workspace, run],
-        (timeoutMs ?? 300_000) + run.queueMaxMs + 10_000
+        [cwd, cmd, timeoutMs, workspace, run]
       );
       // A command that ran out its own limit is an answer (exit 124, in
       // `result`); only a reply that never came is unanswered.
@@ -256,12 +271,12 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       }
       const { result } = response.value;
       if (waited !== undefined && result.cancelled) {
-        throw new WouldWait(waited);
+        throw new WouldWait({ message: waited });
       }
       return result;
     } finally {
       how.stop?.removeEventListener("abort", cancel);
-      ctx.commandQueues.delete(run.id);
+      ctx.machineCalls.commandQueues.delete(run.id);
       commandsInFlight.delete(run.id);
     }
   };
@@ -284,10 +299,12 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
     machineId: string;
     path: string;
   }): Promise<void> => {
+    // Read at each register, by the hub itself: the hub holds the read.
     const stands = await folderStandsOn(
-      ctx.readAgent,
+      ctx.machineCalls.readStoppable,
       place.machineId,
-      place.path
+      place.path,
+      ctx.lifetime.signal
     );
     if (stands !== undefined && ctx.db.setPlaceFolder(place.id, stands)) {
       ctx.projectsChanged();

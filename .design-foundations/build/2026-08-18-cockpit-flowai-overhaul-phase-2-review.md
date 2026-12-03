@@ -1,15 +1,15 @@
 # Design Review: Phase 2 — Flows & page specs
 
-Reviewed: `/home/bewinxed/cockpit/JOURNEY.md` — `## Flows` (L94–412), `## Page specs` (L414–665), `## Heuristic findings` (L668–689).
+Reviewed: `/home/you/cockpit/JOURNEY.md` — `## Flows` (L94–412), `## Page specs` (L414–665), `## Heuristic findings` (L668–689).
 `## Job`, `## Journey`, `## IA` treated as out of scope except where the new sections contradict them (they do not).
 
 ## Rendered Evidence (Step 0)
 - Screenshot: **none** — spec-only phase, no rendered surface exists. This is expected, not a coverage gap.
-- Surface: a 696-line Markdown design spec. Judged as text against its requirements, plus verified against the real codebase at `/home/bewinxed/cockpit/apps/dashboard/src/` and against primary sources on the web.
+- Surface: a 696-line Markdown design spec. Judged as text against its requirements, plus verified against the real codebase at `/home/you/cockpit/apps/dashboard/src/` and against primary sources on the web.
 
 ## Assessment B — Deterministic Detector
 - Command: not run.
-- Exit: **N/A (no rendered artifact)** — there is no `.html` or mock for this phase to feed the detector. `scripts/detect.mjs` is additionally not present in this repository (`ls /home/bewinxed/cockpit/scripts/detect.mjs` → no such file). Per the no-artifact carve-out this is **N/A, not a skipped detector**, and does not affect the verdict.
+- Exit: **N/A (no rendered artifact)** — there is no `.html` or mock for this phase to feed the detector. `scripts/detect.mjs` is additionally not present in this repository (`ls /home/you/cockpit/scripts/detect.mjs` → no such file). Per the no-artifact carve-out this is **N/A, not a skipped detector**, and does not affect the verdict.
 - Findings: N/A.
 - Opened only after Assessment A findings were frozen: N/A (nothing to open).
 
@@ -137,7 +137,7 @@ Citations in `## Journey` and `## IA` (Gibbons 2018, Rosenfeld/Morville/Arango 2
 
 ## Codebase verification
 
-All 29 on-disk claims the document makes were checked against `/home/bewinxed/cockpit/apps/dashboard/src/`. **Every claimed string exists**, and the substantive claims hold. Highlights:
+All 29 on-disk claims the document makes were checked against `/home/you/cockpit/apps/dashboard/src/`. **Every claimed string exists**, and the substantive claims hold. Highlights:
 
 - `client.svelte.ts` L70, L303, L1081, L1115, L1676 — all five verbatim at the cited lines.
 - `PermissionCard.svelte` — the three answer buttons genuinely share one flex container (L107), with `⇧Y` on `Always allow` and `Y` on `Allow`. The severity-`4` finding is a real defect.

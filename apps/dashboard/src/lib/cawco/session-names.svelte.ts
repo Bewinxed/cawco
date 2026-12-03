@@ -1,7 +1,8 @@
 /**
  * The session a written word names, wherever it lives: a reference's id
- * (`[title](cawco:session/<id>)`, core references.ts) or a mention's handle
- * (`@<title> <dir#id8>`, find/mention.svelte.ts), by its full id, a short id
+ * (`[title](cawco:session/<id>)`, core references.ts, as a mention is
+ * written) or an old mention's handle (`@<title> <dir#id8>`,
+ * find/mention.svelte.ts), by its full id, a short id
  * of six or more characters, or its handle (`<dir>#<id8>`, hub labels.ts `sessionLabel`), as the hub's own resolver takes a target
  * (delegation-actions.ts: the full id, or a short id that names only one).
  *
@@ -47,8 +48,6 @@ let askTimer: ReturnType<typeof setTimeout> | undefined;
 /** Requests in a row the hub did not answer: how long the next one waits ({@link againAfter}). */
 let failures = 0;
 
-/** The most names one request carries (the hub's own bound, find.ts `FIND_SESSIONS_BODY`). */
-const NAMES_PER_ASK = 200;
 /**
  * The wait after requests the hub did not answer: from 1 s, doubling to a
  * minute (core backoff.ts, its jitter keeping tabs that lost the hub
@@ -110,10 +109,8 @@ const againAfter = (failed: number): number => backoffWait(ASKS_AGAIN, failed);
 /** The names owed asked in one request now, and what it answered kept. */
 function askOwed(): void {
   askTimer = undefined;
-  const names = [...owed].slice(0, NAMES_PER_ASK);
-  for (const name of names) {
-    owed.delete(name);
-  }
+  const names = [...owed];
+  owed.clear();
   if (names.length === 0) {
     return;
   }

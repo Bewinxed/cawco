@@ -2,7 +2,6 @@ import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import { Elysia, problem } from "elysia";
 import type { HubContext } from "../hub-context";
 import { unansweredIn } from "../machine-answers";
-import { READ_TIMEOUT_MS } from "../machine-read-timeouts";
 
 import { unreachable } from "../unreachable";
 
@@ -14,7 +13,7 @@ export const instanceDeleteRoutes = ({
   inCustody,
   machineCustody,
   moves,
-  readAgent,
+  machineCalls: { readStoppable },
 }: Pick<
   HubContext,
   | "db"
@@ -22,9 +21,9 @@ export const instanceDeleteRoutes = ({
   | "forgetInstances"
   | "heldSessions"
   | "inCustody"
+  | "machineCalls"
   | "machineCustody"
   | "moves"
-  | "readAgent"
 >) =>
   new Elysia()
     // A session with no transcript — one that never started, or whose
@@ -35,7 +34,7 @@ export const instanceDeleteRoutes = ({
     // transcript is there is its machine's to say: the row's key only says
     // one was named once.
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one refusal-checked removal covers live custody, transcript presence, and the persisted end decision
-    .delete("/api/instances/:id", async ({ params }) => {
+    .delete("/api/instances/:id", async ({ params, request }) => {
       const [row] = db.getInstancesByIds([params.id]);
       if (!row) {
         return problem(404, {
@@ -66,12 +65,15 @@ export const instanceDeleteRoutes = ({
         });
       }
       if (row.sessionId) {
-        const stored = await readAgent(
+        const stored = await readStoppable(
           row.machineId,
           CONTROL_GET_SESSION_INFO,
           [row.sessionId, row.cwd || undefined],
-          READ_TIMEOUT_MS,
-          row.harness
+          {
+            caller: "a Remove's transcript check",
+            harness: row.harness,
+            signal: request.signal,
+          }
         );
         switch (stored.kind) {
           case "unanswered":

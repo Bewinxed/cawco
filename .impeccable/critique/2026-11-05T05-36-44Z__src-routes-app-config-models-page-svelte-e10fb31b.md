@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics: 
 p0_count: 1
 p1_count: 4
-target_identity: "file:/home/bewinxed/.worktrees/cockpit-3bdfce21/apps/dashboard/src/routes/(app)/config/models/+page.svelte"
+target_identity: "file:/home/you/.worktrees/cockpit-3bdfce21/apps/dashboard/src/routes/(app)/config/models/+page.svelte"
 target_fingerprint: "sha256:5cd77c26ab9a3fcb110baabe94311d3e34f14c46557ea1cf873ec907e7c1d8a2"
-target_path: /home/bewinxed/.worktrees/cockpit-3bdfce21/apps/dashboard/src/routes/(app)/config/models/+page.svelte
+target_path: /home/you/.worktrees/cockpit-3bdfce21/apps/dashboard/src/routes/(app)/config/models/+page.svelte
 timestamp: 2026-11-05T05-36-44Z
 slug: src-routes-app-config-models-page-svelte-e10fb31b
 ---

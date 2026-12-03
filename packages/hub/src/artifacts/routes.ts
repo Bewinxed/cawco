@@ -10,7 +10,6 @@
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
 import { BLOCK_STILL_KEY } from "@cawco/core/block-stills";
 import { SHOWN_FAILURES } from "@cawco/core/preview/protocol";
-import { DESIGN_MAP_LIMITS } from "@cawco/core/stage";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import type { BlockPicks } from "../block-picks";
 import {
@@ -113,9 +112,20 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     )
     // What the session put to the person outside a tool call and waits on
     // (core parked.ts): its design graphs' picks between directions and its
-    // decision cards the person decides, which its composer parks.
-    .get("/api/instances/:id/parked", ({ params }) =>
-      artifacts.parked(params.id)
+    // decision cards the person decides, which its composer parks. `every`:
+    // its enlarged picks too, for the composer of the conversation above
+    // it, which parks every pick of its delegates (tsk-521).
+    .get("/api/instances/:id/parked", ({ params, query }) =>
+      artifacts.parked(params.id, query.every === "1")
+    )
+    // The Picks its replies' blocks asked as its questions, whatever their
+    // state (core inline-blocks.ts `BlockPicksRead`): each block draws its
+    // Pick's answer from it. The dashboard's alone, so out of the app's API
+    // document.
+    .get(
+      "/api/instances/:id/block-picks",
+      { detail: { hide: true } },
+      ({ params }) => blockPicks.read(params.id)
     )
     // The Picks its replies' blocks asked as its questions, whatever their
     // state (core inline-blocks.ts `BlockPicksRead`): each block draws its
@@ -130,7 +140,7 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     // the words on their page, best first, with the words round a hit.
     .get(
       "/api/instances/:id/artifacts/search",
-      { query: t.Object({ q: t.String({ maxLength: 200 }) }) },
+      { query: t.Object({ q: t.String() }) },
       ({ params, query }) => artifacts.search(params.id, query.q)
     )
     // A screen's thumbnail of a page or preview, kept as its latest picture.
@@ -159,12 +169,39 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
         });
       }
     )
+    // The state a design graph's Compare stands beside the live drawing: the stage's own render of it, and its parts.
+    .get(
+      "/api/instances/:id/artifacts/:artifact/compared",
+      {
+        query: t.Object({
+          story: t.String({ minLength: 1 }),
+          scheme: t.Union([t.Literal("light"), t.Literal("dark")]),
+          width: t.Numeric({ minimum: 1 }),
+        }),
+      },
+      ({ params, query, request }) =>
+        artifacts.comparedStill(
+          params.id,
+          params.artifact,
+          {
+            story: query.story,
+            scheme: query.scheme,
+            width: Math.round(query.width),
+          },
+          request.signal
+        )
+    )
+    // Files' page with no thumbnail: drawn on the hub in both schemes, and kept.
+    .post(
+      "/api/instances/:id/artifacts/:artifact/thumbnail/draw",
+      ({ params }) => artifacts.drawThumbnail(params.id, params.artifact)
+    )
     // A page of every artifact the session acts on, with whose move each is (artifact_list).
     .get(
       "/api/instances/:id/artifacts/list",
       {
         query: t.Object({
-          cursor: t.Optional(t.String({ maxLength: 60 })),
+          cursor: t.Optional(t.String()),
           waiting: t.Optional(t.BooleanString()),
         }),
       },
@@ -200,12 +237,12 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
           render: t.Optional(t.BooleanString()),
           layout: t.Optional(t.BooleanString()),
           // JSON: core stage-measure.ts `MeasureAsk`, one move to measure on state.story.
-          measure: t.Optional(t.String({ maxLength: 2000 })),
+          measure: t.Optional(t.String()),
           verify: t.Optional(t.BooleanString()),
         }),
       },
-      ({ params, query }) =>
-        readAsked(artifacts, params.id, params.artifact, query)
+      ({ params, query, request }) =>
+        readAsked(artifacts, params.id, params.artifact, query, request.signal)
     )
     .patch(
       "/api/instances/:id/artifacts/:artifact",
@@ -291,27 +328,30 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       "/api/instances/:id/artifacts/design-map",
       {
         query: t.Object({
-          dir: t.Optional(t.String({ minLength: 1, maxLength: 1000 })),
-          query: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
-          component: t.Optional(t.String({ minLength: 1, maxLength: 1000 })),
-          limit: t.Optional(
-            t.Numeric({ minimum: 1, maximum: DESIGN_MAP_LIMITS.max })
-          ),
-          cursor: t.Optional(t.String({ maxLength: 20 })),
+          dir: t.Optional(t.String({ minLength: 1 })),
+          at: t.Optional(t.String({ minLength: 1 })),
+          query: t.Optional(t.String({ minLength: 1 })),
+          component: t.Optional(t.String({ minLength: 1 })),
+          limit: t.Optional(t.Numeric({ minimum: 1 })),
+          cursor: t.Optional(t.String()),
           response_format: t.Optional(
             t.Union([t.Literal("concise"), t.Literal("detailed")])
           ),
         }),
       },
       async ({ params, query }) =>
-        await artifacts.designMap(params.id, {
-          ...(query.dir ? { dir: query.dir } : {}),
-          ...(query.query ? { query: query.query } : {}),
-          ...(query.component ? { component: query.component } : {}),
-          ...(query.limit ? { limit: query.limit } : {}),
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-          ...(query.response_format === "detailed" ? { detailed: true } : {}),
-        })
+        await artifacts.designMap(
+          params.id,
+          {
+            ...(query.dir ? { dir: query.dir } : {}),
+            ...(query.query ? { query: query.query } : {}),
+            ...(query.component ? { component: query.component } : {}),
+            ...(query.limit ? { limit: query.limit } : {}),
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+            ...(query.response_format === "detailed" ? { detailed: true } : {}),
+          },
+          query.at
+        )
     )
     // Removes the artifact (the panel's Remove; artifact_delete with by=agent).
     // The panel that showed it shows the next newest after the person's
@@ -371,9 +411,9 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
             at: t.Optional(
               t.Union([
                 t.Object({ pin: t.Integer({ minimum: 1 }) }),
-                t.Object({ card: t.String({ minLength: 1, maxLength: 200 }) }),
+                t.Object({ card: t.String({ minLength: 1 }) }),
                 t.Object({
-                  change: t.String({ minLength: 1, maxLength: 200 }),
+                  change: t.String({ minLength: 1 }),
                 }),
               ])
             ),
@@ -397,17 +437,28 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
     )
     // A view (a dashboard tab, the app) has the artifact on screen at the
     // open frame's revision, or could not load it: the waiting show answers.
+    // `taking`: its frame takes the page in still, and the show waits on.
     .post(
       "/api/instances/:id/artifacts/:artifact/shown",
       {
-        body: t.Object({
-          client: t.String({ minLength: 1, maxLength: 100 }),
-          revision: t.String({ minLength: 1, maxLength: 100 }),
-          ok: t.Boolean(),
-          error: t.Optional(t.UnionEnum(SHOWN_FAILURES)),
-        }),
+        body: t.Union([
+          t.Object({
+            client: t.String({ minLength: 1 }),
+            revision: t.String({ minLength: 1 }),
+            taking: t.Literal(true),
+          }),
+          t.Object({
+            client: t.String({ minLength: 1 }),
+            revision: t.String({ minLength: 1 }),
+            ok: t.Boolean(),
+            error: t.Optional(t.UnionEnum(SHOWN_FAILURES)),
+          }),
+        ]),
       },
-      ({ params, body }) => artifacts.shown(params.id, params.artifact, body)
+      ({ params, body }) =>
+        "taking" in body
+          ? artifacts.taking(params.id, params.artifact, body)
+          : artifacts.shown(params.id, params.artifact, body)
     )
     // The artifact's doc as a person's view reads it (the app's panel): its
     // picks and their send. No read of the session's, and it never wakes a stage.

@@ -6,10 +6,8 @@ import {
   isImageMediaType,
   type TurnImage,
 } from "@cawco/core/attachments";
-import { COMMENT_LIMITS } from "@cawco/core/comments/model";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
-import { detach } from "@cawco/core/detach";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { byPerson } from "@cawco/core/harness";
 import { ARTIFACT_ORIGIN } from "@cawco/core/harness/kinds";
@@ -20,30 +18,24 @@ import {
   parseArtifactComments,
   parseArtifactResponses,
 } from "@cawco/core/injected";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
 import { artifactLink } from "@cawco/core/references";
 import { relaunchOf } from "@cawco/core/relaunch";
-import {
-  STAGE_CLONE_MS,
-  STAGE_INSTALL_MS,
-  STAGE_PICTURE,
-  STAGE_READY_MS,
-  STAGE_RENDER,
-  STAGE_RENDER_MS,
-} from "@cawco/core/stage";
+import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { transcriptUserText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { previewWords } from "@cawco/core/words/preview";
 import { workWords } from "@cawco/core/words/work";
 import {
   CONTROL_REPO_ROOT,
-  WORKSPACE_GIT_TIMEOUT_MS,
   type WorkspaceRef,
 } from "@cawco/core/workspace/controls";
 import { byWorkspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
-import AsyncLock from "async-lock";
+import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ArtifactServiceDeps } from "./artifacts/deps";
 import { designFolderOf } from "./artifacts/design-folder";
@@ -53,12 +45,12 @@ import { placeRefOf, stagePlaceRef } from "./caw";
 import { ARTIFACTS_ROOT } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
 import { askWhat } from "./delegate-waits";
+import { goneDownOf } from "./design-revive";
 import type { HubContext } from "./hub-context";
 import { ARTIFACT_HANDED_ORIGIN } from "./hub-words";
 import type { HubTimer } from "./lifetime";
 import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
-import { handle as idHandle } from "./presenters/words";
 import { sendMode } from "./sends";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
@@ -76,12 +68,12 @@ export type ArtifactEventsContext = Pick<
   HubContext,
   | "anchors"
   | "artifactLane"
-  | "callAgent"
   | "db"
   | "decisions"
   | "deliverSend"
   | "hubAsks"
   | "inputRefusal"
+  | "machineCalls"
   | "triggers"
   | "leftoverWords"
   | "lifetime"
@@ -89,7 +81,6 @@ export type ArtifactEventsContext = Pick<
   | "pending"
   | "plans"
   | "publishSend"
-  | "readAgent"
   | "registry"
   | "sentFrame"
   | "sessionName"
@@ -112,9 +103,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * it already read is not repeated. Each artifact's events settle one after
    * another.
    */
-  const artifactEvents = new AsyncLock({
-    maxPending: Number.POSITIVE_INFINITY,
-  });
+  const artifactEvents = makeKeyedLock();
   /** The base64 pictures a held send's envelope carries, in order. */
   const picturesOf = (
     whole: Pick<HubEnvelope<"send">, "payload"> | null
@@ -323,7 +312,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * is kept in its transcript as not sent, with why, waking nobody. So is
    * one it didn't take.
    */
-  const handArtifactUp: ArtifactServiceDeps["handedUp"] = async (
+  const handArtifactUp: ArtifactServiceDeps["handedUp"] = (
     parent,
     maker,
     artifact,
@@ -339,29 +328,26 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       ask: artifact.ask,
       next: next?.id,
     });
-    await artifactEvents.acquire(`${artifact.id}:handed`, () => {
-      if (!wokenBy(parent, maker)) {
-        recordUndelivered(parent, text, [], artifactToolWords.handedUnwoken);
-        return Promise.resolve();
-      }
-      const record = sendArtifactEvent(
-        parent,
-        text,
-        [],
-        undefined,
-        [],
-        ARTIFACT_HANDED_ORIGIN
+    if (!wokenBy(parent, maker)) {
+      recordUndelivered(parent, text, [], artifactToolWords.handedUnwoken);
+      return;
+    }
+    const record = sendArtifactEvent(
+      parent,
+      text,
+      [],
+      undefined,
+      [],
+      ARTIFACT_HANDED_ORIGIN
+    );
+    if (record instanceof ElysiaStatus) {
+      // A problem the send path answers (a conversation gone) keeps no record of its own.
+      recordUndelivered(parent, text, [], record.response.detail);
+    } else if (record?.state === "failed") {
+      console.warn(
+        `[artifacts] ${artifact.id}: ${parent.id} wasn't told its delegate handed it up: ${record.reason ?? "the send failed"}`
       );
-      if (record instanceof ElysiaStatus) {
-        // A problem the send path answers (a conversation gone) keeps no record of its own.
-        recordUndelivered(parent, text, [], record.response.detail);
-      } else if (record?.state === "failed") {
-        console.warn(
-          `[artifacts] ${artifact.id}: ${parent.id} wasn't told its delegate handed it up: ${record.reason ?? "the send failed"}`
-        );
-      }
-      return Promise.resolve();
-    });
+    }
   };
   /**
    * Tells `instance` the person sent their picks on `artifact`. Answers the
@@ -373,7 +359,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     artifact: ArtifactRow,
     { since }: { since: number }
   ): Promise<string | undefined> =>
-    artifactEvents.acquire(`${artifact.id}:picks`, async () => {
+    artifactEvents.run(`${artifact.id}:picks`, async () => {
       const { withdrawn, replaces } = await withdrawArtifactEvents(
         instance,
         artifact,
@@ -423,25 +409,24 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     instance,
     artifact,
     delivery
-  ) =>
-    artifactEvents.acquire(`${artifact.id}:marks`, () => {
-      const taker = takerOf(instance, artifact);
-      switch (taker.to) {
-        case "writer":
-        case "none":
-          return marksToSession(instance, artifact, delivery);
-        case "route":
-          return marksRouted(
-            instance,
-            artifact,
-            taker.projectId,
-            taker.why,
-            delivery
-          );
-        default:
-          return unhandled("artifact taker", taker);
-      }
-    });
+  ) => {
+    const taker = takerOf(instance, artifact);
+    switch (taker.to) {
+      case "writer":
+      case "none":
+        return marksToSession(instance, artifact, delivery);
+      case "route":
+        return marksRouted(
+          instance,
+          artifact,
+          taker.projectId,
+          taker.why,
+          delivery
+        );
+      default:
+        return unhandled("artifact taker", taker);
+    }
+  };
   /** Who takes what the person did on an artifact `writer` made (artifacts/taker.ts). */
   const takerOf = (writer: InstanceRow | undefined, artifact: ArtifactRow) =>
     artifactTaker(writer, artifact, artifactRefusal);
@@ -534,10 +519,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
               (_, n: string) => `(picture ${Number(n) + before} of this message`
             ),
           ]);
-    const pictures = [
-      ...withdrawn.flatMap((one) => one.images),
-      ...images,
-    ].slice(0, COMMENT_LIMITS.pictures);
+    const pictures = [...withdrawn.flatMap((one) => one.images), ...images];
     const carried = [
       ...withdrawn.flatMap((one) => one.attachments),
       ...attachments,
@@ -659,15 +641,17 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
                 )
               )
           ) {
-            detach(
-              ctx.tasks.waitsMoved(project.id).then((refused) => {
-                if (refused) {
-                  console.warn(
-                    `[task waits moved] failed: ${refused.response.detail}`
-                  );
-                }
-              }),
-              "task waits moved"
+            ctx.lifetime.fork(
+              "task waits moved",
+              Effect.tryPromise(() =>
+                ctx.tasks.waitsMoved(project.id).then((refused) => {
+                  if (refused) {
+                    console.warn(
+                      `[task waits moved] failed: ${refused.response.detail}`
+                    );
+                  }
+                })
+              )
             );
           }
         }
@@ -708,11 +692,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     folder: string | undefined
   ) => {
     const app = posix.resolve(instance.cwd, folder ?? ".");
-    const asked = await ctx.readAgent(
+    // Asked as an artifact is made, whose call has no signal here: the hub holds the read.
+    const asked = await ctx.machineCalls.readStoppable(
       instance.machineId,
       CONTROL_REPO_ROOT,
       [app],
-      WORKSPACE_GIT_TIMEOUT_MS + 15_000
+      { caller: "a design folder's place", signal: ctx.lifetime.signal }
     );
     switch (asked.kind) {
       case "unanswered":
@@ -756,44 +741,30 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     return staged;
   };
   /**
-   * Where a stage runs, with its machine: a session's work item's workspace,
-   * else its place (caw.ts `stagePlaceRef`), on the session's machine; or
-   * the workspace or place a sheet or a port preview was made in (a port
-   * preview's kept as its create named it, {@link placeFor}); or a design folder's tree,
-   * its folder under the artifacts root on the hub's machine (core stage.ts
+   * Where a stage runs, with its machine: the workspace or place a sheet or
+   * a port preview was made in (a session's own: its work item's workspace,
+   * else its place, places.ts `sessionPlace`; a port preview's kept as its
+   * create named it, {@link placeFor}); or a design folder's tree, its
+   * folder under the artifacts root on the hub's machine (core stage.ts
    * `designOf`). Undefined when that is gone: a workspace the hub no longer
    * has, a place no session names any more.
    */
   const stageWhere = (
     at: StageAt
   ): { machineId?: string; workspace: WorkspaceRef } | undefined => {
-    if ("session" in at) {
-      const own = ctx.workItems.workspaceOf(at.session);
-      return own
-        ? {
-            workspace: own,
-            machineId:
-              ctx.db.workspacesNamed(own.id)[0]?.machineId ??
-              at.session.machineId,
-          }
-        : {
-            workspace: stagePlaceRef(at.session),
-            machineId: at.session.machineId,
-          };
-    }
-    switch (workspaceIdKindOf(at.workspace)) {
+    switch (workspaceIdKindOf(at)) {
       case undefined:
         return;
       case "design":
         return {
           workspace: {
-            id: at.workspace,
-            path: designFolderOf(ARTIFACTS_ROOT, at.workspace),
+            id: at,
+            path: designFolderOf(ARTIFACTS_ROOT, at),
           },
           machineId: ctx.ownMachineIdRead,
         };
       case "place": {
-        const kept = ctx.db.stagePlaces.get(at.workspace);
+        const kept = ctx.db.stagePlaces.get(at);
         if (kept) {
           return { workspace: kept.ref, machineId: kept.machineId };
         }
@@ -801,15 +772,14 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           .listInstances()
           .find(
             (one) =>
-              stagePlaceRef(one).id === at.workspace &&
-              !ctx.workItems.workspaceOf(one)
+              stagePlaceRef(one).id === at && !ctx.workItems.workspaceOf(one)
           );
         return row
           ? { workspace: stagePlaceRef(row), machineId: row.machineId }
           : undefined;
       }
       case "clone": {
-        const workspace = ctx.workItems.workspaceRef(at.workspace);
+        const workspace = ctx.workItems.workspaceRef(at);
         return workspace
           ? {
               workspace,
@@ -822,59 +792,119 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /** Why the tree `named` (a workspace, place or design folder id) can't run a stage: it is gone ({@link stageWhere}). */
   const goneWords = (named: string): string =>
     workspaceIdKindOf(named) === undefined
-      ? `${named.slice(0, 8)} names no workspace, so no stage runs there.`
+      ? `${shortId(named)} names no workspace, so no stage runs there.`
       : byWorkspaceIdKind(named, {
-          clone: `The workspace ${named.slice(0, 8)} it was made in is gone, so its stage can't run.`,
-          design: `The design folder ${named.slice(0, 8)} is gone, so its stage can't run.`,
+          clone: `The workspace ${shortId(named)} it was made in is gone, so its stage can't run.`,
+          design: `The design folder ${shortId(named)} is gone, so its stage can't run.`,
           place:
             "No session works in the folder it was made in any more, so CawCo can't find that folder to run its stage in.",
         });
   /**
-   * A stage method (core stage.ts) on a workspace's machine (a session's
-   * own, or the one a sheet was made in), with the arguments `args` makes of
-   * the workspace: its answer, or a refusal saying
-   * why the stage can't be reached or said no.
+   * Where `at` runs now, a workspace that retired brought back first: a
+   * clone workspace an artifact names that is archived goes through
+   * workspaces.ts `revive`, the one way a design whose workspace went
+   * comes back, as the person's open of it does (design-revive.ts). Every
+   * hub use of its stage (an agent's artifact_read, a render, a write, a
+   * decision page's warm-up) brings it back the same way: until
+   * 2026-11-26 only his open did, and the rest sent the retired clone's
+   * path to its machine, which answered "No vite.config … above …", so
+   * design-system board 683a4a42 read as dark and was made again by hand.
+   * Its words when it can't come back ({@link goneDownOf}).
    */
-  const onStage = async <K extends ControlName>(
-    at: StageAt,
-    method: K,
-    args: (workspace: WorkspaceRef) => ControlArgs<K>
-  ) => {
+  const stageRevived = async (at: StageAt) => {
+    const retired =
+      workspaceIdKindOf(at) === "clone"
+        ? ctx.db
+            .workspacesNamed(at)
+            .find((one) => one.id === at && one.state === "archived")
+        : undefined;
+    if (!retired) {
+      const as: { at: StageAt } = { at };
+      return as;
+    }
+    const revived = await ctx.workItems.revive(retired.id);
+    if (revived.kind === "here") {
+      const here: { at: StageAt } = { at: revived.workspace.id };
+      return here;
+    }
+    const gone = goneDownOf(revived.why);
+    const named = shortId(retired.id);
+    return gone.down === "machine"
+      ? awayProblem(
+          retired.machineId,
+          `The workspace ${named} it was made in retired, and its machine isn't connected to the hub to build it again, so its stage can't run.`
+        )
+      : problem(409, {
+          code: "stage-workspace-gone",
+          detail: `The workspace ${named} it was made in retired and can't be built again, so its stage can't run. ${gone.why ?? previewWords.goneLine}`,
+        });
+  };
+  /**
+   * The folder tree `at` stands for now, with its machine, a workspace that
+   * retired brought back first ({@link stageRevived}): where a stage runs
+   * ({@link onStage}) and where a read of its files goes (a design folder's
+   * or a folder preview's `dir`, a handed `{ files, at }`), inside a clone
+   * workspace's boundary (`bound`), on the host for a place. Refused saying
+   * why it is gone.
+   */
+  const placeWhere = async (stageAt: StageAt) => {
+    const revived = await stageRevived(stageAt);
+    if (revived instanceof ElysiaStatus) {
+      return revived;
+    }
+    const { at } = revived;
     const where = stageWhere(at);
     if (!where) {
-      // Only an artifact's names one that can be gone: a session always has a place.
-      const named = "workspace" in at ? at.workspace : "";
       return problem(409, {
         code: "stage-workspace-gone",
-        detail: goneWords(named),
+        detail: goneWords(at),
       });
     }
     const { workspace, machineId } = where;
     if (machineId === undefined) {
       return problem(409, {
         code: "stage-workspace-unplaced",
-        detail: `The workspace ${workspace.id.slice(0, 8)} it was made in is on no machine the hub knows, so its stage can't run.`,
+        detail: `The workspace ${shortId(workspace.id)} it was made in is on no machine the hub knows, so its stage can't run.`,
       });
     }
+    const placed: { bound: boolean; machineId: string; root: WorkspaceRef } = {
+      bound: workspaceIdKindOf(at) === "clone",
+      machineId,
+      root: workspace,
+    };
+    return placed;
+  };
+  /**
+   * A stage method (core stage.ts) on a workspace's machine (the tree a
+   * sheet was made in, or the one a create named, brought back when it
+   * retired, {@link placeWhere}), with the arguments `args` makes of the
+   * workspace: its answer, or a refusal saying why the stage can't be
+   * reached or said no.
+   */
+  const onStage = async <K extends ControlName>(
+    stageAt: StageAt,
+    method: K,
+    args: (workspace: WorkspaceRef) => ControlArgs<K>,
+    /** A read the stage stops once its asker lets it go (machine-calls.ts `readStoppable`); none for a call that changes the stage. */
+    read?: { caller: string; signal: AbortSignal }
+  ) => {
+    const placed = await placeWhere(stageAt);
+    if (placed instanceof ElysiaStatus) {
+      return placed;
+    }
+    const { root: workspace, machineId } = placed;
     // A stage installs its project first when its lockfile moved (agent
     // stage-install.ts); a place's runs in a clone of its checkout, cut on
     // its first use (agent stage-clone.ts): its call waits for that too. A
     // design folder's installs as a clone's does.
-    const asked = await ctx.callAgent(
-      machineId,
-      method,
-      args(workspace),
-      STAGE_READY_MS +
-        byWorkspaceIdKind(workspace.id, {
-          place: STAGE_CLONE_MS,
-          clone: STAGE_INSTALL_MS,
-          design: STAGE_INSTALL_MS,
-        }) +
-        (method === STAGE_RENDER || method === STAGE_PICTURE
-          ? STAGE_RENDER_MS
-          : 0) +
-        15_000
-    );
+    const asked = read
+      ? await ctx.machineCalls.readStoppable(
+          machineId,
+          method,
+          args(workspace),
+          read
+        )
+      : await ctx.machineCalls.callAgent(machineId, method, args(workspace));
     switch (asked.kind) {
       case "unanswered":
         return asked.reason === "dead"
@@ -963,8 +993,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     ctx.workspaceArchived(workspace);
     return `${
       carry
-        ? `Discarded workspace ${idHandle(workspace.id)}: what it held that was nowhere else is in the carry ${carry} on its machine, and its clone is gone.`
-        : `Archived workspace ${idHandle(workspace.id)}: it held nothing that is nowhere else, so no carry was written, and its clone is gone.`
+        ? `Discarded workspace ${shortId(workspace.id)}: what it held that was nowhere else is in the carry ${carry} on its machine, and its clone is gone.`
+        : `Archived workspace ${shortId(workspace.id)}: it held nothing that is nowhere else, so no carry was written, and its clone is gone.`
     }${ctx.leftoverWords(workspace.id, from)}`;
   };
 
@@ -1035,6 +1065,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     recordFollows,
     onStage,
     placeFor,
+    placeWhere,
     stranded,
     itemEnded,
     itemLive,

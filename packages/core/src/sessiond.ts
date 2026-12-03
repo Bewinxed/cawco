@@ -447,6 +447,7 @@ const SESSIOND_LINK = "c";
  * at whichever HOME asked last.
  */
 const sessiondLinkName = (home: string = homedir()): string =>
+  // @limit measured: 8 hex characters are 32 bits of SHA-256; one link per HOME of one user on one machine, so two collide after about 2^16 names
   `${SESSIOND_LINK}-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`;
 
 /** {@link sessiondLinkDir}'s path alone, nothing made. */

@@ -417,7 +417,7 @@ import type { TailnetServing } from "./tailnet-https";
  *    built for 82 asks for a gate the hub no longer serves, so it reloads
  *    first.
  * 84: a ChatGPT session moves to no other ChatGPT plan (core
- *    `isChatgptPlan`): a held move names another plan as one it can't take
+ *    `isOnePlan`): a held move names another plan as one it can't take
  *    (`HeldReason` `plan`), a routing save that asks ChatGPT for any
  *    strategy but Pinned is refused (400 `chatgpt-pinned-only`), a stall
  *    carries the offer it makes (`StallOffer`), and a continuation's target
@@ -508,7 +508,7 @@ import type { TailnetServing } from "./tailnet-https";
  * 102: a project carries no `review` (who marks its tasks done is its Who
  *    decides' `done` kind, core decides.ts), a GitHub Project binding no
  *    `map` (each stage takes the Status option named as it, hub
- *    tracker-github-project.ts `statusOptionsAdded`), and binding a tracker
+ *    providers github/writes.ts `board.columns`), and binding a tracker
  *    can refuse with `tracker-github-statuses`. A page built for 101 reads
  *    them, so it reloads first.
  * 103: a decision page's writer carries no `heardBy`, and a page's Send,
@@ -552,12 +552,71 @@ import type { TailnetServing } from "./tailnet-https";
  *    `pick` quick or enlarged (hub artifacts/service.ts `pickUnsaid`). A
  *    page built for 108 reads each route's 400 codes closed, so it reloads
  *    first.
+ * 110: an `offers.waiting` frame may carry an offer of kind `outsider`, an
+ *    outside service's unvouched author's words held on an item no task
+ *    links (hub outsiders.ts). A page built for 109 reads the offers'
+ *    kinds closed, so it reloads first.
+ * 111: an agent's pin reply carries the question it asks as `ask` (an
+ *    ask's id, core comments/model.ts) in place of the `asks` flag, an
+ *    artifact need's reason is only `answers`, and a session question's
+ *    kind is a card or a design graph's pick (core artifact-needs.ts,
+ *    session-questions.ts). A page built for 110 reads them closed, so it
+ *    reloads first.
+ * 112: a member's identity mark (`hue` of `POST /api/decides/members`,
+ *    `PUT /api/decides/members/:id` and its picture) is one of the eight
+ *    marks (core decides.ts `MARK_HUES`), not any whole number. A page built
+ *    for 111 reads it as a number, so it reloads first.
+ * 113: a harness may be `agy` (Antigravity, tsk-340), in a trigger's
+ *    source and every other value that names a harness. A page built for
+ *    112 reads the harnesses closed, so it reloads first.
+ * 114: `GET /api/needs-rows` answers only the tasks waiting on the person
+ *    by themselves, each `{ key, task, at }`; a session's questions and an
+ *    artifact's picks are gathered by the page under their conversation
+ *    (core needs-rows.ts). A page built for 113 reads each row's asks, so
+ *    it reloads first.
+ * 116: the `stored` frame carries Recent's stored list by key (`rows` and
+ *    `transcripts`, each upserts and removals), whole only as the socket
+ *    opens and after only what moved (core frames.ts `StoredFrame`). A
+ *    page built for 115 reads a `stored` list whole, so it reloads first.
+ * 117: a parked delegate type proposal names itself `typeProposal`, no
+ *    longer `memoryProposal`, and no session runs in the `curator` role
+ *    (hub memory.ts, the cut of 2026-11-26). A page built for 116 reads the
+ *    old name, so it reloads first.
+ * 118: an artifact's create takes `at` (the place its files are read from,
+ *    hub places.ts) where it took `workspace` and `machine`, and a create
+ *    or a design map may refuse with a place's codes (`place-unreached`,
+ *    `place-unnamed`, `place-none`). A page built for 117 reads those
+ *    refusals closed, so it reloads first.
+ * 119: a task call given another project's task link refuses with its own
+ *    code (`task-of-another-project`) where it reused `task-id-unfit`; a
+ *    workspace chip reads where it opens from `/api/workspaces/:id/opens`,
+ *    which answers for every workspace, where `/item` answered a work item
+ *    alone; a page's create reads its `dir` at `at`, and refuses `at`
+ *    without `dir` (`artifact-page-at-alone`); a delegate's reach ask is
+ *    answered by the person at `/api/delegate-asks/:requestId/answer`. A
+ *    page built for 118 reads the new codes closed and asks the gone
+ *    route, so it reloads first.
+ * 120: an Antigravity session on a Google sign-in runs on its one plan
+ *    as a ChatGPT session does (core `isOnePlan`, `routesOnePlan`): a
+ *    routing save that asks either for any strategy but Pinned is refused
+ *    with `one-plan-pinned-only`, where ChatGPT's was
+ *    `chatgpt-pinned-only`. A page built for 119 reads the new code closed,
+ *    so it reloads first.
+ * 121: a presence beat's reading room says two widths a reply has in each
+ *    chat, `measurePx` (its column) and `fullPx` (the turn's whole width),
+ *    where it said one, `transcriptPx`. A page built for 120 sends the one
+ *    the hub no longer reads, so it reloads first.
+ * 122: a task's read lists the sessions a trigger on it started in its
+ *    `attempts`, each attempt saying `by` (attempt or trigger), where it
+ *    sent them apart as `triggerRuns`; a session row no longer carries
+ *    `aboutInstanceId`. A page built for 121 reads `triggerRuns`, so it
+ *    reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 109;
+export const WIRE_PROTOCOL = 122;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

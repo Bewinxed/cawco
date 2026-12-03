@@ -7,6 +7,7 @@
  * memory write's diff is the change from what the fleet held at that moment.
  */
 
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { maskMcpConfig, openUrl } from "@cawco/core/fleet-secrets";
 import type {
   ArrivingAsk,
@@ -23,6 +24,7 @@ import {
 
 import { questionsOf } from "@cawco/core/question";
 import type { PermissionResult } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import type { DbShape } from "./db";
 import type { DelegateTypesShape } from "./db/delegate-types";
 import { boardTitle } from "./labels";
@@ -31,7 +33,7 @@ import { boardTitle } from "./labels";
 const isPermission = (payload: PermissionRequestFrame): boolean =>
   !questionsOf(payload.toolName, payload.input);
 
-const MCP_SERVERS_WRITE = /^(?:mcp__cawco__|cawco_)?admin_mcp_servers_write$/u;
+const MCP_SERVERS_WRITE = "admin_mcp_servers_write";
 
 /** A connector write's `config.url` with its secret parts cut, as every read says it. */
 const withOpenUrl = (
@@ -88,9 +90,11 @@ export class AskCard {
       ...ask,
       payload: {
         ...payload,
-        input: MCP_SERVERS_WRITE.test(payload.toolName)
-          ? withOpenUrl(input)
-          : input,
+        input:
+          (cawcoToolOf(payload.toolName) ?? payload.toolName) ===
+          MCP_SERVERS_WRITE
+            ? withOpenUrl(input)
+            : input,
       },
     });
   }
@@ -135,8 +139,8 @@ export const createAskPresenter = (
     instanceId: string | undefined,
     payload: { proposer?: unknown }
   ): { asker: string; project?: string } => {
-    // A memory proposal (memory.ts) is no session's: it names who proposed
-    // it and its project ("Memory curator · cawco").
+    // A delegate type proposal (type-proposals.ts) is no session's: it
+    // names who proposed it and its project ("Caw · cawco").
     if (typeof payload.proposer === "string") {
       return { asker: payload.proposer };
     }
@@ -144,7 +148,7 @@ export const createAskPresenter = (
     if (row) {
       return sessionAsker(row);
     }
-    return { asker: instanceId ? instanceId.slice(0, 8) : "A session" };
+    return { asker: instanceId ? shortId(instanceId) : "A session" };
   };
 
   /** A session as an ask names it: as the board does, with its project. */

@@ -12,6 +12,8 @@
  * tool and no refusal names it.
  */
 
+import { derivedName } from "@cawco/providers/derived-name";
+
 /** CawCo's own repository, where usability feedback is filed. The hub's `CAWCO_FEEDBACK_REPO` names another, to try it without posting here. */
 export const FEEDBACK_REPO = "github.com/Bewinxed/cawco";
 
@@ -250,6 +252,7 @@ export const refusalIdentity = (
 };
 
 /** A fingerprint's length in hex digits. */
+// @limit measured: 12 hex characters are 48 bits of SHA-256; one fingerprint per problem a tool refuses with, so two collide after about 2^24 names
 const FINGERPRINT_DIGITS = 12;
 
 /** One problem's fingerprint: the tool and its {@link refusalIdentity}, hashed. */
@@ -273,8 +276,6 @@ export interface FeedbackReport {
   readonly workaround?: string;
 }
 
-/** A title's most characters. GitHub takes 256; the list shows about this many. */
-const TITLE_MAX = 90;
 const SPACES = /\s+/gu;
 const BACKTICKS = /`+/gu;
 
@@ -295,12 +296,7 @@ const fenced = (text: string): string => {
 /** The issue's title: the tool, then what the agent wanted, cut at a word. */
 export const feedbackTitle = (report: FeedbackReport): string => {
   const whole = `${report.tool}: ${report.wanted.replace(SPACES, " ").trim()}`;
-  if (whole.length <= TITLE_MAX) {
-    return whole;
-  }
-  const cut = whole.slice(0, TITLE_MAX - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${space > report.tool.length + 2 ? cut.slice(0, space) : cut}…`;
+  return derivedName(whole);
 };
 
 /**
@@ -327,5 +323,50 @@ export const feedbackBody = (
       : []),
     "",
     `<sub>Filed by an agent through CawCo's usability_feedback · fingerprint ${fingerprint}</sub>`,
+    feedbackMarker(fingerprint),
+  ].join("\n");
+
+/** A cause fleet watch found and its overseer judged CawCo's bug (hub fleet-watch.ts), as the hub reports it, scrubbed. */
+export interface CauseReport {
+  /** What happens and why, as the overseer found it. */
+  readonly finding: string;
+  /** The harnesses its sessions ran on. */
+  readonly harnesses: readonly string[];
+  /** The sessions that hit it, by id: each linked from the issue (story 20), its title left out as the person's. */
+  readonly sessions: readonly string[];
+  /** What should have happened, in one line. */
+  readonly title: string;
+  /** The tool, as its fingerprint names it. */
+  readonly tool: string;
+}
+
+/** A cause's issue title: the tool, then what should have happened, cut at a word. */
+export const causeTitle = (report: CauseReport): string =>
+  derivedName(`${report.tool}: ${report.title.replace(SPACES, " ").trim()}`);
+
+/**
+ * A cause's issue body, and a recurrence's comment: the tool, the
+ * harnesses, what happens, the sessions that hit it (their CawCo links,
+ * in code so nothing on the forge resolves them) and the reporting hub's
+ * version, then the fingerprint, marked as an agent's report of the
+ * same refusal is, so the two land on one issue.
+ */
+export const causeBody = (
+  report: CauseReport,
+  fingerprint: string,
+  version: string
+): string =>
+  [
+    `**Tool:** \`${report.tool}\` · **Harness:** ${report.harnesses.join(", ")}`,
+    "",
+    "**What happens**",
+    "",
+    fenced(report.finding),
+    "",
+    "**Sessions**",
+    "",
+    ...report.sessions.map((id) => `- \`cawco:session/${id}\``),
+    "",
+    `<sub>Found by CawCo ${version}'s fleet watch across ${report.sessions.length} ${report.sessions.length === 1 ? "session" : "sessions"} · fingerprint ${fingerprint}</sub>`,
     feedbackMarker(fingerprint),
   ].join("\n");

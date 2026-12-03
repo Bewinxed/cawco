@@ -6,7 +6,6 @@ import {
 import { HARNESSES } from "@cawco/core/harness/kinds";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
-import { SIGNIN_TIMEOUT_MS } from "../login-moves";
 import { awayProblem, silentProblem } from "../machine-answers";
 import type { MachineReadsContext } from "../machine-reads";
 import { unreachable } from "../unreachable";
@@ -24,19 +23,13 @@ export const accountHomeLoginRoutes = (
     | "homeCredentialOf"
     | "moveResults"
     | "movingLogins"
-    | "readAgent"
     | "startMove"
     | keyof MachineReadsContext
   >
 ) => {
-  const {
-    awayWords,
-    homeCredentialOf,
-    moveResults,
-    movingLogins,
-    readAgent,
-    startMove,
-  } = ctx;
+  const { awayWords, homeCredentialOf, moveResults, movingLogins, startMove } =
+    ctx;
+  const { readStoppable } = ctx.machineCalls;
   return (
     new Elysia()
       // What a machine's own stores hold that CawCo can move into accounts:
@@ -45,21 +38,19 @@ export const accountHomeLoginRoutes = (
       .get(
         "/api/accounts/home-credentials",
         { query: t.Object({ machineId: t.String() }) },
-        async ({ query }) => {
+        async ({ query, request }) => {
+          const caller = "a machine's own credentials";
+          const { signal } = request;
           const [claude, others] = await Promise.all([
-            readAgent(
-              query.machineId,
-              CONTROL_READ_HOME_LOGIN,
-              [],
-              SIGNIN_TIMEOUT_MS,
-              "claude"
-            ),
-            readAgent(
-              query.machineId,
-              CONTROL_READ_HOME_CREDENTIALS,
-              [],
-              SIGNIN_TIMEOUT_MS
-            ),
+            readStoppable(query.machineId, CONTROL_READ_HOME_LOGIN, [], {
+              caller,
+              harness: "claude",
+              signal,
+            }),
+            readStoppable(query.machineId, CONTROL_READ_HOME_CREDENTIALS, [], {
+              caller,
+              signal,
+            }),
           ]);
           switch (others.kind) {
             case "unanswered":
@@ -122,9 +113,14 @@ export const accountHomeLoginRoutes = (
             provider: t.Optional(t.String()),
           }),
         },
-        async ({ body, status }) => {
+        async ({ body, status, request }) => {
           const { machineId, store } = body;
-          const found = await homeCredentialOf(machineId, store, body.provider);
+          const found = await homeCredentialOf(
+            machineId,
+            store,
+            body.provider,
+            request.signal
+          );
           if (found instanceof ElysiaStatus) {
             return found;
           }

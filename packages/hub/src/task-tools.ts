@@ -68,7 +68,7 @@ import {
 } from "./presenters/tasks";
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
-import { normaliseTaskRef } from "./task-file";
+import { anotherProjectRefused, normaliseTaskRef } from "./task-file";
 import { TASK_TOOL_NAMES } from "./task-tool-names";
 import { sessionActor, type Tasks, type TaskView } from "./tasks";
 
@@ -225,7 +225,7 @@ const taskRef = () =>
     .trim()
     .min(1)
     .describe(
-      "A task id, like tsk-12: what ends its link, cawco:task/<project>/tsk-12."
+      "A task id, like tsk-12, or its link, cawco:task/<project>/tsk-12."
     );
 
 /** Whether a task's answer names other tasks: its links, or a to-do promoted to one. */
@@ -269,7 +269,13 @@ const ROUTINE_SHAPE = {
     .string()
     .optional()
     .describe("ISO date: past it with no stop, it needs the owner."),
-  daily_cap_usd: z.number().positive().optional(),
+  daily_cap_usd: z
+    .number()
+    .positive()
+    .optional()
+    .describe(
+      "A routine's spend a day, in USD: past it, that day's runs are skipped."
+    ),
   mode: z
     .enum(SESSION_CHOSEN_MODES)
     .optional()
@@ -283,7 +289,7 @@ const ROUTINE_SHAPE = {
     .nullable()
     .optional()
     .describe(
-      "Gates the routine: one shell line run before each run on every check_on machine, as the agent's user, unsandboxed, no model. Empty stdout, or a last line {\"wakeAgent\": false}, is quiet: no run. Other stdout is the run's input. Non-zero exit fails it. It keeps its own state. null removes it."
+      "Gates the routine: one shell line run before each run on every check_on machine, as the agent's user, unsandboxed, no model. Empty stdout, or a last line {\"wakeAgent\": false}, is quiet: no run. Other stdout is the run's input. Non-zero exit fails it. It keeps its own state."
     ),
   check_on: z
     .array(z.string())
@@ -446,7 +452,6 @@ export const groupParameter = () =>
     .string()
     .trim()
     .min(1)
-    .max(64)
     .describe(
       "Items in one group under one parent report once, together, when all have ended; a failure reports at once."
     );
@@ -586,7 +591,8 @@ const lines = (what?: string) =>
     ? z.array(z.string()).optional()
     : z.array(z.string()).optional().describe(what);
 /** The external items a task links, by URL: task_create's and task_update's one shape. */
-const linksParameter = () => lines();
+const linksParameter = () =>
+  lines("URLs of the outside items it tracks: issues, pull requests, docs.");
 /** The project's own fields a task file carries beyond its known ones: task_create's and task_update's one shape. */
 const fieldsParameter = () =>
   z
@@ -594,16 +600,30 @@ const fieldsParameter = () =>
     .optional()
     .describe("Like {priority: 'high'}; '' or [] takes one out.");
 
+/** What a task_update field says: what it replaces is task_create's field of the same name. */
+const AS_CREATE = "Replaces the field, as task_create takes it.";
+/** {@link AS_CREATE}, for a field null clears. */
+const AS_CREATE_NULL =
+  "Replaces the field, as task_create takes it; null clears it.";
+
 /** What `task_create` takes: a task, or with `on` or `target` a routine. */
 const TASK_CREATE_SHAPE = {
   title: z.string().describe("Verb first."),
-  description: z.string().optional(),
+  description: z
+    .string()
+    .optional()
+    .describe(
+      "The task's body in markdown: what and why, for the session that does it."
+    ),
   acceptance: z
     .string()
     .optional()
     .describe("What must be true when done, a markdown list."),
   todos: lines("Top-level to-dos."),
-  stage: z.string().optional(),
+  stage: z
+    .string()
+    .optional()
+    .describe("The stage it is filed in; default the project's first."),
   type: z.string().optional().describe("The delegate type to run it."),
   waits_on: z
     .array(z.string())
@@ -622,7 +642,7 @@ const TASK_CREATE_SHAPE = {
   group: groupParameter().optional(),
   owns: ownsParameter().optional(),
   budget: budgetParameter().optional(),
-  labels: lines(),
+  labels: lines("Words it is found and filtered by."),
   links: linksParameter(),
   fields: fieldsParameter(),
   ...ROUTINE_SHAPE,
@@ -793,6 +813,10 @@ export function taskTools(context: TaskToolContext | undefined) {
     projectId: string,
     input: z.infer<typeof TASK_UPDATE_INPUT> & Record<string, unknown>
   ) => {
+    const another = anotherProjectRefused(projectId, input.id);
+    if (another) {
+      return another;
+    }
     const id = normaliseTaskRef(input.id) ?? input.id;
     const routine = context?.routines?.byTask(projectId, id);
     if (!(context?.routines && routine?.target)) {
@@ -1041,22 +1065,31 @@ export function taskTools(context: TaskToolContext | undefined) {
             "The stage it moves to, checked against the project's moves."
           ),
         reason: z.string().optional().describe("Why, with `stage`."),
-        title: z.string().optional(),
-        description: z.string().optional(),
-        acceptance: z.string().optional(),
-        type: z.string().nullable().optional(),
-        checks: lines(),
-        outputs: lines(),
-        context: lines(),
-        lands: landsParameter().nullable().optional(),
-        runs_on: runsOnParameter().nullable().optional(),
-        group: groupParameter().nullable().optional(),
+        title: z.string().optional().describe(AS_CREATE),
+        description: z.string().optional().describe(AS_CREATE),
+        acceptance: z.string().optional().describe(AS_CREATE),
+        type: z.string().nullable().optional().describe(AS_CREATE_NULL),
+        checks: lines(AS_CREATE),
+        outputs: lines(AS_CREATE),
+        context: lines(AS_CREATE),
+        lands: landsParameter().nullable().optional().describe(AS_CREATE_NULL),
+        runs_on: runsOnParameter()
+          .nullable()
+          .optional()
+          .describe(AS_CREATE_NULL),
+        group: groupParameter().nullable().optional().describe(AS_CREATE_NULL),
         owns: ownsParameter().optional(),
-        budget: budgetParameter().nullable().optional(),
-        labels: lines(),
+        budget: budgetParameter()
+          .nullable()
+          .optional()
+          .describe(AS_CREATE_NULL),
+        labels: lines(AS_CREATE),
         links: linksParameter(),
         fields: fieldsParameter(),
         ...ROUTINE_SHAPE,
+        check: ROUTINE_SHAPE.check.describe(
+          "As task_create's; null removes it."
+        ),
         enabled: z
           .boolean()
           .optional()
@@ -1178,7 +1211,7 @@ export function taskTools(context: TaskToolContext | undefined) {
     ),
     tool(
       "task_start",
-      "Starts an attempt at a task: a delegate in a new workspace on a machine its runs_on names, briefed from the task file and reporting to you. Use it when a task is ready and should run now.",
+      "Starts an attempt at a task: a delegate in a new workspace on a machine its runs_on names, briefed from the task file and reporting to you. Use it when a task is ready and should run now; to pick its account, delegate with `task` and `account`.",
       { id: taskRef() },
       async ({ id }) => {
         const scoped = scope();
@@ -1186,6 +1219,10 @@ export function taskTools(context: TaskToolContext | undefined) {
           return scoped;
         }
         const { projectId } = scoped;
+        const another = anotherProjectRefused(projectId, id);
+        if (another) {
+          return another;
+        }
         // A routine's start by hand is its run now (§5.5).
         const routine = context?.routines?.byTask(
           projectId,
@@ -1244,7 +1281,7 @@ export function taskTools(context: TaskToolContext | undefined) {
           .string()
           .optional()
           .describe(
-            "Default your work item's; an orchestrator names any. One call's changes land together."
+            "Its id, like tsk-12, or its link, cawco:task/<project>/tsk-12; default your work item's. An orchestrator names any. One call's changes land together."
           ),
         tick: lines(
           "To-dos by id (td-3, what ends its link) or position (2.1)."
@@ -1257,7 +1294,8 @@ export function taskTools(context: TaskToolContext | undefined) {
               under: z.string().optional().describe("Its parent to-do."),
             })
           )
-          .optional(),
+          .optional()
+          .describe("New to-dos, each its words and, to nest it, its parent."),
         edit: z
           .array(z.object({ todo: z.string(), text: z.string() }))
           .optional()
@@ -1300,8 +1338,10 @@ export function taskTools(context: TaskToolContext | undefined) {
         task: z
           .string()
           .optional()
-          .describe("Default your work item's; an orchestrator names any."),
-        text: z.string(),
+          .describe(
+            "Its id, like tsk-12, or its link, cawco:task/<project>/tsk-12; default your work item's. An orchestrator names any."
+          ),
+        text: z.string().describe("The comment, in markdown."),
       },
       async ({ task, text }) => {
         const scoped = scope();
@@ -1365,7 +1405,7 @@ export function taskTools(context: TaskToolContext | undefined) {
               artifactId: z
                 .string()
                 .optional()
-                .describe("An artifact: its name, handle or id."),
+                .describe("An artifact: its name, handle, id or cawco: link."),
               name: z.string().optional().describe("The name it is shown by."),
               primary: z
                 .boolean()

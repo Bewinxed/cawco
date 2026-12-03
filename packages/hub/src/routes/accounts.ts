@@ -10,6 +10,8 @@ import {
   providerChoices,
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES } from "@cawco/core/accounts/kinds";
+import { AGY_METHODS, placeOf } from "@cawco/core/harness/agy-account";
+import { CODEX } from "@cawco/core/harness/codex";
 import { secondsOf } from "@cawco/core/time";
 import { configurePage } from "@cawco/core/words/configure";
 import { Elysia, problem, t } from "elysia";
@@ -75,7 +77,7 @@ export const accountsListed = (
         .filter(
           (row) =>
             row.accountId === leave.accountId &&
-            row.harness === "codex" &&
+            row.harness === CODEX.kind &&
             processMayRun(row)
         ).length,
     })),
@@ -220,13 +222,31 @@ export const accountRoutes = ({
           // Made by the dashboard's setup: the step it stands at, kept
           // until the setup is done so a reload opens it there again.
           setupStep: t.Optional(accountSetupStep),
+          // An Antigravity account: the sign-in method it runs on for good,
+          // and the Google Cloud project and location the method names.
+          agy: t.Optional(
+            t.Object({
+              method: t.UnionEnum(AGY_METHODS),
+              gcp: t.Optional(
+                t.Object({ project: t.String(), location: t.String() })
+              ),
+            })
+          ),
         }),
       },
       ({ body }) => {
-        const why = accountKindRefusal(body.provider, body.kind);
-        return why
-          ? problem(400, { code: "account-kind", detail: why })
-          : db.accounts.create(body);
+        const why = accountKindRefusal(body.provider, body.kind, body.agy);
+        if (why) {
+          return problem(400, { code: "account-kind", detail: why });
+        }
+        const { agy, ...rest } = body;
+        const gcp = placeOf(agy?.gcp);
+        return db.accounts.create({
+          ...rest,
+          ...(agy
+            ? { agy: { method: agy.method, ...(gcp ? { gcp } : {}) } }
+            : {}),
+        });
       }
     )
     .patch(
@@ -240,10 +260,12 @@ export const accountRoutes = ({
           neverBackup: t.Optional(t.Boolean()),
           // Its week's floor, percent used; null: none.
           reservePct: t.Optional(
+            // @limit external: a percentage runs from 0 to 100
             t.Union([t.Integer({ minimum: 0, maximum: 100 }), t.Null()])
           ),
           // Its 5-hour window's floor, percent used; null: none.
           sessionReservePct: t.Optional(
+            // @limit external: a percentage runs from 0 to 100
             t.Union([t.Integer({ minimum: 0, maximum: 100 }), t.Null()])
           ),
           // At a plan limit with extra usage on: priced against moving, or
@@ -276,7 +298,7 @@ export const accountRoutes = ({
     // model at its limit asks before it goes (dashboard limit-checks). The
     // reading is the account's at once, and every screen hears it. `unread`
     // says why none was read, in words; a stored limit is never refused on.
-    .post("/api/accounts/:id/usage-read", async ({ params }) => {
+    .post("/api/accounts/:id/usage-read", async ({ params, request }) => {
       const account = accountOf(params.id);
       if (!account) {
         return problem(404, {
@@ -284,7 +306,7 @@ export const accountRoutes = ({
           detail: `There is no account ${params.id}.`,
         });
       }
-      return await readAccountUsageNow(account.id);
+      return await readAccountUsageNow(account.id, request.signal);
     })
     // What removing the account does with the sessions on it, for its
     // confirm to say: how many move to another account, how many have

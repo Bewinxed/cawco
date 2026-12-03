@@ -1,6 +1,6 @@
+import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import type { NeutralAssistantBlock } from "@cawco/core/session-messages";
-import { CAWCO_TOOL } from "./web-reads";
 
 /** What a turn said by its end, for whoever hears it end. */
 export interface TurnWords {
@@ -74,7 +74,7 @@ export const turnState = () => {
         said.delete(instanceId);
         worked.add(instanceId);
         // OpenCode's `cawco_` and pi's bare name alike.
-        if (lastCall.name.replace(CAWCO_TOOL, "") === NO_REPLY_TOOL) {
+        if ((cawcoToolOf(lastCall.name) ?? lastCall.name) === NO_REPLY_TOOL) {
           endsOnNoReply.add(instanceId);
         } else {
           endsOnNoReply.delete(instanceId);

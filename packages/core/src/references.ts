@@ -23,8 +23,11 @@
  * (`<project>/<task>`: a task's id is its project's own number, `tsk-12`),
  * a task's to-do by those and its id (`<project>/<task>/<td-3>`), a
  * session's plan by the session (`<session>`), one of its steps by the
- * session and the step's id (`<session>/<step>`); a routine, a project and
- * a machine each by its own id.
+ * session and the step's id (`<session>/<step>`); a routine, a project, a
+ * machine and a workspace each by its own id. A commit and a file by the
+ * place they are in and their own name (`<place>/<sha>`, `<place>/<path>`:
+ * the place any handle a tool resolves to one, hub places.ts, as a work
+ * item's id; the path the rest, slashes and all).
  */
 const REFERENCE_KINDS = [
   "session",
@@ -39,6 +42,9 @@ const REFERENCE_KINDS = [
   "routine",
   "project",
   "machine",
+  "workspace",
+  "commit",
+  "file",
 ] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
@@ -133,6 +139,25 @@ export const projectLink = (id: string, name: string): string =>
 export const machineLink = (id: string, name: string): string =>
   referenceLink("machine", id, name);
 
+/** Routine `id`, labelled by its name: its chip opens it on its project's Routines. */
+export const routineLink = (id: string, name: string): string =>
+  referenceLink("routine", id, name);
+
+/** Workspace `id`, labelled as the writer says it: its chip opens the session working there. */
+export const workspaceLink = (id: string, label: string): string =>
+  referenceLink("workspace", id, label);
+
+/** Commit `sha` in place `place`, labelled by its subject: its chip opens the session that made it. */
+export const commitLink = (
+  place: string,
+  sha: string,
+  subject: string
+): string => referenceLink("commit", `${place}/${sha}`, subject);
+
+/** File `path` in place `place`, labelled by its path: its chip opens the session that changed it. */
+export const fileLink = (place: string, path: string, label: string): string =>
+  referenceLink("file", `${place}/${path}`, label);
+
 /**
  * A reference's id read as its `count` parts, each up to the next slash and
  * the last the rest; null when it has fewer or any is empty.
@@ -182,8 +207,32 @@ export function decisionReference(
     : null;
 }
 
+/** A commit reference's id, `<place>/<sha>`, read; null when it is not one. */
+export function commitReference(
+  id: string
+): { place: string; sha: string } | null {
+  const parts = referenceParts(id, 2);
+  return parts ? { place: parts[0] ?? "", sha: parts[1] ?? "" } : null;
+}
+
+/** A file reference's id, `<place>/<path>`, read (the path is the rest); null when it is not one. */
+export function fileReference(
+  id: string
+): { path: string; place: string } | null {
+  const parts = referenceParts(id, 2);
+  return parts ? { place: parts[0] ?? "", path: parts[1] ?? "" } : null;
+}
+
+/** A task reference's id, `<project>/<task>`, read; null when it is not one. */
+export function taskReference(
+  id: string
+): { project: string; task: string } | null {
+  const parts = referenceParts(id, 2);
+  return parts ? { project: parts[0] ?? "", task: parts[1] ?? "" } : null;
+}
+
 /**
- * The kind and id a link's destination names, when it is a `cawco:` URL;
+ * The kind and id a destination names, when it is a `cawco:` URL;
  * null for any other destination. The kind is returned as written: whether
  * it is one the reader knows is the reader's to say.
  */
@@ -198,6 +247,46 @@ export function parseReference(
     return { kind: match[1], id: decodeURI(match[2]) };
   } catch {
     return null;
+  }
+}
+
+/** A whole text that is one reference: its markdown `[label](cawco:…)`, or its destination bare. */
+const WHOLE_LINK = /^\[(?:\\.|[^\\\]\n])*\]\((cawco:[^()\s]+)\)$/u;
+
+/**
+ * The kind and id `text` names when the whole of it is one reference
+ * (pasted from a message or a tool result as a tool argument): its
+ * markdown link or its destination bare. Null for any other text.
+ */
+export function referenceIn(text: string): { id: string; kind: string } | null {
+  const trimmed = text.trim();
+  return parseReference(WHOLE_LINK.exec(trimmed)?.[1] ?? trimmed);
+}
+
+/**
+ * The part of a reference's id a handle names a thing by (hub handles.ts):
+ * the thing a part of something else stands on (a pin's, a change's and a
+ * card's artifact, a step's session, a commit's and a file's place, a
+ * to-do's task), else the id whole. A task's and a to-do's is the task's
+ * own id (`tsk-12`), which task tools read in their project.
+ */
+export function referenceHandle(kind: string, id: string): string {
+  switch (kind) {
+    case "pin":
+      return pinReference(id)?.artifact ?? id;
+    case "change":
+      return changeReference(id)?.artifact ?? id;
+    case "decision":
+      return decisionReference(id)?.artifact ?? id;
+    case "step":
+    case "commit":
+    case "file":
+      return referenceParts(id, 2)?.[0] ?? id;
+    case "task":
+    case "todo":
+      return referenceParts(id, kind === "task" ? 2 : 3)?.[1] ?? id;
+    default:
+      return id;
   }
 }
 

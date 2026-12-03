@@ -38,6 +38,7 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import {
   integrate,
   spring as play,
+  Release,
   type Sample,
 } from "#lib/platform/motion/spring.js";
 import { catchSettle, gatherParked, type Parked, settleAt } from "./parked";
@@ -149,7 +150,8 @@ export function createSwipe(
   let startY = 0;
   /** Where the active pane was when the finger took hold — mid-settle, not 0. */
   let base = 0;
-  let samples: Array<{ x: number; t: number }> = [];
+  /** Where the finger was drawn, for the speed it lets go at. */
+  const hand = new Release();
   /** The panes in view, gathered at claim and again after a tab flip. */
   let panes: Pane[] = [];
   /** The settle in flight: its path and the animations playing it. */
@@ -317,17 +319,8 @@ export function createSwipe(
     stop: stopSettle,
   });
 
-  /** Release velocity in px/ms, from the last few samples. */
-  const releaseVelocity = () => {
-    if (samples.length < 2) {
-      return 0;
-    }
-    const [first] = samples;
-    // biome-ignore lint/style/useAtIndex: samples has >= 2 elements here (checked above); .at(-1) would widen to undefined
-    const last = samples[samples.length - 1];
-    const dt = last.t - first.t;
-    return dt > 0 ? (last.x - first.x) / dt : 0;
-  };
+  /** Release velocity in px/ms, from the finger's last 80 ms (`Release`). */
+  const releaseVelocity = () => hand.velocity();
 
   function release(allowed: boolean) {
     const velocity = releaseVelocity();
@@ -567,7 +560,8 @@ export function createSwipe(
         const [touch] = event.touches;
         startX = touch.clientX;
         startY = touch.clientY;
-        samples = [{ x: touch.clientX, t: performance.now() }];
+        hand.clear();
+        hand.push(touch.clientX, performance.now());
         phase = "tracking";
         caught.hold();
       };
@@ -585,10 +579,7 @@ export function createSwipe(
         const dx = touch.clientX - startX;
         const dy = touch.clientY - startY;
 
-        samples.push({ x: touch.clientX, t: performance.now() });
-        if (samples.length > 5) {
-          samples.shift();
-        }
+        hand.push(touch.clientX, performance.now());
 
         const { prev, next } = neighbours();
         if (phase === "tracking") {

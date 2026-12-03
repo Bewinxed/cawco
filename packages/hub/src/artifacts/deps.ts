@@ -1,5 +1,5 @@
 import type { PictureCut, PictureTaken } from "@cawco/core/artifact-picture";
-import type { ChoiceEntry } from "@cawco/core/choices";
+import type { AskedQuestion } from "@cawco/core/asks";
 import type { Member } from "@cawco/core/decides";
 import type { DecisionCard } from "@cawco/core/decisions";
 import type { KeptStep } from "@cawco/core/plan";
@@ -14,12 +14,13 @@ import type {
   ServedPicture,
   ServeSpec,
   SheetWrite,
-  SheetWritten,
   StageOpened,
   StageRendered,
   StageState,
   StageWarm,
+  StageWritten,
 } from "@cawco/core/stage";
+import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
 import type {
@@ -33,16 +34,18 @@ import type { ArtifactNamed } from "../decision-program";
 import type { HubLifetimeShape } from "../lifetime";
 import type { AwayProblem, SilentProblem } from "../machine-answers";
 import type { PageBuilt, PageFolderProblem } from "../page-problems";
+import type { Places } from "../places";
 import type {
   ListenerProblem,
   OpenStop,
   PreviewUnloaded,
 } from "../preview-stops";
+import type { Reach } from "../reach";
 import type { ProblemsOf } from "../refusal";
-import type { CardsRouted, Settler } from "../settling-answers";
+import type { CardsRouted, PageCards, Settler } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
 import type { StateAsk } from "./component";
-import type { createDesignFiles } from "./design-files";
+import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
 import type {
   Browsed,
@@ -148,12 +151,11 @@ export interface ArtifactServiceDeps {
    * words when it may not; and a settled card's ledger stamp and push.
    */
   decides: {
+    /** `page`: the cards just written among all the page's, with its picks and the agent's closes by card id. */
     routed: (
       asker: InstanceRow,
       row: ArtifactRow,
-      cards: DecisionCard[],
-      all: DecisionCard[],
-      state: Record<string, ChoiceEntry>
+      page: Omit<PageCards, "row">
     ) => Promise<CardsRouted>;
     settled: (
       row: ArtifactRow,
@@ -168,14 +170,11 @@ export interface ArtifactServiceDeps {
     ) => Promise<Settler>;
     /** A pick recorded on `card` from the person's own words: his, so the member it went to has it no more (settling.ts `personWrote`). */
     cited: (row: ArtifactRow, card: DecisionCard) => void;
+    /** Card `card` of `artifactId` withdrawn by its writer at `at`: the member it went to has it no more (db decides.ts `markWithdrawn`). */
+    withdrawn: (artifactId: string, card: string, at: Date) => void;
     /** The cards of page `artifactId` the hub sent to a member other than the person (the ledger's, settling.ts): theirs to settle, never parked in the person's composer. */
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
-  /**
-   * Whether `workspaceId` holds a work item of the session's delegates: one it
-   * delegated, or one of a project it is the conversation of (as `stop_delegate` decides).
-   */
-  delegatesIn: (instance: InstanceRow, workspaceId: string) => boolean;
   /**
    * Delivers the person's marks on `artifact` to the session that made it,
    * waking it as their own words do; a trigger on the artifact (triggers.ts)
@@ -232,7 +231,7 @@ export interface ArtifactServiceDeps {
    * boundary hides) and read whole within its limits, each by its path from
    * `dir`; refused in the machine's words.
    */
-  folderFiles: ReturnType<typeof createDesignFiles>;
+  folderFiles: MachineFiles["folder"];
   /** Whether a dashboard (or the app) follows the session's stream now: one shows it. */
   followed: (instanceId: string) => boolean;
   /**
@@ -246,7 +245,7 @@ export interface ArtifactServiceDeps {
     maker: InstanceRow,
     artifact: ArtifactRow,
     next?: ArtifactRow
-  ) => Promise<void>;
+  ) => void;
   /** The machine the hub runs on; undefined before it is read. */
   hubMachine: () => string | undefined;
   instance: (id: string) => InstanceRow | undefined;
@@ -315,6 +314,13 @@ export interface ArtifactServiceDeps {
   /** The hub's lifetime: the marks' delivery and the shown acks' keep run on it. */
   lifetime: HubLifetimeShape;
   /**
+   * `instance`'s line (delegation-tree.ts `lineSessions`): itself, the
+   * sessions above it and those under it. Each reads and writes the
+   * others' artifacts of its project, their own readings aside (access.ts
+   * `sharesWith`).
+   */
+  line: (instance: InstanceRow) => Set<string>;
+  /**
    * The session's panel is listed: the browser it uses gets its artifact
    * there, made the first time (browsers.ts `listed`).
    */
@@ -376,7 +382,16 @@ export interface ArtifactServiceDeps {
   picture: (
     instance: InstanceRow,
     artifact: ArtifactRow,
-    drawn: { link?: string; width: number }
+    drawn: {
+      link?: string;
+      /** The host's theme it is greeted in and the scheme the browser prefers; light when absent. */
+      scheme?: "light" | "dark";
+      /** Its first screen alone, as a thumbnail shows it. */
+      screen?: boolean;
+      width: number;
+    },
+    /** Its asker's: the draw is let go where it runs once it aborts. */
+    signal: AbortSignal
   ) => Promise<
     | { png: string; cut?: PictureCut }
     | OriginRefused
@@ -385,11 +400,25 @@ export interface ArtifactServiceDeps {
     | ReturnType<typeof problem<502, { code: "picture-none"; detail: string }>>
   >;
   /**
-   * The agent's reply `text` on a pin of artifact `artifactId` asks the
-   * person something (`comment_reply`'s `asks`): its push, grouped per
-   * artifact (push.ts `pinAsked`).
+   * The thread of a pin whose agent's reply carries question `askId` moved:
+   * the person's reply after it answers it in his words, his resolve
+   * dismisses it, the agent's resolve withdraws it (hub asks.ts
+   * `pinAnswered`). Nothing for a question no longer open.
    */
-  pinAsked: (artifactId: string, text: string) => void;
+  pinAnswered: (
+    askId: string,
+    by: { reply: string } | { resolved: "person" | "agent" }
+  ) => void;
+  /**
+   * Records the question an agent's reply on a pin carries
+   * (`comment_reply`'s `question`) as its session's question for the person
+   * (hub asks.ts `question`), standing on that pin: its id, and what the
+   * agent reads of it. Throws, in a sentence, when it can't be asked.
+   */
+  pinQuestion: (
+    asker: InstanceRow,
+    asked: AskedQuestion
+  ) => { id: string; words: string };
   /**
    * The place a port preview of session `instance`, in no workspace, is
    * staged from, and its server's folder in it: from `folder`, the app's
@@ -406,6 +435,23 @@ export interface ArtifactServiceDeps {
       >
   >;
   /**
+   * The tree a create's `at` names (places.ts): a place's stage, its
+   * server's folder and its files' folder are found from it, when the
+   * caller reaches it; and a session's own, which a view's marks are said
+   * against.
+   */
+  places: Pick<Places, "reachedPlace" | "sessionPlace">;
+  /**
+   * The folder tree `at` stands for now, with its machine, a retired
+   * workspace brought back first (artifact-events.ts `placeWhere`): where a
+   * read of its files goes, inside a clone's boundary when `bound`.
+   */
+  placeWhere: (
+    at: StageAt
+  ) => Promise<
+    { bound: boolean; machineId: string; root: WorkspaceRef } | StageRefused
+  >;
+  /**
    * Session `instanceId`'s preview origin (preview.ts `address`), its listener started
    * when it has none; refused when every port is taken.
    */
@@ -418,6 +464,8 @@ export interface ArtifactServiceDeps {
    * them again (core `QuestionsMovedFrame`).
    */
   questionsMoved: (artifactId: string) => void;
+  /** Who may reach what another session works on (reach.ts). */
+  reach: Pick<Reach, "above" | "left" | "reaches">;
   /**
    * A preview no panel shows, loaded once on its own origin as a pane's
    * load would be (its machine's listener started for what its row names
@@ -490,7 +538,9 @@ export interface ArtifactServiceDeps {
    */
   servedPicture: (
     at: StageAt,
-    ask: ServedPicture
+    ask: ServedPicture,
+    /** Its asker's: the draw is let go where it runs once it aborts. */
+    signal: AbortSignal
   ) => Promise<PictureTaken | StageRefused>;
   /** Whether project `projectId` is set up (tasks.ts `isSetUp`): where its setup page lands (core `setupLanding`). */
   setUp: (projectId: string) => boolean;
@@ -543,11 +593,23 @@ export interface ArtifactServiceDeps {
    * (preview.ts `waitingStages`).
    */
   stageLive: (key: string, port: number) => boolean;
-  /** A canvas read by its workspace's daemon in the machine's Chromium (agent stage-render.ts): within its limit, what its page drew and what it did not. */
+  /** A canvas read by its workspace's daemon in the machine's Chromium (agent stage-render.ts): what its page drew and what it did not, waited on while its page shows life and let go where it runs once `signal`, its asker's, aborts. */
   stageRender: (
     at: StageAt,
-    ask: { files: string[]; png?: boolean; state?: StateAsk }
+    ask: { files: string[]; parts?: boolean; png?: boolean; state?: StateAsk },
+    signal: AbortSignal
   ) => Promise<StageRendered | StageRefused>;
+  /**
+   * One clicked element traced for Tune by the stage whose toolchain root
+   * holds `dir` (from the clone's root) in its workspace (agent stage.ts
+   * `traceTune`): where each of its values is set, its steps, and what each
+   * scope writes and moves. Refused saying why it can't.
+   */
+  stageTune: (
+    at: StageAt,
+    dir: string,
+    ask: TuneAsk
+  ) => Promise<TuneTraced | StageRefused>;
   /**
    * A write to a sheet's story file in its workspace, made by its stage
    * (agent stage.ts `writeSheet`): the lines it changed and the sheet after.
@@ -556,7 +618,7 @@ export interface ArtifactServiceDeps {
   stageWrite: (
     at: StageAt,
     write: SheetWrite
-  ) => Promise<SheetWritten | StageRefused>;
+  ) => Promise<StageWritten | StageRefused>;
   /** The session's plan's steps: an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */
   steps: (instanceId: string) => readonly KeptStep[];
   /**
@@ -579,16 +641,10 @@ export interface ArtifactServiceDeps {
    * once its work item ended ({@link ArtifactServiceDeps.itemEnded}).
    */
   stranded: (instance: InstanceRow) => boolean;
-  /**
-   * Every session of `instance`'s delegation tree (delegation-tree.ts
-   * `treeSessions`): each reads and writes the others' artifacts of its
-   * project, their own readings aside (access.ts `sharesWith`); one up a
-   * writer whose work item ended deletes that writer's
-   * ({@link ArtifactServiceDeps.stranded}).
-   */
-  tree: (instance: InstanceRow) => Set<string>;
   /** Why the hub knows artifact `row` can't be shown now (preview-unavailable.ts); null while nothing stands in the way. */
   unavailable: (row: ArtifactRow | undefined) => PreviewUnavailable | null;
+  /** `then` once the last dashboard (or app) following the session's stream lets it go; the returned call stops listening. */
+  unfollowed: (instanceId: string, then: () => void) => () => void;
   /**
    * A design graph drawn by its workspace's daemon in the machine's own
    * Chromium (agent stage.ts `renderStage`): the stage's report once every
@@ -621,4 +677,15 @@ export interface ArtifactServiceDeps {
   workspaces: (
     needle: string
   ) => { id: string; machineId: string; state: string }[];
+  /**
+   * The hub wrote `file` into tree `tree` for `by`: told to the workspace's
+   * session with its next message unless it is theirs (work-items.ts
+   * `writtenFor`).
+   */
+  writtenFor: (
+    tree: string,
+    file: string,
+    by: InstanceRow | "person",
+    holder: InstanceRow | undefined
+  ) => void;
 }

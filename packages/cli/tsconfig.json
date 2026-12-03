@@ -18,6 +18,7 @@
     { "path": "../providers" },
     { "path": "../hub" },
     { "path": "../jsonl-parser" },
-    { "path": "../sessiond" }
+    { "path": "../sessiond" },
+    { "path": "../../apps/dashboard/tsconfig.server.json" }
   ]
 }

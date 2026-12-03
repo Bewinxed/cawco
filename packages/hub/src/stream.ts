@@ -53,6 +53,7 @@ import {
   type StreamSubscribe,
 } from "@cawco/core/stream";
 import { pictureWords } from "@cawco/core/words/pictures";
+import { Effect, Predicate } from "effect";
 import { z } from "zod";
 import type { HubLifetimeShape } from "./lifetime";
 import { refusalFrame } from "./registry";
@@ -65,12 +66,7 @@ import {
   sendToClient,
 } from "./wire-socket";
 
-/**
- * A control whose `control_result` never came stops being an ack anybody is
- * waiting for. Mirrors the registry's requester TTL, and for the same reason:
- * a map keyed by request id must not be a place ids go to accumulate.
- */
-const COMMAND_TTL_MS = 5 * 60_000;
+/** How often the replay windows are looked at for one quiet past {@link RING_IDLE_MS}. */
 const SWEEP_INTERVAL_MS = 60_000;
 
 /**
@@ -144,7 +140,7 @@ export interface StreamPorts {
   readonly followed: (sessionId: string) => void;
   /** Whether a daemon for this machine is connected right now. */
   readonly isMachineConnected: (machineId: string) => boolean;
-  /** Runs the TTL sweep until the hub closes. */
+  /** Runs the replay windows' sweep until the hub closes. */
   readonly lifetime: HubLifetimeShape;
   /** A command refused because its machine is not connected, as the person reads it: the machine by its name, never its id. */
   readonly machineAwayWords: (machineId: string) => string;
@@ -174,9 +170,14 @@ export interface StreamPorts {
   ) => Promise<"withdrawn" | "started">;
 }
 
-/** A command dispatched toward a daemon, waiting for the reply that confirms it. */
+/**
+ * A command dispatched toward a daemon, waiting for the reply that confirms
+ * it. It goes when the hub answers it: the machine's `control_result`, that
+ * none came once the machine's beats stop naming it (server.ts `forward`,
+ * machine-calls.ts `watchSent`), or the close of the socket that sent
+ * it ({@link createStreamHub}'s `dropSocket`).
+ */
 interface AwaitedCommand {
-  readonly at: number;
   readonly commandId: string;
   readonly socketId: string;
 }
@@ -187,9 +188,6 @@ interface Follower {
   readonly sessions: Set<string>;
   socket: ClientSocket;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const nonEmpty = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
@@ -204,6 +202,17 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
   const rings = new Map<string, SessionRing>();
   /** sessionId -> the socket ids following it, so fan-out never scans the fleet. */
   const followers = new Map<string, Set<string>>();
+  /** Who hears that a session's last follower let it go, by session ({@link unfollow}). */
+  const unfollowers = new Map<string, Set<() => void>>();
+  /** `sessionId`'s last follower let it go: each who listens hears it once. */
+  const unfollow = (sessionId: string): void => {
+    followers.delete(sessionId);
+    const hear = unfollowers.get(sessionId);
+    unfollowers.delete(sessionId);
+    for (const then of hear ?? []) {
+      then();
+    }
+  };
   /** socketId -> everything known about that dashboard, handle included. ONE copy. */
   const sockets = new Map<string, Follower>();
   const awaiting = new Map<string, AwaitedCommand>();
@@ -223,19 +232,12 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
   const delivered = new Map<string, DeliveryMark>();
 
   /**
-   * Drops what nothing is waiting for any more: commands whose reply never
-   * came, and the replay windows of sessions that have gone quiet. Takes `now`
-   * so the schedule is the interval's business and the rule is testable.
-   * Returns how many rings it emptied.
+   * Drops what nothing is waiting for any more: the replay windows of
+   * sessions that have gone quiet. Takes `now` so the schedule is the
+   * interval's business and the rule is testable. Returns how many rings it
+   * emptied.
    */
   const sweepStale = (now = Date.now()): number => {
-    const staleCommand = now - COMMAND_TTL_MS;
-    for (const [requestId, command] of awaiting) {
-      if (command.at < staleCommand) {
-        awaiting.delete(requestId);
-      }
-    }
-
     const idleRing = now - RING_IDLE_MS;
     let emptied = 0;
     for (const ring of rings.values()) {
@@ -277,7 +279,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
         const perSession = followers.get(sessionId);
         perSession?.delete(socketId);
         if (perSession && perSession.size === 0) {
-          followers.delete(sessionId);
+          unfollow(sessionId);
         }
       }
       sockets.delete(socketId);
@@ -437,7 +439,9 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
       return;
     }
 
-    const payload = isRecord(message.payload) ? message.payload : undefined;
+    const payload = Predicate.isObject(message.payload)
+      ? message.payload
+      : undefined;
     if (!payload) {
       fail(socket, commandId, `a ${kind} command carries no payload`);
       return;
@@ -447,7 +451,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
     // either way, failed with why when nobody can take it, and that record —
     // not this ack — is what every tab draws.
     if (kind === "send") {
-      if (!isRecord(payload.message)) {
+      if (!Predicate.isObject(payload.message)) {
         fail(socket, commandId, "a send command carries no message");
         return;
       }
@@ -455,7 +459,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
       // says it is from. Who else speaks (CawCo, another session) is the
       // hub's to say where it makes the send, never a client's (core
       // transcript-rules.ts `sendRow` draws a send by its origin).
-      const origin = isRecord(payload.message.origin)
+      const origin = Predicate.isObject(payload.message.origin)
         ? payload.message.origin
         : undefined;
       if (origin && origin.kind !== "human") {
@@ -472,10 +476,12 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
         Array.isArray(payload.images) ? payload.images : []
       ).find(
         (image: unknown) =>
-          !(isRecord(image) && isImageMediaType(image.mediaType))
+          !(Predicate.isObject(image) && isImageMediaType(image.mediaType))
       );
       if (picture !== undefined) {
-        const said = isRecord(picture) ? picture.mediaType : undefined;
+        const said = Predicate.isObject(picture)
+          ? picture.mediaType
+          : undefined;
         fail(
           socket,
           commandId,
@@ -532,21 +538,30 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
         return;
       }
       ackTo(socket, { type: "command.ack", commandId, stage: "accepted" });
-      ports.withdrawSend(machineId, sessionId, payload.sendId).then(
-        (outcome) =>
-          ackTo(socket, {
-            type: "command.ack",
-            commandId,
-            stage: "applied",
-            outcome,
-          }),
-        (error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error);
-          console.error(
-            `[hub] dashboard command send.withdraw ${commandId} for ${sessionId} failed: ${reason}`
-          );
-          fail(socket, commandId, reason);
-        }
+      const { sendId } = payload;
+      ports.lifetime.fork(
+        "a send withdrawn",
+        Effect.tryPromise(() =>
+          ports.withdrawSend(machineId, sessionId, sendId)
+        ).pipe(
+          Effect.match({
+            onSuccess: (outcome) =>
+              ackTo(socket, {
+                type: "command.ack",
+                commandId,
+                stage: "applied",
+                outcome,
+              }),
+            onFailure: ({ cause }) => {
+              const reason =
+                cause instanceof Error ? cause.message : String(cause);
+              console.error(
+                `[hub] dashboard command send.withdraw ${commandId} for ${sessionId} failed: ${reason}`
+              );
+              fail(socket, commandId, reason);
+            },
+          })
+        )
       );
       return;
     }
@@ -615,7 +630,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
     // Registered BEFORE dispatch: the daemon is free to answer inside the same
     // tick, and an ack that arrives before anyone is waiting for it is an ack
     // that never arrives.
-    awaiting.set(requestId, { commandId, socketId: socket.id, at: Date.now() });
+    awaiting.set(requestId, { commandId, socketId: socket.id });
     const relayed = ports.relayControl(
       {
         verb: "control",
@@ -718,7 +733,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
     const perSession = followers.get(sessionId);
     perSession?.delete(socket.id);
     if (perSession?.size === 0) {
-      followers.delete(sessionId);
+      unfollow(sessionId);
     }
   };
 
@@ -775,7 +790,7 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
   ]);
 
   const handleClientMessage = (socket: ClientSocket, raw: unknown): boolean => {
-    if (!isRecord(raw) || typeof raw.type !== "string") {
+    if (!Predicate.isObject(raw) || typeof raw.type !== "string") {
       return false;
     }
 
@@ -925,6 +940,17 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
       }
     },
     followerCount: (sessionId) => followers.get(sessionId)?.size ?? 0,
+    unfollowed: (sessionId, then) => {
+      const hear = unfollowers.get(sessionId) ?? new Set();
+      hear.add(then);
+      unfollowers.set(sessionId, hear);
+      return () => {
+        hear.delete(then);
+        if (hear.size === 0 && unfollowers.get(sessionId) === hear) {
+          unfollowers.delete(sessionId);
+        }
+      };
+    },
     forget: (sessionId) => {
       rings.get(sessionId)?.forget();
       resetFollowers(sessionId);

@@ -1,35 +1,51 @@
 /**
  * The one way a tool reads an id it is given (presenters/words.ts `handle`):
  * the full id, its short handle (six or more of its first characters), or
- * the thing's name, among what the caller may name. Ambiguity is refused
+ * the thing's name, among what the caller may name; each also as a
+ * reference names it (`[label](cawco:<kind>/<id>)` or its destination bare,
+ * core references.ts), the way a message or a tool result writes it. Ambiguity is refused
  * with what it matched, never guessed. A session's, an item's, an
  * artifact's and every other id a tool takes is read here; a tool keeps
  * only its own scope (which candidates the caller may name).
  */
 
+import { referenceHandle, referenceIn } from "@cawco/core/references";
+import { namedAndMore } from "@cawco/providers/names";
+
 /** The fewest characters of an id that name it. */
 export const HANDLE_MIN = 6;
-
-/** How many candidates a refusal names; the rest are counted. */
-const NAMED_AT_MOST = 12;
 
 /** A handle: hex and dashes, at least {@link HANDLE_MIN} of them. */
 const HANDLE = /^[0-9a-f-]+$/u;
 
-/** A mention chip as a composer writes it: `Fix the tray <cockpit#5a167bde>`, its handle in angle brackets. */
+/**
+ * A mention chip as a composer wrote it before mentions were references:
+ * `Fix the tray <cockpit#5a167bde>`, its handle in angle brackets. Read
+ * for the messages written then.
+ */
 const CHIP = /<([^<>]+)>\s*$/u;
 
 /** An `@` a mention begins with. */
 const AT = /^@/u;
 
-/** What `asked` says, trimmed: a mention chip's handle when it is one, else the words. */
-const said = (asked: string): string =>
-  CHIP.exec(asked.trim())?.[1]?.trim() ?? asked.trim();
+/**
+ * What `asked` says, trimmed: a reference's handle when it is one
+ * (core references.ts `referenceHandle`: a pin's artifact, a commit's
+ * place), an old mention chip's handle when it is one, else the words.
+ */
+const said = (asked: string): string => {
+  const linked = referenceIn(asked);
+  if (linked) {
+    return referenceHandle(linked.kind, linked.id);
+  }
+  return CHIP.exec(asked.trim())?.[1]?.trim() ?? asked.trim();
+};
 
 /**
- * What a mention names, lowercased: a chip's handle (`@Fix the tray
- * <cockpit#5a167bde>` names `cockpit#5a167bde`), else the words, an `@`
- * before them aside. What a tool matches a name or a title against.
+ * What a mention names, lowercased: a reference's handle
+ * (`[@Fix the tray](cawco:session/cockpit#5a167bde)` names
+ * `cockpit#5a167bde`), an old chip's, else the words, an `@` before them
+ * aside. What a tool matches a name or a title against.
  */
 export const mentioned = (asked: string): string =>
   said(asked).toLowerCase().replace(AT, "");
@@ -87,9 +103,9 @@ export interface Handled<T> {
   said: (thing: T) => string;
 }
 
-/** `things` as a refusal lists them, at most {@link NAMED_AT_MOST}. */
+/** `things` as a refusal lists them. */
 const listed = <T>(things: readonly T[], keys: Handled<T>): string =>
-  `${things.slice(0, NAMED_AT_MOST).map(keys.said).join("; ")}${things.length > NAMED_AT_MOST ? `; and ${things.length - NAMED_AT_MOST} more` : ""}`;
+  namedAndMore(things.map(keys.said));
 
 /** The refusal of `asked` naming several of `what`: each listed, and to give more of its id. */
 const ambiguousHandle = <T>(
@@ -128,7 +144,7 @@ export const namesAny = <T>(
 /**
  * The one candidate `asked` names: by id ({@link byId}: its full id, or a
  * handle of {@link HANDLE_MIN} or more characters, bare, after a `name#`,
- * after an `@`, or in a mention chip's angle brackets), else by a name
+ * after an `@`, in a reference, or in an old mention chip's angle brackets), else by a name
  * (exact, any case). Refused, saying why and what there is, when none or
  * several do. `what` names the kind for the refusal: "artifact", "pin".
  */

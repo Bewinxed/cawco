@@ -10,7 +10,7 @@ import { hubIdAt } from "@cawco/agent/discovery";
  * name before its socket has heard a challenge (agent hub-proof.ts). An
  * install named its hub outright, which discovery never saves (discover.ts
  * `settle`), so nothing else records it: without this, a machine added over
- * SSH refused every fleet sync and started no session (niftybot, uwucloud,
+ * SSH refused every fleet sync and started no session (edge-runner, cloud-runner,
  * 2026-10-22).
  */
 export async function keepJoinedHub(hubUrl: string): Promise<void> {

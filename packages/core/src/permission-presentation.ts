@@ -12,6 +12,7 @@
  * exist (so a put says whether it adds or replaces).
  */
 
+import { quote } from "@cawco/providers/quote";
 import { z } from "zod";
 import type { ProjectAtLimit } from "./accounts";
 import { BROWSER_ASK_TOOL, CONNECT_ASK_TOOL } from "./ask-tools";
@@ -20,6 +21,7 @@ import {
   COMMAND_CHECK_UPDATE_TOOL,
   type SourceFacts,
 } from "./asks";
+import { cawcoToolOf } from "./cawco-tools";
 import type { StartingSet } from "./delegate-types";
 import {
   SHELL_TOOLS,
@@ -32,6 +34,7 @@ import type { HarnessKind } from "./harness/kinds";
 import type { SessionChosenMode } from "./harness/modes";
 import type { LandsMode } from "./injected";
 import { commonEnds, editScript, linesOf } from "./line-diff";
+import type { OutsiderRule } from "./outsiders";
 import { questionsOf } from "./question";
 import { isSecretName, looksSecret } from "./secret-shapes";
 import { DAY_MS } from "./time";
@@ -497,11 +500,10 @@ function fieldsOf(
 // ── the tools ────────────────────────────────────────────────────────────
 
 const MCP_NAME = /^mcp__(.+?)__(.+)$/u;
-const CAWCO_ADMIN_WRITE = /^(?:mcp__cawco__|cawco_)?admin_([a-z_]+)_write$/u;
+const ADMIN_WRITE = /^admin_([a-z_]+)_write$/u;
 const WORD_BREAK = /[_-]+/gu;
 const CAMEL = /([a-z\d])([A-Z])/gu;
 const SPACES = /\s+/gu;
-const COMMAND_CAP = 120;
 
 /** A JSON object, as a call's input holds one. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -646,7 +648,7 @@ function mcpTarget(config: Record<string, unknown>): string | undefined {
   const args = Array.isArray(config.args)
     ? config.args.filter((arg): arg is string => typeof arg === "string")
     : [];
-  return cut([command, ...args].join(" "), COMMAND_CAP);
+  return quote([command, ...args].join(" "));
 }
 
 const COUNT = new Intl.NumberFormat("en");
@@ -713,6 +715,7 @@ function sourceFields(
         key: "files",
         value: `${plural(source.skill.files.length, "file")}: ${source.skill.files.map((file) => file.path).join(", ")}`,
       },
+      // @limit measured: 12 hex characters are 48 bits of the skill's SHA-256; a prompt shows the skills of one session, so two collide after about 2^24 names
       { key: "content", value: source.skill.hash.slice(0, 12) }
     );
   }
@@ -1336,11 +1339,8 @@ function adminGroupWrite(
   }
 }
 
-/** The tool name a project memory proposal is parked under (hub memory.ts). */
-export const MEMORY_PROPOSAL_TOOL = "mcp__cawco__memory_propose";
-
 /**
- * The name Caw's delegate type is parked under as a proposal (hub memory.ts,
+ * The name Caw's delegate type is parked under as a proposal (hub type-proposals.ts,
  * from his `folder_write` of a `delegates/` file): no tool's, so his own
  * `folder_write` call is never drawn as one.
  */
@@ -1388,44 +1388,23 @@ function proposedFiles(
 }
 
 /**
- * A memory proposal (Projects spec §5.4): a change to the project's AGENTS.md
- * or its knowledge files, as the curator, Jev's sort, the hub's archive or
- * withdrawal, or Caw proposed it, citing the inbox notes it comes from; and
- * Caw's delegate type (§5.1, "a file diff you approve"), drawn the same. The
- * hub puts each file as it stood (`before`) beside its proposed text
- * (`content`) as it parks it: a fact moving between files is one card.
+ * Caw's delegate type proposal (§5.1, "a file diff you approve"): the hub
+ * puts each file as it stood (`before`) beside its proposed text
+ * (`content`) as it parks it.
  */
-function memoryProposal(input: Record<string, unknown>): Presented {
+function typeProposal(input: Record<string, unknown>): Presented {
   const { files, changes, stat } = proposedFiles(input, "content");
-  const notes = Array.isArray(input.notes)
-    ? input.notes.filter((note): note is string => typeof note === "string")
-    : [];
   const [first] = files;
-  let summary = `Change ${plural(files.length, "memory file")}`;
+  let summary = `Change ${plural(files.length, "delegate type")}`;
   if (files.length === 1 && first) {
     summary =
       first.before === "" ? `Add ${first.path}` : `Change ${first.path}`;
-  }
-  // A fleet proposal's one file is a fleet memory document (hub memory.ts).
-  if (input.fleet === true && first) {
-    summary =
-      first.before === ""
-        ? `Add ${first.path} to the fleet's memory`
-        : `Change the fleet's ${first.path}`;
   }
   return {
     summary,
     detail: statWords(stat),
     changes,
-    fields: [
-      ...fieldsOf(input, ["files", "notes", "project", "fleet", "loadedInto"]),
-      ...(input.fleet === true && typeof input.loadedInto === "string"
-        ? [{ key: "loaded into", value: input.loadedInto }]
-        : []),
-      ...(notes.length > 0
-        ? [{ key: "from notes", value: notes.join(", ") }]
-        : []),
-    ],
+    fields: fieldsOf(input, ["files", "project"]),
   };
 }
 
@@ -1439,8 +1418,8 @@ export const DESIGN_PROPOSAL_TOOL = "mcp__cawco__design_proposal";
 /**
  * A design proposal (Projects spec §5.7, "Changes arrive as proposals"): an
  * agent's change to its project's design system, every file it writes as it
- * stood (`before`) beside what it would hold (`after`), drawn as the memory
- * proposal's card draws its file.
+ * stood (`before`) beside what it would hold (`after`), drawn as a delegate
+ * type proposal's card draws its file.
  */
 function designProposal(input: Record<string, unknown>): Presented {
   const { files, changes, stat } = proposedFiles(input, "after");
@@ -1481,6 +1460,7 @@ export const PROJECT_SETTING_KINDS = [
   "set_events",
   "set_hears_tasks",
   "set_attempts_hear_comments",
+  "set_outsiders",
   "set_account",
   "set_account_at_limit",
   "set_area",
@@ -1518,6 +1498,8 @@ export type ProjectSettingChange =
   | { hearsTasks: boolean; kind: "set_hears_tasks" }
   /** Whether the person's comment on a task reaches its attempt (hub jev-tasks.ts). */
   | { attemptsHearComments: boolean; kind: "set_attempts_hear_comments" }
+  /** What an event from someone an outside service does not vouch for does (core outsiders.ts). */
+  | { kind: "set_outsiders"; outsiders: OutsiderRule }
   /**
    * The account the project's sessions start on (hub project-edit.ts
    * `account`), by id, with its name as the change was checked; null: the
@@ -1635,6 +1617,8 @@ export const projectSettingWords = (change: ProjectSettingChange): string => {
       return projectSettingsWords.attemptsHearComments(
         change.attemptsHearComments
       );
+    case "set_outsiders":
+      return projectSettingsWords.outsiders(change.outsiders);
     case "set_account":
       return projectAccountWords.change(change.name);
     case "set_account_at_limit":
@@ -1944,11 +1928,8 @@ export function presentPermission(
       fields: [],
     };
   }
-  if (
-    toolName === MEMORY_PROPOSAL_TOOL ||
-    toolName === DELEGATE_TYPE_PROPOSAL_TOOL
-  ) {
-    return { ...who, ...memoryProposal(input) };
+  if (toolName === DELEGATE_TYPE_PROPOSAL_TOOL) {
+    return { ...who, ...typeProposal(input) };
   }
   if (toolName === DESIGN_PROPOSAL_TOOL) {
     return { ...who, ...designProposal(input) };
@@ -1983,7 +1964,7 @@ export function presentPermission(
           : [],
     };
   }
-  const admin = CAWCO_ADMIN_WRITE.exec(toolName);
+  const admin = ADMIN_WRITE.exec(cawcoToolOf(toolName) ?? toolName);
   // An MCP tool is never a harness's own, whatever it is called.
   const presented =
     (admin ? adminWrite(admin[1], input, context) : undefined) ??

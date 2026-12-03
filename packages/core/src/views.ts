@@ -238,12 +238,14 @@ interface ViewRoutine {
   id: string;
   lastSlot: number | null;
   name: string;
-  /** Its runs ahead, as the hub's scheduler will start them: the next week's, at most 288, epoch ms. */
+  /** Its runs ahead, as the hub's scheduler will start them: the next week's, epoch ms. */
   nextRuns: number[];
+  /** `nextRuns` stop before the week's end: the scheduler starts more than they tell. */
+  nextRunsCut: boolean;
   nextSlot: number;
   /** Newest first. */
   runs: ViewRoutineRun[];
-  /** A fresh delegate each run, a message to Caw, or the project's memory curator. */
+  /** A fresh delegate each run, a fresh orchestrator, a message to Caw, or the unused skills and servers trim. */
   target: RoutineTarget;
   timeZone: string;
 }

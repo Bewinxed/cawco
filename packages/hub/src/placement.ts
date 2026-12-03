@@ -7,16 +7,17 @@ import {
   type AccountReading,
   type AccountSignin,
   accountNameAmong,
-  isChatgptPlan,
+  isOnePlan,
   keepsGoingOnExtraUsage,
-  modelScope,
   type PlacementExplain,
   type ProviderRouting,
   type StrategyChoice,
+  scopeBears,
 } from "@cawco/core/accounts";
 import type { PlacementStrategy } from "@cawco/core/accounts/kinds";
 import type { SettingsInEffect } from "@cawco/core/areas";
 import { harnessLabel } from "@cawco/core/harness/kinds";
+import { signsInApart } from "@cawco/core/harness/traits";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { LimitWindow } from "@cawco/core/usage/types";
 import {
@@ -38,8 +39,8 @@ import {
 } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { areaWords } from "@cawco/core/words/areas";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
 import { configurePage } from "@cawco/core/words/configure";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { projectAccountWords } from "@cawco/core/words/project-account";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { markOn } from "./account-marks";
@@ -92,7 +93,7 @@ export interface PlacementInput {
   fork?: { accountId: string | null };
   /**
    * The session's harness, which {@link signins} were read for
-   * ({@link harnessSignins}): its refusals say "signed in for Codex" of a
+   * (core accounts/harness-signins.ts `harnessSignins`): its refusals say "signed in for Codex" of a
    * Codex session. Absent: a sign-in reads as any harness's.
    */
   harness?: string;
@@ -140,7 +141,7 @@ export interface PlacementInput {
   routing: ProviderRouting;
   /**
    * The sign-ins the session can run on, read for its harness
-   * ({@link harnessSignins}): a Codex session's are Codex's own.
+   * (core accounts/harness-signins.ts `harnessSignins`): a Codex session's are Codex's own.
    */
   signins: AccountSignin[];
   /** The task's allow-list (`accounts:`); null or absent: every account. Held to its providers as the project's is. */
@@ -393,10 +394,11 @@ const SAID_ORDER: Record<string, number> = {
   monthly: 2,
 };
 
-/** What placement reads of each account's windows, for one model scope at one moment. */
+/** What placement reads of each account's windows, for one model at one moment. */
 class Usage {
   readonly #input: PlacementInput;
-  readonly #scope: string | null;
+  /** The session's model, as its windows and benches bear on it (core `scopeBears`). */
+  readonly #model: string | null;
   /**
    * Why a keep-going account's extra usage counts as room here, in words
    * {@link said} quotes; undefined: only plan room counts.
@@ -405,7 +407,7 @@ class Usage {
 
   constructor(input: PlacementInput, credits?: string) {
     this.#input = input;
-    this.#scope = modelScope(input.model);
+    this.#model = input.model ?? null;
     this.#credits = credits;
   }
 
@@ -422,7 +424,7 @@ class Usage {
     const reading = this.#input.readings.find((one) => one.accountId === id);
     return bearing(
       reading?.windows ?? [],
-      this.#scope,
+      this.#model,
       this.#input.now,
       reading?.windowKinds ?? null
     );
@@ -562,7 +564,7 @@ class Usage {
       (one) =>
         one.accountId === id &&
         one.until > this.#input.now &&
-        (one.scope === null || one.scope === this.#scope)
+        scopeBears(one.scope, this.#model)
     );
   }
 
@@ -658,7 +660,7 @@ class Usage {
         (one) =>
           one.accountId === account.id &&
           one.until > now &&
-          (one.scope === null || one.scope === this.#scope)
+          scopeBears(one.scope, this.#model)
       )
       .map((one) => one.until);
     const resets = this.#bearing(account.id).flatMap((window) => {
@@ -1184,10 +1186,25 @@ const roomFor = (
 };
 
 /**
- * The strategies' part: drop the benched, the past-reserve and the spent
- * ({@link roomFor}), prefer the delegate type's account, else the kind's
- * strategy. With no account left, nothing starts: the refusal says when the
- * first one is back ({@link noRoomRefusal}).
+ * The one plan a session may be placed on, of the one-plan accounts (core
+ * `isOnePlan`) among `input.accounts`: the delegate type's account when it
+ * is one, else the routing's pin. Every other plan of its provider is
+ * passed over whatever it has left: CawCo rotates no session across a
+ * person's plans. Undefined when the pin names none.
+ */
+const planOf = (
+  input: PlacementInput,
+  pinnedId: string | undefined
+): string | undefined => {
+  const typed = input.accounts.find((one) => one.id === input.typeAccount);
+  return typed && isOnePlan(typed) ? typed.id : pinnedId;
+};
+
+/**
+ * The strategies' part: drop the other plans ({@link planOf}), the benched,
+ * the past-reserve and the spent ({@link roomFor}), prefer the delegate
+ * type's account, else the kind's strategy. With no account left, nothing
+ * starts: the refusal says why ({@link refusalOf}).
  */
 const choose = (
   input: PlacementInput,
@@ -1196,8 +1213,10 @@ const choose = (
 ): Placement => {
   const choice = input.routing[input.kind];
   const pinnedId = pinnedOf(choice, input.accounts);
-  const { usage, candidates } = roomFor(input, allowed, pinnedId);
-  const outNote = allowed
+  const plan = planOf(input, pinnedId);
+  const placeable = allowed.filter((one) => !isOnePlan(one) || one.id === plan);
+  const { usage, candidates } = roomFor(input, placeable, pinnedId);
+  const outNote = placeable
     .filter((account) => !candidates.includes(account))
     .map((account) => {
       if (usage.creditOut(account.id)) {
@@ -1236,11 +1255,6 @@ const choose = (
     };
   }
 
-  // A ChatGPT session goes on its pinned plan alone: no other plan backs
-  // the pin up (core `isChatgptPlan`).
-  if (isChatgptPlan({ provider: input.routing.provider })) {
-    return onPinnedPlan(input, allowed, candidates, pinnedId, usage, name);
-  }
   const decided = decide(
     choice.strategy,
     candidates,
@@ -1259,53 +1273,52 @@ const choose = (
   }
   return {
     ok: false,
-    refusal: noRoomRefusal(
-      allowed.filter((account) => !candidates.includes(account)),
+    refusal: refusalOf(
+      input,
+      { allowed, placeable, candidates, plan },
       usage,
-      input.now
+      name
     ),
   };
 };
 
 /**
- * A ChatGPT session's account when nothing named one: its pinned plan, or
- * nothing. A plan the pin can't take it on is never backed up by another
- * (core `isChatgptPlan`): the refusal says why, and the hub's own pick of
- * a model goes on to the next model it lists.
+ * Why no account took a session ({@link choose}): its one plan
+ * ({@link planOf}) when that isn't signed in here or isn't allowed; else
+ * those that could have taken it, by why they have no room
+ * ({@link noRoomRefusal}); else, with none but other plans left, that it
+ * runs on its one plan alone.
  */
-const onPinnedPlan = (
+const refusalOf = (
   input: PlacementInput,
-  allowed: Account[],
-  candidates: Account[],
-  pinnedId: string | undefined,
+  among: {
+    allowed: Account[];
+    candidates: Account[];
+    placeable: Account[];
+    plan: string | undefined;
+  },
   usage: Usage,
   name: (id: string) => string
-): Placement => {
-  const pin = candidates.find((one) => one.id === pinnedId);
-  if (pin) {
-    return {
-      ok: true,
-      accountId: pin.id,
-      strategy: "pinned",
-      why: `${usage.name(pin)} is pinned (${usage.said(pin.id)}).`,
-    };
-  }
-  const full = allowed.find((one) => one.id === pinnedId);
-  if (full) {
-    return { ok: false, refusal: noRoomRefusal([full], usage, input.now) };
-  }
-  const named = pinnedId ? name(pinnedId) : chatgptPlanWords.thePin;
-  const machine = input.machineName ?? input.machineId;
-  return {
-    ok: false,
-    refusal: eligible(input).signedIn.some((one) => one.id === pinnedId)
-      ? chatgptPlanWords.pinNotAllowed(named)
-      : chatgptPlanWords.pinNotHere(
-          named,
-          machine,
+): string => {
+  const words = onePlanWords(input.routing.provider);
+  const plan = input.accounts.find((one) => one.id === among.plan);
+  if (plan && isOnePlan(plan) && !among.placeable.includes(plan)) {
+    return eligible(input).signedIn.includes(plan)
+      ? words.pinNotAllowed(name(plan.id))
+      : words.pinNotHere(
+          name(plan.id),
+          input.machineName ?? input.machineId,
           signedInForWords(input.harness)
-        ),
-  };
+        );
+  }
+  const noRoom = among.placeable.filter(
+    (one) => !among.candidates.includes(one)
+  );
+  const others = among.allowed.filter((one) => !among.placeable.includes(one));
+  if (noRoom.length === 0 && others.length > 0) {
+    return words.onlyOtherPlans(others.map((one) => name(one.id)));
+  }
+  return noRoomRefusal(noRoom, usage, input.now);
 };
 
 /** Why an account has no room now, as {@link noRoomRefusal} groups them. */
@@ -1440,7 +1453,7 @@ export const accountRows = (
 ): AccountRow[] => {
   const input = ofProvider(asked);
   const usage = new Usage(input);
-  const scope = modelScope(input.model);
+  const model = input.model ?? null;
   const { signedIn, allowed } = eligible(input);
   const listed = (list: string[] | null | undefined, id: string) =>
     !list || list.includes(id);
@@ -1452,7 +1465,7 @@ export const accountRows = (
           (one) =>
             one.accountId === account.id &&
             one.until > input.now &&
-            (one.scope === null || one.scope === scope)
+            scopeBears(one.scope, model)
         )
         .map((one) => one.until);
       let notAllowedBy: AccountRow["notAllowedBy"] = null;
@@ -1610,24 +1623,27 @@ export const place = (asked: PlacementInput): Placement => {
     return project;
   }
   if (signedIn.length === 0) {
-    // A ChatGPT session goes on its pinned plan alone, which isn't signed
-    // in here for its harness either ({@link onPinnedPlan}).
-    if (isChatgptPlan({ provider: input.routing.provider })) {
-      const pinnedId = pinnedOf(input.routing[input.kind], input.accounts);
+    // A session goes on its one plan alone, which isn't signed in here for
+    // its harness either ({@link planOf}).
+    const plan = input.accounts.find(
+      (one) =>
+        one.id ===
+        planOf(input, pinnedOf(input.routing[input.kind], input.accounts))
+    );
+    if (plan && isOnePlan(plan)) {
       return {
         ok: false,
-        refusal: chatgptPlanWords.pinNotHere(
-          pinnedId ? name(pinnedId) : chatgptPlanWords.thePin,
+        refusal: onePlanWords(input.routing.provider).pinNotHere(
+          name(plan.id),
           machine,
           signedInForWords(input.harness)
         ),
       };
     }
-    const forWhat = signedInForWords(input.harness);
     return {
       ok: false,
-      refusal: forWhat
-        ? `No account is signed in${forWhat} on ${machine}. Sign one in${forWhat} there in ${configurePage("accounts")}.`
+      refusal: signsInApart(input.harness)
+        ? noHarnessSigninRefusal(input.harness, machine)
         : noAccountRefusal(machine),
     };
   }
@@ -1642,14 +1658,13 @@ export const place = (asked: PlacementInput): Placement => {
     };
   }
   // One account with room: no choice to make. Without room, the refusal.
-  // A ChatGPT session's one plan here is still its pinned one or none
-  // ({@link onPinnedPlan}).
+  // A one plan here is still the session's own or none ({@link planOf}).
   const [only] = allowed;
   if (
     allowed.length === 1 &&
     only &&
     new Usage(input).room(only) &&
-    !isChatgptPlan(only)
+    !isOnePlan(only)
   ) {
     return {
       ok: true,
@@ -1663,7 +1678,7 @@ export const place = (asked: PlacementInput): Placement => {
 
 /**
  * What placing a session reads of `provider`'s accounts: its accounts, the
- * sign-ins its harness can run on (`signins`, {@link harnessSignins}),
+ * sign-ins its harness can run on (`signins`, core accounts/harness-signins.ts `harnessSignins`),
  * readings and the bench.
  */
 export const accountFacts = (
@@ -1680,37 +1695,19 @@ export const accountFacts = (
 });
 
 /**
- * The sign-ins a session in `harness` can run on. Codex runs in the
- * account's Codex home on a machine, signed in there by Codex itself (a
- * ChatGPT account's device code, or an OpenAI key handed to it), so a
- * Codex session's are those homes alone (`codexOn`: hub account-signin.ts
- * `codexSignins`), each read as signed in; the account's own sign-in there
- * says nothing of Codex. Any other harness runs on the account's own
- * sign-ins (`signins`).
+ * Why nothing of `harness` starts on `machine` (its name): no account is
+ * signed in for it there. Said of a harness each account signs in itself
+ * (harness traits.ts `signsInItself`), which has no other sign-in to run on
+ * (core accounts/harness-signins.ts `hasHarnessSignin`).
  */
-export const harnessSignins = (
+export const noHarnessSigninRefusal = (
   harness: string,
-  signins: readonly AccountSignin[],
-  codexOn: readonly { accountId: string; machineId: string }[]
-): AccountSignin[] => {
-  if (harness !== "codex") {
-    return [...signins];
-  }
-  return codexOn.map(({ accountId, machineId }) => ({
-    accountId,
-    machineId,
-    checkedAt:
-      signins.find(
-        (one) => one.accountId === accountId && one.machineId === machineId
-      )?.checkedAt ?? 0,
-    movedAt: null,
-    movedFrom: null,
-    reason: null,
-    refusalReach: null,
-    state: "signed-in",
-  }));
+  machine: string
+): string => {
+  const forWhat = ` for ${harnessLabel(harness)}`;
+  return `No account is signed in${forWhat} on ${machine}. Sign one in${forWhat} there in ${configurePage("accounts")}.`;
 };
 
-/** " for Codex" of a Codex session's sign-in ({@link harnessSignins}), else nothing. */
+/** " for Codex" of the sign-in of a session in a harness whose sign-in is a home of its own (core accounts/harness-signins.ts `harnessSignins`), else nothing. */
 export const signedInForWords = (harness: string | undefined): string =>
-  harness === "codex" ? ` for ${harnessLabel(harness)}` : "";
+  signsInApart(harness) ? ` for ${harnessLabel(harness)}` : "";

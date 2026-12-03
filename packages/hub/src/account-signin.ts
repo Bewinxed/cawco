@@ -18,10 +18,12 @@ import {
   CLAUDE_PROVIDER,
   joinProviders,
   PROVIDER_ACCOUNT_KINDS,
+  providerChoices,
   sameIdentity,
 } from "@cawco/core/accounts";
 import {
   CONTROL_COMPLETE_ACCOUNT_LOGIN,
+  CONTROL_COMPLETE_AGY_LOGIN,
   CONTROL_COMPLETE_PROVIDER_LOGIN,
   CONTROL_FORGET_CODEX_LOGIN,
   CONTROL_JOIN_ACCOUNT_LOGIN,
@@ -29,10 +31,20 @@ import {
   CONTROL_READ_HOME_CREDENTIALS,
   CONTROL_READ_HOME_LOGIN,
 } from "@cawco/core/accounts/controls";
+import {
+  type ApartSignins,
+  harnessSignins,
+  hasHarnessSignin,
+} from "@cawco/core/accounts/harness-signins";
 import type { Bounded } from "@cawco/core/bounded";
+import {
+  AGY_PROVIDER,
+  type AgyAccountRecord,
+  agyRecordRefusal,
+} from "@cawco/core/harness/agy-account";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
-import type { ToolSigninChallenge } from "@cawco/core/tools";
+import { agyWords } from "@cawco/core/words/agy";
 import { ElysiaStatus, problem } from "elysia";
 import { marksRenewed } from "./account-marks";
 import {
@@ -47,7 +59,6 @@ import type {
   SigninFinished,
 } from "./closure-context";
 import type { LoginMove } from "./db/accounts";
-import { SIGNIN_TIMEOUT_MS } from "./login-moves";
 import {
   answerAs,
   awayProblem,
@@ -55,7 +66,7 @@ import {
   silentProblem,
   type Unanswered,
 } from "./machine-answers";
-import { harnessSignins } from "./placement";
+import { noHarnessSigninRefusal } from "./placement";
 import { unreachable } from "./unreachable";
 
 /** Why an account's marks end as it signs in (account-marks.ts `marksRenewed`). */
@@ -64,16 +75,15 @@ const SIGNED_IN_AGAIN = "it was signed in again through CawCo";
 export type AccountSigninContext = Pick<
   ClosureContext,
   | "advanceMove"
-  | "callAgent"
   | "db"
   | "forgetOn"
   | "liveFrom"
+  | "machineCalls"
   | "machineName"
   | "moveKey"
   | "moveResults"
   | "movingLogins"
   | "publishUsage"
-  | "readAgent"
   | "rowsLeave"
   | "silentWords"
   | "tickMoves"
@@ -222,11 +232,10 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
         keepCodexLeave(accountId, machineId, true);
         continue;
       }
-      const answer = await ctx.callAgent(
+      const answer = await ctx.machineCalls.callAgent(
         machineId,
         CONTROL_FORGET_CODEX_LOGIN,
-        [accountId],
-        SIGNIN_TIMEOUT_MS
+        [accountId]
       );
       if (answer.kind === "answered" && answer.value.ok) {
         noteCodexSignin(accountId, machineId, false);
@@ -244,12 +253,19 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     );
 
   /**
+   * Where each account is signed in for each harness whose sign-in is a
+   * home of its own beside the account's (core accounts/harness-signins.ts `ApartSignins`).
+   */
+  const apartSignins = (): ApartSignins => ({ codex: codexSignins() });
+
+  /**
    * The sign-ins a session in `harness` can run on (placement.ts
-   * `harnessSignins`): Codex's own sign-ins for a Codex session, the
-   * accounts' own for any other. Placement and the launch read the same.
+   * `harnessSignins`): a harness's own sign-ins for a harness whose sign-in
+   * is a home of its own, the accounts' own for any other. Placement and the
+   * launch read the same.
    */
   const signinsFor = (harness: string): AccountSignin[] =>
-    harnessSignins(harness, ctx.db.accounts.signins(), codexSignins());
+    harnessSignins(harness, ctx.db.accounts.signins(), apartSignins());
 
   /** Every provider any machine knows, one entry each, the first machine's word on it. */
   const knownProviders = (): ProviderInfo[] => {
@@ -267,11 +283,41 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
   };
 
-  /** Why an account of `provider` cannot be of `kind`; undefined when it can. */
+  /**
+   * Why no start of `harness` can run on `machineId`: a harness each account
+   * signs in itself with no account signed in for it there (core
+   * accounts/harness-signins.ts `hasHarnessSignin`); undefined when one is,
+   * and for any other harness.
+   */
+  const unsignedHarness = (
+    machineId: string,
+    harness: string
+  ): string | undefined =>
+    hasHarnessSignin(harness, machineId, {
+      accounts: ctx.db.accounts.list(),
+      apart: apartSignins(),
+      choices: providerChoices(knownProviders()),
+      signins: ctx.db.accounts.signins(),
+    })
+      ? undefined
+      : noHarnessSigninRefusal(harness, ctx.machineName(machineId));
+
+  /**
+   * Why an account of `provider` cannot be of `kind` (and, for an
+   * Antigravity account, signed in by `agy`, its method and place:
+   * {@link agyRecordRefusal}); undefined when it can.
+   */
   const accountKindRefusal = (
     provider: string,
-    kind: AccountKind
+    kind: AccountKind,
+    agy?: AgyAccountRecord
   ): string | undefined => {
+    if (provider === AGY_PROVIDER) {
+      return agy ? agyRecordRefusal(agy, kind) : agyWords.pickMethod;
+    }
+    if (agy) {
+      return agyWords.methodOnlyForAgy;
+    }
     if (provider === CLAUDE_PROVIDER) {
       return ACCOUNT_KINDS.includes(kind)
         ? undefined
@@ -298,8 +344,11 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   const homeCredentialOf = async (
     machineId: string,
     store: HomeStore,
-    storeProvider: string | undefined
+    storeProvider: string | undefined,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ) => {
+    const caller = "a credential's move";
     const machine = ctx.machineName(machineId);
     /** What the machine's stores hold, or why it did not say. */
     const said = <T>(asked: Bounded<CallAnswer<T>>) => {
@@ -325,12 +374,11 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     const traits = traitsOf(store);
     if (traits.homeLogin === "dir") {
       const read = said(
-        await ctx.readAgent(
+        await ctx.machineCalls.readStoppable(
           machineId,
           CONTROL_READ_HOME_LOGIN,
           [],
-          SIGNIN_TIMEOUT_MS,
-          store
+          { caller, harness: store, signal }
         )
       );
       if (read instanceof ElysiaStatus) {
@@ -350,11 +398,11 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
           });
     }
     const read = said(
-      await ctx.readAgent(
+      await ctx.machineCalls.readStoppable(
         machineId,
         CONTROL_READ_HOME_CREDENTIALS,
         [],
-        SIGNIN_TIMEOUT_MS
+        { caller, signal }
       )
     );
     if (read instanceof ElysiaStatus) {
@@ -379,14 +427,6 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   /** A machine that did not answer a sign-in step, in a sentence. */
   const awayWords = (machineId: string, answer: Unanswered) =>
     `${ctx.silentWords(machineId, answer)}.`;
-
-  /**
-   * A tool's own sign-in a machine has begun and not finished (core
-   * `ToolSpec.signin`), by `machineId:toolId`: its link, kept until it is
-   * used or lapses, so a screen that reloads or reopens shows that link
-   * again instead of starting another.
-   */
-  const pendingToolSignins = new Map<string, ToolSigninChallenge>();
 
   /**
    * Starts moving one credential out of a machine's own store into the
@@ -491,12 +531,16 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
    * there stays where it is. A move that fails leaves the original as it was
    * and is asked again when the stores next change or the machine reconnects.
    */
-  const adoptHomeCredentials = async (machineId: string): Promise<void> => {
-    const read = await ctx.readAgent(
+  const adoptHomeCredentials = async (
+    machineId: string,
+    /** Its asker's (the hub's, as the machine reports its stores): the machine's read is let go once it aborts. */
+    signal: AbortSignal
+  ): Promise<void> => {
+    const read = await ctx.machineCalls.readStoppable(
       machineId,
       CONTROL_READ_HOME_CREDENTIALS,
       [],
-      SIGNIN_TIMEOUT_MS
+      { caller: "the hub's adoption of a machine's own credentials", signal }
     );
     switch (read.kind) {
       case "unanswered":
@@ -621,18 +665,16 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
   ): Promise<AccountJoined | { error: string }> => {
     const asked =
       existing.provider === CLAUDE_PROVIDER
-        ? await ctx.callAgent(
+        ? await ctx.machineCalls.callAgent(
             machineId,
             CONTROL_JOIN_ACCOUNT_LOGIN,
             [fromId, existing.id, identity],
-            SIGNIN_TIMEOUT_MS,
             "claude"
           )
-        : await ctx.callAgent(
+        : await ctx.machineCalls.callAgent(
             machineId,
             CONTROL_JOIN_PROVIDER_ACCOUNT,
-            [fromId, existing.id, identity],
-            SIGNIN_TIMEOUT_MS
+            [fromId, existing.id, identity]
           );
     switch (asked.kind) {
       case "unanswered":
@@ -732,7 +774,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
       if (result.probe.identity && !account.identity) {
         ctx.db.accounts.setIdentity(account.id, result.probe.identity);
       }
-      keepProbe(ctx.db, account.id, result.probe);
+      keepProbe(ctx.db, machineId, account.id, result.probe);
     }
     // Signed in here through CawCo: no longer the login that was moved.
     keepSignin(account.id, machineId, result.state);
@@ -792,27 +834,39 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     signinId: string,
     machineId: string,
     code: string | undefined
-  ): Promise<Bounded<CallAnswer<SigninFinished>>> =>
-    account.provider === CLAUDE_PROVIDER
-      ? answerAs(
-          await ctx.callAgent(
-            machineId,
-            CONTROL_COMPLETE_ACCOUNT_LOGIN,
-            [code ?? null, signinId, expectedOf(account)],
-            SIGNIN_TIMEOUT_MS,
-            "claude"
-          ),
-          (result): SigninFinished => ({ kind: "account", result })
-        )
-      : answerAs(
-          await ctx.callAgent(
-            machineId,
-            CONTROL_COMPLETE_PROVIDER_LOGIN,
-            [code ?? null, signinId, expectedOf(account)],
-            SIGNIN_TIMEOUT_MS
-          ),
-          (result): SigninFinished => ({ kind: "provider", result })
-        );
+  ): Promise<Bounded<CallAnswer<SigninFinished>>> => {
+    if (account.provider === CLAUDE_PROVIDER) {
+      return answerAs(
+        await ctx.machineCalls.callAgent(
+          machineId,
+          CONTROL_COMPLETE_ACCOUNT_LOGIN,
+          [code ?? null, signinId, expectedOf(account)],
+          "claude"
+        ),
+        (result): SigninFinished => ({ kind: "account", result })
+      );
+    }
+    // Antigravity: what the person pasted, handed to agy's own sign-in
+    // waiting in the account's agy home there.
+    if (account.agy) {
+      return answerAs(
+        await ctx.machineCalls.callAgent(
+          machineId,
+          CONTROL_COMPLETE_AGY_LOGIN,
+          [code ?? "", signinId]
+        ),
+        (result): SigninFinished => ({ kind: "provider", result })
+      );
+    }
+    return answerAs(
+      await ctx.machineCalls.callAgent(
+        machineId,
+        CONTROL_COMPLETE_PROVIDER_LOGIN,
+        [code ?? null, signinId, expectedOf(account)]
+      ),
+      (result): SigninFinished => ({ kind: "provider", result })
+    );
+  };
 
   /** Who a finished sign-in, of either kind, came out as. */
   const signedInAs = (
@@ -863,6 +917,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     keepCodexLeave,
     pendingCodexLeaves,
     signinsFor,
+    unsignedHarness,
     noteCodexSignin,
     forgetCodexEverywhere,
     machineProviders,
@@ -870,7 +925,6 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     accountKindRefusal,
     homeCredentialOf,
     awayWords,
-    pendingToolSignins,
     startMove,
     homeStamps,
     adoptHomeCredentials,

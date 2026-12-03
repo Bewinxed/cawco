@@ -18,6 +18,8 @@
  *   tokens.ts              generated with it: `TokenColor`, `TokenSize`, `TokenFont`, the
  *                          system's names, which a component's props take to be offered them
  *   manifest.json         `sources`: where each token's value came from (the builder's);
+ *                          `tune`: each scale's steps Tune moves a value through, when
+ *                          listed (core stage-tune.ts `TuneScales`);
  *                          `files`: the fingerprint of every file CawCo wrote (the hub's)
  *   SKILL.md               routes any harness to the system
  *   specimens/index.html   the Foundations page, on ../tokens.css
@@ -65,13 +67,15 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
-import { detach } from "@cawco/core/detach";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { DESIGN_PROPOSAL_TOOL } from "@cawco/core/permission-presentation";
+import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { GIT_LOCALE, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { shortSha } from "@cawco/core/short-id";
+import { type TuneScales, tuneScalesOf } from "@cawco/core/stage-tune";
 import { askWords } from "@cawco/core/words/asks";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -81,11 +85,14 @@ import {
 } from "@cawco/design-tokens/design-tokens";
 import { resolverFiles, tokensIn } from "@cawco/design-tokens/dtcg-resolver";
 import { readTailwindTheme } from "@cawco/design-tokens/tailwind-theme";
+import { namedAndMore } from "@cawco/providers/names";
+import { Effect, Predicate } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import type { DesignProposalRow } from "./db/design-checks";
 import type { WorkItemRow } from "./db/project-work";
 import { boardTitle } from "./labels";
+import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import {
@@ -103,8 +110,6 @@ import { isLive } from "./work-item-state";
 import { isHostFolder } from "./workspaces";
 
 const DESIGN_DIR = "design";
-/** The most files one `design_write` takes. */
-export const DESIGN_WRITE_FILES = 40;
 const MANIFEST = "manifest.json";
 const TOKENS = "tokens.json";
 const RESOLVER = "tokens.resolver.json";
@@ -181,6 +186,8 @@ interface DesignManifest {
   sources: Record<string, string>;
   /** The stylesheet the project's Tailwind theme is declared in, from the root: the system's one token source, when it is one. */
   tailwind?: string;
+  /** Each scale's steps Tune moves a value through (core stage-tune.ts `TuneScales`), when the system lists them. */
+  tune?: TuneScales;
 }
 
 /** A Tailwind theme's path as a manifest names it: from the root, inside it, a stylesheet. */
@@ -219,7 +226,7 @@ const designPath = (raw: string): { path: string } | { problem: string } => {
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
-/** The manifest's JSON read: the builder's `sources` checked, the rest dropped. */
+/** The manifest's JSON read: the builder's `sources` and Tune's scales (`tune`) checked, the rest dropped. */
 const manifestOf = (
   bytes: Uint8Array,
   problems: string[]
@@ -233,12 +240,19 @@ const manifestOf = (
     );
     return;
   }
-  const manifest = isRecord(parsed) ? parsed : {};
-  const { sources, files, tailwind } = manifest;
-  if (tailwind !== undefined) {
-    return themeManifestOf(tailwind, sources, files, problems);
+  const manifest = Predicate.isObject(parsed) ? parsed : {};
+  const { sources, files, tailwind, tune } = manifest;
+  const scales = tune === undefined ? undefined : tuneScalesOf(tune);
+  if (scales && "problem" in scales) {
+    problems.push(scales.problem);
+    return;
   }
-  if (!isRecord(sources)) {
+  const tuned = scales ? { tune: scales.scales } : {};
+  if (tailwind !== undefined) {
+    const theme = themeManifestOf(tailwind, sources, files, problems);
+    return theme && { ...theme, ...tuned };
+  }
+  if (!Predicate.isObject(sources)) {
     problems.push(
       'manifest.json needs "sources": an object from each token\'s path to where its value came from.'
     );
@@ -261,7 +275,8 @@ const manifestOf = (
   }
   return {
     sources: sourced,
-    files: isRecord(files) ? stringsOf(files) : {},
+    files: Predicate.isObject(files) ? stringsOf(files) : {},
+    ...tuned,
   };
 };
 
@@ -292,7 +307,7 @@ const themeManifestOf = (
     );
     return;
   }
-  if (isRecord(sources) && Object.keys(sources).length > 0) {
+  if (Predicate.isObject(sources) && Object.keys(sources).length > 0) {
     problems.push(
       `manifest.json names a Tailwind theme, so it has no "sources": each token's declaration in ${path} is its source. Leave "sources" out.`
     );
@@ -301,13 +316,9 @@ const themeManifestOf = (
   return {
     tailwind: path,
     sources: {},
-    files: isRecord(files) ? stringsOf(files) : {},
+    files: Predicate.isObject(files) ? stringsOf(files) : {},
   };
 };
-
-/** A JSON object, as a manifest holds one. */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** `record`'s string values, by key; any other is left out. */
 const stringsOf = (record: Record<string, unknown>): Record<string, string> =>
@@ -777,9 +788,10 @@ const withLedger = (
   const files = Object.fromEntries(
     Object.entries(fingerprints).sort(([a], [b]) => a.localeCompare(b))
   );
+  const tuned = manifest.tune ? { tune: manifest.tune } : {};
   const ledger = manifest.tailwind
-    ? { tailwind: manifest.tailwind, files }
-    : { sources: manifest.sources, files };
+    ? { tailwind: manifest.tailwind, ...tuned, files }
+    : { sources: manifest.sources, ...tuned, files };
   return [
     ...[...writes].map(([path, bytes]) => ({ path, bytes })),
     {
@@ -930,7 +942,7 @@ const writeDesign = async (store: DesignStore, files: DesignFile[]) => {
 };
 
 /** The longest a file's text is drawn on a proposal's card. */
-const PREVIEW_CHARS = 60_000;
+const PREVIEW_CHARS = TOOL_ANSWER_CHARS;
 /** Bytes that are text: UTF-8 with no NUL. */
 const textOf = (bytes: Uint8Array | null): string | null => {
   if (!bytes) {
@@ -1435,8 +1447,6 @@ const folderStore = (
 
 /** What `git status` says of design/ that is not committed, a path a line. */
 const UNCOMMITTED = `git status --porcelain --untracked-files=all -- ${DESIGN_DIR}`;
-/** How many uncommitted paths a hold names. */
-const NAMED = 5;
 
 const uncommittedLine = (
   where: string,
@@ -1449,9 +1459,7 @@ const uncommittedLine = (
   if (paths.length === 0) {
     return;
   }
-  const named = paths.slice(0, NAMED).join(", ");
-  const more = paths.length > NAMED ? ` and ${paths.length - NAMED} more` : "";
-  return `design/ isn't committed in ${where}: ${named}${more}. Send it back so the builder commits it, then approve.`;
+  return `design/ isn't committed in ${where}: ${namedAndMore(paths)}. Send it back so the builder commits it, then approve.`;
 };
 
 /** What the project's folder on the hub holds of design/ that no commit has, said as the hold on an approval; nothing when it all is. */
@@ -1601,9 +1609,6 @@ export const designSection = async (
   ].join("\n\n");
 };
 
-/** The longest a proposal's reason runs: its commit's subject carries it. */
-const WHY_LIMIT = 500;
-
 /**
  * Where a session's design/ is: a repository ({@link RepositoryAt}), with the
  * commit a system must be on to be the project's (`base`), or the project's
@@ -1618,6 +1623,8 @@ interface ProposalPlace {
 
 export const createDesignSystem = (deps: {
   run: Run;
+  /** The hub's lifetime: the proposals read again at start run on it as named work let go. */
+  lifetime: HubLifetimeShape;
   ownMachineId: Promise<string>;
   folderChanged: (projectId: string) => void;
   db: Pick<
@@ -1884,12 +1891,6 @@ export const createDesignSystem = (deps: {
         code: "design-why-missing",
         detail:
           "Nothing was written. This changes the project's design system, which goes to the person as a proposal: say why, in one line (why).",
-      });
-    }
-    if (why.length > WHY_LIMIT) {
-      return problem(400, {
-        code: "design-why-long",
-        detail: `Nothing was written. why is ${why.length} characters long; say it in one line, under ${WHY_LIMIT}.`,
       });
     }
     const store = storeAt(projectId, place, actor.id, boardTitle(actor));
@@ -2197,11 +2198,11 @@ export const createDesignSystem = (deps: {
       );
     } else {
       console.log(
-        `[design] ${row.projectId}: ${row.id} approved, committed as ${sha.slice(0, 9)}`
+        `[design] ${row.projectId}: ${row.id} approved, committed as ${shortSha(sha)}`
       );
       deps.tell(
         row.instanceId,
-        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${sha.slice(0, 9)} in ${row.root ?? "the project's folder"}.`
+        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)} in ${row.root ?? "the project's folder"}.`
       );
     }
     deps.db.designChecks.dropProposal(row.id);
@@ -2349,9 +2350,9 @@ export const createDesignSystem = (deps: {
         }
       }
       // design/ may have changed while no hub watched it.
-      detach(
-        recheck(() => true),
-        "design proposals read again as the hub starts"
+      deps.lifetime.fork(
+        "design proposals read again as the hub starts",
+        Effect.tryPromise(() => recheck(() => true))
       );
     },
   };

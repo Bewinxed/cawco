@@ -48,6 +48,7 @@ import {
   TranscriptIndex,
   type TurnsOptions,
 } from "@cawco/jsonl-parser/fts5";
+import { listAgyTranscripts } from "../harnesses/agy-store-files";
 import { readOpenCodeDocs } from "../harnesses/opencode-docs";
 
 /** The `meta` key prefix of each OpenCode database's watermark, followed by its path. */
@@ -69,7 +70,7 @@ type Tell = (value: unknown) => void;
 const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
   /**
    * One sync: every OpenCode database's messages since its watermark and
-   * every Claude and pi transcript's new lines, committed as fts5.ts `sync`
+   * every Claude, pi and Antigravity transcript's new lines, committed as fts5.ts `sync`
    * commits them, the watermarks written only when they moved. `tell` hears
    * how far a long catch-up has come.
    */
@@ -97,6 +98,10 @@ const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
         harness: "pi" as const,
         path,
       })),
+      ...(await listAgyTranscripts()).map((path) => ({
+        harness: "agy" as const,
+        path,
+      })),
     ];
     const synced = await index.sync(files, {
       docs,
@@ -121,13 +126,17 @@ const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
 const readOps = (index: TranscriptIndex) => ({
   turns: (options: TurnsOptions) => Promise.resolve(index.turns(options)),
   places: (options: PlacesOptions) => Promise.resolve(index.places(options)),
-  listed: (options: ListOptions) => Promise.resolve(index.listed(options)),
-  search: (args: { query: string; options: SearchOptions }) =>
-    Promise.resolve({
-      conversations: index.search(args.query, args.options),
+  listed: (options: ListOptions) =>
+    Promise.resolve({ conversations: index.listed(options).hits }),
+  search: (args: { query: string; options: SearchOptions }) => {
+    const { hits, matched } = index.search(args.query, args.options);
+    return Promise.resolve({
+      conversations: hits,
+      ...(matched === undefined ? {} : { matched }),
       // The word a typed query left out ({@link matchQueries}), for the answer to say.
       dropped: matchQueries(args.query, args.options.submitted).dropped,
-    }),
+    });
+  },
 });
 
 /** A search process's role: the index's one writer, or a reader beside it. */

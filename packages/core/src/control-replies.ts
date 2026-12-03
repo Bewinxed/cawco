@@ -26,13 +26,16 @@ import type {
 import {
   CONTROL_ACCOUNT_LENT,
   CONTROL_BEGIN_ACCOUNT_LOGIN,
+  CONTROL_BEGIN_AGY_LOGIN,
   CONTROL_BEGIN_CODEX_LOGIN,
   CONTROL_BEGIN_PROVIDER_LOGIN,
   CONTROL_BORROW_ACCOUNT,
   CONTROL_CHECK_ACCOUNT,
   CONTROL_COMPLETE_ACCOUNT_LOGIN,
+  CONTROL_COMPLETE_AGY_LOGIN,
   CONTROL_COMPLETE_CODEX_LOGIN,
   CONTROL_COMPLETE_PROVIDER_LOGIN,
+  CONTROL_CONNECT_AGY,
   CONTROL_FORGET_ACCOUNT,
   CONTROL_FORGET_CODEX_LOGIN,
   CONTROL_FORGET_PROVIDER_ACCOUNT,
@@ -247,10 +250,10 @@ import type {
 import type {
   DesignMap,
   DesignOpened,
-  SheetWritten,
   StageOpened,
   StageRendered,
   StageState,
+  StageWritten,
 } from "./stage";
 import {
   STAGE_COMPONENTS,
@@ -265,6 +268,13 @@ import {
   STAGE_WARM,
   STAGE_WRITE,
 } from "./stage";
+import {
+  STAGE_TUNE,
+  type TuneTraced,
+  type TuneWritten,
+  tuneTracedOf,
+  tuneWrittenOf,
+} from "./stage-tune";
 import {
   AccountCheckSchema,
   AccountJoinedOnSchema,
@@ -345,7 +355,6 @@ import {
   StageStateSchema,
   SupportedCommandsSchema,
   TaskOutputSchema,
-  ToolSigninChallengeSchema,
   TranscriptAnswerSchema,
   TranscriptPlacesSchema,
   TranscriptTurnsSchema,
@@ -376,10 +385,7 @@ import {
   RELAY_START,
   RELAY_STOP,
 } from "./stream-relay";
-import type { ToolSigninChallenge } from "./tools";
 import {
-  CONTROL_BEGIN_TOOL_SIGNIN,
-  CONTROL_COMPLETE_TOOL_SIGNIN,
   INSTALL_TOOL,
   isToolStatus,
   LIST_TOOLS,
@@ -489,6 +495,15 @@ const CONTROLS = {
   ),
   [CONTROL_BEGIN_CODEX_LOGIN]: reply<ProviderSigninChallenge>(
     ProviderSigninChallengeSchema
+  ),
+  [CONTROL_BEGIN_AGY_LOGIN]: reply<ProviderSigninChallenge>(
+    ProviderSigninChallengeSchema
+  ),
+  [CONTROL_COMPLETE_AGY_LOGIN]: reply<ProviderSigninResult>(
+    ProviderSigninResultSchema
+  ),
+  [CONTROL_CONNECT_AGY]: reply<ProviderSigninResult>(
+    ProviderSigninResultSchema
   ),
   [CONTROL_COMPLETE_CODEX_LOGIN]: reply<ProviderSigninResult>(
     ProviderSigninResultSchema
@@ -632,11 +647,6 @@ const CONTROLS = {
   [CONTROL_GH_REPOS]: reply<GhRepoList>(GhRepoListSchema),
   [CONTROL_GH_REPO]: reply<GhRepoLookup>(GhRepoLookupSchema),
   [CONTROL_FORGE_POST]: reply<ForgeVerdict>(ForgeVerdictSchema),
-  // A machine's tools and their sign-ins (tools.ts).
-  [CONTROL_BEGIN_TOOL_SIGNIN]: reply<ToolSigninChallenge>(
-    ToolSigninChallengeSchema
-  ),
-  [CONTROL_COMPLETE_TOOL_SIGNIN]: TOOL_STATUS,
   // Skills and harness settings read off a machine (fleet.ts).
   [INSPECT_CONFIG]: reply<ConfigInspection>(ConfigInspectionSchema),
   [FLEET_DELTA]: reply<FleetAck>(FleetAckSchema),
@@ -663,7 +673,21 @@ const CONTROLS = {
   [STAGE_DESIGN]: reply<DesignOpened>(DesignOpenedSchema),
   [STAGE_ENSURE]: reply<StageOpened>(StageOpenedSchema),
   [STAGE_RENDER]: reply<StageRendered>(StageRenderedSchema),
-  [STAGE_WRITE]: reply<SheetWritten>(SheetWrittenSchema),
+  [STAGE_WRITE]: reply<StageWritten>(
+    z.union([
+      SheetWrittenSchema,
+      z.custom<TuneWritten>(
+        (value) => tuneWrittenOf(value) !== null,
+        "a keep's written changes"
+      ),
+    ])
+  ),
+  [STAGE_TUNE]: reply<TuneTraced>(
+    z.custom<TuneTraced>(
+      (value) => tuneTracedOf(value) !== null,
+      "a trace of a tuned element"
+    )
+  ),
   [STAGE_WARM]: UNREAD,
   [STAGE_COMPONENTS]: reply<DesignMap>(DesignMapSchema),
   [STAGE_SERVE]: reply<StageState>(StageStateSchema),

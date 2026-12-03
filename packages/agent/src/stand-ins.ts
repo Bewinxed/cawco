@@ -47,13 +47,16 @@ import {
 import { basename, dirname, join, relative } from "node:path";
 import { type CloneDeny, cloneDenies } from "@cawco/core/clone-denies";
 import { makeFolder } from "@cawco/core/folders";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { projectClaudeDir } from "@cawco/core/paths/claude";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
 import { parseRecord, writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { Effect, Fiber } from "effect";
 import { z } from "zod";
 import { excludeStandIns, gitIn, infoExcludeOf } from "./checkout-exclude";
+import { runFork } from "./daemon-runtime";
 import { isGitDir } from "./git-dir";
 import { mountedAnywhere } from "./mount-table";
 
@@ -141,6 +144,9 @@ export const rewriteLeftFiles = async (ref: WorkspaceRef): Promise<boolean> => {
       // In place, never renamed over: this inode is the mount point a
       // sandbox left, and a rename would put another file where it is.
       await writeFile(path, empty.text, { flag: "r+" });
+      if (empty.readOnly) {
+        await chmod(path, 0o444);
+      }
     } else {
       dirs = true;
     }
@@ -189,7 +195,7 @@ const listedOf = async (id: string): Promise<string[]> => {
 };
 
 /** Each workspace's listing under way ({@link listStandIns}), by its id: one at a time. */
-const listings = new Map<string, Promise<void>>();
+const listings = makeKeyedLock<string>();
 
 /**
  * Lists the stand-ins in the clone that are CawCo's, each by its own anchored
@@ -206,20 +212,7 @@ const listings = new Map<string, Promise<void>>();
 export const listStandIns = (
   ref: WorkspaceRef,
   willStandIn: boolean
-): Promise<void> => {
-  const next = (listings.get(ref.id) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => listNow(ref, willStandIn));
-  listings.set(ref.id, next);
-  next
-    .finally(() => {
-      if (listings.get(ref.id) === next) {
-        listings.delete(ref.id);
-      }
-    })
-    .catch(() => undefined);
-  return next;
-};
+): Promise<void> => listings.run(ref.id, () => listNow(ref, willStandIn));
 
 const listNow = async (
   ref: WorkspaceRef,
@@ -275,17 +268,25 @@ export const keepStandInsListed = async (
   }
   const dir = dirname(exclude);
   await makeFolder(dir);
-  let settle: ReturnType<typeof setTimeout> | undefined;
+  // The listing again once the changes have settled: each change starts the
+  // wait over, the listing it ends starts let go, what fails said.
+  let settle: Fiber.Fiber<void> | undefined;
+  const settleUndone = (): void => {
+    if (settle) {
+      runFork(Fiber.interrupt(settle));
+    }
+  };
   const relist = (): void => {
-    clearTimeout(settle);
-    settle = setTimeout(() => {
-      listStandIns(ref, false).catch((error: unknown) => {
-        console.warn(
-          `[workspace] ${ref.id}: its clone's stand-ins could not be listed again in its info/exclude: ${error instanceof Error ? error.message : String(error)}`
-        );
-      });
-    }, EXCLUDE_SETTLE_MS);
-    settle.unref();
+    settleUndone();
+    settle = runFork(
+      Effect.promise(() =>
+        listStandIns(ref, false).catch((error: unknown) => {
+          console.warn(
+            `[workspace] ${ref.id}: its clone's stand-ins could not be listed again in its info/exclude: ${error instanceof Error ? error.message : String(error)}`
+          );
+        })
+      ).pipe(Effect.delay(EXCLUDE_SETTLE_MS))
+    );
   };
   const watcher = watch(dir, (_event, name) => {
     if (name === null || name === basename(exclude)) {
@@ -298,7 +299,7 @@ export const keepStandInsListed = async (
   });
   relist();
   return () => {
-    clearTimeout(settle);
+    settleUndone();
     watcher.close();
   };
 };

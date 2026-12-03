@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
    * What Caw's popover holds (NeedsCaw): one list in two sections. Needs you
-   * first, longest wait first (home `needs`), each a NeedsCard row; then
+   * first, newest first (home `needs`): each conversation with what waits
+   * on you in it (ConversationRow), each task waiting on you, and what no
+   * conversation holds (NeedsCard); then
    * Notices, the update notice, the logins moved in, what an account's
    * arrival set moving and each artifact's notice (ArtifactNoticeRow), each
    * with its ✕, and `Clear all` at the head's trailing edge acknowledging
@@ -35,16 +37,22 @@
   import type { Notice } from "../updates/model";
   import ArtifactNoticeRow from "./ArtifactNoticeRow.svelte";
   import CawFace from "./CawFace.svelte";
+  import ConversationRow from "./ConversationRow.svelte";
   import type { CawFeed } from "./caw-feed.svelte";
+  import { askCount } from "./home-state.svelte";
   import MovedLogins from "./MovedLogins.svelte";
   import NeedsCard from "./NeedsCard.svelte";
+  import { type NeedsAnswers, provideAnswers } from "./needs-answer.svelte";
   import UpdateCard, { forgetFold } from "./UpdateCard.svelte";
 
   let {
     feed,
     quiet,
     onchoose,
+    answers = null,
   }: {
+    /** A conversation's row opens it with its newest ask up on its composer (home/chat-asks); none: it opens the conversation. */
+    answers?: NeedsAnswers | null;
     feed: CawFeed;
     /** What he says with nothing to count (NeedsCaw `quiet`). */
     quiet: string;
@@ -80,8 +88,30 @@
       rows.disconnect();
     };
   }
+  /** The lane holds more than one project's rows: each names its project. */
+  const manyProjects = $derived(
+    new Set(
+      feed.needs.flatMap((entry) =>
+        "project" in entry && entry.project ? [entry.project.name] : []
+      )
+    ).size > 1
+  );
+  // A conversation's row opens it with its newest ask up, and the panel closes.
+  provideAnswers(() =>
+    answers
+      ? {
+          manyProjects,
+          press: (conversation) => {
+            answers.press(conversation);
+            onchoose();
+          },
+        }
+      : null
+  );
   const stale = $derived(!feed.live);
   const needs = $derived(feed.needs);
+  /** What waits on him, as its head counts it (home-state `askCount`). */
+  const asking = $derived(askCount(needs));
   const updated = $derived(feed.updated);
   const moved = $derived(feed.moved);
   const rebalanced = $derived(feed.rebalanced);
@@ -200,13 +230,17 @@
         <span data-slot="title" class="type-label text-tx" id="caw-needs"
           >{commonWords.needsYou}</span
         >
-        <span data-slot="count" class="type-meta num text-tx-2"
-          >{needs.length}</span
-        >
+        <span data-slot="count" class="type-meta num text-tx-2">{asking}</span>
       </div>
       <ul class="m-0 list-none p-0" {@attach echoBeat()}>
         {#each needs as item (item.key)}
-          <li data-flip><NeedsCard {item} {onchoose} {stale} /></li>
+          <li data-flip>
+            {#if item.kind === "conversation"}
+              <ConversationRow {item} {onchoose} {stale} />
+            {:else}
+              <NeedsCard {item} {onchoose} {stale} />
+            {/if}
+          </li>
         {/each}
       </ul>
     </section>

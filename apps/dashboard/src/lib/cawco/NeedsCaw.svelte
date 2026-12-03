@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { cawHeadWords } from "@cawco/core/words/caw-head";
   import { needs as needCount } from "@cawco/core/words/helpers";
-  import { home } from "./home/home-state.svelte";
+  import { askCount, home } from "./home/home-state.svelte";
   import { boardStore } from "./stores/board.svelte";
 
   /**
@@ -116,7 +116,7 @@
   };
 
   const needs = $derived(home.needs);
-  const count = $derived(needs.length);
+  const count = $derived(askCount(needs));
   const noticeCount = $derived(cawNotices.count);
   const quiet = $derived(cawQuiet());
   /** "· 2 notices" after what he says, while any notice stands. */
@@ -148,6 +148,7 @@
    */
   const ARC = 30;
   const ARC_GAP = 8;
+  // @limit measured: nine arcs of 30° with 8° between take 342° of the rim and a tenth does not fit; past nine the same arcs refill in a second ink, as the owner asked ("for more than 9 dashes we can refill again with another color")
   const ARCS = 9;
   /** The ring's box: his circle, in px (`--spacing-control-md`). */
   const RING_BOX = 36;

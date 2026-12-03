@@ -9,7 +9,7 @@ import type { HubContext } from "../hub-context";
 import { BUDGET, LANDS } from "../tasks";
 import { firstValidationIssue } from "../validation-issue";
 import { workItemCalls } from "../work-item-calls";
-import { WAIT_ITEM_LIMIT, WAIT_ITEM_MAX_MINUTES } from "../work-item-state";
+import { WAIT_ITEM_LIMIT } from "../work-item-state";
 import { SESSION_TITLE_DESCRIPTION } from "../work-items";
 import { workItemOut } from "../work-out";
 import { harnessSchema } from "./harness-schema";
@@ -25,8 +25,10 @@ export const workItemRoutes = (
     | "discardAsked"
     | "discarded"
     | "identities"
+    | "placeWhere"
     | "retryFromTray"
     | "sessionName"
+    | "places"
     | "treeStops"
     | "workItems"
   >
@@ -169,7 +171,6 @@ export const workItemRoutes = (
               instanceId: t.String({ minLength: 1 }),
               minutes: t.Integer({
                 minimum: 1,
-                maximum: WAIT_ITEM_MAX_MINUTES,
               }),
               reason: t.String({ minLength: 1 }),
             },
@@ -296,7 +297,9 @@ export const workItemRoutes = (
             : { text };
         }
       )
-      .get("/api/work-items/:id", hidden, ({ params }) => {
+      // A work item whole: what a commit's or a file's chip opens (dashboard
+      // reference-things.svelte.ts), and what tools read.
+      .get("/api/work-items/:id", ({ params }) => {
         const item = workItems.item(params.id);
         return item
           ? workItemOut(

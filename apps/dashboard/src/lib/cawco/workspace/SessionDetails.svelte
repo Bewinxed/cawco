@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { accountProvidersOf, modelScope } from "@cawco/core/accounts";
+  import { accountProvidersOf, scopeBears } from "@cawco/core/accounts";
   import { detach } from "@cawco/core/detach";
   import {
     EFFORT_NONE,
@@ -29,6 +29,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import {
     IconChevronDown as Down,
@@ -59,6 +60,7 @@
   } from "../accounts/switch.svelte";
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
+  import { signedInOn } from "../harness-offer.svelte";
   import { answeredOr } from "../hub/control";
   import { connectionStore } from "../hub/socket.svelte";
   import { describingRow, modelLabel } from "../models.svelte";
@@ -199,18 +201,17 @@
   const providerLimit = $derived.by(() => {
     if (traitsOf(harness).providerLimit === "account") {
       const accountId = row?.accountId;
-      const claude = accountId ? usageStore.claudeLimits[accountId] : undefined;
+      const held = accountId ? usageStore.accountLimits[accountId] : undefined;
       // The windows that bind the model it runs: every model's, and its
-      // family's own (core `modelScope`), never another family's week.
-      const scope = modelScope(model);
-      const binding = claude && {
-        ...claude,
-        windows: claude.windows.filter(
-          (one) => one.scopeLabel === null || one.scopeLabel === scope
+      // family's or model group's own (core `scopeBears`), never another's.
+      const binding = held && {
+        ...held,
+        windows: held.windows.filter((one) =>
+          scopeBears(one.scopeLabel, model ?? null)
         ),
       };
       const limit = firstToStop(limitRows("Claude", binding, limitNow));
-      return limit && claude ? { ...limit, seenAt: claude.fetchedAt } : null;
+      return limit && held ? { ...limit, seenAt: held.fetchedAt } : null;
     }
     if (
       traitsOf(harness).providerLimit === "go" &&
@@ -292,11 +293,6 @@
   const hubOpen = $derived(connectionStore.status === "connected");
   /** The settings take picks: the session's, or a stored transcript's resume once its machine has said what it ran with. */
   const settable = $derived(resume ? !!resume.run : hubOpen);
-  /** `~/…/leaf`: the folder name is what tells sessions apart. */
-  const shortPath = (path: string) => {
-    const parts = path.replace(HOME, "~").split("/");
-    return parts.length > 3 ? `${parts[0]}/…/${parts.at(-1)}` : parts.join("/");
-  };
   /*
    * The reading only arrives when something asks for it, and the transcript
    * asks at the end of a turn it watched. A tab opened after a reload, or a
@@ -400,6 +396,7 @@
         })
       : null
   );
+  // @limit external: a percentage runs from 0 to 100
   const percent = $derived(
     stats.totalTokens !== null && stats.maxTokens
       ? Math.min(100, Math.round((stats.totalTokens / stats.maxTokens) * 100))
@@ -718,7 +715,7 @@
     if (!modelAccount) {
       return;
     }
-    const there = roomOf(usageStore.claudeLimits[modelAccount], id, limitNow);
+    const there = roomOf(usageStore.accountLimits[modelAccount], id, limitNow);
     return there?.kind === "limit"
       ? limitRowOf(modelKey(id), there, limitNow)
       : undefined;
@@ -981,7 +978,7 @@
             title={cwd}
             type="button"
           >
-            <MorphText text={shortPath(cwd)} />
+            <MiddleClip text={cwd.replace(HOME, "~")} />
           </button>
         {/if}
         <!-- Started clean, so a comparison tells it from one started with its
@@ -1078,6 +1075,11 @@
                   harness={shownHarness}
                   installed={kept ? keptHarnesses : [harness]}
                   machineIds={machineId ? [machineId] : []}
+                  unsigned={kept && machineId
+                    ? keptHarnesses.filter(
+                        (kind) => !signedInOn(kind, machineId)
+                      )
+                    : []}
                   machineName={machine?.hostname ?? ""}
                   model={shownHarness === harness ? (shownModel ?? "") : ""}
                   onharness={(next) => {

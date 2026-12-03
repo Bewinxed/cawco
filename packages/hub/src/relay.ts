@@ -1,63 +1,62 @@
 /**
  * The relay (Projects spec §5.5 Relay, P3): a push-only service delivers to
  * CawCo through one public path, `/hooks/<id>`, and nothing else of the hub
- * is reachable from the internet.
+ * is reachable from the internet. A relay belongs to a watch (provider spec
+ * §2.4): a webhook is a faster way into that watch, never a second source.
  *
  * THE INVARIANTS:
  * - **One path, its own listener.** The receiver is a listener of its own in
  *   the hub process, on 127.0.0.1 and a port of its own (never the hub API's,
  *   never the hub's router): `CAWCO_RELAY_PORT`, else one the OS picks free.
- *   It listens only while a relay is active and closes with the last one, and
- *   Funnel always points at the port it bound (re-pointed in place at each
+ *   It listens only while a relay is active and closes with the last one
+ *   (held open by a fork of the hub's lifetime, so the hub's close stops it
+ *   too), and Funnel always points at the port it bound (re-pointed in place at each
  *   start). It answers `POST /hooks/<id>` and nothing else:
  *   any other method or path, an unknown id and a relay that is off all get
  *   the same empty 404. It is write-only: a delivery that lands gets 202 and
  *   an empty body, and nothing is ever read back through it.
  * - **Verified before it is stored.** In order, before the body is parsed:
- *   the id's rate limit (60 a minute, a token bucket; 429), a 1 MiB cap
+ *   the id's rate limit (60 a minute, a token bucket; 429), a 25 MB cap
  *   enforced while the body streams in (413, without reading the rest), and
- *   the provider's signature, compared in constant time (401): GitHub's
- *   `X-Hub-Signature-256` (HMAC-SHA256 of the raw body); Stripe's
- *   `Stripe-Signature` (`t=` and `v1=`, signed payload `t.body`, `t` within
- *   5 minutes); generic, a hex HMAC-SHA256 in a configured header, of the
- *   body, or of `<timestamp>.<body>` with a configured timestamp header and
- *   the same 5 minutes. The caller hears only the status; the reason goes to
- *   the hub log.
- * - **Lands once.** A delivery is handed to ingress.ts `ingest`, whose
- *   insert is the dedup on (source, natural key): GitHub through
- *   `normalizeGitHub` (the same keys the poller uses, so a webhook and a
- *   poll of one change are one row, in either order); Stripe and generic as
- *   source `hook:<id>`, keyed by the provider's event id (Stripe's `id`; a
- *   generic relay's configured JSON path, or the body's SHA-256 when it names
- *   none). GitHub's `ping` is the test delivery: recorded on the relay, not
- *   an event.
+ *   the signature, checked by the relay's watch's provider (401; its
+ *   `webhook.verify`: GitHub's with `@octokit/webhooks-methods`, Linear's
+ *   with `LinearWebhookClient`, a sender's by its scheme, providers
+ *   connection/webhook.ts). The caller hears only the status; the reason
+ *   goes to the hub log.
+ * - **Lands once.** The provider reads the verified delivery
+ *   (`webhook.read`) into revisions and events under the keys its poll
+ *   uses, and the receiver hands them to the door (intake.ts `take`) with
+ *   the relay's watch, whose store is the dedup on (project, source,
+ *   natural key): a webhook and a poll of one change land once, in either
+ *   order. It answers 202 as soon as `take` returns, before the subscribers
+ *   run. GitHub's `ping` is the test delivery: recorded on the relay, not
+ *   an event. A body that does not read as what its service sends is 400.
  * - **The hub stores the wanted state; the hub host applies it** (funnel.ts):
  *   at start, when a relay comes or goes, and every minute while one isn't
  *   live, so an owner step taken later (approving Funnel, setting the
  *   operator) is picked up without anyone asking. Not live, a relay says why
- *   in `reason`, and the GitHub poller keeps bringing events in.
+ *   in `reason`, and the watch's poll keeps bringing events in.
+ * - **The hub registers what it can.** A provider with a webhook lifecycle
+ *   (GitHub; Linear, where the sign-in may make webhooks) has its webhook
+ *   made through the watch's connection, checked for at start and made
+ *   again when it is gone, and deleted with the relay; where the service
+ *   refuses, the relay says the provider's manual step.
  * - **Opening a path asks the owner.** A session's `relay_create` is the
  *   person's ask (asks.ts), naming what goes public; the hub opens it
  *   once approved. The hub route is the owner's own door; `cawco relay on` from
  *   the owner's terminal shows the same sentence and asks before calling it.
  * - **Secrets stay in the hub.** A relay's secret is a sealed column; no
- *   route, tool or log line carries it. One the hub mints goes only to
- *   GitHub, in the registration call; one the provider makes (Stripe) or the
- *   owner pastes is set from the owner's terminal (`cawco relay set-secret`),
- *   never through a session.
+ *   route, tool or log line carries it. One the hub mints goes only to the
+ *   service, in the registration call; one the provider makes (Stripe,
+ *   Linear's own) or the owner pastes is set from the owner's terminal
+ *   (`cawco relay set-secret`), never through a session.
  */
 
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
-import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { randomBytes } from "node:crypto";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
-import { detach } from "@cawco/core/detach";
-import { isRecord } from "@cawco/core/is-record";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { machineId } from "@cawco/core/machine-id";
 import type { InstanceRow } from "@cawco/core/protocol";
 import {
@@ -65,22 +64,43 @@ import {
   type RelayProvider,
   type RelayView,
 } from "@cawco/core/relays";
+import { shortId } from "@cawco/core/short-id";
 import { DAY_MS, HOUR_MS, MINUTE_MS, secondsOf } from "@cawco/core/time";
-import { unhandled } from "@cawco/core/unhandled";
-import { cutShort } from "@cawco/core/words/helpers";
+import type { HookScheme } from "@cawco/providers/connection/descriptor";
+import {
+  connectionWebhook,
+  hookSigningOf,
+  hookSource,
+} from "@cawco/providers/connection/webhook";
+import { giteaSource } from "@cawco/providers/gitea/client";
+import { giteaWebhook } from "@cawco/providers/gitea/webhook";
+import { githubSource } from "@cawco/providers/github/ingest";
+import { githubWebhook } from "@cawco/providers/github/webhook";
+import { gitlabSource } from "@cawco/providers/gitlab/client";
+import { gitlabWebhook } from "@cawco/providers/gitlab/webhook";
+import { linearWebhook } from "@cawco/providers/linear/webhook";
+import type {
+  HookAt,
+  Ingested,
+  MirrorProvider,
+  RawDelivery,
+  WatchView,
+  Webhook,
+} from "@cawco/providers/provider";
+import { type ProviderFailure, refusedWith } from "@cawco/providers/read-stop";
+import { Effect, Fiber, Result, Schedule, Schema } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Connections } from "./connections";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
-import type { RelayPatch, RelayRow } from "./db/relays";
+import type { RelayHeld, RelayPatch, RelayWatch } from "./db/relays";
+import { GITHUB_HOST, githubReposOf, type WatchRow } from "./db/watches";
 import { createFunnel, type Funnel, type FunnelState } from "./funnel";
-import { type GitHubKind, githubReposOf, normalizeGitHub } from "./github";
 import { byHandle } from "./handles";
-import { type Ingress, valueAt } from "./ingress";
-import type { HubLifetimeShape, HubTimer } from "./lifetime";
+import type { Intake } from "./intake";
+import type { HubLifetimeShape } from "./lifetime";
 import { defineTool } from "./mcp-tool";
-import { messageOf, octokitAnswer } from "./octokit-answer";
 import {
   relayCreatedWords,
   relayListWords,
@@ -88,12 +108,11 @@ import {
 } from "./presenters/project";
 import type { RelayCreated } from "./relay-created";
 
-/** The most a delivery's body holds: 1 MiB. */
-const RELAY_BODY_MAX = 1024 * 1024;
+/** The most a delivery's body holds: 25 MB, the most GitHub delivers. */
+// @limit external: GitHub caps a webhook payload at 25 MB, the most a relay's sender delivers (https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap)
+const RELAY_BODY_MAX = 25 * 1024 * 1024;
 /** Deliveries one relay takes a minute: the token bucket's size and its refill. */
 const PER_MINUTE = 60;
-/** A signed timestamp's window either way: Stripe's own tolerance, 5 minutes. */
-const WINDOW_S = 5 * 60;
 /**
  * The wanted state applied again while a relay isn't live: from a minute,
  * doubling to half an hour, for a day; then the look goes on at its
@@ -105,24 +124,16 @@ const RELOOKS: BackoffPolicy = {
   mostMs: 30 * MINUTE_MS,
   giveUp: { afterMs: DAY_MS },
 };
-/** A GitHub registration GitHub refused is tried again after this, unless asked. Our choice. */
+/** A registration the service refused is tried again after this, unless asked. Our choice. */
 const REFUSED_AGAIN_MS = 10 * 60_000;
-/** How long creating a GitHub relay waits for GitHub's ping. Our choice. */
+/** How long creating a relay waits for the service's test delivery (GitHub's ping). Our choice. */
 const PING_WAIT_MS = 30_000;
-/** One GitHub API call. Our choice. */
-const GITHUB_MS = 30_000;
-/** The events a GitHub relay's webhook sends: what the poller reads, as webhooks. */
-const GITHUB_EVENTS = [
-  "pull_request",
-  "issues",
-  "issue_comment",
-  "discussion",
-  "discussion_comment",
-] as const satisfies readonly GitHubKind[];
+/** How often that wait looks. Our choice. */
+const PING_LOOK_MS = 250;
+/** One request to a service's API. Our choice. */
+const SERVICE_MS = 30_000;
 const ID = /^\/hooks\/([A-Za-z0-9_-]{22})$/u;
 const HEADER = /^[A-Za-z0-9-]{1,64}$/u;
-const HEX = /^[0-9a-f]{64}$/u;
-const SHA256_PREFIX = "sha256=";
 
 /**
  * The port the receiver asks for: `CAWCO_RELAY_PORT`, else 0, so the OS
@@ -150,6 +161,13 @@ export interface RelayInput {
   timestampHeader?: string | null;
 }
 
+/** A relay as it will be made: the input checked, and the watch it goes into. */
+interface RelayPlan extends Required<RelayInput> {
+  /** The team's name, for a Linear relay's sentence. */
+  teamName: string | null;
+  watch: RelayWatch;
+}
+
 export interface RelayDeps {
   /**
    * Records a session's ask for the person (asks.ts): what the call
@@ -160,112 +178,178 @@ export interface RelayDeps {
     name: string,
     input: Record<string, unknown>
   ) => Promise<string | undefined>;
-  readonly connections: Pick<Connections, "get" | "githubClient">;
+  readonly connections: Pick<
+    Connections,
+    "get" | "giteaClient" | "githubClient" | "gitlabClient" | "linearClient"
+  >;
   readonly db: Pick<DbShape, "ingress" | "project" | "relays" | "routines">;
   /** Tailscale; the real CLI unless a probe names another. */
   readonly funnel?: Funnel;
-  /** Ingress's one door (ingress.ts). */
-  readonly ingest: Ingress["ingest"];
+  /** The door (intake.ts). */
+  readonly intake: Pick<Intake, "take">;
   readonly lifetime: HubLifetimeShape;
 }
 
-const hmacHex = (secret: string, ...parts: (string | Uint8Array)[]) => {
-  const mac = createHmac("sha256", secret);
-  for (const part of parts) {
-    mac.update(part);
-  }
-  return mac.digest("hex");
-};
-
-/** Two strings equal, compared in constant time for their length (a length says nothing secret). */
-const same = (a: string, b: string): boolean => {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-
-/** Whether a Unix time in seconds is within the window of now. */
-const fresh = (seconds: number, now: number) =>
-  Number.isFinite(seconds) && Math.abs(now / 1000 - seconds) <= WINDOW_S;
-
-/**
- * Why a delivery's signature does not hold, or nothing when it does.
- * Every comparison is constant-time; the reason is for the hub log only.
- */
-const signatureProblem = (
-  row: SignedBy,
-  headers: Headers,
-  body: Uint8Array,
-  now: number = Date.now()
-): string | undefined =>
-  row.secret
-    ? VERIFIERS[row.provider]({ row, secret: row.secret, headers, body, now })
-    : "the relay has no secret yet";
-
-/** What a relay's signature is checked against. */
-type SignedBy = Pick<
-  RelayRow,
-  "provider" | "secret" | "signatureHeader" | "timestampHeader"
->;
-
-interface Delivery {
-  body: Uint8Array;
-  headers: Headers;
-  now: number;
-  row: SignedBy;
-  secret: string;
+/** A provider's webhook with its client bound: what the receiver and the lifecycle ask, by watch. */
+interface BoundHook {
+  /** What a delivery cannot say by itself, read through the watch's connection before the door takes it. */
+  complete?: (
+    watch: WatchView,
+    read: Ingested
+  ) => Effect.Effect<Ingested, ProviderFailure>;
+  lifecycle?: {
+    exists: (
+      watch: WatchView,
+      hookId: string
+    ) => Effect.Effect<boolean, ProviderFailure>;
+    register: (
+      watch: WatchView,
+      hook: { secret: string; url: string }
+    ) => Effect.Effect<{ hookId: string }, ProviderFailure>;
+    unregister: (
+      watch: WatchView,
+      hookId: string
+    ) => Effect.Effect<void, ProviderFailure>;
+  };
+  /** The service's name, for sentences. */
+  service: string;
+  webhook: Pick<
+    Webhook<unknown>,
+    "deliveryId" | "manualStep" | "mintSecret" | "read" | "verify"
+  >;
 }
 
-/** Each provider's check: why the signature does not hold, or nothing. */
-const VERIFIERS: Record<
-  RelayProvider,
-  (delivery: Delivery) => string | undefined
-> = {
-  github: ({ secret, headers, body }) =>
-    same(
-      headers.get("x-hub-signature-256") ?? "",
-      `${SHA256_PREFIX}${hmacHex(secret, body)}`
-    )
-      ? undefined
-      : "X-Hub-Signature-256 does not match the body",
-  stripe: ({ secret, headers, body, now }) => {
-    // "t=…,v1=…,v1=…,v0=…": the timestamp, then one or more signatures.
-    const pairs = (headers.get("stripe-signature") ?? "")
-      .split(",")
-      .map((part) => part.trim().split("="));
-    const stamp = pairs.find(([key]) => key === "t")?.[1] ?? "";
-    const expected = hmacHex(secret, `${stamp}.`, body);
-    const signed = pairs
-      .filter(([key]) => key === "v1")
-      .some(([, value]) => same(value ?? "", expected));
-    if (!(stamp && signed)) {
-      return "Stripe-Signature does not match t and the body";
-    }
-    return fresh(Number(stamp), now)
-      ? undefined
-      : `Stripe-Signature's t=${stamp} is outside 5 minutes of now`;
-  },
-  generic: ({ row, secret, headers, body, now }) => {
-    const header = row.signatureHeader ?? "";
-    const raw = (headers.get(header) ?? "").trim().toLowerCase();
-    const given = raw.startsWith(SHA256_PREFIX)
-      ? raw.slice(SHA256_PREFIX.length)
-      : raw;
-    const stampHeader = row.timestampHeader;
-    if (!stampHeader) {
-      return HEX.test(given) && same(given, hmacHex(secret, body))
-        ? undefined
-        : `${header} does not match the body`;
-    }
-    const stamp = (headers.get(stampHeader) ?? "").trim();
-    const expected = hmacHex(secret, `${stamp}.`, body);
-    if (!(stamp && HEX.test(given) && same(given, expected))) {
-      return `${header} does not match ${stampHeader} and the body`;
-    }
-    return fresh(Number(stamp), now)
-      ? undefined
-      : `${stampHeader} ${stamp} is outside 5 minutes of now`;
-  },
+/**
+ * A provider's webhook, its lifecycle given a client opened through the
+ * watch's connection; a connection that cannot sign in is a refusal of
+ * kind `sign-in`, in its words.
+ */
+const bound = <Client>(
+  service: string,
+  webhook: Webhook<Client>,
+  open?: (watch: WatchView) => Client | Promise<Client>
+): BoundHook => {
+  const { lifecycle, complete } = webhook;
+  const client = (watch: WatchView) =>
+    Effect.tryPromise({
+      try: async () => {
+        if (!open) {
+          throw new Error(`${service} has no client`);
+        }
+        return await open(watch);
+      },
+      catch: (error) => refusedWith(wordsOf(error), "sign-in"),
+    });
+  return {
+    service,
+    webhook: {
+      verify: webhook.verify,
+      read: webhook.read,
+      manualStep: webhook.manualStep,
+      ...(webhook.deliveryId ? { deliveryId: webhook.deliveryId } : {}),
+      ...(webhook.mintSecret ? { mintSecret: webhook.mintSecret } : {}),
+    },
+    ...(complete && open
+      ? {
+          complete: (watch: WatchView, read: Ingested) =>
+            client(watch).pipe(
+              Effect.flatMap((made) => complete(made, watch, read, SERVICE_MS))
+            ),
+        }
+      : {}),
+    ...(lifecycle && open
+      ? {
+          lifecycle: {
+            exists: (watch, hookId) =>
+              client(watch).pipe(
+                Effect.flatMap((made) =>
+                  lifecycle.exists(made, watch, hookId, SERVICE_MS)
+                )
+              ),
+            register: (watch, hook) =>
+              client(watch).pipe(
+                Effect.flatMap((made) =>
+                  lifecycle.register(made, watch, hook, SERVICE_MS)
+                )
+              ),
+            unregister: (watch, hookId) =>
+              client(watch).pipe(
+                Effect.flatMap((made) =>
+                  lifecycle.unregister(made, watch, hookId, SERVICE_MS)
+                )
+              ),
+          },
+        }
+      : {}),
+  };
+};
+
+/** The providers whose watches a relay goes into, as a watch row names them. */
+const HOOKED: Readonly<Record<string, MirrorProvider>> = {
+  github: "github",
+  gitlab: "gitlab",
+  gitea: "gitea",
+  linear: "linear",
+  connection: "connection",
+};
+
+/** The forges a relay's watch is a repository of: GitHub's, a GitLab's, a Gitea's. */
+const FORGES: ReadonlySet<RelayProvider> = new Set([
+  "github",
+  "gitlab",
+  "gitea",
+]);
+
+/** The services whose relay has a watch that a connection reads. */
+const SERVICES: ReadonlySet<RelayProvider> = new Set([
+  "github",
+  "gitlab",
+  "gitea",
+  "linear",
+]);
+
+/** How long a delivery's own id is kept, so a sender's retry of it is dropped: past Standard Webhooks' five minutes of a timestamp's tolerance. Our choice. */
+const DELIVERY_IDS_MS = HOUR_MS;
+
+/** A watch as its provider reads it. */
+const viewOf = (watch: WatchRow): WatchView => ({
+  id: watch.id,
+  projectId: watch.projectId,
+  provider: HOOKED[watch.provider] ?? "connection",
+  host: watch.host,
+  container: watch.container,
+  containerName: watch.containerName,
+  connection: watch.connection,
+  settings: watch.settings,
+  sync: watch.sync,
+});
+
+/** What a relay is to the person, read off its watch: its provider's name, a sender's by how it signs. */
+const providerOf = (watch: WatchRow): RelayProvider => {
+  if (
+    watch.provider === "github" ||
+    watch.provider === "gitlab" ||
+    watch.provider === "gitea" ||
+    watch.provider === "linear"
+  ) {
+    return watch.provider;
+  }
+  const scheme = hookSigningOf(watch.settings)?.scheme;
+  return scheme ? PROVIDER_OF_SCHEME[scheme] : "generic";
+};
+
+/** A sender's relay, as the person names it, by how it signs. */
+const PROVIDER_OF_SCHEME: Readonly<Record<HookScheme, RelayProvider>> = {
+  stripe: "stripe",
+  "hmac-header": "generic",
+  "standard-webhooks": "standard-webhooks",
+};
+
+/** How a relay's sender signs, by the provider it was asked for. */
+const SCHEME_OF: Partial<Record<RelayProvider, HookScheme>> = {
+  stripe: "stripe",
+  generic: "hmac-header",
+  "standard-webhooks": "standard-webhooks",
 };
 
 /**
@@ -303,15 +387,36 @@ const readCapped = async (
 
 const empty = (code: number) => new Response(null, { status: code });
 
+/** A look found an active relay that is not live: the relook's series goes on. */
+class NotLive extends Schema.TaggedError<NotLive>()("NotLive", {}) {}
+
 export const createRelay = ({
   askPerson,
   connections,
   db,
   funnel: givenFunnel,
-  ingest,
+  intake,
   lifetime,
 }: RelayDeps) => {
   const store = db.relays;
+  /** Each provider's webhook, its client opened through the watch's connection. */
+  const hooks: Readonly<Record<MirrorProvider, BoundHook | undefined>> = {
+    github: bound("GitHub", githubWebhook, (watch) =>
+      connections.githubClient(watch.connection)
+    ),
+    linear: bound("Linear", linearWebhook, (watch) =>
+      connections.linearClient(watch.connection)
+    ),
+    gitlab: bound("GitLab", gitlabWebhook, (watch) =>
+      connections.gitlabClient(watch.connection)
+    ),
+    gitea: bound("Gitea", giteaWebhook, (watch) =>
+      connections.giteaClient(watch.connection)
+    ),
+    connection: bound("the sender", connectionWebhook),
+  };
+  const hookOf = (watch: WatchRow): BoundHook | undefined =>
+    hooks[viewOf(watch).provider];
   /** The hub's machine: the host whose Tailscale serves every relay. Read once, when first needed. */
   let hostId: Promise<string> | undefined;
   const hostOf = (): Promise<string> => {
@@ -325,13 +430,37 @@ export const createRelay = ({
   };
   /** Each relay's bucket: tokens left, and when it was last filled. */
   const buckets = new Map<string, { at: number; tokens: number }>();
-  /** When GitHub last refused to register a relay's webhook. */
+  /** Each relay's deliveries' own ids it took in the last {@link DELIVERY_IDS_MS}, with when (a sender's retry of one is dropped). */
+  const deliveryIds = new Map<string, Map<string, number>>();
+  /** Whether delivery `id` came to relay `relay` already; it is kept as seen from now. */
+  const seenBefore = (relay: string, id: string, now: number): boolean => {
+    const seen = deliveryIds.get(relay) ?? new Map<string, number>();
+    for (const [one, at] of seen) {
+      if (now - at > DELIVERY_IDS_MS) {
+        seen.delete(one);
+      }
+    }
+    deliveryIds.set(relay, seen);
+    if (seen.has(id)) {
+      return true;
+    }
+    seen.set(id, now);
+    return false;
+  };
+  /** When the service last refused to register a relay's webhook. */
   const refusedAt = new Map<string, number>();
-  /** The receiver, while at least one relay is active; nothing listens otherwise. */
-  let listening: ReturnType<typeof Bun.serve> | undefined;
+  /**
+   * The receiver, while at least one relay is active (nothing listens
+   * otherwise): the port it bound, and the fork of the lifetime that holds
+   * it open, whose end stops it.
+   */
+  let listening:
+    | { readonly held: Fiber.Fiber<void>; readonly port: number | undefined }
+    | undefined;
   /** Why the receiver couldn't listen, when its last try failed. */
   let receiverProblem: string | null = null;
-  let timer: HubTimer | undefined;
+  /** The relook's fork ({@link relook}), while the hub runs. */
+  let relooking: Fiber.Fiber<unknown, unknown> | undefined;
   /** The pass under way, and the one asked for while it runs. */
   let applying: Promise<void> | undefined;
   let next: Promise<void> | undefined;
@@ -352,374 +481,373 @@ export const createRelay = ({
   };
 
   /**
-   * A verified GitHub delivery: `ping` is the test delivery; `pull_request`,
-   * `issues`, `issue_comment`, `discussion` and `discussion_comment` go
-   * through the poller's own normaliser, so
-   * a webhook and a poll of one change share a key. Events of another
-   * repository than the project's are not the project's, and land nowhere.
+   * A delivery the relay's bucket and the body cap let in: verified by its
+   * watch's provider before the body is parsed, read by it, and handed to
+   * the door; the status to answer, once the door has stored it.
    */
-  const deliverGitHub = (
-    row: RelayRow,
-    headers: Headers,
-    text: string,
-    now: Date
-  ): number => {
-    const event = headers.get("x-github-event") ?? "";
-    if (event === "ping") {
-      store.update(row.id, { testedAt: now });
-      console.log(`[relay] ${row.id}: GitHub's test delivery (ping) arrived`);
-      return 202;
+  const deliver = Effect.fnUntraced(function* (
+    { relay, watch }: RelayHeld,
+    delivery: RawDelivery
+  ): Effect.fn.Return<number> {
+    const hook = hookOf(watch);
+    if (!hook) {
+      return 404;
     }
-    const kind = GITHUB_EVENTS.find((one) => one === event);
-    if (kind === undefined) {
-      return 202;
-    }
-    const repo = repoOf(row);
-    const source = repo ? `github:${repo.toLowerCase()}` : "";
-    const landed = normalizeGitHub(kind, JSON.parse(text))
-      .filter((one) => one.source === source)
-      .filter((one) => ingest(one, "webhook", row.projectId)).length;
-    console.log(`[relay] ${row.id}: GitHub ${event}, ${landed} new`);
-    return 202;
-  };
-
-  /** A verified Stripe or generic delivery, as source `hook:<id>` under the provider's event id. */
-  const deliverHook = (row: RelayRow, raw: Uint8Array, now: Date): number => {
-    const text = Buffer.from(raw).toString("utf8");
-    const body = row.provider === "stripe" ? JSON.parse(text) : jsonOr(text);
-    const key = keyOf(row, body, raw);
-    if (key === undefined) {
+    if (!relay.secret) {
       console.warn(
-        `[relay] ${row.id}: a delivery had no event id at ${row.provider === "stripe" ? "id" : row.idPath}; nothing stored`
+        `[relay] ${relay.id}: refused a delivery (401): the relay has no secret yet`
+      );
+      return 401;
+    }
+    const view = viewOf(watch);
+    const verified = yield* Effect.result(
+      hook.webhook.verify(delivery, relay.secret, view)
+    );
+    if (verified._tag === "Failure") {
+      console.warn(
+        `[relay] ${relay.id}: refused a delivery (401): ${verified.failure.words}`
+      );
+      return 401;
+    }
+    const now = new Date(delivery.now);
+    store.update(relay.id, { lastDeliveryAt: now });
+    const id = hook.webhook.deliveryId?.(delivery);
+    if (id !== undefined && seenBefore(relay.id, id, delivery.now)) {
+      console.log(
+        `[relay] ${relay.id}: delivery ${id} came again; it was taken in already`
+      );
+      return 202;
+    }
+    const read = yield* Effect.result(hook.webhook.read(delivery, view));
+    if (read._tag === "Failure") {
+      console.warn(
+        `[relay] ${relay.id}: a verified delivery did not read (400): ${read.failure.words}`
       );
       return 400;
     }
-    const type = valueAt(body, "type");
-    const created = Number(valueAt(body, "created"));
-    const named = typeof type === "string" ? type.slice(0, 100) : null;
-    const landed = ingest(
+    const said = read.success;
+    if (said === "ping") {
+      store.update(relay.id, { testedAt: now });
+      console.log(
+        `[relay] ${relay.id}: ${hook.service}'s test delivery (ping) arrived`
+      );
+      return 202;
+    }
+    return said === "ignored"
+      ? 202
+      : yield* land({ relay, watch }, hook, said, id);
+  });
+
+  /**
+   * A verified delivery's read, read whole through the watch's connection
+   * where its provider asks ({@link BoundHook.complete}), handed to the
+   * door: the status to answer. One not read whole stores nothing, and its
+   * id is let go so the sender's retry is read again; the poll brings the
+   * change in meanwhile.
+   */
+  const land = Effect.fnUntraced(function* (
+    { relay, watch }: RelayHeld,
+    hook: BoundHook,
+    said: Ingested,
+    id: string | undefined
+  ): Effect.fn.Return<number> {
+    const view = viewOf(watch);
+    const whole = hook.complete
+      ? yield* Effect.result(hook.complete(view, said))
+      : undefined;
+    if (whole?._tag === "Failure") {
+      if (id !== undefined) {
+        deliveryIds.get(relay.id)?.delete(id);
+      }
+      const { failure } = whole;
+      console.warn(
+        `[relay] ${relay.id}: a verified delivery was not read whole through ${watch.connection}, so nothing of it is stored (503): ${failure._tag === "ProviderUnanswered" ? `${hook.service} did not answer within ${secondsOf(failure.after)} s` : failure.words}`
+      );
+      return 503;
+    }
+    const landed = yield* intake.take(
       {
-        source: `hook:${row.id}`,
-        key,
-        kind: named ?? "hook",
-        actor: null,
-        labels: [],
-        branch: null,
-        url: null,
-        title: named,
-        body: null,
-        at:
-          row.provider === "stripe" && Number.isFinite(created)
-            ? created * 1000
-            : now.getTime(),
-        data: body,
+        projectId: relay.projectId,
+        provider: view.provider,
+        watchId: watch.id,
       },
+      whole?.success ?? said,
       "webhook",
-      row.projectId
+      false
     );
     console.log(
-      `[relay] ${row.id}: ${row.provider} ${key} ${landed ? "landed" : "was here already"}`
+      `[relay] ${relay.id}: ${providerOf(watch)} delivery, ${landed} new`
     );
     return 202;
-  };
-
-  /** A verified delivery handed to ingest: the status to answer. */
-  const deliver = (
-    row: RelayRow,
-    headers: Headers,
-    raw: Uint8Array
-  ): number => {
-    const now = new Date();
-    store.update(row.id, { lastDeliveryAt: now });
-    try {
-      return row.provider === "github"
-        ? deliverGitHub(row, headers, Buffer.from(raw).toString("utf8"), now)
-        : deliverHook(row, raw, now);
-    } catch (error) {
-      console.warn(
-        `[relay] ${row.id}: a verified delivery wasn't JSON: ${wordsOf(error)}`
-      );
-      return 400;
-    }
-  };
-
-  /** A generic body: its JSON, or its text when it isn't JSON. */
-  const jsonOr = (text: string): unknown => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      return { text };
-    }
-  };
-
-  /** The event's natural key: Stripe's id, a generic relay's path, or the body's SHA-256. */
-  const keyOf = (
-    row: RelayRow,
-    body: unknown,
-    raw: Uint8Array
-  ): string | undefined => {
-    const path = row.provider === "stripe" ? "id" : row.idPath;
-    if (!path) {
-      return createHash("sha256").update(raw).digest("hex");
-    }
-    const found = valueAt(body, path);
-    return typeof found === "string" || typeof found === "number"
-      ? String(found).slice(0, 200)
-      : undefined;
-  };
+  });
 
   /** Every request the receiver gets. */
-  const receive = async (request: Request): Promise<Response> => {
+  const receive = Effect.fnUntraced(function* (
+    request: Request
+  ): Effect.fn.Return<Response> {
     const found =
       request.method === "POST"
         ? ID.exec(new URL(request.url).pathname)?.[1]
         : undefined;
-    const row = found ? store.get(found) : undefined;
-    if (!row || row.state === "off") {
+    const held = found ? store.get(found) : undefined;
+    if (!held || held.relay.state === "off") {
       return empty(404);
     }
-    if (!take(row.id, Date.now())) {
-      console.warn(`[relay] ${row.id}: over 60 deliveries a minute (429)`);
+    const { relay } = held;
+    if (!take(relay.id, Date.now())) {
+      console.warn(`[relay] ${relay.id}: over 60 deliveries a minute (429)`);
       return empty(429);
     }
-    const body = await readCapped(request, RELAY_BODY_MAX);
+    const body = yield* Effect.promise(() =>
+      readCapped(request, RELAY_BODY_MAX)
+    );
     if (!body) {
-      console.warn(`[relay] ${row.id}: a delivery over 1 MiB (413)`);
+      console.warn(
+        `[relay] ${relay.id}: a delivery over ${RELAY_BODY_MAX / (1024 * 1024)} MB (413)`
+      );
       return empty(413);
     }
-    const misfit = signatureProblem(row, request.headers, body);
-    if (misfit) {
-      console.warn(`[relay] ${row.id}: refused a delivery (401): ${misfit}`);
-      return empty(401);
-    }
-    return empty(deliver(row, request.headers, body));
-  };
+    return empty(
+      yield* deliver(held, { headers: request.headers, body, now: Date.now() })
+    );
+  });
 
-  /** The receiver opened when it isn't: the port it bound, or undefined with `receiverProblem` saying why. */
+  /**
+   * The receiver opened when it isn't: the port it bound, or undefined with
+   * `receiverProblem` saying why. Its server is held in a scope on a fork of
+   * the lifetime, opened before the fork returns and stopped when the fork
+   * ends: {@link close}, or the hub's close.
+   */
   const listen = (): number | undefined => {
     if (listening) {
       return listening.port;
     }
     const asked = wantedPort();
-    try {
-      listening = Bun.serve({
-        hostname: "127.0.0.1",
-        port: asked,
-        // Bun refuses a body past this itself; readCapped is the cap that counts.
-        maxRequestBodySize: RELAY_BODY_MAX,
-        fetch: receive,
-        error: () => empty(500),
-      });
-      receiverProblem = null;
-      console.log(`[relay] receiver listening on 127.0.0.1:${listening.port}`);
-      return listening.port;
-    } catch (error) {
-      receiverProblem = asked
-        ? `The relay's receiver couldn't listen on 127.0.0.1:${asked} (${wordsOf(error)}); set ${CAWCO_ENV.relayPort} to a free port, or unset it to let the system pick one, and restart the hub.`
-        : `The relay's receiver couldn't listen on 127.0.0.1 (${wordsOf(error)}); the hub tries again within a minute.`;
-      console.error(`[relay] ${receiverProblem}`);
+    let opened: Result.Result<number | undefined, unknown> | undefined;
+    const held = lifetime.fork(
+      "relay receiver",
+      Effect.acquireRelease(
+        Effect.try({
+          try: () =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: asked,
+              // Bun refuses a body past this itself; readCapped is the cap that counts.
+              maxRequestBodySize: RELAY_BODY_MAX,
+              fetch: (request) => lifetime.run(receive(request)),
+              error: () => empty(500),
+            }),
+          catch: (error) => error,
+        }),
+        (server) => Effect.promise(() => server.stop(true))
+      ).pipe(
+        Effect.flatMap((server) => {
+          opened = Result.succeed(server.port);
+          return Effect.never;
+        }),
+        Effect.scoped,
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            opened = Result.fail(error);
+          })
+        )
+      )
+    );
+    if (opened === undefined) {
+      // The hub closed: the fork ran nothing.
+      return;
     }
+    if (Result.isFailure(opened)) {
+      receiverProblem = asked
+        ? `The relay's receiver couldn't listen on 127.0.0.1:${asked} (${wordsOf(opened.failure)}); set ${CAWCO_ENV.relayPort} to a free port, or unset it to let the system pick one, and restart the hub.`
+        : `The relay's receiver couldn't listen on 127.0.0.1 (${wordsOf(opened.failure)}); the hub tries again within a minute.`;
+      console.error(`[relay] ${receiverProblem}`);
+      return;
+    }
+    listening = { held, port: opened.success };
+    receiverProblem = null;
+    console.log(`[relay] receiver listening on 127.0.0.1:${listening.port}`);
+    return listening.port;
   };
 
   /** The receiver closed once no relay is active: a hub with no relay holds no extra port. */
   const close = async (): Promise<void> => {
-    const server = listening;
-    if (!server) {
+    const receiver = listening;
+    if (!receiver) {
       return;
     }
     // Forgotten first, so a pass that runs while it stops finds no receiver.
     listening = undefined;
     receiverProblem = null;
-    await server.stop(true);
+    // Ends once its server has stopped.
+    await lifetime.run(Fiber.interrupt(receiver.held));
     console.log(
-      `[relay] receiver on 127.0.0.1:${server.port} closed: no relay is on`
+      `[relay] receiver on 127.0.0.1:${receiver.port} closed: no relay is on`
     );
   };
 
-  // --- GitHub ----------------------------------------------------------------------
+  // --- the webhook's lifecycle --------------------------------------------------------
 
-  /**
-   * One GitHub call through the connection's Octokit (connections.ts
-   * `githubClient`) within {@link GITHUB_MS}: what GitHub answered, its
-   * status and its data, whether it made the change or refused it, as
-   * Octokit throws a refusal (@octokit/request-error `RequestError`: its
-   * `status` and `response`). A redirect is refused. A failure to reach
-   * GitHub is thrown.
-   */
-  const github = <T>(
-    call: (request: {
-      redirect: "error";
-      signal: AbortSignal;
-    }) => Promise<{ data: T; status: number }>
-  ): Promise<Bounded<{ data: unknown; status: number }>> =>
-    readWithin(GITHUB_MS, (signal) =>
-      octokitAnswer(() => call({ redirect: "error", signal }))
-    );
+  /** What the person pastes where, when the hub does not register the webhook. */
+  const manualStep = (
+    { relay, watch }: RelayHeld,
+    url: string,
+    why: string
+  ): string =>
+    hookOf(watch)?.webhook.manualStep(
+      viewOf(watch),
+      { relay: relay.id, url } satisfies HookAt,
+      why
+    ) ?? why;
 
-  /** "GitHub did not answer within N s". */
-  const githubSilent = (after: number): string =>
-    `GitHub did not answer within ${secondsOf(after)} s`;
-
-  /** What GitHub said with a refusal, ": <message>", or nothing. */
-  const saidBy = (data: unknown): string => {
-    const said = messageOf(data);
-    return said === undefined ? "" : `: ${cutShort(said, 200)}`;
-  };
-
-  /** `owner/repo` as Octokit's two parameters. */
-  const ownerRepo = (repo: string): { owner: string; repo: string } => {
-    const [owner = "", name = ""] = repo.split("/");
-    return { owner, repo: name };
-  };
-
-  const repoOf = (row: RelayRow): string | undefined => row.repo ?? undefined;
-
-  /** The step when the hub can't register the webhook: what to paste where. */
-  const pasteStep = (row: RelayRow, url: string, why: string): string =>
-    `${why} Add it by hand at https://github.com/${repoOf(row)}/settings/hooks/new: Payload URL ${url}, Content type application/json, a secret you make up, and the events Issues, Issue comments and Pull requests. Then give the relay that secret from your own terminal: cawco relay set-secret ${row.id}`;
-
-  /**
-   * Registers a GitHub relay's webhook through its connection: answers the
-   * patch (its hook id, live) or the step when GitHub or the connection
-   * refuses.
-   */
-  const register = async (row: RelayRow, url: string): Promise<RelayPatch> => {
-    const repo = repoOf(row);
-    if (!(repo && row.connection && row.secret)) {
-      return {
-        state: "needs-owner",
-        reason: pasteStep(
-          row,
-          url,
-          "The hub can't register this webhook: no GitHub repository, connection or secret is set for it."
-        ),
-      };
-    }
-    let octokit: ReturnType<Connections["githubClient"]>;
-    try {
-      octokit = connections.githubClient(row.connection);
-    } catch (error) {
-      refusedAt.set(row.id, Date.now());
-      return {
-        state: "needs-owner",
-        reason: pasteStep(row, url, `${wordsOf(error)}`),
-      };
-    }
-    try {
-      const asked = await github((request) =>
-        octokit.rest.repos.createWebhook({
-          ...ownerRepo(repo),
-          name: "web",
-          active: true,
-          events: [...GITHUB_EVENTS],
-          config: {
-            url,
-            content_type: "json",
-            secret: row.secret ?? undefined,
-            insecure_ssl: "0",
-          },
-          request,
-        })
-      );
-      switch (asked.kind) {
-        case "answered":
-          break;
-        case "unanswered":
-          // Paces the next try, as a failure to reach it does.
-          refusedAt.set(row.id, Date.now());
-          return {
-            state: "wanted",
-            reason: `${githubSilent(asked.after)} to register the webhook, so it may or may not be there. The hub tries again.`,
-          };
-        default:
-          unhandled("read", asked);
-      }
-      const answer = asked.value;
-      if (answer.status >= 200 && answer.status < 300) {
-        const id = isRecord(answer.data) ? answer.data.id : undefined;
-        console.log(
-          `[relay] ${row.id}: GitHub webhook ${String(id)} registered on ${repo} through ${row.connection}`
-        );
-        refusedAt.delete(row.id);
-        return { hookId: String(id), state: "live", reason: null };
-      }
-      refusedAt.set(row.id, Date.now());
-      return {
-        state: "needs-owner",
-        reason: pasteStep(
-          row,
-          url,
-          `GitHub refused to make the webhook through ${row.connection} (${answer.status}${saidBy(answer.data)}).`
-        ),
-      };
-    } catch (error) {
-      refusedAt.set(row.id, Date.now());
+  /** A failure to register said as the relay's patch: a refusal leaves the manual step; no answer, or the service out of reach, is tried again. */
+  const notRegistered = (
+    held: RelayHeld,
+    url: string,
+    service: string,
+    failure: ProviderFailure
+  ): RelayPatch => {
+    refusedAt.set(held.relay.id, Date.now());
+    if (failure._tag === "ProviderUnanswered") {
       return {
         state: "wanted",
-        reason: `GitHub couldn't be reached to register the webhook: ${wordsOf(error)}. The hub tries again.`,
+        reason: `${service} did not answer within ${secondsOf(failure.after)} s to register the webhook, so it may or may not be there. The hub tries again.`,
       };
     }
+    if (failure.kind === "unreachable" || failure.kind === "rate") {
+      return {
+        state: "wanted",
+        reason: `${failure.words} The hub tries again.`,
+      };
+    }
+    return {
+      state: "needs-owner",
+      reason: manualStep(held, url, failure.words),
+    };
+  };
+
+  /**
+   * Registers a relay's webhook through its watch's connection: answers the
+   * patch (its hook id, live) or the step when the service or the
+   * connection refuses.
+   */
+  const registerWebhook = async (
+    held: RelayHeld,
+    url: string
+  ): Promise<RelayPatch> => {
+    const { relay, watch } = held;
+    const hook = hookOf(watch);
+    if (!(hook?.lifecycle && relay.secret)) {
+      return {
+        state: "needs-owner",
+        reason: manualStep(
+          held,
+          url,
+          `The hub can't register this webhook: no ${hook?.service ?? "service"} connection or secret is set for it.`
+        ),
+      };
+    }
+    const made = await lifetime.run(
+      Effect.result(
+        hook.lifecycle.register(viewOf(watch), { url, secret: relay.secret })
+      )
+    );
+    if (made._tag === "Failure") {
+      return notRegistered(held, url, hook.service, made.failure);
+    }
+    console.log(
+      `[relay] ${relay.id}: ${hook.service} webhook ${made.success.hookId} registered on ${watch.containerName} through ${watch.connection}`
+    );
+    refusedAt.delete(relay.id);
+    return { hookId: made.success.hookId, state: "live", reason: null };
+  };
+
+  /**
+   * Whether the webhook the hub registered is still there; one deleted at
+   * the service is made again. Not answered, it is taken as there.
+   */
+  const stillThere = async (held: RelayHeld): Promise<boolean> => {
+    const { relay, watch } = held;
+    const hook = hookOf(watch);
+    if (!(hook?.lifecycle && relay.hookId)) {
+      return true;
+    }
+    const there = await lifetime.run(
+      Effect.result(hook.lifecycle.exists(viewOf(watch), relay.hookId))
+    );
+    if (there._tag === "Failure" || there.success) {
+      return true;
+    }
+    console.log(
+      `[relay] ${relay.id}: ${hook.service} webhook ${relay.hookId} is gone; the hub registers it again`
+    );
+    store.update(relay.id, { hookId: null });
+    return false;
   };
 
   /** Deletes the webhook the hub registered; answers what came of it. */
-  const unregister = async (row: RelayRow): Promise<string> => {
-    const repo = repoOf(row);
-    if (!(row.hookId && repo && row.connection)) {
+  const deleteWebhook = async ({
+    relay,
+    watch,
+  }: RelayHeld): Promise<string> => {
+    const hook = hookOf(watch);
+    if (!hook?.lifecycle) {
+      return "not a relay whose webhook the hub registers";
+    }
+    if (!relay.hookId) {
       return "no webhook the hub registered";
     }
-    try {
-      const octokit = connections.githubClient(row.connection);
-      const hookId = Number(row.hookId);
-      const asked = await github((request) =>
-        octokit.rest.repos.deleteWebhook({
-          ...ownerRepo(repo),
-          hook_id: hookId,
-          request,
-        })
-      );
-      switch (asked.kind) {
-        case "answered":
-          break;
-        case "unanswered":
-          return `${githubSilent(asked.after)} to delete webhook ${row.hookId}, so it may still be there; delete it at https://github.com/${repo}/settings/hooks`;
-        default:
-          unhandled("read", asked);
-      }
-      const answer = asked.value;
-      if (
-        (answer.status >= 200 && answer.status < 300) ||
-        answer.status === 404
-      ) {
-        console.log(
-          `[relay] ${row.id}: GitHub webhook ${row.hookId} on ${repo} deleted`
-        );
-        return `GitHub webhook ${row.hookId} deleted`;
-      }
-      return `GitHub refused to delete webhook ${row.hookId} (${answer.status}${saidBy(answer.data)}); delete it at https://github.com/${repo}/settings/hooks`;
-    } catch (error) {
-      return `GitHub webhook ${row.hookId} wasn't deleted (${wordsOf(error)}); delete it at https://github.com/${repo}/settings/hooks`;
+    const hooksAt: Partial<Record<string, string>> = {
+      github: `https://github.com/${watch.container}/settings/hooks`,
+      gitlab: `https://${watch.host}/${watch.container}/-/hooks`,
+    };
+    const page = hooksAt[watch.provider];
+    const where = page ? `; delete it at ${page}` : "";
+    const gone = await lifetime.run(
+      Effect.result(hook.lifecycle.unregister(viewOf(watch), relay.hookId))
+    );
+    if (gone._tag === "Failure") {
+      const { failure } = gone;
+      return failure._tag === "ProviderUnanswered"
+        ? `${hook.service} did not answer within ${secondsOf(failure.after)} s to delete webhook ${relay.hookId}, so it may still be there${where}`
+        : `${hook.service} webhook ${relay.hookId} wasn't deleted (${failure.words})${where}`;
     }
+    console.log(
+      `[relay] ${relay.id}: ${hook.service} webhook ${relay.hookId} on ${watch.containerName} deleted`
+    );
+    return `${hook.service} webhook ${relay.hookId} deleted`;
   };
 
   // --- the wanted state, applied ------------------------------------------------------
 
-  /** The step a live path still needs before deliveries can be verified, or nothing. */
-  const secretStep = (row: RelayRow, url: string): string | undefined => {
-    if (row.secret) {
-      return;
+  /** A relay whose service the hub registers with, once Funnel is live: its patch. */
+  const settleRegistered = async (
+    held: RelayHeld,
+    publicUrl: string,
+    registerNow: boolean
+  ): Promise<RelayPatch> => {
+    const { relay } = held;
+    if (relay.secretFrom === "owner") {
+      return { state: "live", reason: null, publicUrl };
     }
-    if (row.provider === "stripe") {
-      return `Add ${url} as an endpoint in Stripe (Developers, Webhooks), then give the relay its signing secret (whsec_…) from your own terminal: cawco relay set-secret ${row.id}`;
+    if (relay.hookId && !(registerNow && !(await stillThere(held)))) {
+      return { state: "live", reason: null, publicUrl };
     }
-    const stamp = row.timestampHeader
-      ? `, and the Unix time in ${row.timestampHeader}, signing <timestamp>.<body>`
-      : "";
-    return `Have the service POST to ${url}, signing the raw body with HMAC-SHA256 (hex) in ${row.signatureHeader}${stamp}. Then give the relay the same secret from your own terminal: cawco relay set-secret ${row.id}`;
+    const refused = refusedAt.get(relay.id);
+    if (
+      !registerNow &&
+      refused !== undefined &&
+      Date.now() - refused < REFUSED_AGAIN_MS
+    ) {
+      return { publicUrl };
+    }
+    const now = store.get(relay.id) ?? held;
+    return { ...(await registerWebhook(now, publicUrl)), publicUrl };
   };
 
   /** What one relay is, given what Funnel is: its patch. */
   const settle = async (
-    row: RelayRow,
+    held: RelayHeld,
     state: FunnelState,
     registerNow: boolean
   ): Promise<RelayPatch> => {
@@ -733,25 +861,18 @@ export const createRelay = ({
         publicUrl: null,
       };
     }
-    const publicUrl = `${state.base}${row.id}`;
-    if (row.provider !== "github") {
-      const step = secretStep(row, publicUrl);
-      return step
-        ? { state: "needs-owner", reason: step, publicUrl }
-        : { state: "live", reason: null, publicUrl };
+    const { relay, watch } = held;
+    const publicUrl = `${state.base}${relay.id}`;
+    if (hookOf(watch)?.lifecycle) {
+      return await settleRegistered(held, publicUrl, registerNow);
     }
-    if (row.hookId || row.secretFrom === "owner") {
-      return { state: "live", reason: null, publicUrl };
-    }
-    const refused = refusedAt.get(row.id);
-    if (
-      !registerNow &&
-      refused !== undefined &&
-      Date.now() - refused < REFUSED_AGAIN_MS
-    ) {
-      return { publicUrl };
-    }
-    return { ...(await register(row, publicUrl)), publicUrl };
+    return relay.secret
+      ? { state: "live", reason: null, publicUrl }
+      : {
+          state: "needs-owner",
+          reason: manualStep(held, publicUrl, ""),
+          publicUrl,
+        };
   };
 
   /**
@@ -767,16 +888,16 @@ export const createRelay = ({
       await removeMount();
       return;
     }
-    const bound = listen();
+    const port = listen();
     const state =
-      bound === undefined
+      port === undefined
         ? ({
             state: "wanted",
             reason: receiverProblem ?? "The relay's receiver isn't listening.",
           } as const)
-        : await tailscale().apply(bound);
-    for (const row of active) {
-      keep(row.id, await settle(row, state, registerNow));
+        : await tailscale().apply(port);
+    for (const held of active) {
+      keep(held.relay.id, await settle(held, state, registerNow));
     }
   };
 
@@ -793,7 +914,7 @@ export const createRelay = ({
 
   /** A relay's patch stored when it changes something (never on one turned off meanwhile); a new state logged. */
   const keep = (id: string, patch: RelayPatch): void => {
-    const current = store.get(id);
+    const current = store.get(id)?.relay;
     if (!current || current.state === "off") {
       return;
     }
@@ -840,83 +961,116 @@ export const createRelay = ({
     return next;
   };
 
-  const relooks = new Backoff(RELOOKS);
-  let saidGaveUp = false;
-  const tickAgain = (wait: number = RELOOKS.firstMs): void => {
-    if (lifetime.closed()) {
-      return;
-    }
-    timer = lifetime.after("relay look again", wait, () => {
-      if (!store.active().some((row) => row.state !== "live")) {
-        relooks.succeeded();
-        saidGaveUp = false;
-        tickAgain();
-        return;
-      }
-      const step = relooks.failed();
-      if (step.kind === "gave-up") {
-        if (!saidGaveUp) {
-          saidGaveUp = true;
+  /** Every active relay is live: fails with {@link NotLive} while one is not. */
+  const allLive = Effect.suspend(() =>
+    store.active().some(({ relay }) => relay.state !== "live")
+      ? Effect.fail(new NotLive())
+      : Effect.void
+  );
+
+  /**
+   * One series while a relay is not live: the wanted state applied again
+   * after each look that finds one not live, on {@link RELOOKS}'s waits,
+   * until every relay is live. Once it gives up, said once, the look goes
+   * on at its longest wait without applying, until every relay is live.
+   */
+  const series = allLive.pipe(
+    Effect.retryOrElse(
+      backoffSchedule(RELOOKS).pipe(
+        Schedule.tap(() =>
+          Effect.sync(() => {
+            lifetime.fork(
+              "relay apply",
+              Effect.tryPromise(() => apply())
+            );
+          })
+        )
+      ),
+      (_notLive, given) =>
+        Effect.sync(() =>
           console.warn(
-            `[relay] a relay has not been live for ${Math.round(step.failingMs / HOUR_MS)} h; the hub stops applying it on its own until a change applies it`
-          );
-        }
-        tickAgain(RELOOKS.mostMs);
-        return;
-      }
-      saidGaveUp = false;
-      detach(apply(), "relay apply");
-      tickAgain(step.ms);
-    });
-  };
+            `[relay] a relay has not been live for ${Math.round(given.failingMs / HOUR_MS)} h; the hub stops applying it on its own until a change applies it`
+          )
+        ).pipe(
+          Effect.andThen(
+            allLive.pipe(Effect.retry(Schedule.spaced(RELOOKS.mostMs)))
+          )
+        )
+    )
+  );
+
+  /**
+   * The look again, for as long as the hub runs: every {@link RELOOKS}'s
+   * first wait, waited first, and while a relay is not live a {@link series}
+   * of its own, which starts over at the first wait each time.
+   */
+  const relook = Effect.sleep(RELOOKS.firstMs).pipe(
+    Effect.andThen(series),
+    Effect.forever
+  );
 
   /** Hub start: the wanted state applied, which opens the receiver only when a relay is active. */
   const start = (): void => {
-    detach(apply(true), "relay apply at start");
-    lifetime.cancel(timer);
-    tickAgain();
+    lifetime.fork(
+      "relay apply at start",
+      Effect.tryPromise(() => apply(true))
+    );
+    relooking?.interruptUnsafe();
+    relooking = lifetime.fork("relay look again", relook);
   };
 
   // --- views ------------------------------------------------------------------------
 
-  const inboundOf = (row: RelayRow): string => {
-    const polled = db.ingress.followedBy(row.projectId) !== undefined;
-    if (row.state === "off") {
-      return "Off: its path answers 404.";
+  /** A service's relay's sentence (GitHub's, a GitLab's, a Gitea's, Linear's): none while live, its state says it; else whether its watch is polled meanwhile. */
+  const serviceInbound = (
+    service: string,
+    live: boolean,
+    polled: boolean
+  ): string => {
+    if (live) {
+      return "";
     }
-    if (row.provider === "github") {
-      if (row.state === "live") {
-        return polled
-          ? "GitHub delivers here as things happen; the 60 s poll stays on beside it, and an event both bring lands once."
-          : "GitHub delivers here as things happen.";
-      }
-      return polled
-        ? "Not live yet, so events reach the project by the 60 s GitHub poll meanwhile."
-        : "Not live yet, and the project's repository isn't polled: nothing arrives from GitHub until it is.";
-    }
-    return row.state === "live"
-      ? "Deliveries land as they come."
-      : `Not live yet: nothing arrives from ${row.provider} until it is.`;
+    return polled
+      ? `Not live yet. Polling ${service} every 60 s.`
+      : `Not live yet. Not polling ${service}, so nothing arrives.`;
   };
 
-  const viewOf = (row: RelayRow): RelayView => ({
-    id: row.id,
-    projectId: row.projectId,
-    provider: row.provider,
-    connection: row.connection,
-    repo: row.repo,
-    host: row.host,
-    publicUrl: row.publicUrl,
-    state: row.state,
-    reason: row.reason,
-    hasSecret: row.secret !== null,
-    registered: row.hookId !== null,
-    inbound: inboundOf(row),
-    testedAt: row.testedAt?.getTime() ?? null,
-    lastDeliveryAt: row.lastDeliveryAt?.getTime() ?? null,
-    createdBy: row.createdBy,
-    createdAt: row.createdAt.getTime(),
-  });
+  const inboundOf = ({ relay, watch }: RelayHeld): string => {
+    if (relay.state === "off") {
+      return "Off: its path answers 404.";
+    }
+    const live = relay.state === "live";
+    const hook = hookOf(watch);
+    if (SERVICES.has(providerOf(watch)) && hook) {
+      return serviceInbound(hook.service, live, watch.enabled);
+    }
+    return live
+      ? "Deliveries land as they come."
+      : `Not live yet: nothing arrives from ${providerOf(watch)} until it is.`;
+  };
+
+  const viewOfRelay = (held: RelayHeld): RelayView => {
+    const { relay, watch } = held;
+    const provider = providerOf(watch);
+    return {
+      id: relay.id,
+      projectId: relay.projectId,
+      provider,
+      connection: SERVICES.has(provider) ? watch.connection : null,
+      repo: FORGES.has(provider) ? watch.container : null,
+      host: relay.host,
+      publicUrl: relay.publicUrl,
+      state: relay.state,
+      reason: relay.reason,
+      hasSecret: relay.secret !== null,
+      registered: relay.hookId !== null,
+      inbound: inboundOf(held),
+      testedAt: relay.testedAt?.getTime() ?? null,
+      lastDeliveryAt: relay.lastDeliveryAt?.getTime() ?? null,
+      createdBy: relay.createdBy,
+      createdAt: relay.createdAt.getTime(),
+    };
+  };
 
   const projectOf = (projectId: string) =>
     db.project(projectId) ??
@@ -934,9 +1088,18 @@ export const createRelay = ({
     if (project instanceof ElysiaStatus) {
       return project;
     }
-    const views: RelayView[] = store.ofProject(projectId).map(viewOf);
+    const views: RelayView[] = store.ofProject(projectId).map(viewOfRelay);
     return views;
   };
+
+  /** Whether project `projectId` has a relay that is not off of `provider`. */
+  const hasRelay = (projectId: string, provider: RelayProvider): boolean =>
+    store
+      .ofProject(projectId)
+      .some(
+        (held) =>
+          held.relay.state !== "off" && providerOf(held.watch) === provider
+      );
 
   // --- create, remove, secret ------------------------------------------------------------
 
@@ -971,13 +1134,47 @@ export const createRelay = ({
     });
   };
 
-  /** A GitHub relay's connection: one that holds a token, for a repository with no relay yet. */
-  const githubConnection = (
+  /** A live relay already in `watchId`, as the refusal that says so. */
+  const liveIn = (projectId: string, watchId: string, named: string) => {
+    const live = store
+      .ofProject(projectId)
+      .find((held) => held.watch.id === watchId && held.relay.state !== "off");
+    return live
+      ? problem(409, {
+          code: "relay-repo-has-relay",
+          detail: `${named} already has relay ${live.relay.id} (${live.relay.state}); remove it first.`,
+        })
+      : undefined;
+  };
+
+  /**
+   * A GitHub relay's watch: the project's watch of the repository, through
+   * its connection; else a new one through the connection named or the one
+   * the project follows GitHub by, not polled (the project's poll follows
+   * by its own rules), which the relay alone holds.
+   */
+  const githubPlan = (
     projectId: string,
     repo: string,
     named: string | null | undefined
   ) => {
-    const connection = named?.trim() || db.ingress.followedBy(projectId);
+    const watch = store
+      .watchesOf(projectId)
+      .find(
+        (one) =>
+          one.provider === "github" &&
+          one.host === GITHUB_HOST &&
+          one.container.toLowerCase() === repo.toLowerCase()
+      );
+    const asked = named?.trim() || undefined;
+    if (watch && asked && asked !== watch.connection) {
+      return problem(409, {
+        code: "relay-connection-unusable",
+        detail: `${repo} is read through ${watch.connection}, and its relay registers the webhook through it; leave connection out, or name ${watch.connection}.`,
+      });
+    }
+    const connection =
+      watch?.connection ?? asked ?? db.ingress.followedBy(projectId);
     if (!connection) {
       return problem(400, {
         code: "relay-connection-unnamed",
@@ -993,22 +1190,104 @@ export const createRelay = ({
         detail: wordsOf(error),
       });
     }
-    const live = store
-      .ofProject(projectId)
-      .find(
-        (row) =>
-          row.provider === "github" &&
-          row.state !== "off" &&
-          row.repo?.toLowerCase() === repo.toLowerCase()
+    if (watch) {
+      const taken = liveIn(projectId, watch.id, repo);
+      return (
+        taken ?? {
+          connection,
+          watch: { kind: "existing", id: watch.id } satisfies RelayWatch,
+        }
       );
-    if (live) {
-      return problem(409, {
-        code: "relay-repo-has-relay",
-        detail: `${repo} already has relay ${live.id} (${live.state}); remove it first.`,
+    }
+    const now = new Date();
+    const made: RelayWatch = {
+      kind: "new",
+      row: {
+        id: crypto.randomUUID(),
+        projectId,
+        provider: "github",
+        host: GITHUB_HOST,
+        container: repo,
+        containerName: repo,
+        containerUrl: `https://${GITHUB_HOST}/${repo}`,
+        connection,
+        sync: "off",
+        syncSince: null,
+        syncDirectionAt: null,
+        settings: {},
+        enabled: false,
+        state: null,
+        reason: null,
+        resumeAt: null,
+        polledAt: null,
+        createdBy: "owner",
+        createdAt: now,
+      },
+    };
+    return { connection, watch: made };
+  };
+
+  /** A Linear relay's watch: the team the project's tracker syncs. */
+  const linearPlan = (projectId: string) => {
+    const watch = store
+      .watchesOf(projectId)
+      .find((one) => one.provider === "linear" && one.sync !== "off");
+    if (!watch) {
+      return problem(400, {
+        code: "relay-connection-unnamed",
+        detail:
+          "This project doesn't sync a Linear team. Bind one as its tracker first.",
       });
     }
-    return connection;
+    const taken = liveIn(projectId, watch.id, watch.containerName);
+    return (
+      taken ?? {
+        connection: watch.connection,
+        teamName: watch.containerName,
+        watch: { kind: "existing", id: watch.id } satisfies RelayWatch,
+      }
+    );
   };
+
+  /** A sender's relay's own watch: how it signs, its id the relay's. */
+  const senderWatch = (
+    projectId: string,
+    id: string,
+    scheme: HookScheme,
+    headers: {
+      idPath: string | null;
+      signatureHeader: string | null;
+      timestampHeader: string | null;
+    }
+  ): RelayWatch => ({
+    kind: "new",
+    row: {
+      id,
+      projectId,
+      provider: "connection",
+      host: "",
+      container: id,
+      containerName: hookSource(id),
+      containerUrl: "",
+      connection: "",
+      sync: "off",
+      syncSince: null,
+      syncDirectionAt: null,
+      settings: {
+        idPath: headers.idPath,
+        scheme,
+        signatureHeader: headers.signatureHeader,
+        timestampHeader: headers.timestampHeader,
+      },
+      enabled: true,
+      state: null,
+      reason: null,
+      resumeAt: null,
+      polledAt: null,
+      createdBy: "owner",
+      createdAt: new Date(),
+    },
+  });
 
   /** A generic relay's headers, lower-cased as Headers reads them. */
   const genericHeaders = (input: RelayInput) => {
@@ -1027,8 +1306,143 @@ export const createRelay = ({
     };
   };
 
+  /** A GitHub relay as it will be made, or the refusal. */
+  const githubChecked = (project: ProjectRow, input: RelayInput) => {
+    const repo = githubRepoFor(project, input.repo);
+    if (repo instanceof ElysiaStatus) {
+      return repo;
+    }
+    const plan = githubPlan(project.id, repo, input.connection);
+    if (plan instanceof ElysiaStatus) {
+      return plan;
+    }
+    const made: RelayPlan = {
+      projectId: project.id,
+      provider: "github",
+      repo,
+      connection: plan.connection,
+      signatureHeader: null,
+      timestampHeader: null,
+      idPath: null,
+      teamName: null,
+      watch: plan.watch,
+    };
+    return made;
+  };
+
+  /** A Linear relay as it will be made, or the refusal. */
+  const linearChecked = (project: ProjectRow) => {
+    const plan = linearPlan(project.id);
+    if (plan instanceof ElysiaStatus) {
+      return plan;
+    }
+    const made: RelayPlan = {
+      projectId: project.id,
+      provider: "linear",
+      repo: null,
+      connection: plan.connection,
+      signatureHeader: null,
+      timestampHeader: null,
+      idPath: null,
+      teamName: plan.teamName,
+      watch: plan.watch,
+    };
+    return made;
+  };
+
+  /**
+   * A GitLab's or Gitea's relay as it will be made, or the refusal: the
+   * project's watch of the repository named (its only one when left out),
+   * read through its connection. The project follows that forge first: a
+   * delivery is read whole through the watch's connection.
+   */
+  const forgeChecked = (
+    project: ProjectRow,
+    input: RelayInput,
+    provider: "gitlab" | "gitea"
+  ) => {
+    const service = provider === "gitlab" ? "GitLab" : "Gitea";
+    const followed = store
+      .watchesOf(project.id)
+      .filter((one) => one.provider === provider && one.enabled);
+    const asked = input.repo?.trim().toLowerCase();
+    const named = asked
+      ? followed.filter(
+          (one) =>
+            one.container.toLowerCase() === asked ||
+            `${one.host}/${one.container}`.toLowerCase() === asked
+        )
+      : followed;
+    const repos = followed.map((one) => `${one.host}/${one.container}`);
+    const [watch] = named;
+    const detail =
+      followed.length === 0
+        ? `This project doesn't follow a ${service} repository. Connect ${service} and link one first.`
+        : `Name the ${service} repository to relay (repo): ${repos.join(", ")}.`;
+    if (asked && named.length !== 1) {
+      return problem(400, { code: "relay-repo-unknown", detail });
+    }
+    if (!watch || named.length > 1) {
+      return problem(400, { code: "relay-repo-unnamed", detail });
+    }
+    const asksConnection = input.connection?.trim();
+    if (asksConnection && asksConnection !== watch.connection) {
+      return problem(409, {
+        code: "relay-connection-unusable",
+        detail: `${watch.container} uses ${watch.connection}. Leave connection out or name ${watch.connection}.`,
+      });
+    }
+    const taken = liveIn(project.id, watch.id, watch.container);
+    if (taken) {
+      return taken;
+    }
+    const made: RelayPlan = {
+      projectId: project.id,
+      provider,
+      repo: watch.container,
+      connection: watch.connection,
+      signatureHeader: null,
+      timestampHeader: null,
+      idPath: null,
+      teamName: null,
+      watch: { kind: "existing", id: watch.id },
+    };
+    return made;
+  };
+
+  /** A sender's relay (Stripe, generic, Standard Webhooks) as it will be made, or the refusal. */
+  const senderChecked = (
+    project: ProjectRow,
+    input: RelayInput,
+    id: string
+  ) => {
+    const scheme = SCHEME_OF[input.provider] ?? "hmac-header";
+    const headers =
+      scheme === "hmac-header"
+        ? genericHeaders(input)
+        : { signatureHeader: null, timestampHeader: null };
+    if (headers instanceof ElysiaStatus) {
+      return headers;
+    }
+    const idPath = scheme === "stripe" ? null : input.idPath?.trim() || null;
+    const kept = { ...headers, idPath };
+    const made: RelayPlan = {
+      projectId: project.id,
+      provider: input.provider,
+      repo: null,
+      connection: null,
+      ...kept,
+      teamName: null,
+      watch: senderWatch(project.id, id, scheme, kept),
+    };
+    return made;
+  };
+
+  /** A new relay's id: 128 random bits, base64url. */
+  const newId = (): string => randomBytes(16).toString("base64url");
+
   /** The input as it will be made, or the refusal: everything checked before anyone is asked. */
-  const checked = (input: RelayInput) => {
+  const checked = (input: RelayInput, id: string = newId()) => {
     const project = projectOf(input.projectId);
     if (project instanceof ElysiaStatus) {
       return project;
@@ -1039,69 +1453,76 @@ export const createRelay = ({
         detail: `provider is one of ${RELAY_PROVIDERS.join(", ")}.`,
       });
     }
-    const repo =
-      input.provider === "github" ? githubRepoFor(project, input.repo) : null;
-    if (repo instanceof ElysiaStatus) {
-      return repo;
+    if (input.provider === "github") {
+      return githubChecked(project, input);
     }
-    const connection = repo
-      ? githubConnection(project.id, repo, input.connection)
-      : null;
-    if (connection instanceof ElysiaStatus) {
-      return connection;
+    if (input.provider === "gitlab" || input.provider === "gitea") {
+      return forgeChecked(project, input, input.provider);
     }
-    const headers =
-      input.provider === "generic"
-        ? genericHeaders(input)
-        : { signatureHeader: null, timestampHeader: null };
-    if (headers instanceof ElysiaStatus) {
-      return headers;
-    }
-    const made: Required<RelayInput> = {
-      projectId: project.id,
-      provider: input.provider,
-      repo,
-      connection,
-      ...headers,
-      idPath: input.idPath?.trim() || null,
-    };
-    return made;
+    return input.provider === "linear"
+      ? linearChecked(project)
+      : senderChecked(project, input, id);
   };
 
   /** The sentence the owner approves: what goes public. */
-  const publicText = (input: Required<RelayInput>) => {
+  const publicText = (input: RelayPlan) => {
     const project = projectOf(input.projectId);
     if (project instanceof ElysiaStatus) {
       return project;
     }
-    const registers =
-      input.provider === "github"
-        ? ` The hub then registers a webhook on ${input.repo} through ${input.connection}, with a secret it makes, for pull requests, issues and issue comments.`
-        : "";
+    let registers = "";
+    if (input.provider === "github") {
+      registers = ` The hub then registers a webhook on ${input.repo} through ${input.connection}, with a secret it makes, for pull requests, issues and issue comments.`;
+    } else if (input.provider === "linear") {
+      registers = ` Approving also registers a webhook for issues and comments on Linear team ${input.teamName} through ${input.connection}.`;
+    } else if (input.provider === "gitlab") {
+      registers = ` Approving also registers a webhook for issues, merge requests and comments on ${input.repo} through ${input.connection}.`;
+    } else if (input.provider === "gitea") {
+      registers = ` After approving, add a webhook on ${input.repo} in Gitea.`;
+    }
     return `Approving opens one public HTTPS path on the hub's machine (${tailscale().host}) through Tailscale Funnel, port 10000: https://<its tailnet name>:10000/hooks/<a new random id>. The internet can POST ${input.provider}-signed deliveries for project “${project.name}” there; it answers nothing back, and nothing else of the hub is reachable through it.${registers}`;
   };
 
-  /** Waits for GitHub's ping, up to {@link PING_WAIT_MS}. */
-  const pinged = async (id: string): Promise<boolean> => {
-    const until = Date.now() + PING_WAIT_MS;
-    while (Date.now() < until && !lifetime.closed()) {
-      if (store.get(id)?.testedAt) {
-        return true;
-      }
-      await Bun.sleep(250);
+  /** Whether the service's test delivery arrived, looked for every {@link PING_LOOK_MS} up to {@link PING_WAIT_MS}. */
+  const pinged = (id: string): Promise<boolean> =>
+    lifetime.run(
+      lookUntil(
+        {
+          every: PING_LOOK_MS,
+          deadlineMs: PING_WAIT_MS,
+          until: (seen: boolean) => seen,
+        },
+        Effect.sync(() => Boolean(store.get(id)?.relay.testedAt))
+      ).pipe(Effect.map((looked) => looked.kind === "found"))
+    );
+
+  /** What an event route's source pattern matches of what the relay brings. */
+  const routeSourceOf = (relayId: string, watch: WatchRow): string => {
+    if (watch.provider === "github") {
+      return githubSource(watch.container);
     }
-    return Boolean(store.get(id)?.testedAt);
+    if (watch.provider === "gitlab") {
+      return gitlabSource(watch.host, watch.container);
+    }
+    if (watch.provider === "gitea") {
+      return giteaSource(watch.host, watch.container);
+    }
+    if (watch.provider === "linear") {
+      // Linear's source is `linear:<workspace>/<team key>`; the key leads the team's name.
+      const key = watch.containerName.split(" · ")[0]?.trim().toLowerCase();
+      return `linear:*/${key || "*"}`;
+    }
+    return hookSource(relayId);
   };
 
   /** The routes a conversation may propose for the relay: its source, and the project's routines. */
-  const suggested = (row: RelayRow): RelayCreated["suggestedRoutes"] => {
-    const repo = repoOf(row);
-    const source =
-      row.provider === "github" && repo
-        ? `github:${repo.toLowerCase()}`
-        : `hook:${row.id}`;
+  const suggested = ({
+    relay,
+    watch,
+  }: RelayHeld): RelayCreated["suggestedRoutes"] => {
+    const source = routeSourceOf(relay.id, watch);
     const routines = db.routines
-      .list(row.projectId)
+      .list(relay.projectId)
       .map((one) => ({ id: one.id, name: one.name }));
     return {
       source,
@@ -1113,54 +1534,63 @@ export const createRelay = ({
     };
   };
 
-  /** Makes a relay: the id and secret minted, Funnel applied, GitHub's webhook registered and its ping awaited. */
-  const create = async (input: RelayInput, by: string) => {
-    const made = checked(input);
+  /** Makes a relay: the id and secret minted, Funnel applied, the service's webhook registered and its ping awaited. */
+  const create = async (
+    input: RelayInput,
+    by: string,
+    id: string = newId()
+  ) => {
+    const made = checked(input, id);
     if (made instanceof ElysiaStatus) {
       return made;
     }
-    const minted = made.provider === "github";
-    const row = store.create({
-      id: randomBytes(16).toString("base64url"),
-      projectId: made.projectId,
-      provider: made.provider,
-      secret: minted ? randomBytes(32).toString("hex") : null,
-      secretFrom: minted ? "minted" : null,
-      connection: made.connection,
-      repo: made.repo,
-      hookId: null,
-      signatureHeader: made.signatureHeader,
-      timestampHeader: made.timestampHeader,
-      idPath: made.idPath,
-      host: await hostOf(),
-      publicUrl: null,
-      state: "wanted",
-      reason: "The hub is applying it.",
-      testedAt: null,
-      lastDeliveryAt: null,
-      createdBy: by,
-      createdAt: new Date(),
-    });
+    // The hub mints the secret of a webhook it registers (GitHub's, a
+    // GitLab's in its own form, Linear's where it may), and of no other.
+    const hook = hooks[HOOKED[made.provider] ?? "connection"];
+    const minted =
+      made.provider === "github" ||
+      made.provider === "linear" ||
+      (made.provider === "gitlab" && hook?.lifecycle !== undefined);
+    const held = store.create(
+      {
+        id,
+        projectId: made.projectId,
+        secret: minted
+          ? (hook?.webhook.mintSecret?.() ?? randomBytes(32).toString("hex"))
+          : null,
+        secretFrom: minted ? "minted" : null,
+        hookId: null,
+        host: await hostOf(),
+        publicUrl: null,
+        state: "wanted",
+        reason: "The hub is applying it.",
+        testedAt: null,
+        lastDeliveryAt: null,
+        createdBy: by,
+        createdAt: new Date(),
+      },
+      made.watch
+    );
     console.log(
-      `[relay] ${row.id}: ${row.provider} relay for project ${row.projectId}, by ${by}`
+      `[relay] ${held.relay.id}: ${made.provider} relay for project ${held.relay.projectId} into watch ${held.watch.id}, by ${by}`
     );
     await apply(true);
-    const now = relayOf(row.id);
+    const now = relayOf(id);
     if (now instanceof ElysiaStatus) {
       return now;
     }
-    if (now.provider === "github" && now.hookId) {
-      const arrived = await pinged(now.id);
+    if (now.watch.provider === "github" && now.relay.hookId) {
+      const arrived = await pinged(id);
       if (!arrived) {
-        console.warn(`[relay] ${now.id}: no ping from GitHub in 30 s`);
+        console.warn(`[relay] ${id}: no ping from GitHub in 30 s`);
       }
     }
-    const final = relayOf(row.id);
+    const final = relayOf(id);
     if (final instanceof ElysiaStatus) {
       return final;
     }
     const created: RelayCreated = {
-      relay: viewOf(final),
+      relay: viewOfRelay(final),
       suggestedRoutes: suggested(final),
     };
     return created;
@@ -1168,28 +1598,28 @@ export const createRelay = ({
 
   /** The relay `id` as `by` may touch it: the owner, or a session of its project. */
   const touchable = (id: string, by: "owner" | InstanceRow) => {
-    const row = relayOf(id);
-    if (row instanceof ElysiaStatus) {
-      return row;
+    const held = relayOf(id);
+    if (held instanceof ElysiaStatus) {
+      return held;
     }
-    if (by !== "owner" && by.projectId !== row.projectId) {
+    if (by !== "owner" && by.projectId !== held.relay.projectId) {
       return problem(403, {
         code: "relay-not-yours",
         detail: "That relay is not one of this session's project's.",
       });
     }
-    return row;
+    return held;
   };
 
   /** Turns a relay off: its path answers 404, the webhook the hub made is deleted, Funnel's mount goes with the last one. */
   const remove = async (id: string, by: "owner" | InstanceRow) => {
-    const row = touchable(id, by);
-    if (row instanceof ElysiaStatus) {
-      return row;
+    const held = touchable(id, by);
+    if (held instanceof ElysiaStatus) {
+      return held;
     }
-    if (row.state === "off") {
+    if (held.relay.state === "off") {
       const removed: { github: string; relay: RelayView } = {
-        relay: viewOf(row),
+        relay: viewOfRelay(held),
         github: "already off",
       };
       return removed;
@@ -1198,9 +1628,8 @@ export const createRelay = ({
     buckets.delete(id);
     refusedAt.delete(id);
     console.log(`[relay] ${id} is off, by ${by === "owner" ? "owner" : by.id}`);
-    const githubSaid =
-      row.provider === "github" ? await unregister(row) : "not a GitHub relay";
-    if (row.hookId && githubSaid.endsWith("deleted")) {
+    const said = await deleteWebhook(held);
+    if (held.relay.hookId && said.endsWith("deleted")) {
       store.update(id, { hookId: null });
     }
     await apply();
@@ -1209,23 +1638,23 @@ export const createRelay = ({
       return after;
     }
     const removed: { github: string; relay: RelayView } = {
-      relay: viewOf(after),
-      github: githubSaid,
+      relay: viewOfRelay(after),
+      github: said,
     };
     return removed;
   };
 
   /** The owner's secret for a relay (from their terminal): sealed, never answered back. */
   const setSecret = async (id: string, secret: string) => {
-    const row = relayOf(id);
-    if (row instanceof ElysiaStatus) {
-      return row;
+    const held = relayOf(id);
+    if (held instanceof ElysiaStatus) {
+      return held;
     }
-    if (row.state === "off") {
+    if (held.relay.state === "off") {
       return problem(409, { code: "relay-off", detail: `Relay ${id} is off.` });
     }
     const trimmed = secret.trim();
-    if (trimmed.length < 16 || trimmed.length > 512) {
+    if (trimmed.length < 16) {
       return problem(400, {
         code: "relay-secret-unfit",
         detail: "A relay's secret is 16 to 512 characters.",
@@ -1235,7 +1664,7 @@ export const createRelay = ({
     console.log(`[relay] ${id}: the owner set its secret`);
     await apply();
     const after = relayOf(id);
-    return after instanceof ElysiaStatus ? after : viewOf(after);
+    return after instanceof ElysiaStatus ? after : viewOfRelay(after);
   };
 
   // --- tools ---------------------------------------------------------------------------
@@ -1287,7 +1716,8 @@ export const createRelay = ({
    * the session reads while it waits; made now in Full Send.
    */
   const askThenCreate = async (asker: InstanceRow, input: RelayInput) => {
-    const made = checked(input);
+    const id = newId();
+    const made = checked(input, id);
     if (made instanceof ElysiaStatus) {
       return made;
     }
@@ -1311,7 +1741,7 @@ export const createRelay = ({
       id_path: made.idPath,
       requested_by: asker.id,
     });
-    return recorded ?? create(made, asker.id);
+    return recorded ?? create(input, asker.id, id);
   };
 
   /** The relay tools, bound to the calling session; with none, the definitions for discovery. */
@@ -1355,7 +1785,7 @@ export const createRelay = ({
           relays,
           {
             id: (relay) => relay.id,
-            said: (relay) => `${relay.provider} ${relay.id.slice(0, 8)}`,
+            said: (relay) => `${relay.provider} ${shortId(relay.id)}`,
           },
           "relay"
         );
@@ -1364,17 +1794,10 @@ export const createRelay = ({
     ];
   };
 
-  // A release is synchronous (lifetime.ts): the stop finishes on its own.
-  lifetime.onClose(() => {
-    lifetime.cancel(timer);
-    if (listening) {
-      detach(listening.stop(true), "relay receiver stop");
-    }
-  });
-
   return {
     checked,
     create,
+    hasRelay,
     list,
     publicText,
     remove,
@@ -1443,13 +1866,18 @@ export const relayRoutes = (relay: Relay) =>
 
 const RELAY_CREATE_DEFINITION = defineTool(
   "relay_create",
-  "Relays: public webhook paths for your project over Tailscale Funnel, opened once the owner approves, with GitHub's webhook registered for you. Use it when a service must push events to your project's routes.",
+  "Relays: public webhook paths over Tailscale Funnel, opened once the owner approves. Use it when a service must push events to your project's routes.",
   {
-    provider: z.enum(RELAY_PROVIDERS).optional(),
+    provider: z
+      .enum(RELAY_PROVIDERS)
+      .optional()
+      .describe(
+        "The service that pushes; the fields after it say which each is for."
+      ),
     repo: z
       .string()
       .optional()
-      .describe("github: owner/name, when the project links several"),
+      .describe("owner/name or group/project, when several"),
     connection: z.string().optional().describe("github"),
     signature_header: z.string().optional().describe("generic"),
     timestamp_header: z.string().optional().describe("generic"),
@@ -1468,8 +1896,8 @@ const RELAY_LIST_DEFINITION = defineTool(
 
 const RELAY_REMOVE_DEFINITION = defineTool(
   "relay_remove",
-  "Turns a relay off, with the GitHub webhook the hub made for it. Use it for a relay no longer wanted.",
-  { id: z.string().trim().min(1) },
+  "Turns a relay off, with the webhook the hub made for it. Use it for a relay no longer wanted.",
+  { id: z.string().trim().min(1).describe("Its id, as relay_list names it.") },
   relayRemovedWords
 );
 

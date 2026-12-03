@@ -25,6 +25,7 @@
   import { stopWords } from "../accounts/switch.svelte";
   import { askFirst, EMPTY_LINES, firstAskLabel } from "../empty-asks";
   import { provideMarkdownBlocks } from "../markdown-blocks";
+  import { measureRoom } from "../presence";
   import { provideSessionHere } from "../session-here";
   import { boardStore } from "../stores/board.svelte";
   import type { SessionState } from "../stores/sessions.svelte";
@@ -65,6 +66,7 @@
   import QuestionCard from "./QuestionCard.svelte";
   import TranscriptRow from "./Row.svelte";
   import { RecordSeek } from "./record-seek.svelte";
+  import { REPLY_FRAME } from "./reply-frame";
   import { RowBuild } from "./row-build.svelte";
   import { RowPresentation } from "./row-presentation.svelte";
   import { RowRails } from "./row-rails.svelte";
@@ -656,6 +658,18 @@
     {/if}
   </div>
 
+  <!-- A reply's frame as a turn lays one out, holding nothing and taking no
+       height: its width is a reply's column (REPLY_FRAME's measure, never
+       past the turn), which the words and a block short of `full` stand in.
+       Read beside the list's own width, which a `full` block takes, for the
+       room the person reads in (presence.ts `measureRoom`). -->
+  <div
+    data-slot="reply-measure"
+    aria-hidden="true"
+    class={[REPLY_FRAME, "type-body h-0 overflow-hidden"]}
+    {@attach measureRoom("measure", () => session.instanceId)}
+  ></div>
+
   <!-- The list's own box: what the pin reads virtua's container off. The
        reader's chosen message (its strip holding the keyboard's focus, its
        edit open, its sheet open) wears the selection pill under its well, in
@@ -677,6 +691,7 @@
     bind:this={pin.listing}
     style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
     {@attach whole.wholeHeight}
+    {@attach measureRoom("full", () => session.instanceId)}
     {@attach highlight({
       rows: '[data-slot="well"]',
       selected: '[data-slot="well"][data-selected]',

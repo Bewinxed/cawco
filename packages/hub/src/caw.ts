@@ -61,6 +61,7 @@ import {
 } from "@cawco/core/harness/kinds";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import type { MachinePath } from "@cawco/core/machine-path";
+import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
   CAW_NO_MACHINE,
   type CawInitiated,
@@ -82,6 +83,7 @@ import { projectWords } from "@cawco/core/words/project";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { placeIdOf } from "@cawco/core/workspace-id";
+import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Blocks } from "./blocks";
@@ -91,6 +93,7 @@ import type { ProjectRow } from "./db/projects";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { boardTitle } from "./labels";
 import type { createLeadHome } from "./lead-home";
+import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { defineTool, type McpTool, sentence } from "./mcp-tool";
 import { personsTier } from "./memory";
@@ -111,7 +114,7 @@ import {
   folderContent,
   folderPath,
   listFolder,
-  readFolderFile,
+  readFolderPage,
   writeFolderFile,
 } from "./project-folder";
 import type { ProjectStops } from "./project-stops";
@@ -191,15 +194,15 @@ const boardOnlyDenied = (harness: string): readonly string[] => {
   return descriptorOf(named).boardOnlyDenied;
 };
 
-/** A memory curator's denied tools on `harness` (its descriptor's `curatorDenied`); refused on one that cannot fence it. */
-const curatorDenied = (harness: string): readonly string[] => {
+/** A trim run's denied tools on `harness` (its descriptor's `trimmerDenied`); refused on one that cannot fence it. */
+const trimmerDenied = (harness: string): readonly string[] => {
   const named = harnessNamed(harness);
   if (!named) {
     throw new Error(
-      `The memory curator does not run on ${harness}: it cannot be fenced to CawCo's tools alone.`
+      `The unused skills and servers routine does not run on ${harness}: it cannot be fenced to CawCo's tools alone.`
     );
   }
-  return descriptorOf(named).curatorDenied;
+  return descriptorOf(named).trimmerDenied;
 };
 
 /**
@@ -215,9 +218,8 @@ export const isProjectConversation = (
 
 /**
  * A spawn as it reaches a machine: an overseer row's (a fleet-watch triage
- * run, fleet-watch.ts) denies the board-only list; a curator row's (a
- * project's memory curator run) and a trimmer row's (a run of the unused
- * skills and servers routine) that and the web, whatever else it denies.
+ * run, fleet-watch.ts) denies the board-only list; a trimmer row's (a run
+ * of the unused skills and servers routine) that and the web, whatever else it denies.
  * Each says it is fenced ({@link SpawnPayload.fence}): CawCo's MCP server
  * and no other. Any other row's spawn says it is not, whatever its caller
  * sent.
@@ -231,9 +233,9 @@ export const fencedSpawn = (
   let denied: readonly string[];
   if (row.role === "overseer") {
     denied = boardOnlyDenied(harness);
-  } else if (row.role === "curator" || row.role === "trimmer") {
-    // A trim run reads the hub's count and asks; nothing else, as the curator.
-    denied = curatorDenied(harness);
+  } else if (row.role === "trimmer") {
+    // A trim run reads the hub's count and asks; nothing else.
+    denied = trimmerDenied(harness);
   } else {
     return asked;
   }
@@ -503,6 +505,8 @@ export interface CawDeps {
    * no machine is.
    */
   readonly leadHome: ReturnType<typeof createLeadHome>;
+  /** What the conversation's let-go work runs on (lifetime.ts). */
+  readonly lifetime: HubLifetimeShape;
   /** The machines online now, and the name CawCo shows a machine by. */
   readonly machines: {
     name: (machineId: string) => string;
@@ -593,6 +597,25 @@ export interface CawDeps {
   readonly workPlace: (project: ProjectRow) => WorkPlace;
 }
 
+/** The project's switches and mode after a change: each it names, the rest as they stand. */
+const switchesAfter = (
+  project: ProjectRow,
+  change: {
+    attemptsHearComments?: boolean;
+    changesSettings?: boolean;
+    hearsTasks?: boolean;
+    mode?: OfferedMode | null;
+    outsiders?: OutsiderRule;
+  }
+) => ({
+  mode: change.mode === undefined ? project.cawMode : change.mode,
+  hearsTasks: change.hearsTasks ?? project.hearsTasks,
+  attemptsHearComments:
+    change.attemptsHearComments ?? project.attemptsHearComments,
+  changesSettings: change.changesSettings ?? project.cawChangesSettings,
+  outsiders: change.outsiders ?? project.outsiders,
+});
+
 export const createCaw = ({
   answered,
   blocks,
@@ -604,6 +627,7 @@ export const createCaw = ({
   end,
   folderChanged,
   leadHome,
+  lifetime,
   machines,
   noted,
   online,
@@ -1091,6 +1115,7 @@ export const createCaw = ({
       on: project.eventsOn,
       hearsTasks: project.hearsTasks,
       attemptsHearComments: project.attemptsHearComments,
+      outsiders: project.outsiders,
       changesSettings: project.cawChangesSettings,
       harness: project.cawHarness,
       model: project.cawModel,
@@ -1354,6 +1379,7 @@ export const createCaw = ({
       mode: OfferedMode | null;
       on: boolean;
       changesSettings: boolean;
+      outsiders: OutsiderRule;
     },
     moves: {
       harness: HarnessKind | undefined;
@@ -1367,6 +1393,7 @@ export const createCaw = ({
       cawMode: next.mode,
       hearsTasks: next.hearsTasks,
       attemptsHearComments: next.attemptsHearComments,
+      outsiders: next.outsiders,
       cawChangesSettings: next.changesSettings,
       ...(moves.harness ? { cawHarness: moves.harness } : {}),
     });
@@ -1378,6 +1405,7 @@ export const createCaw = ({
       next.mode !== project.cawMode ||
       next.hearsTasks !== project.hearsTasks ||
       next.attemptsHearComments !== project.attemptsHearComments ||
+      next.outsiders !== project.outsiders ||
       next.changesSettings !== project.cawChangesSettings
     ) {
       projectsChanged();
@@ -1528,7 +1556,9 @@ export const createCaw = ({
      * `hearsTasks` and `attemptsHearComments` are the switches of the
      * person's writing on tasks: whether the conversation reads it
      * (task-input.ts), and whether a comment reaches the task's attempt
-     * (jev-tasks.ts). `changesSettings`: whether its sessions may change
+     * (jev-tasks.ts). `outsiders`: what an event from someone an outside
+     * service does not vouch for does, held for the person or started on
+     * (outsiders.ts). `changesSettings`: whether its sessions may change
      * what his chat and each kind of trigger run as (project-settings.ts
      * `set_caw`, `set_trigger`, `set_account`), Caw's settings panel's
      * switch.
@@ -1544,6 +1574,7 @@ export const createCaw = ({
         model?: string | null;
         on?: boolean;
         changesSettings?: boolean;
+        outsiders?: OutsiderRule;
       }
     ) {
       const project = projectOf(projectId);
@@ -1569,15 +1600,12 @@ export const createCaw = ({
       }
       configured(
         project,
+        { on, ...switchesAfter(project, change) },
         {
-          on,
-          mode: change.mode === undefined ? project.cawMode : change.mode,
-          hearsTasks: change.hearsTasks ?? project.hearsTasks,
-          attemptsHearComments:
-            change.attemptsHearComments ?? project.attemptsHearComments,
-          changesSettings: change.changesSettings ?? project.cawChangesSettings,
-        },
-        { model, harness, moved }
+          model,
+          harness,
+          moved,
+        }
       );
       return view(projectId);
     },
@@ -1778,28 +1806,38 @@ export const createCaw = ({
         return;
       }
       const { projectId, id } = event;
-      task(projectId, id)
-        .then((waiting) => {
+      /** The task as read now: one waiting in a stage of kind `you` is the trigger. */
+      const triggerIfWaiting = (
+        waiting: Awaited<ReturnType<typeof task>>
+      ): void => {
+        if ("kind" in waiting && waiting.kind === "you") {
+          trigger(projectId, {
+            kind: "task-move",
+            thing: {
+              kind: "task",
+              id: waiting.id,
+              name: taskLink(projectId, waiting.id, waiting.title),
+            },
+            what: `${taskLink(projectId, waiting.id, waiting.title)} moved to ${waiting.stage}, a stage that waits for the person.`,
+            delta: `It moved there${"reason" in event && event.reason ? `: ${event.reason}` : "."}`,
+            who:
+              event.actor.mover === "session"
+                ? event.actor.author.name
+                : `the ${event.actor.mover}`,
+            ...(event.actor.instanceId ? { by: event.actor.instanceId } : {}),
+          });
+        }
+      };
+      lifetime.fork(
+        "a task that waits for the person told",
+        Effect.tryPromise(() => task(projectId, id)).pipe(
+          Effect.flatMap((waiting) =>
+            Effect.sync(() => triggerIfWaiting(waiting))
+          ),
           // A task that does not read sends nothing, as a failed read did.
-          if ("kind" in waiting && waiting.kind === "you") {
-            trigger(projectId, {
-              kind: "task-move",
-              thing: {
-                kind: "task",
-                id: waiting.id,
-                name: taskLink(projectId, waiting.id, waiting.title),
-              },
-              what: `${taskLink(projectId, waiting.id, waiting.title)} moved to ${waiting.stage}, a stage that waits for the person.`,
-              delta: `It moved there${"reason" in event && event.reason ? `: ${event.reason}` : "."}`,
-              who:
-                event.actor.mover === "session"
-                  ? event.actor.author.name
-                  : `the ${event.actor.mover}`,
-              ...(event.actor.instanceId ? { by: event.actor.instanceId } : {}),
-            });
-          }
-        })
-        .catch(() => undefined);
+          Effect.ignore
+        )
+      );
     },
 
     /**
@@ -1865,13 +1903,13 @@ export const createCaw = ({
             });
       };
       return [
-        FOLDER_READ_DEFINITION.run(async ({ path }) => {
+        FOLDER_READ_DEFINITION.run(async ({ path, offset }) => {
           const calling = ours();
           if (calling instanceof ElysiaStatus) {
             return calling;
           }
           const projectId = calling.project.id;
-          const file = await readFolderFile(projectId, path ?? "");
+          const file = await readFolderPage(projectId, path ?? "", offset);
           // No path, or a folder: its listing.
           return file instanceof ElysiaStatus &&
             (file.status === 400 || file.status === 409)
@@ -1986,6 +2024,10 @@ export const cawRoutes = (caw: Caw) =>
           hearsTasks: t.Optional(t.Boolean()),
           // Whether the person's comment on a task reaches its attempt (jev-tasks.ts).
           attemptsHearComments: t.Optional(t.Boolean()),
+          // What an outsider's event does: held for the person, or a session started (outsiders.ts).
+          outsiders: t.Optional(
+            t.Union([t.Literal("hold"), t.Literal("start")])
+          ),
           // Whether its sessions may change what his chat and each kind of
           // trigger run as (project-settings.ts `set_caw`, `set_trigger`,
           // `set_account`): Caw's settings panel's switch.
@@ -2051,8 +2093,11 @@ export const cawRoutes = (caw: Caw) =>
 
 const FOLDER_READ_DEFINITION = defineTool(
   "folder_read",
-  "Files and folders of your project's folder on the hub. Use it to read a file there or list a folder.",
-  { path: z.string().optional().describe("No path: the root.") },
+  "Files and folders of your project's folder on the hub. Use it to read a file there or list a folder. A long file comes in pages: pass the offset a page names to read the next.",
+  {
+    path: z.string().optional().describe("No path: the root."),
+    offset: z.number().int().min(0).optional().describe("Bytes; default 0."),
+  },
   folderReadWords
 );
 
@@ -2066,7 +2111,10 @@ const FOLDER_WRITE_DEFINITION = defineTool(
       .describe(
         "stages.md must parse; a delegates/ type waits for the person's approval unless their setup page's Send gave it."
       ),
-    content: z.string().max(FOLDER_CONTENT_LIMIT),
+    content: z
+      .string()
+      .max(FOLDER_CONTENT_LIMIT)
+      .describe("The file's whole text, or its bytes in base64."),
     encoding: z.enum(FOLDER_ENCODINGS).optional().describe("base64 for bytes."),
   },
   folderWrittenWords
@@ -2082,7 +2130,12 @@ const VIEW_DRAFT_DEFINITION = defineTool(
       .enum(BLOCK_PAGES)
       .optional()
       .describe("Stands there as a block; else a tab."),
-    position: z.number().int().min(0).optional(),
+    position: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("With page: its place among the page's blocks; default last."),
   },
   viewDraftedWords
 );
@@ -2091,8 +2144,11 @@ const VIEW_QUERY_DEFINITION = defineTool(
   "view_query",
   "What a view's Query(tool, args) reads, for your project. Use it to see the data a view will show before you draft it.",
   {
-    tool: z.enum(VIEW_TOOLS),
-    args: z.record(z.string(), z.unknown()).optional(),
+    tool: z.enum(VIEW_TOOLS).describe("The Query's tool."),
+    args: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("The Query's args, as the view passes them."),
   },
   viewQueryWords
 );
@@ -2112,7 +2168,7 @@ const PROJECT_SETUP_DEFINITION = defineTool(
 const PROJECT_NAME_DEFINITION = defineTool(
   "project_name",
   "Names your project. Use it while the project has its placeholder name.",
-  { name: z.string().min(1).max(200) },
+  { name: z.string().min(1).describe("The project's new name.") },
   (named: { name: string }) => `Named the project “${named.name}”.`
 );
 

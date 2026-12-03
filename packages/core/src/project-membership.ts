@@ -17,6 +17,8 @@
  * every older row its project used the same rule.
  */
 
+import { standsUnderOf } from "./triggers";
+
 /** A place a project has: a folder on one machine. */
 interface MemberPlace {
   id: string;
@@ -89,6 +91,17 @@ export interface MemberTreeRow {
 }
 
 /**
+ * The session a row hangs under in the rails: the session a run the hub
+ * started names in its parent id (core triggers.ts `standsUnderOf`: the
+ * session a trigger on a session is about, fleet watch's overseer run
+ * among them; a design check's builder), else the one that started it.
+ * Only the rails' nesting reads this; reports, reach and pushes read
+ * `parentInstanceId` alone.
+ */
+export const railParentOf = (row: MemberTreeRow): string | null =>
+  standsUnderOf(row.parentInstanceId) ?? row.parentInstanceId ?? null;
+
+/**
  * The session at the top of a row's chain of parents, over every row known
  * (a cycle stops where it closes): the row a tree is listed by. One finder
  * per `byId`, which it reads as it stands: each chain is walked once, the
@@ -102,8 +115,10 @@ export function topsIn<T extends MemberTreeRow>(
 ): (row: T) => T {
   /** Each walked row's top; null while its own walk is on it. */
   const tops = new Map<string, T | null>();
-  const parentOf = (row: T): T | undefined =>
-    row.parentInstanceId ? byId.get(row.parentInstanceId) : undefined;
+  const parentOf = (row: T): T | undefined => {
+    const parent = railParentOf(row);
+    return parent ? byId.get(parent) : undefined;
+  };
   /** Up from `row` to a row with no parent here, one already answered, or the one the chain closes on. */
   const walk = (row: T): T => {
     const chain: T[] = [];
@@ -128,7 +143,5 @@ export function topsIn<T extends MemberTreeRow>(
     return top;
   };
   // A row with no parent here is its own top: answered with nothing held.
-  return (row) =>
-    tops.get(row.id) ??
-    (row.parentInstanceId && byId.has(row.parentInstanceId) ? walk(row) : row);
+  return (row) => tops.get(row.id) ?? (parentOf(row) ? walk(row) : row);
 }

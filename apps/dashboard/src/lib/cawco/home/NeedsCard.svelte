@@ -1,26 +1,15 @@
 <script lang="ts">
   /**
-   * One thing parked on the operator, as a row of Caw's panel (NeedsCaw):
-   * a session's permission or question, a project past its spend cap, or a
-   * project's task waiting on you (its review, or a failed attempt), which
-   * opens the task with its deliverable and the way to act on it first. The
-   * session's mark leads (a budget its glyph), then the title and its wait,
-   * what it wants in the words it is asked, and the kind and where. The row
-   * itself opens it (the session at the request, the project's spend) and the panel
-   * closes (`onchoose`). In the wide layout (a desk, an iPad; not a phone)
-   * a session's ask offers Peek at the title line's end, after its wait:
-   * the session's tail, read before answering, and the panel closes as it
-   * does when a row is chosen. A permission is answered here too, with Deny and
-   * Approve as equal peers (DESIGN.md, The Peer Rule): same size, type and
-   * fill strength, tinted fail and done, told apart by hue and glyph;
-   * "Always allow" never appears.
-   *
-   * Nothing is optimistic: an answer is the same `permission.answer` command
-   * the session's own card sends, and the row leaves when the hub has taken
-   * it — the request card above that pane's composer leaves with it. A
-   * browser ask's Take over is the card's own take-over (`takeOverBrowser`),
-   * and leaves the same way; taken, the panel closes and the person goes to
-   * the asking session, whose panel the hub opened on the browser.
+   * One thing waiting on the operator that no conversation holds, as a row
+   * of Caw's panel (NeedsCaw): a project past its spend cap, a project's
+   * task waiting on you (its review, or a failed attempt), which opens the
+   * task with its deliverable and the way to act on it first, a fleet watch
+   * notice, a sign-in that ended, a machine lost or waiting to join, a
+   * pairing, a failed install, an offer, a tool to update, or an onboarding
+   * step. A session's ask or an artifact's pick is its conversation's
+   * (ConversationRow). Each row carries only what the person needs to pick
+   * it: its project only when the lane spans several. Its mark leads, with
+   * no status dot: every row here waits on him.
    *
    * An approved action is the same row with the call laid out under its
    * reason: when it runs (in this browser's zone), the connection and the
@@ -45,41 +34,26 @@
    * phone), then Skip and Allow as peers. Allow asks the browser for Idle
    * Detection and notifications on one press; a refusal says what the
    * browser blocked and where to change it; once allowed, the row's tick.
-   *
-   * An artifact waiting on you (core artifact-needs.ts) is a session's row:
-   * its session's mark, its ask and its wait, then why it waits ("3 of 9
-   * picked · 2 unsent · 1 new answer"), then its project, its kind (Page,
-   * Canvas, Components) by its glyph, and its machine. The row opens its
-   * session with the artifact in its panel at its first pending stop. Send
-   * stands at the meta line's end while something is written and not sent,
-   * except on a decision page, whose one Send is its own at its foot (the
-   * owner's pick, "Only the page's own Send"),
-   * and the first line's ✕ is Not now: it leaves Needs you, stays in Files
-   * with its dot, and comes back when it is raised again.
+
    */
-  import type { ArtifactKind } from "@cawco/core/artifact-kinds";
-  import { needLinkOf } from "@cawco/core/artifact-needs";
-  import { detach } from "@cawco/core/detach";
+  import type { NeedsRowTask } from "@cawco/core/needs-rows";
   import type { WaitingOffer } from "@cawco/core/project-conversation";
-  import { questionsOf } from "@cawco/core/question";
   import type {
     TailnetHttps,
     TailnetHttpsTodo,
   } from "@cawco/core/tailnet-https";
-  import { reasonLine } from "@cawco/core/words/artifact-needs";
-  import { artifactWords } from "@cawco/core/words/artifacts";
-  import { askWords } from "@cawco/core/words/asks";
   import { configurePage } from "@cawco/core/words/configure";
   import { connectWords } from "@cawco/core/words/connect";
   import { contactWords } from "@cawco/core/words/contact";
   import { causeLine } from "@cawco/core/words/install";
+  import { keptBothWords } from "@cawco/core/words/kept-both";
   import { lfsWords } from "@cawco/core/words/lfs";
   import { mcpWords } from "@cawco/core/words/mcp";
   import { offerWords } from "@cawco/core/words/offers";
+  import { outsiderWords } from "@cawco/core/words/outsiders";
   import { pairingWords } from "@cawco/core/words/pairing";
   import { presenceWords } from "@cawco/core/words/presence";
   import { tailnetWords } from "@cawco/core/words/tailnet";
-  import type { Component } from "svelte";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
   import {
     actOnRelayCard,
@@ -87,23 +61,16 @@
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
-    IconArtifactCanvas,
-    IconArtifactPage,
-    IconArtifactSheet,
     IconCheck,
     IconClose,
     IconDollar,
     IconError,
     IconExternal,
     IconFolder,
-    IconGlobe,
-    IconInteract,
     IconKey,
     IconLock,
-    IconMaximize,
     IconMonitor,
     IconNeedsYou,
     IconPhone,
@@ -113,51 +80,35 @@
     IconTailnetHttps,
     IconTick,
     IconWarningTriangle,
-    IconWindow,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { isTyping } from "#lib/utils/typing.js";
-  import { goto } from "$app/navigation";
   import CopyBox from "../CopyBox.svelte";
   import ErrorText from "../ErrorText.svelte";
   import { answerMachine, answerPairing } from "../hub-auth.svelte";
-  import { conversationHref, rowHref } from "../links";
   import { markColour } from "../mark";
-  import { notices } from "../notices.svelte";
-  import OriginText from "../OriginText.svelte";
-  import OsMark from "../OsMark.svelte";
   import { allowHere, onPhone, person, skipHere } from "../person.svelte";
-  import { sendArtifact } from "../preview/artifact-doc";
   import RowFault from "../RowFault.svelte";
-  import { artifactOpenKey, openArtifactIn } from "../reference-open.svelte";
-  import { refusals } from "../refusals.svelte";
   import SessionMark from "../SessionMark.svelte";
   import { cawOf } from "../session-status";
   import { span } from "../span";
-  import {
-    type PermissionAnswer,
-    permissionAnswer,
-  } from "../stores/asks.svelte";
-  import { boardStore } from "../stores/board.svelte";
-  import { takeOverBrowser } from "../stores/browsers.svelte";
-  import { answerFor, submitCommand } from "../stores/commands.svelte";
+
   import { decideAction } from "../stores/needs.svelte";
   import {
     answerDesignOffer,
+    answerOutsider,
     dismissLfsRefusal,
   } from "../stores/offers.svelte";
   import { relayStore } from "../stores/relay.svelte";
   import { capLine } from "../usage";
-  import { choices } from "./choices.svelte";
   import {
-    askView,
     clock,
     type NeedsItem,
     type ProjectMarking,
   } from "./home-state.svelte";
   import NeedsMeta from "./NeedsMeta.svelte";
   import NeedsRow from "./NeedsRow.svelte";
-  import { openPeek, peekable, peekTipOff } from "./peek.svelte";
+  import { answersHere } from "./needs-answer.svelte";
   import StepRow from "./StepRow.svelte";
   import ToolNeedsRow from "./ToolNeedsRow.svelte";
 
@@ -179,32 +130,34 @@
     }
   });
 
-  const href = $derived.by(() => {
-    if (
-      item.kind === "tailnet" ||
+  /** The panel's lane spans several projects: a row names its own. */
+  const answersOf = answersHere();
+  const answers = $derived(answersOf());
+
+  /** Where a press on the row goes: its session, a setup page, a task; none for a row answered on itself. */
+  const href = $derived(
+    item.kind === "tailnet" ||
       item.kind === "desk" ||
       item.kind === "relay" ||
       item.kind === "machine"
-    ) {
-      return;
+      ? undefined
+      : item.href
+  );
+  /** A task's line: its review in `stage`, its failed attempt, or the two copies it asks about. */
+  const taskWant = (reason: NeedsRowTask["waits"], stage: string): string => {
+    switch (reason) {
+      case "review":
+        return `Review the draft: it waits on you in ${stage}`;
+      case "failed":
+        return "Its session failed: read why, then try again";
+      case "clash":
+        return keptBothWords.needsWant;
     }
-    if (item.kind !== "ask") {
-      // An artifact's is its session's address, a setup page's where it
-      // lands; the press opens the artifact there itself (`chosen`), so a
-      // press on the address already in front opens it too.
-      return item.kind === "artifact" ? needLinkOf(item.href) : item.href;
-    }
-    // An ask opens where it was made (`askView`).
-    return conversationHref(askView(item), boardStore.instanceIndex);
-  });
+  };
+
   /** What it asks for, in the words it is asked: its second line. */
   const want = $derived.by(() => {
     switch (item.kind) {
-      case "ask":
-        return item.isQuestion
-          ? (questionsOf(item.request.toolName, item.request.input)?.[0]
-              ?.question ?? item.ask)
-          : item.ask;
       case "watch":
         // Why, in the notice's words: its title is the row's own first line
         // when the board holds no row, and never said twice.
@@ -225,8 +178,6 @@
           : presenceWords.lead(item, onPhone());
       case "relay":
         return "";
-      case "artifact":
-        return reasonLine(item.pending);
       case "pairing":
         return pairingWords.asks(item.request.userCode);
       case "admission":
@@ -238,9 +189,7 @@
       case "machine":
         return contactWords.lostLine(item.name, item.minutes, item.hub);
       case "task":
-        return item.reason === "review"
-          ? `Review the draft: it waits on you in ${item.stage}`
-          : "Its session failed: read why, then try again";
+        return taskWant(item.reason, item.stage);
       case "action":
         if (item.action.state === "unknown") {
           return `This may or may not have happened. Check ${item.action.service}.`;
@@ -258,6 +207,17 @@
     return "";
   });
 
+  /** The row's second line, lean: a task in review says so. */
+  const leanWant = $derived(
+    item.kind === "task" && item.reason === "review" ? "Review the draft" : want
+  );
+  /** The row names its project only when the lane spans several. */
+  const leanPlace = $derived(
+    "project" in item && answers?.manyProjects && item.project
+      ? item.project.name
+      : null
+  );
+
   /** An offer's line: what it asks, in the hub's words for its kind. */
   function offerLine(offer: WaitingOffer): string {
     switch (offer.kind) {
@@ -269,6 +229,8 @@
         );
       case "lfs-refused":
         return lfsWords.refusedLine(offer.endpoint);
+      case "outsider":
+        return outsiderWords.line(offer.firstLine, offer.count);
     }
   }
 
@@ -284,6 +246,12 @@
     try {
       if (offer.kind === "design") {
         await answerDesignOffer(offer.projectId, yes ? "build" : "dismiss");
+      } else if (offer.kind === "outsider") {
+        await answerOutsider(
+          offer.projectId,
+          offer.itemId,
+          yes ? "accept" : "decline"
+        );
       } else {
         await dismissLfsRefusal(offer.projectId, offer.endpoint);
       }
@@ -293,11 +261,6 @@
       offering = null;
     }
   }
-
-  /** What Deny and Approve answer, as their names say it: what it asks and whose it is. */
-  const answered = $derived(
-    item.kind === "ask" ? `${item.ask} on ${item.title}` : ""
-  );
 
   /** An action's call, laid out: when, through what, the tool, and its arguments as JSON. */
   const call = $derived.by(() => {
@@ -368,11 +331,7 @@
       deciding = false;
     }
   }
-  /**
-   * A watch notice's and a budget's last line: the kind, then where
-   * it is. An ask's is drawn in the markup: its project, its kind, its
-   * machine by its mark.
-   */
+  /** A watch notice's and a budget's last line: the kind, then where it is. */
   const meta = $derived.by(() => {
     switch (item.kind) {
       case "watch":
@@ -399,8 +358,6 @@
           ? connectWords.addMachineOver("over SSH")
           : connectWords.addMachineOver("by a command");
       case "action":
-      case "artifact":
-      case "ask":
       case "cap":
       case "task":
         break;
@@ -431,170 +388,14 @@
     }
   }
   /**
-   * The row stands but cannot be answered yet: the hub is not live, or its
-   * session's machine is offline. It keeps its place, dimmed, and its
-   * answer waits; nothing is sent until it can land.
+   * The row stands but cannot be answered yet: the hub is not live. It
+   * keeps its place, dimmed, and its answer waits; nothing is sent until it
+   * can land.
    */
-  const held = $derived(
-    stale || ((item.kind === "ask" || item.kind === "artifact") && item.stale)
-  );
+  const held = $derived(stale);
 
-  /** An artifact's kind, by its glyph (ArtifactMenu's). */
-  const ARTIFACT_GLYPHS: Record<ArtifactKind, Component> = {
-    page: IconArtifactPage,
-    canvas: IconArtifactCanvas,
-    preview: IconWindow,
-    component: IconArtifactSheet,
-    browser: IconGlobe,
-  };
-
-  /**
-   * An artifact's Send on its way, and the hub's refusal of it: the row
-   * leaves, or its unsent reason does, once the hub has it.
-   */
-  let sendingArtifact = $state(false);
-  let sendRefused = $state<string | null>(null);
-  async function sendItsMarks(): Promise<void> {
-    if (item.kind !== "artifact" || held || sendingArtifact) {
-      return;
-    }
-    sendingArtifact = true;
-    sendRefused = null;
-    try {
-      await sendArtifact(item.instanceId, item.artifactId, "needs-you");
-    } catch (error) {
-      sendRefused = failureWords(error);
-    } finally {
-      sendingArtifact = false;
-    }
-  }
-
-  /** Send stands on the row: something is written and unsent, on an artifact whose Send is not its page's own. */
-  const sends = $derived(
-    item.kind === "artifact" && item.unsent > 0 && !item.ownSend
-  );
-
-  /** The row was chosen: it opens, the panel closes; an artifact opens in its panel at its first pending stop. */
-  function chosen(): void {
-    onchoose();
-    if (item.kind === "artifact") {
-      detach(
-        openArtifactIn(item.instanceId, item.artifactId, item.stop),
-        "openArtifactIn"
-      );
-    }
-  }
-
-  /** Not now: acknowledged for every device; it waits in Files until it is raised again. */
-  function notNow(): void {
-    if (item.kind !== "artifact") {
-      return;
-    }
-    notices.acknowledge([item.notNow]).catch(() => undefined);
-  }
-  /**
-   * A session's ask can be peeked, in the wide layout: a run and a budget
-   * have no tail.
-   */
-  const peeks = $derived(item.kind === "ask" && peekable());
-
-  function peekAsk(): void {
-    if (item.kind !== "ask") {
-      return;
-    }
-    onchoose();
-    openPeek({ viewId: item.instanceId, href: href ?? "", title: item.title });
-  }
-
-  /**
-   * A permission answered on the row, under the `answer` choice. A question
-   * and a connect ask are answered on their own card in the session (a
-   * connect ask by signing in there), which the row opens.
-   */
-  const answerable = $derived(
-    item.kind === "ask" &&
-      !item.isQuestion &&
-      !item.request.connectAsk &&
-      choices.answer === "a"
-  );
-
-  /**
-   * The last answer sent to this ask, from here or from its session's card:
-   * its stage is the row's truth. In flight, both peers hold and the pressed
-   * one spins; refused, the hub's words stand under them and either can be
-   * pressed again. The row leaves when the hub has taken the answer.
-   */
-  const sent = $derived(
-    item.kind === "ask" ? answerFor(item.request.requestId) : null
-  );
-  /**
-   * A browser ask's Take over on its way, and the hub's refusal of it: the
-   * take-over is the transcript card's own (`takeOverBrowser`), and the row
-   * leaves once the hub has taken the ask off every screen.
-   */
-  let taking = $state(false);
-  let takeRefused = $state<string | null>(null);
-  const answering = $derived(
-    taking ||
-      (sent !== null && sent.stage !== "failed" && sent.stage !== "applied")
-  );
-  const answerRefused = $derived.by(() => {
-    if (takeRefused !== null) {
-      return takeRefused;
-    }
-    if (sent?.stage !== "failed") {
-      return null;
-    }
-    return sent.reason
-      ? `Couldn't send that answer. ${sent.reason}`
-      : "Couldn't send that answer.";
-  });
-  /** What an ask is, as its meta line names it. */
-  const askKind = (ask: {
-    isQuestion: boolean;
-    request: { browserAsk?: unknown; connectAsk?: unknown };
-  }): string => {
-    if (ask.request.browserAsk) {
-      return askWords.browserAsk;
-    }
-    if (ask.request.connectAsk) {
-      return askWords.connectAsk;
-    }
-    return ask.isQuestion ? "Question" : "Permission";
-  };
-
-  /** Which peer was pressed here, for its spinner. */
-  let pressed = $state<PermissionAnswer | null>(null);
-
-  async function answer(kind: PermissionAnswer): Promise<void> {
-    if (item.kind !== "ask" || held || answering) {
-      return;
-    }
-    pressed = kind;
-    takeRefused = null;
-    const { browserAsk, requestId } = item.request;
-    if (browserAsk && kind === "allow") {
-      const asker = item.instanceId;
-      taking = true;
-      takeRefused = await takeOverBrowser(requestId, browserAsk);
-      taking = takeRefused === null;
-      if (takeRefused === null) {
-        // The browser opens in the asking session's panel (hub browsers.ts
-        // `openPanel`): the person goes there, as from its card in a
-        // session above it (SessionPane `ontaken`).
-        onchoose();
-        detach(goto(rowHref(asker)), "goto asker");
-      }
-      return;
-    }
-    submitCommand(item.instanceId, item.machineId, {
-      kind: "permission.answer",
-      intent: {
-        requestId: item.request.requestId,
-        result: permissionAnswer(item.request, kind),
-      },
-    });
-  }
+  /** The row was chosen: it opens, and the panel closes. */
+  const chosen = (): void => onchoose();
 
   /**
    * One step on the path to HTTPS, laid out: what to do, where or why, and
@@ -665,7 +466,7 @@
   /** The permission's own keys (`y`/`a` approve, `n`/`d` deny) while a control here has focus. */
   function onkeydown(event: KeyboardEvent): void {
     if (
-      !(answerable || approvable) ||
+      !approvable ||
       isTyping() ||
       event.metaKey ||
       event.ctrlKey ||
@@ -676,18 +477,10 @@
     const key = event.key.toLowerCase();
     if (key === "y" || key === "a") {
       event.preventDefault();
-      if (approvable) {
-        decide("approve");
-      } else {
-        answer("allow");
-      }
+      decide("approve");
     } else if (key === "n" || key === "d") {
       event.preventDefault();
-      if (approvable) {
-        decide("deny");
-      } else {
-        answer("deny");
-      }
+      decide("deny");
     }
   }
 </script>
@@ -717,24 +510,6 @@
   {@render dot()}
 {/snippet}
 
-<!-- A meta line's machine after the dot, by its OS mark, its name giving
-     way first; and that it is offline when it is. -->
-{#snippet onMachine(machine: { name: string; os: string }, offline: boolean)}
-  {@render dot()}
-  <span
-    data-slot="machine"
-    class="mark-line inline-flex min-w-0 flex-initial items-center gap-space-1"
-    data-box
-  >
-    <OsMark class="size-icon-md flex-none" os={machine.os} />
-    <span class="min-w-0 overflow-clip text-ellipsis">{machine.name}</span>
-  </span>
-  {#if offline}
-    {@render dot()}
-    <span class="flex-none">machine offline</span>
-  {/if}
-{/snippet}
-
 {#if item.kind === "tool"}
   <ToolNeedsRow {item} {onchoose} />
 {:else if item.kind === "relay"}
@@ -762,33 +537,25 @@
     />
   </div>
 {:else}
-  <!-- A shell ask's command, or a browser ask's origin, takes the line under
-       its reason: its place and the peers move down one row. -->
-  {@const lined = Boolean(
-    item.kind === "ask" &&
-    (item.request.presentation.command || item.request.browserAsk)
-  )}
   <!-- lead, end and below are this card's; the row's box, cover, title, wait and want are NeedsRow's. -->
   <NeedsRow
-    artifact={item.kind === "artifact" ? item.artifactId : undefined}
     {held}
     {href}
     kind={item.kind}
     onchoose={chosen}
     {onkeydown}
-    peek={peeks || item.kind === "artifact"}
-    share="pane:{item.kind === 'ask' ? item.instanceId : item.key}"
+    share="pane:{item.key}"
     title={item.title}
-    {want}
+    want={leanWant}
     wait={item.raisedAt === undefined ? null : span(clock.now - item.raisedAt)}
   >
     {#snippet lead()}
-      {#if item.kind === "ask" || item.kind === "watch" || item.kind === "artifact"}
+      {#if item.kind === "watch"}
         <SessionMark
           caw={cawOf(item.instanceId)}
           id={item.instanceId}
           place={item.cwd || item.machineId}
-          status="attn"
+          status="idle"
         />
       {:else if item.kind === "desk"}
         {#if item.done}
@@ -839,196 +606,15 @@
         <IconDollar aria-hidden="true" class="size-icon-md" />
       {/if}
     {/snippet}
-    {#snippet end()}
-      {#if peeks}
-        <!-- Glance → peek → dive: read what led here before answering. A box
-           round the 16px glyph, centred on the label line, hanging past the
-           trailing edge by `--peek-ink` (the box's padding round the glyph
-           plus the glyph's side bearing: Maximize's arrow ends at 22.75 of
-           24), so its ink ends on the panel's one trailing edge, where a
-           wait's figures and Approve's fill end. -->
-        <span
-          data-slot="end"
-          class="absolute end-(--end-x) top-(--end-top) flex type-label"
-          style:--end-top={"calc(var(--spacing-space-2) + (1lh - var(--spacing-space-6)) / 2)"}
-          style:--end-x="calc(var(--spacing-space-3) - var(--peek-ink))"
-        >
-          <Tip disabled={peekTipOff()} label="Peek">
-            {#snippet children(tip)}
-              <!-- An iPad's finger gets the house's 44px area (`touch-hit`),
-                 whole and centred where the box stood before it hung: moved
-                 back inboard by `--peek-ink`, so the list never grows a
-                 sideways scroll for it. -->
-              <button
-                data-needs-card-peek
-                {...tip}
-                aria-label="Peek {item.title}"
-                class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--peek-press) coarse:after:start-(--peek-hit-start) coarse:after:end-(--peek-hit-end)"
-                onclick={peekAsk}
-                {onkeydown}
-                style:--peek-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
-                style:--peek-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
-                style:--peek-press="scale(var(--press-scale))"
-                type="button"
-              >
-                <IconMaximize aria-hidden="true" class="size-(--peek-glyph)" />
-              </button>
-            {/snippet}
-          </Tip>
-        </span>
-      {:else if item.kind === "artifact"}
-        <!-- Not now: the first line's trailing cell, a notice's ✕ (NoticeRow),
-           its ink on the panel's one trailing edge; always shown, to a mouse
-           as to a finger, which gets the house's 44px area moved back
-           inboard by `--peek-ink`. -->
-        <span
-          data-slot="end"
-          class="absolute end-(--end-x) top-(--end-top) flex type-label"
-          style:--end-top={"calc(var(--spacing-space-2) + (1lh - var(--spacing-space-6)) / 2)"}
-          style:--end-x="calc(var(--spacing-space-3) - var(--peek-ink))"
-        >
-          <Tip disabled={peekTipOff()} label={artifactWords.notNow}>
-            {#snippet children(tip)}
-              <button
-                data-needs-card-not-now
-                {...tip}
-                aria-label={artifactWords.notNowNamed(item.title)}
-                class="select-none touch-hit pointer-hit focus-inset grid size-space-6 place-items-center rounded-xs border-none border-current bg-transparent p-0 text-tx-2 transition-tint-press hover:bg-ui hover:text-tx motion-safe:active:transform-(--x-press) coarse:after:start-(--x-hit-start) coarse:after:end-(--x-hit-end)"
-                onclick={notNow}
-                style:--x-hit-end={"calc(var(--peek-ink) - var(--hit-overhang))"}
-                style:--x-hit-start={"calc(-1 * var(--hit-overhang) - var(--peek-ink))"}
-                style:--x-press="scale(var(--press-scale))"
-                type="button"
-              >
-                <IconClose aria-hidden="true" class="size-(--peek-glyph)" />
-              </button>
-            {/snippet}
-          </Tip>
-        </span>
-      {/if}
-    {/snippet}
     {#snippet below()}
-      {#if item.kind === "ask" && item.request.presentation.command}
-        <!-- What runs, under why: its first line, so Approve here is made on
-           the command as much as on the card. A shell ask's command: one
-           line under its reason, in the transcript's command rule, cut with
-           an ellipsis. -->
-        <code
-          data-slot="needs-command"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 font-mono text-sm text-ellipsis whitespace-pre text-tx-2"
-          >{item.request.presentation.command.trim().split("\n")[0]}</code
-        >
-      {/if}
-      {#if item.kind === "ask" && item.request.browserAsk}
-        <!-- Where the person will be typing, in the line a command stands in:
-           the page's origin whole (never cut, as a command's line is: the
-           domain is at its end), broken only after its dots. -->
-        <code
-          data-slot="needs-origin"
-          class="pointer-events-none relative col-start-2 col-end-4 row-3 mt-space-1 mb-space-1 min-w-0 overflow-hidden border-s-2 border-s-ui ps-space-2 font-mono text-sm wrap-break-word whitespace-normal text-tx-2"
-          ><OriginText origin={item.request.browserAsk.origin} /></code
-        >
-      {/if}
-      {#if item.kind === "ask"}
-        <!-- Where it came from: the project first, in its mark and strong ink;
-           then what it asks for; then the machine, by its OS mark. The meta
-           line of an ask: the project leads, its name a name (label role,
-           strong ink) beside its folder in the project's hue; the machine
-           follows by its OS mark; a session's name and the machine's name give
-           way first. Both marks stand at the house's 16px icon size
-           (`icon-md`), the box OsMark is drawn on: at 14px its marks were
-           scaled off their pixel grid and read as a smudge at 1x. -->
-        <span
-          data-where
-          data-slot="meta"
-          class={[
-            "mark-line pointer-events-none relative col-start-2 col-end-4 flex min-w-0 items-center gap-space-1 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2",
-            lined ? "row-4" : "row-3",
-          ]}
-        >
-          {#if item.project}
-            {@render projectMark(item.project)}
-          {/if}
-          <span class="flex-none">{askKind(item)}</span>
-          {@render onMachine(item.machine, item.stale)}
-        </span>
-      {:else if item.kind === "artifact"}
-        {@const Kind = ARTIFACT_GLYPHS[item.artifactKind]}
-        <!-- Where it came from, as an ask's: its project first, then its kind
-           by its glyph where an ask says "Question", then its machine. Send
-           ends the line while something is written and not sent. -->
-        <span
-          data-where
-          data-slot="meta"
-          class={[
-            "mark-line pointer-events-none relative col-start-2 row-3 flex min-w-0 items-center gap-space-1 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2",
-            sends ? "col-end-3" : "col-end-4",
-          ]}
-        >
-          {#if item.project}
-            {@render projectMark(item.project)}
-          {/if}
+      {#if item.kind === "task"}
+        {#if leanPlace}
           <span
-            data-slot="artifact-kind"
-            class="mark-line inline-flex flex-none items-center gap-space-1"
-            data-box
+            data-slot="meta"
+            class="pointer-events-none relative col-start-2 col-end-4 row-3 min-w-0 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
+            >{leanPlace}</span
           >
-            <Kind aria-hidden="true" class="size-icon-md flex-none" data-box />
-            <span>{artifactWords.kindWord[item.artifactKind]}</span>
-          </span>
-          {@render onMachine(item.machine, item.stale)}
-        </span>
-        {#if sends}
-          <!-- Send: the kit's sm ghost over the row's cover, its last figure's
-             ink on the trailing edge: it hangs past by what stands between
-             its box and that ink (the kit's 1px transparent border, its
-             padding, `space-2` a side so it never hangs past the row's own
-             `space-3`, and the figure's side bearing, --figure-bearing),
-             its ring inside its box (`ring="inset"`), clear of the list's
-             clip. -->
-          <span
-            data-slot="send"
-            class="relative col-3 row-3 flex items-center self-center justify-self-end"
-            style:--send-hang={"calc(-1 * (1px + var(--spacing-space-2) + calc(1em * 0.07)))"}
-          >
-            <Button
-              data-needs-card-send
-              class="me-(--send-hang)"
-              ring="inset"
-              pad="more"
-              style="--more-px: var(--spacing-space-2);"
-              aria-label={artifactWords.sendNamed(item.unsent, item.title)}
-              disabled={held}
-              failed={sendRefused !== null}
-              icon={IconSend}
-              label={artifactWords.sendCount(item.unsent)}
-              onclick={sendItsMarks}
-              pending={sendingArtifact}
-              pendingLabel={artifactWords.sending}
-              size="sm"
-              variant="ghost"
-            />
-          </span>
         {/if}
-        {#if sendRefused}
-          <div
-            data-slot="peers"
-            class="relative col-start-2 col-end-4 row-4 mt-space-2 flex justify-end"
-          >
-            <ErrorText
-              message={artifactWords.notSent(sendRefused)}
-              title="The hub refused that Send"
-            />
-          </div>
-        {/if}
-        <!-- A press (or its address) the hub refused: said on the row, over
-           its cover, with Try again, kept through a reload. -->
-        <RowFault
-          again={chosen}
-          class="relative col-start-2 col-end-4 row-5 mt-space-2"
-          data-needs-card-refused
-          reason={refusals.reason(artifactOpenKey(item.artifactId))}
-        />
       {:else if item.kind === "action" && call}
         <!-- The exact call: when, through which account, the tool, the arguments. -->
         <!-- An approved action: its reason, then the call (when, through, tool)
@@ -1145,19 +731,8 @@
             {/each}
           </ol>
         {/if}
-      {:else if item.kind === "task"}
-        <span
-          data-where
-          data-slot="meta"
-          class="mark-line pointer-events-none relative col-start-2 col-end-4 row-3 flex min-w-0 items-center gap-space-1 overflow-hidden type-meta text-ellipsis whitespace-nowrap text-tx-2"
-        >
-          {#if item.project}
-            {@render projectMark(item.project)}
-          {/if}
-          <span class="flex-none">Task</span>
-          {@render dot()}
-          <span class="flex-none num">{item.taskId}</span>
-        </span>
+      {:else if item.kind === "desk" && !item.done}
+
       {:else if item.kind === "desk" && !item.done}
         <!-- Where it comes from, then Skip and Allow as peers (The Peer
            Rule) on the same line while the row has the room (a desk's
@@ -1212,66 +787,8 @@
       {:else}
         <NeedsMeta text={meta} />
       {/if}
-      {#if item.kind === "ask" && answerable}
-        <!-- Deny then Approve together at the trailing edge, the same size, each
-           tinted by what it does: Deny in the fail status's fill and ink,
-           Approve in the done status's, the house's success pair (go, not
-           "working"). Both pairs are their hue's 3-step mixed 24% toward its
-           9-step, so they are equal in salience (The Peer Rule): the same fill
-           strength, and neither changes under the pointer, as the grant
-           variant holds still, so neither is made the more inviting. On a
-           finger the gap opens (The 44 Touch Rule), the separation the rule's
-           opposite ends gave a rushed thumb. -->
-        <div
-          data-slot="peers"
-          class={[
-            "relative col-start-2 col-end-4 mt-space-2 flex justify-end gap-space-2 coarse:gap-space-4",
-            lined ? "row-5" : "row-4",
-          ]}
-        >
-          {#if answerRefused}
-            <ErrorText
-              message={answerRefused}
-              title="The hub refused that answer"
-            />
-          {/if}
-          <Button
-            data-deny
-            aria-label="Deny {answered}"
-            answer="deny"
-            hit="always"
-            disabled={held || (answering && pressed !== "deny")}
-            failed={answerRefused !== null && pressed === "deny"}
-            icon={IconClose}
-            label="Deny"
-            onclick={() => answer("deny")}
-            {onkeydown}
-            pending={answering && pressed === "deny"}
-            pendingLabel="Denying…"
-            size="sm"
-            variant="neutral"
-          />
-          <Button
-            data-approve
-            aria-label="{item.request.browserAsk
-              ? 'Take over'
-              : 'Approve'} {answered}"
-            answer="approve"
-            hit="always"
-            disabled={held || (answering && pressed !== "allow")}
-            failed={answerRefused !== null && pressed === "allow"}
-            icon={item.request.browserAsk ? IconInteract : IconTick}
-            label={item.request.browserAsk ? askWords.takeOver : "Approve"}
-            onclick={() => answer("allow")}
-            {onkeydown}
-            pending={answering && pressed === "allow"}
-            pendingLabel={item.request.browserAsk
-              ? askWords.takingOver
-              : "Approving…"}
-            size="sm"
-            variant="neutral"
-          />
-        </div>
+      {#if item.kind === "tailnet" && item.done}
+
       {:else if item.kind === "tailnet" && item.done}
         <!-- Ticked: the https dashboard to open. -->
         <div
@@ -1393,7 +910,26 @@
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
           {/if}
-          {#if offer.kind === "lfs-refused"}
+          {#if offer.kind === "outsider"}
+            <Button
+              disabled={held || offering === "yes"}
+              label={outsiderWords.drop}
+              onclick={() => answerOffer(false)}
+              pending={offering === "no"}
+              pendingLabel={outsiderWords.dropping}
+              size="sm"
+              variant="neutral"
+            />
+            <Button
+              disabled={held || offering === "no"}
+              label={outsiderWords.letThrough}
+              onclick={() => answerOffer(true)}
+              pending={offering === "yes"}
+              pendingLabel={outsiderWords.lettingThrough}
+              size="sm"
+              variant="neutral"
+            />
+          {:else if offer.kind === "lfs-refused"}
             <Button
               disabled={held}
               label={lfsWords.dismiss}

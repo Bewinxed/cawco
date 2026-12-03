@@ -192,6 +192,7 @@ const esc = (text: string): string => Bun.escapeHTML(text);
 function kindWord(name: string, type: string | null): string {
   const dot = name.lastIndexOf(".");
   const extension = dot > 0 ? name.slice(dot + 1) : "";
+  // @limit external: a file extension is a short dot suffix; a tail over 8 characters is part of a name, not a kind
   return extension && extension.length <= 8
     ? extension.toUpperCase()
     : mediaOf(type) || "binary";

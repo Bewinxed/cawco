@@ -7,6 +7,7 @@
  */
 
 import type { LayoutRead } from "@cawco/core/layout-guides";
+import type { ViewScreen } from "@cawco/core/page-wire";
 import {
   type AnimationRead,
   type CanvasGraph,
@@ -30,6 +31,7 @@ import {
   type StoryThrew,
   type SweepAt,
 } from "@cawco/core/stage";
+import type { PartRead } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
 import type { deltaOf } from "./measure";
@@ -217,7 +219,11 @@ export const FORCED: Record<Exclude<Interaction, "rest">, PseudoState[]> = {
 /** The class a probe's body carries while its values are read: nothing in it moves (page-style.ts PAGE_CSS). */
 export const HELD = "cawco-held";
 
-export type WidthSlot = number | "own";
+/** Where a body's width comes from: px, the story's own form, or the page's own window (the design graph's Adapt), which CSS lays it out at as the window resizes. */
+export type WidthSlot = number | "own" | "window";
+
+/** A body's width as it is sized (runtime.ts `sizeBody`): px, the page's own window, or none (its content's). */
+export type BodyWidth = number | "window" | null;
 
 export interface View {
   /** The stage: a width picked wider than the page's room is scaled to fit it; off, it is drawn 1:1 and the page scrolls across it. */
@@ -225,6 +231,8 @@ export interface View {
   motion: "on" | "reduce";
   /** `page`: drawn in the page's own scheme. */
   scheme: Scheme | "both" | "page";
+  /** What its viewport lengths answer: the screen each width names, or the page's own window (core page-wire.ts `ViewScreen`). */
+  screen: ViewScreen;
   /** Null: each story at its own form (or its content's width). */
   widths: number[] | null;
 }
@@ -349,6 +357,8 @@ export interface CanvasState extends Partial<StageMeasuring> {
    */
   layout?: (key: string) => LayoutRead | null;
   loaded: () => string[];
+  /** The parts of state `key`'s drawing as Compare matches them (diff.ts), for the hub's picture of a state compared with; null when the stage doesn't stand at it. None on a column's page. */
+  parts?: (key: string) => PartRead[] | null;
   /** State `key`'s drawing as it stands, for its picture; null when the stage doesn't stand at it. None on a column's page. */
   picture?: (key: string) => FramePictureRead | null;
   /**
@@ -530,7 +540,7 @@ export interface Page {
   schemeOf: (column: Column) => Scheme;
   sectionOf: (file: string) => Section | undefined;
   readonly sections: Section[];
-  sizeBody: (body: HTMLElement, width: number | null, fills?: boolean) => void;
+  sizeBody: (body: HTMLElement, width: BodyWidth, fills?: boolean) => void;
   readonly spec: CanvasSpec;
   readonly state: CanvasState;
   /** The page's own sheet: a mode's rules, its duration tokens. */
@@ -538,5 +548,7 @@ export interface Page {
   /** Each story whose drawing threw, until it mounts again. */
   threwNow: () => StoryThrew[];
   readonly view: View;
-  widthOf: (story: Story, slot: WidthSlot) => number | null;
+  widthOf: (story: Story, slot: WidthSlot) => BodyWidth;
+  /** The width `body` was sized at (`sizeBody`); null for one sized at none, or never sized. */
+  widthOfBody: (body: HTMLElement) => BodyWidth;
 }

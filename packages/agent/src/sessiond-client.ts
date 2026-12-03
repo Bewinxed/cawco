@@ -31,14 +31,20 @@ import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { type Bounded, Gone, readWithin } from "@cawco/core/bounded";
+import { type Bounded, Gone } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
+import {
+  boundedWhileLive,
+  Gone as EndedFirst,
+} from "@cawco/core/effect/bounded";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { answers } from "@cawco/core/keepers";
 import { LineSplitter } from "@cawco/core/lines";
 import { PacedWriter } from "@cawco/core/paced-write";
 // The protocol lives in its own module on purpose: `sessiond.ts` reaches for
 // `node:os`, and the dashboard's browser bundle must not import it.
 import type { SessionLimits } from "@cawco/core/protocol";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import { standalone } from "@cawco/core/runtime";
 import {
   type ProcSpec,
@@ -53,10 +59,14 @@ import {
   sessiondEndpoint,
 } from "@cawco/core/sessiond";
 import { SessiondServerMessageSchema } from "@cawco/core/stored-shapes";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { notAliveReason } from "@cawco/core/words/sessiond";
+import { Deferred, Effect, Exit, Schema } from "effect";
 import { z } from "zod";
+import { runPromise } from "./daemon-runtime";
 import { parseProcId } from "./proc-id";
+import { fromPromise } from "./rejected";
 import { holdRestart } from "./restart";
 
 /**
@@ -66,23 +76,22 @@ import { holdRestart } from "./restart";
  * more will: the session fails with this, in its start failure's words, and
  * keeps what it was sent for its next start.
  */
-export class KeeperRefused extends Error {
-  /**
-   * The pid of the process the input was for, as its keeper listed it when
-   * the session took it, when known: the process the session lets go of,
-   * and ends (session.ts `#refusedInput`). The id alone may name its next
-   * process by then.
-   */
-  readonly pid: number | undefined;
-  readonly procId: string;
-  readonly reason: string;
-  constructor(procId: string, reason: string, pid?: number) {
-    super(
-      `This session's process could not be reached: the process that keeps this machine's sessions running refused its input (${reason}).`
-    );
-    this.procId = procId;
-    this.reason = reason;
-    this.pid = pid;
+export class KeeperRefused extends Schema.TaggedError<KeeperRefused>()(
+  "KeeperRefused",
+  {
+    /**
+     * The pid of the process the input was for, as its keeper listed it when
+     * the session took it, when known: the process the session lets go of,
+     * and ends (session.ts `#refusedInput`). The id alone may name its next
+     * process by then.
+     */
+    pid: Schema.optional(Schema.Number),
+    procId: Schema.String,
+    reason: Schema.String,
+  }
+) {
+  override get message(): string {
+    return `This session's process could not be reached: the process that keeps this machine's sessions running refused its input (${this.reason}).`;
   }
 }
 
@@ -100,35 +109,24 @@ export const heldSessions = (procs: readonly SessiondProcInfo[]): number =>
   }).length;
 
 /**
- * How long a probe of the endpoint ({@link SessiondClient.connect}'s default)
- * may take before the agent reads the endpoint as not answering. Our choice:
- * a unix socket on the same machine answers in microseconds, and the ad-hoc
- * path needs a bound before it decides to spawn a replacement. What a
- * session's custody is decided by waits on the keeper's own word instead
- * ({@link keeperEnded}), and a reading of what every keeper holds gives each
- * {@link KEEPER_WELCOME_MS}.
- */
-const DIAL_TIMEOUT_MS = 2000;
-
-/**
- * How long a keeper's welcome is waited on before the keeper is read as not
- * answering: by the watchdog's dials (keeper-watchdog.ts), and by every
- * reading of what the keepers hold (keepers.ts `withKeepers`). The keeper
- * writes its welcome in the same turn of its loop as the accept, so a healthy
- * one answers in microseconds, and a keeper that is merely loaded (a GC
- * pause, a machine in swap) answers inside ten seconds.
+ * A keeper's welcome is its loop turning: it writes it in the same turn of
+ * its loop as the accept, so a healthy one answers in microseconds, and one
+ * merely loaded (a GC pause, a machine in swap) answers within seconds. A
+ * dial waits on it under the fleet's quiet spell (core bounded.ts
+ * `readWhileLive`, `QUIET_MS`), its connect's refusal is nobody there, and
+ * nothing else is its life: its CPU time would be, but a loop that spins
+ * writes no welcome either, and the watchdog (keeper-watchdog.ts) must tell
+ * that one from a keeper that turns. The keeper's pid is not known from its
+ * endpoint either.
  *
- * THE BOUND IS KEPT BY A TIMER IN THIS PROCESS'S LOOP, AND THAT LOOP STALLS
- * TOO. Under Bun (1.4.3) a timer that came due while the loop was busy runs
- * before the socket's data is read, so a welcome that arrived at once is not
- * seen: the dial is "no welcome within" however long the stall ran. With two
- * seconds, an agent whose loop stalled through them read a retiring keeper as
- * not answering 67 times in one log (the Mac, 2026-10-19, "no welcome within
- * 2077 ms" to 3375 ms, the keeper idle in `kevent64`), and each of those
- * readings of what the keepers hold was not known: the register's custody,
- * the heartbeat's, and the updater's look at which retiring keeper to remove.
+ * THE QUIET SPELL IS KEPT BY A TIMER IN THIS PROCESS'S LOOP, AND THAT LOOP
+ * STALLS TOO. Under Bun (1.4.3) a timer that came due while the loop was
+ * busy runs before the socket's data is read, so a welcome that arrived at
+ * once is not seen: core bounded.ts gives a held loop its catch-up for it.
+ * With two seconds, an agent whose loop stalled through them read a
+ * retiring keeper as not answering 67 times in one log (the Mac, 2026-10-19,
+ * "no welcome within 2077 ms" to 3375 ms, the keeper idle in `kevent64`).
  */
-export const KEEPER_WELCOME_MS = 10_000;
 
 /**
  * The keeper's connection ended before it answered: the keeper ended (the
@@ -138,14 +136,6 @@ export const KEEPER_WELCOME_MS = 10_000;
  */
 const keeperEnded = (what: string): Gone =>
   new Gone(`[sessiond] the keeper's connection ended before ${what}`);
-
-/**
- * How long the ad-hoc path waits for a freshly spawned sessiond to bind before
- * giving up. Our choice: a `bun` cold start plus a `listen()` is well under a
- * second on this fleet; 10 s is generous enough that a loaded machine still
- * wins, short enough that a broken install fails inside one spawn.
- */
-const ADHOC_START_TIMEOUT_MS = 10_000;
 
 /**
  * Is this process owned by a service manager?
@@ -179,18 +169,17 @@ export const serviceManaged = (
  * caller must not paper over it with an ad-hoc spawn, and the message is the
  * whole fix.
  */
-class SessiondUnavailableError extends Error {
-  readonly endpoint: string;
-
-  constructor(endpoint: string) {
-    super(
-      `[sessiond] nothing is listening on ${endpoint}, and this agent is service-managed — ` +
-        "refusing to ad-hoc spawn one (its children would land in the agent cgroup and die " +
-        "with the next agent restart). Install and start the unit: `cawco service install` " +
-        "then `systemctl --user start cawco-sessiond`."
+class SessiondUnavailableError extends Schema.TaggedError<SessiondUnavailableError>()(
+  "SessiondUnavailableError",
+  { endpoint: Schema.String }
+) {
+  override get message(): string {
+    return (
+      `[sessiond] nothing is listening on ${this.endpoint}, and this agent is service-managed — ` +
+      "refusing to ad-hoc spawn one (its children would land in the agent cgroup and die " +
+      "with the next agent restart). Install and start the unit: `cawco service install` " +
+      "then `systemctl --user start cawco-sessiond`."
     );
-    this.name = "SessiondUnavailableError";
-    this.endpoint = endpoint;
   }
 }
 
@@ -212,57 +201,63 @@ export interface KeeperDial {
 const WELCOME_LINE = /"type"\s*:\s*"welcome"/u;
 
 /**
- * One dial of the keeper, waiting `timeoutMs` for its welcome: what it
- * answered ({@link KeeperDial}), or unanswered; `accepted` says how far an
- * unanswered dial got (its connect completed, or did not).
+ * One dial of the keeper, its welcome waited on for the fleet's quiet spell
+ * (above): what it answered ({@link KeeperDial}), or unanswered; `accepted`
+ * says how far an unanswered dial got (its connect completed, or did not).
  */
-export const dialKeeper = async (
-  endpoint: string,
-  timeoutMs: number
-): Promise<{ dial: Bounded<KeeperDial>; accepted: boolean }> => {
+export const dialKeeper = Effect.fnUntraced(function* (
+  endpoint: string
+): Effect.fn.Return<{ dial: Bounded<KeeperDial>; accepted: boolean }> {
   let accepted = false;
-  const dial = await readWithin(
-    timeoutMs,
-    (signal) =>
-      new Promise<KeeperDial>((resolve) => {
-        // Listeners before the dial, as in core `answers`.
-        const socket = new Socket();
-        const lines = new LineSplitter();
-        const settle = (welcomed: boolean, detail: string): void => {
-          socket.destroy();
-          resolve({ welcomed, detail });
-        };
-        signal.addEventListener("abort", () => socket.destroy(), {
-          once: true,
-        });
-        socket.setEncoding("utf8");
-        socket.once("connect", () => {
-          accepted = true;
-        });
-        socket.on("data", (chunk: string) => {
-          const [first] = lines.push(chunk);
-          if (first !== undefined) {
-            settle(
-              WELCOME_LINE.test(first),
-              WELCOME_LINE.test(first)
-                ? "welcome"
-                : "first line was not a welcome"
-            );
-          }
-        });
-        socket.once("error", (error: NodeJS.ErrnoException) =>
-          settle(
-            false,
-            accepted
-              ? `accepted, then ${error.code ?? error.message}`
-              : `connect failed: ${error.code ?? error.message}`
-          )
+  const welcome = Effect.callback<KeeperDial>((resume) => {
+    // Listeners before the dial, as in core `answers`.
+    const socket = new Socket();
+    const lines = new LineSplitter();
+    const settle = (welcomed: boolean, detail: string): void => {
+      socket.destroy();
+      resume(Effect.succeed({ welcomed, detail }));
+    };
+    socket.setEncoding("utf8");
+    socket.once("connect", () => {
+      accepted = true;
+    });
+    socket.on("data", (chunk: string) => {
+      const [first] = lines.push(chunk);
+      if (first !== undefined) {
+        settle(
+          WELCOME_LINE.test(first),
+          WELCOME_LINE.test(first) ? "welcome" : "first line was not a welcome"
         );
-        socket.connect(endpoint);
-      })
+      }
+    });
+    socket.once("error", (error: NodeJS.ErrnoException) =>
+      settle(
+        false,
+        accepted
+          ? `accepted, then ${error.code ?? error.message}`
+          : `connect failed: ${error.code ?? error.message}`
+      )
+    );
+    socket.connect(endpoint);
+    // Let go once quiet: the dial ends with it.
+    return Effect.sync(() => socket.destroy());
+  });
+  // The welcome is the answer and the only sign of life (above).
+  const dial = yield* boundedWhileLive(() => welcome).pipe(
+    Effect.match({
+      onSuccess: (value): Bounded<KeeperDial> => ({
+        kind: "answered",
+        value,
+      }),
+      onFailure: ({ after, reason }): Bounded<KeeperDial> => ({
+        kind: "unanswered",
+        after,
+        reason,
+      }),
+    })
   );
   return { dial, accepted };
-};
+});
 
 /**
  * Defined only in the published package's bundle (scripts/build-binary.ts),
@@ -306,7 +301,7 @@ export const ensureSessiond = async (
   endpoint: string = sessiondEndpoint(),
   env: NodeJS.ProcessEnv = process.env
 ): Promise<void> => {
-  const there = await answers(endpoint, DIAL_TIMEOUT_MS);
+  const there = await answers(endpoint);
   switch (there.kind) {
     case "answered":
       if (there.value) {
@@ -318,13 +313,13 @@ export const ensureSessiond = async (
       // keeper there that is not turning is the watchdog's, never replaced
       // by a second one here.
       throw new Error(
-        `[sessiond] ${endpoint} did not complete a connect within ${DIAL_TIMEOUT_MS} ms; no keeper was started in its place`
+        `[sessiond] ${endpoint} did not complete a connect within ${secondsOf(there.after)} s; no keeper was started in its place`
       );
     default:
       unhandled("read", there);
   }
   if (serviceManaged(env)) {
-    throw new SessiondUnavailableError(endpoint);
+    throw new SessiondUnavailableError({ endpoint });
   }
 
   const { command, args } = adhocCommand();
@@ -335,22 +330,59 @@ export const ensureSessiond = async (
   });
   child.unref();
 
-  const deadline = Date.now() + ADHOC_START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const bound = await answers(endpoint, 250);
-    switch (bound.kind) {
-      case "answered":
-        if (bound.value) {
-          return;
-        }
-        break;
-      case "unanswered":
-        // Not bound yet as far as this one try saw: the next try asks again.
-        break;
-      default:
-        unhandled("read", bound);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  // Asked at once and again 50 ms after each answer, until it is bound: for
+  // as long as the keeper starting works (its CPU time, core bounded.ts
+  // `boundedWhileLive`), and no longer than it runs.
+  const bound = await runPromise(
+    boundedWhileLive((alive) =>
+      Effect.raceFirst(
+        lookUntil(
+          {
+            every: 50,
+            until: (listening: boolean) => listening,
+          },
+          fromPromise(async () => {
+            const asked = await answers(endpoint);
+            switch (asked.kind) {
+              case "answered":
+                return asked.value;
+              case "unanswered":
+                // Not bound yet as far as this one try saw: the next try asks again.
+                return false;
+              default:
+                return unhandled("read", asked);
+            }
+          })
+        ),
+        Effect.callback<never, EndedFirst>((resume, signal) => {
+          if (child.pid !== undefined) {
+            watchTreeCpu(child.pid, alive, signal);
+          }
+          const ended = (): void =>
+            resume(
+              Effect.fail(
+                new EndedFirst({ what: `${command} exited before it bound` })
+              )
+            );
+          if (child.exitCode !== null || child.signalCode !== null) {
+            ended();
+            return;
+          }
+          child.once("exit", ended);
+          child.once("error", ended);
+          return Effect.sync(() => {
+            child.off("exit", ended);
+            child.off("error", ended);
+          });
+        })
+      )
+    ).pipe(
+      Effect.map((looked) => looked.kind === "found"),
+      Effect.catchTag("Unanswered", () => Effect.succeed(false))
+    )
+  );
+  if (bound) {
+    return;
   }
   throw new Error(
     `[sessiond] spawned ${command} ${args.join(" ")} but it never bound ${endpoint}`
@@ -510,10 +542,7 @@ export class SessiondClient {
    * one: an ack can only come on this socket, and a caller left waiting on
    * one from a keeper that has gone waits for ever, without a word.
    */
-  readonly #acks = new Map<
-    string,
-    { resolve: (ack: SessiondAck) => void; reject: (error: Error) => void }
-  >();
+  readonly #acks = new Map<string, Deferred.Deferred<SessiondAck, Error>>();
   /**
    * Each unsettled mutation's hold on an agent restart: a message, an answer,
    * a signal or a start on its way into the keeper, which a restart now would
@@ -563,11 +592,11 @@ export class SessiondClient {
       this.#holds.clear();
       const pending = [...this.#acks.values()];
       this.#acks.clear();
-      for (const { reject } of pending) {
-        reject(keeperEnded("it answered"));
+      for (const acked of pending) {
+        Deferred.doneUnsafe(acked, Exit.fail(keeperEnded("it answered")));
       }
       for (const waiter of this.#welcomeWaiters.splice(0)) {
-        waiter.reject(keeperEnded("its listing came"));
+        waiter(Exit.fail(keeperEnded("its listing came")));
       }
       this.onClose.emit("close");
     });
@@ -577,64 +606,87 @@ export class SessiondClient {
   }
 
   /**
-   * A connection to the keeper at `endpoint`, its welcome given `timeoutMs`:
-   * answered with the connection; unanswered "timeout" when no welcome came
-   * in time, "dead" when the connection ended first ({@link Gone}). A
-   * refused dial (an errno) is thrown: an answered no. {@link dial} waits on
-   * the keeper's own word instead, which a wedged keeper reaches once the
+   * A connection to the keeper at `endpoint`, its welcome waited on for the
+   * fleet's quiet spell ({@link dialKeeper}'s note): answered with the
+   * connection; unanswered "timeout" when the keeper said nothing for it,
+   * "dead" when the connection ended first ({@link Gone}). A refused dial
+   * (an errno) is thrown: an answered no, nobody there. {@link dial} waits
+   * on the keeper's own word alone, which a wedged keeper reaches once the
    * watchdog ends it (keeper-watchdog.ts).
    */
   static connect(
-    endpoint: string = sessiondEndpoint(),
-    timeoutMs: number = DIAL_TIMEOUT_MS
+    endpoint: string = sessiondEndpoint()
   ): Promise<Bounded<SessiondClient>> {
-    return readWithin(timeoutMs, (signal) =>
-      SessiondClient.dial(endpoint, signal)
+    // The promise edge of a dial while the keeper may still answer: its end
+    // is "dead", a refusal rejects.
+    return runPromise(
+      boundedWhileLive(() =>
+        SessiondClient.dial(endpoint).pipe(
+          Effect.mapError((error) =>
+            error instanceof Gone
+              ? new EndedFirst({ what: error.message })
+              : error
+          )
+        )
+      ).pipe(
+        Effect.map((client): Bounded<SessiondClient> => ({
+          kind: "answered",
+          value: client,
+        })),
+        Effect.catchTag("Unanswered", ({ after, reason }) =>
+          Effect.succeed<Bounded<SessiondClient>>({
+            kind: "unanswered",
+            after,
+            reason,
+          })
+        )
+      )
     );
   }
 
   /**
    * One dial of the keeper at `endpoint`, waited on for the keeper's own
    * word: its welcome, its refusal (a thrown errno or capability refusal),
-   * its connection's end ({@link Gone}), or `signal`.
+   * its connection's end ({@link Gone}); its first word settles it, and
+   * interrupted, the socket is let go.
    */
-  static dial(endpoint: string, signal?: AbortSignal): Promise<SessiondClient> {
-    return new Promise((resolve, reject) => {
+  static dial(endpoint: string): Effect.Effect<SessiondClient, Error> {
+    return Effect.callback<SessiondClient, Error>((resume) => {
       // Same ordering rule as core `answers`: listeners before dial.
       const socket = new Socket();
-      signal?.addEventListener("abort", () => socket.destroy(), {
-        once: true,
-      });
       socket.once("error", (error) => {
-        reject(error);
+        resume(Effect.fail(error));
       });
       const client = new SessiondClient(socket);
       socket.connect(endpoint);
       // The accept's own welcome, first in line: nothing is sent before it.
-      client.#welcomeWaiters.push({
-        resolve: (welcome) => {
-          // §5: no compatible capability is a loud refusal, never a plausible lie.
-          if (!welcome.capabilities.includes(SESSIOND_V1)) {
-            socket.destroy();
-            reject(
+      client.#welcomeWaiters.push((answer) => {
+        if (Exit.isFailure(answer)) {
+          resume(Exit.failCause(answer.cause));
+          return;
+        }
+        const welcome = answer.value;
+        // §5: no compatible capability is a loud refusal, never a plausible lie.
+        if (!welcome.capabilities.includes(SESSIOND_V1)) {
+          socket.destroy();
+          resume(
+            Effect.fail(
               new Error(
                 `[sessiond] speaks ${welcome.capabilities.join(", ") || "(nothing)"}; this agent needs ${SESSIOND_V1}`
               )
-            );
-            return;
-          }
-          // The keeper holds the session limits before the connection carries
-          // anything else: a spawn sent on it after this is read after it.
-          openClients.add(client);
-          if (sessionLimits) {
-            client.sayLimits(sessionLimits);
-          }
-          resolve(client);
-        },
-        reject: (error) => {
-          reject(error);
-        },
+            )
+          );
+          return;
+        }
+        // The keeper holds the session limits before the connection carries
+        // anything else: a spawn sent on it after this is read after it.
+        openClients.add(client);
+        if (sessionLimits) {
+          client.sayLimits(sessionLimits);
+        }
+        resume(Effect.succeed(client));
       });
+      return Effect.sync(() => socket.destroy());
     });
   }
 
@@ -649,10 +701,9 @@ export class SessiondClient {
    * too, or its welcome would answer a `list()` that asked later. The
    * connection's end fails every one still waiting.
    */
-  readonly #welcomeWaiters: {
-    resolve: (welcome: SessiondWelcomeInfo) => void;
-    reject: (error: Error) => void;
-  }[] = [];
+  readonly #welcomeWaiters: ((
+    answer: Exit.Exit<SessiondWelcomeInfo, Error>
+  ) => void)[] = [];
 
   get epoch(): string | undefined {
     return this.#welcome?.epoch;
@@ -722,14 +773,17 @@ export class SessiondClient {
             );
           }
         }
-        this.#welcomeWaiters.shift()?.resolve(this.#welcome);
+        this.#welcomeWaiters.shift()?.(Exit.succeed(this.#welcome));
         return;
       }
       case "ack": {
         this.#holds.get(message.commandId)?.();
         this.#holds.delete(message.commandId);
-        this.#acks.get(message.commandId)?.resolve(message);
+        const acked = this.#acks.get(message.commandId);
         this.#acks.delete(message.commandId);
+        if (acked) {
+          Deferred.doneUnsafe(acked, Exit.succeed(message));
+        }
         return;
       }
       case "draining":
@@ -842,26 +896,25 @@ export class SessiondClient {
   #command(
     message: SessiondClientMessage & { commandId: string }
   ): Promise<SessiondAck> {
-    return new Promise((resolve, reject) => {
-      this.#acks.set(message.commandId, { resolve, reject });
-      this.#holds.set(
-        message.commandId,
-        holdRestart(
-          message.type === "spawn" ? "starting" : "write",
-          "procId" in message
-            ? `${message.type}:${message.procId}`
-            : message.type
-        )
-      );
-      try {
-        this.#send(message);
-      } catch (error) {
-        this.#acks.delete(message.commandId);
-        this.#holds.get(message.commandId)?.();
-        this.#holds.delete(message.commandId);
-        reject(error);
-      }
-    });
+    const acked = Deferred.makeUnsafe<SessiondAck, Error>();
+    this.#acks.set(message.commandId, acked);
+    this.#holds.set(
+      message.commandId,
+      holdRestart(
+        message.type === "spawn" ? "starting" : "write",
+        "procId" in message ? `${message.type}:${message.procId}` : message.type
+      )
+    );
+    try {
+      this.#send(message);
+    } catch (error) {
+      this.#acks.delete(message.commandId);
+      this.#holds.get(message.commandId)?.();
+      this.#holds.delete(message.commandId);
+      return Promise.reject(error);
+    }
+    // The promise edge of the wait for its ack.
+    return runPromise(Deferred.await(acked));
   }
 
   // -------------------------------------------------------------------- verbs
@@ -1021,18 +1074,18 @@ export class SessiondClient {
     this.#send({ type: "list" });
     // Its welcome is read by the death check in `#onMessage`, and by this
     // listener's `gone` when it does not list the child at all.
-    this.#welcomeWaiters.push({
-      resolve: (welcome) => {
-        if (
-          listener.gone &&
-          this.#subscriptions.get(procId)?.has(subscription) &&
-          !this.#toldExit.has(listener) &&
-          !welcome.procs.some((proc) => proc.procId === procId)
-        ) {
-          listener.gone();
-        }
-      },
-      reject: () => undefined,
+    // Read as the welcome is, before the next line: the connection's end
+    // instead is the listener's word.
+    this.#welcomeWaiters.push((answer) => {
+      if (
+        Exit.isSuccess(answer) &&
+        listener.gone &&
+        this.#subscriptions.get(procId)?.has(subscription) &&
+        !this.#toldExit.has(listener) &&
+        !answer.value.procs.some((proc) => proc.procId === procId)
+      ) {
+        listener.gone();
+      }
     });
     return () => {
       const held = this.#subscriptions.get(procId);
@@ -1044,16 +1097,31 @@ export class SessiondClient {
   }
 
   /** Ask again what is alive. Answered with a fresh `welcome`. */
-  list(): Promise<SessiondWelcomeInfo> {
-    // An ended connection failed its waiters as it closed: one queued now
-    // would wait for a welcome that never comes.
-    if (this.#closed) {
-      return Promise.reject(keeperEnded("this listing was asked"));
-    }
-    return new Promise((resolve, reject) => {
-      this.#send({ type: "list" });
-      this.#welcomeWaiters.push({ resolve, reject });
+  listed(): Effect.Effect<SessiondWelcomeInfo, Error> {
+    return Effect.suspend(() => {
+      // An ended connection failed its waiters as it closed: one queued now
+      // would wait for a welcome that never comes.
+      if (this.#closed) {
+        return Effect.fail(keeperEnded("this listing was asked"));
+      }
+      try {
+        this.#send({ type: "list" });
+      } catch (error) {
+        return Effect.fail(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      }
+      const listed = Deferred.makeUnsafe<SessiondWelcomeInfo, Error>();
+      this.#welcomeWaiters.push((answer) =>
+        Deferred.doneUnsafe(listed, answer)
+      );
+      return Deferred.await(listed);
     });
+  }
+
+  /** The promise edge of {@link listed}. */
+  list(): Promise<SessiondWelcomeInfo> {
+    return runPromise(this.listed());
   }
 
   close(): void {
@@ -1063,27 +1131,48 @@ export class SessiondClient {
 }
 
 /** sessiond refused a command; `reason` is the keeper's own words. */
-class SessiondRefusal extends Error {
-  readonly reason: string;
-  constructor(verb: string, reason: string) {
-    super(
-      `The process that keeps this machine's sessions running refused "${verb}": ${reason}`
-    );
-    this.reason = reason;
+class SessiondRefusal extends Schema.TaggedError<SessiondRefusal>()(
+  "SessiondRefusal",
+  { verb: Schema.String, reason: Schema.String }
+) {
+  override get message(): string {
+    return `The process that keeps this machine's sessions running refused "${this.verb}": ${this.reason}`;
   }
 }
 
 /** The keeper's own words for why a command did not go, however it failed. */
-export const refusalReason = (error: unknown): string => {
+const refusalReason = (error: unknown): string => {
   if (error instanceof SessiondRefusal) {
     return error.reason;
   }
   return error instanceof Error ? error.message : String(error);
 };
 
+/**
+ * The keeper refused a write to `procId`, whose process is `pid` when
+ * known: its {@link KeeperRefused}, said in the log. Its caller tells the
+ * session and throws it.
+ */
+export const writeRefused = (
+  procId: string,
+  error: unknown,
+  pid: number | undefined
+): KeeperRefused => {
+  const refusal = new KeeperRefused({
+    procId,
+    reason: refusalReason(error),
+    pid,
+  });
+  console.warn(`[sessiond] ${procId}: write refused: ${refusal.reason}`);
+  return refusal;
+};
+
 const assertApplied = (ack: SessiondAck, verb: string): void => {
   if (ack.stage === "failed") {
-    throw new SessiondRefusal(verb, ack.reason ?? "no reason given");
+    throw new SessiondRefusal({
+      verb,
+      reason: ack.reason ?? "no reason given",
+    });
   }
 };
 
@@ -1355,7 +1444,7 @@ export const sessiondBridge = (
     if (refusal) {
       return;
     }
-    refusal = new KeeperRefused(procId, reason, childPid);
+    refusal = new KeeperRefused({ procId, reason, pid: childPid });
     refused(refusal);
     events.emit("error", refusal);
   };

@@ -73,9 +73,9 @@
 import type { ActionState } from "@cawco/core/actions";
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import { BROWSER_ASK_TOOL } from "@cawco/core/ask-tools";
-import { readWithin } from "@cawco/core/bounded";
+import { fetchHeard } from "@cawco/core/bounded";
 import { SHELL_TOOLS } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
+import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk, PermissionRequestFrame } from "@cawco/core/frames";
 import { harnessName } from "@cawco/core/harness/kinds";
@@ -86,17 +86,15 @@ import { DESK_ACK_MS, type DeskAlertFrame } from "@cawco/core/notifications";
 import {
   DELEGATE_TYPE_PROPOSAL_TOOL,
   DESIGN_PROPOSAL_TOOL,
-  MEMORY_PROPOSAL_TOOL,
   PROJECT_SETTINGS_TOOL,
 } from "@cawco/core/permission-presentation";
-import type { InstanceRow } from "@cawco/core/protocol";
+import { type InstanceRow, personsOwn } from "@cawco/core/protocol";
 import { questionsOf } from "@cawco/core/question";
 import type { TurnWakes } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { PermissionRequestFrameSchema } from "@cawco/core/stored-shapes";
 import { DAY_MS, secondsOf } from "@cawco/core/time";
 import { firstLine } from "@cawco/core/tool-presentation";
-import { unhandled } from "@cawco/core/unhandled";
-import { artifactWords } from "@cawco/core/words/artifacts";
 import { configurePage } from "@cawco/core/words/configure";
 import { contactWords } from "@cawco/core/words/contact";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -106,6 +104,7 @@ import { mcpWords } from "@cawco/core/words/mcp";
 import { pairingWords } from "@cawco/core/words/pairing";
 import { presenceLogWords } from "@cawco/core/words/presence-log";
 import { checkWords } from "@cawco/core/words/routine-check";
+import { Effect } from "effect";
 import { Elysia, problem, t } from "elysia";
 import { z } from "zod";
 import { isProjectConversation } from "./caw";
@@ -130,6 +129,7 @@ import {
   turnCollapseId,
   waitFlagCollapseId,
 } from "./notifications";
+import { talksWithPerson } from "./roles";
 import type { Decided } from "./settling-answers";
 import type { TaskEvent } from "./tasks";
 
@@ -149,7 +149,6 @@ const BURST_MS = 30_000;
 const COVER_KEPT_MS = DAY_MS;
 /** An undelivered push is worth nothing after a day. */
 const EXPIRY_S = 24 * 60 * 60;
-const REQUEST_TIMEOUT_MS = 10_000;
 /** At most one background push per device in this window (Apple: "two or three per hour"). */
 const BACKGROUND_GAP_MS = 20 * 60_000;
 
@@ -184,6 +183,7 @@ export const PUSH_CATEGORIES = {
 const BROWSER_ASK_BODY = "Needs you in the browser";
 
 /** A question with more options than this is opened to be answered: three and "Other…" fill the four actions a category shows. */
+// @limit external: a notification category holds up to four custom actions, so three options and "Other…" (Apple, Local and Remote Notification Programming Guide, https://developer.apple.com/library/archive/documentation/NetworkingInternet/Conceptual/RemoteNotificationsPG/SupportingNotificationsinYourApp.html)
 const MAX_INLINE_OPTIONS = 3;
 
 /**
@@ -198,9 +198,7 @@ const TURN_ENDED = "Finished its turn";
 const SENT_YOU = "Sent you a message";
 /** A failed session's visible body: the reason goes sealed. */
 const FAILED = "Failed";
-/** A memory proposal's visible title (memory.ts): what it is, its project under it. */
-const MEMORY_PROPOSAL_NAME = "Memory proposal";
-/** Caw's delegate type proposal's visible title (memory.ts): what it is, its project under it. */
+/** Caw's delegate type proposal's visible title (type-proposals.ts): what it is, its project under it. */
 const DELEGATE_TYPE_PROPOSAL_NAME = "Delegate type proposal";
 /** A design proposal's visible title (design-system.ts): what it is, its project under it. */
 const DESIGN_PROPOSAL_NAME = "Design system change";
@@ -224,8 +222,7 @@ type PushData =
       machineId: string;
       /**
        * The session whose pane the ask is drawn in when it is not its own
-       * (a memory curator run's proposal): a tap opens that session at the
-       * card. Null otherwise.
+       * (a delegate type proposal): a tap opens that session at the card. Null otherwise.
        */
       originInstanceId: string | null;
       projectId: string | null;
@@ -547,6 +544,7 @@ const sentLine = (
 };
 
 /** Cawrier refuses a payload over APNs' 4096 bytes (apps/cawrier `MAX_PAYLOAD_BYTES`). */
+// @limit external: APNs' payload, 4,096 bytes (https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification)
 const MAX_PAYLOAD_BYTES = 4096;
 /** AES-GCM's IV and tag around the ciphertext: CryptoKit's `SealedBox.combined`. */
 const IV_BYTES = 12;
@@ -801,50 +799,52 @@ const cawrierSilent = (after: number): string =>
  * APNs' reason it passed on; status 0 is no HTTP answer, its reason saying
  * when that was no answer in time.
  */
-const post = async (
+const post = (
   device: PushDeviceRow,
   body: () => Promise<PushBody>
-): Promise<{ status: number; reason: string | null }> => {
-  try {
-    const sent = JSON.stringify({
-      pairingId: device.pairingId,
-      expiration: Math.floor(Date.now() / 1000) + EXPIRY_S,
-      ...(await body()),
-    });
-    const asked = await readWithin(REQUEST_TIMEOUT_MS, async (signal) => {
-      const response = await fetch(`${CAWRIER}/v1/push`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${device.secret}`,
-          "content-type": "application/json",
-        },
-        body: sent,
-        signal,
+): Effect.Effect<{ status: number; reason: string | null }> =>
+  Effect.tryPromise(body).pipe(
+    Effect.flatMap((made) => {
+      const sent = JSON.stringify({
+        pairingId: device.pairingId,
+        expiration: Math.floor(Date.now() / 1000) + EXPIRY_S,
+        ...made,
       });
-      if (response.ok) {
-        return { status: response.status, reason: null };
-      }
-      const read = CAWRIER_REFUSAL.safeParse(
-        await response.json().catch(() => ({}))
+      return boundedWhileLive((alive) =>
+        Effect.tryPromise(async (signal) => {
+          const response = await fetchHeard(
+            `${CAWRIER}/v1/push`,
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${device.secret}`,
+                "content-type": "application/json",
+              },
+              body: sent,
+              signal,
+            },
+            alive
+          );
+          if (response.ok) {
+            return { status: response.status, reason: null };
+          }
+          const read = CAWRIER_REFUSAL.safeParse(
+            await response.json().catch(() => ({}))
+          );
+          const answer = read.success ? read.data : {};
+          return {
+            status: response.status,
+            reason: answer.reason ?? answer.error ?? null,
+          };
+        })
       );
-      const answer = read.success ? read.data : {};
-      return {
-        status: response.status,
-        reason: answer.reason ?? answer.error ?? null,
-      };
-    });
-    switch (asked.kind) {
-      case "answered":
-        return asked.value;
-      case "unanswered":
-        return { status: 0, reason: cawrierSilent(asked.after) };
-      default:
-        unhandled("read", asked);
-    }
-  } catch {
-    return { status: 0, reason: null };
-  }
-};
+    }),
+    Effect.catchTag("Unanswered", ({ after }) =>
+      Effect.succeed({ status: 0, reason: cawrierSilent(after) })
+    ),
+    // No HTTP answer: status 0, with no reason to give.
+    Effect.orElseSucceed(() => ({ status: 0, reason: null }))
+  );
 
 /**
  * Removes a device: Cawrier wipes its pairing first, which frees the
@@ -852,26 +852,29 @@ const post = async (
  * the hub still forgets the device and logs why; the seat then frees itself
  * at the pairing's alarm. False when no device has that pairing.
  */
-const removeDevice = async (
+const removeDevice = (
   db: DbShape,
   pairingId: string
-): Promise<boolean> => {
+): Effect.Effect<boolean> => {
   const device = db.push.devices().find((row) => row.pairingId === pairingId);
   if (!device) {
-    return false;
+    return Effect.succeed(false);
   }
-  let why: string | undefined;
-  try {
-    const asked = await readWithin(REQUEST_TIMEOUT_MS, async (signal) => {
-      const response = await fetch(`${CAWRIER}/v1/unenroll`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${device.secret}`,
-          "content-type": "application/json",
+  return boundedWhileLive((alive) =>
+    Effect.tryPromise(async (signal) => {
+      const response = await fetchHeard(
+        `${CAWRIER}/v1/unenroll`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${device.secret}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ pairingId }),
+          signal,
         },
-        body: JSON.stringify({ pairingId }),
-        signal,
-      });
+        alive
+      );
       if (response.status === 204) {
         return;
       }
@@ -880,26 +883,25 @@ const removeDevice = async (
       );
       const answer = read.success ? read.data : {};
       return `Cawrier answered ${response.status} ${answer.error ?? ""}`;
-    });
-    switch (asked.kind) {
-      case "answered":
-        why = asked.value;
-        break;
-      case "unanswered":
-        why = cawrierSilent(asked.after);
-        break;
-      default:
-        unhandled("read", asked);
-    }
-  } catch (error) {
-    why = `Cawrier not reached: ${error instanceof Error ? error.message : String(error)}`;
-  }
-  if (why) {
-    console.warn(
-      `[push] ${device.name}: unenroll — ${why}; removed here, its seat frees at the pairing's alarm`
-    );
-  }
-  return db.push.dropDevice(pairingId);
+    })
+  ).pipe(
+    Effect.catchTag("Unanswered", ({ after }) =>
+      Effect.succeed(cawrierSilent(after))
+    ),
+    Effect.catch(({ cause }) =>
+      Effect.succeed(
+        `Cawrier not reached: ${cause instanceof Error ? cause.message : String(cause)}`
+      )
+    ),
+    Effect.map((why) => {
+      if (why) {
+        console.warn(
+          `[push] ${device.name}: unenroll — ${why}; removed here, its seat frees at the pairing's alarm`
+        );
+      }
+      return db.push.dropDevice(pairingId);
+    })
+  );
 };
 
 export const createPush = ({
@@ -966,18 +968,20 @@ export const createPush = ({
    * every clear so far. `replacing` are the ids of what it takes the place
    * of, carried with them: the device takes those down as the hub's doing.
    */
-  const deliver = async (
+  const deliver = Effect.fnUntraced(function* (
     notification: Notification,
     to?: PushDeviceRow[],
     replacing: readonly string[] = []
-  ): Promise<PushOutcome[]> => {
+  ) {
     const devices = to ?? awake();
     const count = notifications.clearCount();
     const cleared = [...new Set([...replacing, ...notifications.carried()])];
     const plaintext = plaintextOf(notification, cleared);
-    return await Promise.all(
-      devices.map(async (device): Promise<PushOutcome> => {
-        const { status, reason } = await post(device, async () => ({
+    // Every device at once, each settled as its own answer lands.
+    return yield* Effect.forEach(
+      devices,
+      Effect.fnUntraced(function* (device): Effect.fn.Return<PushOutcome> {
+        const { status, reason } = yield* post(device, async () => ({
           collapseId: notification.collapseId,
           payload: payloadOf(
             notification,
@@ -990,9 +994,10 @@ export const createPush = ({
           told.set(device.pairingId, count);
         }
         return { name: device.name, status, reason, pruned };
-      })
+      }),
+      { concurrency: "unbounded" }
     );
-  };
+  });
 
   /** Sends now; a push already shown under its collapse id is replaced by it (`apns-collapse-id`). */
   const replace = (
@@ -1002,10 +1007,9 @@ export const createPush = ({
     if (awake().length > 0) {
       notifications.shown(notification.collapseId);
     }
-    deliver(notification, undefined, replacing).catch((error: unknown) =>
-      console.warn(
-        `[push] ${notification.collapseId}: ${error instanceof Error ? error.message : String(error)}`
-      )
+    lifetime.fork(
+      `push ${notification.collapseId} replaced`,
+      deliver(notification, undefined, replacing)
     );
   };
 
@@ -1246,7 +1250,7 @@ export const createPush = ({
       atDesk.set(id, item);
       alertDesk(tab, item);
       console.log(
-        `[notify] ${presenceLogWords.heldAtDesk(id)}; shown on tab ${tab.slice(0, 8)}`
+        `[notify] ${presenceLogWords.heldAtDesk(id)}; shown on tab ${shortId(tab)}`
       );
     }
     return going;
@@ -1268,7 +1272,7 @@ export const createPush = ({
       timer: lifetime.after("push desk ack missed", DESK_ACK_MS, () => {
         unanswered.delete(id);
         console.log(
-          `[notify] push ${id}: tab ${tab.slice(0, 8)} did not answer its desk alert in ${DESK_ACK_MS / 1000} s; it is no longer an alert target`
+          `[notify] push ${id}: tab ${shortId(tab)} did not answer its desk alert in ${DESK_ACK_MS / 1000} s; it is no longer an alert target`
         );
         notifications.dropDeskTab(tab);
         deskOn(id);
@@ -1306,9 +1310,7 @@ export const createPush = ({
         ? notifications.deskTab()
         : undefined;
     if (tab) {
-      console.log(
-        `[notify] push ${id}: shown on tab ${tab.slice(0, 8)} instead`
-      );
+      console.log(`[notify] push ${id}: shown on tab ${shortId(tab)} instead`);
       alertDesk(tab, item);
       return;
     }
@@ -1338,7 +1340,7 @@ export const createPush = ({
       return;
     }
     console.log(
-      `[notify] push ${collapseId}: tab ${clientId.slice(0, 8)} can't show a desktop notification; it is no longer an alert target`
+      `[notify] push ${collapseId}: tab ${shortId(clientId)} can't show a desktop notification; it is no longer an alert target`
     );
     notifications.dropDeskTab(clientId);
     deskOn(collapseId);
@@ -1454,11 +1456,17 @@ export const createPush = ({
         if (open === burst) {
           open = undefined;
         }
-        detach(goOut(burst, null), "needs-you push");
+        lifetime.fork(
+          "needs-you push",
+          Effect.tryPromise(() => goOut(burst, null))
+        );
       }
     );
     if (item.ask) {
-      detach(goOut(burst, item), "ask push");
+      lifetime.fork(
+        "ask push",
+        Effect.tryPromise(() => goOut(burst, item))
+      );
     }
   };
 
@@ -1554,7 +1562,7 @@ export const createPush = ({
    * One background push to a device, carrying the whole cleared set, when it
    * has clears it was not handed yet (a visible push since hands them too).
    */
-  const background = async (pairingId: string): Promise<void> => {
+  const background = Effect.fnUntraced(function* (pairingId: string) {
     const device = awake().find((row) => row.pairingId === pairingId);
     const count = notifications.clearCount();
     if (!device || (told.get(pairingId) ?? 0) >= count) {
@@ -1565,7 +1573,7 @@ export const createPush = ({
       return;
     }
     backgroundAt.set(pairingId, Date.now());
-    const { status, reason } = await post(device, async () => ({
+    const { status, reason } = yield* post(device, async () => ({
       pushType: "background",
       payload: { aps: { "content-available": 1 }, cawco: { cleared } },
     }));
@@ -1573,7 +1581,7 @@ export const createPush = ({
     if (status === 200) {
       told.set(pairingId, count);
     }
-  };
+  });
 
   /** Ids cleared: each awake device gets a background push now, or when its gap since the last is out. */
   notifications.onCleared(() => {
@@ -1590,7 +1598,7 @@ export const createPush = ({
         pairingId,
         lifetime.after("push pairing queue", wait, () => {
           queued.delete(pairingId);
-          detach(background(pairingId), "background push");
+          lifetime.fork("background push", background(pairingId));
         })
       );
     }
@@ -1658,8 +1666,8 @@ export const createPush = ({
   };
 
   /**
-   * An ask's visible title: a memory proposal and a project setting by what
-   * they are ("Memory proposal", "Project setting"), never by what they say;
+   * An ask's visible title: a proposal and a project setting by what they
+   * are ("Delegate type proposal", "Project setting"), never by what they say;
    * any other by its session ({@link askName}).
    */
   const askTitle = (
@@ -1667,9 +1675,6 @@ export const createPush = ({
     payload: Partial<PermissionRequestFrame>,
     instanceId: string
   ): string => {
-    if (payload.toolName === MEMORY_PROPOSAL_TOOL) {
-      return MEMORY_PROPOSAL_NAME;
-    }
     if (payload.toolName === DELEGATE_TYPE_PROPOSAL_TOOL) {
       return DELEGATE_TYPE_PROPOSAL_NAME;
     }
@@ -1682,98 +1687,14 @@ export const createPush = ({
     return askName(row, instanceId);
   };
 
-  /** How many of an artifact's pins ask the person, as its Needs-you item counts them. */
-  const askingOf = (need: ArtifactNeed): number => {
-    const reason = need.pending.find((one) => one.kind === "answer");
-    return reason?.kind === "answer" ? reason.count : 0;
-  };
-
-  /** By artifact: how many asking pins its push says ({@link Push.pinAsked}), while it stands. */
-  const pinCounts = new Map<string, number>();
-
-  /**
-   * An artifact's push for `count` pins asking: one alone says the reply
-   * `text`'s first line, sealed; several say how many. About no session for
-   * the gate, as {@link artifactLeft}.
-   */
-  const pinArrival = (
-    need: ArtifactNeed,
-    count: number,
-    text?: string
-  ): Arrival => {
-    const many = artifactWords.newAnswers(count);
-    const project = projectName(need.project);
-    return {
-      ask: false,
-      instanceId: null,
-      landedAt: new Date(),
-      still: () => artifactWaiting(need.artifactId, need.raisedAt),
-      notification: {
-        shown: alertOf(
-          sessionName(need.instanceId) ?? "A session",
-          project,
-          many
-        ),
-        sealed: alertOf(
-          need.title,
-          project,
-          count === 1 && text ? (firstLine(text) ?? many) : many
-        ),
-        category: PUSH_CATEGORIES.taskOpenOnly,
-        collapseId: artifactCollapseId(need.artifactId),
-        group: need.artifactId,
-        data: {
-          kind: "artifact",
-          artifactId: need.artifactId,
-          instanceId: need.instanceId,
-          machineId: need.machineId,
-          projectId: need.project,
-        },
-      },
-    };
-  };
-
-  /**
-   * Artifact `artifactId`'s pins asking fell from `was` to `count` (`need`
-   * its item now; none once it left the lane, whose `left` takes its push
-   * down): its push still in the open burst goes out with the new count;
-   * one shown alone is replaced quietly, or taken down at 0.
-   */
-  const pinsFell = (
-    artifactId: string,
-    was: number,
-    count: number,
-    need: ArtifactNeed | undefined
-  ): void => {
-    const id = artifactCollapseId(artifactId);
-    if (count === 0) {
-      pinCounts.delete(artifactId);
-      open?.items.delete(id);
-      if (need && alone.has(id)) {
-        console.log(`[notify] push ${id}: no pin asks any more, taken down`);
-        notifications.clear([id], "settled");
-      }
-      return;
-    }
-    pinCounts.set(artifactId, count);
-    if (!need) {
-      return;
-    }
-    const next = pinArrival(need, count);
-    if (open?.items.has(id)) {
-      console.log(
-        `[notify] push ${id}: ${was} pins asked, now ${count}; goes out so with ${open.id}`
-      );
-      open.items.set(id, next);
-    } else if (alone.has(id)) {
-      console.log(
-        `[notify] push ${id}: ${was} pins asked, now ${count}; replaced quietly`
-      );
-      replace({ ...next.notification, quiet: true });
-    }
-  };
-
   return {
+    /**
+     * The promise edge of a device's removal: Cawrier wipes its pairing,
+     * then the hub forgets it (see removeDevice). False when no device has
+     * that pairing.
+     */
+    removeDevice: (pairingId: string): Promise<boolean> =>
+      lifetime.run(removeDevice(db, pairingId)),
     /**
      * A session is blocked on you: a permission or a question.
      * Call wherever the ask reaches the operator; a request is pushed once
@@ -1843,49 +1764,6 @@ export const createPush = ({
       });
     },
 
-    /**
-     * The agent's reply on a pin of an artifact asks the person something
-     * (artifacts service `commentReply`, `asks`), and `need` is the
-     * artifact's Needs-you item now. One notification per artifact: under
-     * its collapse id (the desk tab's tag, `renotify` set) and with its id as
-     * APNs' `thread-id`, so its pushes group per artifact and a later one
-     * takes the earlier's place. Replies landing within the burst's window
-     * ({@link QUIET_MS} after the last, at most {@link BURST_MS}) are one
-     * arrival, the newest, saying how many pins ask; one reply alone says
-     * its first line, sealed. Routed as any item: the person gate shows it on
-     * their desk tab while they are at one. About no session for the gate,
-     * as {@link artifactLeft}: a look at the artifact, or every pin
-     * answered, takes it down.
-     */
-    pinAsked(need: ArtifactNeed, text: string): void {
-      const count = askingOf(need);
-      pinCounts.set(need.artifactId, count);
-      console.log(
-        `[push] ${artifactCollapseId(need.artifactId)}: a pin asks the person (${count} asking), arrives`
-      );
-      arrive(pinArrival(need, count, text), false);
-    },
-
-    /**
-     * Needs you's artifacts as they stand now (artifacts/lane.ts, at each
-     * change), unparked. An artifact whose pins asking fell below what its
-     * push says (the person replied on one, or resolved it) has that push
-     * brought to the new count, as an answered ask's burst push is: still
-     * waiting in the open burst, it goes out with the new count; shown
-     * alone on the device, it is replaced quietly (no sound, passive) under
-     * the same collapse id, or taken down at 0 while the artifact stays in
-     * the lane for something else (one that left is the lane's `left`).
-     */
-    needsNow(needs: readonly ArtifactNeed[]): void {
-      for (const [artifactId, was] of pinCounts) {
-        const need = needs.find((one) => one.artifactId === artifactId);
-        const count = need ? askingOf(need) : 0;
-        if (count < was) {
-          pinsFell(artifactId, was, count, need);
-        }
-      }
-    },
-
     /** An ask left the pending list: a later ask can never reuse its id, so its mark goes. */
     onSettled(requestId: string): void {
       asked.delete(requestId);
@@ -1906,7 +1784,8 @@ export const createPush = ({
      * A session's turn ended with its result, and no standing instruction
      * answered it (server.ts, at the turn's end; a turn cut by a restart has
      * no result and never comes here). Pushes when the session is one the
-     * owner started: top level, not a delegate or a continuation's worker; not stopped by them; and
+     * person's own that talks with them (core `personsOwn`, roles.ts
+     * `talksWithPerson`: no work item, no triage); not stopped by them; and
      * waiting on them, not on work of its own ({@link ownWork}, read as the
      * turn ends): that work's end starts its next turn, and the end of the
      * turn that leaves it waiting on nothing pushes. A `silent` turn (it
@@ -1935,12 +1814,7 @@ export const createPush = ({
       const own = ownWork(instanceId, wakes);
       lifetime.after("push look grace", LOOK_GRACE_MS, () => {
         const [row] = db.getInstancesByIds([instanceId]);
-        if (
-          !row ||
-          row.parentInstanceId ||
-          row.workItemId ||
-          row.kind === "summariser"
-        ) {
+        if (!(row && personsOwn(row) && talksWithPerson(row))) {
           return;
         }
         if (left && artifactLeft(row, left, endedAt)) {
@@ -2076,7 +1950,10 @@ export const createPush = ({
             },
           });
         });
-      detach(alerted, "attempt push");
+      lifetime.fork(
+        "attempt push",
+        Effect.tryPromise(() => alerted)
+      );
     },
 
     /**
@@ -2326,12 +2203,7 @@ export const createPush = ({
      */
     sessionFailed(instanceId: string, reason: string): void {
       const [row] = db.getInstancesByIds([instanceId]);
-      if (
-        !row ||
-        row.parentInstanceId ||
-        row.workItemId ||
-        row.kind === "summariser"
-      ) {
+      if (!(row && personsOwn(row) && talksWithPerson(row))) {
         return;
       }
       arrive(
@@ -2603,27 +2475,29 @@ export const createPush = ({
       notifications.clear([pairingCollapseId(userCode)], "settled");
     },
 
-    /** A test: a push to the devices given, quiet ones too. */
+    /** A test: a push to the devices given, quiet ones too; the promise edge of its delivery. */
     async test(devices: PushDeviceRow[]): Promise<{ outcomes: PushOutcome[] }> {
       return {
-        outcomes: await deliver(
-          {
-            shown: alertOf(
-              "Test from Caw",
-              null,
-              "Notifications work. When an agent needs you, it arrives like this."
-            ),
-            sealed: alertOf(
-              "Test from Caw",
-              null,
-              "Notifications work, end to end encrypted. When an agent needs you, it arrives like this."
-            ),
-            category: PUSH_CATEGORIES.test,
-            collapseId: "test",
-            group: "test",
-            data: { kind: "test" },
-          },
-          devices
+        outcomes: await lifetime.run(
+          deliver(
+            {
+              shown: alertOf(
+                "Test from Caw",
+                null,
+                "Notifications work. When an agent needs you, it arrives like this."
+              ),
+              sealed: alertOf(
+                "Test from Caw",
+                null,
+                "Notifications work, end to end encrypted. When an agent needs you, it arrives like this."
+              ),
+              category: PUSH_CATEGORIES.test,
+              collapseId: "test",
+              group: "test",
+              data: { kind: "test" },
+            },
+            devices
+          )
         ),
       };
     },
@@ -2691,7 +2565,7 @@ export const pushRoutes = (db: DbShape, push: Push) =>
             })
     )
     .delete("/api/push/devices/:id", async ({ params }) =>
-      (await removeDevice(db, params.id))
+      (await push.removeDevice(params.id))
         ? { ok: true }
         : problem(404, {
             code: "device-no-longer-registered",
@@ -2741,7 +2615,7 @@ export const pushRoutes = (db: DbShape, push: Push) =>
           pairingId: body.pairingId,
           secret: body.secret,
           key: body.key,
-          name: body.name.trim().slice(0, 120) || "iPhone",
+          name: body.name.trim() || "iPhone",
           platform: body.platform,
           quiet: body.quiet,
         });
@@ -2753,6 +2627,6 @@ export const pushRoutes = (db: DbShape, push: Push) =>
       { ...hidden, body: t.Object({ pairingId: t.String() }) },
       async ({ body }) => ({
         ok: true,
-        removed: await removeDevice(db, body.pairingId),
+        removed: await push.removeDevice(body.pairingId),
       })
     );

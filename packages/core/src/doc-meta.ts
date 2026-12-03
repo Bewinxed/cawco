@@ -91,12 +91,12 @@ export interface ArtifactChanges {
  * label alone. The anchor is what the person's look is kept by.
  */
 export interface ChangedItem {
-  /** Its words now, whole (up to {@link CHANGE_WORDS_MOST}); `label` when it has none past its label. */
+  /** Its words now, whole; `label` when it has none past its label. */
   after?: string;
   anchor: string;
   /** Whether the agent answered its pin in the revision that changed it (a reply in its thread since the revision before). */
   answered?: boolean;
-  /** Its words, whole (up to {@link CHANGE_WORDS_MOST}), when the person last looked; none when it was put in. */
+  /** Its words, whole, when the person last looked; none when it was put in. */
   before?: string;
   /** What it is, by name ("Headline", "Button": core pin-name.ts `elementName`). */
   element?: string;
@@ -192,6 +192,13 @@ export interface DocMeta {
   programDir: string;
   /** A decision page's: the machine that folder is on. */
   programMachine: string;
+  /**
+   * A decision page's: the reach its work folder was read with, its place's
+   * own sessions' (hub place-reads.ts `folderAt`): the clone bounding it,
+   * when one does, and its project. None for a folder named on a machine,
+   * which its reviser reads as itself.
+   */
+  programReach: [{ id: string; path: string } | null, string | null];
   /** A project page's last commit into the project's folder. */
   promoted: ArtifactPromotion;
   /** The agent's closes of its questions, by question key: the hub's alone to write. */
@@ -270,6 +277,7 @@ export const META_WRITERS = {
   placer: "hub",
   programDir: "hub",
   programMachine: "hub",
+  programReach: "hub",
   promoted: "hub",
   questionsClosed: "hub",
   reading: "hub",

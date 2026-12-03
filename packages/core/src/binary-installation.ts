@@ -3,6 +3,7 @@ import type { Dirent } from "node:fs";
 import { readdir, readlink, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
 import { AGENT_BUNDLE, AGENT_BUNDLE_EXECUTABLE } from "./agent-bundle";
 import type { BinaryUpdateState } from "./binary-updates";
@@ -90,7 +91,13 @@ export const readInstallation = (): Promise<BinaryInstallation | undefined> =>
 export const readUpdateState = (): Promise<BinaryUpdateState | undefined> =>
   readRecord(updateStatePath(), BinaryUpdateStateSchema);
 
-/** The signed manifest of the build this process is running, as the installer or the updater staged it. */
+/**
+ * The signed manifest of the build this process is running, as the installer
+ * or the updater staged it. A build placed by hand (a branch's) has none, so
+ * it cannot update: once the channel offers a newer version, write one from
+ * the base build's manifest with `version` and `commit` set to the branch
+ * build's.
+ */
 export async function readRunningManifest(): Promise<ReleaseManifest> {
   const manifest = await readRecord(
     join(versionDirectory(runtimeVersion), "release.json"),
@@ -236,6 +243,20 @@ export const helperIsLive = async (): Promise<boolean> =>
   (await liveHelper()) !== undefined;
 
 /**
+ * Whether this machine may yet run the build before the one this process
+ * runs from: a trial is open, an update helper is applying or rolling back,
+ * or this build's trial ended undecided (`unconfirmedVersion`), the rule the
+ * agent's prune at start keeps the build before by (agent binary-update.ts
+ * `#pruneAtStart`). What this build moved on disk keeps the form the build
+ * before reads until it answers no. A machine with no installation (run
+ * from source) has no build before: no.
+ */
+export const buildBeforeMayReturn = async (): Promise<boolean> =>
+  (await readTrial()) !== undefined ||
+  (await helperIsLive()) ||
+  (await readUpdateState())?.unconfirmedVersion === runtimeVersion;
+
+/**
  * The phases in which the update state's `availableVersion` is a build staged
  * under `versions/` for an install that has not reached its helper's lock:
  * waiting for work in flight or for its moment (`ready`), for a keeper's
@@ -253,6 +274,7 @@ const STAGED_PHASES: ReadonlySet<BinaryUpdateState["phase"]> = new Set([
  * installed before it, in `versions/`, in `runtime/` and, on the hub's
  * machine, in the hub's archive cache ({@link hubReleasesDir}).
  */
+// @limit measured: the installed build and the one before it, which a rollback goes to
 const KEPT_INSTALLS = 2;
 
 /**
@@ -264,6 +286,7 @@ const KEPT_INSTALLS = 2;
  * stable's do not sort by when they went on.
  */
 const installOrderPath = (): string => join(binaryRoot(), "install-order.json");
+// @limit measured: the same bound as KEPT_INSTALLS: the installed build and the one before it, which a rollback goes to
 const readInstallOrder = async (): Promise<string[]> =>
   ((await readRecord(installOrderPath(), z.array(z.string()))) ?? []).slice(
     -KEPT_INSTALLS
@@ -282,6 +305,7 @@ export async function recordInstall(
   const before = (await readInstallOrder()).filter(
     (name) => name !== version && name !== previous
   );
+  // @limit measured: the same bound as KEPT_INSTALLS: the installed build and the one before it, which a rollback goes to
   await writeJsonAtomic(
     installOrderPath(),
     [...before, ...(previous ? [previous] : []), version].slice(-KEPT_INSTALLS)
@@ -435,9 +459,6 @@ export async function prune(): Promise<PruneReport> {
   return { keptBytes, places, removedBytes };
 }
 
-/** How many build names a {@link pruneLine} spells out on each side before it counts the rest. */
-const NAMED_BUILDS = 8;
-
 /**
  * A prune's journal line: on each side the folders by place (runtime/,
  * versions/, binary-releases/, always in that order), their bytes, and the
@@ -463,15 +484,10 @@ export const pruneLine = (report: PruneReport): string => {
       return `${pick} nothing`;
     }
     const builds = [...new Set(counted.flatMap((place) => place[pick]))].sort();
-    const named = builds.slice(0, NAMED_BUILDS).join(", ");
-    const more =
-      builds.length > NAMED_BUILDS
-        ? ` and ${builds.length - NAMED_BUILDS} more`
-        : "";
     const where = counted
       .map((place) => `${basename(place.dir)}/ ${place[pick].length}`)
       .join(", ");
-    return `${pick} ${folders} folder${folders === 1 ? "" : "s"} (${where}) of ${builds.length} build${builds.length === 1 ? "" : "s"}, ${sizeWords(bytes)}: ${named}${more}`;
+    return `${pick} ${folders} folder${folders === 1 ? "" : "s"} (${where}) of ${builds.length} build${builds.length === 1 ? "" : "s"}, ${sizeWords(bytes)}: ${namedAndMore(builds)}`;
   };
   return `${said("removed", report.removedBytes)}; ${said("kept", report.keptBytes)}`;
 };

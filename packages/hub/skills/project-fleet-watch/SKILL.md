@@ -1,11 +1,11 @@
 ---
 name: project-fleet-watch
-description: Handle fleet watch's nudge about a stuck session of a project. Use when a CawCo message's context line names this skill.
+description: Decide what happens to a session fleet watch found stuck, or to the cause several sessions hit, as its overseer run. Use when a CawCo message's context line names this skill.
 ---
 
-# Fleet watch's nudge
+# Fleet watch's overseer run
 
-Fleet watch judged a session of this project that Caw started, or one with no parent of its own, as stuck: looping, idle on a wait, or off its brief. Fleet watch never tells a session about itself; steering it is yours.
+Fleet watch found sessions stuck by code: the same call answered the same way, the same error again, a file changed back and forth, a turn failing or silent. You are the one overseer run on what the trigger names: you read, you decide once, and the hub carries the decision out. You never edit files or run commands.
 
-1. **Read the session's work**: its brief, its newest turns, what it waits on. Done when you know whether it is stuck and why.
-2. **Steer it**: `handoff` with what it needs, `interrupt_delegate` to cut a loop, `stop_delegate` when its work is done or pointless, or leave it when it is making progress. Done when the session has its next step.
+1. **Read the case.** The trigger is on a session: read [session.md](session.md). It is on a cause (a fingerprint several sessions share): read [cause.md](cause.md). Done when you know why it repeats.
+2. **Decide once** with `triage_decide`. Its `action` is for the sessions still stuck: `steer` (each reads your `words` as its steward's word), `interrupt`, `stop`, `tell` (the person reads your `words`), or `leave`. On a cause, `cause` and `finding` say what it is. The call ends your run.

@@ -31,8 +31,8 @@
  * broken by `step` or any mutant the laws let through.
  */
 import { UPDATE_TRIAL_MS } from "../packages/core/src/binary-updates";
+import { QUIET_MS } from "../packages/core/src/bounded";
 import {
-  CUSTODY_BOUND_MS,
   type HandoverCommand,
   type HandoverEvent,
   type HandoverState,
@@ -47,6 +47,7 @@ import {
 export const checkReads = ["packages/core/src/"];
 
 /** The longest schedule swept, past the start-up the world begins in. */
+// @limit measured: a sweep to depth 8 explores 196,121 states in 3.1 s and each further event doubles it (depth 9: 434,287 states, 6.0 s; bun scripts/protocol-sweep.ts on build-box, 2026-11-26)
 const MAX_EVENTS = 8;
 const MACHINE = "m";
 const UNIT = "claude";
@@ -889,7 +890,7 @@ const raceSlowKeepers = (
   return result;
 };
 
-/** main before this change (daemon.ts `sessiondUnit`): at the custody bound, every row not yet decided went to `startUnheld`. */
+/** main before this change (daemon.ts `sessiondUnit`): once custody's keepers were quiet for its spell, every row not yet decided went to `startUnheld`. */
 const spawnUndecided = (
   _state: HandoverState,
   event: HandoverEvent,
@@ -900,7 +901,7 @@ const spawnUndecided = (
     event.kind !== "tick" ||
     !custody ||
     custody.complete ||
-    event.now < custody.since + CUSTODY_BOUND_MS
+    event.now < custody.heardAt + QUIET_MS
   ) {
     return stepped;
   }

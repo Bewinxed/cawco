@@ -91,7 +91,8 @@
   </Elevated>
 {:else if place === "machines"}
   <div
-    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-page-top pb-space-8"
+    class="flex min-h-dvh items-start justify-center bg-bg-2 px-space-6 pt-(--pad-top) pb-space-8"
+    style:--pad-top="calc(var(--spacing-page-top) + var(--stage-room, 0px))"
   >
     <MachinesEmpty fleet="none" />
   </div>

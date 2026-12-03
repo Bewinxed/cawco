@@ -1,0 +1,5 @@
+# Source in the dashboard that is neither TypeScript nor Rust, each with why
+# it must be. One file a line: its path from the repository's root, a colon,
+# and the reason. scripts/dashboard-languages-check.ts refuses any other such
+# file, and any line here without a reason or whose file is gone.
+apps/dashboard/src/app.html: SvelteKit's page template; its inline scripts run before the app's bundle loads, so the browser reads them as written

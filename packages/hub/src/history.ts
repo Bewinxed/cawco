@@ -1,4 +1,5 @@
 import type { AccountMove } from "@cawco/core/accounts";
+import { QUIET_MS } from "@cawco/core/bounded";
 import {
   ACCOUNT_MOVE,
   CUSTODY_HELD,
@@ -18,6 +19,7 @@ import type { ProjectNote } from "@cawco/core/project-conversation";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { CONTROL_READ_TRANSCRIPT_WINDOW } from "@cawco/core/session/controls";
 import type { SendRecord, SessionMessage } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { SessionMessageSchema } from "@cawco/core/stored-shapes";
 import type { ToolStatus } from "@cawco/core/tools";
 import type {
@@ -31,7 +33,6 @@ import type { HubLineMessage } from "./compaction";
 import { contextLine } from "./compaction";
 import { freshStartLine, machineLine } from "./cut-turns";
 import type { PriorConversation } from "./db/schema";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import { externalizeImages } from "./media";
 import { unsentLine } from "./owed-ends";
 import { recapLine } from "./return-recap";
@@ -185,11 +186,11 @@ export type HistoryContext = Pick<
   | "firstTurnOf"
   | "heldSessions"
   | "locateSession"
+  | "machineCalls"
   | "machineFault"
   | "machineName"
   | "machinePresence"
   | "nameFromFirstTurn"
-  | "readAgent"
   | "refusedHarness"
   | "registry"
   | "sendLines"
@@ -286,7 +287,7 @@ export const createHistory = (ctx: HistoryContext) => {
    * (tool-facts.ts): between its register and its first tools report they
    * are the previous connection's, which the update pass never acts on
    * either, so the read waits for that report, as long as a machine's read
-   * is given ({@link READ_TIMEOUT_MS}), then decides. A machine that never
+   * is given (one quiet spell, core bounded.ts `QUIET_MS`), then decides. A machine that never
    * says its tools in that time is said as not answering (`timeout`), one
    * gone meanwhile as offline: neither is a read of the transcript that
    * failed.
@@ -299,7 +300,7 @@ export const createHistory = (ctx: HistoryContext) => {
       return;
     }
     const { machineId } = where;
-    if (!(await ctx.toolFacts.until(machineId, READ_TIMEOUT_MS))) {
+    if (!(await ctx.toolFacts.until(machineId, QUIET_MS))) {
       return ctx.registry.agent(machineId)
         ? {
             fault: "timeout",
@@ -385,15 +386,16 @@ export const createHistory = (ctx: HistoryContext) => {
    */
   const storedWindow = async (
     where: TranscriptWhere,
-    window: WindowAsk
+    window: WindowAsk,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<TranscriptWindow | Extract<HistoryRead, { fault: string }>> => {
     const { machineId } = where;
-    const answer = await ctx.readAgent(
+    const answer = await ctx.machineCalls.readStoppable(
       machineId,
       CONTROL_READ_TRANSCRIPT_WINDOW,
       [where.sessionKey, { dir: where.cwd || undefined, window }],
-      READ_TIMEOUT_MS,
-      where.harness
+      { caller: "a transcript's window", harness: where.harness, signal }
     );
     // The history fault's own words for no answer (transcripts.ts): "offline", "timeout".
     switch (answer.kind) {
@@ -456,7 +458,9 @@ export const createHistory = (ctx: HistoryContext) => {
    */
   const readHistory = async (
     instanceId: string,
-    at?: string
+    at: string | undefined,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<HistoryRead> => {
     const found = await historyWhere(instanceId);
     if ("fault" in found) {
@@ -470,7 +474,8 @@ export const createHistory = (ctx: HistoryContext) => {
     const current = await currentWindow(
       where,
       at,
-      "cut" in found ? found.cut : undefined
+      "cut" in found ? found.cut : undefined,
+      signal
     );
     if ("fault" in current) {
       return current;
@@ -489,7 +494,7 @@ export const createHistory = (ctx: HistoryContext) => {
     const done = Date.now();
     if (done - began >= SLOW_HISTORY_MS) {
       console.info(
-        `[transcripts] ${instanceId.slice(0, 8)}'s newest window: ${stored.length} entries read in ${read - began} ms, put together here in ${done - read} ms`
+        `[transcripts] ${shortId(instanceId)}'s newest window: ${stored.length} entries read in ${read - began} ms, put together here in ${done - read} ms`
       );
     }
     return { entries: transcript, lines, records, where, older };
@@ -522,7 +527,9 @@ export const createHistory = (ctx: HistoryContext) => {
    */
   const readOlder = async (
     instanceId: string,
-    cursor: HistoryCursor
+    cursor: HistoryCursor,
+    /** Its asker's: the machine's read is let go once it aborts. */
+    signal: AbortSignal
   ): Promise<OlderRead> => {
     const found = await conversationWhere(instanceId, cursor.conversation);
     if ("fault" in found) {
@@ -535,8 +542,17 @@ export const createHistory = (ctx: HistoryContext) => {
     const window = await storedWindow(
       where,
       cursor.before === null
-        ? { end: "newest", limit: HISTORY_WINDOW }
-        : { before: cursor.before, limit: HISTORY_WINDOW }
+        ? {
+            end: "newest",
+            /* @limit measured: a page; the next page's cursor rides the answer. 300 is the rows one page returns */ limit:
+              HISTORY_WINDOW,
+          }
+        : {
+            before: cursor.before,
+            /* @limit measured: a page; the next page's cursor rides the answer. 300 is the rows one page returns */ limit:
+              HISTORY_WINDOW,
+          },
+      signal
     );
     if ("fault" in window) {
       return window;
@@ -652,7 +668,8 @@ export const createHistory = (ctx: HistoryContext) => {
   const currentWindow = async (
     where: TranscriptWhere,
     at: string | undefined,
-    forked: string | undefined
+    forked: string | undefined,
+    signal: AbortSignal
   ): Promise<TranscriptWindow | HistoryFault> => {
     if (!where.sessionKey) {
       return { entries: [], older: null, newer: null };
@@ -661,8 +678,17 @@ export const createHistory = (ctx: HistoryContext) => {
     const window = await storedWindow(
       where,
       cut
-        ? { through: cut, limit: HISTORY_WINDOW }
-        : { end: "newest", limit: HISTORY_WINDOW }
+        ? {
+            through: cut,
+            /* @limit measured: a page; the next page's cursor rides the answer. 300 is the rows one page returns */ limit:
+              HISTORY_WINDOW,
+          }
+        : {
+            end: "newest",
+            /* @limit measured: a page; the next page's cursor rides the answer. 300 is the rows one page returns */ limit:
+              HISTORY_WINDOW,
+          },
+      signal
     );
     if ("fault" in window) {
       return window;

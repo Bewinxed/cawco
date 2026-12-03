@@ -296,7 +296,7 @@ const ACCOUNT_MOVE = defineTool(
       .string()
       .trim()
       .min(1)
-      .describe("One of your delegates, by its handle or id."),
+      .describe("One of your delegates, by its handle, id or cawco: link."),
     to: z
       .string()
       .trim()

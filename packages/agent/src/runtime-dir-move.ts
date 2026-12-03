@@ -15,6 +15,7 @@ import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { cp, lstat, open, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder, makeFolderSync } from "@cawco/core/folders";
 import {
   isRedactionStoreName,
@@ -36,6 +37,8 @@ import {
   signal as signalPid,
 } from "@cawco/core/signal";
 import { writeStateFileSync } from "@cawco/core/state-file";
+import { Effect, Schema } from "effect";
+import { fromPromise, type Rejected } from "./rejected";
 
 /** The database an OpenCode 2.0 data home holds: what makes a home a store. */
 const DATABASE = join("opencode", "opencode.db");
@@ -104,21 +107,19 @@ const send = async (
   signalPid(identified, sig);
 };
 
-/** Waits up to `ms` for the process to end; whether it did. */
-const ended = async (
+/** How often {@link ended} looks whether the process has gone. */
+const GONE_LOOK_MS = 200;
+
+/** Looks every {@link GONE_LOOK_MS}, up to `ms`, for the process to end; whether it did. */
+const ended = (
   pid: number,
   start: string,
   ms: number
-): Promise<boolean> => {
-  const deadline = Date.now() + ms;
-  while (await runs(pid, start)) {
-    if (Date.now() >= deadline) {
-      return false;
-    }
-    await Bun.sleep(200);
-  }
-  return true;
-};
+): Effect.Effect<boolean, Rejected> =>
+  lookUntil(
+    { every: GONE_LOOK_MS, deadlineMs: ms, until: (alive: boolean) => !alive },
+    fromPromise(() => runs(pid, start))
+  ).pipe(Effect.map((looked) => looked.kind === "found"));
 
 /**
  * Every server on `home` ended, so its database is still while it is
@@ -126,23 +127,31 @@ const ended = async (
  * ended. Its sessions' records stay; the agent's start finds the server gone
  * and the next turn starts one on the new home.
  */
-const endServersOn = async (home: string, account: string): Promise<void> => {
-  for (const { pid, start } of await serversOn(home)) {
-    console.info(
+/** A server on an account's data home that would not end, so the home cannot move. */
+class HomeHeld extends Schema.TaggedError<HomeHeld>()("HomeHeld", {
+  message: Schema.String,
+}) {}
+
+const endServersOn = Effect.fnUntraced(function* (
+  home: string,
+  account: string
+) {
+  for (const { pid, start } of yield* fromPromise(() => serversOn(home))) {
+    yield* Effect.logInfo(
       `[opencode] account ${account}'s server ${pid} runs on its data home in the runtime dir; ending it so the home moves still`
     );
-    await send(pid, start, "SIGTERM");
-    if (await ended(pid, start, TERM_GRACE_MS)) {
+    yield* fromPromise(() => send(pid, start, "SIGTERM"));
+    if (yield* ended(pid, start, TERM_GRACE_MS)) {
       continue;
     }
-    await send(pid, start, "SIGKILL");
-    if (!(await ended(pid, start, KILL_GRACE_MS))) {
-      throw new Error(
-        `Account ${account}'s OpenCode server ${pid} on ${home} did not end after SIGKILL, so its data home cannot move.`
-      );
+    yield* fromPromise(() => send(pid, start, "SIGKILL"));
+    if (!(yield* ended(pid, start, KILL_GRACE_MS))) {
+      return yield* new HomeHeld({
+        message: `Account ${account}'s OpenCode server ${pid} on ${home} did not end after SIGKILL, so its data home cannot move.`,
+      });
     }
   }
-};
+});
 
 /** Flushes `path` (a file or a folder) to the disk. */
 const flush = async (path: string): Promise<void> => {
@@ -207,29 +216,31 @@ const moveHome = async (
  * move fails the start, so no server ever starts on an empty home while the
  * account's sessions are elsewhere.
  */
-export const moveOpencodeAccountHomes = async (): Promise<void> => {
-  await rm(stagingRoot(), { recursive: true, force: true });
+export const moveOpencodeAccountHomes = Effect.gen(function* () {
+  yield* fromPromise(() => rm(stagingRoot(), { recursive: true, force: true }));
   const old = join(sessionIdentityDir(), "opencode-accounts");
-  const accounts = await readdir(old).catch(unlessGone([]));
+  const accounts = yield* Effect.promise(() =>
+    readdir(old).catch(unlessGone([]))
+  );
   for (const account of accounts) {
     const from = join(old, account);
-    if (!(await there(join(from, DATABASE)))) {
+    if (!(yield* fromPromise(() => there(join(from, DATABASE))))) {
       continue;
     }
     const to = opencodeAccountHome(account);
-    if (await there(join(to, DATABASE))) {
-      console.warn(
+    if (yield* fromPromise(() => there(join(to, DATABASE)))) {
+      yield* Effect.logWarning(
         `[opencode] account ${account}'s data home is at ${to} already; the copy left at ${from} is not read`
       );
       continue;
     }
-    await endServersOn(from, account);
-    await moveHome(account, from, to);
-    console.info(
+    yield* endServersOn(from, account);
+    yield* fromPromise(() => moveHome(account, from, to));
+    yield* Effect.logInfo(
       `[opencode] moved account ${account}'s data home from ${from} to ${to}`
     );
   }
-};
+});
 
 /**
  * Each hub's redaction store in the runtime dir moved to

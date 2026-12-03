@@ -91,7 +91,7 @@ export interface ProviderStandings {
   refusals: string[];
 }
 
-/** "bewinxed@gmail.com is benched, back in 5d 19h (19:30)": one account that can't take the start. */
+/** "you@example.com is benched, back in 5d 19h (19:30)": one account that can't take the start. */
 const accountLine = (
   name: string,
   standing: Exclude<Standing, { kind: "room" }>,

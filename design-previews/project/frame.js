@@ -233,7 +233,7 @@ const ASKS = {
     kind: "permission",
     agent: "vouchers",
     command: "git push",
-    consequence: "Pushes 3 commits to bewinxed/tidewater",
+    consequence: "Pushes 3 commits to robinvale/tidewater",
     wait: 12,
   },
 };
@@ -259,7 +259,7 @@ const SITE_DONE = [
   ["os-1", "Start the site's folder", "Landed on main · 6d"],
 ];
 const FIRST_STARTERS = {
-  "buildpc-site": [
+  "build-box-site": [
     "What's left before the site goes live?",
     "Review what landed this week",
     "Plan the next three tasks",
@@ -330,17 +330,17 @@ const banded = new Map();
 const PROJECTS = {
   "cawco-dev": {
     name: "Cawco-Dev",
-    machine: "buildpc-example1",
+    machine: "build-box",
     decisions: "8",
   },
   tidewater: {
     name: "tidewater",
-    machine: "buildpc-example1",
+    machine: "build-box",
     decisions: "",
   },
-  "buildpc-site": {
-    name: "buildpc-site",
-    machine: "buildpc-example1",
+  "build-box-site": {
+    name: "build-box-site",
+    machine: "build-box",
     decisions: "",
   },
 };
@@ -893,7 +893,7 @@ const askSection = (task) => {
     return `<div class="ask-sec" role="group" aria-labelledby="ask-q" data-slot="ask">
       <p class="ask-who" id="ask-q">${task.agent} asks to run a command</p>
       <pre class="cmd"><code>git push origin vouchers/taster-sessions</code></pre>
-      <p class="review-check">Pushes 3 commits to github.com/bewinxed/tidewater.</p>
+      <p class="review-check">Pushes 3 commits to github.com/robinvale/tidewater.</p>
       <div class="peer">
         <button class="btn sm deny" type="button" data-answer="Denied: git push">${use("close-l")}<span>Deny</span></button>
         <button class="btn sm approve" type="button" data-answer="Approved: git push">${use("tick-l")}<span>Approve</span></button>
@@ -2019,7 +2019,7 @@ const enter = async (state) => {
     return;
   }
   if (state === "first") {
-    S.project = "buildpc-site";
+    S.project = "build-box-site";
     S.tasks = [...fromRows(SITE, "ready"), ...fromRows(SITE_DONE, "done")];
     place();
     drawHead(false);

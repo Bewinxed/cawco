@@ -28,6 +28,7 @@ import { uploadFile } from "./file-upload";
 const LARGE_PASTE = 1200;
 
 /** The largest file that rides as text, folded into the turn. */
+// @limit measured: the person's longest send is 216 KiB of 9,512 (sent_message_bodies, 2026-09-28 to 2026-11-26)
 const TEXT_LIMIT = 1024 * 1024;
 
 /** base64 without the `data:` prefix — the wire shape images travel in. */

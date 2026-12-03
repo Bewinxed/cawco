@@ -13,7 +13,6 @@ export {
   isAlive,
   isSignalRefused,
   listedPid,
-  ownPid,
   type Pid,
   signal,
   spawnedPid,

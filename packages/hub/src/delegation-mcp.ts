@@ -3,14 +3,12 @@ import { unwatchFile, watchFile } from "node:fs";
 import { isAdminWrite, PROJECT_SETTINGS } from "@cawco/core/asks";
 import type { Kind } from "@cawco/core/decides";
 import { ANY_TYPE, parseConnectionTool } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
+import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
 import type { InstanceRow } from "@cawco/core/protocol";
-import {
-  USABILITY_FEEDBACK_TOOL,
-  usabilityFeedbackWords,
-} from "@cawco/core/words/usability-feedback";
+import { isVerifierParent } from "@cawco/core/triggers";
+import { USABILITY_FEEDBACK_TOOL } from "@cawco/core/words/usability-feedback";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
@@ -20,6 +18,7 @@ import {
   ListToolsRequestSchema,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { Effect, Schedule } from "effect";
 import { ElysiaStatus } from "elysia";
 import { problemResponse } from "elysia/error";
 import {
@@ -69,6 +68,11 @@ import type {
   DelegatePeek,
 } from "./delegation-tree";
 import type { Dispatcher } from "./dispatch";
+import {
+  type EventRoutes,
+  INGRESS_DEFINITIONS,
+  INGRESS_TOOLS,
+} from "./event-routes";
 import { type FleetWatch, TRIAGE_DEFINITIONS } from "./fleet-watch";
 import {
   type createHubTools,
@@ -76,7 +80,6 @@ import {
   HUB_DEFINITIONS,
   HUB_TOOLS,
 } from "./hub-tools";
-import { INGRESS_DEFINITIONS, INGRESS_TOOLS, type Ingress } from "./ingress";
 import type { HubLifetimeShape } from "./lifetime";
 import { bindTool, type ToolDefinition, withoutRefusalCode } from "./mcp-tool";
 import { MEMORY_DEFINITIONS, MEMORY_TOOLS, type Memory } from "./memory";
@@ -90,6 +93,7 @@ import {
   type ProjectSettings,
   projectSettingsListed,
 } from "./project-settings";
+import { type ReachCalls, reachFor } from "./reach-calls";
 import { RELAY_DEFINITIONS, RELAY_TOOLS, type Relay } from "./relay";
 import { admitToolCall } from "./restart-holds";
 import {
@@ -110,11 +114,10 @@ import {
   type UsabilityFeedback,
 } from "./usability-feedback";
 import type { WorkItemCalls } from "./work-item-calls";
-import { isVerifierParent } from "./work-item-state";
 
 type ToolFactory = typeof handoffTools;
 type CawTool = ReturnType<Caw["tools"]>[number];
-type IngressTool = ReturnType<Ingress["tools"]>[number];
+type IngressTool = ReturnType<EventRoutes["tools"]>[number];
 type ActionTool = ReturnType<Actions["tools"]>[number];
 type RelayTool = ReturnType<Relay["tools"]>[number];
 type MemoryTool = ReturnType<Memory["tools"]>[number];
@@ -174,22 +177,33 @@ const CREDENTIAL_TOKEN =
  */
 const TOOL_USE_META = CLAUDE_CALL_META;
 
+/** How often a long tool call says it is still under way, in seconds. */
+const PROGRESS_S = 15;
+
 declare const __CAWCO_RELEASE__: boolean | undefined;
 
 /** The role-bound groups that load upfront for `row` ({@link loadsUpfront}); none for discovery, which has no session. */
 const upfrontFor = (row: InstanceRow | undefined): UpfrontFor => ({
   searcher: row !== undefined && memoryRoleOf(row) === "orchestrator",
   filesTasks: row !== undefined && allows(row, "task_link"),
-  notes: row !== undefined && !!row.projectId && allows(row, "memory_note"),
 });
 
 /**
+ * The mark a tool that loads upfront carries in its `_meta`: each harness's
+ * own key (core descriptor `mcpAlwaysLoadKey`), every one set, as each
+ * client reads its own and no other.
+ */
+const ALWAYS_LOAD_META: Readonly<Record<string, true>> = Object.fromEntries(
+  HARNESS_PLUGINS.flatMap(({ mcpAlwaysLoadKey }) =>
+    mcpAlwaysLoadKey ? [[mcpAlwaysLoadKey, true] as const] : []
+  )
+);
+
+/**
  * A tool as `tools/list` answers it to `row`. One that loads upfront for it
- * ({@link loadsUpfront}) asks Claude Code to: "To control how one of your
- * server's tools loads, set "anthropic/alwaysLoad" in that tool's _meta
- * object" (code.claude.com/docs/en/mcp#per-tool-alwaysload). The server's
- * config sets no `alwaysLoad` (agent delegation.ts), so every other tool
- * stays deferred.
+ * ({@link loadsUpfront}) carries every harness's always-load mark
+ * ({@link ALWAYS_LOAD_META}). The server's config sets no `alwaysLoad`
+ * (agent delegation.ts), so every other tool stays deferred.
  */
 export const listedFor =
   (row: InstanceRow | undefined) =>
@@ -214,7 +228,7 @@ export const listedFor =
       inputSchema: objectSchema,
       ...("annotations" in entry ? { annotations: entry.annotations } : {}),
       ...(loadsUpfront(name, upfrontFor(row))
-        ? { _meta: { "anthropic/alwaysLoad": true } }
+        ? { _meta: ALWAYS_LOAD_META }
         : {}),
     };
   };
@@ -380,27 +394,14 @@ const cawcoToolNames = (
 
 /**
  * `defined` as listed while usability feedback is on (`on`), its tool among
- * them and memory_note saying where a tool's trouble goes, or off, as they
- * are. The tool's `tool` enum is CawCo's own tools ({@link cawcoToolNames}).
+ * them, or off, as they are. The tool's `tool` enum is CawCo's own tools ({@link cawcoToolNames}).
  */
 export const withFeedback = (
   defined: readonly ToolDefinition[],
   on: boolean,
   names: () => readonly string[] = () => cawcoToolNames()
 ): ToolDefinition[] =>
-  on
-    ? [
-        ...defined.map((tool) =>
-          tool.name === "memory_note"
-            ? {
-                ...tool,
-                description: `${tool.description} ${usabilityFeedbackWords.noteLine}`,
-              }
-            : tool
-        ),
-        feedbackDefinition(names()).listed(),
-      ]
-    : [...defined];
+  on ? [...defined, feedbackDefinition(names()).listed()] : [...defined];
 
 /**
  * The tools of `all` a session is listed: its role's and its scope's
@@ -458,6 +459,10 @@ export function createDelegationMcp(options: {
   instanceById: (id: string) => InstanceRow | undefined;
   /** Sessions whose id starts with `prefix`, in any state find holds: a mention of one past the board's listing. */
   instancesByShortId: (prefix: string) => InstanceRow[];
+  /** The session that works where `target` names a workspace, work item or artifact, for `actor`'s handoff (places.ts `sessionNamed`). */
+  placeSession: (actor: InstanceRow, target: string) => InstanceRow | undefined;
+  /** What a session's grants, reach asks and messages reach (reach-calls.ts). */
+  reach: ReachCalls;
   /** The board and the machines, read in the hub's own process (delegation-actions.ts). */
   fleet: Fleet;
   /** Who decides' kinds, listed in every session's instructions as it starts (core decides.ts `kindsLine`). */
@@ -552,15 +557,15 @@ export function createDelegationMcp(options: {
    * his `folder_write` parks as a proposal is drawn at it.
    */
   cawTools?: (actor: InstanceRow | undefined, toolUseId?: string) => CawTool[];
-  /** The ingress tools (ingress.ts): event routes and connector polls, for the same roles. */
+  /** The ingress tools (event-routes.ts): event routes and connector polls, for the same roles. */
   ingressTools?: (actor: InstanceRow | undefined) => IngressTool[];
   /** The approved-action tools (actions.ts): proposing one exact call for you to approve. */
   actionTools?: (actor: InstanceRow | undefined) => ActionTool[];
   /** The relay tools (relay.ts): a project's public webhook paths, opening one asks you. */
   relayTools?: (actor: InstanceRow | undefined) => RelayTool[];
   /**
-   * The memory tools (memory.ts): notes into a project's inbox, and the
-   * nightly memory run's reads and writes.
+   * The memory tools (memory.ts): `memory_rule`, a project's rules changed
+   * at the person's word.
    */
   memoryTools?: (actor: InstanceRow | undefined) => MemoryTool[];
   /** Caw's `project_settings` (project-settings.ts): his own project's settings, applied or asked about. */
@@ -572,7 +577,11 @@ export function createDelegationMcp(options: {
    * (hub-tools.ts): installing a build, which asks the person when the hub
    * requires paired devices, and writing its project's design system.
    */
-  hubTools?: (actor: InstanceRow | undefined, toolUseId?: string) => HubTool[];
+  hubTools?: (
+    actor: InstanceRow | undefined,
+    toolUseId?: string,
+    cut?: AbortSignal
+  ) => HubTool[];
   /** `browser_ask` (browser-tools.ts): the session asks the person to take over its browser. */
   browserTools?: (
     actor: InstanceRow | undefined,
@@ -627,8 +636,7 @@ export function createDelegationMcp(options: {
   /**
    * Usability feedback (usability-feedback.ts): while it is on, its tool is
    * listed, every refusal of a CawCo tool ends with the line naming it and
-   * is kept for a report of it to be grouped by, and memory_note's
-   * description says where tool trouble goes.
+   * is kept for a report of it to be grouped by.
    */
   feedback?: Pick<UsabilityFeedback, "heard" | "on" | "tool" | "withLine">;
   /** Why `actor` may not show the person one of `paths` (shown-files.ts `shownRefusal`). */
@@ -673,33 +681,37 @@ export function createDelegationMcp(options: {
     // Reload source definitions for the next request; every open list is looked at.
     watchFile(moduleUrl, { interval: 1000, persistent: false }, () => {
       // A failed reload is logged and the registry keeps what it had.
-      detach(
-        import(`${moduleUrl.href}?revision=${Date.now()}`).then((module) => {
-          const definitions = module.handoffTools(viewOf(undefined));
-          const all = [...definitions, ...admin];
-          if (new Set(all.map((tool) => tool.name)).size !== all.length) {
-            throw new Error("Duplicate delegation tool names");
-          }
-          tools = module.handoffTools;
-          builtFor.clear();
-          registry = undefined;
-          toolInputsChanged();
-        }),
-        "delegation-mcp tool reload"
-      );
-    });
-    watchFile(adminModuleUrl, { interval: 1000, persistent: false }, () => {
-      detach(
-        import(`${adminModuleUrl.href}?revision=${Date.now()}`).then(
-          (module) => {
-            admin = module.adminTools();
-            adminNames = new Set(admin.map((tool) => tool.name));
+      options.lifetime.fork(
+        "delegation-mcp tool reload",
+        Effect.tryPromise(() =>
+          import(`${moduleUrl.href}?revision=${Date.now()}`).then((module) => {
+            const definitions = module.handoffTools(viewOf(undefined));
+            const all = [...definitions, ...admin];
+            if (new Set(all.map((tool) => tool.name)).size !== all.length) {
+              throw new Error("Duplicate delegation tool names");
+            }
+            tools = module.handoffTools;
             builtFor.clear();
             registry = undefined;
             toolInputsChanged();
-          }
-        ),
-        "delegation-mcp admin reload"
+          })
+        )
+      );
+    });
+    watchFile(adminModuleUrl, { interval: 1000, persistent: false }, () => {
+      options.lifetime.fork(
+        "delegation-mcp admin reload",
+        Effect.tryPromise(() =>
+          import(`${adminModuleUrl.href}?revision=${Date.now()}`).then(
+            (module) => {
+              admin = module.adminTools();
+              adminNames = new Set(admin.map((tool) => tool.name));
+              builtFor.clear();
+              registry = undefined;
+              toolInputsChanged();
+            }
+          )
+        )
       );
     });
     options.lifetime.onClose(() => {
@@ -1121,7 +1133,8 @@ export function createDelegationMcp(options: {
     (
       | ((
           caller: InstanceRow | undefined,
-          callId?: string
+          callId?: string,
+          cut?: AbortSignal
         ) => (
           | ProjectTool
           | HubTool
@@ -1153,12 +1166,12 @@ export function createDelegationMcp(options: {
     binding: string | null,
     name: string,
     args: Record<string, unknown>,
-    authorization?: string,
-    toolUseId?: string,
+    authorization: string | undefined,
+    toolUseId: string | undefined,
     /** The harness's key for the call (call-keys.ts): a delegate, handoff or page call runs once per key. */
-    callKey?: string,
-    /** Aborts when the harness cuts the call (call-cuts.ts): what it started is stopped. */
-    cut?: AbortSignal
+    callKey: string | undefined,
+    /** Aborts when its asker lets the call go (the harness cut it, call-cuts.ts; its REST request ended): what it started is stopped, what it reads let go. */
+    cut: AbortSignal
   ): Promise<CallToolResult> => {
     // The one door every call's answer passes: a refusal of a CawCo tool
     // ends with the line naming usability_feedback while feedback is on. A
@@ -1199,7 +1212,7 @@ export function createDelegationMcp(options: {
     name: string,
     input: Record<string, unknown>,
     toolUseId: string | undefined,
-    cut: AbortSignal | undefined
+    cut: AbortSignal
   ): Promise<CallToolResult | undefined> => {
     if (adminNames.has(name)) {
       return await administer(actor, name, input, toolUseId);
@@ -1216,19 +1229,21 @@ export function createDelegationMcp(options: {
     if (options.tasks && TASK_TOOLS.has(name)) {
       return await taskCall(actor, name, input, cut, toolUseId);
     }
-    return await groupCall(actor, name, input, toolUseId);
+    return await groupCall(actor, name, input, toolUseId, cut);
   };
 
-  /** A tool of one of the {@link groups} (caw.ts, fleet-watch.ts, routines.ts, ingress.ts, actions.ts, relay.ts, memory.ts, hub-tools.ts and the asks), bound to the caller. */
+  /** A tool of one of the {@link groups} (caw.ts, fleet-watch.ts, routines.ts, event-routes.ts, actions.ts, relay.ts, memory.ts, hub-tools.ts and the asks), bound to the caller. */
   const groupCall = async (
     actor: InstanceRow,
     name: string,
     input: Record<string, unknown>,
-    toolUseId: string | undefined
+    toolUseId: string | undefined,
+    cut: AbortSignal
   ): Promise<CallToolResult | undefined> => {
     const group = groups.find(([names]) => names.has(name))?.[1]?.(
       actor,
-      toolUseId
+      toolUseId,
+      cut
     );
     if (!group) {
       return undefined;
@@ -1244,10 +1259,10 @@ export function createDelegationMcp(options: {
     binding: string | null,
     name: string,
     args: Record<string, unknown>,
-    authorization?: string,
-    toolUseId?: string,
-    callId?: string,
-    cut?: AbortSignal
+    authorization: string | undefined,
+    toolUseId: string | undefined,
+    callId: string | undefined,
+    cut: AbortSignal
   ): Promise<CallToolResult> => {
     // The session whose call this is, once its credential is read: what it
     // is answered passes usability feedback's `heard`, which keeps a
@@ -1317,8 +1332,8 @@ export function createDelegationMcp(options: {
     actor: InstanceRow,
     name: string,
     emitted: SessionEmitted[],
-    callId?: string,
-    cut?: AbortSignal
+    callId: string | undefined,
+    cut: AbortSignal
   ): HandoffDeps => {
     const tree = options.delegationTree;
     return {
@@ -1338,14 +1353,18 @@ export function createDelegationMcp(options: {
       sendToUser: (message) => options.sendToUser(actor, message),
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
       instancesByShortId: options.instancesByShortId,
+      placeSession: (target) => options.placeSession(actor, target),
+      reach: reachFor(options.reach, actor),
       deliver: (envelope) => options.deliver(envelope, actor),
       handOff: (target, inputs, compose) =>
         options.handOff(target, inputs, compose, actor),
       emit: (envelope) => emitted.push(envelope),
       spawn: (envelope) => options.spawn(envelope, actor),
       started: startedBy(actor, name, cut),
+      signal: cut,
       work: options.workItemCalls,
       calls: options.sessionCalls,
+      lifetime: options.lifetime,
     };
   };
 
@@ -1354,8 +1373,8 @@ export function createDelegationMcp(options: {
     actor: InstanceRow,
     name: string,
     input: Record<string, unknown>,
-    callId?: string,
-    cut?: AbortSignal
+    callId: string | undefined,
+    cut: AbortSignal
   ): Promise<CallToolResult> => {
     const emitted: SessionEmitted[] = [];
     const deps = actionDeps(actor, name, emitted, callId, cut);
@@ -1504,11 +1523,16 @@ export function createDelegationMcp(options: {
         console.info(
           `[delegation-mcp] tools/list_changed -> ${listing}: its tools changed since it last listed them`
         );
-        stream.server.sendToolListChanged().catch((error: unknown) => {
-          console.warn(
-            `[delegation-mcp] tools/list_changed to ${listing} failed: ${String(error)}`
-          );
-        });
+        options.lifetime.fork(
+          "tools list changed",
+          Effect.tryPromise(() =>
+            stream.server.sendToolListChanged().catch((error: unknown) => {
+              console.warn(
+                `[delegation-mcp] tools/list_changed to ${listing} failed: ${String(error)}`
+              );
+            })
+          )
+        );
       }
     }
   };
@@ -1664,25 +1688,34 @@ export function createDelegationMcp(options: {
       const token = message.params._meta?.progressToken;
       let elapsed = 0;
       const doing = LONG_CALLS[message.params.name];
+      /**
+       * A long call's progress, every {@link PROGRESS_S} seconds of it, the
+       * first once that much has passed, until it answers.
+       */
       const heartbeat =
         doing && token !== undefined
-          ? options.lifetime.every("long tool call progress", 15_000, () => {
-              elapsed += 15;
-              // A disconnected client cannot receive progress; that is no failure.
-              detach(
-                extra
-                  .sendNotification({
-                    method: "notifications/progress",
-                    params: {
-                      progressToken: token,
-                      progress: elapsed,
-                      message: `${doing} (${elapsed}s elapsed).`,
-                    },
-                  })
-                  .catch(() => undefined),
-                "delegation-mcp progress"
-              );
-            })
+          ? options.lifetime.fork(
+              "long tool call progress",
+              Effect.schedule(
+                Effect.suspend(() => {
+                  elapsed += PROGRESS_S;
+                  return Effect.tryPromise(() =>
+                    extra.sendNotification({
+                      method: "notifications/progress",
+                      params: {
+                        progressToken: token,
+                        progress: elapsed,
+                        message: `${doing} (${elapsed}s elapsed).`,
+                      },
+                    })
+                  );
+                }).pipe(
+                  // A disconnected client cannot receive progress; that is no failure.
+                  Effect.ignore
+                ),
+                Schedule.fixed(`${PROGRESS_S} seconds`)
+              )
+            )
           : undefined;
       // The tool call this request is, as Claude Code names it in `_meta`
       // (`claudecode/toolUseId`): an ask it parks is drawn at that call.
@@ -1703,7 +1736,7 @@ export function createDelegationMcp(options: {
         );
       } finally {
         cut.answered();
-        options.lifetime.cancel(heartbeat);
+        heartbeat?.interruptUnsafe();
       }
     });
     await server.connect(transport);
@@ -1859,8 +1892,21 @@ export function createDelegationMcp(options: {
    * the `handoff` tool's one path (delegation-actions.ts `handoff`), its
    * delivery words answered, or the problem the tool would answer.
    */
-  const handoffAs = (actor: InstanceRow, target: string, message: string) =>
-    handoffActions(actionDeps(actor, "handoff", [])).handoff(target, message);
+  const handoffAs = (actor: InstanceRow, target: string, message: string) => {
+    // The hub's own word: the hub holds what it reads, and routed it to
+    // its target itself, so no reach of `actor`'s stands in its way.
+    const deps = actionDeps(
+      actor,
+      "handoff",
+      [],
+      undefined,
+      options.lifetime.signal
+    );
+    return handoffActions({
+      ...deps,
+      reach: { ...deps.reach, messages: () => undefined },
+    }).handoff(target, message);
+  };
 
   return {
     handle,

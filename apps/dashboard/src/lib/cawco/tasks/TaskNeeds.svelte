@@ -86,7 +86,9 @@
       (task.lastAttemptFailed || task.lastAttemptStopped) &&
       !task.liveAttempt
   );
-  const lastAttempt = $derived(task.attempts[0]);
+  const lastAttempt = $derived(
+    task.attempts.find((attempt) => attempt.by === "attempt")
+  );
   const blockers = $derived(task.waits.filter((wait) => !wait.settled));
   const builtOn = $derived(task.builtOn);
 

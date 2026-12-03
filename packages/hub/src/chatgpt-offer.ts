@@ -1,6 +1,7 @@
 import {
   type AccountSignin,
-  isChatgptPlan,
+  CHATGPT_PROVIDER,
+  isOnePlan,
   isOpenaiKey,
   modelOn,
   providersOpenedBy,
@@ -12,7 +13,7 @@ import type { DbShape } from "./db";
 import { signedInOn } from "./placement";
 
 /**
- * Whether `instanceId` stopped on a ChatGPT plan (core `isChatgptPlan`):
+ * Whether `instanceId` stopped on a ChatGPT plan (core `isOnePlan`):
  * held at that plan's limit, or left on no account by its removal or
  * sign-out. Such a session waits on its plan and is moved to no other.
  */
@@ -20,10 +21,14 @@ const stoppedOnPlan = (db: DbShape, instanceId: string): boolean => {
   const held = db.atLimit.hold(instanceId);
   if (held) {
     const plan = db.accounts.get(held.accountId);
-    return plan !== undefined && isChatgptPlan(plan);
+    return (
+      plan !== undefined &&
+      plan.provider === CHATGPT_PROVIDER &&
+      isOnePlan(plan)
+    );
   }
   const left = db.accounts.strandedOf(instanceId);
-  return !!left?.provider && isChatgptPlan({ provider: left.provider });
+  return left?.provider === CHATGPT_PROVIDER;
 };
 
 /**

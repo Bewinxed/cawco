@@ -12,7 +12,7 @@ named inline so each is re-runnable.
 
 | Artifact | State | Evidence |
 |---|---|---|
-| `DESIGN.md` | **absent** | `ls: cannot access '/home/bewinxed/cockpit/DESIGN.md': No such file or directory` |
+| `DESIGN.md` | **absent** | `ls: cannot access '/home/you/cockpit/DESIGN.md': No such file or directory` |
 | `JOURNEY.md` | present, 101323 bytes, Phases 1–2 committed | `ls -la` |
 | Token system | **absent** — mocks carry raw hex only | see hex census below |
 | Dark twin as tokens | **absent** — hand-written `.dark` block in the mocks; `palette.mjs` never run | plan §Phase 3 |

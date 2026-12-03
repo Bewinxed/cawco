@@ -69,6 +69,7 @@ const COMPACTED_SHARE = 76_000 / 521_000;
  * one organization is priced as one across organizations.
  */
 const CARRY_READ_SHARE = 294_539 / 305_611;
+// @limit measured: a session's first turn after an account move read 98.2% of its prompt from cache at the median of 253 moves (turn_usage on the hub, to 2026-11-26)
 const CACHE_KEPT_AT = 0.9;
 
 /** A context: its last request's prompt in tokens, or unknown. Never a default. */
@@ -86,14 +87,15 @@ export interface Rates {
 /**
  * What a session's tokens cost: its rates (`measured` when its own turns'
  * `turn_usage.cost_usd` scaled the listed ones), its usual requests per
- * turn, and what its next turn costs, dollars (its recent turns' average;
- * null when unpriced).
+ * turn, and what its next turn costs, dollars (its recent turns' average
+ * over `turns` of them; a start value with none; null when unpriced).
  */
 export interface SessionCosts {
   measured: boolean;
   nextTurnUsd: number | null;
   rates: Rates | null;
   requestsPerTurn: number;
+  turns: number;
 }
 
 /** One window of an account as the decision reads it. */
@@ -326,6 +328,17 @@ export interface TurnChoice {
   usd: number | null;
   why: HubWord["kind"] | "own-work" | "note" | "stopped" | "cold" | "unknown";
 }
+
+/**
+ * What a `delegate` call does while a session its caller started owns the
+ * work (work-items.ts `warmOwner`): hand the work to that owner while its
+ * cache is warm (`handoff`, with when it goes cold), whatever either side
+ * costs; or start the new session, its owner cold (`cold`) or its cache
+ * unknown (`unknown`).
+ */
+export type DispatchChoice =
+  | { kind: "handoff"; until: number }
+  | { kind: "start"; why: "cold" | "unknown" };
 
 /** One priced option of moving to one account. */
 interface MoveOption {
@@ -895,6 +908,31 @@ const decideTurn = (facts: TurnFacts, trigger: TurnTrigger): TurnChoice => {
     ? { kind: "run", usd, why: "warm" }
     : { kind: "note", usd, why: cache.kind };
 };
+
+/**
+ * What a session's next turn costs by recorded usage, dollars, as a session
+ * weighing who takes some work reads it (`delegate_list`): warm, the
+ * average of its own recent turns (null until it has one); cold, the cache
+ * write of its whole context that resuming it pays ({@link stayPrice});
+ * unknown, null.
+ */
+export const nextTurnPrice = (facts: TurnFacts): number | null => {
+  const { cache, costs } = facts.session;
+  if (cache.kind === "warm") {
+    return costs.turns > 0 ? costs.nextTurnUsd : null;
+  }
+  return cache.kind === "cold" ? stayPrice(facts) : null;
+};
+
+/**
+ * A `delegate` call against the owner of its work: the session with the
+ * work's context takes it while its cache is warm; a cold or unknown cache
+ * starts the new session, and unknown says so.
+ */
+export const decideDispatch = (cache: CacheState): DispatchChoice =>
+  cache.kind === "warm"
+    ? { kind: "handoff", until: cache.until }
+    : { kind: "start", why: cache.kind };
 
 /** A person's move: their target, its cheapest shape; held only while that account can't run it at all. */
 const decideHand = (

@@ -490,7 +490,12 @@
     }
     lastAt = 0;
     const step = (now: number) => {
-      const dt = lastAt ? Math.min(0.032, (now - lastAt) / 1000) : 1 / 60;
+      const dt = lastAt
+        ? Math.min(
+            /* @limit measured: two frames at 60 Hz; a longer gap is a stalled tab, not motion */ 0.032,
+            (now - lastAt) / 1000
+          )
+        : 1 / 60;
       lastAt = now;
       const goal = clamp(Math.round(target));
       speed += (STIFFNESS * (goal - pos) - DAMPING * speed) * dt;

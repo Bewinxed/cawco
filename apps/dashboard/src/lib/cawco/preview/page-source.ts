@@ -3,9 +3,8 @@
  * `/__cawco/page/<id>/` on the origin that serves it (hub preview.ts
  * `originOf`): a project's page on its project's origin, for the project's
  * life and whether or not the session that wrote it stands; any other page
- * on its session's. The Decisions tab's live page (PageFrame) and Files'
- * unseen thumbnail drawer (files/page-thumbs) both load a page this way,
- * at its own address on either route, at once: a frame the origin turns
+ * on its session's. The Decisions tab's live page (PageFrame) loads a page
+ * this way, at its own address on either route, at once: a frame the origin turns
  * away (no pass yet) enters through the entry then (preview/pass.ts
  * `entryTo`).
  */

@@ -55,6 +55,7 @@
 
 import { createHash, createPrivateKey } from "node:crypto";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { LONGEST_CAWCO_PREFIX } from "@cawco/core/cawco-tools";
 import {
   APP_SERVICES,
   type AppService,
@@ -73,8 +74,8 @@ import {
   connectionToolName,
   parseConnectionTool,
 } from "@cawco/core/delegate-types";
-import { detach } from "@cawco/core/detach";
-import { GitHubOctokit } from "@cawco/core/github-api";
+import { boundedRead, Unanswered } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { HOUR_MS, secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -82,7 +83,23 @@ import { areaWords } from "@cawco/core/words/areas";
 import { connectionReasons } from "@cawco/core/words/connection-reasons";
 import { connectionsWords } from "@cawco/core/words/connections";
 import { cutShort } from "@cawco/core/words/helpers";
-import { LinearClient } from "@linear/sdk";
+import type { GiteaClient } from "@cawco/providers/gitea/client";
+import {
+  type GitHubAppAuth,
+  type GitHubClient,
+  githubAnonymousClient,
+  githubAppClient,
+  githubAppJwtClient,
+  githubTokenClient,
+} from "@cawco/providers/github/client";
+import {
+  type GitLabClient,
+  gitlabClient as gitlabTokenClient,
+} from "@cawco/providers/gitlab/client";
+import {
+  type LinearClientFor,
+  linearClientFor,
+} from "@cawco/providers/linear/client";
 import {
   auth,
   exchangeAuthorization,
@@ -114,8 +131,7 @@ import {
   McpError,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { createAppAuth, type StrategyOptions } from "@octokit/auth-app";
-import type { Octokit } from "@octokit/rest";
+import { Effect, type Fiber, Schema } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
 import {
@@ -139,6 +155,7 @@ import {
   type HeldApp,
 } from "./db/connections";
 import { undoable } from "./db/trash";
+import { forgeOf } from "./forge-hosts";
 import { hidden } from "./hidden";
 import type { HubLifetimeShape } from "./lifetime";
 
@@ -189,6 +206,7 @@ const GH_FRESH_MS = 60_000;
 /** A GitHub organization's login: letters, digits and single hyphens, up to 39 characters. */
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 /** A GitHub App's name, as GitHub caps it. */
+// @limit external: GitHub: an App's name "cannot be longer than 34 characters" (https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 const APP_NAME_MAX = 34;
 const DIGITS = /^\d{1,20}$/u;
 const NOT_NAME = /[^a-z0-9]+/gu;
@@ -261,8 +279,9 @@ const CALL_MS = 5 * 60_000;
 /**
  * The MCP SDK times every request out itself (60 s when not given,
  * `DEFAULT_REQUEST_TIMEOUT_MSEC`), with an McpError that reads as the
- * server's answer. Each request here is given readWithin's signal and this,
- * the longest timer a JavaScript clock holds, so readWithin alone decides.
+ * server's answer. Each request here is given its bounded read's signal and
+ * this, the longest timer a JavaScript clock holds, so the bounded read
+ * alone decides.
  */
 const SDK_CLOCK_OFF = 2 ** 31 - 1;
 
@@ -342,7 +361,7 @@ export interface ConnectionsDeps {
   readonly projectExists: (id: string) => boolean;
   /**
    * A connection's projects were written, `dropped` the ones it no longer
-   * names: the GitHub poller of each project follows it (ingress.ts
+   * names: the GitHub poller of each project follows it (clock.ts
    * `followConnection`).
    */
   readonly projectsWritten: (connection: string, dropped: string[]) => void;
@@ -363,14 +382,41 @@ export interface ConnectionsDeps {
   readonly trash: (name: string) => number | undefined;
   /** The connections the delegate type a session runs as lists. */
   readonly typeConnections: (row: InstanceRow) => readonly string[];
+  /**
+   * A session's call of a tool its server does not mark read-only answered:
+   * what the answer names is recorded as the session's write (writes.ts
+   * `recordAnswer`), so it is CawCo's own when it comes back.
+   */
+  readonly wrote: (actor: InstanceRow, answer: string) => void;
 }
 
+/**
+ * `read` given `ms` to answer (the house's bounded read), its outcome as
+ * `Bounded`: a connection's calls answer "not answered in time" as a value,
+ * which leaves the connection's state as it was.
+ */
+const boundedOf = <A>(
+  ms: number,
+  read: Effect.Effect<A, unknown>
+): Effect.Effect<Bounded<A>, unknown> =>
+  boundedRead(ms, read).pipe(
+    Effect.map((value): Bounded<A> => ({ kind: "answered", value })),
+    Effect.catchIf(
+      (error): error is Unanswered => error instanceof Unanswered,
+      ({ after, reason }) =>
+        Effect.succeed<Bounded<A>>({ kind: "unanswered", after, reason })
+    )
+  );
+
 const misfit = (message: string): never => {
-  throw new ConnectionProblem(message);
+  throw new ConnectionProblem({ message });
 };
 
 /** A refusal in words, for the caller: a route answers it as a 400. */
-export class ConnectionProblem extends Error {}
+export class ConnectionProblem extends Schema.TaggedError<ConnectionProblem>()(
+  "ConnectionProblem",
+  { message: Schema.String }
+) {}
 
 /** Why a stdio connection cannot be made, or nothing when it can. */
 const stdioProblem = (input: ConnectionInput): string | undefined => {
@@ -443,11 +489,14 @@ const inputProblem = (input: ConnectionInput): string | undefined => {
   return input.transport === "stdio" ? stdioProblem(input) : httpProblem(input);
 };
 
-/**
- * A Linear client signed in as a connection, made for one request: its
- * signal, when given, goes with each fetch, so a request let go is aborted.
- */
-export type LinearClientFor = (signal?: AbortSignal) => LinearClient;
+/** A tool's answer as one text: its text parts and its structured content. */
+const answerText = (result: CallToolResult): string =>
+  [
+    ...result.content.map((part) => (part.type === "text" ? part.text : "")),
+    result.structuredContent === undefined
+      ? ""
+      : JSON.stringify(result.structuredContent),
+  ].join("\n");
 
 /** A Linear app's registration as the person gives it, for {@link Connections.setApp}. */
 export interface AppInput {
@@ -459,10 +508,7 @@ export interface AppInput {
 const linearAppOf = (input: AppInput): HeldApp | string => {
   const clientId = input.clientId.trim();
   const clientSecret = input.clientSecret.trim();
-  if (
-    !(clientId && clientSecret) ||
-    `${clientId}${clientSecret}`.length > 512
-  ) {
+  if (!(clientId && clientSecret)) {
     return "A Linear app is set with the client id and client secret its settings page shows.";
   }
   return { service: "linear", clientId, clientSecret };
@@ -629,8 +675,9 @@ const sessionGone = (error: unknown): boolean =>
  * one that does not fails the whole request with a 400 ("tools.15.custom.name:
  * String should match pattern", github.com/anthropics/claude-code/issues/985).
  */
+// @limit external: the model API's tool name matches ^[a-zA-Z0-9_-]{1,64}$ (https://docs.anthropic.com/en/docs/build-with-claude/tool-use/implement-tool-use)
 const TOOL_NAME_MAX = 64;
-const HARNESS_PREFIX = "mcp__cawco__";
+const HARNESS_PREFIX = LONGEST_CAWCO_PREFIX;
 const TOOL_NAME_SAFE = /^[A-Za-z0-9_-]+$/u;
 const TOOL_NAME_UNSAFE = /[^A-Za-z0-9_-]/gu;
 /** Hex characters of the real name's hash an alias ends with. */
@@ -654,6 +701,7 @@ const sessionToolName = (connection: string, tool: string): string => {
   const hash = createHash("sha256")
     .update(tool)
     .digest("hex")
+    // @limit measured: 6 hex characters are 24 bits of a hash; one connection's tool aliases share the namespace, so two collide after about 2^12 names
     .slice(0, ALIAS_HASH);
   const room =
     TOOL_NAME_MAX -
@@ -677,8 +725,12 @@ const NO_SECRET = "the hub holds no key for it";
 
 export const createConnections = (deps: ConnectionsDeps) => {
   const { db } = deps;
-  /** Each connection's live client, by row id; a connect shared by concurrent calls. */
-  const clients = new Map<string, Promise<Bounded<Client>>>();
+  /** Each connection's client once connected, by row id: kept until its transport closes or it is let go. */
+  const clients = new Map<string, Client>();
+  /** Each connection's connect under way, shared by every call meanwhile, by row id and {@link clientGens}. */
+  const connecting = makeJoin<string, Bounded<Client>, unknown>();
+  /** How many times each connection's client was let go: a connect begun before is closed once it lands, never kept. */
+  const clientGens = new Map<string, number>();
   /** Each connection's tools as it last listed them, by row id. */
   const listed = new Map<string, Tool[]>();
 
@@ -739,7 +791,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
    */
   const githubApps = new Map<
     string,
-    { auth: ReturnType<typeof createAppAuth>; made: string; octokit: Octokit }
+    { auth: GitHubAppAuth; made: string; octokit: GitHubClient }
   >();
 
   /** A GitHub App connection's Octokit and the app auth that signs its requests, as {@link githubApps} holds them. */
@@ -759,27 +811,16 @@ export const createConnections = (deps: ConnectionsDeps) => {
     if (held?.made === made) {
       return held;
     }
-    const strategy = {
+    // Its requests and `auth({ type: "installation" })` share the app
+    // auth's one installation-token cache (providers github/client.ts).
+    const signer = githubAppClient({
+      api: GITHUB_API,
       appId: app.appId,
       installationId: Number(app.installationId),
       privateKey: app.privateKey,
-    };
-    // The app's one auth: Octokit makes it through its `authStrategy`, with
-    // its own request, and signs its requests with it; it is kept here as
-    // made, because Octokit's own `auth` is typed `unknown`
-    // (@octokit/core: "TODO: type `octokit.auth` based on passed
-    // options.authStrategy"). Its requests and `auth({ type: "installation" })`
-    // share its one installation-token cache.
-    const signer: { auth?: ReturnType<typeof createAppAuth> } = {};
-    const octokit = new GitHubOctokit({
-      authStrategy: (options: StrategyOptions) => {
-        signer.auth = createAppAuth(options);
-        return signer.auth;
-      },
-      auth: strategy,
-      baseUrl: GITHUB_API,
       userAgent: "CawCo-hub",
     });
+    const { octokit } = signer;
     const appAuth =
       signer.auth ?? misfit(`${r.name}'s GitHub App auth wasn't made.`);
     const kept = { auth: appAuth, made, octokit };
@@ -790,10 +831,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
   const githubAppOctokit = (
     r: ConnectionRow,
     app: Extract<HeldApp, { service: "github" }>
-  ): Octokit => githubApp(r, app).octokit;
+  ): GitHubClient => githubApp(r, app).octokit;
 
   /** A token's refresh under way (a Linear app's, a code sign-in's), by row id: two callers share one. */
-  const refreshing = new Map<string, Promise<string>>();
+  const refreshing = makeJoin<string, string, unknown>();
 
   /** Each `gh` connection's last token read from its machine, by row id, and when. */
   const ghRead = new Map<string, { at: number; token: string }>();
@@ -846,9 +887,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
   ): Promise<string> => {
     if (!tokens) {
       return Promise.reject(
-        new ConnectionProblem(
-          `${r.name} is not signed in: ${r.reason ?? connectionsWords.saidSignIn}`
-        )
+        new ConnectionProblem({
+          message: `${r.name} is not signed in: ${r.reason ?? connectionsWords.saidSignIn}`,
+        })
       );
     }
     if (
@@ -857,15 +898,16 @@ export const createConnections = (deps: ConnectionsDeps) => {
     ) {
       return Promise.resolve(tokens.access_token);
     }
-    const under = refreshing.get(r.id);
-    if (under !== undefined) {
-      return under;
-    }
-    const refreshed = refresh(tokens.refresh_token);
-    refreshing.set(r.id, refreshed);
-    const done = () => refreshing.delete(r.id);
-    refreshed.then(done, done);
-    return refreshed;
+    // The promise edge of the connection's one refresh, joined by every call meanwhile.
+    return deps.lifetime.run(
+      refreshing.run(
+        r.id,
+        Effect.tryPromise({
+          try: () => refresh(tokens.refresh_token),
+          catch: (error) => error,
+        })
+      )
+    );
   };
 
   /**
@@ -912,9 +954,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
     const { app, tokens } = sealed;
     if (app?.service !== "linear") {
       return Promise.reject(
-        new ConnectionProblem(
-          `${r.name} needs its Linear app: set its client id and client secret.`
-        )
+        new ConnectionProblem({
+          message: `${r.name} needs its Linear app: set its client id and client secret.`,
+        })
       );
     }
     return accessRefreshed(r, tokens, async (refreshToken) => {
@@ -945,9 +987,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
           `Linear refused to refresh its sign-in (${said}). Sign in again.`
         );
         // biome-ignore lint/style/useErrorCause: the token response may carry tokens; only scrubbed words go on
-        throw new ConnectionProblem(
-          `${r.name}: Linear refused to refresh its sign-in (${said}). Sign in again.`
-        );
+        throw new ConnectionProblem({
+          message: `${r.name}: Linear refused to refresh its sign-in (${said}). Sign in again.`,
+        });
       }
     });
   };
@@ -1019,9 +1061,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
         `GitHub refused the app's token (${said}). Sign in to register it again.`
       );
       // biome-ignore lint/style/useErrorCause: GitHub's error may echo the JWT; only scrubbed words go on
-      throw new ConnectionProblem(
-        `${r.name}: GitHub refused the app's token (${said}). Sign in to register it again.`
-      );
+      throw new ConnectionProblem({
+        message: `${r.name}: GitHub refused the app's token (${said}). Sign in to register it again.`,
+      });
     }
   };
 
@@ -1114,27 +1156,32 @@ export const createConnections = (deps: ConnectionsDeps) => {
     deps.changed();
   };
 
-  /** Closes and forgets a connection's client: its next call connects again. */
+  /**
+   * Closes a client let go, whatever its close comes to: on the hub's
+   * lifetime, or, once the lifetime has closed (its releases run then, and
+   * nothing forks after close), at once.
+   */
+  const closeClient = (client: Client): void => {
+    if (deps.lifetime.closed()) {
+      client.close().catch(() => undefined);
+      return;
+    }
+    deps.lifetime.fork(
+      "connection client close",
+      Effect.tryPromise({
+        try: () => client.close(),
+        catch: () => "unclosed",
+      }).pipe(Effect.ignore)
+    );
+  };
+
+  /** Closes and forgets a connection's client, and one connecting: its next call connects again. */
   const drop = (id: string) => {
+    clientGens.set(id, (clientGens.get(id) ?? 0) + 1);
     const client = clients.get(id);
     clients.delete(id);
     if (client !== undefined) {
-      detach(
-        client
-          .then((connected) => {
-            switch (connected.kind) {
-              case "answered":
-                return connected.value.close();
-              case "unanswered":
-                // It never connected: the SDK closed it when it was let go.
-                return;
-              default:
-                unhandled("read", connected);
-            }
-          })
-          .catch(() => undefined),
-        "connection client close"
-      );
+      closeClient(client);
     }
   };
 
@@ -1275,9 +1322,14 @@ export const createConnections = (deps: ConnectionsDeps) => {
     return db.byId(r.id) ?? r;
   };
 
-  const connect = async (r: ConnectionRow): Promise<Bounded<Client>> => {
+  const connect = Effect.fnUntraced(function* (
+    r: ConnectionRow
+  ): Effect.fn.Return<Bounded<Client>, unknown> {
     if (r.auth === "oauth") {
-      await oauthRefreshed(r);
+      yield* Effect.tryPromise({
+        try: () => oauthRefreshed(r),
+        catch: (error) => error,
+      });
     }
     const client = new Client(
       { name: "CawCo hub", version: "1.0.0" },
@@ -1295,18 +1347,51 @@ export const createConnections = (deps: ConnectionsDeps) => {
         },
       }
     );
-    return readWithin(CONNECT_MS, async (signal) => {
-      // An app's token is minted, a gh token read or a code sign-in's
-      // refreshed, within the same time.
-      const bearer = await bearerOf(r);
-      if (bearer) {
-        appExpiry.set(r.id, bearer.expiresAt);
-      }
-      const transport = transportOf(r, bearer?.token);
-      // The SDK's own clock (60 s unless given) never decides: readWithin does.
-      await client.connect(transport, { signal, timeout: SDK_CLOCK_OFF });
-      return client;
+    const connected = Effect.tryPromise({
+      try: async (signal) => {
+        // An app's token is minted, a gh token read or a code sign-in's
+        // refreshed, within the same time.
+        const bearer = await bearerOf(r);
+        if (bearer) {
+          appExpiry.set(r.id, bearer.expiresAt);
+        }
+        const transport = transportOf(r, bearer?.token);
+        // The SDK's own clock (60 s unless given) never decides: the bounded read does.
+        await client.connect(transport, { signal, timeout: SDK_CLOCK_OFF });
+        return client;
+      },
+      catch: (error) => error,
     });
+    return yield* boundedOf(CONNECT_MS, connected);
+  });
+
+  /**
+   * A connect that landed: its client kept for every later call, unless it
+   * was let go while it connected (or the hub closed), when it is closed.
+   * A connect not answered in time keeps nothing.
+   */
+  const landed = (
+    id: string,
+    gen: number,
+    connected: Bounded<Client>
+  ): Bounded<Client> => {
+    if (connected.kind !== "answered") {
+      return connected;
+    }
+    const client = connected.value;
+    if ((clientGens.get(id) ?? 0) !== gen || deps.lifetime.closed()) {
+      closeClient(client);
+      return connected;
+    }
+    clients.set(id, client);
+    // A stdio process that exits, or a stream the server ends: the next
+    // call connects again instead of finding a dead client.
+    client.onclose = () => {
+      if (clients.get(id) === client) {
+        clients.delete(id);
+      }
+    };
+    return connected;
   };
 
   /**
@@ -1314,41 +1399,30 @@ export const createConnections = (deps: ConnectionsDeps) => {
    * transport closes, or when it did not connect in time. An app's client
    * is let go before its token runs out, and the next connects with a new.
    */
-  const clientOf = (r: ConnectionRow): Promise<Bounded<Client>> => {
-    if (
-      (appExpiry.get(r.id) ?? Number.POSITIVE_INFINITY) <=
-      Date.now() + APP_TOKEN_EARLY_MS
-    ) {
-      appExpiry.delete(r.id);
-      drop(r.id);
-    }
-    const live = clients.get(r.id);
-    if (live !== undefined) {
-      return live;
-    }
-    const connecting = connect(r);
-    clients.set(r.id, connecting);
-    const release = () => {
-      if (clients.get(r.id) === connecting) {
-        clients.delete(r.id);
+  const clientOf = (
+    r: ConnectionRow
+  ): Effect.Effect<Bounded<Client>, unknown> =>
+    Effect.suspend(() => {
+      if (
+        (appExpiry.get(r.id) ?? Number.POSITIVE_INFINITY) <=
+        Date.now() + APP_TOKEN_EARLY_MS
+      ) {
+        appExpiry.delete(r.id);
+        drop(r.id);
       }
-    };
-    connecting.then((connected) => {
-      switch (connected.kind) {
-        case "answered":
-          // A stdio process that exits, or a stream the server ends: the next
-          // call connects again instead of finding a dead client.
-          connected.value.onclose = release;
-          return;
-        case "unanswered":
-          release();
-          return;
-        default:
-          unhandled("read", connected);
+      const live = clients.get(r.id);
+      if (live !== undefined) {
+        return Effect.succeed<Bounded<Client>>({
+          kind: "answered",
+          value: live,
+        });
       }
-    }, release);
-    return connecting;
-  };
+      const gen = clientGens.get(r.id) ?? 0;
+      return connecting.run(
+        `${r.id}\u0000${gen}`,
+        connect(r).pipe(Effect.map((connected) => landed(r.id, gen, connected)))
+      );
+    });
 
   /** Keeps a connection's tool list, telling sessions' lists when it moved. */
   const keepListing = (id: string, tools: Tool[]) => {
@@ -1376,29 +1450,27 @@ export const createConnections = (deps: ConnectionsDeps) => {
     if (r.state === "needs-sign-in") {
       misfit(`${r.name} is not signed in: ${r.reason ?? NO_SECRET}.`);
     }
-    const once = async (): Promise<Bounded<T>> => {
-      const connected = await clientOf(r);
-      switch (connected.kind) {
-        case "answered":
-          break;
-        case "unanswered":
-          return connected;
-        default:
-          unhandled("read", connected);
-      }
-      const answer = await readWithin(ms, (signal) =>
-        use(connected.value, signal)
+    // The promise edge of one use: its callers are routes and tools.
+    const once = (): Promise<Bounded<T>> =>
+      deps.lifetime.run(
+        Effect.gen(function* () {
+          const connected = yield* clientOf(r);
+          if (connected.kind === "unanswered") {
+            return connected;
+          }
+          const answer = yield* boundedOf(
+            ms,
+            Effect.tryPromise({
+              try: (signal) => use(connected.value, signal),
+              catch: (error) => error,
+            })
+          );
+          if (answer.kind === "answered") {
+            setState(r, "signed-in", null);
+          }
+          return answer;
+        })
       );
-      switch (answer.kind) {
-        case "answered":
-          setState(r, "signed-in", null);
-          return answer;
-        case "unanswered":
-          return answer;
-        default:
-          unhandled("read", answer);
-      }
-    };
     const reused = clients.has(r.id);
     try {
       return await once();
@@ -1441,9 +1513,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
 
   /** "<name> did not answer within N s": a use of a connection that was not answered. */
   const unanswered = (r: ConnectionRow, after: number): ConnectionProblem =>
-    new ConnectionProblem(
-      `${r.name} did not answer within ${secondsOf(after)} s.`
-    );
+    new ConnectionProblem({
+      message: `${r.name} did not answer within ${secondsOf(after)} s.`,
+    });
 
   /**
    * What a failed use of a row's client becomes, the row's state moved with
@@ -1459,7 +1531,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
       300
     );
     if (error instanceof McpError) {
-      return new ConnectionProblem(`${r.name} answered: ${said}`);
+      return new ConnectionProblem({ message: `${r.name} answered: ${said}` });
     }
     drop(r.id);
     if (refusedSignIn(error)) {
@@ -1472,12 +1544,14 @@ export const createConnections = (deps: ConnectionsDeps) => {
         r.auth === "gh" ? "error" : "needs-sign-in",
         `The service refused the sign-in. ${again}`
       );
-      return new ConnectionProblem(
-        `${r.name} refused the hub's sign-in. ${again}`
-      );
+      return new ConnectionProblem({
+        message: `${r.name} refused the hub's sign-in. ${again}`,
+      });
     }
     setState(r, "error", said);
-    return new ConnectionProblem(`${r.name} could not be reached: ${said}`);
+    return new ConnectionProblem({
+      message: `${r.name} could not be reached: ${said}`,
+    });
   };
 
   const listAll = async (
@@ -1778,7 +1852,11 @@ export const createConnections = (deps: ConnectionsDeps) => {
     console.info(
       `[connections] ${actor.id} calls ${parsed.connection}/${tool.name}`
     );
-    return await callConnection(parsed.connection, tool.name, args);
+    const result = await callConnection(parsed.connection, tool.name, args);
+    if (!(readsOnly(tool) || result.isError)) {
+      deps.wrote(actor, answerText(result));
+    }
+    return result;
   };
 
   /** Refuses an area the hub keeps none of. */
@@ -1965,8 +2043,8 @@ export const createConnections = (deps: ConnectionsDeps) => {
       };
       misfit(`${name} signs in with ${r.auth}, not a key: ${instead[r.auth]}`);
     }
-    if (!key.trim() || key.length > 8192) {
-      misfit("A key is between 1 and 8192 characters.");
+    if (!key.trim()) {
+      misfit("A key is at least 1 character.");
     }
     reseal(r.id, () => ({ key: key.trim() }));
     drop(r.id);
@@ -2188,10 +2266,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
     };
     try {
       made = (
-        await new GitHubOctokit({
-          baseUrl: GITHUB_API,
-          userAgent: "CawCo-hub",
-        }).rest.apps.createFromManifest({ code })
+        await githubAnonymousClient(
+          GITHUB_API,
+          "CawCo-hub"
+        ).rest.apps.createFromManifest({ code })
       ).data;
     } catch (error) {
       setState(r, "needs-sign-in", connectionsWords.saidSignIn);
@@ -2258,10 +2336,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
       );
     }
     try {
-      await new GitHubOctokit({
-        authStrategy: createAppAuth,
-        auth: { appId: app.appId, privateKey: app.privateKey },
-        baseUrl: GITHUB_API,
+      await githubAppJwtClient({
+        api: GITHUB_API,
+        appId: app.appId,
+        privateKey: app.privateKey,
         userAgent: "CawCo-hub",
       }).rest.apps.getInstallation({ installation_id: Number(installationId) });
     } catch {
@@ -2294,29 +2372,37 @@ export const createConnections = (deps: ConnectionsDeps) => {
 
   // --- GitHub with a code (device flow) -------------------------------------
 
-  /** Each code sign-in's next poll, by row id. */
-  const devicePolls = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Each code sign-in's next poll while it waits for its time, by row id; its poll, once begun, is its own. */
+  const devicePolls = new Map<string, Fiber.Fiber<void>>();
+
+  /** Stops `id`'s next poll, if it has not begun. */
+  const stopDevicePoll = (id: string) => {
+    devicePolls.get(id)?.interruptUnsafe();
+    devicePolls.delete(id);
+  };
 
   /** Polls `id`'s code sign-in after `seconds`, the least GitHub's `interval` allows. */
   const pollDeviceIn = (id: string, seconds: number) => {
-    deps.lifetime.cancel(devicePolls.get(id));
-    devicePolls.set(
-      id,
-      deps.lifetime.after(
-        "connection device sign-in poll",
-        seconds * 1000,
-        () => {
-          devicePolls.delete(id);
-          detach(devicePoll(id), "connection code sign-in poll");
-        }
+    stopDevicePoll(id);
+    const next: Fiber.Fiber<void> = deps.lifetime.fork(
+      "connection device sign-in poll",
+      Effect.sleep(seconds * 1000).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (devicePolls.get(id) === next) {
+              devicePolls.delete(id);
+            }
+          })
+        ),
+        Effect.andThen(Effect.promise(() => devicePoll(id)))
       )
     );
+    devicePolls.set(id, next);
   };
 
   /** Lets go of a code sign-in under way: its code, and the row's sign-in. */
   const endDevice = (id: string) => {
-    deps.lifetime.cancel(devicePolls.get(id));
-    devicePolls.delete(id);
+    stopDevicePoll(id);
     reseal(id, (sealed) => ({ ...sealed, device: undefined }));
     db.update(id, {
       signInState: null,
@@ -2493,6 +2579,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     projects?: string[];
   }): Promise<ConnectionView> => {
     const name = `github-${input.login.toLowerCase().replace(NOT_NAME, "-")}`
+      // @limit measured: room under the 64-character tool name
       .slice(0, CONNECTION_NAME_LENGTH)
       .replace(TRAILING_HYPHENS, "");
     if (db.byName(name)) {
@@ -2592,9 +2679,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
     } catch (error) {
       setState(r, "error", "The hub could not discover its sign-in.");
       // biome-ignore lint/style/useErrorCause: upstream OAuth errors may carry token responses; only scrubbed words go on
-      throw new ConnectionProblem(
-        `${name}'s sign-in could not start: ${cutShort(scrub(r, error instanceof Error ? error.message : String(error)), 300)}`
-      );
+      throw new ConnectionProblem({
+        message: `${name}'s sign-in could not start: ${cutShort(scrub(r, error instanceof Error ? error.message : String(error)), 300)}`,
+      });
     }
     if (!authorizationUrl) {
       return misfit(`${name}'s server asked for no sign-in.`);
@@ -2666,9 +2753,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
       );
       setState(r, "needs-sign-in", `Linear refused the sign-in (${said}).`);
       // biome-ignore lint/style/useErrorCause: the token response may carry tokens; only scrubbed words go on
-      throw new ConnectionProblem(
-        `Linear refused this sign-in (${said}). Start sign-in again.`
-      );
+      throw new ConnectionProblem({
+        message: `Linear refused this sign-in (${said}). Start sign-in again.`,
+      });
     }
   };
 
@@ -2703,9 +2790,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
         "The authorization server refused the sign-in."
       );
       // biome-ignore lint/style/useErrorCause: upstream OAuth errors may carry token responses
-      throw new ConnectionProblem(
-        "The authorization server refused this sign-in. Start sign-in again."
-      );
+      throw new ConnectionProblem({
+        message:
+          "The authorization server refused this sign-in. Start sign-in again.",
+      });
     }
   };
 
@@ -2716,7 +2804,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
    * whose tokens it mints and renews itself. Refused in words for any other
    * sign-in: an MCP OAuth token is for GitHub's MCP server.
    */
-  const githubClient = (name: string): Octokit => {
+  const githubClient = (name: string): GitHubClient => {
     const r = row(name);
     if (appServiceOf(r.service) !== "github") {
       return misfit(`${name} is a ${r.service} connection, not a GitHub one.`);
@@ -2729,31 +2817,27 @@ export const createConnections = (deps: ConnectionsDeps) => {
     }
     if (r.auth === "gh" || r.auth === "device") {
       // Each request is signed with the token as it is then: a gh token
-      // read again once a minute old, a code sign-in's refreshed near its end.
-      const octokit = new GitHubOctokit({
-        baseUrl: GITHUB_API,
+      // read again once a minute old, a code sign-in's refreshed near its
+      // end. GitHub refused the token: a gh connection reads its machine again.
+      return githubTokenClient({
+        api: GITHUB_API,
         userAgent: "CawCo-hub",
-      });
-      octokit.hook.before("request", async (options) => {
-        const fresh = db.byId(r.id) ?? r;
-        const token =
-          r.auth === "gh" ? await ghToken(fresh) : await deviceAccess(fresh);
-        options.headers.authorization = `token ${token}`;
-      });
-      octokit.hook.error("request", (error) => {
-        // GitHub refused the token: a gh connection reads its machine again.
-        if ("status" in error && error.status === 401) {
+        token: async () => {
+          const fresh = db.byId(r.id) ?? r;
+          return r.auth === "gh"
+            ? await ghToken(fresh)
+            : await deviceAccess(fresh);
+        },
+        refused: () => {
           ghRead.delete(r.id);
-        }
-        throw error;
+        },
       });
-      return octokit;
     }
     if (r.auth === "bearer") {
-      return new GitHubOctokit({
-        auth: sealed.key ?? misfit(`${name} needs its key: ${NO_SECRET}.`),
-        baseUrl: GITHUB_API,
+      return githubTokenClient({
+        api: GITHUB_API,
         userAgent: "CawCo-hub",
+        token: sealed.key ?? misfit(`${name} needs its key: ${NO_SECRET}.`),
       });
     }
     return misfit(
@@ -2819,10 +2903,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
     )) {
       return misfit(`${name} is no installed GitHub App.`);
     }
-    const { data } = await new GitHubOctokit({
-      authStrategy: createAppAuth,
-      auth: { appId: app.appId, privateKey: app.privateKey },
-      baseUrl: GITHUB_API,
+    const { data } = await githubAppJwtClient({
+      api: GITHUB_API,
+      appId: app.appId,
+      privateKey: app.privateKey,
       userAgent: "CawCo-hub",
     }).rest.apps.getInstallation({
       installation_id: Number(app.installationId),
@@ -2858,9 +2942,43 @@ export const createConnections = (deps: ConnectionsDeps) => {
         `${name} signs in with ${r.auth}; a tracker reads Linear through a Linear app or a personal API key.`
       );
     }
-    // The client hands its options to each fetch, a request's signal with them.
-    return (signal) =>
-      new LinearClient({ ...signedIn, apiUrl, ...(signal ? { signal } : {}) });
+    return linearClientFor(signedIn, apiUrl);
+  };
+
+  /**
+   * A GitLab client signed in as a `gitlab` connection, for the poll, a
+   * link's read and the relay's webhooks: its key (a personal, project or
+   * group access token) on the GitLab its server names (forge-hosts.ts
+   * `forgeOf`). Refused in words for any other sign-in: an MCP OAuth token
+   * is for GitLab's MCP server alone.
+   */
+  const gitlabClient = (name: string): GitLabClient => {
+    const r = row(name);
+    const forge = forgeOf(view(r));
+    if (forge?.provider !== "gitlab") {
+      return r.service.trim().toLowerCase() === "gitlab"
+        ? misfit(
+            `${name} signs in with ${r.auth}; CawCo reads GitLab with an access token (bearer) that has the api or read_api scope.`
+          )
+        : misfit(`${name} is a ${r.service} connection, not a GitLab one.`);
+    }
+    return gitlabTokenClient({
+      api: forge.origin,
+      token: opened(r).key ?? misfit(`${name} needs its key: ${NO_SECRET}.`),
+    });
+  };
+
+  /**
+   * A Gitea client: a `gitea` connection's own gitea-mcp tools, called as
+   * the hub ({@link callConnection}), for the poll, a link's read and the
+   * relay's webhooks.
+   */
+  const giteaClient = (name: string): GiteaClient => {
+    const r = row(name);
+    if (r.service.trim().toLowerCase() !== "gitea") {
+      return misfit(`${name} is a ${r.service} connection, not a Gitea one.`);
+    }
+    return { call: (tool, args) => callConnection(name, tool, args) };
   };
 
   /**
@@ -2888,8 +3006,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     githubApps.delete(r.id);
     appExpiry.delete(r.id);
     ghRead.delete(r.id);
-    deps.lifetime.cancel(devicePolls.get(r.id));
-    devicePolls.delete(r.id);
+    stopDevicePoll(r.id);
     const restore =
       deps.trash(name) ?? misfit(`There is no connection ${name}.`);
     console.info(`[connections] removed ${name}`);
@@ -2905,7 +3022,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
   const returned = (name: string): ConnectionView => {
     const r = row(name);
     if (r.state !== "needs-sign-in") {
-      detach(probe(name), `connection ${name} back from the trash`);
+      deps.lifetime.fork(
+        "connection back from the trash looked at",
+        Effect.tryPromise(() => probe(name))
+      );
     }
     deps.projectsWritten(name, []);
     console.info(`[connections] ${name} back from the trash`);
@@ -2943,6 +3063,8 @@ export const createConnections = (deps: ConnectionsDeps) => {
     githubClient,
     githubToken,
     githubAppPermissions,
+    gitlabClient,
+    giteaClient,
     linearClient,
     refusedBy,
     lfsBasic,
@@ -2977,7 +3099,10 @@ export const createConnections = (deps: ConnectionsDeps) => {
           pollDeviceIn(r.id, device.interval);
         }
         if (r.state !== "needs-sign-in") {
-          detach(probe(r.name), `connection ${r.name} first look`);
+          deps.lifetime.fork(
+            "connection looked at first",
+            Effect.tryPromise(() => probe(r.name))
+          );
         }
       }
     },

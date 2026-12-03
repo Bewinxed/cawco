@@ -1,6 +1,7 @@
 <script lang="ts" module>
   /** The popover's width for `count` rows: two across where two fit, else one, never wider than the room beside the tile (bits-ui measures it). */
   export const handOverWidth = (count: number): string => {
+    // @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows
     const across = Math.min(2, Math.max(1, count));
     return `min(calc(${across} * calc(var(--spacing) * 68) + ${across - 1} * var(--spacing-space-3) + 2 * var(--spacing-space-2) + 2px), calc(100vw - 2 * var(--kit-gutter)))`;
   };

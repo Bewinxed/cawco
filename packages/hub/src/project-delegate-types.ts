@@ -16,6 +16,7 @@
  * role: web-facing        # its toolset
  * budget: { usd: 2, per: day }
  * lands: none             # drafts, not commits
+ * fresh_context: true      # never sent to a warm owner (core `freshContext`)
  * starting_set:           # what its sessions start with, besides CawCo's own
  *   skills: [brand-voice, x-post]
  *   servers: [exa]
@@ -62,13 +63,10 @@ import { startingSetOfLines } from "./project-starting-set";
 import { listOf, scalarOf } from "./task-file";
 
 /**
- * The toolsets a type may run in (§5.3's roles): every role but `curator`
- * and `trimmer`, the memory curator's and the trim routine's runs alone (the
- * hub starts them, never a type).
+ * The toolsets a type may run in (§5.3's roles): every role but `trimmer`,
+ * the trim routine's runs alone (the hub starts them, never a type).
  */
-const TYPE_ROLES = SESSION_ROLES.filter(
-  (role) => role !== "curator" && role !== "trimmer"
-);
+const TYPE_ROLES = SESSION_ROLES.filter((role) => role !== "trimmer");
 
 const BUDGET_PERIODS = ["attempt", "task", "day", "week", "month"] as const;
 
@@ -124,6 +122,7 @@ const KNOWN_FIELDS = new Set([
   "account",
   "description",
   "starting_set",
+  "fresh_context",
 ]);
 
 /** `{ usd: 2, per: day }`, or the same pairs indented under the key. */
@@ -204,6 +203,19 @@ const fieldsOf = (lines: FrontMatterLine[]) => {
   };
 };
 
+/** `fresh_context:` read as a flag (core `DelegateType.freshContext`), or why it does not read. */
+const freshContextOf = (
+  fields: ReturnType<typeof fieldsOf>
+): boolean | string => {
+  const fresh = fields.scalar("fresh_context");
+  if (fresh === undefined || fresh === "false") {
+    return false;
+  }
+  return fresh === "true"
+    ? true
+    : `fresh_context is true or false, not “${fresh}”`;
+};
+
 /** The fields only a project type has, or why one of them is wrong. */
 const projectFieldsOf = (
   fields: ReturnType<typeof fieldsOf>
@@ -211,12 +223,15 @@ const projectFieldsOf = (
   | string
   | Pick<
       CatalogType,
-      "budget" | "lands" | "connections" | "role" | "mayStart" | "startingSet"
+      | "budget"
+      | "lands"
+      | "connections"
+      | "role"
+      | "mayStart"
+      | "startingSet"
+      | "freshContext"
     > => {
   const role = fields.scalar("role");
-  if (role === "curator") {
-    return delegateTypesWords.problemCuratorRole;
-  }
   if (role === "trimmer") {
     return delegateTypesWords.problemTrimmerRole;
   }
@@ -226,6 +241,10 @@ const projectFieldsOf = (
   const lands = fields.scalar("lands");
   if (!(lands === undefined || isOneOf(LANDS_MODES, lands))) {
     return `lands is one of ${LANDS_MODES.join(", ")}, not “${lands}”`;
+  }
+  const fresh = freshContextOf(fields);
+  if (typeof fresh === "string") {
+    return fresh;
   }
   // `may_start: any` reads as the list `[any]`.
   const mayStart = fields.list("may_start");
@@ -253,6 +272,7 @@ const projectFieldsOf = (
     ...(lands ? { lands } : {}),
     ...(mayStart?.length ? { mayStart } : {}),
     ...(startingSet ? { startingSet } : {}),
+    ...(fresh ? { freshContext: true } : {}),
   };
 };
 
@@ -330,7 +350,7 @@ const parseTypeFile = (
 
 /** The words naming the fields a type file had no use for. */
 const ignoredWords = (ignored: string[]): string =>
-  `ignored ${ignored.map((key) => `“${key}”`).join(", ")}: a type reads harness, model, effort, skills, mcp, role, budget, lands, deny, may_start, account, starting_set and description`;
+  `ignored ${ignored.map((key) => `“${key}”`).join(", ")}: a type reads harness, model, effort, skills, mcp, role, budget, lands, deny, may_start, account, starting_set, fresh_context and description`;
 
 /**
  * Whether `path` in a project's or an area's folder is a type file

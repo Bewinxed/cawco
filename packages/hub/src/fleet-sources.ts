@@ -1,7 +1,7 @@
 import type { Bounded } from "@cawco/core/bounded";
 import type { FsOp } from "@cawco/core/control-replies";
 import type { AddressedControl } from "@cawco/core/control-table";
-import { detach } from "@cawco/core/detach";
+import { makeJoin } from "@cawco/core/effect/join";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type {
   FleetPlugin,
@@ -29,6 +29,8 @@ import {
   CONTROL_RELOAD_SKILLS,
 } from "@cawco/core/session/controls";
 import { HOUR_MS, secondsOf } from "@cawco/core/time";
+import { Effect, Fiber } from "effect";
+import { problem } from "elysia";
 import type { FleetMcpTook } from "./connect-asks";
 import type { SourceNote } from "./db/fleet-catalog";
 import type { PublicInstanceRow } from "./db/instances";
@@ -38,25 +40,24 @@ import type { RidingChanges } from "./fleet-mcp-changes";
 import { refreshOf, skillVersion } from "./fleet-versions";
 import type { HubContext } from "./hub-context";
 import { hubHttpUrl } from "./hub-self";
-import type { FetchedCopy } from "./hub-shapes";
+import type { FetchedCopy, FolderSkillBody } from "./hub-shapes";
 import { nextTurn } from "./lifetime";
 import type { CallAnswer, FsAnswer } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { ResolvedPlugin } from "./plugins";
 import { readMarketplace, resolveMarketplacePlugins } from "./plugins";
 import { projectRowsFor, unbound } from "./project-placements";
-import { resolveSkill } from "./skills";
+import {
+  type CheckedFolder,
+  FOLDER_CHANGED,
+  folderOf,
+  parseSkillSource,
+  type ResolvedSkill,
+  readCheckedFolder,
+  resolveSkill,
+  type UnresolvedSkill,
+} from "./skills";
 import { unreachable } from "./unreachable";
 import type { MachineSocket } from "./wire-socket";
-
-/**
- * How long a session is given to take fleet MCP changes and say what each
- * came to (core `CONTROL_MCP_FLEET_CHANGED`): Claude Code's take waits on
- * the takes before it, connects the servers it lacks and redials the rest,
- * each a connect of up to a minute (agent mcp-status.ts `MCP_CONNECT_MS`).
- * Past it, a connect ask waiting on the take says its machine did not say.
- */
-export const FLEET_MCP_TAKE_MS = 150_000;
 
 /** A session's answer to a fleet MCP take or heal, as connect asks read it: its servers, or none. */
 export const tookOf = (
@@ -76,23 +77,16 @@ type SkillFetch = "changed" | "same" | "failed";
 
 export type FleetSourcesContext = Pick<
   HubContext,
-  | "asRead"
-  | "awaitFs"
-  | "awaitReply"
-  | "callAgent"
   | "connectAsks"
   | "db"
   | "fleetMcp"
   | "fleetSyncs"
   | "harnessReportOf"
   | "lifetime"
+  | "machineCalls"
   | "machineName"
   | "mcpChanges"
-  | "readAgent"
-  | "readSkillFolder"
   | "registry"
-  | "sendAnswerable"
-  | "sendToMachine"
   | "toolInputsChanged"
   | "usabilityFeedback"
 >;
@@ -127,7 +121,7 @@ const refreshesOf = (
   capabilities: HarnessCapabilities | undefined,
   moved: FleetMoved
 ): (keyof typeof REFRESH_CAPABILITY)[] => {
-  const harness = row.harness ?? "claude";
+  const { harness } = row;
   const answers = (method: keyof typeof REFRESH_CAPABILITY) =>
     capabilities?.[REFRESH_CAPABILITY[method]] === true &&
     answersControl(harness, method);
@@ -265,7 +259,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     for (const row of ctx.db.liveInstancesOn(machineId)) {
       const methods = refreshesOf(
         row,
-        ctx.harnessReportOf(machineId, row.harness ?? "claude")?.capabilities,
+        ctx.harnessReportOf(machineId, row.harness)?.capabilities,
         moved
       );
       for (const method of methods) {
@@ -276,7 +270,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
           method,
           args: [],
         };
-        ctx.sendToMachine(agent, {
+        ctx.machineCalls.sendToMachine(agent, {
           verb: "control",
           machineId,
           instanceId: row.id,
@@ -309,18 +303,17 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     );
     for (const row of live) {
       const took = ctx.connectAsks.taking(row.id, changes);
-      detach(
-        ctx
-          .callAgent(
+      ctx.lifetime.fork(
+        `fleet MCP take in ${row.id}`,
+        ctx.machineCalls
+          .askMachine(
             machineId,
             CONTROL_MCP_FLEET_CHANGED,
             [changes],
-            FLEET_MCP_TAKE_MS,
             undefined,
             row.id
           )
-          .then((answer) => took?.(tookOf(answer))),
-        `fleet MCP take in ${row.id}`
+          .pipe(Effect.map((answer) => took?.(tookOf(answer))))
       );
     }
   };
@@ -409,8 +402,8 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   ): Promise<Bounded<FsAnswer<O>>> => {
     const requestId = crypto.randomUUID();
     const payload: FsPayload = { requestId, ...op };
-    return ctx.awaitFs(machineId, op.op, requestId, READ_TIMEOUT_MS, () =>
-      ctx.sendAnswerable(agent, {
+    return ctx.machineCalls.awaitFs(machineId, op.op, requestId, () =>
+      ctx.machineCalls.sendAnswerable(agent, {
         verb: "fs",
         machineId,
         requestId,
@@ -439,7 +432,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     if (!agent) {
       return "offline";
     }
-    const answer = ctx.asRead(
+    const answer = ctx.machineCalls.asRead(
       await callFs(machineId, agent, { op: "media", path })
     );
     // Its own words for no answer: "offline", "timeout".
@@ -518,7 +511,10 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   /** A definition changed: every machine that is online takes it now. */
   const fanOutAgents = (): void => {
     for (const machineId of ctx.registry.machineIds()) {
-      detach(pushAgents(machineId), "agent push");
+      ctx.lifetime.fork(
+        "agent push",
+        Effect.tryPromise(() => pushAgents(machineId))
+      );
     }
   };
 
@@ -539,7 +535,9 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * reaches no machine, and each machine's row says why.
    */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: groups ids by marketplace, resolves each group, and stores every outcome (resolved or errored) in one place; splitting it would scatter the per-marketplace fallback this depends on.
-  const resolvePlugins = async (ids: readonly string[]): Promise<void> => {
+  const resolvePlugins = Effect.fnUntraced(function* (
+    ids: readonly string[]
+  ): Effect.fn.Return<void> {
     if (ids.length === 0) {
       return;
     }
@@ -569,7 +567,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
         }
         continue;
       }
-      const resolved = await resolveMarketplacePlugins(
+      const resolved = yield* resolveMarketplacePlugins(
         marketplace,
         source,
         wanted.map((id) => id.split("@")[0] ?? id)
@@ -589,7 +587,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
         }
       }
     }
-  };
+  });
 
   /**
    * The one way a fleet change reaches the machines: each ready machine is
@@ -609,9 +607,13 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * dashboard as a `fleet.fetch` frame. A second ask for a row already being
    * fetched joins the fetch under way.
    */
-  const skillFetches = new Map<string, Promise<SkillFetch | undefined>>();
-  /** The plugin fetches running at the hub, as {@link skillFetches}: each resolves with whether a fleet copy changed. */
-  const pluginFetches = new Map<string, Promise<boolean>>();
+  const skillFetches = makeJoin<string, SkillFetch | undefined>();
+  /**
+   * The plugin fetches running at the hub, as {@link skillFetches}: each ends
+   * with whether a fleet copy changed. A map of fibers, not a join: one fetch
+   * holds every id it was asked for, and a join's run has one key.
+   */
+  const pluginFetches = new Map<string, Fiber.Fiber<boolean>>();
   /** What an ambiguous source's last fetch could have meant, by skill name. */
   const skillChoices = new Map<string, string[]>();
 
@@ -620,7 +622,9 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     const choices = skillChoices.get(row.name);
     return {
       ...row,
-      ...(skillFetches.has(`skill:${row.name}`) ? { fetching: true } : {}),
+      ...(skillFetches.isRunning(`skill:${row.name}`)
+        ? { fetching: true }
+        : {}),
       ...(choices ? { choices } : {}),
     };
   };
@@ -698,6 +702,49 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   };
 
   /**
+   * Stores what a fetch of skill `name` from `source` resolved to, and says
+   * what came of it for the machines; absent when the row went meanwhile.
+   */
+  const landSkill = (
+    name: string,
+    source: string,
+    resolved: ResolvedSkill | UnresolvedSkill
+  ): SkillFetch | undefined => {
+    const stored = ctx.db.listSkills().find((skill) => skill.name === name);
+    if (!stored) {
+      return;
+    }
+    const after = ctx.db.putSkill({
+      name,
+      source,
+      enabled: stored.enabled,
+      ...("error" in resolved
+        ? { error: resolved.error }
+        : {
+            hash: resolved.hash,
+            bytes: resolved.bytes,
+            files: resolved.files,
+          }),
+    });
+    if ("choices" in resolved && resolved.choices) {
+      skillChoices.set(name, resolved.choices);
+    } else {
+      skillChoices.delete(name);
+    }
+    const error = "error" in resolved ? resolved.error : undefined;
+    const changed = noteFetch({ skill: name }, stored, after, error);
+    if (error !== undefined) {
+      return "failed";
+    }
+    // Nothing on any machine changed unless the fleet's copy did.
+    if (changed) {
+      fanOutFetched(`skill ${name}`);
+      return "changed";
+    }
+    return "same";
+  };
+
+  /**
    * Fetches a skill's source at the hub and stores what came of it, announced
    * as it starts and as it lands. The machines are told only when the fleet's
    * copy changed. Resolves once it has landed with what came of it (absent
@@ -708,62 +755,45 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     source: string
   ): Promise<SkillFetch | undefined> => {
     const key = `skill:${name}`;
-    const running = skillFetches.get(key);
-    if (running !== undefined) {
-      return running;
+    const starts = !skillFetches.isRunning(key);
+    if (starts) {
+      skillChoices.delete(name);
     }
-    skillChoices.delete(name);
-    const work = (async (): Promise<SkillFetch | undefined> => {
-      const resolved = await resolveSkill(
-        source,
-        ctx.db.heldSkillNames(name),
-        ctx.readSkillFolder
-      );
-      const stored = ctx.db.listSkills().find((skill) => skill.name === name);
-      if (!stored) {
-        return;
-      }
-      const after = ctx.db.putSkill({
-        name,
-        source,
-        enabled: stored.enabled,
-        ...("error" in resolved
-          ? { error: resolved.error }
-          : {
-              hash: resolved.hash,
-              bytes: resolved.bytes,
-              files: resolved.files,
-            }),
-      });
-      if ("choices" in resolved && resolved.choices) {
-        skillChoices.set(name, resolved.choices);
-      } else {
-        skillChoices.delete(name);
-      }
-      const error = "error" in resolved ? resolved.error : undefined;
-      const changed = noteFetch({ skill: name }, stored, after, error);
-      if (error !== undefined) {
-        return "failed";
-      }
-      // Nothing on any machine changed unless the fleet's copy did.
-      if (changed) {
-        fanOutFetched(`skill ${name}`);
-        return "changed";
-      }
-      return "same";
-    })()
-      .catch((error: unknown): undefined => {
-        console.warn(
-          `[hub] skill ${name}: fetch from ${source} failed: ${error instanceof Error ? error.message : String(error)}`
-        );
-      })
-      .finally(() => {
-        skillFetches.delete(key);
-        announceSkill(name, source);
-      });
-    skillFetches.set(key, work);
-    announceSkill(name, source);
-    return work;
+    // Its first step waits a turn, so the fetch is held, and said as
+    // fetching, before any of it runs.
+    const fetch = Effect.yieldNow.pipe(
+      Effect.andThen(
+        resolveSkill(
+          source,
+          ctx.db.heldSkillNames(name),
+          ctx.machineCalls.skillFolderReader(ctx.lifetime.signal)
+        )
+      ),
+      Effect.map((resolved) => landSkill(name, source, resolved)),
+      Effect.catchDefect((error) =>
+        Effect.sync((): undefined => {
+          console.warn(
+            `[hub] skill ${name}: fetch from ${source} failed: ${error instanceof Error ? error.message : String(error)}`
+          );
+        })
+      )
+    );
+    // The promise edge of the fetch: it lands with what came of it. The
+    // caller that started it says how it stands once it has ended, when the
+    // join no longer holds it.
+    const landed = ctx.lifetime.run(
+      starts
+        ? skillFetches
+            .run(key, fetch)
+            .pipe(
+              Effect.ensuring(Effect.sync(() => announceSkill(name, source)))
+            )
+        : skillFetches.run(key, fetch)
+    );
+    if (starts) {
+      announceSkill(name, source);
+    }
+    return landed;
   };
 
   /**
@@ -772,11 +802,12 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * Each row that had files records what its fetch came to, and each that
    * came to files what its source holds now.
    */
-  const fetchPlugins = async (ids: readonly string[]): Promise<boolean> => {
+  const fetchPlugins = (ids: readonly string[]): Promise<boolean> => {
     const fresh = ids.filter((id) => !pluginFetches.has(`plugin:${id}`));
-    const joined = ids
-      .filter((id) => pluginFetches.has(`plugin:${id}`))
-      .map((id) => pluginFetches.get(`plugin:${id}`));
+    const joined = ids.flatMap((id) => {
+      const running = pluginFetches.get(`plugin:${id}`);
+      return running ? [running] : [];
+    });
     const announce = (id: string): void => {
       const row = ctx.db.listPlugins().find((plugin) => plugin.id === id);
       announceFetch(
@@ -794,39 +825,59 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
         .filter((plugin) => fresh.includes(plugin.id))
         .map((plugin) => [plugin.id, plugin])
     );
-    const work = resolvePlugins(fresh)
-      .then(() =>
-        ctx.db
-          .listPlugins()
-          .flatMap((after) => {
-            const was = before.get(after.id);
-            return was
-              ? [noteFetch({ plugin: after.id }, was, after, after.error)]
-              : [];
+    // One fetch for every fresh id, each of them held by it. Its first step
+    // waits a turn, so each is held, and said as fetching, before it runs.
+    const fetch: Fiber.Fiber<boolean> = ctx.lifetime.fork(
+      "plugins fetch",
+      Effect.yieldNow.pipe(
+        Effect.andThen(resolvePlugins(fresh)),
+        Effect.map(() =>
+          ctx.db
+            .listPlugins()
+            .flatMap((after) => {
+              const was = before.get(after.id);
+              return was
+                ? [noteFetch({ plugin: after.id }, was, after, after.error)]
+                : [];
+            })
+            .includes(true)
+        ),
+        Effect.catchDefect((error) =>
+          Effect.sync(() => {
+            console.warn(
+              `[hub] plugins ${fresh.join(", ")}: fetch failed: ${error instanceof Error ? error.message : String(error)}`
+            );
+            return false;
           })
-          .includes(true)
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            for (const id of fresh) {
+              if (pluginFetches.get(`plugin:${id}`) === fetch) {
+                pluginFetches.delete(`plugin:${id}`);
+              }
+              announce(id);
+            }
+          })
+        )
       )
-      .catch((error: unknown) => {
-        console.warn(
-          `[hub] plugins ${fresh.join(", ")}: fetch failed: ${error instanceof Error ? error.message : String(error)}`
-        );
-        return false;
-      });
+    );
     for (const id of fresh) {
-      pluginFetches.set(`plugin:${id}`, work);
+      pluginFetches.set(`plugin:${id}`, fetch);
       announce(id);
     }
-    const changed = await work;
-    for (const id of fresh) {
-      pluginFetches.delete(`plugin:${id}`);
-      announce(id);
-    }
-    await Promise.all(joined);
-    return changed;
+    // The promise edge of the fetch, and of the ones it joined.
+    return ctx.lifetime.run(
+      Effect.gen(function* () {
+        const changed = yield* Fiber.join(fetch);
+        yield* Effect.forEach(joined, Fiber.join, { discard: true });
+        return changed;
+      })
+    );
   };
 
   /** Marketplace sources being read at the hub, by source. */
-  const marketplaceReads = new Map<string, Promise<MarketplaceRead>>();
+  const marketplaceReads = makeJoin<string, MarketplaceRead>();
 
   /**
    * Reads a marketplace source at the hub — what it calls itself and what it
@@ -834,28 +885,40 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * is. A second read of a source joins the one under way. Never rejects: a
    * read that failed carries its sentence.
    */
-  const readMarketplaceSource = (source: string): Promise<MarketplaceRead> => {
-    const running = marketplaceReads.get(source);
-    if (running !== undefined) {
-      return running;
-    }
-    const work = readMarketplace(source)
-      .then(
-        ({ name, plugins }): MarketplaceRead => ({ source, name, plugins }),
-        (error: unknown): MarketplaceRead => ({
-          source,
-          error: error instanceof Error ? error.message : String(error),
-        })
-      )
-      .then((read) => {
-        marketplaceReads.delete(source);
-        announceFetch({ marketplace: read });
-        return read;
-      });
-    marketplaceReads.set(source, work);
-    announceFetch({ marketplace: { source, fetching: true } });
-    return work;
-  };
+  const readMarketplaceSource = (source: string): Promise<MarketplaceRead> =>
+    // The promise edge of the read.
+    ctx.lifetime.run(marketplaceRead(source));
+
+  /** {@link readMarketplaceSource}'s read: the one under way, joined, or one started now and said as fetching. */
+  const marketplaceRead = (source: string): Effect.Effect<MarketplaceRead> =>
+    Effect.suspend(() => {
+      const starts = !marketplaceReads.isRunning(source);
+      // Its first step waits a turn, so the read is held, and said as
+      // fetching, before any of it runs.
+      const read = marketplaceReads.run(
+        source,
+        Effect.yieldNow.pipe(
+          Effect.andThen(readMarketplace(source)),
+          Effect.map(({ name, plugins }): MarketplaceRead => ({
+            source,
+            name,
+            plugins,
+          })),
+          Effect.catchTag("FetchFailed", ({ message }) =>
+            Effect.succeed<MarketplaceRead>({ source, error: message })
+          ),
+          Effect.tap((landed) =>
+            Effect.sync(() => announceFetch({ marketplace: landed }))
+          )
+        )
+      );
+      // Said in the same step that starts it, so no other ask comes between.
+      return starts
+        ? Effect.sync(() =>
+            announceFetch({ marketplace: { source, fetching: true } })
+          ).pipe(Effect.andThen(read))
+        : read;
+    });
 
   /**
    * Marketplace links that have no row yet, by source: under way
@@ -895,25 +958,29 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     if (!marketplaceLinks.get(source)?.fetching) {
       marketplaceLinks.set(source, { source, fetching: true });
       announceFetch({ link: { source, fetching: true } });
-      detach(
-        readMarketplaceSource(source).then((read) => {
-          let link: MarketplaceLink;
-          try {
-            link = linkRead(read);
-          } catch (error) {
-            link = {
-              source,
-              error: error instanceof Error ? error.message : String(error),
-            };
-          }
-          if (link.error === undefined) {
-            marketplaceLinks.delete(source);
-          } else {
-            marketplaceLinks.set(source, link);
-          }
-          announceFetch({ link });
-        }),
-        "marketplace link"
+      ctx.lifetime.fork(
+        "marketplace link",
+        marketplaceRead(source).pipe(
+          Effect.flatMap((read) =>
+            Effect.sync(() => {
+              let link: MarketplaceLink;
+              try {
+                link = linkRead(read);
+              } catch (error) {
+                link = {
+                  source,
+                  error: error instanceof Error ? error.message : String(error),
+                };
+              }
+              if (link.error === undefined) {
+                marketplaceLinks.delete(source);
+              } else {
+                marketplaceLinks.set(source, link);
+              }
+              announceFetch({ link });
+            })
+          )
+        )
       );
     }
     return { source, fetching: true };
@@ -1079,7 +1146,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
       if (ctx.lifetime.closed()) {
         return;
       }
-      if (skillFetches.has(`skill:${row.name}`)) {
+      if (skillFetches.isRunning(`skill:${row.name}`)) {
         continue;
       }
       if (!watched({ skill: row.name })) {
@@ -1087,10 +1154,12 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
         continue;
       }
       // One source at a time, so GitHub is not hit in a burst.
-      const resolved = await resolveSkill(
-        row.source,
-        ctx.db.heldSkillNames(row.name),
-        ctx.readSkillFolder
+      const resolved = await ctx.lifetime.run(
+        resolveSkill(
+          row.source,
+          ctx.db.heldSkillNames(row.name),
+          ctx.machineCalls.skillFolderReader(ctx.lifetime.signal)
+        )
       );
       if (ctx.lifetime.closed()) {
         return;
@@ -1132,7 +1201,7 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   ): Promise<ResolvedPlugin[]> => {
     const source = marketplaceSource(marketplace);
     return source
-      ? resolveMarketplacePlugins(marketplace, source, names)
+      ? ctx.lifetime.run(resolveMarketplacePlugins(marketplace, source, names))
       : Promise.resolve(
           names.map((name) => ({
             name,
@@ -1241,8 +1310,67 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
         Date.now() - row.checkedAt >= UPDATE_CHECK_MS
     );
 
+  /**
+   * A skill stored from a folder on a machine (`file://<machine>/<path>`),
+   * read and checked through its agent before anything is stored: refused
+   * in its words when it can't be, and when it no longer holds the files the
+   * person approved (`contentHash`, skills.ts `FOLDER_CHANGED`). The PUT
+   * route's way in for such a source, which answers its refusals; undefined
+   * for any other source.
+   */
+  const installFromFolder = async (name: string, body: FolderSkillBody) => {
+    if (parseSkillSource(body.source)?.kind !== "file") {
+      return;
+    }
+    const folder = folderOf(body.source);
+    if (!folder) {
+      return problem(400, {
+        code: "skill-folder-unnamed",
+        detail: `${body.source} names no machine: write it as file://<machine>/<path>`,
+      });
+    }
+    let read: CheckedFolder;
+    try {
+      read = await readCheckedFolder(
+        folder.machine,
+        folder.path,
+        ctx.machineCalls.skillFolderReader(ctx.lifetime.signal)
+      );
+    } catch (error) {
+      return problem(400, {
+        code: "skill-folder-unread",
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+    if (body.contentHash !== undefined && body.contentHash !== read.hash) {
+      return problem(409, {
+        code: "skill-folder-changed",
+        detail: FOLDER_CHANGED,
+      });
+    }
+    const skill = ctx.db.putSkill({
+      name,
+      source: body.source,
+      enabled: body.enabled,
+      projectId: body.projectId,
+      areaId: body.areaId,
+      hash: read.hash,
+      bytes: read.files.reduce(
+        (total, file) =>
+          total + Buffer.byteLength(file.contentBase64, "base64"),
+        0
+      ),
+      files: read.files,
+    });
+    skillChoices.delete(name);
+    fleetChanged();
+    const installed: FleetSkillMeta = skill;
+    return installed;
+  };
+
   return {
     machineFleetItems,
+    installFromFolder,
     refreshSessions,
     sendMcpChanges,
     keepReplacedMemory,

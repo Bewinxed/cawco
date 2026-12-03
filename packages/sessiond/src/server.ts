@@ -54,6 +54,7 @@ import {
   type SessiondServerMessage,
   type SessiondWelcome,
 } from "@cawco/core/sessiond";
+import { shortId } from "@cawco/core/short-id";
 import {
   listedPid,
   type Pid,
@@ -120,6 +121,7 @@ const CAPABILITIES = [SESSIOND_V1, SESSIOND_RELEASE];
  * https://www.freedesktop.org/software/systemd/man/latest/systemd-system.conf.html;
  * core run-captured.ts quotes it).
  */
+// @limit external: systemd's DefaultTimeoutStopSec, 90 s in the user manager (https://www.freedesktop.org/software/systemd/man/latest/systemd-system.conf.html)
 const STOP_TIMEOUT_MS = 90_000;
 
 /**
@@ -137,6 +139,7 @@ const DRAIN_KILL_MS = 30_000;
  * transcript on a loaded machine is not killed mid-write while the manager
  * has not yet run out.
  */
+// @limit measured: STOP_TIMEOUT_MS less DRAIN_KILL_MS, so a drain ends before the manager's stop does
 const DRAIN_TIMEOUT_MS = STOP_TIMEOUT_MS - DRAIN_KILL_MS;
 
 /**
@@ -821,7 +824,7 @@ export class SessiondServer {
         group = await openChildGroup(
           this.#children,
           procId,
-          `${this.epoch.slice(0, 8)}-${this.#groupSerial}`,
+          `${shortId(this.epoch)}-${this.#groupSerial}`,
           this.#limits,
           spec.workspace === true
         );

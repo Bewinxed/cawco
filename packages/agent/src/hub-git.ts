@@ -53,13 +53,22 @@ import { realpathSync } from "node:fs";
 import { chmod, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { keepBothConfig } from "@cawco/core/kept-both";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { listenOrEnd } from "@cawco/core/listeners";
 import { recordedPool } from "@cawco/core/object-pool";
+import {
+  lastOutput,
+  OUTPUT_TAIL_KEPT,
+  outputTail,
+} from "@cawco/core/output-tail";
 import { hubCredentialSocket } from "@cawco/core/paths/hub";
 import {
   workspaceDoorDir,
   workspaceReadOnlyDir,
 } from "@cawco/core/paths/workspace";
+import { type Ran, runLive } from "@cawco/core/run-captured";
 import {
   GIT_LOCALE,
   repositoryConfigProblem,
@@ -68,13 +77,14 @@ import {
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
-import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { writeStateFile } from "@cawco/core/state-file";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { gitDoorWords } from "@cawco/core/words/git-door";
-import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import { Effect } from "effect";
+import { runPromise } from "./daemon-runtime";
 import { hubGitLogin, withoutCredential } from "./git/hub-credential";
 import { hubGitEnv, isHubRemote } from "./git/hub-remote";
 import {
@@ -102,6 +112,7 @@ import {
   overlaySync,
   viewRunning,
 } from "./layer";
+import { fromPromise } from "./rejected";
 import { noRepositoryAt } from "./stand-ins";
 import { prepareDoor, socketPlace } from "./tool-door";
 import { cloneHolding } from "./workspace-records";
@@ -378,29 +389,6 @@ const pushOriginLfs = async (
   return pushLfs(ref, sources, made.value.env);
 };
 
-/**
- * How long a git or git-lfs the door runs on the host may say nothing
- * before it is stopped. Our choice: each runs with its progress forced on
- * ({@link runOnHost}), so a live transfer speaks every few hundred ms
- * (git-lfs throttles its meter to one line per 200 ms, tasklog/log.go
- * `DefaultLoggingThrottle`), and a stalled connection ends itself sooner
- * (git-lfs's `lfs.activitytimeout`: "the maximum time, in seconds, that the
- * HTTP client will wait for the next tcp read or write … Default: 30
- * seconds", git-lfs-config(5)). What stays silent past this is stopped
- * whatever it waits on. A credential helper's prompt with no one at the
- * screen is the one wait seen; the door now asks the helpers once, before it
- * answers git, under a limit of their own ({@link withHostLogin}), so a run
- * here asks none. On macOS, Apple's `git-credential-osxkeychain` first takes an
- * exclusive lock on its own binary (`open(argv[0], O_EXLOCK)`), so one
- * waiting for a keychain prompt holds every other keychain lookup on the
- * machine until it ends: on 2026-10-24 the git-door probe's push of an LFS
- * file waited 74 minutes on such a `store`.
- */
-const HOST_RUN_SILENCE_MS = 120_000;
-
-/** The most of a host run's stderr kept: its progress repeats, its last words are what it said. */
-const HOST_RUN_ERR_KEPT = 64_000;
-
 /** A host run's whole stdout, the tail of its stderr, and its exit (128 when it was stopped or never ran); `silent` when its silence stopped it. */
 interface HostRun {
   readonly code: number;
@@ -409,10 +397,9 @@ interface HostRun {
   readonly silent: boolean;
 }
 
-/** What a host run is given beyond its arguments: its stdin, and how long it may say nothing ({@link HOST_RUN_SILENCE_MS} when unsaid). */
+/** What a host run is given beyond its arguments: its stdin. */
 interface HostRunOptions {
   readonly input?: string;
-  readonly silenceMs?: number;
 }
 
 /**
@@ -420,89 +407,65 @@ interface HostRunOptions {
  * forced on (`--progress` for git's push and fetch, which "forces progress
  * status even if the standard error stream is not directed to a terminal",
  * git-push(1); `GIT_LFS_FORCE_PROGRESS`, which forces git-lfs's "even when
- * standard output stream is not a terminal", git-lfs-config(5)), in a
- * process group of its own. When it says nothing for
- * {@link HOST_RUN_SILENCE_MS}, the whole group is stopped (a credential
- * helper it waits on included, and with it any lock that helper holds), and
- * its last words say how long it was silent. The door's own runs.
+ * standard output stream is not a terminal", git-lfs-config(5)), so a live
+ * transfer speaks every few hundred ms (git-lfs throttles its meter to one
+ * line per 200 ms, tasklog/log.go `DefaultLoggingThrottle`). It runs while
+ * it lives (core run-captured.ts `runLive`): a line or CPU time spent is a
+ * sign of life, and one quiet for a spell is stopped with its whole group (a
+ * credential helper it waits on included, and with it any lock that helper
+ * holds: on macOS, Apple's `git-credential-osxkeychain` first takes an
+ * exclusive lock on its own binary, `open(argv[0], O_EXLOCK)`, so one
+ * waiting for a keychain prompt held every other keychain lookup on the
+ * machine; on 2026-10-24 the git-door probe's push of an LFS file waited 74
+ * minutes on such a `store`). Its last words say it went quiet. The door's
+ * own runs.
  */
-const runOnHost = (
+const runOnHost = async (
   ref: WorkspaceRef,
   args: readonly string[],
   env: Record<string, string>,
-  { input, silenceMs = HOST_RUN_SILENCE_MS }: HostRunOptions = {}
-): Promise<HostRun> =>
-  new Promise((resolve) => {
-    const run = inCopySync(ref.id, ref.path, safeGitArgv([...args]));
-    const [file = "git", ...rest] = run.argv;
-    const child = spawn(file, rest, {
-      cwd: run.cwd,
-      env: {
-        ...env,
-        ...SAFE_GIT_ENV,
-        GIT_DIR: join(ref.path, ".git"),
-        GIT_LFS_FORCE_PROGRESS: "1",
-      },
-      detached: true,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    child.stdin.on("error", () => undefined);
-    child.stdin.end(input);
-    let out = "";
-    const err = newTail();
-    let silent = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = () => {
-      silent = true;
-      const leader = spawnedPid(child);
-      if (leader !== undefined && child.exitCode === null) {
-        try {
-          signalGroup(leader, "SIGKILL");
-        } catch (error) {
-          console.warn(
-            `[hub-git] ${ref.id}: git ${args[0]} said nothing and could not be stopped: ${error instanceof Error ? error.message : String(error)}`
-          );
-        }
-      }
-    };
-    const heard = () => {
-      clearTimeout(timer);
-      timer = setTimeout(stop, silenceMs);
-    };
-    heard();
-    child.stdout.on("data", (chunk: Buffer) => {
-      out += chunk.toString();
-      heard();
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      writeTail(err, chunk.toString(), HOST_RUN_ERR_KEPT);
-      heard();
-    });
-    child.on("error", (error) => {
-      writeTail(err, `\n${error.message}`, HOST_RUN_ERR_KEPT);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      const what = `git ${args.slice(0, args[0] === "lfs" ? 2 : 1).join(" ")}`;
-      resolve({
-        code: silent ? 128 : (code ?? 128),
-        out,
-        err: silent
-          ? `${saidTail(err)}\ncawco: ${what} said nothing on stdout or stderr for ${silenceMs / 1000} s, so it was stopped, with every process it had started.`
-          : saidTail(err),
-        silent,
-      });
-    });
-  });
-
-/**
- * How long the door waits on the host's credential helpers for a remote's
- * login ({@link withHostLogin}) before it refuses. Our choice: a helper that
- * has the login answers in well under a second (gh, a store, an unlocked
- * keychain); one still silent after this waits on a person (a keychain
- * prompt, an askpass window) nobody may be there to answer.
- */
-const CREDENTIAL_LIMIT_MS = 15_000;
+  { input }: HostRunOptions = {}
+): Promise<HostRun> => {
+  const run = inCopySync(ref.id, ref.path, safeGitArgv([...args]));
+  // @limit external: git's own command words: `git lfs <command>` is two, every other `git <command>` one
+  const what = `git ${args.slice(0, args[0] === "lfs" ? 2 : 1).join(" ")}`;
+  const ran = await runLive(run.argv, {
+    cwd: run.cwd,
+    env: {
+      ...env,
+      ...SAFE_GIT_ENV,
+      GIT_DIR: join(ref.path, ".git"),
+      GIT_LFS_FORCE_PROGRESS: "1",
+    },
+    ...(input === undefined ? {} : { input }),
+  }).catch((error: unknown): Bounded<Ran> => ({
+    kind: "answered",
+    value: {
+      code: 128,
+      signalCode: null,
+      stdout: "",
+      stderr: error instanceof Error ? error.message : String(error),
+    },
+  }));
+  switch (ran.kind) {
+    case "answered":
+      return {
+        code: ran.value.signalCode ? 128 : ran.value.code,
+        out: ran.value.stdout,
+        err: outputTail(ran.value.stderr),
+        silent: false,
+      };
+    case "unanswered":
+      return {
+        code: 128,
+        out: "",
+        err: `cawco: ${what} wrote nothing and did no work for ${secondsOf(QUIET_MS)} s, so it was stopped, with every process it had started.`,
+        silent: true,
+      };
+    default:
+      return unhandled("read", ran);
+  }
+};
 
 /** One `key=value` line of `git credential fill`'s answer (git-credential(1), "INPUT/OUTPUT FORMAT"). */
 const CREDENTIAL_LINE = /^([\w[\]]+)=(.*)$/u;
@@ -535,12 +498,11 @@ const authorizationOf = (answer: string): string | undefined => {
 /**
  * `env` for git and git-lfs against the http(s) remote at `url`, carrying
  * the host's login for it, asked of the host's credential helpers once,
- * before the door answers: `git credential fill` for the URL, with its own
- * limit ({@link CREDENTIAL_LIMIT_MS}). A helper silent past it is stopped
- * with all it started, and the door refuses at once in words naming the
- * credential helper and the host, so no push or fetch waits out the run's
- * own silence limit ({@link HOST_RUN_SILENCE_MS}) on a prompt nobody sees
- * (on 2026-10-24 a keychain `store` held a push 74 minutes).
+ * before the door answers: `git credential fill` for the URL, run while it
+ * lives ({@link runOnHost}). A helper that goes quiet (a prompt nobody
+ * sees) is stopped with all it started, and the door refuses at once in
+ * words naming the credential helper and the host, so no push or fetch
+ * waits on it (on 2026-10-24 a keychain `store` held a push 74 minutes).
  *
  * The login goes to git as an `Authorization` header for the repository's
  * own URL (`http.<url>.extraHeader`, matched on whole path segments), env-only
@@ -579,17 +541,14 @@ const withHostLogin = async (
     ref,
     ["credential", "fill"],
     { ...env, GIT_ASKPASS: "" },
-    {
-      input: `url=${url}\n\n`,
-      silenceMs: CREDENTIAL_LIMIT_MS,
-    }
+    { input: `url=${url}\n\n` }
   );
   if (asked.silent) {
     throw new Error(
       gitDoorWords.credentialSilent(
         withoutCredential(url),
         parsed.host,
-        CREDENTIAL_LIMIT_MS / 1000
+        secondsOf(QUIET_MS)
       )
     );
   }
@@ -1283,7 +1242,8 @@ const serveHelper = (
 ): void => {
   let pending = Buffer.alloc(0);
   let batch: string[] = [];
-  let chain = Promise.resolve();
+  /** The lines' answers, one at a time in the order git asked them. */
+  const answers = makeLock();
   let ended = false;
   const options: HelperOptions = { dryRun: false, leases: [] };
   const finish = async (): Promise<void> => {
@@ -1335,17 +1295,23 @@ const serveHelper = (
     ) {
       const line = pending.subarray(0, end).toString();
       pending = pending.subarray(end + 1);
-      chain = chain
-        .then(() => (ended ? undefined : answer(line)))
-        .catch((error: unknown) => {
+      // A failure ends the conversation inside its own turn, so no line
+      // behind it is answered.
+      answers.run(async () => {
+        try {
+          if (!ended) {
+            await answer(line);
+          }
+        } catch (error) {
           ended = true;
           fail(error instanceof Error ? error.message : String(error));
-        });
+        }
+      });
     }
   };
   socket.on("data", feed);
   socket.on("end", () => {
-    chain = chain.then(finish);
+    answers.run(finish);
   });
   feed(rest);
   socket.resume();
@@ -1466,7 +1432,7 @@ const serveConnection = (ref: WorkspaceRef, socket: Socket): void => {
     head = Buffer.concat([head, chunk]);
     const end = head.indexOf(LINE_END);
     if (end < 0) {
-      if (head.length > 4096) {
+      if (head.length > OUTPUT_TAIL_KEPT) {
         fail("the helper sent no URL line");
       }
       return;
@@ -1595,7 +1561,7 @@ const pipeHubHelper = (
   const before = remoteRefs(ref);
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString()).slice(-4000);
+    stderr = lastOutput(stderr + chunk.toString());
   });
   child.on("close", (code) => {
     if (code !== 0 && stderr.trim()) {
@@ -1636,13 +1602,14 @@ const pipeHubHelper = (
     (bytes) => child.stdin.write(bytes),
     side
   );
-  let chain = feed(rest);
-  socket.on("data", (chunk: Buffer) => {
-    socket.pause();
-    chain = chain
-      .then(() => feed(chunk))
-      .then(() => {
-        socket.resume();
+  /** The chunks fed to git's stdin, one at a time in the order they came. */
+  const feeds = makeLock();
+  /** `chunk` fed in its turn; a failure says why and closes the socket. */
+  const fed = (chunk: Buffer, after?: () => void): void => {
+    feeds
+      .run(async () => {
+        await feed(chunk);
+        after?.();
       })
       .catch((error: unknown) => {
         console.warn(
@@ -1650,10 +1617,16 @@ const pipeHubHelper = (
         );
         socket.destroy();
       });
+  };
+  fed(rest);
+  socket.on("data", (chunk: Buffer) => {
+    socket.pause();
+    fed(chunk, () => socket.resume());
   });
   socket.on("end", () => {
-    chain = chain.then(() => {
+    feeds.run(() => {
       child.stdin.end();
+      return Promise.resolve();
     });
   });
   socket.resume();
@@ -1711,13 +1684,20 @@ export const openGitDoor = async (ref: WorkspaceRef): Promise<void> => {
  * Stops serving workspace `id`'s git door. The dir it is in goes once the
  * workspace's judges are gone too (boundary/stop.ts `closeBoundary`).
  */
-export const closeGitDoor = async (id: string): Promise<void> => {
+export const closeGitDoor = (id: string): Promise<void> => {
   const server = doors.get(id);
   doors.delete(id);
-  if (server) {
-    await new Promise<void>((done) => server.close(() => done()));
-  }
-  await rm(gitDoorOf(id), { force: true });
+  // The promise edge of the door's close (boundary/stop.ts).
+  return runPromise(
+    Effect.gen(function* () {
+      if (server) {
+        yield* Effect.callback<void>((resume) => {
+          server.close(() => resume(Effect.void));
+        });
+      }
+      yield* fromPromise(() => rm(gitDoorOf(id), { force: true }));
+    })
+  );
 };
 
 /**
@@ -1754,9 +1734,10 @@ const originOf = (id: string, clone: string): string =>
  * runner appends to `GIT_CONFIG_PARAMETERS` (git reads it as `-c` options)
  * after it has set srt's own over the request, which carries a
  * `GIT_CONFIG_PARAMETERS` of its own: every push across the network sent
- * through the door ({@link DOOR_PUSH}), the `cawco::` transport allowed, and
- * no maintenance left running ({@link QUIET_GIT}). While the agent knows a
- * hub, also the door, git's ssh as {@link SSH_REFUSAL}, and in those words
+ * through the door ({@link DOOR_PUSH}), the `cawco::` transport allowed,
+ * no maintenance left running ({@link QUIET_GIT}), and the merge driver
+ * that keeps both copies of a binary file (core kept-both.ts). While the
+ * agent knows a hub, also the door, git's ssh as {@link SSH_REFUSAL}, and in those words
  * the hub's `/git/` URLs and the clone's own origin across the network, on
  * any host and over any transport ({@link isNetworkRemote}), rewritten to
  * the `cawco::` helper. A workspace holds no credential of any host, so its
@@ -1776,6 +1757,10 @@ export const gitDoorEnv = (
     ...DOOR_PUSH,
     ["protocol.cawco.allow", "always"],
     ...QUIET_GIT,
+    // Both copies of a binary file two sides changed kept, in a merge or
+    // rebase the session runs (core kept-both.ts): the clone's config may
+    // not define the driver (git/keep-both.ts).
+    ...keepBothConfig(),
   ];
   const origins = hubOrigins();
   if (origins.length === 0) {

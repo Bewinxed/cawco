@@ -98,14 +98,6 @@ export const FLEET_PORTS: ReadonlyMap<number, string> = new Map([
 ]);
 
 /**
- * How long a spawn the hub waits on (a continuation's sessions, a
- * `start_session`) is given to be in place. A cold harness (opencode starting
- * its server, claude its CLI) takes seconds; past this the machine is not
- * going to answer.
- */
-export const SPAWN_START_TIMEOUT_MS = 120_000;
-
-/**
  * Where the hub's sqlite file lives: core's one rule (`hubDbPath`), the
  * same whether the CLI's unit started the hub or `bun run hub` did.
  */
@@ -119,14 +111,6 @@ export const LFS_ROOT = resolve(dirname(DB_PATH), "lfs");
 
 /** Each page artifact's built files, `artifacts/<id>/index.html`, served by the preview listener. */
 export const ARTIFACTS_ROOT = resolve(dirname(DB_PATH), "artifacts");
-
-/**
- * The server-wide body cap (Bun's `maxRequestBodySize`), which only the git
- * remote's routes reach: a pack pushed to it or a large file to its LFS store
- * streams through, and Bun's own default (128 MiB) would refuse both. Every
- * other route is held to its own, smaller cap first (body-limits.ts).
- */
-export const MAX_REQUEST_BYTES = 64 * 1024 ** 3;
 
 /** A whole number from `name`, at least `least`; unset, `fallback`; anything else stops the hub at start, in so many words. */
 const wholeFrom = (
@@ -148,8 +132,9 @@ const wholeFrom = (
 };
 
 /**
- * A knowledge file's budget, in characters: what one brief carries of it
- * (memory.ts `contextFor`).
+ * A project file's budget, in characters: what one brief carries of a file
+ * its task names (memory.ts `contextFor`), and the most AGENTS.md holds
+ * (memory-lessons.ts).
  * The default is the replay's pick (the memory-replay probe, cut on 2026-10-26,
  * 2026-10-18, 24 topic files): 8,000 and 12,000 fold the same 5 files, the
  * ones past either; 6,000 adds three that sit just over it (6.4k to 6.9k);

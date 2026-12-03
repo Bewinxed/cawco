@@ -21,6 +21,7 @@ export const PI = {
   accountDir: false,
 
   mcpPerFolder: false,
+  mcpAlwaysLoadKey: null,
   homeLogin: "credentials",
   soleProvider: null,
   ownProviderIds: false,
@@ -66,12 +67,15 @@ export const PI = {
   boardOnlyDenied: [...POWERSHELL, ...SHELL, ...EDIT],
   // It has no web tool of its own, and a fenced pi session has none from
   // anywhere else (agent pi-runtime.ts `cawcosExtensionsAlone`).
-  curatorDenied: [...POWERSHELL, ...SHELL, ...EDIT],
+  trimmerDenied: [...POWERSHELL, ...SHELL, ...EDIT],
   // Its names (or `*` patterns, which its `excludeTools` matches). It has no
   // subagent, monitor, worktree, workflow, to-do, plan-mode, notebook or web
   // tool: those names deny nothing there. An MCP tool is
   // `mcp__<server>__<tool>`, every character other than letters, digits
   // and `_` written `_` (pi docs/mcp.md).
+  // CawCo's inline extension registers its tools by their bare names
+  // (agent pi-runtime.ts `CawcoTools`).
+  cawcoTools: "extension",
   deniedTools: {
     by: "equivalents",
     equivalents: {
@@ -135,10 +139,12 @@ export const PI = {
   // `.pi/` (extensions, packages, `mcp.json`, settings; CawCo's pi takes
   // every folder as trusted, agent pi-runtime.ts `SettingsManager.create`).
   // "A bare `.pi` directory does not require project trust" (pi docs), so
-  // an empty one stands in. `.agents/skills` is OpenCode's too.
+  // an empty one stands in. Its skills in `.agents/skills`, held as the
+  // whole `.agents` dir, empty and read-only, as OpenCode's, Codex's and
+  // Antigravity's (clone-denies.ts stands it in once).
   cloneConfig: {
     ".pi": DIR,
-    ".agents/skills": DIR,
+    ".agents": { kind: "dir", readOnly: true },
   },
   // `auth.json`, the CLIProxyAPI key; CLIProxyAPI's own logins.
   credentialPlaces: [

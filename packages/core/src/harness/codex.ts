@@ -53,6 +53,7 @@ export const CODEX = {
   // so a session that changes account carries nothing.
   accountDir: false,
   mcpPerFolder: false,
+  mcpAlwaysLoadKey: null,
   // No machine sign-in moves in: CawCo never reads a Codex token, the
   // machine's `~/.codex` included (the owner's pick "Codex's own sign-in",
   // 2026-11-17).
@@ -103,12 +104,13 @@ export const CODEX = {
   // never starts, so nothing stands for it.
   nativeTools: { subagents: SUBAGENTS, todos: GOALS, questions: QUESTIONS },
   boardOnlyDenied: [...SUBAGENTS, ...SHELL, ...EDIT],
-  curatorDenied: [...SUBAGENTS, ...SHELL, ...EDIT, ...SEARCH],
+  trimmerDenied: [...SUBAGENTS, ...SHELL, ...EDIT, ...SEARCH],
   // Its hook names, by Claude Code's names in order. An MCP tool is
   // `mcp__<server>__<tool>` (C-d). Its adapter holds back its subagents,
   // its goals, its web search and CawCo's own tools, and refuses a spawn that denies
   // its shell or its edits (agent harnesses/codex-session.ts
   // `codexDenials`), which no hook of CawCo's holds back yet.
+  cawcoTools: "mcp",
   deniedTools: {
     by: "equivalents",
     equivalents: {
@@ -149,12 +151,14 @@ export const CODEX = {
   hooks: { runs: "harness" },
 
   // `.codex/` (config.toml, whose MCP servers ran on the host: C-k; hooks,
-  // rules, agents) and the repo plugin marketplace. `.agents/skills` is
-  // pi's entry too, and stands there once. The adapter also marks every
-  // clone untrusted before its first thread (C-k3).
+  // rules, agents), and its repo plugin marketplace and skills in
+  // `.agents/plugins` and `.agents/skills`, held as the whole `.agents` dir,
+  // empty and read-only, as OpenCode's, pi's and Antigravity's
+  // (clone-denies.ts stands it in once). The adapter also marks every clone
+  // untrusted before its first thread (C-k3).
   cloneConfig: {
     ".codex": DIR,
-    ".agents/plugins": DIR,
+    ".agents": { kind: "dir", readOnly: true },
   },
   // The machine's own Codex sign-in. CawCo's homes sit under its data dir,
   // which no workspace reads.

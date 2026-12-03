@@ -18,7 +18,10 @@
 
 <script lang="ts">
   import type { InstanceRow } from "@cawco/core/protocol";
-  import { LogoClaude as ClaudeIcon } from "@cawco/icons/marks";
+  import {
+    LogoClaude as ClaudeIcon,
+    LogoAntigravity,
+  } from "@cawco/icons/marks";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconKey, IconRefresh } from "#lib/icons.js";
@@ -34,7 +37,8 @@
 
   /**
    * What the Limits card shows once the forecast is read: the lead, one tile
-   * per Claude account, then opencode's plan and the fleet's spend. Takes
+   * per Claude account, then opencode's plan and the fleet's spend, then
+   * each Antigravity account's model groups. Takes
    * its figures and sentences worked out (LimitsBlock.svelte), so the piece
    * can be drawn alone (the skeleton's fixture) and live.
    */
@@ -46,6 +50,7 @@
     claudeUnknown,
     extraText,
     openCode,
+    antigravity,
     spend,
   }: {
     lead: LimitsLead | null;
@@ -58,6 +63,8 @@
     claudeUnknown: { reason: string; signIn: boolean } | null;
     extraText: string;
     openCode: LimitsTile | null;
+    /** Each Antigravity account's model groups, a tile each. */
+    antigravity: LimitsTile[];
     spend: { all: number; today: number; week: number } | null;
   } = $props();
 
@@ -277,5 +284,25 @@
         >
       </p>
     {/if}
+  {/if}
+
+  {#if antigravity.length > 0}
+    <div class="mark-line type-label flex items-center gap-space-2 text-tx">
+      <span
+        data-slot="glyph"
+        aria-hidden="true"
+        class="inline-flex size-icon-md"
+        data-box><LogoAntigravity class="size-full" /></span
+      >
+      <span data-slot="name">Antigravity</span>
+    </div>
+    <div
+      data-slot="grid"
+      class="grid grid-cols-usage-tiles gap-x-space-6 gap-y-space-4"
+    >
+      {#each antigravity as one, i (one.ring.id)}
+        {@render tile(one.ring, i, one.figure, one.say)}
+      {/each}
+    </div>
   {/if}
 </div>

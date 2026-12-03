@@ -82,11 +82,19 @@ const modelsDevUrl = (): string =>
  * The providers whose models.dev catalogs price turns: Anthropic's (Claude
  * Code's models), OpenCode Zen's (`opencode`), OpenCode Go's, DeepSeek's own
  * API, and OpenAI's (ChatGPT's models, through OpenCode's `openai` and pi's
- * `openai-codex`). Each is kept under its own id: one model sold by two
+ * `openai-codex`), and Google's own (the Gemini models an Antigravity
+ * account lists, by which agy-canary.ts picks the cheapest). Each is kept under its own id: one model sold by two
  * providers costs what each charges. A turn on any other provider has no
  * price ({@link missingPricing}).
  */
-const CATALOGS = ["anthropic", "opencode", "opencode-go", "deepseek", "openai"];
+const CATALOGS = [
+  "anthropic",
+  "opencode",
+  "opencode-go",
+  "deepseek",
+  "openai",
+  "google",
+];
 
 /** The provider a model id names when it names none: Claude Code's bare `claude-*`. */
 const BARE_PROVIDER = "anthropic";
@@ -104,7 +112,7 @@ const PROVIDER_ALIASES: Record<string, string> = {
  * Alias table ported from ccusage `pricing_alias` (pricing.rs:2072-2078), the
  * only hardcoded aliases ccusage ships, applied within a provider.
  */
-const MODEL_ALIASES: Record<string, string> = {
+export const MODEL_ALIASES: Readonly<Record<string, string>> = {
   "gpt-5.6": "gpt-5.6-sol",
   "gpt-5.3-spark": "gpt-5.3-codex-spark",
 };

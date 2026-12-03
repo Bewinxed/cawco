@@ -21,12 +21,16 @@ import {
   hookUnsupported,
   hookVerdict,
 } from "@cawco/core/hooks";
+import { lastOutput } from "@cawco/core/output-tail";
 import { sessionEnvironment } from "@cawco/core/session-env";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
+import { Effect } from "effect";
+import { runPromise } from "./daemon-runtime";
 import { commandLineOf } from "./fleet-hook-guard";
 import type { SetHook } from "./fleet-set-rows";
 
 /** Claude Code's own default for a command hook: "`command`, `http`, `mcp_tool`: 10 minutes" (code.claude.com/docs/en/hooks-guide). */
+// @limit external: Claude Code's default for a command hook, 10 minutes (https://code.claude.com/docs/en/hooks-guide)
 const DEFAULT_TIMEOUT_S = 600;
 
 /** What one command hook's run printed and how it ended; `exit` null when it was killed. */
@@ -47,13 +51,23 @@ export interface HookPlace {
   signal?: AbortSignal;
 }
 
-/** One command hook run with `input` on its stdin. */
+/**
+ * One command hook run with `input` on its stdin, to its close; the promise
+ * edge of a callback the child's close resumes.
+ */
 const runCommand = (
   handler: HookCommandHandler,
   input: string,
   place: HookPlace
-): Promise<Ran> =>
-  new Promise((resolve) => {
+): Promise<Ran> => runPromise(commandRun(handler, input, place));
+
+/** {@link runCommand}'s run: interrupted, it ends the hook's group as its timeout does. */
+const commandRun = Effect.fnUntraced(function* (
+  handler: HookCommandHandler,
+  input: string,
+  place: HookPlace
+) {
+  return yield* Effect.callback<Ran>((resume) => {
     const line = commandLineOf(handler);
     const [file, args]: [string, string[]] = place.boundary
       ? [place.boundary.prefix, [line]]
@@ -94,13 +108,19 @@ const runCommand = (
     child.on("close", (code) => {
       clearTimeout(timer);
       place.signal?.removeEventListener("abort", stop);
-      resolve({ exit: code, stdout, stderr });
+      resume(Effect.succeed({ exit: code, stdout, stderr }));
     });
     child.stdin.on("error", () => {
       // A hook that reads none of its input closes stdin early.
     });
     child.stdin.end(input);
+    return Effect.sync(() => {
+      clearTimeout(timer);
+      place.signal?.removeEventListener("abort", stop);
+      stop();
+    });
   });
+});
 
 /**
  * Every hook of `event` that `harness` takes, of `hooks`, whose matcher
@@ -163,7 +183,7 @@ export const runFleetHooks = async (
       const ran = await running;
       if (ran.exit !== 0 && ran.exit !== 2) {
         console.warn(
-          `[${harness}] fleet hook ${hook.name} on ${event} ended ${ran.exit ?? "killed"}: ${ran.stderr.trim().slice(-400)}`
+          `[${harness}] fleet hook ${hook.name} on ${event} ended ${ran.exit ?? "killed"}: ${lastOutput(ran.stderr.trim())}`
         );
       }
       finished.push(hookVerdict(event, ran));

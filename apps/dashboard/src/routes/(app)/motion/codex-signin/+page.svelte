@@ -3,7 +3,7 @@
    * CODEX SIGN-IN — Configure › Accounts with a ChatGPT account open, from
    * fixtures, no hub: Codex's own sign-in as a row of its own under each
    * machine that runs Codex (the owner's pick "A row per sign-in",
-   * 2026-11-17). media-box is signed in for both, build-box for
+   * 2026-11-17). edge-runner is signed in for both, build-box for
    * pi and OpenCode with its Codex sign-in open and its code waiting,
    * studio-mac offline, cloud-runner runs pi alone and is signed out.
    * `?theme=light|dark` sets the scheme; `?open=none` puts the popover away.
@@ -65,10 +65,15 @@
     harnesses: harnesses.map(report),
   });
   const MACHINES: Machine[] = [
-    machine("m-media", "media-box", ["claude", "pi", "opencode", "codex"]),
+    machine("m-nifty", "edge-runner", ["claude", "pi", "opencode", "codex"]),
     machine("m-build-box", "build-box", ["claude", "pi", "opencode", "codex"]),
-    machine("m-studio", "studio-mac", ["claude", "opencode", "codex"], false),
-    machine("m-cloud", "cloud-runner", ["claude", "pi"]),
+    machine(
+      "m-studio-mac",
+      "studio-mac",
+      ["claude", "opencode", "codex"],
+      false
+    ),
+    machine("m-uwu", "cloud-runner", ["claude", "pi"]),
   ];
 
   const account = (
@@ -158,8 +163,8 @@
     catalogs: [],
     codexLeaving: [],
     codexSignins: [
-      { accountId: "acc-maya", machineId: "m-media" },
-      { accountId: "acc-maya", machineId: "m-studio" },
+      { accountId: "acc-maya", machineId: "m-nifty" },
+      { accountId: "acc-maya", machineId: "m-studio-mac" },
     ],
     credit: [],
     pending: [],
@@ -167,10 +172,10 @@
     rebalances: [],
     routing: [],
     signins: [
-      signin("acc-maya", "m-media", "signed-in"),
+      signin("acc-maya", "m-nifty", "signed-in"),
       signin("acc-maya", "m-build-box", "signed-in"),
-      signin("acc-maya", "m-studio", "signed-in"),
-      signin("acc-maya", "m-cloud", "signed-out"),
+      signin("acc-maya", "m-studio-mac", "signed-in"),
+      signin("acc-maya", "m-uwu", "signed-out"),
     ],
   };
 

@@ -1,0 +1,804 @@
+/**
+ * TUNE: AN ELEMENT'S SPACING, CORNER, TYPE SIZE AND COLOUR, TUNED BY
+ * CLICKING IT (tsk-618's spec, its engine tsk-630). The seam between three
+ * parts, each in its own process:
+ *
+ * - the page (the preview overlay, preview overlay tune.ts), on a design
+ *   graph's stage or on a preview of a running app: it asks the browser's
+ *   own cascade which declaration gives the clicked element each value,
+ *   resolves the steps on the element, keeps the index of elements by the
+ *   line that draws them, and draws a step live;
+ * - the stage host (stage-host tune/), in the workspace with the project's
+ *   own toolchain: it traces a declaration to the place in source that sets
+ *   it, names the steps, and writes a kept change;
+ * - the panel (the design graph's Controls face), which shows what the page
+ *   answers and keeps what the person chose.
+ *
+ * The panel and the page speak by messages across the frame, on the path
+ * the design graph's other asks take (stage-graph.ts): the panel's `post`,
+ * the overlay's relay, and back. Every ask carries `ask`, a counter the
+ * panel owns; every answer echoes it (a click's selection carries 0).
+ *
+ * The page reaches the host through the hub on its own origin
+ * ({@link TUNE_TRACE_ACTION} beside the artifact's doc), whichever surface
+ * it is on. A keep goes the way Save goes: the panel to the hub's sheet
+ * route, the hub to the workspace's daemon, the daemon to the stage host
+ * (a {@link TuneKeep} as one variant of core stage.ts `SheetWrite`), and
+ * the session working there is told what was written.
+ *
+ * Only steps are ever written. A step is a token, a custom property the
+ * design system declares (`--spacing-space-3`); a keep names a step by its
+ * token, and the host writes only a token on the property's scale, the
+ * scale it reads itself. A value off the steps (`px-2`, `13px`) can be read
+ * and moved onto a step; nothing writes one.
+ */
+
+import {
+  array,
+  boolean,
+  type InferOutput,
+  literal,
+  nullable,
+  number,
+  object,
+  picklist,
+  record,
+  safeParse,
+  string,
+  tuple,
+  union,
+} from "valibot";
+
+/** The six properties Tune moves (the owner's values pick on click-to-tune-questions). */
+export const TUNE_PROPERTIES = [
+  "padding",
+  "margin",
+  "gap",
+  "radius",
+  "font-size",
+  "color",
+] as const;
+export type TuneProperty = (typeof TUNE_PROPERTIES)[number];
+
+/** Each property's sides: the physical longhands it is made of, in the order CSS writes them. */
+export const TUNE_SIDES = {
+  padding: ["top", "right", "bottom", "left"],
+  margin: ["top", "right", "bottom", "left"],
+  gap: ["row", "column"],
+  radius: ["top-left", "top-right", "bottom-right", "bottom-left"],
+  "font-size": ["all"],
+  color: ["all"],
+} as const satisfies Record<TuneProperty, readonly string[]>;
+
+/** Every side any property has. */
+const TUNE_SIDE_NAMES = [
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "row",
+  "column",
+  "top-left",
+  "top-right",
+  "bottom-right",
+  "bottom-left",
+  "all",
+] as const;
+export type TuneSide = (typeof TUNE_SIDE_NAMES)[number];
+
+/** A side's physical longhand: `padding-top`, `row-gap`, `border-top-left-radius`, `font-size`, `color`. */
+export const longhandOf = (property: TuneProperty, side: TuneSide): string => {
+  if (property === "gap") {
+    return `${side}-gap`;
+  }
+  if (property === "radius") {
+    return `border-${side}-radius`;
+  }
+  return side === "all" ? property : `${property}-${side}`;
+};
+
+/**
+ * The fields the Controls face shows a property in (the pitch's face:
+ * padding across and down, one field for margin, gap, radius, size and
+ * colour), each its sides. The page reads each field's sides apart, and a
+ * part never spans two fields: a change to one field writes its sides
+ * alone (`p-space-2` tuned across gains `px-space-3`).
+ */
+export const TUNE_FIELDS = {
+  padding: [
+    { field: "x", sides: ["left", "right"] },
+    { field: "y", sides: ["top", "bottom"] },
+  ],
+  margin: [{ field: "all", sides: ["top", "right", "bottom", "left"] }],
+  gap: [{ field: "all", sides: ["row", "column"] }],
+  radius: [
+    {
+      field: "all",
+      sides: ["top-left", "top-right", "bottom-right", "bottom-left"],
+    },
+  ],
+  "font-size": [{ field: "all", sides: ["all"] }],
+  color: [{ field: "all", sides: ["all"] }],
+} as const satisfies Record<
+  TuneProperty,
+  readonly { field: string; sides: readonly TuneSide[] }[]
+>;
+
+/** The families of steps: spacing is padding's, margin's and gap's. */
+const TUNE_SCALES = ["spacing", "radius", "font-size", "color"] as const;
+export type TuneScale = (typeof TUNE_SCALES)[number];
+
+/**
+ * The steps each scale moves through, as a project's design manifest lists
+ * them (`design/manifest.json`'s `tune`): each scale's tokens, by their
+ * custom property's name, in the order the design system ranks them. A scale
+ * the manifest leaves out takes its Tailwind theme namespace.
+ */
+export type TuneScales = Partial<Record<TuneScale, string[]>>;
+
+const CUSTOM_PROPERTY = /^--[\w-]+$/u;
+
+/** A manifest's `tune`, read: its scales, or why it is no list of steps. */
+export function tuneScalesOf(
+  value: unknown
+): { scales: TuneScales } | { problem: string } {
+  const problem = {
+    problem:
+      'manifest.json\'s "tune" lists each scale\'s steps: an object from "spacing", "radius", "font-size" or "color" to its tokens, each a custom property\'s name, like { "radius": ["--radius-sm", "--radius-md"] }.',
+  };
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return problem;
+  }
+  const scales: TuneScales = {};
+  for (const [scale, tokens] of Object.entries(value)) {
+    const named = TUNE_SCALES.find((one) => one === scale);
+    if (
+      !(named && Array.isArray(tokens)) ||
+      tokens.length === 0 ||
+      !tokens.every(
+        (one) => typeof one === "string" && CUSTOM_PROPERTY.test(one)
+      )
+    ) {
+      return problem;
+    }
+    scales[named] = tokens as string[];
+  }
+  return { scales };
+}
+
+/** The scale a property moves through. */
+export const SCALE_OF: Record<TuneProperty, TuneScale> = {
+  padding: "spacing",
+  margin: "spacing",
+  gap: "spacing",
+  radius: "radius",
+  "font-size": "font-size",
+  color: "color",
+};
+
+/**
+ * Who a change moves: the line that draws the element (every element that
+ * line draws, the pitch's "This line"), or every use of the place the value
+ * is set (a class in a variants file, a rule, a token's declaration).
+ */
+const TUNE_SCOPES = ["line", "every"] as const;
+export type TuneScope = (typeof TUNE_SCOPES)[number];
+
+/** Where an element is written: its file (as its dev build names it), line and column, 1-based. */
+const STAMP = object({ file: string(), line: number(), column: number() });
+export type TuneStamp = InferOutput<typeof STAMP>;
+
+/** A stamp as one key: `file:line:column`. */
+export const stampKey = (stamp: TuneStamp): string =>
+  `${stamp.file}:${stamp.line}:${stamp.column}`;
+
+/* --- What the page asks the host: the evidence the cascade gave ------- */
+
+/**
+ * The declaration that sets a value, as the page's cascade found it:
+ * - `rule`: a style rule in a sheet. `sheet` is the file its sheet names
+ *   (Vite's `data-vite-dev-id`, or a link's address), null for one CawCo
+ *   cannot place; `selector` the rule's own selector as the page has it,
+ *   `nested` the selectors of the style rules it is nested in, outermost
+ *   first; `conditions` the group rules around it, outermost first, each
+ *   as written (`@layer utilities`, `@media (width >= 900px)`);
+ *   `property` the name the declaration is written under (`padding-inline`
+ *   reaches `padding-left`); `text` its value as declared; `classes` the
+ *   element's classes the selector names.
+ * - `inline`: the element's own style attribute.
+ * - `default`: nothing sets it; the browser's initial value.
+ */
+const DECLARED = union([
+  object({
+    kind: literal("rule"),
+    sheet: nullable(string()),
+    selector: string(),
+    nested: array(string()),
+    conditions: array(string()),
+    property: string(),
+    text: string(),
+    important: boolean(),
+    classes: array(string()),
+  }),
+  object({ kind: literal("inline"), property: string(), text: string() }),
+  object({ kind: literal("default") }),
+]);
+export type TuneDeclared = InferOutput<typeof DECLARED>;
+
+/** One of the component call sites an element stands in, innermost first, as Svelte's dev stack names it. */
+const CALL = object({
+  file: string(),
+  line: number(),
+  column: number(),
+  component: string(),
+});
+export type TuneCall = InferOutput<typeof CALL>;
+
+/** The element a declaration stands on when the value inherits from it (a colour, a type size, a variable): its stamp, call sites, classes and the name a person reads. */
+const HOLDER = object({
+  stamp: STAMP,
+  calls: array(CALL),
+  classes: array(string()),
+  name: string(),
+});
+export type TuneHolder = InferOutput<typeof HOLDER>;
+
+/**
+ * One declaration on the way from the winning one to where a value is set:
+ * the winner itself first (`variable` null), then, while a declaration's
+ * value is one variable (`token`), the declaration of that variable that
+ * applies to the element (`variable` its name), on the element or the
+ * ancestor it inherits from (`holder`). The host stops at the first whose
+ * value is a step or a value of its own: a theme token is never followed
+ * into its own declaration.
+ */
+const LINK = object({
+  variable: nullable(string()),
+  set: DECLARED,
+  /** The variable its value is, when it is one (`var(--radius-sm)`): its name; null for a value of its own (`8px`) or none. */
+  token: nullable(string()),
+  /** The ancestor it stands on; null when it is the element's own. */
+  holder: nullable(HOLDER),
+});
+export type TuneLink = InferOutput<typeof LINK>;
+
+/**
+ * One group of a property's sides that one declaration sets, as the page's
+ * cascade answered it for the clicked element.
+ */
+const WINNER = object({
+  property: picklist(TUNE_PROPERTIES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  /** What the element computes for the group's first side. */
+  value: string(),
+  /** The winning declaration and each variable followed from it, in order: at least one. */
+  chain: array(LINK),
+  /** Whether another declaration of the property applies to the element at another width (one under a width condition). */
+  widths: boolean(),
+});
+export type TuneWinner = InferOutput<typeof WINNER>;
+
+/** What the page asks the host for one clicked element (`POST` at {@link TUNE_TRACE_ACTION}). */
+const ASK = object({
+  stamp: STAMP,
+  calls: array(CALL),
+  /** The element's tag, lower case. */
+  tag: string(),
+  /** Its classes as the page has them. */
+  classes: array(string()),
+  /** The width it is drawn at, px: its frame's on a stage, the window's in a preview. */
+  width: number(),
+  /** Its writing mode runs across (`horizontal-tb`): `padding-inline` is its left and right. */
+  across: boolean(),
+  winners: array(WINNER),
+  /** The custom properties the page's sheets declare: a project without Tailwind takes its steps from these. */
+  declared: array(string()),
+  /** The file of the sheet that holds the page's utilities (Tailwind's `@layer utilities`); null where none does. */
+  utilities: nullable(string()),
+});
+export type TuneAsk = InferOutput<typeof ASK>;
+
+/* --- What the host answers ------------------------------------------- */
+
+/** One step of a scale: its token and the name the design system calls it by. */
+const STEP_NAME = object({ token: string(), name: string() });
+
+/**
+ * Who a source moves, as the page finds them:
+ * - `stamp`: every element line `stamp` draws (the clicked element's, or
+ *   the ancestor's it inherits from) that carries every class of
+ *   `signature` (a literal in a branch: the elements drawn while its
+ *   condition holds);
+ * - `call`: every element of the clicked one's stamp drawn from component
+ *   call site `call` (a class passed at a kit component's use);
+ * - `stamps`: every element drawn at one of `stamps` (its own line or a
+ *   call site up its stack) that carries `token` (a variants function's
+ *   uses), but an element drawn at an `except` stamp that carries any class
+ *   of its `any` (none: every element there), where a later class in the
+ *   use's own list sets the token again and wins;
+ * - `rule`: every element the winning rule's declaration wins on.
+ */
+const REACH_RULE = union([
+  object({ kind: literal("stamp"), stamp: STAMP, signature: array(string()) }),
+  object({ kind: literal("call"), call: STAMP }),
+  object({
+    kind: literal("stamps"),
+    stamps: array(STAMP),
+    token: string(),
+    except: array(object({ stamp: STAMP, any: array(string()) })),
+  }),
+  object({ kind: literal("rule") }),
+]);
+export type TuneReachRule = InferOutput<typeof REACH_RULE>;
+
+/**
+ * How the page draws a step before it is written:
+ * - `after`: a rule the page owns, put directly after the winning rule in
+ *   its parent (its layer and conditions), its selector the winner's with
+ *   the class `replaces` stands for given to the reach's marker;
+ * - `in-place`: the winning rule's own declarations set (a rule written in
+ *   a file, a token's declaration);
+ * - `inline`: a rule over every other for the reach alone, as a style on
+ *   the element is;
+ * - `utilities`: a class added to the element, drawn where Tailwind would
+ *   write it: at the end of the page's utilities (`css`).
+ *
+ * `steps` holds, for each step's token, the declarations the written
+ * change gives (`[name, value]`, Tailwind's own CSS for a class); `band`
+ * the widths they apply at when the write adds a width condition. A step
+ * missing from `steps` (and `css`) can't be written at this source.
+ */
+const PREVIEW_RULE = object({
+  kind: picklist(["after", "in-place", "inline", "utilities"]),
+  replaces: nullable(string()),
+  steps: record(string(), array(tuple([string(), string()]))),
+  /** For `utilities`: each step's class as Tailwind writes it whole (its conditions too), put at the end of the page's utilities, its class given to the reach's marker. */
+  css: record(string(), string()),
+  band: nullable(object({ from: nullable(number()), to: nullable(number()) })),
+});
+export type TunePreviewRule = InferOutput<typeof PREVIEW_RULE>;
+
+/**
+ * Why a scope can't be written, in the product's words, with what the
+ * person can do instead (`offers`): the other scope, or a pin for the
+ * agent. `pin` is that pin's words, the from → to and where the trace
+ * stopped, with `{to}` standing for the step he chose.
+ */
+const REFUSAL = object({
+  code: string(),
+  words: string(),
+  offers: array(picklist(["line", "every", "pin"])),
+  pin: string(),
+});
+export interface TuneRefusal {
+  code: string;
+  offers: ("line" | "every" | "pin")[];
+  pin: string;
+  words: string;
+}
+
+/** One place a scope can write, as the host traced it. */
+const SOURCE = object({
+  /** Where it is written, `file:line`, from the toolchain root. */
+  at: string(),
+  reach: REACH_RULE,
+  /** Every file that uses it, from the toolchain root: the page names those it draws nothing from. */
+  files: array(string()),
+  /** What the person reads beside it, like the condition a branch is under; null for none. */
+  note: nullable(string()),
+  preview: PREVIEW_RULE,
+  /** The host's own plan of the write, passed back on a keep as it came. */
+  plan: string(),
+});
+export type TuneSource = InferOutput<typeof SOURCE>;
+
+/** A scope traced: writable at one source or more (two places holding the same class are both named, and he picks), or refused. */
+const SCOPE = union([
+  object({ writable: literal(true), sources: array(SOURCE) }),
+  object({ writable: literal(false), refusal: REFUSAL }),
+]);
+export type TuneScopeTraced = InferOutput<typeof SCOPE>;
+
+/** The widths a change covers, px: from (null: the narrowest) up to before `to` (null: the widest). */
+const COVERS = object({ from: nullable(number()), to: nullable(number()) });
+export type TuneCovers = InferOutput<typeof COVERS>;
+
+/** The host's answer for one of the asked winners. */
+const TRACED_WINNER = object({
+  /** Which link of the winner's chain sets it, by its place: what a preview draws after or edits. */
+  link: number(),
+  /** What sets it, as a person reads it: `rounded-sm`, `.card`, `style`. */
+  set: string(),
+  /** The step it stands on, by token; null off the steps or for none. */
+  step: nullable(string()),
+  /** The value off the steps, as written (`px-2`, `13px`); null on a step or for none. */
+  off: nullable(string()),
+  /** The widths a change at the asked width covers. */
+  covers: COVERS,
+  scopes: object({ line: SCOPE, every: SCOPE }),
+});
+export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
+
+/** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
+const TRACED = object({
+  /** The toolchain root's path, as an element's stamp may name its file from it: the page's stamps and the host's are compared from it. */
+  root: string(),
+  /** Each property's steps, by the property. */
+  scales: record(string(), array(STEP_NAME)),
+  winners: array(TRACED_WINNER),
+});
+export type TuneTraced = InferOutput<typeof TRACED>;
+
+/* --- What the page answers the panel --------------------------------- */
+
+/** One step as the clicked element resolves it: `space-3`, `12px`. */
+export interface TuneStep {
+  /** Its name as the design system has it. */
+  name: string;
+  /** The custom property it is. */
+  token: string;
+  /** Its value where the element resolves it (a card on the 4px grid gives space-3 as 12px). */
+  value: string;
+}
+
+/** Who a writable source moves, counted, and what a keep of it sends back. */
+export interface TuneReached {
+  at: string;
+  /** Files that use it which draw nothing on this page. */
+  beyond: string[];
+  /** Elements it moves across the whole drawing (every frame of a design graph). */
+  graph: number;
+  /** Elements it moves in the clicked element's frame. */
+  here: number;
+  note: string | null;
+  /** The host's plan of the write: what a keep sends back with the step, untouched. */
+  plan: string;
+  /** The steps it can write, by token: a step the project's Tailwind makes no class for at this source is none of them. */
+  steps: string[];
+}
+
+/** A scope as the panel reads it: writable at each source with what it moves, or refused saying why. */
+export type TuneReach =
+  | { sources: TuneReached[]; writable: true }
+  | { refusal: TuneRefusal; writable: false };
+
+/** One group of a field's sides that one declaration sets, as the panel shows it. */
+export interface TunePart {
+  covers: TuneCovers;
+  /** The field it is of ({@link TUNE_FIELDS}). */
+  field: string;
+  /** Where it inherits from, when it does: the element's name. */
+  inherited: string | null;
+  /** Off the steps, the class or value as written (`px-2`); null on a step. */
+  off: string | null;
+  scopes: Record<TuneScope, TuneReach>;
+  /** What sets it, as a person reads it. */
+  set: string;
+  sides: TuneSide[];
+  /** The step it stands on, by token; null off the steps. */
+  step: string | null;
+  /** What the element computes now. */
+  value: string;
+}
+
+/** One property of the clicked element. */
+export interface TuneRead {
+  parts: TunePart[];
+  property: TuneProperty;
+  steps: TuneStep[];
+}
+
+/** The clicked element, read whole: what the panel draws its controls from ({@link TUNE_SELECTED}). */
+export interface TuneSelection {
+  /** Where it is written, `file:line`. */
+  at: string;
+  /** The page's id for it while it is chosen: a preview and a keep name it. */
+  id: string;
+  /** What a person calls it: its component, else its tag. */
+  name: string;
+  properties: TuneRead[];
+}
+
+/** One change the panel holds for a chosen element: a group of a property's sides moved to a step, at a scope's source. */
+export interface TuneChange {
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  /** Which of the scope's sources, by its place in `sources` (0 where there is one). */
+  source: number;
+  /** The step, by token. */
+  step: string;
+}
+
+/** A change after a keep, as the page reads it once the written file has reached it. */
+export interface TuneHeld {
+  change: TuneChange;
+  /** Every element of the reach carries the step. */
+  held: boolean;
+  /** How many of the reach do not. */
+  missed: number;
+}
+
+/* --- The messages ---------------------------------------------------- */
+
+/** Panel → page: a click on the page chooses an element (`on`), or presses it again. */
+export const TUNE_PICK = "cawco:tune-pick";
+/** Panel → page: choose the element at a point of the page's viewport. */
+export const TUNE_SELECT = "cawco:tune-select";
+/** Page → panel: the element chosen, read whole (`selection`), or why it can't be (`refusal`). */
+export const TUNE_SELECTED = "cawco:tune-selected";
+/** Panel → page: draw a chosen element's changes, replacing what it drew of them before. */
+export const TUNE_PREVIEW = "cawco:tune-preview";
+/** Page → panel: which of the changes it draws, and why each one it doesn't can't be drawn. */
+export const TUNE_PREVIEWED = "cawco:tune-previewed";
+/** Panel → page: stop drawing a chosen element's changes, or every element's (`id` null). */
+export const TUNE_CLEAR = "cawco:tune-clear";
+/** Panel → page: these changes were written; draw them from the files once they arrive, and say whether every element carries them. */
+export const TUNE_KEPT = "cawco:tune-kept";
+/** Page → panel: what the written changes give once the files reached the page. */
+export const TUNE_CHECKED = "cawco:tune-checked";
+
+export interface TunePick {
+  on: boolean;
+}
+export interface TuneSelect {
+  ask: number;
+  x: number;
+  y: number;
+}
+export type TuneSelected =
+  | { ask: number; selection: TuneSelection }
+  | { ask: number; refusal: TuneRefusal };
+export interface TunePreview {
+  ask: number;
+  changes: TuneChange[];
+  id: string;
+}
+export interface TunePreviewed {
+  ask: number;
+  /** Each change not drawn, by its place in the ask, and why. */
+  failed: { change: number; words: string }[];
+  id: string;
+}
+export interface TuneClear {
+  ask: number;
+  id: string | null;
+}
+export interface TuneKeptMessage {
+  ask: number;
+  changes: TuneChange[];
+  id: string;
+}
+export interface TuneChecked {
+  ask: number;
+  held: TuneHeld[];
+  id: string;
+  /** The written files had not reached the page within its wait: nothing was read. */
+  unseen: boolean;
+}
+
+/**
+ * Where the page asks the host to trace an element: an action beside its
+ * artifact's doc on its own origin (`<artifact path>/tune`, `POST` a
+ * {@link TuneAsk}, answered a {@link TuneTraced}), which the hub answers
+ * through the workspace's stage host.
+ */
+export const TUNE_TRACE_ACTION = "/tune";
+
+/** Where the daemon asks the stage host to trace (`POST` a {@link TuneAsk}), next to the stage: under the hub's own prefix, so no preview reaches it. */
+export const TUNE_PATH = "/__cawco/tune";
+
+/** The daemon's control method that asks a workspace's stage host to trace an element. */
+export const STAGE_TUNE = "stageTune";
+
+/* --- A keep ---------------------------------------------------------- */
+
+/** A kept change as the host writes it: the plan its trace made, and the step it moves to, by token. */
+const KEPT_CHANGE = object({ plan: string(), step: string() });
+
+/** What a keep writes ({@link TUNE_SELECTED}'s sources' plans, each with its step): one variant of core stage.ts `SheetWrite`. */
+const KEEP = object({ changes: array(KEPT_CHANGE) });
+export interface TuneKeep {
+  changes: { plan: string; step: string }[];
+}
+
+/** One change the host wrote: where, which property, from → to, at which scope; what the session is told. */
+const WROTE = object({
+  file: string(),
+  lines: object({ from: number(), to: number() }),
+  property: picklist(TUNE_PROPERTIES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  from: string(),
+  to: string(),
+  scope: picklist(TUNE_SCOPES),
+});
+export interface TuneWrote {
+  file: string;
+  from: string;
+  lines: { from: number; to: number };
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  to: string;
+}
+
+/** What a keep did: each change written, and each refused by its place in the keep. */
+const WRITTEN = object({
+  tuned: array(WROTE),
+  refused: array(object({ change: number(), refusal: REFUSAL })),
+});
+export interface TuneWritten {
+  refused: { change: number; refusal: TuneRefusal }[];
+  tuned: TuneWrote[];
+}
+
+/* --- Readers --------------------------------------------------------- */
+
+/** A value read as `schema` says, or null. */
+const readAs =
+  <T>(schema: Parameters<typeof safeParse>[0]) =>
+  (value: unknown): T | null => {
+    const read = safeParse(schema, value);
+    return read.success ? (read.output as T) : null;
+  };
+
+/** The page's ask, as the host reads its body; null for any other shape. */
+export const tuneAskOf = readAs<TuneAsk>(ASK);
+/** The host's trace, as the page reads it; null for any other shape. */
+export const tuneTracedOf = readAs<TuneTraced>(TRACED);
+/** What a keep wrote, as the hub reads it; null for any other shape. */
+export const tuneWrittenOf = readAs<TuneWritten>(WRITTEN);
+
+/** The schemas the control's arguments are read by (core control-args.ts). */
+export const TUNE_SCHEMAS = { ask: ASK, keep: KEEP } as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const CHANGE = object({
+  property: picklist(TUNE_PROPERTIES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  scope: picklist(TUNE_SCOPES),
+  source: number(),
+  step: string(),
+});
+const readChange = readAs<TuneChange>(CHANGE);
+
+/** A change a page kept (its after-keep check, across a reload), as it reads it back; null for any other shape. */
+export const tuneChangeOf = readChange;
+
+/** The changes a message carries; null when one is in no shape a change has. */
+const changesOf = (value: unknown): TuneChange[] | null => {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const changes = value.map(readChange);
+  return changes.every((one) => one !== null) ? changes : null;
+};
+
+const askOf = (value: Record<string, unknown>): number | null =>
+  typeof value.ask === "number" ? value.ask : null;
+
+/** The panel's pick switch, as the page reads it. */
+export const tunePickOf = (value: unknown): TunePick | null =>
+  isRecord(value) && typeof value.on === "boolean" ? { on: value.on } : null;
+
+/** A point to choose at, as the page reads it. */
+export const tuneSelectOf = (value: unknown): TuneSelect | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const ask = askOf(value);
+  return ask !== null &&
+    typeof value.x === "number" &&
+    typeof value.y === "number"
+    ? { ask, x: value.x, y: value.y }
+    : null;
+};
+
+/** A preview ask, as the page reads it. */
+export const tunePreviewOf = (value: unknown): TunePreview | null => {
+  if (!isRecord(value) || typeof value.id !== "string") {
+    return null;
+  }
+  const ask = askOf(value);
+  const changes = changesOf(value.changes);
+  return ask === null || changes === null
+    ? null
+    : { ask, id: value.id, changes };
+};
+
+/** A clear, as the page reads it. */
+export const tuneClearOf = (value: unknown): TuneClear | null => {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const ask = askOf(value);
+  return ask !== null && (typeof value.id === "string" || value.id === null)
+    ? { ask, id: value.id }
+    : null;
+};
+
+/** A keep's word to the page, as the page reads it. */
+export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
+  if (!isRecord(value) || typeof value.id !== "string") {
+    return null;
+  }
+  const ask = askOf(value);
+  const changes = changesOf(value.changes);
+  return ask === null || changes === null
+    ? null
+    : { ask, id: value.id, changes };
+};
+
+/* --- The host's plan of a write -------------------------------------- */
+
+/**
+ * How the host writes one source, made by its trace and read back on a
+ * keep (the page and the panel carry it as `plan`, untouched):
+ *
+ * - `file`: where, from the toolchain root; `start`/`end` the span the
+ *   edit replaces, `text` what stood there at the trace, `anchor` a longer
+ *   stretch round it (the whole literal or declaration) by which the span
+ *   is found again when an edit elsewhere in the file moved it.
+ * - `edit`: what is written in the span for a step: the class with the
+ *   step's key (`class`, from `candidate` with `{key}` standing for it), a
+ *   class added (`add`: the span is where it goes, written `prefix`, class,
+ *   `suffix`), a `class` key added to a variants call, a style directive,
+ *   or a declaration's value (`value`, its other sides kept from
+ *   `sides`).
+ * - `from`: what the session is told it was; `keys` each step's token and
+ *   the text its key writes; `property`, `sides`, `scope` what it moved.
+ */
+export interface TunePlan {
+  anchor: { start: number; end: number; text: string };
+  end: number;
+  file: string;
+  from: string;
+  /** Each step's token, and the text it writes for `{step}`. */
+  keys: Record<string, string>;
+  property: TuneProperty;
+  scope: TuneScope;
+  sides: TuneSide[];
+  start: number;
+  /** The stylesheet the project's Tailwind was loaded from, from the toolchain root; null where none was. */
+  tailwind: string | null;
+  text: string;
+  /** What goes in the span for a step: `{step}` stands for the step's text from `keys`. */
+  write: string;
+}
+
+/** A plan as the page and panel carry it. */
+export const planText = (plan: TunePlan): string => JSON.stringify(plan);
+
+const PLAN = object({
+  tailwind: nullable(string()),
+  file: string(),
+  start: number(),
+  end: number(),
+  text: string(),
+  anchor: object({ start: number(), end: number(), text: string() }),
+  write: string(),
+  keys: record(string(), string()),
+  from: string(),
+  property: picklist(TUNE_PROPERTIES),
+  sides: array(picklist(TUNE_SIDE_NAMES)),
+  scope: picklist(TUNE_SCOPES),
+});
+
+/** A plan read back on a keep; null for text that is none. */
+export const planOf = (text: string): TunePlan | null => {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return readAs<TunePlan>(PLAN)(value);
+};
+
+/** The text a plan writes in its span for the step `token`; null for a token that is none of its steps. */
+export const plannedText = (plan: TunePlan, token: string): string | null => {
+  const key = Object.hasOwn(plan.keys, token) ? plan.keys[token] : undefined;
+  return key === undefined ? null : plan.write.replaceAll("{step}", key);
+};

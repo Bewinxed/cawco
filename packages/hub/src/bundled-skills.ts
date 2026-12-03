@@ -9,7 +9,8 @@
  *   an agent draws in its reply, tsk-330), the planning skills and the design skills,
  *   `design-explore` and `design-graph` among them: every agent's
  *   design graph is built by them, `choosing-preview-libraries` (the
- *   libraries and house look a preview draws with), and one skill per kind
+ *   libraries and house look a preview draws with), `office-files` (how an
+ *   agent edits a Word, Excel or PowerPoint file, tsk-587), and one skill per kind
  *   of trigger a project's sessions hear (trigger-event.ts `EVENT_SKILLS`).
  * - {@link TEMPLATE_SKILLS} are each project template's starter skills: bound
  *   to every project made from that template (`projects.template`) and
@@ -44,6 +45,7 @@ export const BUNDLED_SKILLS = [
   "design-system",
   "design-graph",
   "choosing-preview-libraries",
+  "office-files",
   // One per kind of trigger a project's sessions hear, named in each
   // trigger's words (trigger-event.ts `EVENT_SKILLS`).
   "project-routine-run",
@@ -51,7 +53,6 @@ export const BUNDLED_SKILLS = [
   "project-delegate-report",
   "project-attempt-judgement",
   "project-task-move",
-  "project-github-event",
   "project-inbound-event",
   "project-person-request",
   "project-task-input",

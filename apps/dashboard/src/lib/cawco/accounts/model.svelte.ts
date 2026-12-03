@@ -13,9 +13,10 @@ import {
   type AccountCredit,
   type AccountProvider,
   type AccountSignin,
+  AT_LIMIT_PROVIDERS,
   accountNameAmong,
+  CHATGPT_PROVIDER,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
   LIMITED_PROVIDERS,
   type NameableAccount,
   type ProviderChoice,
@@ -29,7 +30,9 @@ import {
   type HarnessKind,
   harnessName,
 } from "@cawco/core/harness/kinds";
+import { signsInApart } from "@cawco/core/harness/traits";
 import { machineLabel } from "@cawco/core/machine-names";
+import { keyTail } from "@cawco/core/short-id";
 import { sinceWords } from "@cawco/core/words/account-lines";
 import { accountsWords as words } from "@cawco/core/words/accounts";
 import { spawnWords } from "@cawco/core/words/spawn";
@@ -59,7 +62,7 @@ export const nameOf = (
   account: NameableAccount & Partial<Pick<Account, "kind">>
 ): string => {
   if (account.kind === "api_key" && !account.label && account.email) {
-    return words.keyTail(account.email.replace(ELLIPSIS, "").slice(-4));
+    return words.keyTail(keyTail(account.email.replace(ELLIPSIS, "")));
   }
   return accountNameAmong(account, accountsStore.accounts?.accounts ?? []);
 };
@@ -97,9 +100,13 @@ function providerHarnesses(provider: AccountProvider): HarnessKind[] {
   ];
 }
 
-/** Whether CawCo reads the provider's limits: reserves and at-limit moves apply. */
+/** Whether CawCo reads the provider's limits: its accounts' reserves and every strategy apply. */
 export const providerLimits = (provider: AccountProvider): boolean =>
   LIMITED_PROVIDERS.includes(provider);
+
+/** Whether CawCo carries the provider's sessions at a limit (core `AT_LIMIT_PROVIDERS`): its routing has an At the limit step. */
+export const providerAtLimit = (provider: AccountProvider): boolean =>
+  AT_LIMIT_PROVIDERS.includes(provider);
 
 /** "Claude Code", "OpenCode and pi": the harnesses that use a provider's accounts. */
 export const harnessWords = (provider: AccountProvider): string =>
@@ -289,8 +296,9 @@ export function signinState(
  */
 function signinsOn(account: Account, machine: AccountMachine): boolean[] {
   const harnesses = harnessesOn(machine, account.provider);
-  const codex = isChatgptPlan(account) && harnesses.includes("codex");
-  const own = harnesses.some((one) => !(codex && one === "codex"));
+  const codex =
+    account.provider === CHATGPT_PROVIDER && harnesses.some(signsInApart);
+  const own = harnesses.some((one) => !(codex && signsInApart(one)));
   return [
     ...(own
       ? [

@@ -11,7 +11,7 @@
  *
  * Every build that makes the house's icons uses it (the dashboard's
  * vite.config.ts and its optimizer, the decision host, the preview
- * builds); scripts/icon-cut-check.ts holds them to it.
+ * builds).
  */
 import { createRequire } from "node:module";
 // By the package's own name: the dashboard's vite.config.ts loads this
@@ -22,10 +22,7 @@ import type { IconifyJSON } from "@iconify/types";
 const DUOTONE = /^(?<base>.+)-(?:bold|line)-duotone$/u;
 
 /** The `-linear` twin of a Solar duotone icon's name; undefined for any other icon. */
-export function linearTwin(
-  collection: string,
-  icon: string
-): string | undefined {
+function linearTwin(collection: string, icon: string): string | undefined {
   const base =
     collection === "solar" ? DUOTONE.exec(icon)?.groups?.base : undefined;
   return base === undefined ? undefined : `${base}-linear`;
@@ -50,7 +47,7 @@ function solarSet(): IconifyJSON {
  * body goes in its duotone's `<svg>` as it stands; an icon or alias that
  * moves or turns its parent fails, as it would be drawn wrong.
  */
-export function solarBody(name: string): string {
+function solarBody(name: string): string {
   const set = solarSet();
   let at = name;
   for (let hops = 0; hops < 8; hops += 1) {

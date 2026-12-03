@@ -24,6 +24,7 @@ const MASS = 1;
  * already a frame on the fastest phone, so the thinning mostly keeps all.
  */
 const STEP = 1 / 120;
+/** The longest a settle runs before it is taken to rest, in seconds. */
 const MAX_SETTLE = 1.5;
 const KEYFRAME_MS = 8;
 
@@ -130,6 +131,7 @@ export class Release {
   /** The hand drew it at `at` px, at `t` ms. */
   push(at: number, t: number) {
     this.#samples.push({ at, t });
+    // @limit measured: a speed is read between two samples, so the 80 ms window's trim keeps the last two
     while (
       this.#samples.length > 2 &&
       t - this.#samples[0].t > VELOCITY_WINDOW

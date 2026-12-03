@@ -647,7 +647,7 @@ def transform(path: Path):
     # 15. CRITICAL — the permission gate misrepresented what it was granting.
     # At 320 every <dd> ended at x=410.5 against a 320px viewport: `.scope`
     # measured 380 wide inside 258, so Path rendered as
-    # "/home/bewinxed/cawco/apps/dashboard/.svel" and the operator read a path
+    # "/home/you/cawco/apps/dashboard/.svel" and the operator read a path
     # that is not the path, with Approve fully legible underneath. The document
     # reported clean because a `.tr{overflow-x:auto}` ancestor absorbed it.
     # Nothing is truncated here: the values wrap in full. A path breaks at any

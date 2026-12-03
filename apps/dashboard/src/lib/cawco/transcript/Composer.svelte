@@ -22,7 +22,7 @@
    * from the field's own keyboard so focus never leaves the message being
    * written. The field is a MentionField (find/): an `@` pick is a chip in
    * it, on the finder's engine, and the draft stays one plain string with
-   * each chip in its serialised form (`@<title> <handle>`), so a send, a
+   * each chip in its serialised form (`[@<title>](cawco:<kind>/<id>)`), so a send, a
    * queued edit, recall and the drafts store carry it as text.
    */
   import { type Snippet, tick, untrack } from "svelte";
@@ -61,6 +61,7 @@
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
   import { carriesFiles } from "../internal-drag";
+  import { measureRoom } from "../presence";
   import type { SendExtras } from "../send-store";
   import { skillsOf } from "../skill-chips";
   import {
@@ -1067,6 +1068,7 @@
     class="not-group-data-flush/dock:desk:ms-space-1 not-group-data-flush/dock:max-desk:self-stretch not-group-data-flush/dock:max-desk:mx-space-3 not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative flex w-(--composer-w) flex-none flex-col gap-space-3"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
+    {@attach measureRoom("composer", () => showing)}
     in:rise
     out:fade
   >
@@ -1292,9 +1294,7 @@
                 onanswered={drawn.onanswered}
                 onchoose={drawn.onchoose}
                 onwords={drawn.onwords}
-                ondismiss={drawn.ondismiss}
                 onminimize={() => grown.minimizeAsk()}
-                onopen={drawn.onopen}
                 onpick={drawn.onpick}
                 place={grown.askPlace}
                 shown={grown.askShown}

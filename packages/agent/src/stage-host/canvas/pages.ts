@@ -36,6 +36,7 @@
  */
 
 import { detach } from "@cawco/core/detach";
+import { VIEW_SCREENS, type ViewScreen } from "@cawco/core/page-wire";
 import {
   eachRule,
   type MediaScheme,
@@ -135,12 +136,13 @@ frame.title = names[files[0] ?? ""] ?? "";
 holder.append(frame);
 document.body.append(holder);
 
-/** The view the graph last set: its scheme, its width (none: the room's), whether a wider width is scaled to fit. */
+/** The view the graph last set: its scheme, its width (none: the room's), the screen it stands for, whether a wider width is scaled to fit. */
 const view: {
   fit: boolean;
   scheme: MediaScheme | null;
+  screen: ViewScreen;
   width: number | null;
-} = { fit: true, scheme: null, width: null };
+} = { fit: true, scheme: null, screen: "device", width: null };
 /** The room the panel's head takes over the page's top, px. */
 let room = 0;
 /** The page the frame shows, by its file; null before the first reach. */
@@ -151,12 +153,66 @@ let loaded = false;
 /** The page's width for the frame: its own, inside any scrollbar. */
 const across = () => document.documentElement.clientWidth;
 
+/** The view draws at the page's own window: Adapt (no width, the window's screen). */
+const adapting = () => view.width === null && view.screen === "window";
+
+/** The layout last told the graph, as said. */
+let laidSaid = "";
+/** `laidOut` told the graph, unless it is what was told last. */
+function tellLaid(laidOut: StageLaid): void {
+  const now = JSON.stringify(laidOut);
+  if (now !== laidSaid) {
+    laidSaid = now;
+    tell(STAGE_LAID, laidOut);
+  }
+}
+
+/**
+ * Under Adapt, the frame's box as the browser laid it out for the window's
+ * resize, told the graph: as wide as the window and as tall as the room
+ * under the panel's head.
+ */
+const adapted = new ResizeObserver(([entry]) => {
+  const [box] = entry?.contentBoxSize ?? [];
+  if (box && adapting()) {
+    tellLaid({
+      tall: Math.ceil(box.blockSize),
+      scale: 1,
+      width: Math.ceil(box.inlineSize),
+    });
+  }
+});
+
+/**
+ * The frame laid out at the width the graph picked; under Adapt at the
+ * page's own window by CSS, as wide as the page and as tall as the room
+ * under the panel's head, so the browser lays it out again in the layout
+ * that resizes the window and nothing here reads the window for it (read
+ * here on each resize, every step of a split's drag laid the page out
+ * before the frame's own layout did); else the desk's up to the room. The
+ * room is read once, before the writes: read after them, each read laid
+ * the page out again.
+ */
 function laid(): void {
+  document.body.style.paddingTop = `${room}px`;
+  if (adapting()) {
+    frame.style.width = "100%";
+    frame.style.height = "100%";
+    frame.style.transform = "";
+    holder.style.width = "100%";
+    holder.style.height = "100%";
+    // Observed anew, so the box as it now stands is told whether or not it moved.
+    adapted.unobserve(holder);
+    adapted.observe(holder);
+    return;
+  }
+  const wide = across();
+  // @limit measured: the desk form's width on screen, FORMS.desk; a window wider than it draws the form, not the window
   const width =
-    view.width ?? Math.min(FORMS.desk, Math.max(0, across() - 2 * GUTTER));
+    view.width ?? Math.min(FORMS.desk, Math.max(0, wide - 2 * GUTTER));
   const scale =
-    view.fit && view.width !== null && across() > 0 && width > across()
-      ? across() / width
+    view.fit && view.width !== null && wide > 0 && width > wide
+      ? wide / width
       : 1;
   const tall = Math.max(0, innerHeight - room);
   frame.style.width = `${width}px`;
@@ -164,14 +220,7 @@ function laid(): void {
   frame.style.transform = scale < 1 ? `scale(${scale})` : "";
   holder.style.width = `${width * scale}px`;
   holder.style.height = `${tall}px`;
-  document.body.style.paddingTop = `${room}px`;
-  const laidOut: StageLaid = {
-    need: Math.ceil(width * scale + 2 * GUTTER + innerWidth - across()),
-    tall: Math.ceil(tall),
-    fit: null,
-    scale,
-  };
-  tell(STAGE_LAID, laidOut);
+  tellLaid({ tall: Math.ceil(tall), scale, width });
 }
 
 /* --- The scheme ------------------------------------------------------------ */
@@ -406,6 +455,11 @@ addEventListener("cawco:canvas-view", (event) => {
     const [width] = Array.isArray(set.widths) ? set.widths : [];
     view.width = typeof width === "number" && width > 0 ? width : null;
   }
+  const screen = "screen" in set ? set.screen : undefined;
+  const known = VIEW_SCREENS.find((one) => one === screen);
+  if (known) {
+    view.screen = known;
+  }
   if ("fit" in set && typeof set.fit === "boolean") {
     view.fit = set.fit;
   }
@@ -426,6 +480,11 @@ addEventListener(STAGE_DIALS, (event) => {
     turn();
   }
 });
-addEventListener("resize", laid);
+// Under Adapt CSS follows the window, and `adapted` tells what it laid out.
+addEventListener("resize", () => {
+  if (!adapting()) {
+    laid();
+  }
+});
 
 laid();

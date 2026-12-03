@@ -4,7 +4,7 @@ Scope: verification only; the smallest fixes it uncovers may touch any file with
 notified in the report.
 
 - [x] G1: every suite green, counts quoted (dashboard ≥266, hub ≥84, agent ≥124, sessiond, cli)
-  CHECK: cd /home/bewinxed/cawco && bun test apps/dashboard/src/lib/cawco/ packages/hub/ packages/agent/ packages/sessiond/ packages/cli/ 2>&1 | grep -E "[0-9]+ (pass|fail)" | tail -4
+  CHECK: cd /home/you/cawco && bun test apps/dashboard/src/lib/cawco/ packages/hub/ packages/agent/ packages/sessiond/ packages/cli/ 2>&1 | grep -E "[0-9]+ (pass|fail)" | tail -4
   EXPECT: 0 fail
   EVIDENCE: gate CHECK re-run 2026-08-29: `670 pass / 0 fail`, 59 files. Per package,
   measured separately: dashboard 283 pass/0 fail (21 files), hub 174/0 (11), agent 171/0
@@ -12,7 +12,7 @@ notified in the report.
   718 pass / 0 fail / 2834 expect() across 63 files. Every baseline exceeded.
 
 - [x] G2: every package typecheck exits 0 (agent included — A1 fixed the pre-existing error)
-  CHECK: cd /home/bewinxed/cawco && bun run typecheck 2>&1 | grep -c "Exited with code 0"
+  CHECK: cd /home/you/cawco && bun run typecheck 2>&1 | grep -c "Exited with code 0"
   EXPECT: /^[5-9]/
   EVIDENCE: The CHECK itself is defective — bun prints `Done in …` on success and only
   `Exited with code 1` on failure, so `grep -c "Exited with code 0"` returns 0 on a fully

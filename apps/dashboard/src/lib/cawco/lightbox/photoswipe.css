@@ -11,9 +11,6 @@
     --pswp-error-text-color: var(--color-tx-2);
     color: var(--color-tx);
 
-    & .pswp__bg {
-      backdrop-filter: blur(2px);
-    }
     & .pswp__top-bar {
       gap: var(--spacing-space-2);
       padding: var(--spacing-space-2);

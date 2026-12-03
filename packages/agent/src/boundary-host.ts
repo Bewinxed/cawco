@@ -324,6 +324,50 @@ process.chdir(process.env[HOST_ENV.sandboxCwd] || clone);
  */
 const SRT_REFUSED_STATUS = 1;
 
+/** A mountinfo path's escaped byte (`\\040` for a space). */
+const MOUNT_ESCAPE = /\\([0-7]{3})/gu;
+
+/**
+ * The host stores srt's settings let a command write (boundary/plan.ts
+ * `overlaid`), each of which the workspace's view lays an overlay over: one
+ * that is not an overlay mount where this host runs (a view mounted again
+ * since the plan read it, a host that never entered its view) would bind the
+ * host's own store writable into the sandbox, so none starts.
+ */
+const notLaidOver = (): string[] => {
+  const named: unknown = JSON.parse(process.env[HOST_ENV.overlaid] ?? "[]");
+  const paths = Array.isArray(named)
+    ? named.filter((path): path is string => typeof path === "string")
+    : [];
+  if (paths.length === 0) {
+    return [];
+  }
+  const overlays = new Set(
+    readFileSync("/proc/self/mountinfo", "utf8")
+      .split("\n")
+      .flatMap((line) => {
+        const [head, tail] = line.split(" - ");
+        return head && tail?.startsWith("overlay ")
+          ? [
+              (head.split(" ")[4] ?? "").replace(
+                MOUNT_ESCAPE,
+                (_, code: string) =>
+                  String.fromCharCode(Number.parseInt(code, 8))
+              ),
+            ]
+          : [];
+      })
+  );
+  return paths.filter((path) => !overlays.has(path));
+};
+const bare = notLaidOver();
+if (bare.length > 0) {
+  console.log(
+    `cawco: ${bare.join(", ")} ${bare.length === 1 ? "is" : "are"} no overlay of this workspace's view where its boundary runs, so no sandbox starts: its commands would write the host's own store`
+  );
+  process.exit(SRT_REFUSED_STATUS);
+}
+
 try {
   await SandboxManager.initialize(settings, ask);
 } catch (error) {
@@ -416,6 +460,9 @@ const makeStandIn = (
     // In place, never renamed over: this inode is the mount point a sandbox
     // left, and a rename would put another file where the mount is.
     writeFileSync(path, empty.text, { flag: "r+" });
+    if (empty.readOnly) {
+      chmodSync(path, 0o444);
+    }
     return;
   }
   if (left) {
@@ -432,15 +479,16 @@ const makeStandIn = (
       chmodSync(path, 0o555);
     }
   } else {
-    // Writable whatever the umask: an empty file with no write bits is what
-    // this host takes for a mount point an earlier sandbox left
-    // (leftMountPoint), and would replace at the next start.
+    // Writable whatever the umask unless it is read-only, which holds text:
+    // an empty file with no write bits is what this host takes for a mount
+    // point an earlier sandbox left (leftMountPoint), and would replace at
+    // the next start.
     // In place: its folder is the clone's own, made above or there already,
     // and a clone deleted since is never made again by this write.
     writeStateFileSync(path, empty.text, {
       exclusive: true,
       inPlace: true,
-      mode: 0o644,
+      mode: empty.readOnly ? 0o444 : 0o644,
     });
   }
 };

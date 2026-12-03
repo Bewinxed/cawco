@@ -99,6 +99,7 @@
    * under it only while that holds (app.css, by the group under the row).
    */
   import type { NeutralSessionInfo } from "@cawco/core/session-messages";
+  import { startedByOf } from "@cawco/core/triggers";
   import type { Attachment } from "svelte/attachments";
   import RenameField from "#lib/cawco/RenameField.svelte";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -119,6 +120,7 @@
   import { type BoardRow, isSessionRow } from "./links";
   import RowFault from "./RowFault.svelte";
   import SessionMark from "./SessionMark.svelte";
+  import StartedByMark from "./StartedByMark.svelte";
   import StoredSessionMenu from "./StoredSessionMenu.svelte";
   import {
     faultOn,
@@ -212,6 +214,8 @@
   );
 
   const sessionId = $derived(instance?.id ?? info?.sessionId ?? "");
+  /** What started it, where the hub or Caw did on their own: its mark after the words. */
+  const startedBy = $derived(startedByOf(instance?.parentInstanceId));
   const status = $derived(mark ?? sessionStatus(instance, done));
   /** Stopped at its account's limit: the error its meta line says (switch.svelte.ts `stopWords`). */
   const stopped = $derived(instance ? stopWords(instance) : undefined);
@@ -425,6 +429,9 @@
       </span>
     {/if}
   </span>
+  {#if startedBy}
+    <StartedByMark by={startedBy} />
+  {/if}
   <!-- The trailing column is as wide as the wider of its two cells and
        never yields. The row's gap is a mark's; words and what trails them
        sit closer (in a tree, the row's own gap). The age, at the title

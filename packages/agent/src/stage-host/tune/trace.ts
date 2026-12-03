@@ -1,0 +1,2273 @@
+/**
+ * Tune's trace on the stage host (tsk-618, Decisions: "Finding the
+ * declaration"; click-to-tune-mechanics.md §2, §3, §5): from the
+ * declaration the page's cascade named for each part of a clicked
+ * element's values, the place in source that sets it, the steps it may
+ * move to, and, for each scope, what writes it and who it moves, or why it
+ * can't be written.
+ *
+ * A class Tailwind makes is traced to the literals that hold it (source.ts),
+ * a rule written in a file to its declaration (css-source.ts), an inline
+ * style to the stamped tag. "Every use" writes where the value is set;
+ * "This line" writes at the line that draws the element: the same place
+ * when the value is set there, else a class added on that line (a `class`
+ * key on a variants call, a class at a kit component's call site where the
+ * component merges classes), or, where a scoped rule wins, a style
+ * directive reading the token. Each write is a plan (core stage-tune
+ * `TunePlan`) the keep carries back; nothing is offered that the host
+ * can't trace and write.
+ */
+
+import { isAbsolute, relative, resolve } from "node:path";
+import {
+  longhandOf,
+  planOf,
+  planText,
+  SCALE_OF,
+  stampKey,
+  TUNE_SIDES,
+  type TuneAsk,
+  type TuneCall,
+  type TuneCovers,
+  type TuneHolder,
+  type TuneLink,
+  type TunePlan,
+  type TunePreviewRule,
+  type TuneProperty,
+  type TuneReachRule,
+  type TuneRefusal,
+  type TuneScale,
+  type TuneScope,
+  type TuneScopeTraced,
+  type TuneSide,
+  type TuneSource,
+  type TuneStamp,
+  type TuneTraced,
+  type TuneTracedWinner,
+  type TuneWinner,
+} from "@cawco/core/stage-tune";
+import { tuneWords as words } from "@cawco/core/words/tune";
+import { callersOf } from "./callers";
+import {
+  type Asked,
+  BOX_SIDES,
+  type CssParse,
+  declarationIn,
+  type Found,
+  sheetOrder,
+  valueParts,
+} from "./css-source";
+import { type Step, stepsOf } from "./scale";
+import {
+  attributeName,
+  attributesOf,
+  bindingOf,
+  type Code,
+  elementAt,
+  elementAtOffset,
+  findNode,
+  type Hit,
+  lineAt,
+  type Node,
+  nameOf,
+  nodeAt,
+  nodesAt,
+  offsetAt,
+  pathFrom,
+  propertiesOf,
+  propsOf,
+  type Reader,
+  readCode,
+  type SvelteParse,
+  Tracer,
+  tagNameOf,
+  textOf,
+  variantsMaker,
+} from "./source";
+import {
+  baseOf,
+  reaches,
+  stepClass,
+  type Tailwind,
+  tailwindAt,
+  tokenOf,
+  widthVariantsOf,
+  writtenAfter,
+  writtenBy,
+} from "./tailwind";
+
+/** What the trace reaches of the stage host: its root, the project's resolver and parsers. */
+export interface TuneHost {
+  postcss: () => Promise<CssParse | null>;
+  resolve: (source: string, importer: string) => Promise<string | null>;
+  root: string;
+  svelte: () => Promise<SvelteParse | null>;
+}
+
+/** A scope refused, thrown from inside its trace. */
+class Refused extends Error {
+  readonly refusal: TuneRefusal;
+  constructor(said: TuneRefusal, options?: ErrorOptions) {
+    super(said.words, options);
+    this.refusal = said;
+  }
+}
+
+/** A refusal with what the person can do instead. */
+const refusalOf = (
+  code: string,
+  said: string,
+  offers: TuneRefusal["offers"],
+  pin: string
+): TuneRefusal => ({ code, words: said, offers, pin });
+
+/** Everything one trace reads. */
+interface Ctx {
+  ask: TuneAsk;
+  css: CssParse | null;
+  host: TuneHost;
+  reader: Reader;
+  tw: Tailwind | null;
+}
+
+/** The element a value is set on: the clicked one, or the ancestor it inherits from. */
+interface Owner {
+  calls: TuneCall[];
+  classes: string[];
+  name: string;
+  stamp: TuneStamp;
+}
+
+/** Where a part's value is set, as the trace placed it. */
+type Setter =
+  | {
+      kind: "class";
+      link: TuneLink;
+      owner: Owner;
+      /** The class, as the element carries it. */
+      token: string;
+      /** Its declaration for the part's property. */
+      written: { property: string; value: string };
+    }
+  | {
+      found: Found;
+      kind: "rule";
+      link: TuneLink;
+      owner: Owner;
+      scoped: boolean;
+    }
+  | { kind: "inline"; link: TuneLink; owner: Owner }
+  | { kind: "default"; link: TuneLink; owner: Owner };
+
+/** A Svelte style block's sheet: `<file>.svelte?svelte&type=style&lang.css`. */
+const STYLE_SHEET = /\.svelte\?svelte&type=style/u;
+const PREPROCESSED = /\.(?:s[ac]ss|less|styl(?:us)?)$/u;
+const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
+const QUERY = /\?.*$/u;
+const LEADING_SLASH = /^\//u;
+/** A width condition's lower bound, px: `width >= 900px`, `min-width: 900px`. */
+const MIN_WIDTH =
+  /width\s*>=?\s*(\d+(?:\.\d+)?)px|min-width:\s*(\d+(?:\.\d+)?)px/u;
+const IMPORTANT_TAIL = /\s*!important\s*$/u;
+const SPACES = /\s+/u;
+/** A class a `class:` directive can name: no variant, no bracket. */
+const DIRECTIVE_CLASS = /^[\w-]+$/u;
+/** An imported function named as a variants recipe (`chipVariants`). */
+const VARIANTS_NAME = /Variants$/u;
+const TWMERGE = /\btwMerge\b|tailwind-merge|extendTailwindMerge/u;
+/** The theme namespaces whose presence marks a stylesheet as a Tailwind entry. */
+const THEME_MARKS = ["--spacing", "--color"] as const;
+
+/** The file a sheet names, absolute; null for an address no file of the project stands behind. */
+const sheetFile = (root: string, sheet: string): string | null => {
+  const path = sheet.replace(QUERY, "");
+  if (path.startsWith("http:") || path.startsWith("https:")) {
+    return null;
+  }
+  const abs = isAbsolute(path)
+    ? path
+    : resolve(root, path.replace(LEADING_SLASH, ""));
+  return abs.includes("/node_modules/") ? null : abs;
+};
+
+/** An element as the page names it, a stamp's file absolute. */
+const fileOf = (root: string, file: string): string =>
+  isAbsolute(file) && file.startsWith(root) ? file : resolve(root, file);
+
+const fromRoot = (root: string, file: string): string => relative(root, file);
+
+/** The stylesheet the project's Tailwind was loaded from, from the root, for a plan; null where none was. */
+const twEntry = (ctx: Ctx): string | null =>
+  ctx.tw ? relative(ctx.host.root, ctx.tw.entry) : null;
+
+/** `file:line` from the root. */
+const placeOf = (root: string, file: string, text: string, offset: number) =>
+  `${fromRoot(root, file)}:${lineAt(text, offset)}`;
+
+/** A stamp's place, `file:line`. */
+const stampPlace = (stamp: TuneStamp): string => `${stamp.file}:${stamp.line}`;
+
+/* --- The scale and the band ------------------------------------------- */
+
+/** Whether `token` is one of `scale`'s steps as this project lists them. */
+const isStep = (ctx: Ctx, scale: TuneScale, token: string): boolean =>
+  stepsOf(ctx.host.root, scale, token, ctx.tw, ctx.ask.declared).some(
+    (one) => one.token === token
+  );
+
+/** The width a write covers at the asked width: from the narrowest of the project's breakpoints at or under it up, or under the narrowest. */
+interface Band {
+  covers: TuneCovers;
+  /** `up`: from breakpoint `name` up; `narrow`: under the narrowest, whose breakpoint `name` keeps the old value; `none`: every width. */
+  kind: "up" | "narrow" | "none";
+  name: string;
+  px: number;
+}
+
+const NO_BAND: Band = {
+  covers: { from: null, to: null },
+  kind: "none",
+  name: "",
+  px: 0,
+};
+
+/** The band a change at the asked width covers, for a value set at every width (story 8: mobile-first at the project's breakpoint). */
+function bandAt(ctx: Ctx): Band {
+  const points = ctx.tw?.breakpoints ?? [];
+  const [first] = points;
+  if (!first) {
+    return NO_BAND;
+  }
+  const under = points.filter((one) => one.px <= ctx.ask.width).at(-1);
+  if (under) {
+    const next = points.find((one) => one.px > under.px);
+    return {
+      covers: { from: under.px, to: next?.px ?? null },
+      kind: "up",
+      name: under.name,
+      px: under.px,
+    };
+  }
+  return {
+    covers: { from: null, to: first.px },
+    kind: "narrow",
+    name: first.name,
+    px: first.px,
+  };
+}
+
+/** The band a written width condition already covers (`desk:` on a class, `@media (width >= 900px)` round a rule); null where none does. */
+function bandWritten(ctx: Ctx, setter: Setter): TuneCovers | null {
+  const points = ctx.tw?.breakpoints ?? [];
+  if (setter.kind === "class" && ctx.tw) {
+    const [name] = widthVariantsOf(ctx.tw, setter.token);
+    const at = points.find((one) => one.name === name);
+    return at
+      ? {
+          from: at.px,
+          to: points.find((one) => one.px > at.px)?.px ?? null,
+        }
+      : null;
+  }
+  if (setter.kind === "rule") {
+    const width = setter.found.conditions
+      .map((one) => one.match(MIN_WIDTH))
+      .find(Boolean);
+    const px = Number(width?.[1] ?? width?.[2]);
+    return Number.isFinite(px) && width ? { from: px, to: null } : null;
+  }
+  return null;
+}
+
+/* --- Where a link is set ---------------------------------------------- */
+
+/** The element a link stands on. */
+const ownerOf = (ctx: Ctx, holder: TuneHolder | null): Owner =>
+  holder ?? {
+    stamp: ctx.ask.stamp,
+    calls: ctx.ask.calls,
+    classes: ctx.ask.classes,
+    name: ctx.ask.tag,
+  };
+
+/** Where one link of a winner's chain is set: a class, a rule in a file, an inline style, or nothing. */
+function placed(ctx: Ctx, link: TuneLink, property: TuneProperty): Setter {
+  const owner = ownerOf(ctx, link.holder);
+  const { set } = link;
+  if (set.kind === "inline") {
+    return { kind: "inline", link, owner };
+  }
+  if (set.kind === "default") {
+    return { kind: "default", link, owner };
+  }
+  const pin = words.pin(
+    stampPlace(owner.stamp),
+    property,
+    set.text,
+    "{to}",
+    ""
+  );
+  const file = set.sheet ? sheetFile(ctx.host.root, set.sheet) : null;
+  if (!file) {
+    throw new Refused(
+      refusalOf(
+        "unknown-sheet",
+        words.unknownSheet(set.sheet ?? "a sheet with no file"),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  if (PREPROCESSED.test(file)) {
+    throw new Refused(
+      refusalOf(
+        "preprocessor",
+        words.preprocessor(fromRoot(ctx.host.root, file)),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const written =
+    ctx.tw && CSS_FILE.test(file)
+      ? classSetting(ctx.tw, set.classes, set.property)
+      : null;
+  if (written) {
+    return {
+      kind: "class",
+      link,
+      owner,
+      token: written.token,
+      written: written.written,
+    };
+  }
+  return ruleSetter(ctx, { link, owner, file, pin });
+}
+
+/** The class among `classes` whose Tailwind CSS writes declaration `property`: its token and that declaration; null where none does. */
+function classSetting(
+  tw: Tailwind,
+  classes: string[],
+  property: string
+): { token: string; written: { property: string; value: string } } | null {
+  for (const token of classes) {
+    const written = writtenBy(tw, token)?.find(
+      (each) => each.property === property
+    );
+    if (written) {
+      return { token, written };
+    }
+  }
+  return null;
+}
+
+/** A link set by a rule written in a file: its declaration found in the file its sheet names (a component's style block, or a stylesheet and every file it imports). */
+function ruleSetter(
+  ctx: Ctx,
+  at: { file: string; link: TuneLink; owner: Owner; pin: string }
+): Setter {
+  const { file, link, owner, pin } = at;
+  const set = link.set as Extract<TuneLink["set"], { kind: "rule" }>;
+  const where = fromRoot(ctx.host.root, file);
+  const asked = {
+    selector: set.selector,
+    nested: set.nested,
+    conditions: set.conditions,
+    property: set.property,
+  };
+  if (!ctx.css) {
+    throw new Refused(
+      refusalOf(
+        "unreadable",
+        words.unreadable(where, "the project's PostCSS isn't installed"),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const inBlock = STYLE_SHEET.test(set.sheet ?? "");
+  if (!(inBlock || CSS_FILE.test(file))) {
+    throw new Refused(
+      refusalOf("unsupported", words.unsupported(where), ["pin"], pin)
+    );
+  }
+  const found = inBlock
+    ? styleBlockRule(ctx, ctx.css, file, asked)
+    : sheetRule(ctx, ctx.css, file, asked);
+  if (found) {
+    return { kind: "rule", found, link, owner, scoped: inBlock };
+  }
+  if (set.classes.length > 0 && !ctx.tw) {
+    throw new Refused(refusalOf("no-tailwind", words.noTailwind, ["pin"], pin));
+  }
+  throw new Refused(
+    refusalOf("no-rule", words.noRule(set.selector, where), ["pin"], pin)
+  );
+}
+
+/** A rule of a Svelte component's style block. */
+function styleBlockRule(
+  ctx: Ctx,
+  css: CssParse,
+  file: string,
+  asked: Asked
+): Found | null {
+  const code = ctx.reader.read(file);
+  return code.style
+    ? declarationIn(
+        css,
+        file,
+        code.text,
+        code.style.text,
+        code.style.start,
+        asked
+      )
+    : null;
+}
+
+/** A rule of a stylesheet or a file it imports: the last that matches in the order its build inlines them (an import's rules before the importer's own). */
+function sheetRule(
+  ctx: Ctx,
+  css: CssParse,
+  file: string,
+  asked: Asked
+): Found | null {
+  let found: Found | null = null;
+  for (const one of sheetOrder(file)) {
+    const { text } = ctx.reader.read(one);
+    found = declarationIn(css, one, text, text, 0, asked) ?? found;
+  }
+  return found;
+}
+
+/** The value a rule or inline style gives the part's sides, and its span: the whole value, or the one part of a box shorthand that gives them. */
+interface ValueSpot {
+  /** The span the step's `var()` replaces. */
+  end: number;
+  /** The declaration's name. */
+  property: string;
+  start: number;
+  /** What stands there now. */
+  text: string;
+  /** The declaration's whole value, for the preview's declaration once the part is replaced. */
+  whole: { end: number; start: number; text: string };
+}
+
+/** Each side's part of a box shorthand's value, or refused where its sides can't be told apart. */
+function valueSpot(
+  found: {
+    property: string;
+    value: { end: number; start: number; text: string };
+  },
+  sides: TuneSide[],
+  at: string,
+  pin: string
+): ValueSpot {
+  const whole = found.value;
+  const value = whole.text.replace(IMPORTANT_TAIL, "");
+  const parts = valueParts(value);
+  const done = (place: number | null): ValueSpot => {
+    const part = place === null ? null : parts[place];
+    return part
+      ? {
+          start: whole.start + part.at,
+          end: whole.start + part.at + part.text.length,
+          text: part.text,
+          whole,
+          property: found.property,
+        }
+      : {
+          start: whole.start,
+          end: whole.start + value.length,
+          text: value,
+          whole,
+          property: found.property,
+        };
+  };
+  const box = [
+    "padding",
+    "margin",
+    "border-radius",
+    "gap",
+    "padding-inline",
+    "padding-block",
+    "margin-inline",
+    "margin-block",
+  ];
+  if (!box.includes(found.property) || parts.length <= 1) {
+    return done(null);
+  }
+  if (value.includes("/")) {
+    throw new Refused(
+      refusalOf(
+        "shorthand-value",
+        words.shorthandValue(value, at),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  const indexes = new Set(
+    sides.map((side) => {
+      if (found.property.endsWith("-inline")) {
+        return side === "right" ? Math.min(1, parts.length - 1) : 0;
+      }
+      if (found.property.endsWith("-block")) {
+        return side === "bottom" ? Math.min(1, parts.length - 1) : 0;
+      }
+      const table = BOX_SIDES[side as keyof typeof BOX_SIDES];
+      return table ? table[Math.min(parts.length, 4) - 1] : 0;
+    })
+  );
+  if (indexes.size !== 1) {
+    throw new Refused(
+      refusalOf(
+        "shorthand-value",
+        words.shorthandValue(value, at),
+        ["pin"],
+        pin
+      )
+    );
+  }
+  // A part that also gives another side (`padding: 8px 12px`'s 12px is left's and right's): written alone only when the part's sides are all it gives.
+  const [index] = [...indexes];
+  return done(index ?? null);
+}
+
+/* --- Classes: where Tailwind's utility for a side set is named --------- */
+
+/**
+ * The utility roots Tailwind names a side set by, for each property with
+ * sides: the root for a set of sides (by the sides joined, in the order
+ * TUNE_SIDES writes them).
+ */
+const ROOTS: Partial<Record<TuneProperty, Record<string, string>>> = {
+  padding: {
+    "top,right,bottom,left": "p",
+    "right,left": "px",
+    "top,bottom": "py",
+    top: "pt",
+    right: "pr",
+    bottom: "pb",
+    left: "pl",
+  },
+  margin: {
+    "top,right,bottom,left": "m",
+    "right,left": "mx",
+    "top,bottom": "my",
+    top: "mt",
+    right: "mr",
+    bottom: "mb",
+    left: "ml",
+  },
+  gap: { "row,column": "gap", column: "gap-x", row: "gap-y" },
+  radius: {
+    "top-left,top-right,bottom-right,bottom-left": "rounded",
+    "top-left,top-right": "rounded-t",
+    "bottom-right,bottom-left": "rounded-b",
+    "top-left,bottom-left": "rounded-l",
+    "top-right,bottom-right": "rounded-r",
+    "top-left": "rounded-tl",
+    "top-right": "rounded-tr",
+    "bottom-right": "rounded-br",
+    "bottom-left": "rounded-bl",
+  },
+};
+
+/** The utility root that writes exactly `sides` of `property` (`px` for padding across); a type size and a colour are `text`. */
+function utilityRoot(property: TuneProperty, sides: TuneSide[]): string | null {
+  const roots = ROOTS[property];
+  if (!roots) {
+    return "text";
+  }
+  const order = TUNE_SIDES[property] as readonly TuneSide[];
+  const key = order.filter((side) => sides.includes(side)).join(",");
+  return Object.hasOwn(roots, key) ? (roots[key] ?? null) : null;
+}
+
+/** The sides a declaration sets, by its name, for a property. */
+function sidesSet(property: TuneProperty, written: string): TuneSide[] {
+  const all = (["top", "right", "bottom", "left"] as const).filter((side) =>
+    reaches(written, longhandOf(property, side))
+  );
+  if (property === "padding" || property === "margin") {
+    return [...all];
+  }
+  if (property === "gap") {
+    return (["row", "column"] as const).filter((side) =>
+      reaches(written, longhandOf(property, side))
+    );
+  }
+  if (property === "radius") {
+    return (
+      ["top-left", "top-right", "bottom-right", "bottom-left"] as const
+    ).filter((side) => reaches(written, longhandOf(property, side)));
+  }
+  return ["all"];
+}
+
+/** Each step's class for a part: the class `token` with the step (`stepClass`), else a new class of `root` with `variants`. */
+function classKeys(
+  steps: Step[],
+  make: (step: Step) => string | null
+): Record<string, string> {
+  const keys: Record<string, string> = {};
+  for (const step of steps) {
+    const made = make(step);
+    if (made) {
+      keys[step.token] = made;
+    }
+  }
+  return keys;
+}
+
+/** A class of utility `root` with the step's key, the variants given: null where Tailwind makes none that reads the step. */
+function rootClass(
+  tw: Tailwind,
+  root: string,
+  variants: string,
+  token: string,
+  property: TuneProperty,
+  sides: TuneSide[]
+): string | null {
+  const longhand = longhandOf(property, sides[0] ?? "all");
+  const seed = `${variants}${root}-[0px]`;
+  return stepClass(tw, seed, token, longhand, property !== "font-size");
+}
+
+/** Each step's declarations as a class writes them, for the page's preview. */
+function previewSteps(
+  tw: Tailwind,
+  keys: Record<string, string>
+): Record<string, [string, string][]> {
+  const out: Record<string, [string, string][]> = {};
+  for (const [token, made] of Object.entries(keys)) {
+    const classes = made.split(SPACES).filter(Boolean);
+    const [first] = classes;
+    const written = first ? writtenBy(tw, first) : null;
+    if (written) {
+      out[token] = written.map((one) => [one.property, one.value]);
+    }
+  }
+  return out;
+}
+
+/** Each step's class whole as Tailwind writes it, for a preview at the end of the page's utilities. */
+function previewCss(
+  tw: Tailwind,
+  keys: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [token, made] of Object.entries(keys)) {
+    const [css] = tw.system.candidatesToCss([made]);
+    if (css) {
+      out[token] = css;
+    }
+  }
+  return out;
+}
+
+/* --- One part traced -------------------------------------------------- */
+
+/** What a part's trace answers: its own answer, and its scale's steps. */
+interface PartTraced {
+  steps: Step[];
+  traced: TuneTracedWinner;
+}
+
+/** A part's chain followed to where its value is set: the first link whose value is a step or a value of its own. */
+function setterOf(
+  ctx: Ctx,
+  winner: TuneWinner
+): { link: number; setter: Setter; token: string | null } {
+  const scale = SCALE_OF[winner.property];
+  let last: { link: number; setter: Setter; token: string | null } | null =
+    null;
+  for (const [index, link] of winner.chain.entries()) {
+    const setter = placed(ctx, link, winner.property);
+    const token = tokenSet(setter, winner.sides) ?? link.token;
+    last = { link: index, setter, token };
+    if (token === null || isStep(ctx, scale, token)) {
+      break;
+    }
+  }
+  if (!last) {
+    throw new Refused(
+      refusalOf(
+        "no-setter",
+        words.noSetter(winner.property),
+        ["line", "pin"],
+        ""
+      )
+    );
+  }
+  return last;
+}
+
+/** The token a setter's value reads for the part's sides, read off the source (a page's text may have the token written in place). */
+function tokenSet(setter: Setter, sides: TuneSide[]): string | null {
+  if (setter.kind === "class") {
+    return tokenOf(setter.written.value);
+  }
+  if (setter.kind === "rule") {
+    try {
+      return tokenOf(valueSpot(setter.found, sides, "", "").text);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** One part of the clicked element traced: its steps, what sets it, and each scope. */
+async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
+  const scale = SCALE_OF[winner.property];
+  let placedSetter: { link: number; setter: Setter; token: string | null };
+  try {
+    placedSetter = setterOf(ctx, winner);
+  } catch (error) {
+    if (!(error instanceof Refused)) {
+      throw error;
+    }
+    const steps = stepsOf(
+      ctx.host.root,
+      scale,
+      winner.chain[0]?.token ?? null,
+      ctx.tw,
+      ctx.ask.declared
+    );
+    const refused: TuneScopeTraced = {
+      writable: false,
+      refusal: error.refusal,
+    };
+    return {
+      steps,
+      traced: {
+        link: 0,
+        set:
+          winner.chain[0]?.set.kind === "rule"
+            ? winner.chain[0].set.selector
+            : "",
+        step: null,
+        off: null,
+        covers: NO_BAND.covers,
+        scopes: { line: refused, every: refused },
+      },
+    };
+  }
+  const { setter, token } = placedSetter;
+  const steps = stepsOf(ctx.host.root, scale, token, ctx.tw, ctx.ask.declared);
+  const onStep = token !== null && steps.some((one) => one.token === token);
+  const written = bandWritten(ctx, setter);
+  const band = written ? NO_BAND : bandAt(ctx);
+  const covers = written ?? band.covers;
+  const shown = shownSet(setter);
+  const off =
+    onStep || setter.kind === "default" ? null : offOf(setter, winner.sides);
+  const part: Part = { ctx, winner, setter, steps, band, token, from: shown };
+  const every = await scoped(() => everyScope(part));
+  const line = await scoped(() => lineScope(part, every));
+  return {
+    steps,
+    traced: {
+      link: placedSetter.link,
+      set: shown,
+      step: onStep ? token : null,
+      off,
+      covers,
+      scopes: { line, every },
+    },
+  };
+}
+
+/** What a person reads for what sets a value. */
+const shownSet = (setter: Setter): string => {
+  switch (setter.kind) {
+    case "class":
+      return setter.token;
+    case "rule":
+      return setter.found.rule.selector;
+    case "inline":
+      return "style";
+    case "default":
+      return "";
+  }
+};
+
+/** A value off the steps as written: its class, or its declared value. */
+const offOf = (setter: Setter, sides: TuneSide[]): string | null => {
+  if (setter.kind === "class") {
+    return setter.token;
+  }
+  if (setter.kind === "rule") {
+    try {
+      return valueSpot(setter.found, sides, "", "").text;
+    } catch {
+      return setter.found.value.text;
+    }
+  }
+  return setter.link.set.kind === "inline" ? setter.link.set.text : null;
+};
+
+/** A scope's trace, a refusal thrown inside it answered as refused. */
+async function scoped(
+  trace: () => Promise<TuneSource[]>
+): Promise<TuneScopeTraced> {
+  try {
+    return { writable: true, sources: await trace() };
+  } catch (error) {
+    if (error instanceof Refused) {
+      return { writable: false, refusal: error.refusal };
+    }
+    throw error;
+  }
+}
+
+/** One part as its scopes are traced. */
+interface Part {
+  band: Band;
+  ctx: Ctx;
+  from: string;
+  setter: Setter;
+  steps: Step[];
+  token: string | null;
+  winner: TuneWinner;
+}
+
+/** The pin a part's refusal carries. */
+const pinOf = (part: Part, why: string): string =>
+  words.pin(
+    stampPlace(part.setter.owner.stamp),
+    part.winner.property,
+    part.from || part.winner.value,
+    "{to}",
+    why
+  );
+
+/** A refusal of a part's scope, with the other scope offered where it is writable. */
+const refused = (
+  part: Part,
+  code: string,
+  said: string,
+  other: TuneScope | null
+): Refused =>
+  new Refused(
+    refusalOf(code, said, other ? [other, "pin"] : ["pin"], pinOf(part, said))
+  );
+
+/** The element's code and its tag, read at its stamp. */
+function elementOf(
+  ctx: Ctx,
+  owner: Owner
+): { code: Code; element: Node; offset: number } {
+  const file = fileOf(ctx.host.root, owner.stamp.file);
+  let code: Code;
+  try {
+    code = ctx.reader.read(file);
+  } catch (error) {
+    throw new Refused(
+      refusalOf(
+        "unreadable",
+        words.unreadable(
+          owner.stamp.file,
+          error instanceof Error ? error.message : String(error)
+        ),
+        ["pin"],
+        ""
+      ),
+      { cause: error }
+    );
+  }
+  const offset = offsetAt(code.text, owner.stamp.line, owner.stamp.column);
+  const element = elementAt(code, offset);
+  if (!element) {
+    throw new Refused(
+      refusalOf(
+        "no-element",
+        words.noElement(stampPlace(owner.stamp)),
+        ["pin"],
+        ""
+      )
+    );
+  }
+  return { code, element, offset };
+}
+
+/** The innermost component call site an element stands in that is in another file: its file and the call's tag offset. */
+function callOf(
+  ctx: Ctx,
+  owner: Owner
+): { call: TuneCall; file: string; offset: number } | null {
+  const own = fileOf(ctx.host.root, owner.stamp.file);
+  const call =
+    owner.calls.find((one) => fileOf(ctx.host.root, one.file) !== own) ?? null;
+  if (!call) {
+    return null;
+  }
+  const file = fileOf(ctx.host.root, call.file);
+  try {
+    const code = ctx.reader.read(file);
+    return { call, file, offset: offsetAt(code.text, call.line, call.column) };
+  } catch {
+    return null;
+  }
+}
+
+/** The class attributes of a tag: Svelte's `class` and its `class:` directives, JSX's `className`/`class`. */
+const classAttributes = (element: Node): Node[] =>
+  attributesOf(element).filter((one) => {
+    const name = attributeName(one);
+    return (
+      ((one.type === "Attribute" || one.type === "JSXAttribute") &&
+        (name === "class" || name === "className")) ||
+      one.type === "ClassDirective"
+    );
+  });
+
+/* --- Every use -------------------------------------------------------- */
+
+/** A universal selector, alone or with pseudo-elements (`*, ::before, ::after`): a reset, which sets every element's value. */
+const RESET_PART = /^\s*\*?(?:::?[\w-]+(?:\([^)]*\))?)*\s*$/u;
+const isReset = (selector: string): boolean =>
+  selector.split(",").every((one) => RESET_PART.test(one) && one.trim() !== "");
+
+async function everyScope(part: Part): Promise<TuneSource[]> {
+  const { setter } = part;
+  if (setter.kind === "default") {
+    throw refused(
+      part,
+      "no-setter",
+      words.noSetter(part.winner.property),
+      "line"
+    );
+  }
+  if (setter.kind === "rule") {
+    if (isReset(setter.found.rule.selector)) {
+      throw refused(
+        part,
+        "reset",
+        words.reset(part.winner.property, setter.found.rule.selector),
+        "line"
+      );
+    }
+    return [ruleSource(part, setter, "every")];
+  }
+  if (setter.kind === "inline") {
+    return [inlineSource(part, setter, "every")];
+  }
+  return await classSources(part, setter, "every");
+}
+
+/** A `class:` directive on the tag that names the class: its name's span. */
+const directiveHit = (
+  code: Code,
+  attribute: Node,
+  token: string
+): Hit | null => {
+  const name = attributeName(attribute);
+  if (attribute.type !== "ClassDirective" || name !== token) {
+    return null;
+  }
+  const at = attribute.start + "class:".length;
+  return {
+    file: code.file,
+    start: at,
+    end: at + name.length,
+    literal: { start: attribute.start, end: attribute.end },
+    classes: [name],
+    conditions: [],
+    picks: [],
+    variants: null,
+    prop: null,
+    shorthand: false,
+    directive: true,
+  };
+};
+
+/** Every place the tag's class list writes the class, each once, and where the trace stopped. */
+async function classHits(
+  ctx: Ctx,
+  token: string,
+  code: Code,
+  element: Node,
+  call: ReturnType<typeof callOf>
+): Promise<{ hits: Hit[]; stops: Tracer["stops"] }> {
+  const tracer = new Tracer(ctx.reader, token);
+  const path = pathFrom(
+    code,
+    call ? { file: call.file, offset: call.offset } : null
+  );
+  for (const attribute of classAttributes(element)) {
+    const directive = directiveHit(code, attribute, token);
+    if (directive) {
+      tracer.hits.push(directive);
+    } else if (attribute.type !== "ClassDirective") {
+      await tracer.attribute(path, attribute.value);
+    }
+  }
+  const seen = new Set<string>();
+  const hits = tracer.hits.filter((hit) => {
+    const key = `${hit.file}:${hit.start}`;
+    const fresh = !seen.has(key);
+    seen.add(key);
+    return fresh;
+  });
+  return { hits, stops: tracer.stops };
+}
+
+/** Why no literal of the class can be written: a variable's own name, a class built in code, or none found. */
+function noSource(
+  part: Part,
+  hits: Hit[],
+  stops: Tracer["stops"],
+  scope: TuneScope
+): Refused {
+  const { ctx, setter } = part;
+  const token = setter.kind === "class" ? setter.token : part.from;
+  const other = scope === "every" ? "line" : null;
+  const [shorthand] = hits;
+  if (shorthand) {
+    const { text } = ctx.reader.read(shorthand.file);
+    return refused(
+      part,
+      "shorthand-key",
+      words.shorthandKey(
+        token,
+        placeOf(ctx.host.root, shorthand.file, text, shorthand.start)
+      ),
+      other
+    );
+  }
+  const [stop] = stops;
+  if (stop) {
+    return refused(
+      part,
+      "computed",
+      words.computed(
+        stop.text,
+        `${fromRoot(ctx.host.root, stop.file)}:${stop.line}`
+      ),
+      other
+    );
+  }
+  return refused(
+    part,
+    "not-found",
+    words.notFound(token, stampPlace(setter.owner.stamp)),
+    other
+  );
+}
+
+/** Every literal that sets the class here, each a source of its own (two places holding it: he picks). */
+async function classSources(
+  part: Part,
+  setter: Extract<Setter, { kind: "class" }>,
+  scope: TuneScope
+): Promise<TuneSource[]> {
+  const { ctx } = part;
+  const { code, element } = elementOf(ctx, setter.owner);
+  const call = callOf(ctx, setter.owner);
+  const { hits, stops } = await classHits(
+    ctx,
+    setter.token,
+    code,
+    element,
+    call
+  );
+  const writable = effective(
+    hits.filter((hit) => !hit.shorthand),
+    setter.owner.classes,
+    await mergedList(ctx, code, element)
+  );
+  if (writable.length === 0) {
+    throw noSource(part, hits, stops, scope);
+  }
+  const spans = classAttributes(element);
+  const sources: TuneSource[] = [];
+  for (const hit of writable) {
+    const own =
+      hit.file === code.file &&
+      !hit.variants &&
+      !hit.prop &&
+      spans.some((one) => hit.start >= one.start && hit.end <= one.end);
+    sources.push(await hitSource(part, setter, hit, own, scope));
+  }
+  return sources;
+}
+
+/**
+ * The literals that set the class on this element. A list that merges
+ * (`cn`, `twMerge`, a variants call) keeps a class's last writing, so of
+ * the literals holding it only the last that applies here sets it: the
+ * earlier ones are overridden for this element, and none of them is offered
+ * as its source. A literal in a branch applies here when a class of its own,
+ * no other literal's, is on the element. A list that joins keeps every
+ * literal, and he picks (the spec's story 16).
+ */
+function effective(hits: Hit[], classes: string[], merged: boolean): Hit[] {
+  if (!merged || hits.length < 2) {
+    return hits;
+  }
+  const applies = (hit: Hit): boolean => {
+    if (hit.conditions.length === 0) {
+      return true;
+    }
+    const others = new Set(
+      hits.filter((one) => one !== hit).flatMap((one) => one.classes)
+    );
+    const own = hit.classes.filter((one) => !others.has(one));
+    return own.length === 0 || own.some((one) => classes.includes(one));
+  };
+  const last = [...hits].reverse().find(applies);
+  return last ? [last] : hits;
+}
+
+/** The expression a class attribute holds: a Svelte attribute's one expression tag, a JSX attribute's container; null for text. */
+const attributeExpression = (attribute: Node | undefined): Node | null => {
+  const value = attribute ? attribute.value : null;
+  const node = Array.isArray(value) ? null : (value as Node | null);
+  return node?.type === "ExpressionTag" ||
+    node?.type === "JSXExpressionContainer"
+    ? nodeAt(node, "expression")
+    : null;
+};
+
+/** Whether a call is a variants recipe's: bound to `tv()` or `cva()`, or imported under a recipe's name (`chipVariants`). */
+const isVariantsCall = (code: Code, callee: Node): boolean => {
+  const bound =
+    callee.type === "Identifier" ? bindingOf(code, nameOf(callee) ?? "") : null;
+  return (
+    (bound?.kind === "value" && variantsMaker(bound.node) !== null) ||
+    (bound?.kind === "import" && VARIANTS_NAME.test(nameOf(callee) ?? ""))
+  );
+};
+
+/** Whether an element's class list merges its classes: its class is one call that merges (`cn`, `twMerge`) or a variants call. */
+async function mergedList(
+  ctx: Ctx,
+  code: Code,
+  element: Node
+): Promise<boolean> {
+  const expression = attributeExpression(
+    classAttributes(element).find((one) => one.type !== "ClassDirective")
+  );
+  const callee =
+    expression?.type === "CallExpression" ? nodeAt(expression, "callee") : null;
+  if (!callee) {
+    return false;
+  }
+  return isVariantsCall(code, callee) || (await merging(ctx, code, callee));
+}
+
+/** The text a band adds before a class: its breakpoint's variant (`desk:`), or under the narrowest the next one's `max-` variant. */
+const bandPrefix = (band: Band): string => {
+  if (band.kind === "up") {
+    return `${band.name}:`;
+  }
+  return band.kind === "narrow" ? `max-${band.name}:` : "";
+};
+
+/** Each step's class for a literal's class: the class itself with the step, or (it sets more sides than the part) a class for the part's sides alone. */
+function hitKeys(
+  part: Part,
+  setter: Extract<Setter, { kind: "class" }>
+): { keys: Record<string, string>; whole: boolean } {
+  const { ctx, winner, steps } = part;
+  const tw = ctx.tw as Tailwind;
+  const covered = sidesSet(winner.property, setter.written.property);
+  const whole =
+    winner.sides.length >= covered.length || setter.link.variable !== null;
+  if (whole) {
+    return {
+      whole,
+      keys: classKeys(steps, (step) =>
+        stepClass(tw, setter.token, step.token, setter.written.property)
+      ),
+    };
+  }
+  const root = utilityRoot(winner.property, winner.sides);
+  const { variants } = baseOf(setter.token);
+  return {
+    whole,
+    keys: root
+      ? classKeys(steps, (step) =>
+          rootClass(
+            tw,
+            root,
+            variants,
+            step.token,
+            winner.property,
+            winner.sides
+          )
+        )
+      : {},
+  };
+}
+
+/**
+ * What a literal's change writes, and where: the class replaced (`{step}`),
+ * or under a band the old class kept and the step's added after it with
+ * the band's variant (story 8: from the breakpoint on screen up), or under
+ * the narrowest band the step written and the old class kept from the next
+ * breakpoint up. A class for the part's sides alone goes after the old one.
+ */
+function hitWrite(
+  hit: Hit,
+  old: string,
+  whole: boolean,
+  band: Band
+): { span: { end: number; start: number }; write: string } {
+  const after = { start: hit.end, end: hit.end };
+  if (!whole) {
+    return { span: after, write: ` ${bandPrefix(band)}{step}` };
+  }
+  if (band.kind === "up") {
+    return { span: after, write: ` ${band.name}:{step}` };
+  }
+  const span = { start: hit.start, end: hit.end };
+  return band.kind === "narrow"
+    ? { span, write: `{step} ${band.name}:${old}` }
+    : { span, write: "{step}" };
+}
+
+/** Who a literal's change moves, and the files that use it. */
+async function hitReach(
+  ctx: Ctx,
+  setter: Extract<Setter, { kind: "class" }>,
+  hit: Hit,
+  own: boolean
+): Promise<{ files: string[]; reach: TuneReachRule }> {
+  const { owner, token } = setter;
+  if (own || !(hit.variants || hit.prop)) {
+    const signature =
+      own && hit.conditions.length > 0
+        ? hit.classes.filter((one) => owner.classes.includes(one))
+        : [];
+    return {
+      reach: { kind: "stamp", stamp: owner.stamp, signature },
+      files: [own ? owner.stamp.file : fromRoot(ctx.host.root, hit.file)],
+    };
+  }
+  if (hit.variants) {
+    const callers = await callersOf(
+      ctx.host.root,
+      ctx.reader,
+      hit.variants.file,
+      hit.variants.name
+    );
+    const except = await overriddenAt(
+      ctx,
+      callers.stamps,
+      token,
+      hit.variants.file
+    );
+    const always = new Set(
+      except
+        .filter((one) => one.any.length === 0)
+        .map((one) => stampKey(one.stamp))
+    );
+    return {
+      reach: {
+        kind: "stamps",
+        stamps: callers.stamps.filter((one) => !always.has(stampKey(one))),
+        token,
+        except: except.filter((one) => one.any.length > 0),
+      },
+      files: callers.files,
+    };
+  }
+  const prop = hit.prop as NonNullable<Hit["prop"]>;
+  const { text } = ctx.reader.read(prop.file);
+  const before = text.slice(0, prop.offset).split("\n");
+  const file = fromRoot(ctx.host.root, prop.file);
+  return {
+    reach: {
+      kind: "call",
+      call: {
+        file,
+        line: before.length,
+        column: (before.at(-1)?.length ?? 0) + 1,
+      },
+    },
+    files: [file],
+  };
+}
+
+/** A source for one literal holding the class: its plan (the class replaced, or a narrower one added beside it), its reach and its preview. */
+async function hitSource(
+  part: Part,
+  setter: Extract<Setter, { kind: "class" }>,
+  hit: Hit,
+  own: boolean,
+  scope: TuneScope
+): Promise<TuneSource> {
+  const { ctx, winner, band } = part;
+  const tw = ctx.tw as Tailwind;
+  const { text } = ctx.reader.read(hit.file);
+  const at = placeOf(ctx.host.root, hit.file, text, hit.start);
+  const old = setter.token;
+  const { keys, whole } = hitKeys(part, setter);
+  if (Object.keys(keys).length === 0) {
+    throw refused(
+      part,
+      "no-utility",
+      words.noUtility(winner.property, part.steps[0]?.name ?? ""),
+      null
+    );
+  }
+  if (
+    hit.directive &&
+    Object.values(keys).some((one) => !DIRECTIVE_CLASS.test(one))
+  ) {
+    throw refused(part, "computed", words.computed(`class:${old}`, at), null);
+  }
+  const { span, write } = hitWrite(hit, old, whole, band);
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, hit.file),
+    start: span.start,
+    end: span.end,
+    text: text.slice(span.start, span.end),
+    anchor: {
+      start: hit.literal.start,
+      end: hit.literal.end,
+      text: text.slice(hit.literal.start, hit.literal.end),
+    },
+    write,
+    keys,
+    from: old,
+    property: winner.property,
+    sides: winner.sides,
+    scope,
+  };
+  const { reach, files } = await hitReach(ctx, setter, hit, own);
+  const preview: TunePreviewRule = whole
+    ? {
+        kind: "after",
+        replaces: old,
+        steps: previewSteps(tw, keys),
+        css: {},
+        band: band.kind === "none" ? null : band.covers,
+      }
+    : {
+        kind: "utilities",
+        replaces: null,
+        steps: previewSteps(tw, keys),
+        css: previewCss(tw, prefixed(keys, band)),
+        band: null,
+      };
+  const said = [...hit.conditions, ...hit.picks];
+  return {
+    at,
+    reach,
+    files,
+    note: said.length > 0 ? words.whileHolds(said.join(" && ")) : null,
+    preview,
+    plan: planText(plan),
+  };
+}
+
+/**
+ * The uses of a variants function where the class is set again later in
+ * the use's own merged list (a branch's literal after the recipe's, as the
+ * option tile's own padding is): there the recipe's literal is overridden,
+ * and a change to it moves nothing. Each such use's stamp, with the classes
+ * of the literal that overrides it, of which an element carrying any is
+ * overridden (none: every element of the use is).
+ */
+async function overriddenAt(
+  ctx: Ctx,
+  stamps: TuneStamp[],
+  token: string,
+  variantsFile: string
+): Promise<{ any: string[]; stamp: TuneStamp }[]> {
+  const out: { any: string[]; stamp: TuneStamp }[] = [];
+  for (const stamp of stamps) {
+    let code: Code;
+    try {
+      code = ctx.reader.read(fileOf(ctx.host.root, stamp.file));
+    } catch {
+      continue;
+    }
+    const element = elementAtOffset(
+      code,
+      offsetAt(code.text, stamp.line, stamp.column)
+    );
+    if (!(element && (await mergedList(ctx, code, element)))) {
+      continue;
+    }
+    const tracer = new Tracer(ctx.reader, token);
+    const path = pathFrom(code, null);
+    for (const attribute of classAttributes(element)) {
+      if (attribute.type !== "ClassDirective") {
+        await tracer.attribute(path, attribute.value);
+      }
+    }
+    const first = tracer.hits.findIndex((hit) => hit.file === variantsFile);
+    if (first === -1) {
+      continue;
+    }
+    const later = tracer.hits
+      .slice(first + 1)
+      .filter((hit) => hit.file !== variantsFile);
+    for (const hit of later) {
+      const others = new Set(
+        tracer.hits.filter((one) => one !== hit).flatMap((one) => one.classes)
+      );
+      out.push({
+        stamp,
+        any:
+          hit.conditions.length === 0
+            ? []
+            : hit.classes.filter((one) => one !== token && !others.has(one)),
+      });
+    }
+  }
+  return out;
+}
+
+/** Each step's class with the band's variant, as the written class reads. */
+const prefixed = (
+  keys: Record<string, string>,
+  band: Band
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(keys).map(([token, made]) => [
+      token,
+      `${bandPrefix(band)}${made}`,
+    ])
+  );
+
+/** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's `var()`; under a band, a rule of its own after it. */
+function ruleSource(
+  part: Part,
+  setter: Extract<Setter, { kind: "rule" }>,
+  scope: TuneScope
+): TuneSource {
+  const { ctx, winner, steps, band } = part;
+  const { found } = setter;
+  const at = placeOf(
+    ctx.host.root,
+    found.file,
+    found.text,
+    found.declaration.start
+  );
+  const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
+  const keys: Record<string, string> = {};
+  for (const step of steps) {
+    keys[step.token] = `var(${step.token})`;
+  }
+  const declared = (token: string): [string, string][] => {
+    const value = `${found.text.slice(spot.whole.start, spot.start)}var(${token})${found.text.slice(spot.end, spot.whole.end)}`;
+    return [[found.property, value.replace(IMPORTANT_TAIL, "")]];
+  };
+  const stepsDeclared = Object.fromEntries(
+    Object.keys(keys).map((token) => [token, declared(token)])
+  );
+  if (band.kind !== "none") {
+    // A rule of its own under the band, after this one: the rule as written keeps every other width.
+    const condition =
+      band.kind === "up" ? `(width >= ${band.px}px)` : `(width < ${band.px}px)`;
+    const longhands = winner.sides.map((side) =>
+      longhandOf(winner.property, side)
+    );
+    const { indent } = found;
+    const write = `\n${indent}@media ${condition} {\n${indent}  ${found.rule.selector} {\n${longhands.map((one) => `${indent}    ${one}: {step};`).join("\n")}\n${indent}  }\n${indent}}`;
+    const plan: TunePlan = {
+      tailwind: twEntry(ctx),
+      file: fromRoot(ctx.host.root, found.file),
+      start: found.rule.end,
+      end: found.rule.end,
+      text: "",
+      anchor: {
+        start: found.rule.start,
+        end: found.rule.end,
+        text: found.text.slice(found.rule.start, found.rule.end),
+      },
+      write,
+      keys,
+      from: spot.text,
+      property: winner.property,
+      sides: winner.sides,
+      scope,
+    };
+    return {
+      at,
+      reach: { kind: "rule" },
+      files: [fromRoot(ctx.host.root, found.file)],
+      note: null,
+      preview: {
+        kind: "after",
+        replaces: null,
+        steps: Object.fromEntries(
+          Object.keys(keys).map((token) => [
+            token,
+            longhands.map((one): [string, string] => [one, `var(${token})`]),
+          ])
+        ),
+        css: {},
+        band: band.covers,
+      },
+      plan: planText(plan),
+    };
+  }
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, found.file),
+    start: spot.start,
+    end: spot.end,
+    text: spot.text,
+    anchor: {
+      start: found.declaration.start,
+      end: found.declaration.end,
+      text: found.text.slice(found.declaration.start, found.declaration.end),
+    },
+    write: "{step}",
+    keys,
+    from: spot.text,
+    property: winner.property,
+    sides: winner.sides,
+    scope,
+  };
+  return {
+    at,
+    reach: { kind: "rule" },
+    files: [fromRoot(ctx.host.root, found.file)],
+    note: null,
+    preview: {
+      kind: "in-place",
+      replaces: null,
+      steps: stepsDeclared,
+      css: {},
+      band: null,
+    },
+    plan: planText(plan),
+  };
+}
+
+/** An inline style on the stamped tag: its value for the property replaced by the step's `var()`. */
+function inlineSource(
+  part: Part,
+  setter: Extract<Setter, { kind: "inline" }>,
+  scope: TuneScope
+): TuneSource {
+  const { ctx, winner, steps } = part;
+  const { code, element } = elementOf(ctx, setter.owner);
+  const at = placeOf(ctx.host.root, code.file, code.text, element.start);
+  const declared =
+    setter.link.set.kind === "inline"
+      ? setter.link.set.property
+      : longhandOf(winner.property, winner.sides[0] ?? "all");
+  const found = inlineDeclaration(code, element, declared);
+  if (!found) {
+    throw refused(part, "computed", words.computed("style", at), null);
+  }
+  const spot = valueSpot(found, winner.sides, at, pinOf(part, ""));
+  const keys: Record<string, string> = {};
+  for (const step of steps) {
+    keys[step.token] = `var(${step.token})`;
+  }
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, code.file),
+    start: spot.start,
+    end: spot.end,
+    text: spot.text,
+    anchor: {
+      start: found.value.start,
+      end: found.value.end,
+      text: code.text.slice(found.value.start, found.value.end),
+    },
+    write: "{step}",
+    keys,
+    from: spot.text,
+    property: winner.property,
+    sides: winner.sides,
+    scope,
+  };
+  return {
+    at,
+    reach: { kind: "stamp", stamp: setter.owner.stamp, signature: [] },
+    files: [setter.owner.stamp.file],
+    note: null,
+    preview: {
+      kind: "inline",
+      replaces: null,
+      steps: Object.fromEntries(
+        Object.keys(keys).map((token) => [
+          token,
+          [
+            [
+              found.property,
+              `${code.text.slice(spot.whole.start, spot.start)}var(${token})${code.text.slice(spot.end, spot.whole.end)}`,
+            ] as [string, string],
+          ],
+        ])
+      ),
+      css: {},
+      band: null,
+    },
+    plan: planText(plan),
+  };
+}
+
+const DECLARATION_IN_STYLE = /([\w-]+)\s*:\s*([^;]+)/gu;
+
+/** A value's span in its file, and its text. */
+interface Span {
+  end: number;
+  start: number;
+  text: string;
+}
+
+/** A `style:` directive's literal value: its one text part, or a string literal in its expression tag; null for anything computed. */
+function directiveValue(code: Code, attribute: Node): Span | null {
+  const parts = Array.isArray(attribute.value)
+    ? attribute.value.filter(
+        (one): one is Node => typeof one === "object" && one !== null
+      )
+    : [];
+  const [text] = parts;
+  if (parts.length === 1 && text?.type === "Text") {
+    return { start: text.start, end: text.end, text: textOf(code, text) };
+  }
+  const expression = attributeExpression(attribute);
+  if (expression?.type === "Literal" && typeof expression.value === "string") {
+    const start = expression.start + 1;
+    const end = expression.end - 1;
+    return { start, end, text: code.text.slice(start, end) };
+  }
+  return null;
+}
+
+/** A declaration of `property` in a `style` attribute's text parts. */
+function styleTextValue(
+  code: Code,
+  attribute: Node,
+  property: string
+): Span | null {
+  const parts = Array.isArray(attribute.value) ? attribute.value : [];
+  for (const text of parts) {
+    if (text?.type !== "Text") {
+      continue;
+    }
+    for (const match of textOf(code, text).matchAll(DECLARATION_IN_STYLE)) {
+      const [whole, name, value] = match;
+      if (name === property && value !== undefined) {
+        const start =
+          text.start + match.index + whole.indexOf(value, name.length);
+        const trimmed = value.trimEnd();
+        return { start, end: start + trimmed.length, text: trimmed };
+      }
+    }
+  }
+  return null;
+}
+
+/** A declaration of `property` in a tag's inline style: a `style:` directive with a literal value, or the `style` attribute's text. */
+function inlineDeclaration(
+  code: Code,
+  element: Node,
+  property: string
+): { property: string; value: Span } | null {
+  for (const attribute of attributesOf(element)) {
+    const name = attributeName(attribute);
+    if (attribute.type === "StyleDirective" && name === property) {
+      const value = directiveValue(code, attribute);
+      return value ? { property, value } : null;
+    }
+    if (attribute.type === "Attribute" && name === "style") {
+      const value = styleTextValue(code, attribute, property);
+      if (value) {
+        return { property, value };
+      }
+    }
+  }
+  return null;
+}
+
+/* --- This line -------------------------------------------------------- */
+
+async function lineScope(
+  part: Part,
+  every: TuneScopeTraced
+): Promise<TuneSource[]> {
+  const { ctx, setter } = part;
+  // Inherited, or a variable on an ancestor: the element's own line takes the value itself.
+  const inherited = setter.owner.stamp !== ctx.ask.stamp;
+  if (!inherited && setter.kind === "inline") {
+    return every.writable
+      ? every.sources.map((one) => asScope(one, "line"))
+      : [inlineSource(part, setter, "line")];
+  }
+  if (!inherited && setter.kind === "class" && every.writable) {
+    // The value set on the element's own line: the two scopes are one.
+    const own = every.sources.filter(
+      (one) =>
+        one.reach.kind === "stamp" && one.files[0] === setter.owner.stamp.file
+    );
+    if (own.length > 0) {
+      return own.map((one) => asScope(one, "line"));
+    }
+  }
+  const owner: Owner = ownerOf(ctx, null);
+  const { code, element } = elementOf(ctx, owner);
+  if (setter.kind === "rule" && setter.scoped && !inherited) {
+    return [styleSource(part, code, element)];
+  }
+  if (!ctx.tw) {
+    if (code.file.endsWith(".svelte")) {
+      return [styleSource(part, code, element)];
+    }
+    throw refused(
+      part,
+      "style-by-agent",
+      words.styleByAgent,
+      every.writable ? "every" : null
+    );
+  }
+  const call = callOf(ctx, owner);
+  const root = isRootElement(code, element);
+  if (call && root) {
+    return [await callSiteSource(part, code, element, call)];
+  }
+  return [await addedSource(part, code, element, owner)];
+}
+
+/** A source of "Every use" as "This line" answers it: the same place, its plan's scope said. */
+const asScope = (source: TuneSource, scope: TuneScope): TuneSource => {
+  const plan = planOf(source.plan);
+  return plan ? { ...source, plan: planText({ ...plan, scope }) } : source;
+};
+
+/** Whether a tag is its component's root: no element of the file stands round it. */
+function isRootElement(code: Code, element: Node): boolean {
+  if (!code.fragment) {
+    return false;
+  }
+  const around = findNode(
+    code.fragment,
+    (node) =>
+      (node.type === "RegularElement" || node.type === "SvelteElement") &&
+      node !== element &&
+      node.start < element.start &&
+      node.end >= element.end
+  );
+  return around === null;
+}
+
+/** The step's class for "This line": the part's class with the step, else a class of the part's utility. */
+function lineKeys(part: Part, band: Band): Record<string, string> {
+  const { ctx, setter, winner, steps } = part;
+  const tw = ctx.tw as Tailwind;
+  const root = utilityRoot(winner.property, winner.sides);
+  const keys = classKeys(steps, (step) => {
+    if (setter.link.variable) {
+      return `[${setter.link.variable}:var(${step.token})]`;
+    }
+    if (setter.kind === "class") {
+      const covered = sidesSet(winner.property, setter.written.property);
+      if (covered.length <= winner.sides.length) {
+        return stepClass(
+          tw,
+          baseOf(setter.token).base,
+          step.token,
+          setter.written.property
+        );
+      }
+    }
+    return root
+      ? rootClass(tw, root, "", step.token, winner.property, winner.sides)
+      : null;
+  });
+  return prefixed(keys, band);
+}
+
+/** Whether a module's text merges classes with tailwind-merge. */
+const mergesIn = (ctx: Ctx, file: string | null): boolean => {
+  try {
+    return file ? TWMERGE.test(ctx.reader.read(file).text) : false;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether a class list's call merges its classes: tailwind-merge stands behind its callee (`cn`, `twMerge`), or it is a variants call. */
+async function merging(ctx: Ctx, code: Code, callee: Node): Promise<boolean> {
+  const name = callee.type === "Identifier" ? nameOf(callee) : null;
+  if (!name) {
+    return false;
+  }
+  const bound = bindingOf(code, name);
+  if (bound?.kind === "import") {
+    return (
+      bound.source === "tailwind-merge" ||
+      mergesIn(ctx, await ctx.host.resolve(bound.source, code.file))
+    );
+  }
+  if (bound?.kind === "value") {
+    const maker = nameOf(nodeAt(bound.node, "callee"));
+    return bound.node.type === "CallExpression"
+      ? maker === "tv" || maker === "cva" || maker === "extendTailwindMerge"
+      : TWMERGE.test(textOf(code, bound.node));
+  }
+  return TWMERGE.test(name);
+}
+
+/** Where a class goes in a class list, how it is written there (`{step}` for the class), and whether the list merges it. */
+interface Spot {
+  at: number;
+  merges: boolean;
+  write: string;
+}
+
+/** Where a class goes in a tag's own class list. */
+async function addSpot(
+  ctx: Ctx,
+  code: Code,
+  element: Node,
+  part: Part
+): Promise<Spot> {
+  const attribute = attributesOf(element).find(
+    (one) =>
+      (one.type === "Attribute" || one.type === "JSXAttribute") &&
+      ["class", "className"].includes(attributeName(one))
+  );
+  if (!attribute) {
+    const named = element.type === "JSXOpeningElement" ? "className" : "class";
+    return {
+      at: element.start + 1 + tagNameOf(element).length,
+      merges: false,
+      write: ` ${named}="{step}"`,
+    };
+  }
+  const { value } = attribute;
+  if (Array.isArray(value)) {
+    const last = value.at(-1) as Node | undefined;
+    return {
+      at: last ? last.end : attribute.end - 1,
+      merges: false,
+      write: " {step}",
+    };
+  }
+  const node = value as Node | null;
+  if (node?.type === "StringLiteral" || node?.type === "Literal") {
+    return { at: node.end - 1, merges: false, write: " {step}" };
+  }
+  const expression = attributeExpression(attribute) ?? node;
+  return expression
+    ? await expressionSpot(ctx, code, expression, part)
+    : { at: attribute.end, merges: false, write: " {step}" };
+}
+
+/** Where a class goes in a variants call: a `class` key on its argument, which tailwind-variants merges over the recipe's own. */
+async function variantsSpot(
+  ctx: Ctx,
+  code: Code,
+  call: Node,
+  part: Part
+): Promise<Spot> {
+  const [first] = nodesAt(call, "arguments");
+  if (!first) {
+    return { at: call.end - 1, merges: true, write: '{ class: "{step}" }' };
+  }
+  if (first.type !== "ObjectExpression") {
+    const at = placeOf(ctx.host.root, code.file, code.text, first.start);
+    throw refused(
+      part,
+      "computed",
+      words.computed(textOf(code, first), at),
+      null
+    );
+  }
+  const fields = propertiesOf(first);
+  const own = fields.get("class") ?? fields.get("className");
+  if (own) {
+    return { ...(await expressionSpot(ctx, code, own, part)), merges: true };
+  }
+  const last = nodesAt(first, "properties").at(-1);
+  return last
+    ? { at: last.end, merges: true, write: ', class: "{step}"' }
+    : { at: first.start + 1, merges: true, write: ' class: "{step}" ' };
+}
+
+/** Where a class goes in a call that takes classes (`cn`): after its last argument that is no prop passed in, so a caller's own class still wins over it. */
+async function callSpot(
+  ctx: Ctx,
+  code: Code,
+  call: Node,
+  callee: Node
+): Promise<Spot> {
+  const merges = await merging(ctx, code, callee);
+  const props = new Set(propsOf(code).values());
+  const after = nodesAt(call, "arguments")
+    .filter(
+      (one) => !(one.type === "Identifier" && props.has(nameOf(one) ?? ""))
+    )
+    .at(-1);
+  if (
+    (after?.type === "Literal" || after?.type === "StringLiteral") &&
+    typeof after.value === "string"
+  ) {
+    return { at: after.end - 1, merges, write: " {step}" };
+  }
+  return after
+    ? { at: after.end, merges, write: ', "{step}"' }
+    : { at: callee.end + 1, merges, write: '"{step}", ' };
+}
+
+/** Where a class goes in a class expression. */
+async function expressionSpot(
+  ctx: Ctx,
+  code: Code,
+  expression: Node,
+  part: Part
+): Promise<Spot> {
+  const { type } = expression;
+  if (
+    type === "Literal" ||
+    type === "StringLiteral" ||
+    type === "TemplateLiteral"
+  ) {
+    return { at: expression.end - 1, merges: false, write: " {step}" };
+  }
+  const callee =
+    type === "CallExpression" ? nodeAt(expression, "callee") : null;
+  if (callee) {
+    return isVariantsCall(code, callee)
+      ? await variantsSpot(ctx, code, expression, part)
+      : await callSpot(ctx, code, expression, callee);
+  }
+  if (type === "ArrayExpression") {
+    const last = nodesAt(expression, "elements").at(-1);
+    return last
+      ? { at: last.end, merges: false, write: ', "{step}"' }
+      : { at: expression.start + 1, merges: false, write: '"{step}"' };
+  }
+  const at = placeOf(ctx.host.root, code.file, code.text, expression.start);
+  throw refused(
+    part,
+    "computed",
+    words.computed(textOf(code, expression), at),
+    null
+  );
+}
+
+/** A class added to the element's own class list on its line. */
+async function addedSource(
+  part: Part,
+  code: Code,
+  element: Node,
+  owner: Owner
+): Promise<TuneSource> {
+  const { ctx, winner, setter, band } = part;
+  const tw = ctx.tw as Tailwind;
+  const at = placeOf(ctx.host.root, code.file, code.text, element.start);
+  const spot = await addSpot(ctx, code, element, part);
+  const keys = lineKeys(part, band);
+  if (Object.keys(keys).length === 0) {
+    throw refused(
+      part,
+      "no-utility",
+      words.noUtility(winner.property, part.steps[0]?.name ?? ""),
+      "every"
+    );
+  }
+  // Joined, not merged, beside the class that sets it now: the new one must be written later by Tailwind's order, at every step.
+  if (!spot.merges && setter.kind === "class" && setter.owner === owner) {
+    const loses = Object.values(keys).find(
+      (made) => !writtenAfter(tw, made, setter.token)
+    );
+    if (loses) {
+      throw refused(part, "joined", words.joined(setter.token), "every");
+    }
+  }
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, code.file),
+    start: spot.at,
+    end: spot.at,
+    text: "",
+    anchor: {
+      start: element.start,
+      end: Math.min(element.end, element.start + 4000),
+      text: code.text.slice(
+        element.start,
+        Math.min(element.end, element.start + 4000)
+      ),
+    },
+    write: spot.write,
+    keys,
+    from: part.from || winner.value,
+    property: winner.property,
+    sides: winner.sides,
+    scope: "line",
+  };
+  return {
+    at,
+    reach: { kind: "stamp", stamp: owner.stamp, signature: [] },
+    files: [owner.stamp.file],
+    note: null,
+    preview: {
+      kind: "utilities",
+      replaces: null,
+      steps: previewSteps(tw, keys),
+      css: previewCss(tw, keys),
+      band: null,
+    },
+    plan: planText(plan),
+  };
+}
+
+/** A class passed at a kit component's call site, where the component merges a passed class over its own. */
+async function callSiteSource(
+  part: Part,
+  code: Code,
+  element: Node,
+  call: NonNullable<ReturnType<typeof callOf>>
+): Promise<TuneSource> {
+  const { ctx, winner, setter, band } = part;
+  const tw = ctx.tw as Tailwind;
+  const { component } = call.call;
+  const props = propsOf(code);
+  const local = props.get("class") ?? props.get("className");
+  if (!local) {
+    throw refused(part, "kit-no-class", words.kitNoClass(component), "every");
+  }
+  // The component's own class expression: the passed class merged into it, or joined beside it.
+  const expression = attributeExpression(
+    attributesOf(element).find(
+      (one) =>
+        one.type === "Attribute" &&
+        ["class", "className"].includes(attributeName(one))
+    )
+  );
+  const passes = (one: Node): boolean =>
+    (one.type === "Identifier" && nameOf(one) === local) ||
+    (one.type === "ObjectExpression" &&
+      nameOf(propertiesOf(one).get("class") ?? null) === local);
+  const passing = expression
+    ? findNode(
+        expression,
+        (node) =>
+          node.type === "CallExpression" &&
+          nodesAt(node, "arguments").some(passes)
+      )
+    : null;
+  const callee = nodeAt(passing, "callee");
+  const merges = callee ? await merging(ctx, code, callee) : false;
+  if (!merges) {
+    const token = setter.kind === "class" ? setter.token : part.from;
+    throw refused(part, "kit-joins", words.kitJoins(component, token), "every");
+  }
+  const caller = ctx.reader.read(call.file);
+  const tag = elementAtOffset(caller, call.offset);
+  if (!tag) {
+    throw refused(part, "no-call-site", words.noCallSite(component), "every");
+  }
+  const spot = await addSpot(ctx, caller, tag, part);
+  const keys = lineKeys(part, band);
+  if (Object.keys(keys).length === 0) {
+    throw refused(
+      part,
+      "no-utility",
+      words.noUtility(winner.property, part.steps[0]?.name ?? ""),
+      "every"
+    );
+  }
+  const stamp: TuneStamp = {
+    file: call.call.file,
+    line: call.call.line,
+    column: call.call.column,
+  };
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, caller.file),
+    start: spot.at,
+    end: spot.at,
+    text: "",
+    anchor: {
+      start: tag.start,
+      end: Math.min(tag.end, tag.start + 4000),
+      text: caller.text.slice(tag.start, Math.min(tag.end, tag.start + 4000)),
+    },
+    write: spot.write,
+    keys,
+    from: part.from || winner.value,
+    property: winner.property,
+    sides: winner.sides,
+    scope: "line",
+  };
+  return {
+    at: stampPlace(stamp),
+    reach: { kind: "call", call: stamp },
+    files: [call.call.file],
+    note: null,
+    preview: {
+      kind: "utilities",
+      replaces: null,
+      steps: previewSteps(tw, keys),
+      css: previewCss(tw, keys),
+      band: null,
+    },
+    plan: planText(plan),
+  };
+}
+
+/** A style directive on the element (Svelte), reading the step's variable: where a scoped rule wins and the value holds at every width. */
+function styleSource(part: Part, code: Code, element: Node): TuneSource {
+  const { ctx, winner, steps } = part;
+  const at = placeOf(ctx.host.root, code.file, code.text, element.start);
+  if (!code.file.endsWith(".svelte")) {
+    throw refused(part, "style-by-agent", words.styleByAgent, "every");
+  }
+  if (winner.widths) {
+    throw refused(part, "widths", words.widths, "every");
+  }
+  const properties = part.setter.link.variable
+    ? [part.setter.link.variable]
+    : directiveNames(winner.property, winner.sides, ctx.ask.across);
+  const keys: Record<string, string> = {};
+  for (const step of steps) {
+    keys[step.token] = `var(${step.token})`;
+  }
+  const name = tagNameOf(element);
+  const write = properties.map((one) => ` style:${one}="{step}"`).join("");
+  const plan: TunePlan = {
+    tailwind: twEntry(ctx),
+    file: fromRoot(ctx.host.root, code.file),
+    start: element.start + 1 + name.length,
+    end: element.start + 1 + name.length,
+    text: "",
+    anchor: {
+      start: element.start,
+      end: Math.min(element.end, element.start + 4000),
+      text: code.text.slice(
+        element.start,
+        Math.min(element.end, element.start + 4000)
+      ),
+    },
+    write,
+    keys,
+    from: part.from || winner.value,
+    property: winner.property,
+    sides: winner.sides,
+    scope: "line",
+  };
+  return {
+    at,
+    reach: { kind: "stamp", stamp: ctx.ask.stamp, signature: [] },
+    files: [ctx.ask.stamp.file],
+    note: null,
+    preview: {
+      kind: "inline",
+      replaces: null,
+      steps: Object.fromEntries(
+        Object.keys(keys).map((token) => [
+          token,
+          properties.map((one): [string, string] => [one, `var(${token})`]),
+        ])
+      ),
+      css: {},
+      band: null,
+    },
+    plan: planText(plan),
+  };
+}
+
+/** The style properties a directive writes for a part's sides: the logical shorthand where it holds them, else each longhand. */
+function directiveNames(
+  property: TuneProperty,
+  sides: TuneSide[],
+  across: boolean
+): string[] {
+  const has = (...want: TuneSide[]) =>
+    want.length === sides.length && want.every((one) => sides.includes(one));
+  if ((property === "padding" || property === "margin") && across) {
+    if (has("top", "right", "bottom", "left")) {
+      return [property];
+    }
+    if (has("left", "right")) {
+      return [`${property}-inline`];
+    }
+    if (has("top", "bottom")) {
+      return [`${property}-block`];
+    }
+  }
+  if (property === "gap" && has("row", "column")) {
+    return ["gap"];
+  }
+  if (property === "radius" && sides.length === 4) {
+    return ["border-radius"];
+  }
+  return sides.map((side) => longhandOf(property, side));
+}
+
+/* --- The whole trace -------------------------------------------------- */
+
+/** The project's Tailwind, from the sheet that holds the page's utilities or a winner's sheet. */
+async function tailwindOf(
+  host: TuneHost,
+  ask: TuneAsk
+): Promise<Tailwind | null> {
+  const sheets = [
+    ask.utilities,
+    ...ask.winners.flatMap((one) =>
+      one.chain.map((link) =>
+        link.set.kind === "rule" ? link.set.sheet : null
+      )
+    ),
+  ];
+  for (const sheet of sheets) {
+    const file = sheet ? sheetFile(host.root, sheet) : null;
+    if (file && CSS_FILE.test(file)) {
+      try {
+        const tw = await tailwindAt(host.root, file);
+        if (
+          tw &&
+          THEME_MARKS.some((one) => tw.system.theme.namespace(one).size > 0)
+        ) {
+          return tw;
+        }
+      } catch {
+        // Not a Tailwind entry: the next.
+      }
+    }
+  }
+  return null;
+}
+
+/** The host's answer for one clicked element (core stage-tune `TuneAsk`). */
+export async function traced(
+  host: TuneHost,
+  ask: TuneAsk
+): Promise<TuneTraced> {
+  const svelte = await host.svelte();
+  const codes = new Map<string, Code>();
+  const reader: Reader = {
+    read: (file) => {
+      let code = codes.get(file);
+      if (!code) {
+        code = readCode(file, svelte);
+        codes.set(file, code);
+      }
+      return code;
+    },
+    resolve: host.resolve,
+  };
+  const ctx: Ctx = {
+    ask,
+    css: await host.postcss(),
+    host,
+    reader,
+    tw: await tailwindOf(host, ask),
+  };
+  const scales: Record<string, { name: string; token: string }[]> = {};
+  const winners: TuneTracedWinner[] = [];
+  for (const winner of ask.winners) {
+    const one = await tracePart(ctx, winner);
+    scales[winner.property] ??= one.steps;
+    winners.push(one.traced);
+  }
+  return { root: host.root, scales, winners };
+}

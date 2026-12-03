@@ -227,6 +227,10 @@
         return name
           ? transcriptWords.blockPickAnsweredBy(name)
           : transcriptWords.blockPickAnsweredBySession;
+      case "words":
+        return name
+          ? transcriptWords.blockPickRecordedBy(name)
+          : transcriptWords.blockPickAnsweredInWords;
       case "harness":
         return transcriptWords.blockPickAnsweredInHarness;
       case "page":

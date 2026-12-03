@@ -24,7 +24,7 @@
  *   of its own store took 84 MB (2026-11-22);
  * - installed by the project's own package manager inside its boundary
  *   ({@link installStage}, stage-install.ts, every stage's one install
- *   path), where its bun links from the workspaces' cache (boundary/package-managers.ts
+ *   path), where its bun links from the host's bun store (boundary/package-managers.ts
  *   `writeBunConfig`);
  * - kept in step with the checkout ({@link step}): a new HEAD fetched and
  *   checked out, then every path the checkout's `git status` names, and
@@ -77,11 +77,12 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
-import { readWithin } from "@cawco/core/bounded";
 import { cloneDenies } from "@cawco/core/clone-denies";
-import { detach, failureOf } from "@cawco/core/detach";
+import { failureOf } from "@cawco/core/detach";
+import { boundedRead } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   alternatesText,
   type CreateRecord,
@@ -96,22 +97,25 @@ import {
 import { runCaptured } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import { STAGE_CLONE_GIT_MS, STAGE_COPY_LIMIT } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import { unhandled } from "@cawco/core/unhandled";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { type FSWatcher, watch } from "chokidar";
+import { Effect, Exit, type Fiber, Scope } from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "./agent-ports";
 import { stopWorkspaceBoundary } from "./boundary/control";
 import { ensureBoundary } from "./boundary/ensure";
-import { closeBoundary } from "./boundary/stop";
+import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { poolSourceOf } from "./clone";
+import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { expandHome } from "./fs";
-import { gitUntil } from "./git/run";
+import { gitLive } from "./git/run";
 import { REMADE_IN_COPY } from "./layer";
 import { formatFlag, poolGitEnv, standingPool } from "./object-pool";
+import { asThrown, fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { forgetInstalls, installProject } from "./stage-install";
@@ -172,25 +176,13 @@ export const isStageClone = (id: string): boolean =>
   existsSync(join(workspaceStateDir(id), KEPT));
 
 /** Each clone's cut, mirror or write-back under way: one at a time per clone. */
-const turns = new Map<string, Promise<unknown>>();
+const turns = makeKeyedLock<string>();
 
 /** `work` on stage clone `id`, after whatever it is doing now. */
 export const inCloneTurn = <T>(
   id: string,
   work: () => Promise<T>
-): Promise<T> => {
-  const mine = (turns.get(id) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(work);
-  turns.set(id, mine);
-  const forget = () => {
-    if (turns.get(id) === mine) {
-      turns.delete(id);
-    }
-  };
-  mine.then(forget, forget);
-  return mine;
-};
+): Promise<T> => turns.run(id, work);
 
 /** Each source file's size and change time when it was last made in the clone, by clone and path: one unchanged since is not read again. */
 const copied = new Map<string, Map<string, string>>();
@@ -200,37 +192,37 @@ const copied = new Map<string, Map<string, string>>();
  * its whole stdout, or git's stderr thrown. Never takes optional locks, so a
  * status in a person's checkout writes nothing there.
  */
-const gitRaw = async (
-  dir: string,
-  args: readonly string[]
-): Promise<string> => {
-  const ran = await readWithin(STAGE_CLONE_GIT_MS, async (signal) => {
-    const { code, stdout, stderr } = await runCaptured(
-      safeGitArgv(["--no-optional-locks", "-C", dir, ...args]),
-      {
-        env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
-        signal,
-        killSignal: "SIGKILL",
-      }
-    );
-    if (code !== 0) {
-      throw new Error(
-        `git ${args[0]} failed in ${dir}: ${stderr.trim() || `exit ${code}`}`
-      );
-    }
-    return stdout;
-  });
-  switch (ran.kind) {
-    case "answered":
-      return ran.value;
-    case "unanswered":
-      throw new Error(
-        `git ${args[0]} in ${dir} did not finish within ${STAGE_CLONE_GIT_MS / 1000}s`
-      );
-    default:
-      unhandled("read", ran);
-  }
-};
+const gitRaw = (dir: string, args: readonly string[]): Promise<string> =>
+  // The promise edge of git's bounded run.
+  runPromise(
+    boundedRead(
+      STAGE_CLONE_GIT_MS,
+      fromPromise(async (signal) => {
+        const { code, stdout, stderr } = await runCaptured(
+          safeGitArgv(["--no-optional-locks", "-C", dir, ...args]),
+          {
+            env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
+            signal,
+            killSignal: "SIGKILL",
+          }
+        );
+        if (code !== 0) {
+          throw new Error(
+            `git ${args[0]} failed in ${dir}: ${stderr.trim() || `exit ${code}`}`
+          );
+        }
+        return stdout;
+      })
+    ).pipe(
+      Effect.catchTag("Unanswered", () =>
+        Effect.fail(
+          new Error(
+            `git ${args[0]} in ${dir} did not finish within ${STAGE_CLONE_GIT_MS / 1000}s`
+          )
+        )
+      )
+    )
+  );
 
 /** A porcelain v2 entry's path: what follows its `fields` space-separated fields. */
 const pathAfter = (entry: string, fields: number): string => {
@@ -436,7 +428,7 @@ const STAGE_REF = "refs/remotes/origin/stage";
  * 84 MB for cockpit.
  */
 const atHead = async (clone: WorkspaceRef): Promise<void> => {
-  const git = gitUntil(Date.now() + STAGE_CLONE_GIT_MS);
+  const git = gitLive();
   const pool = await recordedPool(clone.id);
   const tips = pool
     ? new Set(
@@ -488,11 +480,8 @@ interface Lending {
  * `origin` (a pool is one origin's), a workspace's clone cut before pools
  * borrows none, or the pool holds nothing yet.
  */
-const lendingPool = async (
-  repo: string,
-  deadline: number
-): Promise<Lending | undefined> => {
-  const git = gitUntil(deadline);
+const lendingPool = async (repo: string): Promise<Lending | undefined> => {
+  const git = gitLive();
   const format = await git(repo, "rev-parse", "--show-object-format");
   const holder = await cloneHolding(repo);
   if (holder) {
@@ -508,8 +497,7 @@ const lendingPool = async (
   const source = await poolSourceOf(repo, git, false);
   const lends = await standingPool(
     source,
-    gitUntil(deadline, poolGitEnv(hostEnvironment())),
-    deadline
+    gitLive(poolGitEnv(hostEnvironment()))
   );
   return lends ? { format: source.format, pool: source.pool } : undefined;
 };
@@ -678,15 +666,14 @@ const cut = (
     place,
     { create: { path: boundary.path }, is: "a clone of its checkout" },
     async () => {
-      const deadline = Date.now() + STAGE_CLONE_GIT_MS;
-      const git = gitUntil(deadline);
+      const git = gitLive();
       const { head } = await statusOf(repo);
       if (head === "(initial)" || !head) {
         throw new Error(
           `${repo} has no commit yet, and a sheet's stage runs in a clone cut from its HEAD: commit, then call again.`
         );
       }
-      const lending = await lendingPool(repo, deadline);
+      const lending = await lendingPool(repo);
       if (lending) {
         // Before anything borrows: its boundary's read grant, host git's check
         // of its alternates file and the pools' reclaim read the pool here.
@@ -725,7 +712,7 @@ const cut = (
       await copyOwnSecrets(repo, boundary.path, git);
       return {
         kept,
-        said: `cut from ${repo} at ${head.slice(0, 9)} with ${kept.mirrored.length} uncommitted path(s), ${lending ? `borrowing from the object pool ${lending.pool}` : "with a store of its own"}`,
+        said: `cut from ${repo} at ${shortSha(head)} with ${kept.mirrored.length} uncommitted path(s), ${lending ? `borrowing from the object pool ${lending.pool}` : "with a store of its own"}`,
       };
     }
   );
@@ -737,7 +724,7 @@ const cut = (
  * a read that did not finish).
  */
 const checkoutOf = async (folder: string): Promise<string | undefined> => {
-  const top = await repoTop(folder, Date.now() + STAGE_CLONE_GIT_MS);
+  const top = await repoTop(folder);
   return top === undefined ? undefined : await realpath(top);
 };
 
@@ -885,15 +872,15 @@ const copyCut = async (
     },
     async () => {
       await copyTree(from, boundary.path, LEFT_OUT);
-      const kept: Kept = {
+      const record: Kept = {
         kind: "copy",
         form: FORM,
         folder: from,
         mirrored: await filesIn(from),
       };
       return {
-        kept,
-        said: `copied from ${from}, which is in no repository, ${kept.mirrored.length} file(s)`,
+        kept: record,
+        said: `copied from ${from}, which is in no repository, ${record.mirrored.length} file(s)`,
       };
     }
   );
@@ -992,7 +979,7 @@ const cloneNow = async (
   const kept = await keptOf(id);
   const path =
     (await recordedPath(id)) ??
-    expandHome(`~/.worktrees/${basename(from)}-stage-${id.slice(0, 8)}`);
+    expandHome(`~/.worktrees/${basename(from)}-stage-${shortId(id)}`);
   const boundary: WorkspaceRef = { id, path };
   const whole = await wholeAt(path, repo ? { repo } : { folder: real }, kept);
   if (whole) {
@@ -1092,13 +1079,18 @@ interface Following {
   gone: Set<string>;
   /** Every path heard to change since the last step, from the source's root. */
   named: Set<string>;
-  rewatch?: ReturnType<typeof setTimeout>;
-  settle?: ReturnType<typeof setTimeout>;
+  /** The gathering of what was heard into one step, from its first hearing until its step begins ({@link heard}). */
+  settle?: Fiber.Fiber<void>;
   /** The folder watched: the clone's source when its watch started. */
   source?: string;
   /** The live stages that follow it. */
   users: number;
-  watcher?: FSWatcher;
+  /**
+   * The watch under way ({@link watchSource}): the scope that holds its
+   * start, its watcher and its gathering, closed together when it ends
+   * ({@link unwatch}).
+   */
+  watching?: Scope.Closeable;
   /** Whether the next step reconciles whole: the watch started, or failed, or events were lost. */
   whole: boolean;
 }
@@ -1162,7 +1154,7 @@ const settled = (id: string, follow: Following): Promise<void> =>
     }
   });
 
-/** What stage clone `id`'s watch heard, gathered for {@link SETTLE_MS} into one step ({@link settled}). */
+/** What stage clone `id`'s watch heard, gathered for {@link SETTLE_MS} into one step ({@link settled}), in the watch's scope; a failed step is said. */
 const heard = (
   id: string,
   follow: Following,
@@ -1175,94 +1167,138 @@ const heard = (
   } else {
     follow.named.add(what.path);
   }
-  follow.settle ??= setTimeout(() => {
-    detach(settled(id, follow), `stage ${id.slice(0, 8)} follow`);
-  }, SETTLE_MS);
+  const { watching } = follow;
+  if (follow.settle || !watching) {
+    return;
+  }
+  follow.settle = runSync(
+    Effect.forkIn(
+      Effect.sleep(SETTLE_MS).pipe(
+        Effect.andThen(fromPromise(() => settled(id, follow))),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[stage ${shortId(id)} follow] failed: ${failureOf(asThrown(error))}`
+          )
+        )
+      ),
+      watching
+    )
+  );
 };
 
-/** Stage clone `id`'s watch ended: its timers cleared, its watcher closed. */
+/** Stage clone `id`'s watch ended: its scope closed, which ends its start, its gathering and its watcher. */
 const unwatch = (follow: Following): void => {
-  clearTimeout(follow.settle);
-  clearTimeout(follow.rewatch);
+  const { watching } = follow;
+  follow.watching = undefined;
   follow.settle = undefined;
-  follow.rewatch = undefined;
-  const { watcher } = follow;
-  follow.watcher = undefined;
-  if (watcher) {
-    detach(watcher.close(), "stage watch close");
+  if (watching) {
+    runFork(Scope.close(watching, Exit.void));
   }
 };
 
 /** Stage clone `id`'s watch closed and started again after `after` ms ({@link watchSource}). */
 const rewatch = (id: string, follow: Following, after: number): void => {
   unwatch(follow);
-  follow.rewatch = setTimeout(() => {
-    follow.rewatch = undefined;
-    detach(watchSource(id, follow), `stage ${id.slice(0, 8)} watch`);
-  }, after);
+  const watching = runSync(Scope.make());
+  follow.watching = watching;
+  runSync(
+    Effect.forkIn(
+      (after > 0 ? Effect.sleep(after) : Effect.void).pipe(
+        Effect.andThen(watchSource(id, follow, watching)),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[stage ${shortId(id)} watch] failed: ${failureOf(asThrown(error))}`
+          )
+        )
+      ),
+      watching
+    )
+  );
 };
 
 /**
- * Starts stage clone `id`'s watch of its source (its checkout's repository
- * root, or the folder it copies) with chokidar: on Linux one inotify watch
- * per folder, never one in {@link LEFT_OUT} or a folder git ignores
- * ({@link ignoredBy}); on macOS one recursive FSEvents stream. Once its
- * first scan is done it reconciles whole, and each change it hears after is
- * gathered into a step ({@link heard}). Events the kernel dropped (inotify's
- * queue overflowed: Bun hands each watch a change with no name, chokidar's
- * `raw`) bring a whole reconcile; an error brings one, and the watch starts
- * again after {@link REWATCH_MS}.
+ * Stage clone `id`'s source (its checkout's repository root, or the
+ * folder it copies) watched with chokidar, held by the watch's scope
+ * `watching`: on Linux one inotify watch per folder, never one in
+ * {@link LEFT_OUT} or a folder git ignores ({@link ignoredBy}); on macOS
+ * one recursive FSEvents stream. Once its first scan is done it reconciles
+ * whole, and each change it hears after is gathered into a step
+ * ({@link heard}). Events the kernel dropped (inotify's queue overflowed:
+ * Bun hands each watch a change with no name, chokidar's `raw`) bring a
+ * whole reconcile; an error brings one, and the watch starts again after
+ * {@link REWATCH_MS}. Its listeners come off and it closes as the scope
+ * closes, so nothing an ended watch hears reaches the clone.
  */
-const watchSource = async (id: string, follow: Following): Promise<void> => {
-  const kept = await keptOf(id);
+const watchSource = Effect.fnUntraced(function* (
+  id: string,
+  follow: Following,
+  watching: Scope.Scope
+) {
+  const kept = yield* fromPromise(() => keptOf(id));
   if (!kept || following.get(id) !== follow) {
     return;
   }
   const source = sourceOf(kept);
-  const ignored = await ignoredBy(kept).catch((error: unknown) => {
-    console.warn(
-      `[stage] ${id.slice(0, 8)}: the folders git ignores in ${source} could not be read, so its watch reads them too: ${failureOf(error)}`
-    );
-    return [];
-  });
+  const ignored = yield* Effect.promise(() =>
+    ignoredBy(kept).catch((error: unknown) => {
+      console.warn(
+        `[stage] ${shortId(id)}: the folders git ignores in ${source} could not be read, so its watch reads them too: ${failureOf(error)}`
+      );
+      return [];
+    })
+  );
   if (following.get(id) !== follow) {
     return;
   }
-  const watcher = watch(source, {
-    ignored: [
-      (path: string) => path !== source && LEFT_OUT.has(basename(path)),
-      ...ignored.map((path) => ({ path, recursive: true })),
-    ],
-    ignoreInitial: true,
-    followSymlinks: false,
-    atomic: false,
-    ignorePermissionErrors: true,
-    persistent: false,
-  });
-  follow.source = source;
-  follow.watcher = watcher;
-  const from = (path: string) => relative(source, path);
-  watcher
-    .on("add", (path) => heard(id, follow, { path: from(path) }))
-    .on("change", (path) => heard(id, follow, { path: from(path) }))
-    .on("unlink", (path) => heard(id, follow, { path: from(path) }))
-    .on("unlinkDir", (path) => heard(id, follow, { gone: from(path) }))
-    .on("raw", (_event, path) => {
-      if (!path) {
-        heard(id, follow, "whole");
-      }
-    })
-    .on("ready", () => heard(id, follow, "whole"))
-    .on("error", (error) => {
-      console.warn(
-        `[stage] ${id.slice(0, 8)}: the watch of ${source} failed, so its clone is brought in step whole and watched again in ${REWATCH_MS / 1000}s: ${failureOf(error)}`
-      );
-      if (follow.watcher === watcher) {
-        rewatch(id, follow, REWATCH_MS);
-      }
-      heard(id, follow, "whole");
-    });
-};
+  yield* Scope.provide(
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const watcher = watch(source, {
+          ignored: [
+            (path: string) => path !== source && LEFT_OUT.has(basename(path)),
+            ...ignored.map((path) => ({ path, recursive: true })),
+          ],
+          ignoreInitial: true,
+          followSymlinks: false,
+          atomic: false,
+          ignorePermissionErrors: true,
+          persistent: false,
+        });
+        follow.source = source;
+        const from = (path: string) => relative(source, path);
+        watcher
+          .on("add", (path) => heard(id, follow, { path: from(path) }))
+          .on("change", (path) => heard(id, follow, { path: from(path) }))
+          .on("unlink", (path) => heard(id, follow, { path: from(path) }))
+          .on("unlinkDir", (path) => heard(id, follow, { gone: from(path) }))
+          .on("raw", (_event, path) => {
+            if (!path) {
+              heard(id, follow, "whole");
+            }
+          })
+          .on("ready", () => heard(id, follow, "whole"))
+          .on("error", (error) => {
+            console.warn(
+              `[stage] ${shortId(id)}: the watch of ${source} failed, so its clone is brought in step whole and watched again in ${REWATCH_MS / 1000}s: ${failureOf(error)}`
+            );
+            rewatch(id, follow, REWATCH_MS);
+            heard(id, follow, "whole");
+          });
+        return watcher;
+      }),
+      (watcher: FSWatcher) =>
+        Effect.sync(() => watcher.removeAllListeners()).pipe(
+          Effect.andThen(fromPromise(() => watcher.close())),
+          Effect.catch((error) =>
+            Effect.logWarning(
+              `[stage watch close] failed: ${failureOf(asThrown(error))}`
+            )
+          )
+        )
+    ),
+    watching
+  );
+});
 
 /**
  * Place `place`'s stage clone kept in step with its source while a live
@@ -1277,7 +1313,7 @@ export const followCheckout = (place: WorkspaceRef): (() => void) => {
   if (!follow) {
     follow = { users: 0, named: new Set(), gone: new Set(), whole: false };
     following.set(id, follow);
-    detach(watchSource(id, follow), `stage ${id.slice(0, 8)} watch`);
+    rewatch(id, follow, 0);
   }
   follow.users += 1;
   const mine = follow;
@@ -1409,10 +1445,11 @@ const isPin = (id: string): boolean =>
 
 /**
  * Everything of pin `pin` removed: for a tree an earlier build pinned, its
- * boundary closed with its scratch and door dirs (boundary/stop.ts
- * `closeBoundary`), as a design folder's is (stage-design.ts `dropDesign`),
- * and its tree at `path` deleted; its state dir, which holds a folder's
- * copy, deleted.
+ * boundary closed (boundary/stop.ts `closeBoundary`), as a design folder's
+ * is (stage-design.ts `dropDesign`), and its tree at `path` deleted; then
+ * what it has here by its id, its state dir (which holds a folder's copy),
+ * scratch and door dirs and module folder (boundary/stop.ts
+ * `removeWorkspaceDirs`).
  */
 const dropped = async (pin: string, path: string | undefined) => {
   if (path) {
@@ -1421,7 +1458,7 @@ const dropped = async (pin: string, path: string | undefined) => {
   }
   copied.delete(pin);
   await forgetInstalls(pin);
-  await removeTree(workspaceStateDir(pin));
+  await removeWorkspaceDirs(pin);
 };
 
 /**
@@ -1435,7 +1472,7 @@ export const dropPin = (pin: string): Promise<void> =>
       return;
     }
     await dropped(pin, await recordedPath(pin));
-    console.info(`[stage] pin ${pin.slice(0, 8)}: let go`);
+    console.info(`[stage] pin ${shortId(pin)}: let go`);
   });
 
 /**
@@ -1451,7 +1488,7 @@ export const pinsHeld = async (): Promise<{ at: number; pin: string }[]> => {
         (found) => found.mtimeMs,
         () => undefined
       );
-      return at === undefined || turns.has(pin) ? undefined : { at, pin };
+      return at === undefined || turns.isBusy(pin) ? undefined : { at, pin };
     })
   );
   return each.filter((one) => one !== undefined);

@@ -15,13 +15,16 @@
  * broken server holds its own sessions, never the machine. One that never
  * reached it is `unreachable`, and leaves activity unknown.
  */
-import { readWithin } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import { unhandled } from "@cawco/core/unhandled";
+import { Effect } from "effect";
+import { later, runPromise, runSync } from "../daemon-runtime";
+import { fromPromise, type Rejected } from "../rejected";
 import {
   errorText,
   notAnswered,
   type OpencodeClient,
+  readOpencode,
   unreachable,
 } from "./opencode-client";
 
@@ -32,7 +35,6 @@ import {
  */
 type ActivityState = "busy" | "failed" | "idle" | "unobserved";
 
-const READ_TIMEOUT_MS = 10_000;
 const ACTIVE_INTERVAL_MS = 5000;
 const IDLE_INTERVAL_MS = 30_000;
 
@@ -53,8 +55,9 @@ type Reading = { read: number; sampledAt: number } & (
 
 /**
  * A session's activity as one read says it: `unanswered` is a read the
- * server did not answer within {@link READ_TIMEOUT_MS}, which decides
- * nothing, as `unreachable` does not.
+ * server took and then went quiet on for the fleet's quiet spell (core
+ * bounded.ts `QUIET_MS`), which decides nothing, as `unreachable` (a server
+ * gone refuses the connection) does not.
  */
 export type CustodyObservation = {
   generation: string;
@@ -84,9 +87,11 @@ export class OpencodeActivity {
   /** Since when reads have gone unanswered, said once at the first; undefined while they are answered. */
   #unansweredSince: number | undefined;
   #pending: Promise<Reading> | undefined;
-  readonly #waves = new WeakMap<object, Promise<Reading>>();
+  /** Each recovery wave's shared read, kept as long as the wave is. */
+  readonly #waves = new WeakMap<object, Effect.Effect<Reading, Rejected>>();
   #nextSampleAt = 0;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  /** Ends the next report, once one is due. */
+  #timer: (() => void) | undefined;
   #stopped = false;
 
   constructor(generation: string) {
@@ -151,7 +156,11 @@ export class OpencodeActivity {
     return this.#sessions.get(id)?.state ?? "unobserved";
   }
 
-  /** One read of the server, shared by every caller while it is in flight. */
+  /**
+   * One read of the server, shared by every caller while it is in flight: a
+   * poll due while the last read is still out joins it, and is answered by
+   * it. Waited on while the answer's bytes arrive.
+   */
   #read(client: OpencodeClient): Promise<Reading> {
     if (this.#pending) {
       return this.#pending;
@@ -160,8 +169,8 @@ export class OpencodeActivity {
     const read = this.#issued;
     this.#pending = (async (): Promise<Reading> => {
       try {
-        const active = await readWithin(READ_TIMEOUT_MS, (signal) =>
-          client.session.active({ signal })
+        const active = await readOpencode((options) =>
+          client.session.active(options)
         );
         switch (active.kind) {
           case "answered":
@@ -241,14 +250,22 @@ export class OpencodeActivity {
     wave: object | undefined
   ): Promise<Reading> {
     const shared = wave ? this.#waves.get(wave) : undefined;
-    if (shared && (await shared).read > afterRead) {
-      return shared;
+    if (shared) {
+      // The promise edge of the wave's read.
+      const read = await runPromise(shared);
+      if (read.read > afterRead) {
+        return read;
+      }
     }
-    const reading = this.#read(client);
+    // One read, run once and kept: every caller of the wave from now on
+    // shares it.
+    const reading = runSync(
+      Effect.cached(fromPromise(() => this.#read(client)))
+    );
     if (wave) {
       this.#waves.set(wave, reading);
     }
-    return reading;
+    return runPromise(reading);
   }
 
   /**
@@ -325,11 +342,14 @@ export class OpencodeActivity {
 
   report(client: OpencodeClient): ActivitySnapshot {
     if (!(this.#timer || this.#stopped)) {
-      this.#timer = setTimeout(() => {
-        this.#timer = undefined;
-        this.report(client);
-      }, ACTIVE_INTERVAL_MS);
-      this.#timer.unref();
+      this.#timer = later(
+        "opencode activity",
+        ACTIVE_INTERVAL_MS,
+        Effect.sync(() => {
+          this.#timer = undefined;
+          this.report(client);
+        })
+      );
     }
     detach(this.sample(client), "sample");
     return this.snapshot();
@@ -337,6 +357,6 @@ export class OpencodeActivity {
 
   stop(): void {
     this.#stopped = true;
-    clearTimeout(this.#timer);
+    this.#timer?.();
   }
 }

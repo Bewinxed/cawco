@@ -19,6 +19,8 @@
  * the panel sees only as code).
  */
 
+import { derivedName } from "@cawco/providers/derived-name";
+import { answerShare } from "./prompt-budget";
 import { DAY_MS } from "./time";
 import { graphWords as words } from "./words/graph";
 
@@ -228,17 +230,15 @@ export interface StageLoad {
   file: string;
 }
 
-/** The most room a stage's head may take, px: a head's, never the page's. */
-const STAGE_ROOM_MOST = 480;
-
 /** One dial's value as set on the drawing: a number, a colour or an option's words, a toggle. */
 export type DialSet = number | string | boolean;
 
 /**
  * Page → pane: each of the agent's dials as written, read off the drawing
  * once it first mounts (a `cssVar` dial's value as the drawing's root
- * computes it, an `arg` dial's as the kept story's args hold it), by name.
- * A dial the drawing holds no value for is left out.
+ * computes it, an `arg` dial's as the kept story's args hold it, else
+ * as its prop's default), by name. A `cssVar` dial the drawing holds no
+ * value for is left out; an `arg` dial always has one ({@link dialsWritten}).
  */
 export const STAGE_DIALS_WRITTEN = "cawco:stage-dials-written";
 export interface StageDialsWritten {
@@ -375,18 +375,59 @@ export interface StageReveal {
 }
 
 /**
- * Pane → page: Compare. `against` set, the page draws that state hidden
- * under the kept drawing at the same width, reads what differs between
- * the two as either lays out, rings each difference, and stands the two
- * side by side where its room holds both; `show: "compared"` shows the
- * compared drawing in the kept one's place (the flip). `against` null
- * ends it.
+ * One part of a drawing a person reads (agent canvas diff.ts `partsRead`):
+ * a form control, an element with words of its own, an image or a glyph
+ * with a name, or a house part (`data-slot`), as Compare matches it.
+ * `box` in the drawing's own px at 1:1; `holders`: the places in its list
+ * of the parts that hold it.
+ */
+export interface PartRead {
+  box: DrawingBox;
+  disabled: boolean;
+  holders: number[];
+  /** What a person calls it and its element (diff.ts): what it is matched by first. */
+  ident: string;
+  /** Its part's name and its place in the drawing. */
+  key: string;
+  /** What a person calls it (names.ts `nameOf`). */
+  name: string;
+  /** What a person calls the house part it stands in (its nearest `data-slot`), else it. */
+  partName: string;
+  /** Its corner radius as drawn. */
+  radius: string;
+  text: string;
+  value: string;
+}
+
+/**
+ * The state compared with, as the hub drew it (artifacts `comparedStill`,
+ * the stage's own render): its picture at the kept drawing's width and
+ * scheme, base64 PNG, its size in CSS px, and its parts as that drawing
+ * read them. The person's browser draws it from this alone: no second
+ * instance of the component mounts there.
+ */
+export interface ComparedStill {
+  h: number;
+  parts: PartRead[];
+  png: string;
+  w: number;
+}
+
+/**
+ * Pane → page: Compare. `against` set, with `still` (the hub's picture of
+ * that state and its parts, {@link ComparedStill}), the page reads what
+ * differs between it and the kept drawing as the kept one lays out, rings
+ * each difference, and stands the picture beside the drawing where its
+ * room holds both; `show: "compared"` shows the picture in the kept one's
+ * place (the flip). `still` null while the hub draws it or when it can't.
+ * `against` null ends it.
  */
 export const STAGE_COMPARE = "cawco:stage-compare";
 export interface StageCompare {
   against: StateRef | null;
   ask: number;
   show: "kept" | "compared";
+  still: ComparedStill | null;
 }
 
 /**
@@ -455,20 +496,18 @@ export interface StageReached {
 
 /**
  * Page → pane: how the drawing is laid out, after it mounts and whenever
- * its width changes. `need`: the page's width for the drawing whole (its
- * width, the page's gutters and its scroller's), which the panel's split
- * gives the stage; `tall`: the drawing's height; `fit`: the drawing's own
- * width where it stands narrower than the width it was laid out at;
- * `scale`: how much it is scaled down to stand whole (both as they stand
- * scaled).
+ * it changes: `tall`, the drawing's height, and `scale`, how much it is
+ * scaled down to stand whole (both as they stand scaled). The panel's split
+ * never waits on it: the stage takes the width the split gives it, and the
+ * drawing follows that width in the same layout.
  */
 export const STAGE_LAID = "cawco:stage-laid";
 export interface StageLaid {
-  fit: number | null;
-  need: number;
   /** How much the drawing is scaled down to stand whole on the stage (a width picked wider than it); 1 at 1:1. */
   scale: number;
   tall: number;
+  /** The width the drawing is laid out at, CSS px at 1:1: what the state compared with is drawn at. */
+  width: number;
 }
 
 /**
@@ -503,7 +542,7 @@ export interface StageFault {
 const finite = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 /** The longest name a state is read with: a path, an export. Ours. */
-const NAME_MAX = 1000;
+const NAME_MAX = answerShare(1000);
 const nameOf = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= NAME_MAX
     ? value
@@ -554,12 +593,11 @@ export function stageReachOf(value: unknown): StageReach | null {
   };
 }
 
-/** The most clips one move says: far past any move a person tunes. Ours. */
-const CLIPS_MAX = 2000;
-/** The most frames' points or legs one clip says. Ours: a Svelte transition of seconds has a few hundred. */
-const POINTS_MAX = 1000;
 /** The longest value a frame says, in CSS. Ours. */
-const VALUE_MAX = 400;
+const VALUE_MAX = answerShare(400);
+
+const textOf = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
 
 const wordsOf = (value: unknown, most = NAME_MAX): string | null =>
   typeof value === "string" && value.length <= most ? value : null;
@@ -582,7 +620,7 @@ const KINDS_SAID = new Set<ClipKind>([
 /** Offsets between a clip's first frame and its last, each inside them; null when none were said. */
 const offsetsOf = (value: unknown): number[] | null =>
   Array.isArray(value)
-    ? value.slice(0, POINTS_MAX).flatMap((one) => {
+    ? value.flatMap((one) => {
         const offset = finite(one);
         return offset !== null && offset > 0 && offset < 1 ? [offset] : [];
       })
@@ -601,10 +639,7 @@ function clipValueOf(value: unknown): ClipValue | null {
 
 const valuesOf = (value: unknown): ClipValue[] =>
   Array.isArray(value)
-    ? value
-        .slice(0, POINTS_MAX)
-        .map(clipValueOf)
-        .filter((one): one is ClipValue => one !== null)
+    ? value.map(clipValueOf).filter((one): one is ClipValue => one !== null)
     : [];
 
 /** A {@link ClipRead} as it crossed the frame; null when it is none. */
@@ -614,7 +649,7 @@ function clipReadOf(value: unknown): ClipRead | null {
   const start = finite(said?.start);
   const delay = finite(said?.delay);
   const duration = finite(said?.duration);
-  const easing = wordsOf(said?.easing, POINTS_MAX * 8);
+  const easing = textOf(said?.easing);
   const element = wordsOf(said?.element);
   const property = wordsOf(said?.property);
   if (!(
@@ -630,15 +665,13 @@ function clipReadOf(value: unknown): ClipRead | null {
     return null;
   }
   const curve = Array.isArray(said.frameCurve)
-    ? said.frameCurve
-        .slice(0, POINTS_MAX)
-        .filter(
-          (one): one is [number, number] =>
-            Array.isArray(one) &&
-            one.length === 2 &&
-            finite(one[0]) !== null &&
-            finite(one[1]) !== null
-        )
+    ? said.frameCurve.filter(
+        (one): one is [number, number] =>
+          Array.isArray(one) &&
+          one.length === 2 &&
+          finite(one[0]) !== null &&
+          finite(one[1]) !== null
+      )
     : [];
   const iterations = finite(said.iterations);
   return {
@@ -680,7 +713,6 @@ function moveReadOf(value: unknown): MoveRead | null {
     to: said.to,
     length: Math.max(0, length),
     clips: said.clips
-      .slice(0, CLIPS_MAX)
       .map(clipReadOf)
       .filter((one): one is ClipRead => one !== null),
   };
@@ -714,14 +746,13 @@ export function stageReachedOf(value: unknown): StageReached | null {
 /** A {@link StageLaid} as it crossed the frame; null when it is none. */
 export function stageLaidOf(value: unknown): StageLaid | null {
   const said = isRecord(value) ? value : null;
-  const need = finite(said?.need);
   const tall = finite(said?.tall);
   const scale = finite(said?.scale);
-  return said && need !== null && need >= 0 && tall !== null
+  const width = finite(said?.width);
+  return said && tall !== null && width !== null && width > 0
     ? {
-        need,
         tall,
-        fit: finite(said.fit),
+        width,
         scale: scale !== null && scale > 0 && scale <= 1 ? scale : 1,
       }
     : null;
@@ -738,7 +769,77 @@ export function stageCompareOf(value: unknown): StageCompare | null {
     ask,
     against: stateRefOf(said.against),
     show: said.show === "compared" ? "compared" : "kept",
+    still: comparedStillOf(said.still),
   };
+}
+
+/** A {@link DrawingBox} as it crossed the frame; null when it is none. */
+const drawingBoxOf = (value: unknown): DrawingBox | null => {
+  const box = isRecord(value) ? value : null;
+  const x = finite(box?.x);
+  const y = finite(box?.y);
+  const w = finite(box?.w);
+  const h = finite(box?.h);
+  return x !== null && y !== null && w !== null && h !== null
+    ? { x, y, w, h }
+    : null;
+};
+
+/** A {@link PartRead} as it crossed the frame or came from the hub; null when it is none. */
+function partReadOf(value: unknown): PartRead | null {
+  const part = isRecord(value) ? value : null;
+  const box = drawingBoxOf(part?.box);
+  const texts = [
+    "ident",
+    "key",
+    "name",
+    "partName",
+    "radius",
+    "text",
+    "value",
+  ] as const;
+  if (
+    !(part && box && texts.every((key) => typeof part[key] === "string")) ||
+    typeof part.disabled !== "boolean" ||
+    !(
+      Array.isArray(part.holders) &&
+      part.holders.every((one) => Number.isInteger(one) && one >= 0)
+    )
+  ) {
+    return null;
+  }
+  return {
+    box,
+    disabled: part.disabled,
+    holders: part.holders as number[],
+    ident: part.ident as string,
+    key: part.key as string,
+    name: part.name as string,
+    partName: part.partName as string,
+    radius: part.radius as string,
+    text: part.text as string,
+    value: part.value as string,
+  };
+}
+
+/** A {@link ComparedStill} as it crossed the frame; null when it is none or any part of it isn't one. */
+export function comparedStillOf(value: unknown): ComparedStill | null {
+  const still = isRecord(value) ? value : null;
+  const w = finite(still?.w);
+  const h = finite(still?.h);
+  if (!(
+    still &&
+    typeof still.png === "string" &&
+    w &&
+    h &&
+    Array.isArray(still.parts)
+  )) {
+    return null;
+  }
+  const parts = still.parts.map(partReadOf);
+  return parts.every((one) => one !== null)
+    ? { png: still.png, w, h, parts: parts as PartRead[] }
+    : null;
 }
 
 /** A {@link StageReveal} as it crossed the frame; null when it is none. */
@@ -763,9 +864,6 @@ export interface LeftOutOne {
   kind: "line" | "name" | "value";
 }
 
-const HEAD_MAX = 40;
-const headOf = (value: string): string =>
-  value.length > HEAD_MAX ? `${value.slice(0, HEAD_MAX)}…` : value;
 const recordsOf = (of: unknown): Record<string, unknown>[] =>
   Array.isArray(of) ? of.filter(isRecord) : [];
 
@@ -778,7 +876,7 @@ const collect = (
 ): void => {
   for (const one of values) {
     if (typeof one === "string" && one.length > most) {
-      left.push({ kind, head: headOf(one) });
+      left.push({ kind, head: derivedName(one) });
     }
   }
 };
@@ -894,10 +992,8 @@ export function stageLeftOut(
   return left.length > 0 ? left : null;
 }
 
-/** The most differences one read says: far past what the panel names (its `LINES_SHOWN`), so its count stays true. Ours. */
-const DIFFERENCES_MAX = 500;
 /** The longest line a difference is said in. Ours: core words/graph.ts quotes 40 characters of each value. */
-const LINE_MAX = 400;
+const LINE_MAX = answerShare(400);
 
 /** A {@link DifferenceRead} as it crossed the frame; null when it is none. */
 function differenceOf(value: unknown): DifferenceRead | null {
@@ -941,7 +1037,6 @@ export function stageDifferencesOf(value: unknown): StageDifferences | null {
     return null;
   }
   const found = said.found
-    .slice(0, DIFFERENCES_MAX)
     .map(differenceOf)
     .filter((one): one is DifferenceRead => one !== null);
   return {
@@ -972,7 +1067,7 @@ function tuningOneOf(value: unknown): Tuning | null {
   const id = nameOf(said?.id);
   const delay = msOf(said?.delay);
   const duration = msOf(said?.duration);
-  const easing = wordsOf(said?.easing, POINTS_MAX * 8);
+  const easing = textOf(said?.easing);
   if (!(said && id && delay !== null && duration !== null && easing)) {
     return null;
   }
@@ -990,10 +1085,7 @@ function tuningOneOf(value: unknown): Tuning | null {
 
 const tuningOf = (value: unknown): Tuning[] =>
   Array.isArray(value)
-    ? value
-        .slice(0, CLIPS_MAX)
-        .map(tuningOneOf)
-        .filter((one): one is Tuning => one !== null)
+    ? value.map(tuningOneOf).filter((one): one is Tuning => one !== null)
     : [];
 
 /** A {@link StagePlay} as it crossed the frame; null when it is none. */
@@ -1069,16 +1161,13 @@ export function stageTimeOf(value: unknown): StageTime | null {
     : null;
 }
 
-/** The most dials one canvas says. Ours: core stage `CANVAS_LIMITS`' dials stand well under it. */
-const DIALS_MAX = 200;
-
 /** Dial values by name as they crossed the frame: each a number, a string or a boolean. */
 function dialValuesOf(value: unknown): Record<string, DialSet> | null {
   if (!isRecord(value)) {
     return null;
   }
   const kept: Record<string, DialSet> = {};
-  for (const [name, one] of Object.entries(value).slice(0, DIALS_MAX)) {
+  for (const [name, one] of Object.entries(value)) {
     const set =
       finite(one) ?? (typeof one === "boolean" ? one : wordsOf(one, VALUE_MAX));
     if (nameOf(name) && set !== null) {
@@ -1098,7 +1187,7 @@ export function stageDialsOf(value: unknown): StageDials | null {
 export function stageRoomOf(value: unknown): StageRoom | null {
   const px = isRecord(value) ? value.px : null;
   return typeof px === "number" && Number.isFinite(px) && px >= 0
-    ? { px: Math.min(px, STAGE_ROOM_MOST) }
+    ? { px }
     : null;
 }
 
@@ -1224,15 +1313,78 @@ function figureOf(raw: string, unit: string | undefined): number | null {
   return said !== "" && Number.isFinite(figure) ? figure : null;
 }
 
+/** A prop as its default is read off it (core stage.ts `PropMeta`): its name and its default as written. */
+interface PropDefault {
+  defaultValue: string | null;
+  name: string;
+}
+
+/** A JS literal a prop's default is written as (`"neutral"`, `'md'`, `4`, `true`). */
+const QUOTED = /^(["'`])(.*)\1$/su;
+
+/**
+ * Prop `name`'s default as its source writes it (core stage.ts
+ * `PropMeta.defaultValue`), read as the value it is: a quoted string's
+ * words, a boolean, a number; undefined where it has none or it is code
+ * (an expression, a call), which no dial can show.
+ */
+function propDefault(props: readonly PropDefault[], name: string): unknown {
+  const written = props.find((one) => one.name === name)?.defaultValue?.trim();
+  if (!written) {
+    return;
+  }
+  const quoted = QUOTED.exec(written);
+  if (quoted) {
+    return quoted[2];
+  }
+  if (written === "true" || written === "false") {
+    return written === "true";
+  }
+  const figure = Number(written);
+  return Number.isFinite(figure) ? figure : undefined;
+}
+
+/**
+ * Where an `arg` dial starts when neither the story's args nor its prop's
+ * default give a value it can show: a number at its `min` (else 0), a
+ * toggle off, a select at its first option, empty words, black.
+ */
+function dialStart(dial: DialTarget & StartBounds): DialSet {
+  switch (dial.kind) {
+    case "toggle":
+      return false;
+    case "select":
+      return dial.options?.[0] ?? "";
+    case "text":
+      return "";
+    case "color":
+      return "#000000";
+    default:
+      return dial.min ?? 0;
+  }
+}
+
+/** What a dial's start is read from ({@link dialStart}): its least figure and its options. */
+interface StartBounds {
+  min?: number | undefined;
+  options?: string[] | undefined;
+}
+
 /**
  * Each dial's value as written on `body`: a `cssVar` dial's as the body
  * computes it with no dial set on it (each set one lifted for the read and
- * put back), an `arg` dial's as `own`, the story's args, hold it.
+ * put back), left out where it computes none the dial can show. An `arg`
+ * dial's as `own`, the story's args, hold it; where they leave it unset,
+ * its prop's default in `props` (the story's component's, as docgen reads
+ * them); else where it starts ({@link dialStart}). The hub took the dial
+ * only once the component takes its arg (hub artifacts/component.ts
+ * `argDialsProblem`), so every `arg` dial has a value and draws.
  */
 export function dialsWritten(
-  dials: readonly DialTarget[],
+  dials: readonly (DialTarget & StartBounds)[],
   body: HTMLElement,
-  own: Record<string, unknown>
+  own: Record<string, unknown>,
+  props: readonly PropDefault[] = []
 ): Record<string, DialSet> {
   const lifted = new Map<string, string>();
   for (const dial of dials) {
@@ -1248,14 +1400,21 @@ export function dialsWritten(
   const style = getComputedStyle(body);
   const values: Record<string, DialSet> = {};
   for (const dial of dials) {
-    const raw =
-      "cssVar" in dial.target
-        ? style.getPropertyValue(dial.target.cssVar).trim()
-        : own[dial.target.arg];
-    const value = dialValueOf(dial.kind, raw, dial.unit);
-    if (value !== null) {
-      values[dial.name] = value;
+    if ("cssVar" in dial.target) {
+      const value = dialValueOf(
+        dial.kind,
+        style.getPropertyValue(dial.target.cssVar).trim(),
+        dial.unit
+      );
+      if (value !== null) {
+        values[dial.name] = value;
+      }
+      continue;
     }
+    const { arg } = dial.target;
+    const raw = arg in own ? own[arg] : propDefault(props, arg);
+    values[dial.name] =
+      dialValueOf(dial.kind, raw, dial.unit) ?? dialStart(dial);
   }
   for (const [name, value] of lifted) {
     body.style.setProperty(name, value);

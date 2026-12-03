@@ -6,7 +6,7 @@ import {
   accountNameAmong,
   accountProvidersOf,
   CLAUDE_PROVIDER,
-  isChatgptPlan,
+  isOnePlan,
   modelScope,
 } from "@cawco/core/accounts";
 import type { ClientSpawn, HubEnvelope } from "@cawco/core/envelopes";
@@ -30,9 +30,10 @@ import type {
 import { resumedKey } from "@cawco/core/protocol";
 import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import type { SentMessage } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { markWords } from "@cawco/core/words/account-lines";
-import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
+import { onePlanWords } from "@cawco/core/words/one-plan";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { ElysiaStatus, problem } from "elysia";
 import {
@@ -53,11 +54,11 @@ import { sessionLabel } from "./labels";
 import type { createLaunches } from "./launches";
 import {
   awayProblem,
+  MACHINE_DISCONNECTED,
   MALFORMED_REPLY,
   MachineProblem,
   silentProblem,
 } from "./machine-answers";
-import { READ_TIMEOUT_MS } from "./machine-read-timeouts";
 import type { PlacementInput, TaskAccounts } from "./placement";
 import {
   accountFacts,
@@ -83,16 +84,6 @@ import {
 } from "./start-models";
 import { TaskDoc } from "./task-file";
 import { unreachable } from "./unreachable";
-
-/**
- * What a request to a machine gets when its own deadline passes with the
- * machine away: held for it all that time, and sent again each time it came
- * back (machine-calls.ts `resendHeld`), it never answered. A machine that is there
- * at the deadline and silent is unanswered instead. True of a write only: a
- * read runs nothing, and is answered as its machine being away (`asRead`).
- */
-export const MACHINE_DISCONNECTED =
-  "The machine was away when this request's deadline passed: the hub held the request and sent it again each time the machine came back, and no answer came in time, so whether it ran is not known. Check what it does before asking again.";
 
 /**
  * Whether a start's first turn names its session: a fresh one its start
@@ -229,8 +220,8 @@ export type SpawnsContext = Pick<
   | "accountProviderFor"
   | "accountStartRefusal"
   | "accountWords"
-  | "awaitStart"
   | "awaitingFirstTurn"
+  | "lifetime"
   | "awayError"
   | "db"
   | "forgetPending"
@@ -239,11 +230,10 @@ export type SpawnsContext = Pick<
   | "heldClaim"
   | "homeLoginMoveOf"
   | "inFlightRefusal"
-  | "keptOn"
   | "knownProviders"
   | "launchAccount"
   | "launchClaims"
-  | "locations"
+  | "machineCalls"
   | "machineFault"
   | "machineName"
   | "modelListing"
@@ -253,17 +243,16 @@ export type SpawnsContext = Pick<
   | "pending"
   | "ownDefaultOf"
   | "projectTypes"
-  | "readAgent"
   | "refusedHarness"
   | "registry"
   | "resolvedModel"
-  | "sendAnswerable"
   | "sessionName"
   | "ownMachineIdRead"
   | "settleMode"
   | "signinsFor"
   | "startHold"
   | "typeSettingsOf"
+  | "unsignedHarness"
   | "workItems"
   | "startingSetOf"
   | "startsOnHomeLogin"
@@ -326,7 +315,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
    * goes to ONE adapter and only the one that wrote the transcript can find
    * it; a machine whose harnesses have not reported yet is asked about every
    * kind. A machine that is away cannot be asked: one whose last catalog
-   * ({@link keptOn}) holds the id answers `away`, so its readers wait for it
+   * (machine-calls.ts `keptOn`) holds the id answers `away`, so its readers wait for it
    * rather than hear that nothing goes by the id.
    *
    * The answer is kept, so a conversation is located once per hub lifetime
@@ -340,7 +329,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (ctx.db.hiddenSession(id)) {
       return { kind: "nowhere" };
     }
-    const known = ctx.locations.get(id);
+    const known = ctx.machineCalls.locations.get(id);
     if (known !== undefined) {
       return known ? { kind: "found", at: known } : { kind: "nowhere" };
     }
@@ -361,7 +350,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
         cwd: row.cwd ?? "",
         harness: row.harness,
       };
-      ctx.locations.set(id, found);
+      ctx.machineCalls.locations.set(id, found);
       return { kind: "found", at: found };
     }
 
@@ -384,12 +373,16 @@ export const createSpawns = (ctx: SpawnsContext) => {
       // rather than their sum.
       const answers = await Promise.all(
         kinds.map(async (harness) => {
-          const answer = await ctx.readAgent(
+          // A location kept for every asker after it: the hub holds the read.
+          const answer = await ctx.machineCalls.readStoppable(
             agent.machineId,
             CONTROL_GET_SESSION_INFO,
             [id],
-            READ_TIMEOUT_MS,
-            harness
+            {
+              caller: "where a conversation lives",
+              harness,
+              signal: ctx.lifetime.signal,
+            }
           );
           switch (answer.kind) {
             case "unanswered":
@@ -432,7 +425,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
         cwd: hit.info.cwd ?? "",
         harness: hit.harness,
       };
-      ctx.locations.set(id, found);
+      ctx.machineCalls.locations.set(id, found);
       return { kind: "found", at: found };
     }
 
@@ -443,7 +436,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       .find(
         (agent) =>
           !ctx.registry.agent(agent.machineId) &&
-          ctx.keptOn.get(agent.machineId)?.has(id)
+          ctx.machineCalls.keptOn.get(agent.machineId)?.has(id)
       );
     if (keeper) {
       return { kind: "away", machineId: keeper.machineId };
@@ -457,7 +450,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     }
     // Remembered as unknown too, so a bad id cannot make every render sweep
     // the fleet. A machine coming online clears this (see `locations`).
-    ctx.locations.set(id, null);
+    ctx.machineCalls.locations.set(id, null);
     return { kind: "nowhere" };
   };
 
@@ -797,6 +790,13 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (refused) {
       return { refusal: refused };
     }
+    // A harness each account signs in itself has nothing to run on where
+    // no account is signed in for it: refused for that, before its models
+    // are asked of, which such a harness lists only for a signed-in account.
+    const unsigned = ctx.unsignedHarness(machineId, harness);
+    if (unsigned) {
+      return { refusal: unsigned };
+    }
     const held = accountHeld(payload);
     const model = pickedModel(payload.model) ?? conversationModel(payload);
     if (!model) {
@@ -1096,16 +1096,27 @@ export const createSpawns = (ctx: SpawnsContext) => {
         ),
       };
     }
-    // A session a refusal moves on from one ChatGPT plan goes on no other
-    // (core `isChatgptPlan`): another model of another provider, or nothing.
+    // A session a refusal moves on from one plan goes on no other plan of
+    // its provider (core `isOnePlan`): another model of another provider,
+    // or nothing.
     const plan = accountId ? ctx.db.accounts.get(accountId) : undefined;
-    const ranOn = tried.find((one) => {
-      const before = ctx.db.accounts.get(one.accountId);
-      return before !== undefined && isChatgptPlan(before);
-    });
-    if (plan && isChatgptPlan(plan) && ranOn && ranOn.accountId !== plan.id) {
+    const ranOn =
+      plan && isOnePlan(plan)
+        ? tried.find((one) => {
+            const before = ctx.db.accounts.get(one.accountId);
+            return (
+              before !== undefined &&
+              before.id !== plan.id &&
+              before.provider === plan.provider &&
+              isOnePlan(before)
+            );
+          })
+        : undefined;
+    if (plan && ranOn) {
       return {
-        refusal: chatgptPlanWords.otherPlan(ctx.accountWords(plan.id)),
+        refusal: onePlanWords(plan.provider).otherPlan(
+          ctx.accountWords(plan.id)
+        ),
       };
     }
     return runs ? runs(machineId, asked, placed) : placed;
@@ -1524,7 +1535,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       const row = instanceId
         ? ctx.db.getInstancesByIds([instanceId])[0]
         : undefined;
-      const name = row ? ctx.sessionName(row) : String(instanceId).slice(0, 8);
+      const name = row ? ctx.sessionName(row) : shortId(String(instanceId));
       const machine = row ? ctx.machineName(row.machineId) : "its machine";
       return {
         refusal: `${name}'s conversation is no longer on ${machine}, so it can't be resumed.`,
@@ -1851,9 +1862,8 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (!requestId) {
       return;
     }
-    const reply = await ctx.awaitStart(
+    const reply = await ctx.machineCalls.awaitStart(
       machineId,
-      payload.instanceId,
       requestId,
       () => sent
     );
@@ -1926,7 +1936,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     const [row] = ctx.db.getInstancesByIds([payload.instanceId]);
     if (!row) {
       throw new Error(
-        `the session ${payload.instanceId.slice(0, 8)} started, and the hub has no row for it`
+        `the session ${shortId(payload.instanceId)} started, and the hub has no row for it`
       );
     }
     return row.cwd;
@@ -2020,7 +2030,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     }
     const held = ctx.startHold(machineId);
     if (held) {
-      throw new StartsHeld(machineId, held.words);
+      throw new StartsHeld({ machineId, message: held.words });
     }
     const own = await ctx.ownDefaultOf(machineId, asked);
     if (own instanceof ElysiaStatus) {
@@ -2072,28 +2082,24 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...ctx.forkedFromOf(payload),
     });
     // Bound in the step that starts the wait: a launch that may run on no account goes nowhere.
-    const bound = ctx.bounded(payload);
+    const bound = ctx.bounded({ ...payload, requestId });
     if (bound instanceof ElysiaStatus) {
       return bound;
     }
-    const reply = await ctx.awaitStart(
-      machineId,
-      payload.instanceId,
-      requestId,
-      () =>
-        ctx.sendAnswerable(agent, {
-          verb: "spawn",
-          machineId,
-          instanceId: payload.instanceId,
-          payload: { ...bound, requestId },
-        } satisfies HubEnvelope<"spawn">)
+    const reply = await ctx.machineCalls.awaitStart(machineId, requestId, () =>
+      ctx.machineCalls.sendAnswerable(agent, {
+        verb: "spawn",
+        machineId,
+        instanceId: payload.instanceId,
+        payload: bound,
+      } satisfies HubEnvelope<"spawn">)
     );
     return startedOrThrown(reply, machineId, payload.harness);
   };
 
   /** A hub start's answer from its machine: nothing when the session is in place; else its cause thrown (`MachineProblem`), in the machine's words. */
   const startedOrThrown = (
-    reply: Awaited<ReturnType<typeof ctx.awaitStart>>,
+    reply: Awaited<ReturnType<typeof ctx.machineCalls.awaitStart>>,
     machineId: string,
     harness: string
   ): undefined => {

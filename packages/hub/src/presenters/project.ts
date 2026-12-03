@@ -1,6 +1,6 @@
 /**
  * A project's own things as an agent reads them: its folder,
- * its views, memory, routines, inbound routes and polls, approved actions
+ * its views, routines, inbound routes and polls, approved actions
  * and relays. Each by its name and the handle its tools take back
  * (handles.ts), each time as how long ago or how far ahead.
  */
@@ -8,7 +8,7 @@
 import type { ApprovedActionView } from "@cawco/core/actions";
 import { taskLink } from "@cawco/core/references";
 import type { RelayView } from "@cawco/core/relays";
-import { memoryRunWords } from "@cawco/core/words/memory-run";
+import { shortId, shortSha } from "@cawco/core/short-id";
 import { routineToolWords } from "@cawco/core/words/routines";
 import type {
   ConnectorPollView,
@@ -16,24 +16,19 @@ import type {
   IngressView,
 } from "../ingress-views";
 import { PAYLOAD_MAX } from "../ingress-views";
-import type { FolderFile, FolderListing } from "../project-folder";
+import type { FolderListing, FolderPage } from "../project-folder";
 import type { RelayCreated } from "../relay-created";
-import {
-  ago,
-  ahead,
-  count,
-  handle,
-  lines,
-  listed,
-  quote,
-  valueWords,
-} from "./words";
+import { ago, ahead, count, lines, listed, quote, valueExcerpt } from "./words";
 
 /** A list line's mark, which a single answer says as its kind. */
 const LIST_MARK = /^- /u;
 
-/** `folder_read`: a file's words, or a folder's entries. */
-export const folderReadWords = (read: FolderFile | FolderListing): string => {
+/**
+ * `folder_read`: a file's words, or a folder's entries. A file read in pages
+ * names, before its words, the bytes this page holds and where the next one
+ * starts, so a cut answer never loses the way on.
+ */
+export const folderReadWords = (read: FolderListing | FolderPage): string => {
   if ("entries" in read) {
     return lines(
       read.entries.length === 0
@@ -47,7 +42,14 @@ export const folderReadWords = (read: FolderFile | FolderListing): string => {
         "The listing stopped at its cap: list a folder under it."
     );
   }
-  return lines(`${read.path} (${read.size} bytes):`, read.content);
+  if (read.offset === 0 && read.next === null) {
+    return lines(`${read.path} (${read.size} bytes):`, read.content);
+  }
+  const end = read.next ?? read.size;
+  return lines(
+    `${read.path}, bytes ${read.offset} to ${end} of ${read.size}; ${read.next === null ? "the file's last page" : `the next page is offset ${read.next}`}:`,
+    read.content
+  );
 };
 
 /** `folder_write`: committed, or proposed for the person. */
@@ -57,8 +59,8 @@ export const folderWrittenWords = (
     | { id: string; path: string; waiting: string }
 ): string =>
   "sha" in written
-    ? `Committed ${written.path} (commit ${written.sha.slice(0, 8)}).`
-    : `Proposed: ${valueWords(written, 600)}`;
+    ? `Committed ${written.path} (commit ${shortSha(written.sha)}).`
+    : `Proposed: ${valueExcerpt(written, 600)}`;
 
 /** `view_draft`. */
 export const viewDraftedWords = (drafted: {
@@ -75,62 +77,6 @@ export const viewDraftedWords = (drafted: {
 /** `view_query`: the data a view's Query reads, as the view would. */
 export const viewQueryWords = (data: unknown): string => JSON.stringify(data);
 
-/**
- * `memory_note`'s answer, by where the note goes: to the nightly run, or
- * nowhere, and why. A union, so no path is answered with another's words.
- */
-export type Noted = { id: string } & (
-  | { reaches: "run" }
-  | { reaches: "nowhere"; verdict: "secret" }
-  | { reaches: "nowhere"; verdict: "duplicate"; lesson: string }
-);
-
-/** `memory_note`. */
-export const memoryNotedWords = (noted: Noted): string => {
-  if (noted.reaches === "run") {
-    return memoryRunWords.notedForRun(noted.id);
-  }
-  return noted.verdict === "secret"
-    ? memoryRunWords.notedSecret(noted.id)
-    : memoryRunWords.notedDuplicate(noted.id, noted.lesson);
-};
-
-/** `memory_withdraw`: the note withdrawn, and what it said. */
-export const memoryWithdrawnWords = (gone: {
-  text: string;
-  withdrawn: string;
-}): string => memoryRunWords.withdrawn(gone.withdrawn, quote(gone.text, 300));
-
-/** `memory_apply`: one line per operation, what it committed or why it was refused. */
-export const memoryAppliedWords = (applied: { lines: string[] }): string =>
-  applied.lines.join("\n");
-
-/** `memory_read`: the inbox and the memory files, or one file. */
-export const memoryReadWords = (
-  read:
-    | {
-        files: string[];
-        inbox: { from: string; id: string; since?: string; text: string }[];
-      }
-    | FolderFile
-): string => {
-  if ("inbox" in read) {
-    return lines(
-      read.inbox.length === 0
-        ? "The inbox is empty."
-        : `${count(read.inbox.length, "note")} waiting:`,
-      read.inbox.map(
-        (note) =>
-          `- ${note.id} from ${note.from}${note.since ? ` (since ${note.since})` : ""}: ${quote(note.text, 600)}`
-      ),
-      read.files.length > 0
-        ? `Memory files: ${listed(read.files)}.`
-        : "The project keeps no memory file yet."
-    );
-  }
-  return folderReadWords(read);
-};
-
 /** `event_route_delete`, `connector_poll_delete`. */
 export const deletedWords =
   (what: string) =>
@@ -140,16 +86,20 @@ export const deletedWords =
       : `There was no such ${what} to delete.`;
 
 const routeLine = (route: EventRouteView, now: number): string =>
-  `- ${handle(route.id)} · ${route.enabled ? "on" : "off"} · ${route.source}${route.kinds.length > 0 ? ` ${listed(route.kinds)}` : " any kind"}${route.author ? ` by ${route.author}` : ""}${route.label ? ` labelled ${route.label}` : ""}${route.branch ? ` on ${route.branch}` : ""}${route.regex ? ` matching /${route.regex}/ ${routineToolWords.regexReads(PAYLOAD_MAX / 1024)}` : ""} → routine ${handle(route.routineId)} · ${route.lastDeliveryAt === null ? "nothing delivered yet" : `last delivered ${ago(route.lastDeliveryAt, now)}`}`;
+  `- ${shortId(route.id)} · ${route.enabled ? "on" : "off"} · ${route.source}${route.kinds.length > 0 ? ` ${listed(route.kinds)}` : " any kind"}${route.author ? ` by ${route.author}` : ""}${route.label ? ` labelled ${route.label}` : ""}${route.branch ? ` on ${route.branch}` : ""}${route.regex ? ` matching /${route.regex}/ ${routineToolWords.regexReads(PAYLOAD_MAX / 1024)}` : ""} → routine ${shortId(route.routineId)} · ${route.lastDeliveryAt === null ? "nothing delivered yet" : `last delivered ${ago(route.lastDeliveryAt, now)}`}`;
 
 const pollLine = (poll: ConnectorPollView, now: number): string =>
-  `- ${handle(poll.id)} · ${poll.enabled ? "on" : "off"} · ${poll.connection}:${poll.tool} every ${poll.intervalS} s · ${poll.polledAt === null ? "not called yet" : `called ${ago(poll.polledAt, now)}${poll.seen === null ? "" : `, ${count(poll.seen, "item")} seen`}`}${poll.reason ? ` · ${poll.reason}` : ""}`;
+  `- ${shortId(poll.id)} · ${poll.enabled ? "on" : "off"} · ${poll.connection}:${poll.tool} every ${poll.intervalS} s · ${poll.polledAt === null ? "not called yet" : `called ${ago(poll.polledAt, now)}${poll.seen === null ? "" : `, ${count(poll.seen, "item")} seen`}`}${poll.reason ? ` · ${poll.reason}` : ""}`;
 
-/** `event_route_list`: GitHub polling, the routes, the polls, the newest events. */
+/** `event_route_list`: GitHub, GitLab and Gitea polling, the routes, the polls, the newest events. */
 export const ingressWords = (view: IngressView): string => {
   const now = Date.now();
   return lines(
     `GitHub: ${view.github.state}${view.github.polledAt === null ? "" : ` Polled ${ago(view.github.polledAt, now)}.`}`,
+    view.forges.map(
+      (forge) =>
+        `${forge.provider === "gitlab" ? "GitLab" : "Gitea"} on ${forge.host}: ${forge.state}${forge.polledAt === null ? "" : ` Polled ${ago(forge.polledAt, now)}.`}`
+    ),
     view.routes.length === 0
       ? "No event routes."
       : lines(
@@ -170,7 +120,7 @@ export const ingressWords = (view: IngressView): string => {
             : "Newest inbound events:",
           view.events.map(
             (event) =>
-              `- ${event.kind} from ${event.source} ${ago(event.receivedAt, now)} · ${event.routedTo ? `to routine ${handle(event.routedTo)}` : "routed to no routine"}${event.handledAt === null ? ", not handled yet" : ""}`
+              `- ${event.kind} from ${event.source} ${ago(event.receivedAt, now)} · ${event.routedTo ? `to routine ${shortId(event.routedTo)}` : "routed to no routine"}${event.handledAt === null ? ", not handled yet" : ""}`
           )
         )
   );
@@ -196,7 +146,7 @@ export const pollWords = (poll: ConnectorPollView): string =>
   pollLine(poll, Date.now()).replace(LIST_MARK, "Poll ");
 
 const actionLine = (action: ApprovedActionView, now: number): string =>
-  `- ${handle(action.id)} · ${action.state} · ${action.connection}:${action.tool} ${action.args.length > 200 ? `${action.args.slice(0, 199)}…` : action.args} · ${quote(action.reason, 160)}${action.runAt === null ? "" : ` · runs ${ahead(action.runAt, now)}`}${action.taskId ? ` · for ${action.taskTitle === null ? action.taskId : taskLink(action.projectId, action.taskId, action.taskTitle)}${action.thenStage ? `, then ${action.thenStage}` : ""}` : ""}${action.error ? ` · ${action.error}` : ""}${action.result ? ` · result ${quote(action.result, 240)}` : ""} · proposed ${ago(action.createdAt, now)}`;
+  `- ${shortId(action.id)} · ${action.state} · ${action.connection}:${action.tool} ${quote(action.args)} · ${quote(action.reason)}${action.runAt === null ? "" : ` · runs ${ahead(action.runAt, now)}`}${action.taskId ? ` · for ${action.taskTitle === null ? action.taskId : taskLink(action.projectId, action.taskId, action.taskTitle)}${action.thenStage ? `, then ${action.thenStage}` : ""}` : ""}${action.error ? ` · ${action.error}` : ""}${action.result ? ` · result ${quote(action.result)}` : ""} · proposed ${ago(action.createdAt, now)}`;
 
 /** `action_list`. */
 export const actionListWords = ({
@@ -224,14 +174,14 @@ export const actionProposedWords = (proposed: {
   id: string;
   said: string;
   state: string;
-}): string => `Proposed ${handle(proposed.id)}: ${proposed.said}`;
+}): string => `Proposed ${shortId(proposed.id)}: ${proposed.said}`;
 
 /** `action_cancel`. */
 export const actionWords = (action: ApprovedActionView): string =>
   actionLine(action, Date.now()).replace(LIST_MARK, "Action ");
 
 const relayLine = (relay: RelayView, now: number): string =>
-  `- ${handle(relay.id)} · ${relay.provider}${relay.repo ? ` ${relay.repo}` : ""} · ${relay.state}${relay.reason ? `: ${relay.reason}` : ""} · ${relay.publicUrl ?? "no public URL yet"}${relay.registered ? " · registered" : ""} · ${relay.lastDeliveryAt === null ? "nothing delivered yet" : `last delivered ${ago(relay.lastDeliveryAt, now)}`}`;
+  `- ${shortId(relay.id)} · ${relay.provider}${relay.repo ? ` ${relay.repo}` : ""} · ${relay.state}${relay.reason ? `: ${relay.reason}` : ""} · ${relay.publicUrl ?? "no public URL yet"}${relay.registered ? " · registered" : ""} · ${relay.lastDeliveryAt === null ? "nothing delivered yet" : `last delivered ${ago(relay.lastDeliveryAt, now)}`}`;
 
 /** `relay_list`. */
 export const relayListWords = (relays: RelayView[]): string => {
@@ -249,7 +199,7 @@ export const relayCreatedWords = (created: RelayCreated): string =>
   lines(
     relayLine(created.relay, Date.now()).replace(LIST_MARK, "Relay "),
     created.suggestedRoutes.routines.length > 0
-      ? `${created.suggestedRoutes.note} Routes to propose (event_route_create) for ${created.suggestedRoutes.source}: ${listed(created.suggestedRoutes.routines.map((routine) => `${routine.name} ${handle(routine.id)}`))}.`
+      ? `${created.suggestedRoutes.note} Routes to propose (event_route_create) for ${created.suggestedRoutes.source}: ${listed(created.suggestedRoutes.routines.map((routine) => `${routine.name} ${shortId(routine.id)}`))}.`
       : created.suggestedRoutes.note
   );
 

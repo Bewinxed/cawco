@@ -19,9 +19,12 @@
    * its own glass (HIG, Sheets: a single-view sheet's Cancel leads), then
    * the lists as a glass switch, Open and Resolved (and Held while he
    * holds any), each with its count after its name; no title, the card
-   * opened by its icon. What waits on him leads Open, and what changed
-   * since he looked is the page's to show, not the list's (the owner's
-   * pick: "On the page only").
+   * opened by its icon. Each list stands in the order its menu names and
+   * no other: Newest is by last activity alone, so what waits on him shows
+   * by its row's dot where its time puts it (the owner, 2026-12-01: the
+   * rail "shows Now at the end … seems ur not sorting by timestamp"), and
+   * what changed since he looked is the page's to show, not the list's
+   * (the owner's pick: "On the page only").
    * Trailing, one glass of bare symbols: Search, a comment on the whole
    * page and the order. Search (or `/`) turns
    * the bar into the search field and its Close (HIG, Search fields: in a
@@ -291,32 +294,6 @@
   const resolvedPins = $derived(pins.filter((pin) => !!pin.resolvedAt));
   /** What he holds to send together (core `pinHeld`): its own list while it holds any. */
   const heldPins = $derived(pins.filter(pinHeld));
-  /** A comment waiting on him: an answer he hasn't read. */
-  const waitsOnYou = (pin: Pin) => unread.has(pin.id) && !live.has(pin.id);
-  /**
-   * A list newest first puts what waits on him first (his job here is to
-   * find and answer it); Top of page first is the page's order, which he
-   * picked, kept whole.
-   */
-  const waitingFirst = (list: Pin[]) =>
-    sort === "top"
-      ? list
-      : [...list.filter(leads), ...list.filter((pin) => !leads(pin))];
-  /**
-   * What has waited on him since the list opened: a row he reads stays
-   * where it stood, never jumping away from under the pointer as its dot
-   * goes; the list takes its new order when it opens next.
-   */
-  let waited = $state.raw<ReadonlySet<string>>(new Set());
-  $effect(() => {
-    const now = pins.filter(waitsOnYou).map((pin) => pin.id);
-    untrack(() => {
-      if (now.some((id) => !waited.has(id))) {
-        waited = new Set([...waited, ...now]);
-      }
-    });
-  });
-  const leads = (pin: Pin) => waitsOnYou(pin) || waited.has(pin.id);
   /**
    * A search looks in every list, never the one in front alone, and its hits
    * stand under the name of the list each is in (Open, Resolved), so a hit
@@ -347,7 +324,7 @@
       resolved: resolvedPins,
       held: heldPins,
     };
-    return waitingFirst(sortedPins(inFront[filter], sort));
+    return sortedPins(inFront[filter], sort);
   });
   const failed = $derived(typeof hold === "object" ? hold.failed : null);
   /** Another list chosen: the lists swap as the app swaps a view (motion/list-swap). */

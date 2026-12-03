@@ -9,10 +9,13 @@ import { basename, join } from "node:path";
 import { currentEndpoint } from "@cawco/core/keepers";
 import { workspaceDoorDir } from "@cawco/core/paths/workspace";
 import { trustedPath } from "@cawco/core/workspace-needs";
+import { Effect, Fiber, FiberMap, Option, Scope } from "effect";
 import { BUN_SCRIPT_ENV } from "../bun-runtime";
+import { runPromise, runSync } from "../daemon-runtime";
 import { isJudgeOf, JUDGE_FORM_LENGTH, judgeProcId } from "../proc-id";
+import { fromPromise } from "../rejected";
 import { socketPlace } from "../tool-door";
-import { ready } from "./exec";
+import { readied } from "./exec";
 import {
   bunRuntime,
   JUDGE_SCRIPT,
@@ -34,8 +37,10 @@ import {
   writeWhole,
 } from "./state";
 
-/** The judges starting now, by their sessiond id: one start each, however many ask. */
-const judging = new Map<string, Promise<void>>();
+/** The judges starting now, by their sessiond id: one start each, however many ask, its fiber gone from here once it ends. */
+const judging = runSync(
+  FiberMap.make<string, void>().pipe(Scope.provide(Scope.makeUnsafe()))
+);
 
 /**
  * How many arms of each workspace's hook are under way (ensure.ts `armHook`),
@@ -70,7 +75,7 @@ export const settling = (id: string): boolean =>
   isStarting(id) ||
   isClosing(id) ||
   arming.has(id) ||
-  [...judging.keys()].some((procId) => isJudgeOf(procId, id));
+  [...judging].some(([procId]) => isJudgeOf(procId, id));
 
 /**
  * The workspace's judge, running: `boundary-judge.ts` on {@link bunRuntime},
@@ -113,6 +118,7 @@ export const judgeFor = async (
   // another place (the state dir, before be056a0e) listens where this hook
   // would not look. Its form differs, so this build's starts at once beside
   // it, and the hook names a judge that answers.
+  // @limit measured: 16 hex characters are 64 bits of SHA-256; the judge processes one machine holds, so two collide after about 2^32 names
   const form = createHash("sha256")
     .update(
       [
@@ -136,14 +142,13 @@ export const judgeFor = async (
     writeWhole(join(stateDir(id), JUDGE_PROTOCOL_FILE), protocolText, 0o644),
     writeWhole(server, serverText, 0o644),
   ]);
-  let started = judging.get(procId);
-  if (!started) {
-    started = (async () => {
-      const client = await sessiond();
-      if (await holding(procId)) {
-        return;
-      }
-      await client.spawnProc(procId, {
+  const start = Effect.gen(function* () {
+    const client = yield* fromPromise(sessiond);
+    if (yield* fromPromise(() => holding(procId))) {
+      return;
+    }
+    yield* fromPromise(() =>
+      client.spawnProc(procId, {
         command: runtime,
         // Its build last: what it answers when asked which it runs.
         args: [
@@ -158,16 +163,20 @@ export const judgeFor = async (
           PATH: trustedPath(),
         },
         workspace: true,
-      });
-      await ready(client, procId, JUDGE_READY, "its judge").catch(
-        (error: Error) => {
-          throw refusal(id, error.message);
-        }
-      );
-      console.info(`[workspace] ${id}: its judge (form ${form}) is running`);
-    })().finally(() => judging.delete(procId));
-    judging.set(procId, started);
-  }
-  await started;
+      })
+    );
+    yield* readied(client, procId, JUDGE_READY, "its judge").pipe(
+      Effect.mapError((error) => refusal(id, error.message))
+    );
+    yield* Effect.logInfo(
+      `[workspace] ${id}: its judge (form ${form}) is running`
+    );
+  });
+  const running = FiberMap.getUnsafe(judging, procId);
+  const started = Option.isSome(running)
+    ? running.value
+    : runSync(FiberMap.run(judging, procId, start));
+  // The promise edge of the judge's start, shared by every caller while it runs.
+  await runPromise(Fiber.join(started));
   return { procId, socket };
 };

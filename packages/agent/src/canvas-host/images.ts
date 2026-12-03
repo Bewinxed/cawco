@@ -19,7 +19,6 @@ import {
 } from "@excalidraw/excalidraw";
 import type { FileId } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-
 import { heardFirst } from "./window-events";
 
 const MB = 1024 * 1024;

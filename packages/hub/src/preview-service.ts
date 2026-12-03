@@ -1,4 +1,3 @@
-import { detach } from "@cawco/core/detach";
 import { PREVIEW_START, PREVIEW_STOP } from "@cawco/core/preview/protocol";
 import {
   type ServingPreview,
@@ -12,7 +11,8 @@ import { unhandled } from "@cawco/core/unhandled";
 import { startRefused } from "@cawco/preview/proxy";
 import type { ArtifactRow, ArtifactServed, SourceMoved } from "./db/artifacts";
 import { artifactOrigin, originOfKey } from "./db/previews";
-import type { AgentCall } from "./machine-answers";
+import type { HubLifetimeShape } from "./lifetime";
+import type { AgentAsk, AgentCall } from "./machine-answers";
 import { loadedOnce, type PreviewReach } from "./preview";
 import { type MachineRow, servedByMachine } from "./preview-machine";
 import type { PreviewUnloaded } from "./preview-stops";
@@ -21,9 +21,9 @@ import type { PreviewUnloaded } from "./preview-stops";
 export interface PreviewServiceDeps {
   /** Machine `machineId`'s socket's address; undefined while it is away. */
   address: (machineId: string) => string | undefined;
-  /** How long a machine has to answer a listener's start or stop. */
-  busyMs: number;
-  /** Asks machine `machineId`'s agent: its answer, or that it gave none within `timeoutMs`. */
+  /** {@link call} as an Effect (machine-calls.ts `askMachine`). */
+  ask: AgentAsk;
+  /** Asks machine `machineId`'s agent: its answer, or that it went quiet on it. */
   call: AgentCall;
   /** Whether machine `machineId` is reached through the hub's SSH connection to it. */
   carried: (machineId: string) => boolean;
@@ -35,6 +35,8 @@ export interface PreviewServiceDeps {
   inUse: (key: string) => boolean;
   /** The server artifact `id`'s source moved off, let go once nothing else shows it (artifacts service `letGoMoved`). */
   letGoMoved: (id: string, before: ArtifactServed) => void;
+  /** The hub's lifetime: a listener told to go is told on it. */
+  lifetime: HubLifetimeShape;
   /** Why machine `machineId` is not connected, the cause alone. */
   offline: (machineId: string) => string;
   /** Why machine `machineId` starts nothing now (its pause), or undefined. */
@@ -45,8 +47,6 @@ export interface PreviewServiceDeps {
   row: (id: string) => ArtifactRow | undefined;
   /** The artifact whose row points at origin `origin` now. */
   rowAt: (origin: string) => ArtifactRow | undefined;
-  /** How long a hand-up's check waits for its page (artifacts service `SHOWN_WAIT_MS`). */
-  shownWaitMs: number;
 }
 
 /** One start of a machine's listener for an origin: the key it is for, and its answer once the machine gives it. */
@@ -90,14 +90,9 @@ export function createPreviewService(deps: PreviewServiceDeps) {
 
   /** Machine `machineId`'s listener for origin `key` told to go, the one start `token` opened alone. */
   const stop = (machineId: string, key: string, token: string): void => {
-    detach(
-      deps.call(
-        machineId,
-        PREVIEW_STOP,
-        [{ instanceId: key, token }],
-        deps.busyMs
-      ),
-      "preview listener stop"
+    deps.lifetime.fork(
+      "preview listener stop",
+      deps.ask(machineId, PREVIEW_STOP, [{ instanceId: key, token }])
     );
   };
 
@@ -184,12 +179,9 @@ export function createPreviewService(deps: PreviewServiceDeps) {
         stop: { kind: "paused" },
       };
     }
-    const asked = await deps.call(
-      machineId,
-      PREVIEW_START,
-      [{ instanceId: key, ...source, token: start.token, for: start.for }],
-      deps.busyMs
-    );
+    const asked = await deps.call(machineId, PREVIEW_START, [
+      { instanceId: key, ...source, token: start.token, for: start.for },
+    ]);
     switch (asked.kind) {
       case "unanswered":
         if (asked.reason === "dead") {
@@ -375,11 +367,7 @@ export function createPreviewService(deps: PreviewServiceDeps) {
           stop: reached.stop,
         };
       }
-      return await loadedOnce(
-        reached.upstream,
-        row.source.path,
-        deps.shownWaitMs
-      );
+      return await loadedOnce(reached.upstream, row.source.path);
     },
 
     /**

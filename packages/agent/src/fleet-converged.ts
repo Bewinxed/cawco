@@ -3,12 +3,13 @@
  * (core paths/fleet.ts `fleetConvergedFile`): each item's hash as a converge
  * wrote it, and the report that converge came to. It is the converge's
  * basis: an item a delta carries whose hash this already holds is not
- * written again (fleet-desired.ts `apply`), so an agent that starts again
+ * written again (fleet-ledger.ts `apply`), so an agent that starts again
  * converges only what moved while it was away, with no probe; the report is
  * the one a partial converge lays its parts over (session.ts
  * `#convergeSoon`).
  */
 import type { FleetSyncReport } from "@cawco/core/fleet";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { fleetConvergedFile } from "@cawco/core/paths/fleet";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { FleetSyncReportSchema } from "@cawco/core/stored-shapes";
@@ -103,13 +104,10 @@ export const readConverged = async (): Promise<FleetConverged> => {
 };
 
 /** Each write, one after another, so the last converge's is the one on disk. */
-let writing: Promise<void> = Promise.resolve();
+const writing = makeLock();
 
 /** `converged` written whole, after every write begun before it. */
-export const keepConverged = (converged: FleetConverged): Promise<void> => {
-  const next = writing.then(() =>
+export const keepConverged = (converged: FleetConverged): Promise<void> =>
+  writing.run(() =>
     writeStateFile(fleetConvergedFile(), JSON.stringify(converged))
   );
-  writing = next.catch(() => undefined);
-  return next;
-};

@@ -8,8 +8,17 @@
  * agent's dials) are the panel's, never this page's.
  */
 
+import { WINDOW_INSET, WINDOW_VW } from "./width";
+
 /** The page's own rules: the page, a section that didn't load, the skeleton, the rig, the stage and its rings. */
 const PAGE_CSS = `
+/* A body at the page's own window carries its screen across as this (width.ts WINDOW_VW): registered, it computes to px on
+   that body, so a container a story lays out inside it answers no viewport length. */
+@property ${WINDOW_VW} { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* How far past its sides a drawing's ink stands before the frame cuts it, as one length: Chrome takes overflow-clip-margin
+   as a bare length alone and drops a calc() (computed 0px, so every ring on a drawing's sides was cut). Registered, it
+   computes the token sum to px on the frame, and the margin reads that px. */
+@property --stage-ink-reach { syntax: "<length>"; inherits: false; initial-value: 0px; }
 html.cawco-canvas-page { color-scheme: light dark; }
 html.cawco-canvas-page[data-theme="light"] { color-scheme: light; }
 html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
@@ -66,7 +75,12 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    than the page scrolls sideways. No scrollbar's gutter stands empty beside the drawing (the preview proxy's floor keeps
    one): a strip of the panel showed through it. */
 html.cawco-stage-page { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; background: var(--color-bg);
-  scroll-padding-block-start: var(--stage-room, 0px); }
+  scroll-padding-block-start: var(--stage-room, 0px);
+  /* What the column keeps below a drawing whose screen is the window's (width.ts \`windowDown\`, the design graph's Adapt): its
+     gutter alone. The window's top is the screen's too, the head floating over it as a bar over a screen, so an h-dvh app
+     stands from the window's top, as tall as the window less the gutter at its foot, and reads the head's room as its top
+     inset (--stage-room, stage.ts), the way a page reads a safe area's. */
+  ${WINDOW_INSET}: var(--spacing-space-4); }
 /* The stage's floating head (the panel's StagePane) over the page's top: the column pads its top by its room (--stage-room,
    said by the panel), so the drawing at rest stands clear of it and scrolls beneath it, and the scroll edge effect under it
    blurs and fades what scrolls there into the page's ground, clear at rest (DESIGN.md, The Title Bars Follow Liquid Glass Rule). */
@@ -76,26 +90,30 @@ html.cawco-stage-page::before { content: ""; position: fixed; inset-inline: 0; i
   backdrop-filter: blur(var(--spacing-space-2)); mask-image: linear-gradient(to bottom, black 50%, transparent);
   transition: opacity var(--duration-fast, 150ms) ease-out; }
 html.cawco-stage-page.cawco-stage-scrolled::before { opacity: 1; }
-html.cawco-stage-page body { margin: 0; min-block-size: 100%; }
+/* The page's body is the query container a drawing at the page's own window sizes itself by (runtime.ts sizeBody, Adapt):
+   \`100cqi\` is the window's width inside its scroller's gutters, answered by the browser in the layout that resizes the window. */
+html.cawco-stage-page body { margin: 0; min-block-size: 100%; container-type: inline-size; }
 html.cawco-stage-page .cawco-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-space-3);
   box-sizing: border-box; inline-size: max-content; min-inline-size: 100%; min-block-size: 100dvh;
   padding: calc(var(--spacing-space-4) + var(--stage-room, 0px)) var(--stage-gutter, var(--spacing-space-4)) var(--spacing-space-4); }
+/* A whole screen at the page's own window (stage.ts \`screenKey\`: a drawing as tall as its screen under Adapt) stands from the
+   window's top, under the head, and scrolls inside itself beneath it; any other drawing stands under the column's padding,
+   clear of the head, its inset none: the head's room is a drawing's to keep clear only where it stands under it. */
+html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0; }
+html.cawco-stage-page:not(.cawco-stage-screen) .cawco-stage-frame { --stage-room: 0px; }
 /* The drawing laid out at its width (a container its rules answer), shown at its own: no paper stands beside a component held
    to its measure. Its height held while the next drawing mounts, so the page's scroll stays where it stood. What spills
    past its sides is cut, but no nearer than a popover's shadow reaches (DESIGN.md, Shadows: the overlay's 48px blur): cut at
    the gutter, a popover's shadow stood as a grey box beside it, its hard sides running down past its foot. */
 .cawco-stage-frame { position: relative; inline-size: var(--frame-w); min-block-size: max(var(--held-h, 0px), var(--against-h, 0px));
-  overflow-x: clip; overflow-clip-margin: calc(2 * var(--spacing-space-8)); }
+  --stage-ink-reach: calc(2 * var(--spacing-space-8)); overflow-x: clip; overflow-clip-margin: var(--stage-ink-reach); }
 .cawco-stage-frame[hidden] { display: none; }
-/* Another states file in the drawing's place (stage.ts \`crossFade\`, a design's directions): a picture of the old drawing laid
-   over the new one at its box, fading out; never pressed, never read. */
-.cawco-stage-frame > .cawco-stage-leaving { position: absolute; inset-inline-start: var(--leave-x); inset-block-start: var(--leave-y);
-  inline-size: var(--leave-w); margin: 0; pointer-events: none; z-index: 1; }
-/* The state just set in place, drawn afresh and hidden, read against the live instance (stage.ts landed) and gone. */
-.cawco-stage-fresh { position: absolute; inset-block-start: 0; inset-inline-start: 0; visibility: hidden; pointer-events: none; }
-/* Compare (stage.ts compare): the state compared with, drawn hidden under the drawing at its width; side by side it stands
-   the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
-.cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; visibility: hidden; pointer-events: none; }
+/* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
+::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
+  animation-duration: var(--duration-base, 200ms); animation-timing-function: var(--ease-in-out, ease-in-out); }
+/* Compare (stage.ts compare): the hub's picture of the state compared with, laid hidden under the drawing at its width; side
+   by side it stands the gap past it, and flipped it stands in its place. Placed by the left edge, as the boxes its rings are read in are. */
+.cawco-stage-against { position: absolute; inset-block-start: 0; left: 0; max-inline-size: none; visibility: hidden; pointer-events: none; }
 .cawco-stage-frame.cawco-stage-beside { inline-size: calc(2 * var(--frame-w) + var(--spacing-space-6)); }
 .cawco-stage-beside > .cawco-stage-against { left: calc(var(--frame-w) + var(--spacing-space-6)); visibility: visible; }
 .cawco-stage-flipped > .cawco-stage-against { visibility: visible; }

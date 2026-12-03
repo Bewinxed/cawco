@@ -2,8 +2,9 @@
  * Transcript search service: keeps the transcript index in sync with Claude
  * Code and pi transcripts and OpenCode sessions, in the background and
  * before a search, and asks it each search. Nothing of the index's SQLite
- * runs in the agent: its writer and its reader are processes of their own
- * (search/host.ts, search/process.ts). A sync runs in the writer to its end
+ * runs in the agent: its writer and its two readers (a person's typing, and
+ * agents' `find`) are processes of their own (search/host.ts,
+ * search/process.ts). A sync runs in the writer to its end
  * whatever happens to the searches; a question that runs past its limit, or
  * that its asker lets go, ends with the reader that ran it, and the next
  * question is answered by the reader started in its place.
@@ -11,8 +12,7 @@
 
 import { readWithin } from "@cawco/core/bounded";
 import {
-  TRANSCRIPT_ANSWER_MS,
-  TRANSCRIPT_QUERY_MS,
+  TRANSCRIPT_SYNC_WAIT_MS,
   type TranscriptAnswer,
   type TranscriptPlaces,
   type TranscriptPlacesQuery,
@@ -22,6 +22,16 @@ import {
 } from "@cawco/core/find";
 import { inFlight } from "@cawco/core/loop-watch";
 import { unhandled } from "@cawco/core/unhandled";
+import {
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Schedule,
+} from "effect";
+import { runFork, runPromise } from "../daemon-runtime";
 import { SearchProcess } from "./process";
 
 /**
@@ -47,34 +57,6 @@ const SYNC_INTERVAL_MS = 10 * 60_000;
  * writes nothing.
  */
 const SEARCH_FRESH_MS = 10_000;
-/**
- * What the wire and the hub take of a machine's window, ms, besides its
- * sync and its query. Our call.
- */
-const WIRE_MS = 200;
-/**
- * How long a search waits for the sync it starts, ms: what is left of the
- * hub's window for each machine ({@link TRANSCRIPT_ANSWER_MS}) once the
- * query ({@link TRANSCRIPT_QUERY_MS}) and the wire ({@link WIRE_MS}) have
- * theirs. A sync of the few turns ten busy sessions add in ten minutes takes
- * 150 ms. A sync still running past it goes on in the writer, and the
- * search answers from what the index holds so far, saying how far that is
- * ({@link TranscriptAnswer.indexedThrough}); a search that finds a sync
- * already running waits for none. A sync that fails within it refuses the
- * search with its reason.
- */
-const SYNC_WAIT_MS = TRANSCRIPT_ANSWER_MS - TRANSCRIPT_QUERY_MS - WIRE_MS;
-const MAX_SEARCH_LIMIT = 50;
-const DEFAULT_SEARCH_LIMIT = 20;
-/** How many documents a listing (an author's words, no query) answers with at most. */
-const MAX_LISTED_DOCS = 200;
-/** The most turns either side of a centre `turns` answers with: `find`'s detailed `around` asks five. */
-const MAX_TURNS_SIDE = 10;
-/**
- * The most places one window of a conversation's find holds: the hub's
- * own window (core find.ts `PLACES_WINDOW`) and room over it.
- */
-const MAX_PLACES = 200;
 
 /** A failed sync in a few words: SQLite's own message, with its code when it has one. */
 function syncFailure(error: unknown): string {
@@ -88,7 +70,8 @@ function syncFailure(error: unknown): string {
 }
 
 export class TranscriptSearchService {
-  #timer: ReturnType<typeof setInterval> | null = null;
+  /** The sync every {@link SYNC_INTERVAL_MS}, once started: interrupted at {@link close}. */
+  #ticks: Fiber.Fiber<unknown> | null = null;
   /** The sync in flight: one at a time, which the timer and searches share. */
   #syncing: Promise<void> | null = null;
   /** When the last sync that ended without error began; 0 before one has. */
@@ -106,9 +89,9 @@ export class TranscriptSearchService {
   #unread = 0;
   /** The last failed sync's reason, logged once; null once a sync succeeds. */
   #failing: string | null = null;
-  readonly #firstSync = Promise.withResolvers<void>();
-  /** Settles once the first sync has ended, however it ended. */
-  readonly synced = this.#firstSync.promise;
+  readonly #firstSync = Deferred.makeUnsafe<void>();
+  /** The promise edge of the first sync's end: settles once it has ended, however it ended. */
+  readonly synced = runPromise(Deferred.await(this.#firstSync));
   /** Each process that opens the index says how far it is whole. */
   readonly #heardOpen = (through: number): void => {
     this.#indexedThrough = Math.max(this.#indexedThrough, through);
@@ -116,8 +99,25 @@ export class TranscriptSearchService {
   };
   /** The index's one writer, in its own process: syncs and forgets, never stopped for a search. */
   readonly #writer = new SearchProcess("write", this.#heardOpen);
-  /** The index's reader, in its own process: killed with a question past its limit or let go. */
+  /**
+   * The index's reader for a person typing (Find, Jump, a mention, find in
+   * a conversation), in its own process: killed with a question past its
+   * limit or let go.
+   */
   readonly #reader = new SearchProcess(
+    "read",
+    this.#heardOpen,
+    this.#writer.firstOpen
+  );
+  /**
+   * The index's reader for agents' `find` (core `TranscriptQuery.call`, and
+   * a hit's turns), in a process of its own, started at its first question.
+   * The hub waits out an agent's search while this machine's beats name
+   * it, and a reader answers one question at a
+   * time: on one reader, a search that ran for seconds held every keystroke
+   * of the person's Find behind it.
+   */
+  readonly #callReader = new SearchProcess(
     "read",
     this.#heardOpen,
     this.#writer.firstOpen
@@ -189,12 +189,23 @@ export class TranscriptSearchService {
       .catch(() => {
         // Logged in sync(); a failed initial sync is not fatal.
       })
-      .finally(() => this.#firstSync.resolve());
-    this.#timer = setInterval(() => {
-      this.sync().catch(() => {
-        // Logged in sync(); a periodic sync failure must not kill the daemon.
-      });
-    }, SYNC_INTERVAL_MS);
+      .finally(() => Deferred.doneUnsafe(this.#firstSync, Exit.void));
+    // The next SYNC_INTERVAL_MS on, then at that rate: a sync that runs
+    // longer is followed at once, and syncs never pile up.
+    this.#ticks = runFork(
+      Effect.sleep(SYNC_INTERVAL_MS).pipe(
+        Effect.andThen(
+          Effect.repeat(
+            Effect.promise(() =>
+              this.sync().catch(() => {
+                // Logged in sync(); a periodic sync failure must not kill the daemon.
+              })
+            ),
+            Schedule.fixed(SYNC_INTERVAL_MS)
+          )
+        )
+      )
+    );
   }
 
   /**
@@ -205,26 +216,22 @@ export class TranscriptSearchService {
    */
   async search(
     query: string,
-    options?: TranscriptQuery,
+    options: TranscriptQuery,
     signal?: AbortSignal
   ): Promise<TranscriptAnswer> {
     const started = performance.now();
     await this.#fresh();
     const queried = performance.now();
-    const limit = Math.min(
-      options?.limit ?? DEFAULT_SEARCH_LIMIT,
-      MAX_SEARCH_LIMIT
-    );
     // No words and an author: that author's words, newest first, off the
     // index's author-and-time order (fts5.ts `listed`), never a scan.
-    const { conversations, dropped } = await this.#conversations(
+    const { conversations, dropped, matched } = await this.#conversations(
       query,
-      limit,
       options,
       signal
     );
     return {
       conversations,
+      ...(matched === undefined ? {} : { matched }),
       ...(dropped === null ? {} : { dropped }),
       unreadTranscripts: this.#unread,
       // Only a sync of an index that was never whole is a catch-up: a slow
@@ -239,10 +246,13 @@ export class TranscriptSearchService {
   /**
    * The index brought up to date when its last sync began more than
    * {@link SEARCH_FRESH_MS} ago and none is running: waited for up to
-   * {@link SYNC_WAIT_MS}, then answered from as far as it has come. A sync
-   * already running is never waited for: in a catch-up, every search waited
-   * its whole second for a sync that ran on for hours. A sync that fails
-   * within the wait refuses, with the reason the hub names this machine by.
+   * {@link TRANSCRIPT_SYNC_WAIT_MS} (a sync of the few turns ten busy
+   * sessions add in ten minutes takes 150 ms), then answered from as far as
+   * it has come ({@link TranscriptAnswer.indexedThrough}), the sync going on
+   * in the writer. A sync already running is never waited for: in a
+   * catch-up, every search waited its whole second for a sync that ran on
+   * for hours. A sync that fails within the wait refuses, with the reason
+   * the hub names this machine by.
    */
   async #fresh(): Promise<void> {
     if (
@@ -251,7 +261,7 @@ export class TranscriptSearchService {
     ) {
       return;
     }
-    const outcome = await readWithin(SYNC_WAIT_MS, () =>
+    const outcome = await readWithin(TRANSCRIPT_SYNC_WAIT_MS, () =>
       this.sync().then(
         () => undefined,
         (error: unknown) => ({ error })
@@ -285,11 +295,11 @@ export class TranscriptSearchService {
     signal?: AbortSignal
   ): Promise<TranscriptTurns> {
     await this.#fresh();
-    return this.#reader.read(
+    return this.#callReader.read(
       "turns",
       {
         sessions: query.sessions,
-        side: Math.min(Math.max(0, query.side), MAX_TURNS_SIDE),
+        side: query.side,
         ...(query.docId ? { docId: query.docId } : {}),
         ...(query.at === undefined ? {} : { at: query.at }),
       },
@@ -317,7 +327,7 @@ export class TranscriptSearchService {
       {
         sessions: query.sessions,
         words: query.words,
-        limit: Math.min(Math.max(1, query.limit), MAX_PLACES),
+        limit: query.limit,
         ...(query.kind === undefined ? {} : { kind: query.kind }),
         ...(query.offset === undefined ? {} : { offset: query.offset }),
         ...(query.near === undefined ? {} : { near: query.near }),
@@ -333,31 +343,31 @@ export class TranscriptSearchService {
    */
   async #conversations(
     query: string,
-    limit: number,
-    options: TranscriptQuery | undefined,
+    options: TranscriptQuery,
     signal: AbortSignal | undefined
   ) {
-    const author = options?.author;
+    const { author, limit } = options;
+    const reader = options.call ? this.#callReader : this.#reader;
     const narrowed = {
-      ...(options?.sessions ? { sessions: options.sessions } : {}),
-      ...(options?.before ? { before: options.before } : {}),
+      ...(options.sessions ? { sessions: options.sessions } : {}),
+      ...(options.before ? { before: options.before } : {}),
     };
     if (query.trim() === "" && author !== undefined) {
-      const conversations = await this.#reader.read(
+      const { conversations } = await reader.read(
         "listed",
         {
           author,
-          limit: Math.min(options?.limit ?? MAX_LISTED_DOCS, MAX_LISTED_DOCS),
+          limit,
           ...narrowed,
-          ...(options?.since ? { since: options.since } : {}),
-          ...(options?.toolOutput ? { toolOutput: true } : {}),
-          ...(options?.context ? { context: true } : {}),
+          ...(options.since ? { since: options.since } : {}),
+          ...(options.toolOutput ? { toolOutput: true } : {}),
+          ...(options.context ? { context: true } : {}),
         },
         signal
       );
-      return { conversations, dropped: null };
+      return { conversations, dropped: null, matched: undefined };
     }
-    return await this.#reader.read(
+    return await reader.read(
       "search",
       {
         query,
@@ -365,9 +375,9 @@ export class TranscriptSearchService {
           limit,
           ...(author ? { author } : {}),
           ...narrowed,
-          ...(options?.toolOutput ? { toolOutput: true } : {}),
-          ...(options?.context ? { context: true } : {}),
-          ...(options?.submitted ? { submitted: true } : {}),
+          ...(options.toolOutput ? { toolOutput: true } : {}),
+          ...(options.context ? { context: true } : {}),
+          ...(options.submitted ? { submitted: true } : {}),
         },
       },
       signal
@@ -375,11 +385,35 @@ export class TranscriptSearchService {
   }
 
   close(): void {
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = null;
+    if (this.#ticks) {
+      runFork(Fiber.interrupt(this.#ticks));
+      this.#ticks = null;
     }
     this.#reader.close();
+    this.#callReader.close();
     this.#writer.close();
   }
 }
+
+/** The machine's transcript search ({@link TranscriptSearchService}). */
+export class TranscriptSearch extends Context.Service<
+  TranscriptSearch,
+  TranscriptSearchService
+>()("TranscriptSearch") {}
+
+/**
+ * Transcript search: FTS5-backed BM25 search over transcripts, in a process
+ * of its own (process.ts). Made and started as the agent's layer is built
+ * (agent-layer.ts), it syncs every ten minutes in the background and before
+ * a search, outlives reconnects, and closes as the layer's scope does.
+ */
+export const TranscriptSearchLayer = Layer.effect(TranscriptSearch)(
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const search = new TranscriptSearchService();
+      search.start();
+      return search;
+    }),
+    (search) => Effect.sync(() => search.close())
+  )
+);

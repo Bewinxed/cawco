@@ -1,7 +1,7 @@
 /**
  * The fleet as Models CawCo uses › Images reads it, for its stories and its
  * bench (`/dev/models`): the owner's four machines (build-box,
- * studio-mac, media-box, cloud-runner) with the accounts and the
+ * studio-mac, edge-runner, cloud-runner) with the accounts and the
  * Antigravity CLI each holds. Shaped as the hub answers them (core
  * protocol `AgentRow`, `/api/accounts`); every value is made up here.
  */
@@ -10,16 +10,11 @@ import type { ToolStatus } from "@cawco/core/tools";
 
 const AT = Date.parse("2026-11-05T09:00:00Z");
 
-const agy = (
-  state: ToolStatus["state"],
-  signedIn?: "signed-in" | "signed-out",
-  detail?: string
-): ToolStatus => ({
+const agy = (state: ToolStatus["state"], detail?: string): ToolStatus => ({
   id: "antigravity",
   at: AT,
   state,
-  ...(state === "installed" ? { version: "1.5.0" } : {}),
-  ...(signedIn ? { signin: { at: AT, state: signedIn } } : {}),
+  ...(state === "installed" ? { version: "1.5.18" } : {}),
   ...(detail ? { detail } : {}),
 });
 
@@ -39,28 +34,18 @@ const machine = (
 
 /**
  * As it stands today: ChatGPT on three of four (cloud-runner holds no login),
- * Antigravity on one (the Mac hasn't it, media-box's is signed out,
- * cloud-runner's is installing), the Gemini API on one (build-box's key).
+ * Antigravity on one (the Mac hasn't it, edge-runner has it and no
+ * Antigravity account, cloud-runner's is installing), the Gemini API on one (build-box's key).
  */
 export const MACHINES: ImageMachine[] = [
-  machine(
-    "d04ca118428001f1",
-    "build-box",
-    "linux-x64",
-    agy("installed", "signed-in")
-  ),
+  machine("d04ca118428001f1", "build-box", "linux-x64", agy("installed")),
   machine(
     "271a214a5d568e4c",
     "studio-mac.local",
     "darwin-arm64",
     agy("missing")
   ),
-  machine(
-    "b106e1516d863601",
-    "media-box",
-    "linux-x64",
-    agy("installed", "signed-out")
-  ),
+  machine("b106e1516d863601", "edge-runner", "linux-x64", agy("installed")),
   machine(
     "50b2e0c25123cc41",
     "cloud-runner",
@@ -73,6 +58,7 @@ export const MACHINES: ImageMachine[] = [
 const PERSONAL = "acct-chatgpt-personal";
 const BOT = "acct-chatgpt-bot";
 const KEY = "acct-gemini-key";
+const GOOGLE = "acct-antigravity-google";
 
 const signin = (accountId: string, machineId: string, signedIn = true) => ({
   accountId,
@@ -87,14 +73,14 @@ export const ACCOUNTS: ImageAccounts = {
       provider: "openai-codex",
       kind: "oauth",
       label: "Personal",
-      email: "sam@example.dev",
+      email: "you@example.com",
     },
     {
       id: BOT,
       provider: "openai-codex",
       kind: "oauth",
       label: null,
-      email: "bots@example.dev",
+      email: "bots@example.com",
     },
     {
       id: KEY,
@@ -102,6 +88,13 @@ export const ACCOUNTS: ImageAccounts = {
       kind: "api_key",
       label: "Studio key",
       email: null,
+    },
+    {
+      id: GOOGLE,
+      provider: "antigravity",
+      kind: "oauth",
+      label: null,
+      email: "you@example.com",
     },
   ],
   readings: [
@@ -114,14 +107,15 @@ export const ACCOUNTS: ImageAccounts = {
     signin(BOT, "b106e1516d863601"),
     signin(PERSONAL, "b106e1516d863601", false),
     signin(KEY, "d04ca118428001f1"),
+    signin(GOOGLE, "d04ca118428001f1"),
   ],
 };
 
-/** Every machine holds every provider's sign-in, the CLI included. */
+/** Every machine holds every provider's sign-in, an Antigravity account's included. */
 export const READY_MACHINES: ImageMachine[] = MACHINES.map((one) => ({
   ...one,
   status: "online",
-  tools: { antigravity: agy("installed", "signed-in") },
+  tools: { antigravity: agy("installed") },
 }));
 
 export const READY_ACCOUNTS: ImageAccounts = {
@@ -130,6 +124,7 @@ export const READY_ACCOUNTS: ImageAccounts = {
   signins: MACHINES.flatMap((one) => [
     signin(PERSONAL, one.machineId),
     signin(KEY, one.machineId),
+    signin(GOOGLE, one.machineId),
   ]),
 };
 

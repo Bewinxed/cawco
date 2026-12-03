@@ -95,7 +95,9 @@
 
   // --- the session and what it handed in ----------------------------------------
 
-  const newest = $derived(task.attempts[0] ?? null);
+  const newest = $derived(
+    task.attempts.find((attempt) => attempt.by === "attempt") ?? null
+  );
   /** The newest session failed or was stopped, and none runs since. */
   const ended = $derived(
     !!newest &&

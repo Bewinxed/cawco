@@ -32,8 +32,14 @@
  * and the methods that speak for every page at once (a browser-level
  * session, tracing or interception at the browser's level). Chromium's
  * tracing records the whole browser whichever page asks, so a page's trace
- * starts only while no other workspace has a connection or a page here, and
- * one running is cut, its data dropped, as another arrives. Every page a
+ * runs in place only while no other workspace has a connection or a page
+ * here. Otherwise, and as soon as another workspace arrives while one runs
+ * in place, the page is traced in a browser of its own, one per trace
+ * (browsers.ts `traceBrowserOf`): a second Chromium its host launches as it
+ * launches this one, holding a copy of this one's sign-ins, removed with
+ * the copy as the trace ends or its connection does. The agent's calls on
+ * the page reach its twin there unchanged ({@link Link}), and the page goes
+ * on here where the twin left off. Every page a
  * session owns carries its owner in every document it loads (core
  * `GATED_PAGE_MARK`, defined on the page by the gate's watch as the page
  * becomes the session's, before it first loads anything), and the
@@ -60,8 +66,11 @@ import { join } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
 import type { BrowserKey } from "@cawco/core/browser";
 import { gatedPageScript } from "@cawco/core/browser-gate";
+import { boundedWhileLive, Gone } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import { browserGatePort } from "@cawco/core/env-ports";
 import { makeFolder } from "@cawco/core/folders";
+import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { machineId } from "@cawco/core/machine-id";
 import {
   workspaceProjectFile,
@@ -75,11 +84,13 @@ import {
   SHIELD_WORDS,
 } from "@cawco/core/words/browser";
 import type { Server, ServerWebSocket } from "bun";
+import { Deferred, Effect } from "effect";
 import { z } from "zod";
+import { runFork, runPromise } from "../daemon-runtime";
 import { withFeedbackLine } from "../feedback-line";
 import { CdpCalls, DevtoolsVersion } from "./cdp-calls";
 import { isDashboardOrigin } from "./dashboard-door";
-import { browserDir } from "./state";
+import { browserDir, type TraceBrowser } from "./state";
 
 /** What a refusal says, one sentence each. */
 const GATE_WORDS = {
@@ -99,10 +110,16 @@ const GATE_WORDS = {
   none: "No browser is kept for this workspace's project on this machine.",
   ended: "This workspace's boundary ended, and its pages with it.",
   stopped: "The browser stopped.",
-  traceShared:
-    "Tracing did not start: a trace records every page of the browser, and another session of the project has pages or a connection in it. Trace on a new page once the project's other sessions have closed theirs.",
-  traceCut:
-    "The trace was stopped and its data dropped: another session of the project came to the browser while it ran, and a trace records every page. Trace on a new page once the project's other sessions have closed theirs.",
+} as const;
+
+/** What a trace's refusal says, with why its own browser failed it. */
+const TRACE_WORDS = {
+  notStarted: (why: string) =>
+    `Tracing did not start: another session of the project is in its browser, so the trace needs a browser of its own, and that browser did not start: ${why}`,
+  lost: (why: string) =>
+    `The trace stopped: another session of the project came to its browser, so the trace moved to a browser of its own, and that browser did not start: ${why}`,
+  stopped: "The trace's own browser stopped.",
+  noPage: "the page the trace was asked on is not known",
 } as const;
 
 /** The close code of a connection the shield cuts. */
@@ -169,13 +186,6 @@ const OWN_PAGE =
 
 /** The ids the gate gives its own calls on a connection: far above any agent's. */
 const GATE_IDS = 2_000_000_000;
-
-/**
- * How long a page's first load, or an agent's navigation of it, waits for
- * the page to carry its owner's mark ({@link Gate.marked}): the watch
- * attaches to a new tab's page within milliseconds.
- */
-const MARK_WAIT_MS = 3000;
 
 /** The page a new target opens on, before the gate takes it to the one asked for. */
 const BLANK = "about:blank";
@@ -304,6 +314,7 @@ const BEARER = /^Bearer (\S+)$/u;
 /** A close reason as a WebSocket carries it: 123 bytes at most. */
 const reason = (why: string): string => {
   const bytes = Buffer.from(why);
+  // @limit external: WebSocket close reason: 123 bytes, a control frame's 125-byte payload less the 2-byte code (RFC 6455 section 5.5.1)
   return bytes.length <= 123
     ? why
     : `${bytes.subarray(0, 120).toString("utf8").replace(CUT_CHARACTER, "")}…`;
@@ -375,14 +386,33 @@ const answered = (calls: CdpCalls, message: Cdp): boolean => {
   return true;
 };
 
+/** The browser-wide socket the Chromium whose DevTools answer at `base` (`http://127.0.0.1:<port>`) names. */
+const socketOf = async (base: string, what: string): Promise<string> => {
+  const read = await readWithin(10_000, (signal) =>
+    fetch(`${base}/json/version`, { signal }).then(async (response) =>
+      DevtoolsVersion.parse(await response.json())
+    )
+  );
+  const url =
+    read.kind === "answered" ? read.value.webSocketDebuggerUrl : undefined;
+  if (!url) {
+    throw new Error(`${what}'s DevTools did not answer at ${base}.`);
+  }
+  return url;
+};
+
 /** A connection to Chromium at `url`, once it is open. */
 const dial = (url: string): Promise<WebSocket> =>
-  new Promise((resolve, reject) => {
-    const socket = new WebSocket(url);
-    socket.onopen = () => resolve(socket);
-    socket.onerror = () => reject(new Error(`${url} did not open.`));
-    socket.onclose = () => reject(new Error(`${url} closed as it opened.`));
-  });
+  runPromise(
+    Effect.callback<WebSocket, Error>((resume) => {
+      const socket = new WebSocket(url);
+      socket.onopen = () => resume(Effect.succeed(socket));
+      socket.onerror = () =>
+        resume(Effect.fail(new Error(`${url} did not open.`)));
+      socket.onclose = () =>
+        resume(Effect.fail(new Error(`${url} closed as it opened.`)));
+    })
+  );
 
 /** A connection to Chromium at `url` that carries the gate's own calls alone, for a few calls and closed after. */
 const dialCalls = async (
@@ -413,6 +443,12 @@ export interface GateDeps {
    */
   devtools: (wake: boolean, alone: boolean) => Promise<string | undefined>;
   key: BrowserKey;
+  /**
+   * A browser of its own for one trace (browsers.ts `traceBrowserOf`),
+   * launched as this one is and holding a copy of its sign-ins: a trace
+   * records every page of the browser it runs in.
+   */
+  traceBrowser: () => Promise<TraceBrowser>;
   /** Called as the first connection opens (`true`) and the last closes (`false`). */
   used: (held: boolean) => void;
 }
@@ -461,7 +497,7 @@ export class Gate {
   #closedWhy: string | undefined;
   #owners: Owners = { addresses: {}, closed: {}, contexts: {}, targets: {} };
   #loaded: Promise<void> | undefined;
-  #saving: Promise<void> = Promise.resolve();
+  readonly #saving = makeLock();
   readonly #infos = new Map<string, TargetInfo>();
   readonly #tabPage = new Map<string, string>();
   readonly #tabSessions = new Map<string, string>();
@@ -469,19 +505,31 @@ export class Gate {
   /** Each page's session on the watch, by the page's target id. */
   readonly #pageSessions = new Map<string, string>();
   /**
-   * Each page marked with its owner (or being), the call that marks it, and
-   * the script that marks its documents once that call has landed.
+   * The waits on each page ({@link marked}), by the page's target id: each
+   * told of every CDP message its session on the watch carries, and of the
+   * session's end (its target closed or detached).
+   */
+  readonly #pageHeard = new Map<
+    string,
+    Set<{ readonly alive: () => void; readonly gone: () => void }>
+  >();
+  /**
+   * Each page marked with its owner (or being), done as the call that
+   * marks it landed or failed, and the script that marks its documents
+   * once that call has landed.
    */
   readonly #marks = new Map<
     string,
-    { done: Promise<void>; owner: string; script?: string }
+    { landed: Deferred.Deferred<void>; owner: string; script?: string }
   >();
-  /** What waits for a page's mark that is not under way yet. */
-  readonly #markWaits = new Map<string, Set<() => void>>();
+  /** Each page's marks one at a time, in the order asked: a mark's script goes once the one before it landed. */
+  readonly #markTurns = makeKeyedLock<string>();
+  /** The next mark of a page none is under way for, done as it lands, fails, or the page goes: what waits for it. */
+  readonly #markWaits = new Map<string, Deferred.Deferred<void>>();
   /** The page each workspace drove last ({@link DRIVES}), by its id: the one a browser ask is pinned to. */
   readonly #driven = new Map<string, string>();
   /** Each door's closed pages opening again ({@link restore}), by its id: one at a time. */
-  readonly #restoring = new Map<string, Promise<void>>();
+  readonly #restoring = makeJoin<string, void>();
   #watch: Watch | undefined;
 
   constructor(deps: GateDeps) {
@@ -718,15 +766,7 @@ export class Gate {
    * its.
    */
   restore(id: string): Promise<void> {
-    const running = this.#restoring.get(id);
-    if (running) {
-      return running;
-    }
-    const restoring = this.#reopen(id).finally(() =>
-      this.#restoring.delete(id)
-    );
-    this.#restoring.set(id, restoring);
-    return restoring;
+    return this.#restoring.runPromise(id, () => this.#reopen(id));
   }
 
   async #reopen(id: string): Promise<void> {
@@ -767,7 +807,8 @@ export class Gate {
     if (last) {
       this.drove(id, last.targetId);
     }
-    await this.#saving;
+    // Once the saves asked for so far have landed: a turn of its own, empty, behind them.
+    await this.#saving.run(() => Promise.resolve());
     console.info(
       `[browser] ${this.key}: ${id} came back: ${opened.length} of its ${kept.pages.length} page(s) open again`
     );
@@ -784,17 +825,12 @@ export class Gate {
     if (!base) {
       throw new Error(`${this.key} does not run.`);
     }
-    const read = await readWithin(10_000, (signal) =>
-      fetch(`${base}/json/version`, { signal }).then(async (response) =>
-        DevtoolsVersion.parse(await response.json())
-      )
-    );
-    const url =
-      read.kind === "answered" ? read.value.webSocketDebuggerUrl : undefined;
-    if (!url) {
-      throw new Error(`${this.key}'s DevTools did not answer at ${base}.`);
-    }
-    return url;
+    return socketOf(base, this.key);
+  }
+
+  /** A browser of its own for one trace of a page here ({@link GateDeps.traceBrowser}). */
+  traceBrowser(): Promise<TraceBrowser> {
+    return this.#deps.traceBrowser();
   }
 
   /** A connection opened: the browser woken, the watch up, and Chromium's connection for it. */
@@ -852,8 +888,8 @@ export class Gate {
 
   #save(): void {
     const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
-    this.#saving = this.#saving
-      .then(() => writeStateFile(this.#ownersFile(), body, { mode: 0o600 }))
+    this.#saving
+      .run(() => writeStateFile(this.#ownersFile(), body, { mode: 0o600 }))
       .catch((error: unknown) =>
         console.warn(
           `[browser] ${this.key}: who owns its pages was not kept: ${String(error)}`
@@ -928,72 +964,130 @@ export class Gate {
     if (!(owner && session && wire) || before?.owner === owner) {
       return;
     }
-    const mark: { done: Promise<void>; owner: string; script?: string } = {
-      owner,
-      done: Promise.resolve(),
-    };
-    mark.done = (before?.done ?? Promise.resolve())
+    const mark: {
+      landed: Deferred.Deferred<void>;
+      owner: string;
+      script?: string;
+    } = { owner, landed: Deferred.makeUnsafe<void>() };
+    this.#marks.set(page, mark);
+    const marking = Effect.gen(function* () {
       // A page's documents are told of scripts only while its Page domain is on.
-      .then(() => wire.call("Page.enable", {}, session))
-      .then(async () => {
-        if (before?.script) {
-          await wire.call(
-            "Page.removeScriptToEvaluateOnNewDocument",
-            { identifier: before.script },
-            session
-          );
-        }
-        const added = await wire.call(
-          "Page.addScriptToEvaluateOnNewDocument",
-          { source: gatedPageScript(owner), runImmediately: true },
+      yield* wire.request("Page.enable", {}, session);
+      if (before?.script) {
+        yield* wire.request(
+          "Page.removeScriptToEvaluateOnNewDocument",
+          { identifier: before.script },
           session
         );
-        mark.script = text(added.identifier);
-      })
-      .then(
-        () => undefined,
-        (error: unknown) =>
-          console.warn(
-            `[browser] ${this.key}: page ${page} of ${owner} was not marked as its: ${String(error)}`
-          )
+      }
+      const added = yield* wire.request(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: gatedPageScript(owner), runImmediately: true },
+        session
+      );
+      mark.script = text(added.identifier);
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `[browser] ${this.key}: page ${page} of ${owner} was not marked as its: ${error._tag === "Gone" ? error.what : error.message}`
+        )
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#markWaited(page);
+          Deferred.doneUnsafe(mark.landed, Effect.void);
+        })
       )
-      .finally(() => {
-        for (const go of this.#markWaits.get(page) ?? []) {
-          go();
-        }
-        this.#markWaits.delete(page);
-      });
-    this.#marks.set(page, mark);
+    );
+    // Work let go: whatever waits for the mark waits on `landed`.
+    runFork(this.#markTurns.withLock(page, marking));
+  }
+
+  /** What waited for page `page`'s next mark goes on. */
+  #markWaited(page: string): void {
+    const waiting = this.#markWaits.get(page);
+    this.#markWaits.delete(page);
+    if (waiting) {
+      Deferred.doneUnsafe(waiting, Effect.void);
+    }
   }
 
   /**
-   * Whether page `page` carries its owner's mark ({@link #mark}) within `ms`:
-   * a load waits for it, never past that, and does not go without it.
+   * Whether page `page` carries its owner's mark ({@link #mark}): a load
+   * waits for it while the page's session on the watch speaks (core
+   * `boundedWhileLive`: each CDP message it carries), and does not go
+   * without it. Its target closing or detaching first, or a quiet spell
+   * with nothing on its session, answers no.
    */
-  async marked(page: string, ms = MARK_WAIT_MS): Promise<boolean> {
-    const read = await readWithin(ms, (signal) => this.#markOf(page, signal));
-    return read.kind === "answered";
+  marked(page: string): Promise<boolean> {
+    // The promise edge of the wait for a page's mark.
+    return runPromise(
+      boundedWhileLive((alive) =>
+        Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const ended = Deferred.makeUnsafe<never, Gone>();
+            const hearer = {
+              alive,
+              gone: () =>
+                Deferred.doneUnsafe(
+                  ended,
+                  Effect.fail(new Gone({ what: `page ${page}` }))
+                ),
+            };
+            const heard = this.#pageHeard.get(page) ?? new Set();
+            heard.add(hearer);
+            this.#pageHeard.set(page, heard);
+            return { ended, hearer };
+          }),
+          ({ ended }) =>
+            Effect.raceFirst(this.#markOf(page), Deferred.await(ended)),
+          ({ hearer }) =>
+            Effect.sync(() => {
+              const heard = this.#pageHeard.get(page);
+              heard?.delete(hearer);
+              if (heard?.size === 0) {
+                this.#pageHeard.delete(page);
+              }
+            })
+        )
+      ).pipe(
+        Effect.as(true),
+        Effect.catchTag("Unanswered", () => Effect.succeed(false))
+      )
+    );
+  }
+
+  /** A CDP message on the watch's session `session`: the waits on its page hear it. */
+  #pageSpoke(session: string): void {
+    for (const [page, held] of this.#pageSessions) {
+      if (held === session) {
+        for (const hearer of this.#pageHeard.get(page) ?? []) {
+          hearer.alive();
+        }
+        return;
+      }
+    }
+  }
+
+  /** Page `page`'s session on the watch ended: every wait on it ends. */
+  #pageEnded(page: string): void {
+    for (const hearer of [...(this.#pageHeard.get(page) ?? [])]) {
+      hearer.gone();
+    }
   }
 
   /** Page `page`'s mark landing: the one under way, else the next one. */
-  #markOf(page: string, signal: AbortSignal): Promise<void> {
+  #markOf(page: string): Effect.Effect<void> {
     const held = this.#marks.get(page);
     if (held) {
-      return held.done;
+      return Deferred.await(held.landed);
     }
-    return new Promise((resolve) => {
-      let waits = this.#markWaits.get(page);
-      if (!waits) {
-        waits = new Set();
-        this.#markWaits.set(page, waits);
-      }
-      const go = () => {
-        waits?.delete(go);
-        resolve();
-      };
-      waits.add(go);
-      signal.addEventListener("abort", go, { once: true });
-    });
+    let next = this.#markWaits.get(page);
+    if (!next) {
+      next = Deferred.makeUnsafe<void>();
+      this.#markWaits.set(page, next);
+    }
+    return Deferred.await(next);
   }
 
   /**
@@ -1032,7 +1126,8 @@ export class Gate {
   /**
    * Whether a workspace other than `id` holds a connection or a live page
    * here. Chromium's tracing is the whole browser's, whichever page asks:
-   * a trace then would record that workspace's pages.
+   * a trace here would record that workspace's pages, so it runs in a
+   * browser of its own.
    */
   shared(id: string): boolean {
     for (const link of this.#links) {
@@ -1045,11 +1140,11 @@ export class Gate {
     );
   }
 
-  /** Workspace `id` came to the browser (a connection, a page): every other workspace's trace running is cut. */
+  /** Workspace `id` came to the browser (a connection, a page): every other workspace's trace running here moves to a browser of its own. */
   #arrived(id: string): void {
     for (const link of this.#links) {
       if (link.workspace !== id) {
-        link.cutTraces();
+        link.moveTraces();
       }
     }
   }
@@ -1084,9 +1179,8 @@ export class Gate {
     this.#tabPage.delete(targetId);
     this.#pageSessions.delete(targetId);
     this.#marks.delete(targetId);
-    for (const go of this.#markWaits.get(targetId) ?? []) {
-      go();
-    }
+    // A page gone carries no mark: what waited for it ends, `Gone`.
+    this.#pageEnded(targetId);
     this.#markWaits.delete(targetId);
     if (this.#owners.targets[targetId]) {
       delete this.#owners.targets[targetId];
@@ -1150,6 +1244,9 @@ export class Gate {
       watch.wire = wire;
       socket.onmessage = (event) => {
         const message = parse(said(event.data));
+        if (message?.sessionId) {
+          this.#pageSpoke(message.sessionId);
+        }
         if (message && !answered(wire, message)) {
           this.#watched(message, wire, tabsAttached);
         }
@@ -1161,6 +1258,9 @@ export class Gate {
           this.#tabSessions.clear();
           // A mark lives on the watch's session of its page: gone with it,
           // and put on again as the next watch attaches.
+          for (const page of this.#pageSessions.keys()) {
+            this.#pageEnded(page);
+          }
           this.#pageSessions.clear();
           this.#marks.clear();
           // Its connections still open: watched again, so each new tab is
@@ -1217,6 +1317,11 @@ export class Gate {
         const session = text(params.sessionId);
         if (session) {
           this.#tabSessions.delete(session);
+          for (const [page, held] of this.#pageSessions) {
+            if (held === session) {
+              this.#pageEnded(page);
+            }
+          }
         }
         return;
       }
@@ -1282,6 +1387,124 @@ export class Gate {
 }
 
 // ---------------------------------------------------------------------------
+// A page traced in a browser of its own
+
+/**
+ * A call that sets how a session behaves, kept so a twin's session is set
+ * up alike ({@link Link}): a domain turned on or off, or a setting, a script,
+ * a binding or a breakpoint made or taken away, in the domains that keep
+ * them for the session rather than for one document.
+ */
+const STATE =
+  /^(?:\w+\.(?:enable|disable)|(?:Page|Network|Fetch|Emulation|Runtime|Target|Security|Debugger|DOMDebugger|Log|Audits|Performance|Animation)\.(?:set|add|remove|emulate|clear|override)\w*)$/u;
+/** Of those, the calls that change one document or script, gone with the page that held it. */
+const NOT_STATE = new Set([
+  "Page.setDocumentContent",
+  "Debugger.setBreakpoint",
+  "Debugger.setBreakpointOnFunctionCall",
+  "Debugger.setReturnValue",
+  "Debugger.setScriptSource",
+  "Debugger.setVariableValue",
+]);
+/** A state call that adds one thing of many, kept by what it adds; any other keeps one setting, its last call. */
+const ADDS = /\.(?:add\w*|set\w*Breakpoint\w*)$/u;
+/** A state call that takes away what an add made, named by the handle the add was answered with. */
+const REMOVES = /\.remove\w*$/u;
+
+/** A domain's turning on or off, and a setting's verb (`setCacheDisabled`, `clearGeolocationOverride`): what a call's key leaves out. */
+const TOGGLES = /^(?:enable|disable)$/u;
+const SETTING_VERB = /^(?:set|clear|emulate|override)|Override$/gu;
+
+/**
+ * What a state call is kept under: a domain's on or off one key, a setting
+ * one key whatever sets or clears it, an add or a remove one of its own.
+ */
+const stateKey = (method: string, params: Json): string => {
+  const [domain = "", name = ""] = method.split(".");
+  if (TOGGLES.test(name)) {
+    return `${domain}.on`;
+  }
+  if (ADDS.test(method) || REMOVES.test(method)) {
+    return `${method} ${JSON.stringify(params)}`;
+  }
+  return `${domain}.${name.replace(SETTING_VERB, "")}`;
+};
+
+/** One state call kept, and the handle its answer named when it adds. */
+interface StateCall {
+  handle?: string;
+  method: string;
+  params: Json;
+}
+
+/** The handle an add's answer names: a script's identifier, a breakpoint's id. */
+const handleOf = (result: Json): string | undefined =>
+  text(result.identifier) ?? text(result.breakpointId);
+
+/** A remove's params with each handle it names as `handles` has it in the other browser. */
+const handlesIn = (params: Json, handles: ReadonlyMap<string, string>): Json =>
+  Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [
+      key,
+      typeof value === "string" ? (handles.get(value) ?? value) : value,
+    ])
+  );
+
+/** `data` with each id of `pairs` written as its pair: Chromium's ids are 32 hex digits, each its own. */
+const swapped = (data: string, pairs: Iterable<readonly [string, string]>) => {
+  let out = data;
+  for (const [from, to] of pairs) {
+    out = out.replaceAll(from, to);
+  }
+  return out;
+};
+
+/**
+ * One of the agent's pages traced in a browser of its own: its twin there,
+ * a page of that browser opened on the address the page is on, and a
+ * session there for each of the agent's sessions on the page, set up with
+ * the state calls the agent made on it ({@link STATE}). While the twin
+ * stands for the page, every call the agent makes on those sessions goes to
+ * the twin, its target, session and frame ids written as the twin's, and
+ * what the twin says comes back written as the page's; a state call goes to
+ * the page here too, so the page is set as the agent set it when it goes
+ * on. Its frames' and workers' sessions are the twin's own, passed as they
+ * are.
+ */
+interface Twin {
+  /** Each twin session's agent session. */
+  readonly agents: Map<string, string>;
+  browser?: TraceBrowser;
+  /** Each session of the twin's own frames and workers, and the session it was attached under. */
+  readonly children: Map<string, string>;
+  /** The agent's IO.close of the trace's stream: once answered, the trace is done. */
+  closing?: number;
+  ended: boolean;
+  /** Each handle the agent's adds were answered with here, as the trace's browser has it. */
+  readonly handles: Map<string, string>;
+  /** Whether the twin stands for the page: what this browser says of the page's sessions is dropped. */
+  live: boolean;
+  /** The agent's page, in this browser. */
+  readonly page: string;
+  /** The agent's calls sent to the twin and not answered yet, and the session each was on. */
+  readonly pending: Map<number, string | undefined>;
+  /** The agent's IO.read calls to the twin: their data passes as it came. */
+  readonly reads: Set<number>;
+  /** Done once the twin stands for the page, with why when it never will. */
+  readonly ready: Deferred.Deferred<string | undefined>;
+  /** Each of the agent's sessions of the page, and its twin's session. */
+  readonly sessions: Map<string, string>;
+  socket?: WebSocket;
+  /** The agent's call that starts the trace in the twin: its refusal ends the twin. */
+  start?: number;
+  /** The trace's data stream, as `Tracing.tracingComplete` named it. */
+  stream?: string;
+  /** The page's twin, in the trace's browser. */
+  twin?: string;
+  wire?: CdpCalls;
+}
+
+// ---------------------------------------------------------------------------
 // One agent's connection
 
 /**
@@ -1296,7 +1519,7 @@ class Link {
   #up: WebSocket | undefined;
   #wire: CdpCalls | undefined;
   #queue: string[] = [];
-  #chain: Promise<void> = Promise.resolve();
+  readonly #chain = makeLock();
   /** The agent asked for targets' news, and through which filter. */
   #discover: Filter[] | undefined;
   /** The agent asked to be attached to new targets, and through which filter. */
@@ -1316,10 +1539,22 @@ class Link {
   readonly #goes = new Map<number, string>();
   /** The agent's calls whose answers the gate reads or narrows. */
   readonly #asked = new Map<number, Cdp>();
-  /** Sessions the agent traces on now. */
-  readonly #tracing = new Set<string>();
-  /** Sessions whose trace the gate cut: their trace's events are dropped, their `Tracing.end` refused. */
-  readonly #traceCut = new Set<string>();
+  /** The session each of the agent's sessions was attached under: a page's under its tab, a frame's under its page. */
+  readonly #parents = new Map<string, string>();
+  /** Each of the agent's sessions' state calls ({@link STATE}), in the order last made: what a twin's session is set up with. */
+  readonly #states = new Map<string, Map<string, StateCall>>();
+  /** The agent's adds sent here, by call id: the handle each answer names is kept with it. */
+  readonly #stateAsked = new Map<number, StateCall>();
+  /** The sessions the agent traces on in place, and the params it started each with. */
+  readonly #tracing = new Map<string, Json>();
+  /** Sessions whose trace in place the gate ended as another workspace came: what this browser recorded is dropped unread. */
+  readonly #dropTrace = new Set<string>();
+  /** Sessions whose trace was moving to a browser of its own as that browser failed, and why: their `Tracing.end` is refused with it. */
+  readonly #lost = new Map<string, string>();
+  /** Each of the agent's pages traced in a browser of its own, by its target id. */
+  readonly #twins = new Map<string, Twin>();
+  /** The twin each of the agent's sessions goes through while its page is traced there. */
+  readonly #routed = new Map<string, Twin>();
   /** Loopback origins the agent entered by an `artifact_browse` address: the hub's previews there, which it loads again by any path. */
   readonly #entered = new Set<string>();
 
@@ -1370,6 +1605,7 @@ class Link {
     this.#socket = undefined;
     this.#up?.close();
     this.#gate.detachLink(this);
+    this.#twinsDown();
   }
 
   close(code: number, why: string): void {
@@ -1378,6 +1614,7 @@ class Link {
     socket?.close(code, reason(why));
     this.#up?.close();
     this.#gate.detachLink(this);
+    this.#twinsDown();
   }
 
   #send(message: Cdp | string): void {
@@ -1397,8 +1634,8 @@ class Link {
   // -- agent → browser -------------------------------------------------------
 
   #take(data: string): void {
-    this.#chain = this.#chain
-      .then(() => this.#fromAgent(data))
+    this.#chain
+      .run(() => this.#fromAgent(data))
       .catch((error: unknown) =>
         console.warn(
           `[browser] ${this.#gate.key}: a message of workspace ${this.workspace} was dropped: ${String(error)}`
@@ -1411,13 +1648,29 @@ class Link {
     if (!(message && typeof message.id === "number" && message.method)) {
       return;
     }
-    const why = (await this.#refusal(message)) ?? this.#traced(message);
+    const why = await this.#refusal(message);
     if (why) {
       // A refusal of what the agent asked, so it can say CawCo was wrong.
       this.#refuse(message, withFeedbackLine(why));
       return;
     }
-    if (!message.sessionId && (await this.#answeredHere(message))) {
+    const kept = this.#record(message);
+    const { sessionId } = message;
+    let twin = sessionId ? this.#routed.get(sessionId) : undefined;
+    if (twin) {
+      // Behind the twin standing up: a twin that never stands leaves its
+      // sessions here.
+      await runPromise(Deferred.await(twin.ready));
+      twin = sessionId ? this.#routed.get(sessionId) : undefined;
+    }
+    if (twin) {
+      await this.#throughTwin(twin, message, kept);
+      return;
+    }
+    if (sessionId && (await this.#traced(message))) {
+      return;
+    }
+    if (!sessionId && (await this.#answeredHere(message))) {
       return;
     }
     // A load of one of its pages goes once the page carries its owner's
@@ -1451,38 +1704,566 @@ class Link {
   }
 
   /**
-   * Keeps which of the agent's sessions trace: a trace starts only while no
-   * other workspace is in the browser ({@link Gate.shared}), and the end of
-   * one the gate cut is refused, its data already dropped.
+   * Keeps each of the agent's sessions' state calls ({@link STATE}): the last
+   * of each setting and every add not taken away, each where its key was
+   * first made, so a setting a domain needs stays after the domain's turning
+   * on as the agent made them. Answers the call kept, whose answer's handle
+   * is kept with it.
    */
-  #traced(message: Cdp): string | undefined {
-    const session = message.sessionId ?? "";
-    if (message.method === "Tracing.start") {
-      if (this.#gate.shared(this.workspace)) {
-        return GATE_WORDS.traceShared;
+  #record(message: Cdp): StateCall | undefined {
+    const { method = "", params = {}, sessionId } = message;
+    if (!(sessionId && STATE.test(method)) || NOT_STATE.has(method)) {
+      return;
+    }
+    let calls = this.#states.get(sessionId);
+    if (!calls) {
+      calls = new Map();
+      this.#states.set(sessionId, calls);
+    }
+    if (REMOVES.test(method)) {
+      const named = new Set(Object.values(params));
+      for (const [key, call] of calls) {
+        if (call.handle && named.has(call.handle)) {
+          calls.delete(key);
+          return;
+        }
       }
-      this.#traceCut.delete(session);
-      this.#tracing.add(session);
-    } else if (message.method === "Tracing.end") {
-      if (this.#traceCut.has(session)) {
-        return GATE_WORDS.traceCut;
+    }
+    const call: StateCall = { method, params };
+    calls.set(stateKey(method, params), call);
+    if (ADDS.test(method)) {
+      this.#stateAsked.set(message.id ?? 0, call);
+    }
+    return call;
+  }
+
+  /** The agent's page session `session` is, or is under. */
+  #pageOf(session: string): string | undefined {
+    let at: string | undefined = session;
+    while (at) {
+      const target = this.#sessionTargets.get(at);
+      if (target && this.#gate.info(target)?.type === "page") {
+        return target;
       }
-      this.#tracing.delete(session);
+      at = this.#parents.get(at);
     }
   }
 
-  /** Another workspace came to the browser: every trace of this agent's is ended, and what it recorded never reaches it. */
-  cutTraces(): void {
-    for (const session of this.#tracing) {
-      this.#traceCut.add(session);
-      this.#wire?.call("Tracing.end", {}, session).catch(() => undefined);
+  /** The twin standing for the page session `session` is of, or is under, when one does. */
+  #twinAbove(session: string): Twin | undefined {
+    let at: string | undefined = session;
+    while (at) {
+      const twin = this.#routed.get(at);
+      if (twin) {
+        return twin;
+      }
+      at = this.#parents.get(at);
     }
-    if (this.#tracing.size > 0) {
+  }
+
+  /**
+   * A trace the agent starts or ends on one of its sessions: in place while
+   * no other workspace is in the browser ({@link Gate.shared}), else in a
+   * browser of its own ({@link #twinUp}); the end of one whose move failed
+   * is refused with why. True when it was answered here.
+   */
+  async #traced(message: Cdp): Promise<boolean> {
+    const session = message.sessionId ?? "";
+    if (message.method === "Tracing.start") {
+      this.#lost.delete(session);
+      if (!this.#gate.shared(this.workspace)) {
+        this.#tracing.set(session, message.params ?? {});
+        return false;
+      }
+      const page = this.#pageOf(session);
+      const why = page ? await this.#twinUp(page) : TRACE_WORDS.noPage;
+      const twin = page ? this.#twins.get(page) : undefined;
+      if (why || !twin) {
+        this.#refuse(
+          message,
+          withFeedbackLine(TRACE_WORDS.notStarted(why ?? TRACE_WORDS.stopped))
+        );
+        return true;
+      }
+      await this.#throughTwin(twin, message, undefined);
+      return true;
+    }
+    if (message.method === "Tracing.end") {
+      const lost = this.#lost.get(session);
+      if (lost) {
+        this.#lost.delete(session);
+        this.#refuse(message, withFeedbackLine(TRACE_WORDS.lost(lost)));
+        return true;
+      }
+      this.#tracing.delete(session);
+    }
+    return false;
+  }
+
+  /**
+   * Another workspace came to the browser: each trace of this agent's
+   * running in place ends here, what it recorded dropped unread, and goes
+   * on in a browser of its own, started again there with the params the
+   * agent gave it once the page's twin has loaded the page.
+   */
+  moveTraces(): void {
+    for (const [session, params] of this.#tracing) {
+      this.#tracing.delete(session);
+      this.#dropTrace.add(session);
+      this.#wire?.post("Tracing.end", {}, session);
+      const page = this.#pageOf(session);
+      if (!page) {
+        this.#lost.set(session, TRACE_WORDS.noPage);
+        continue;
+      }
       console.info(
-        `[browser] ${this.#gate.key}: workspace ${this.workspace}'s trace was cut: another session of the project came to the browser`
+        `[browser] ${this.#gate.key}: workspace ${this.workspace}'s trace moves to a browser of its own: another session of the project came to the browser`
+      );
+      // Work let go: the agent's calls on the page wait on the twin's `ready`.
+      this.#twinUp(page, { params, session }).catch((error: unknown) =>
+        console.warn(
+          `[browser] ${this.#gate.key}: workspace ${this.workspace}'s trace did not move: ${String(error)}`
+        )
       );
     }
-    this.#tracing.clear();
+  }
+
+  /**
+   * Page `page` traced in a browser of its own ({@link Twin}): every
+   * session of the agent's on it goes through the twin from now, and its
+   * calls wait until the twin stands. With `restart`, the trace that ran
+   * here on that session starts again there with its params. Answers why
+   * it did not stand, its sessions left here and the browser removed.
+   */
+  async #twinUp(
+    page: string,
+    restart?: { params: Json; session: string }
+  ): Promise<string | undefined> {
+    const twin: Twin = {
+      agents: new Map(),
+      children: new Map(),
+      ended: false,
+      handles: new Map(),
+      live: false,
+      page,
+      pending: new Map(),
+      reads: new Set(),
+      ready: Deferred.makeUnsafe<string | undefined>(),
+      sessions: new Map(),
+    };
+    this.#twins.set(page, twin);
+    const sessions = [...this.#sessionTargets]
+      .filter(([, target]) => target === page)
+      .map(([session]) => session);
+    for (const session of sessions) {
+      this.#routed.set(session, twin);
+    }
+    try {
+      await this.#twinStand(twin, sessions, restart);
+      Deferred.doneUnsafe(twin.ready, Effect.succeed(undefined));
+      console.info(
+        `[browser] ${this.#gate.key}: workspace ${this.workspace}'s page ${page} is traced in a browser of its own, as ${twin.twin}`
+      );
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (restart) {
+        this.#lost.set(restart.session, why);
+      }
+      await this.#twinDown(twin);
+      Deferred.doneUnsafe(twin.ready, Effect.succeed(why));
+      console.warn(
+        `[browser] ${this.#gate.key}: workspace ${this.workspace}'s page ${page} got no browser of its own to trace in: ${why}`
+      );
+      return why;
+    }
+  }
+
+  /** The twin of `twin`'s page made and set up: the browser, its page on the page's address, and a session there for each of `sessions`. */
+  async #twinStand(
+    twin: Twin,
+    sessions: readonly string[],
+    restart: { params: Json; session: string } | undefined
+  ): Promise<void> {
+    const browser = await this.#gate.traceBrowser();
+    twin.browser = browser;
+    if (twin.ended) {
+      await browser.close();
+      throw new Error(GATE_WORDS.stopped);
+    }
+    const socket = await dial(
+      await socketOf(browser.devtools, "The trace's browser")
+    );
+    twin.socket = socket;
+    const wire = gateCalls(socket);
+    twin.wire = wire;
+    socket.onmessage = (event) => this.#fromTwin(twin, said(event.data));
+    socket.onclose = () => {
+      wire.fail(TRACE_WORDS.stopped);
+      this.#letTwinGo(twin);
+    };
+    if (twin.ended) {
+      socket.close();
+      throw new Error(GATE_WORDS.stopped);
+    }
+    const made = await wire.call("Target.createTarget", { url: BLANK });
+    twin.twin = text(made.targetId);
+    const own = text(
+      (
+        await wire.call("Target.attachToTarget", {
+          targetId: twin.twin,
+          flatten: true,
+        })
+      ).sessionId
+    );
+    if (!(twin.twin && own)) {
+      throw new Error("The trace's browser opened no page.");
+    }
+    // Marked as the agent's from its first document, as its pages here are
+    // (Gate `#mark`): the dashboard it loads names its owner.
+    await wire.call("Page.enable", {}, own);
+    await wire.call(
+      "Page.addScriptToEvaluateOnNewDocument",
+      { source: gatedPageScript(this.workspace), runImmediately: true },
+      own
+    );
+    for (const session of sessions) {
+      await this.#twinSession(twin, session);
+    }
+    // The twin stands for the page from here: the agent is told the
+    // page's contexts are gone, as a navigation tells it, and its sessions
+    // are set up there as it set them up here.
+    twin.live = true;
+    for (const session of sessions) {
+      this.#send({
+        method: "Runtime.executionContextsCleared",
+        params: {},
+        sessionId: session,
+      });
+      await this.#replay(twin, session);
+    }
+    const url = this.#gate.info(twin.page)?.url;
+    if (url && url !== BLANK) {
+      await wire.call("Page.navigate", { url }, own);
+    }
+    const tracing = restart && twin.sessions.get(restart.session);
+    if (restart && tracing) {
+      await wire.call("Tracing.start", restart.params, tracing);
+    }
+  }
+
+  /** A session of the twin's for the agent's session `session` of its page. */
+  async #twinSession(twin: Twin, session: string): Promise<void> {
+    const attached = await twin.wire?.call("Target.attachToTarget", {
+      targetId: twin.twin,
+      flatten: true,
+    });
+    const id = text(attached?.sessionId);
+    if (!id) {
+      throw new Error("The trace's browser gave its page no session.");
+    }
+    twin.sessions.set(session, id);
+    twin.agents.set(id, session);
+    this.#routed.set(session, twin);
+  }
+
+  /** The state calls the agent made on `session`, made again on its twin's session, each add's handle kept as the twin has it. */
+  async #replay(twin: Twin, session: string): Promise<void> {
+    const there = twin.sessions.get(session);
+    for (const call of this.#states.get(session)?.values() ?? []) {
+      const params = REMOVES.test(call.method)
+        ? handlesIn(call.params, twin.handles)
+        : call.params;
+      const answer = await twin.wire
+        ?.call(call.method, params, there)
+        .catch((error: unknown) => {
+          console.info(
+            `[browser] ${this.#gate.key}: ${call.method} was not made again on a trace's page: ${String(error)}`
+          );
+        });
+      const handle = answer ? handleOf(answer) : undefined;
+      if (call.handle && handle) {
+        twin.handles.set(call.handle, handle);
+      }
+    }
+  }
+
+  /**
+   * One of the agent's calls on a session the twin stands for: to the twin,
+   * written as its ids are, a state call to the page here too ({@link
+   * #addBoth} for an add, whose handle the agent knows as this browser's).
+   */
+  async #throughTwin(
+    twin: Twin,
+    message: Cdp,
+    kept: StateCall | undefined
+  ): Promise<void> {
+    const session = message.sessionId ?? "";
+    const method = message.method ?? "";
+    const id = message.id ?? 0;
+    const own = twin.sessions.get(session);
+    let params = message.params ?? {};
+    if (own && STATE.test(method) && !NOT_STATE.has(method)) {
+      if (ADDS.test(method)) {
+        await this.#addBoth(twin, message, own, kept);
+        return;
+      }
+      this.#wire?.post(method, params, session);
+      if (REMOVES.test(method)) {
+        params = handlesIn(params, twin.handles);
+      }
+    }
+    if (method === "IO.read") {
+      twin.reads.add(id);
+    } else if (
+      method === "IO.close" &&
+      twin.stream &&
+      text(params.handle) === twin.stream
+    ) {
+      twin.closing = id;
+    } else if (method === "Tracing.start") {
+      twin.start = id;
+    }
+    twin.pending.set(id, session);
+    const out = { ...message, params, ...(own ? { sessionId: own } : {}) };
+    twin.socket?.send(
+      swapped(JSON.stringify(out), [[twin.page, twin.twin ?? twin.page]])
+    );
+    if (own && DRIVES.test(method)) {
+      this.#gate.drove(this.workspace, twin.page);
+    }
+  }
+
+  /** An add made on the page here and on its twin: answered as this browser answered it, the twin's handle kept beside it. */
+  async #addBoth(
+    twin: Twin,
+    message: Cdp,
+    own: string,
+    kept: StateCall | undefined
+  ): Promise<void> {
+    const method = message.method ?? "";
+    const params = message.params ?? {};
+    this.#stateAsked.delete(message.id ?? 0);
+    const [here, there] = await Promise.allSettled([
+      this.#wire?.call(method, params, message.sessionId) ?? {},
+      twin.wire?.call(method, params, own) ?? {},
+    ]);
+    if (here.status === "rejected" || there.status === "rejected") {
+      const failed = here.status === "rejected" ? here : there;
+      this.#refuse(
+        message,
+        failed.status === "rejected" && failed.reason instanceof Error
+          ? failed.reason.message
+          : String(failed)
+      );
+      return;
+    }
+    const handle = handleOf(here.value);
+    const theirs = handleOf(there.value);
+    if (kept) {
+      kept.handle = handle;
+    }
+    if (handle && theirs) {
+      twin.handles.set(handle, theirs);
+    }
+    this.#send({
+      id: message.id,
+      result: here.value,
+      ...(message.sessionId ? { sessionId: message.sessionId } : {}),
+    });
+  }
+
+  /**
+   * What the twin's browser says: an answer to one of the agent's calls,
+   * or an event of one of the twin's sessions, written as the page's ids;
+   * a trace's data as it came. The twin goes once the trace it ran is
+   * read, refused, or its page gone.
+   */
+  #fromTwin(twin: Twin, data: string): void {
+    const message = parse(data);
+    if (!message || (twin.wire && answered(twin.wire, message))) {
+      return;
+    }
+    const back = new Map(twin.agents);
+    if (twin.twin) {
+      back.set(twin.twin, twin.page);
+    }
+    const agent = message.sessionId
+      ? (twin.agents.get(message.sessionId) ??
+        (twin.children.has(message.sessionId) ? message.sessionId : undefined))
+      : undefined;
+    if (typeof message.id === "number") {
+      this.#twinAnswered(twin, message, agent, swapped(data, back));
+      return;
+    }
+    if (!message.sessionId) {
+      this.#twinBrowserEvent(twin, message);
+      return;
+    }
+    if (!agent) {
+      return;
+    }
+    this.#twinChildren(twin, message, agent);
+    if (message.method?.startsWith("Tracing.")) {
+      const stream = text(message.params?.stream);
+      if (message.method === "Tracing.tracingComplete") {
+        twin.stream = stream;
+      }
+      this.#send({ ...message, sessionId: agent });
+      if (message.method === "Tracing.tracingComplete" && !stream) {
+        this.#letTwinGo(twin);
+      }
+      return;
+    }
+    this.#send(swapped(data, back));
+  }
+
+  /** The twin's answer to one of the agent's calls: a read's data as it came; the twin goes once the trace's stream is closed or its start refused. */
+  #twinAnswered(
+    twin: Twin,
+    message: Cdp,
+    agent: string | undefined,
+    written: string
+  ): void {
+    const id = message.id ?? 0;
+    twin.pending.delete(id);
+    if (twin.reads.delete(id)) {
+      this.#send({ ...message, ...(agent ? { sessionId: agent } : {}) });
+    } else {
+      this.#send(written);
+    }
+    if (id === twin.closing || (id === twin.start && message.error)) {
+      this.#letTwinGo(twin);
+    }
+  }
+
+  /** An event at the twin's browser's level: the twin goes with its page. */
+  #twinBrowserEvent(twin: Twin, message: Cdp): void {
+    const params = message.params ?? {};
+    const detached =
+      message.method === "Target.detachedFromTarget" &&
+      twin.agents.has(text(params.sessionId) ?? "");
+    const crashed =
+      message.method === "Target.targetCrashed" &&
+      text(params.targetId) === twin.twin;
+    if (detached || crashed) {
+      this.#letTwinGo(twin);
+    }
+  }
+
+  /** The twin's frames and workers, as its sessions are attached and let go: the agent's, under `agent`. */
+  #twinChildren(twin: Twin, message: Cdp, agent: string): void {
+    const params = message.params ?? {};
+    const child = text(params.sessionId);
+    if (!(child && message.sessionId)) {
+      return;
+    }
+    if (message.method === "Target.attachedToTarget") {
+      twin.children.set(child, message.sessionId);
+      this.#routed.set(child, twin);
+      this.#sessions.add(child);
+      this.#parents.set(child, agent);
+      if (isInfo(params.targetInfo)) {
+        this.#sessionTargets.set(child, params.targetInfo.targetId);
+      }
+    } else if (message.method === "Target.detachedFromTarget") {
+      twin.children.delete(child);
+      this.#forgetSession(child);
+    }
+  }
+
+  /** {@link #twinDown}, let go: said in the log when it fails. */
+  #letTwinGo(twin: Twin): void {
+    this.#twinDown(twin).catch((error: unknown) =>
+      console.warn(
+        `[browser] ${this.#gate.key}: a trace's browser of workspace ${this.workspace} was not removed: ${String(error)}`
+      )
+    );
+  }
+
+  /**
+   * The twin gone: its browser and its copy of the sign-ins removed, the
+   * agent told its frames and workers there are gone and its calls there
+   * unanswered failed, and the page's sessions here again, the page loaded
+   * on the address the twin was on, so it goes on where the twin left off.
+   */
+  async #twinDown(twin: Twin): Promise<void> {
+    if (twin.ended) {
+      return;
+    }
+    twin.ended = true;
+    if (this.#twins.get(twin.page) === twin) {
+      this.#twins.delete(twin.page);
+    }
+    const info =
+      twin.live && twin.twin
+        ? await twin.wire
+            ?.call("Target.getTargetInfo", { targetId: twin.twin })
+            .catch((): Json => ({}))
+        : undefined;
+    const url = isInfo(info?.targetInfo) ? info.targetInfo.url : undefined;
+    for (const [child, parent] of twin.children) {
+      this.#send({
+        method: "Target.detachedFromTarget",
+        params: { sessionId: child },
+        sessionId: twin.agents.get(parent) ?? parent,
+      });
+      this.#forgetSession(child);
+    }
+    for (const [id, session] of twin.pending) {
+      this.#send({
+        id,
+        error: { code: REFUSED, message: TRACE_WORDS.stopped },
+        ...(session ? { sessionId: session } : {}),
+      });
+    }
+    for (const session of twin.sessions.keys()) {
+      this.#routed.delete(session);
+      if (twin.live) {
+        this.#send({
+          method: "Runtime.executionContextsCleared",
+          params: {},
+          sessionId: session,
+        });
+      }
+    }
+    for (const [session, routed] of this.#routed) {
+      if (routed === twin) {
+        this.#routed.delete(session);
+      }
+    }
+    twin.socket?.close();
+    await twin.browser?.close();
+    const back = [...twin.sessions.keys()].find((session) =>
+      this.#sessions.has(session)
+    );
+    if (twin.live && url && back && this.#socket) {
+      await this.#wire
+        ?.call("Page.navigate", { url }, back)
+        .catch((error: unknown) =>
+          console.info(
+            `[browser] ${this.#gate.key}: a traced page of workspace ${this.workspace} did not open again on ${url}: ${String(error)}`
+          )
+        );
+    }
+    console.info(
+      `[browser] ${this.#gate.key}: workspace ${this.workspace}'s trace of page ${twin.page} is done, its browser removed`
+    );
+  }
+
+  /** Every twin of this connection gone: the connection is. */
+  #twinsDown(): void {
+    for (const twin of this.#twins.values()) {
+      this.#letTwinGo(twin);
+    }
+  }
+
+  /** Session `session` is gone: nothing of it is kept. */
+  #forgetSession(session: string): void {
+    this.#sessions.delete(session);
+    this.#sessionTargets.delete(session);
+    this.#parents.delete(session);
+    this.#states.delete(session);
+    this.#routed.delete(session);
   }
 
   /** Why the gate refuses `message`, or nothing when it goes on. */
@@ -1642,6 +2423,7 @@ class Link {
         this.#asked.set(message.id ?? 0, message);
         return false;
       }
+      case "Target.attachToTarget":
       case "Target.createBrowserContext":
       case "Target.getTargets":
       case "Target.getBrowserContexts":
@@ -1681,10 +2463,18 @@ class Link {
       return;
     }
     if (typeof message.id === "number") {
+      const kept = this.#stateAsked.get(message.id);
+      this.#stateAsked.delete(message.id);
+      if (kept && message.result) {
+        kept.handle = handleOf(message.result);
+      }
       const asked = this.#asked.get(message.id);
       this.#asked.delete(message.id);
       if (asked && message.result) {
         this.#read(asked, message.result);
+        if (this.#twinAttached(asked, message)) {
+          return;
+        }
         this.#send(message);
         return;
       }
@@ -1699,26 +2489,87 @@ class Link {
     this.#browserEvent(message, params, data);
   }
 
-  /** An event of one of the agent's sessions: its children are the agent's too. */
+  /**
+   * An event of one of the agent's sessions: its children are the agent's
+   * too. What a trace the gate ended here recorded is dropped, its stream
+   * closed unread; what a page says while its twin stands for it is the
+   * twin's to say.
+   */
   #sessionEvent(message: Cdp, params: Json, data: string): void {
     const session = message.sessionId ?? "";
-    if (
-      !this.#sessions.has(session) ||
-      (this.#traceCut.has(session) && message.method?.startsWith("Tracing."))
-    ) {
+    if (!this.#sessions.has(session)) {
       return;
     }
     const child = text(params.sessionId);
     if (child && message.method === "Target.attachedToTarget") {
       this.#sessions.add(child);
+      this.#parents.set(child, session);
       if (isInfo(params.targetInfo)) {
         this.#sessionTargets.set(child, params.targetInfo.targetId);
       }
     } else if (child && message.method === "Target.detachedFromTarget") {
-      this.#sessions.delete(child);
-      this.#sessionTargets.delete(child);
+      this.#gone(child);
+    }
+    if (
+      this.#dropTrace.has(session) &&
+      message.method?.startsWith("Tracing.")
+    ) {
+      const stream = text(params.stream);
+      if (message.method === "Tracing.tracingComplete") {
+        this.#dropTrace.delete(session);
+        if (stream) {
+          this.#wire?.post("IO.close", { handle: stream }, session);
+        }
+      }
+      return;
+    }
+    if (this.#twinAbove(session)?.live) {
+      return;
     }
     this.#send(data);
+  }
+
+  /**
+   * Session `session` here is gone: forgotten, and the twin of its page
+   * lets its session for it go, the twin itself once it stands for none.
+   */
+  #gone(session: string): void {
+    const twin = this.#routed.get(session);
+    this.#forgetSession(session);
+    const there = twin?.sessions.get(session);
+    if (!(twin && there)) {
+      return;
+    }
+    twin.sessions.delete(session);
+    twin.agents.delete(there);
+    twin.wire?.post("Target.detachFromTarget", { sessionId: there });
+    if (twin.sessions.size === 0) {
+      this.#letTwinGo(twin);
+    }
+  }
+
+  /**
+   * The answer to the agent's attach to a page a twin stands for: held
+   * until the twin has a session for the new one, then given. True when it
+   * is held.
+   */
+  #twinAttached(asked: Cdp, answer: Cdp): boolean {
+    const twin =
+      asked.method === "Target.attachToTarget"
+        ? this.#twins.get(text(asked.params?.targetId) ?? "")
+        : undefined;
+    const session = text(answer.result?.sessionId);
+    if (!(twin?.live && session) || twin.ended) {
+      return false;
+    }
+    this.#twinSession(twin, session)
+      .catch((error: unknown) =>
+        console.info(
+          `[browser] ${this.#gate.key}: a session of workspace ${this.workspace} stays on its page here, not its twin: ${String(error)}`
+        )
+      )
+      .finally(() => this.#send(answer));
+    return true;
   }
 
   /** An event at the browser's level: the Target domain's, as far as the agent may see; nothing else speaks for one page. */
@@ -1765,10 +2616,10 @@ class Link {
     target: string | undefined,
     data: string
   ): void {
-    if (!(session && this.#sessions.delete(session))) {
+    if (!(session && this.#sessions.has(session))) {
       return;
     }
-    this.#sessionTargets.delete(session);
+    this.#gone(session);
     if (target) {
       this.#attached.delete(target);
     }

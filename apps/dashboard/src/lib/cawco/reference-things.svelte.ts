@@ -1,11 +1,13 @@
 /**
  * The things a written word names beyond sessions and artifacts (core
  * references.ts): a project, a task and its to-do, a session's plan and its
- * step, a routine, and a machine, as their chips read them: what each is
+ * step, a routine, a machine, and a workspace and a commit or a file in
+ * one, as their chips read them: what each is
  * called, its state, the lines its peek says, and where a press opens it.
  *
  * What this browser holds is read at once (the store's projects, machines
- * and plans). What it doesn't (a task, a routine, another session's plan)
+ * and plans). What it doesn't (a task, a routine, another session's plan,
+ * the work item a commit or a file was made in, where a workspace opens)
  * is asked of the hub once and kept for this tab, read again when the hub
  * says its project's tasks moved. A thing the hub holds no longer is null,
  * and its chip is its label alone (the registry's rule).
@@ -14,11 +16,17 @@
 import { machineLabel } from "@cawco/core/machine-names";
 import { isOneOf } from "@cawco/core/one-of";
 import type { SessionPlan } from "@cawco/core/plan";
-import { type ReferenceKind, referenceParts } from "@cawco/core/references";
+import {
+  commitReference,
+  fileReference,
+  type ReferenceKind,
+  referenceParts,
+} from "@cawco/core/references";
 import { planWords } from "@cawco/core/words/plan";
 import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
+import { conversationHref } from "./links";
 import { planProgress } from "./plan";
 import { readTask, stageLabel, type TaskView } from "./project-tasks";
 import { boardStore } from "./stores/board.svelte";
@@ -36,6 +44,9 @@ const THING_KINDS = [
   "routine",
   "project",
   "machine",
+  "workspace",
+  "commit",
+  "file",
 ] as const satisfies readonly ReferenceKind[];
 export type ThingKind = (typeof THING_KINDS)[number];
 
@@ -52,7 +63,8 @@ export const isThingKind = (kind: ReferenceKind): kind is ThingKind =>
 type ThingPlace =
   | { href: string; task?: Beside }
   | { plan: string; step?: string }
-  | { machines: string };
+  | { machines: string }
+  | { artifact: string };
 
 /** A thing as its chip reads it. */
 export interface Thing {
@@ -74,6 +86,7 @@ type Routine = Awaited<ReturnType<typeof readRoutine>>;
 const answeredTasks = new SvelteMap<string, TaskView | null>();
 const answeredPlans = new SvelteMap<string, SessionPlan | null>();
 const answeredRoutines = new SvelteMap<string, Routine | null>();
+const answeredItems = new SvelteMap<string, WorkItem | null>();
 const asking = new Set<string>();
 
 /** Asks once and keeps the answer in `answered` under `key`; a refusal keeps null, an unreached hub is asked again next time. */
@@ -109,6 +122,85 @@ const taskOf = (project: string, task: string): TaskView | null | undefined => {
   return askOnce(answeredTasks, `task:${project}/${task}@${moved}`, () =>
     readTask(project, task)
   );
+};
+
+/** A work item as the hub answers it. */
+const readItem = (id: string) =>
+  hubData(hub.api["work-items"]({ id }).get(), statusOf);
+type WorkItem = Awaited<ReturnType<typeof readItem>>;
+
+/** Where a workspace's chip opens, as the hub answers it for any tree a workspace id names (places.ts `opensOf`). */
+const readOpens = (id: string) =>
+  hubData(hub.api.workspaces({ id }).opens.get(), statusOf);
+type Opens = Awaited<ReturnType<typeof readOpens>>;
+const answeredOpens = new SvelteMap<string, Opens | null>();
+
+/**
+ * What is named in work item `item`'s place, the writer's label its name
+ * (a commit's subject, a file's path, a workspace as the writer says it):
+ * the item's title its peek, and a press opens the session that did it.
+ */
+const inItem = (item: WorkItem): Thing => ({
+  label: "",
+  state: null,
+  peek: [item.title],
+  place: {
+    href: conversationHref(item.instanceId, boardStore.instanceIndex),
+  },
+});
+
+/**
+ * What a workspace's chip opens, the writer's label its name: the session
+ * of the work item newest in it, the session working where it is (a place,
+ * a place's stage clone), its artifact (a design folder), or the machine
+ * it is on (one no session works in).
+ */
+const opened = (opens: Opens): Thing => {
+  switch (opens.kind) {
+    case "item":
+      return inItem(opens.item);
+    case "session":
+      return {
+        label: "",
+        state: null,
+        peek: [],
+        place: {
+          href: conversationHref(opens.instanceId, boardStore.instanceIndex),
+        },
+      };
+    case "artifact":
+      return {
+        label: "",
+        state: null,
+        peek: [],
+        place: { artifact: opens.artifactId },
+      };
+    case "machine": {
+      const machine = boardStore.machines.find(
+        (one) => one.machineId === opens.machineId
+      );
+      return {
+        label: "",
+        state: null,
+        peek: machine ? [machineLabel(machine.hostname)] : [],
+        place: { machines: opens.machineId },
+      };
+    }
+    default:
+      return opens satisfies never;
+  }
+};
+
+/** What workspace `id`'s chip opens ({@link opened}): undefined while asked, null when the hub holds no such workspace. */
+const workspaceThing = (id: string): Thing | null | undefined => {
+  const opens = askOnce(answeredOpens, `workspace:${id}`, () => readOpens(id));
+  return opens && opened(opens);
+};
+
+/** What is named in place `place` (a commit's, a file's): a work item's own id, else a workspace's ({@link workspaceThing}). */
+const inPlace = (place: string): Thing | null | undefined => {
+  const item = askOnce(answeredItems, `item:${place}`, () => readItem(place));
+  return item === null ? workspaceThing(place) : item && inItem(item);
 };
 
 /** A session's plan: the store's, else the hub's answer. */
@@ -221,7 +313,10 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
       state: total > 0 ? `${done} of ${total}` : null,
       peek: plan.steps
         .filter((step) => step.depth === 0)
-        .slice(0, 3)
+        .slice(
+          0,
+          /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 3
+        )
         .map((step) => `${STEP_WORDS[step.status] ?? ""} · ${step.content}`),
       place: { plan: id },
     };
@@ -245,6 +340,15 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
           place: { plan: session, step: stepId },
         }
       : null;
+  },
+  workspace: workspaceThing,
+  commit: (id) => {
+    const at = commitReference(id);
+    return at ? inPlace(at.place) : null;
+  },
+  file: (id) => {
+    const at = fileReference(id);
+    return at ? inPlace(at.place) : null;
   },
   routine: (id) => {
     const routine = askOnce(answeredRoutines, `routine:${id}`, () =>

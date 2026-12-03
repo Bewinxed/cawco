@@ -27,6 +27,7 @@ import type {
   StoryOp,
 } from "@cawco/core/stage";
 import type { MeasureAsk, MeasureRead } from "@cawco/core/stage-measure";
+import type { TuneKeep, TuneWritten } from "@cawco/core/stage-tune";
 import type { Operation } from "rfc6902";
 import type { ArtifactRow } from "../db/artifacts";
 import type { StatementChange } from "../decision-program";
@@ -41,6 +42,7 @@ import type {
   storiesSaid,
   weightSaid,
 } from "./component";
+import type { FolderReader } from "./design-files";
 import type { Question } from "./questions";
 
 /** Starts the stages and servers a decision page's Previews show, once its program is read (kinds/preview.ts `warmPreviews`). */
@@ -77,10 +79,18 @@ export interface ServedMedia {
 export interface ArtifactInput {
   /**
    * The panel head's one line under its name: what the person does here,
-   * in their words (core `ASK_LIMIT`). Every create names it but the
+   * in their words. Every create names it but the
    * person's own composer canvas (`draft`), which asks them nothing.
    */
   ask?: string | undefined;
+  /**
+   * Where `file`, `directions[].file`, `dir` and `serve.cwd` are read from
+   * (places.ts `placeOf`): a workspace, a session, a work item, an artifact
+   * drawn from one, or a machine, by a handle; the caller's own when
+   * absent. Reached to see, or to copy and run for a port's server
+   * (reach.ts).
+   */
+  at?: string | undefined;
   /** What a design folder holds (core `DESIGN_MARKS`): a screen where it names none. */
   content?: DesignMark | undefined;
   /** A design graph's dials: a CSS variable on every frame, or an arg. */
@@ -100,7 +110,7 @@ export interface ArtifactInput {
   edges?: CanvasEdge[] | undefined;
   /** A canvas's skeleton elements (Excalidraw's `convertToExcalidrawElements`). */
   elements?: SkeletonElement[] | undefined;
-  /** A design graph's states file (or files, one section each), from the session's clone's root or absolute. */
+  /** A design graph's states file (or files, one section each), from the root of the place `at` names, or absolute. */
   file?: string | string[] | undefined;
   /** A design graph's groups: story → the parent story or heading it stands under. */
   group?: Record<string, string> | undefined;
@@ -113,7 +123,6 @@ export interface ArtifactInput {
   inline?: boolean | undefined;
   /** A browser artifact is the hub's alone (browsers.ts): no session makes one. */
   kind: Exclude<ArtifactKind, "browser">;
-  machine?: string | undefined;
   /** A canvas's Mermaid diagram. */
   mermaid?: string | undefined;
   name: string;
@@ -129,23 +138,16 @@ export interface ArtifactInput {
    */
   reading?: boolean | undefined;
   /**
-   * What serves a workspace's port (core `ServeSpec`): the command the
-   * workspace's stage runs and keeps up on `port`, in `cwd` from the clone's
-   * root. A preview of a port in a workspace names it.
+   * What serves a port (core `ServeSpec`): the command the stage of the
+   * place `at` names runs and keeps up on `port`, in `cwd` from its root.
    */
   serve?: { command: string; cwd?: string | undefined } | undefined;
   /**
-   * What every surface names it by to the person, in plain words (core
-   * `ARTIFACT_TITLE_LIMIT`): every create names it. The person's own
+   * What every surface names it by to the person, in plain words: every
+   * create names it. The person's own
    * composer canvas (`draft`) takes the dashboard's.
    */
   title?: string | undefined;
-  /**
-   * The workspace whose dev server a port is: the caller's own, or one of its
-   * delegates'. Omitted, the caller's own when it runs in one, unless
-   * `machine` names the host the port is on.
-   */
-  workspace?: string | undefined;
 }
 
 /** What says where an artifact is served from, before it has a row or with one. */
@@ -206,7 +208,7 @@ export type CanvasChange =
 export type PageChange =
   { html: string } | { patch: Operation[] } | { statements: string };
 
-/** What `artifact_update` and the inspector's Save change on a sheet: one story's args, or one story op. */
+/** What `artifact_update` and the inspector's Save change on a sheet: one story's args, or one story op; and what the person's Tune keeps on a sheet's stage or a served preview (core stage-tune.ts `TuneKeep`). */
 export type SheetChange =
   | {
       args: {
@@ -215,7 +217,11 @@ export type SheetChange =
         values: Record<string, unknown>;
       };
     }
-  | { story: StoryOp };
+  | { story: StoryOp }
+  | { tune: TuneKeep };
+
+/** A change to a states file: every {@link SheetChange} but a Tune keep. */
+export type StoryChange = Exclude<SheetChange, { tune: unknown }>;
 
 /** The session a handed file is written for, and the machine of the workspace it is written into. */
 export interface HandedReceiver {
@@ -291,6 +297,8 @@ export interface ArtifactRead {
   /** Your change waits as this next version: your parent had opened the artifact, and their panel keeps the version they opened until they call artifact_show. */
   held?: string;
   id: string;
+  /** A Tune keep's writes (core stage-tune.ts `TuneWritten`): each value written into its file, from the clone's root, and each refused with why. */
+  kept?: TuneWritten;
   kind: ArtifactKind;
   /** What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`): what the agent names each to the person by. */
   marked?: string[];
@@ -505,7 +513,7 @@ export interface ArtifactStatus {
   /** The person's changes (picks, notes, drawn elements) since the session last read it. */
   unread: number;
   updatedAt: string;
-  /** Whose move it is: the person's (what Needs you lists it for: never opened, picks not made, marks not sent, an answer not looked at, its ask not retired), the session's (sent picks, a canvas's changes unread, or handed to it or changed by a delegate and not opened yet). */
+  /** Whose move it is: the person's (what Needs you lists it for: picks not made, marks not sent, its ask not retired), the session's (sent picks, a canvas's changes unread, or handed to it or changed by a delegate and not opened yet). */
   waitingOn: ("person" | "session")[];
 }
 
@@ -519,6 +527,8 @@ export interface ArtifactList {
 }
 
 export interface Created {
+  /** Made to pick or judge with no pick in it (no card, fewer than two directions): it waits on no one. */
+  asksNothing?: true;
   /** What a decision page's program left broken on the picks and the links; absent when nothing. */
   broken?: PageBroken;
   /** A decision page's cards' links, by id (`[question](cawco:decision/<artifact>/<card>)`): what the agent names each by. */
@@ -587,7 +597,7 @@ export interface Created {
  * Whether a view the person is looking at has the artifact on screen: a
  * dashboard tab (or the app) showing the session heard the open frame,
  * mounted the pane and loaded the page, and said so ({@link Artifacts.shown})
- * within {@link SHOWN_WAIT_MS}; else why not, in one sentence.
+ * while its frame took the page in; else why not, in one sentence.
  */
 export type Opened =
   | { opened: true }
@@ -599,9 +609,16 @@ export type Opened =
     };
 
 /** What `artifact_show` answers: {@link Opened}, with the artifact's link, `[title](cawco:artifact/<id>)`, which the agent names it by and its tool row draws. */
+/** What `artifact_show` answers; `asksNothing`: it holds no pick, so it waits on no one. */
 export type Shown =
-  | { link: string; opened: true }
-  | { href?: string; link: string; opened: false; why: string };
+  | { asksNothing?: true; link: string; opened: true }
+  | {
+      asksNothing?: true;
+      href?: string;
+      link: string;
+      opened: false;
+      why: string;
+    };
 
 /**
  * What `artifact_browse` answers: the address the session's own browser
@@ -614,6 +631,19 @@ export interface Browsed {
   directions?: { name: string; url: string }[];
   expiresAt: string;
   url: string;
+}
+
+/**
+ * A view's word that its frame is taking the artifact in at `revision`
+ * still: mounted, or at a load event (`POST …/artifacts/:artifact/shown`
+ * with `taking`). A show waits on its view while these come.
+ */
+export interface ShownTaking {
+  /** Which view: a dashboard tab's id, or the app's. */
+  client: string;
+  /** The open frame's revision the view takes in. */
+  revision: string;
+  taking: true;
 }
 
 /** A view's word that it has (or could not load) the artifact at `revision` (`POST …/artifacts/:artifact/shown`). */
@@ -770,22 +800,35 @@ export type MarksOutcome = { ok: true } | { ok: false; reason: string };
 export type ShowStep = "open" | "reach" | "publish" | "shown wait";
 
 /**
- * Where a stage runs: a session's own workspace (a sheet being made), or
- * the workspace a sheet was made in (every use after), whichever session's
- * panel it is in.
+ * Where a stage runs: the id of the tree it runs in (core workspace-id.ts: a
+ * clone workspace, a place over a session's folder, a design folder), the
+ * place a create named (places.ts `placeOf`) or the one a sheet was made in
+ * (every use after), whichever session's panel it is in.
  */
-export type StageAt = { session: InstanceRow } | { workspace: string };
+export type StageAt = string;
 
 /**
- * What a page is built from: a decision page's `program` (with the folder
- * its relative Image files are in, when it has one, and on a revision the
- * pictures the page already shows), inline `html`, a work folder's page.oui
- * or page.html (`dir`), or the project folder's `decisions/<name>/`.
+ * A page's work folder at its place (place-reads.ts `folderAt`): its
+ * absolute path on the machine it is on, and who reads it there, with the
+ * reach of the place's own sessions.
+ */
+export interface WorkFolder {
+  dir: string;
+  machineId: string;
+  reader: FolderReader;
+}
+
+/**
+ * What a page is built from: a decision page's `program` (with the work
+ * folder its relative Image files are in, when it has one, and on a
+ * revision the pictures the page already shows), inline `html`, a work
+ * folder's page.oui or page.html (`work`), or the project folder's
+ * `decisions/<name>/`.
  */
 export type PageFrom =
   | {
       program: string;
-      dir?: string | undefined;
+      work?: WorkFolder | undefined;
       /**
        * A revision's: each picture the page shows, by the name its Image
        * gives. A name is read where its file stands, as on a create; one
@@ -801,7 +844,7 @@ export type PageFrom =
       readOn?: (file: string) => string | undefined;
     }
   | { html: string }
-  | { dir: string }
+  | { work: WorkFolder }
   | { folder: true };
 
 /**

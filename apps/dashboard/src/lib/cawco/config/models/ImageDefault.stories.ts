@@ -33,7 +33,7 @@ export default {
   parameters: { viewport: 1100 },
 };
 
-/** Nothing set: calls go to ChatGPT, which cloud-runner and media-box can't run. */
+/** Nothing set: calls go to ChatGPT, which cloud-runner and edge-runner can't run. */
 export const NothingSet = { args: {} };
 
 /** Every machine holds every sign-in: each provider reads ready on all four. */

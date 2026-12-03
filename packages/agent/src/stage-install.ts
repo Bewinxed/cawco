@@ -37,14 +37,18 @@ import {
   PACKAGE_MANAGERS,
   type PackageManager,
 } from "@cawco/core/deps";
+import { makeJoin } from "@cawco/core/effect/join";
 import { workspaceStateDir } from "@cawco/core/paths/workspace";
+import { shortId } from "@cawco/core/short-id";
 import { STAGE_INSTALL_MS } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { z } from "zod";
+import { fillFromFolder } from "./host-store-fill";
 import { runHubCommand } from "./hub-command";
+import { overlaySync } from "./layer";
 
 /** Each lockfile and the manager it names, in core move.ts `LOCKFILES` order. */
 const LOCK_MANAGER: Record<(typeof LOCKFILES)[number], PackageManager> = {
@@ -273,7 +277,7 @@ export const installMoved = async (at: ProjectAt): Promise<boolean> => {
 };
 
 /** Each install under way, by boundary and folder: a second ask joins it. */
-const installing = new Map<string, Promise<void>>();
+const installing = makeJoin<string, void>();
 
 /**
  * The project at `at` installed inside its boundary by its manager's frozen
@@ -296,17 +300,39 @@ export const installProject = async (
     }
     return;
   }
+  // Every entry its install links to on the host, whether this install runs
+  // or one a session ran in the view stands already (its links made there,
+  // in its own layer, when the host lacked them): the host's check of it
+  // (stage.ts `installed`) then resolves what the view resolves. A fill of
+  // files filled already does nothing.
+  await fillBeforeInstall(at, look.install.dir);
   if (look.current) {
     return;
   }
-  const turn = `${at.boundary.id}:${look.key}`;
-  const under = installing.get(turn);
-  if (under) {
-    return under;
+  return installing.runPromise(`${at.boundary.id}:${look.key}`, () =>
+    runInstall(at, look)
+  );
+};
+
+/**
+ * The host's stores filled from the lockfiles in `dir` (host-store-fill.ts
+ * `fillFromFolder`) before the install ({@link installProject}), so the
+ * install inside the view links to the host's entries and writes none of
+ * its own, and the folder resolves on the host as inside its view. On Linux,
+ * where the install runs in the workspace's view over them: none for a folder's view, whose folder the host reads as
+ * the person keeps it, not as the view has it. A fill that fails is said in
+ * the log, and the install goes on, making in its own layer what the host
+ * lacks.
+ */
+const fillBeforeInstall = async (at: ProjectAt, dir: string): Promise<void> => {
+  if (process.platform !== "linux" || overlaySync(at.boundary.id)) {
+    return;
   }
-  const run = runInstall(at, look).finally(() => installing.delete(turn));
-  installing.set(turn, run);
-  return run;
+  await fillFromFolder(dir).catch((error: unknown) =>
+    console.warn(
+      `[stage] ${shortId(at.boundary.id)}: the host's stores were not filled from ${dir} before its install: ${error instanceof Error ? error.message : String(error)}`
+    )
+  );
 };
 
 const runInstall = async (
@@ -325,7 +351,7 @@ const runInstall = async (
     STAGE_INSTALL_MS,
     at.boundary,
     // A heavy run: it waits for one of the machine's heavy-work slots.
-    `the stage's install of ${where}@${at.boundary.id.slice(0, 8)}`
+    `the stage's install of ${where}@${shortId(at.boundary.id)}`
   );
   if (result.stdout.includes(NO_MANAGER)) {
     throw new Error(
@@ -345,6 +371,11 @@ const runInstall = async (
       `${where} did not install: \`${command}\` (${install.named}) exited ${result.exitCode}:\n${last}`
     );
   }
+  // A plain install wrote its lockfile just now: what it named goes into the
+  // host's stores too.
+  if (at.design) {
+    await fillBeforeInstall(at, install.dir);
+  }
   const record = await readInstalled(at.boundary.id);
   // A plain install wrote the lockfile it now stands installed from.
   const installedFrom = at.design
@@ -355,6 +386,6 @@ const runInstall = async (
     `${JSON.stringify({ ...record, [key]: installedFrom })}\n`
   );
   console.info(
-    `[stage] ${at.boundary.id.slice(0, 8)}: ${key} installed with \`${command}\` (${install.named})`
+    `[stage] ${shortId(at.boundary.id)}: ${key} installed with \`${command}\` (${install.named})`
   );
 };

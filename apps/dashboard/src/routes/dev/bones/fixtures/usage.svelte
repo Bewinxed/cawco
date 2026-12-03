@@ -160,6 +160,7 @@
 
 <Piece name="usage-limits"
   ><LimitsView
+    antigravity={[]}
     claudeTiles={TILES}
     claudeUnknown={null}
     delegate={{

@@ -26,14 +26,16 @@
  * The root's report lists how each delegate under it ended, nested as the
  * tree was; it goes to the root's parent as any report does.
  */
+
 import type { EndedBy } from "@cawco/core/accounts";
 import type { InstanceStatus } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
+import { isHubParent } from "@cawco/core/triggers";
 import { workWords } from "@cawco/core/words/work";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import type { TreeStopRow } from "./db/tree-stops";
-import { handle } from "./presenters/words";
-import { isHubParent, isLive } from "./work-item-state";
+import { isLive } from "./work-item-state";
 import type { WorkItems } from "./work-items";
 
 /** A session the walk reached, and the one above it (null for the root). */
@@ -151,7 +153,7 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
             ? "background work: it runs on"
             : undefined);
         return [
-          `${"  ".repeat(depth)}- ${item.title} (work item ${handle(item.id)}): ${item.state}${said ? ` — ${said}` : ""}`,
+          `${"  ".repeat(depth)}- ${item.title} (work item ${shortId(item.id)}): ${item.state}${said ? ` — ${said}` : ""}`,
           ...(item.background
             ? []
             : outcomes(item.instanceId, since, depth + 1)),
@@ -175,7 +177,7 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
         ...(lines.length > 0
           ? [`${workWords.stoppedDelegates}\n${lines.join("\n")}`]
           : []),
-        `[Work item ${handle(item.id)} is ${item.state} in workspace ${handle(item.workspaceId)}.]`,
+        `[Work item ${shortId(item.id)} is ${item.state} in workspace ${shortId(item.workspaceId)}.]`,
       ].join("\n\n"),
       headline
     );

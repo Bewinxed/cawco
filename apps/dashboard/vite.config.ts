@@ -29,7 +29,7 @@ import { z } from "zod";
 import { firstPaintChunks } from "./first-paint-chunks.ts";
 import { groupNegationsKeyed } from "./group-selectors.ts";
 import { precompressAll } from "./precompress-adapter.ts";
-import { publicOrigin } from "./public-origin.js";
+import { publicOrigin } from "./public-origin.ts";
 import { FACES_DIR, writeHouseFaces } from "./scripts/house-faces.ts";
 import {
   VENDOR_COMPONENT_SHEETS,
@@ -55,7 +55,7 @@ import { namedInSources, tokensInlined } from "./vite/tokens-inlined.ts";
  * alike, so this process's copy is set to the dev hub, or removed without
  * one, before either loads; the route answers a request that finds none with
  * that refusal. The `/ws` socket is refused by `hubProxy`'s upgrade listener.
- * The production server is serve.js under node, which never loads this file.
+ * The production server is serve.ts under Bun, which never loads this file.
  */
 /**
  * adapter-node's output tree. scripts/publish-build.ts renames it to `build/`,
@@ -201,7 +201,7 @@ function holdUpgrades(server: ViteDevServer | PreviewServer) {
 
 /**
  * `server.proxy`'s `/ws` relay passes only this dashboard's own pages
- * through (core `browser-gate.ts`, as serve.js does), and leaves out the
+ * through (core `browser-gate.ts`, as serve.ts does), and leaves out the
  * page's origin headers it read: the hub behind it is not the page's origin.
  */
 const gateHubSocket = (proxy: {
@@ -234,7 +234,7 @@ const gateHubSocket = (proxy: {
     }
     // A page's socket (one with an Origin, which the gate found its own):
     // where the hub's dashboard is reached, and its previews may be framed
-    // from. One with none came from no page (serve.js says why).
+    // from. One with none came from no page (serve.ts says why).
     proxyReq.removeHeader(PAGE_ORIGIN_HEADER);
     if (req.headers.origin) {
       proxyReq.setHeader(PAGE_ORIGIN_HEADER, own);
@@ -244,7 +244,7 @@ const gateHubSocket = (proxy: {
 
 /* The commit this build was made from. The build bakes it into the page and
    writes it to `_app/version.json`, which the running server answers as
-   `_app/running-version.json` (serve.js); a tab compares the two to learn it
+   `_app/running-version.json` (serve.ts); a tab compares the two to learn it
    is older than the dashboard now serving it (served-build.svelte.ts). It must
    be deterministic, or two builds of one commit would each tell open tabs to
    reload. */
@@ -252,7 +252,7 @@ const BUILD_VERSION = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
   encoding: "utf8",
 }).trim();
 
-/** Answers `_app/running-version.json` with `body`, as serve.js does. */
+/** Answers `_app/running-version.json` with `body`, as serve.ts does. */
 function answerRunningVersion(
   server: ViteDevServer | PreviewServer,
   body: string
@@ -267,11 +267,11 @@ function answerRunningVersion(
 }
 
 /**
- * `vite dev` and `vite preview` answer `_app/running-version.json` as serve.js
+ * `vite dev` and `vite preview` answer `_app/running-version.json` as serve.ts
  * does, so their pages run the same served-build check as production instead
  * of logging a 404 on every load. Dev answers the body SvelteKit writes to
  * `_app/version.json`; preview answers the built one (SvelteKit previews
- * `.svelte-kit/output/client`), read once at start as serve.js reads its own.
+ * `.svelte-kit/output/client`), read once at start as serve.ts reads its own.
  */
 const runningVersion = (): Plugin => ({
   name: "cawco:running-version",

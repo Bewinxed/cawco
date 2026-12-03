@@ -194,3 +194,110 @@ export const codexStoreDir = (): string => join(cawcoDataDir(), "codex-store");
 
 /** What the fleet sync writes for Codex (skills, rules), linked into every account's home. */
 export const codexFleetRoot = (): string => join(cawcoDataDir(), "fleet-codex");
+
+/** What the fleet sync writes for Antigravity, which each session's own agy dir takes (tsk-340 item 9). */
+export const agyFleetRoot = (): string => join(cawcoDataDir(), "fleet-agy");
+
+/**
+ * One Antigravity account's agy home: its app-data dir ({@link
+ * AGY_APP_DATA}), which every session of the account shares, with its
+ * settings, its sign-in when agy keeps one in a file, and its
+ * conversations; and the `--gemini-dir` of the account's own runs (its
+ * sign-in, its models' read, its hook check, its image runs), with CawCo's
+ * hook and agy's one-time setup in its `config/`. A session runs in a dir
+ * of its own ({@link agySessionDir}). Beside the account's other stores,
+ * which no workspace reads. The owner's own home ({@link agyOwnHome}) is
+ * never written: CawCo only reads its conversations.
+ */
+export const agyAccountHome = (accountId: string): string =>
+  join(homedir(), ".cawco", "accounts", accountId, "agy");
+
+/**
+ * The app-data dir every agy run on an account shares, by its name in the
+ * account's home (`agy acp --app-data-dir`). One per account, as T3 Code
+ * keeps one per profile: agy keeps the file sign-in in it ({@link
+ * agySignInFile}) and every conversation, so each session's dir reaches it
+ * by a path relative to that dir (agy 1.5.18 refuses an absolute one:
+ * "must not be absolute", the project's `assets/cbec55e2/REPORT.md`).
+ */
+export const AGY_APP_DATA = "cawco";
+
+/** Where an account's sessions' own agy dirs are, one per session ({@link agySessionDir}). */
+export const agySessionDirs = (accountId: string): string =>
+  join(homedir(), ".cawco", "accounts", accountId, "agy-sessions");
+
+/**
+ * Session dir `name`'s `--gemini-dir` on account `accountId`: the skills,
+ * `GEMINI.md` and `config/hooks.json` that session alone reads, beside the
+ * account's home and, like it, in no workspace's reach. Removed with the
+ * conversation it holds.
+ */
+export const agySessionDir = (accountId: string, name: string): string => {
+  if (!AGY_SESSION_DIR_NAME.test(name)) {
+    throw new Error(`${name} names no Antigravity session dir`);
+  }
+  return join(agySessionDirs(accountId), name);
+};
+
+/** What a session dir's name may be: one path segment, as a session's id is ({@link agySessionDir}). */
+export const AGY_SESSION_DIR_NAME = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/u;
+
+/**
+ * Where agy keeps an account's Google sign-in: a file in its home's app-data
+ * dir, as every launch's `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` has it (agy
+ * 1.5.18 `composite_token_storage.go`, the project's
+ * `assets/22523e77/REPORT.md`). CawCo looks only at whether it is there,
+ * never at what it holds.
+ */
+export const agySignInFile = (accountId: string): string =>
+  join(agyAccountHome(accountId), AGY_APP_DATA, AGY_SIGN_IN_FILE);
+
+/** The sign-in file's name in an agy home's app-data dir ({@link agySignInFile}). */
+export const AGY_SIGN_IN_FILE = "antigravity-oauth-token";
+
+/**
+ * What one Antigravity account signs in with on this machine: its method,
+ * and the Google Cloud project and location the method takes, never a key
+ * (a key is the account's `credential.json`'s, paths/claude.ts
+ * `accountCredentialPath`). Beside the account's agy home, outside it, so
+ * agy never reads it.
+ */
+export const agyAccountRecord = (accountId: string): string =>
+  join(homedir(), ".cawco", "accounts", accountId, "antigravity.json");
+
+/**
+ * agy's own default home, where the conversations the person starts in
+ * agy's terminal live (tsk-340 story 14). CawCo reads its store and never
+ * writes it: a conversation from it is continued by agy itself, launched
+ * on this home with no `--gemini-dir` of CawCo's.
+ */
+export const agyOwnHome = (): string => join(homedir(), ".gemini");
+
+/** The app-data dir agy keeps in its own default home, where no `--app-data-dir` names one. */
+export const AGY_OWN_APP_DATA = "antigravity-cli";
+
+/**
+ * CawCo's note per Antigravity conversation, by its id: the account it
+ * runs on, its folder, the title agy gave it and the one the person gave
+ * it, its tag, and CawCo's stops. agy's store holds none of these where
+ * CawCo can read them, and its own default home is never written, so a
+ * conversation from it is renamed and tagged here too.
+ */
+export const agySessionNotes = (): string =>
+  join(cawcoDataDir(), "agy-sessions");
+
+/**
+ * Where CawCo keeps what a conversation of agy's own default home said
+ * (agent harnesses/agy-carry.ts), which an account's conversation keeps in
+ * its account's home: agy's own home is never written.
+ */
+export const agyOwnCarryHome = (): string => join(cawcoDataDir(), "agy-own");
+
+/**
+ * The file every command of a session in agy's own default home sources
+ * first, through `BASH_ENV` (agent harnesses/agy-launch.ts
+ * `agyOwnLaunch`): it turns agy's environment into the commands'. Kept
+ * with CawCo's other files for that home, never in it.
+ */
+export const agyOwnCommandEnvFile = (): string =>
+  join(agyOwnCarryHome(), "command-env.sh");

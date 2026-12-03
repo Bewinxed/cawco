@@ -110,7 +110,7 @@
     "refused-away": projectTrashWords.machinesAway(name, ["kestrel"]),
     "refused-shared": projectTrashWords.placeShared(
       name,
-      "/home/bewinxed/office",
+      "/home/you/office",
       "build-box",
       "Cawco"
     ),
@@ -304,7 +304,7 @@
       refused[one.id] = projectTrashWords.placeTaken(
         "Balcony garden",
         "Garden",
-        "/home/bewinxed/garden"
+        "/home/you/garden"
       );
       return false;
     }

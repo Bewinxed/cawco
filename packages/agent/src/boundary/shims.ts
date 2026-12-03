@@ -15,7 +15,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
-import { workspaceCacheDir } from "@cawco/core/paths/workspace";
+import { workspaceCacheHome } from "@cawco/core/paths/workspace";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { systemProgram } from "@cawco/core/workspace-needs";
@@ -56,14 +56,14 @@ const writeScript = async (
  *   (docs.swift.org/…/packagemanagerdocs/swiftbuild), which also hands the
  *   compiler `-disable-sandbox` for macro servers
  *   (github.com/swiftlang/swift-package-manager/pull/7167). Its
- *   `--cache-path` and `--security-path` go in the workspaces' cache
+ *   `--cache-path` and `--security-path` go in the workspace's cache home
  *   (SwiftPM's own, in `~/Library`, are the host's and read-only here), and
  *   so does its build dir, `--scratch-path`, one per package dir, unless the
  *   command names its own (REPORT.md §5m).
  * - `xcodebuild` gets the IDE defaults that turn off its package manifest and
  *   plugin sandboxes, as nixpkgs builds Xcode projects under its own sandbox,
  *   and `-disable-sandbox` in OTHER_SWIFT_FLAGS for macro plugin servers. Its
- *   DerivedData goes in the workspaces' cache, `DerivedData.noindex` (a
+ *   DerivedData goes in the workspace's cache home, `DerivedData.noindex` (a
  *   name Spotlight never indexes), through the
  *   `IDECustomDerivedDataLocation` default, which every action takes, where
  *   `-derivedDataPath` is refused by some (`-showsdks`, exit 64); its
@@ -76,7 +76,7 @@ const writeScript = async (
  *   `~/Library/org.swift.swiftpm/security`, which the boundary hides, and a
  *   workspace's build runs them inside the boundary. It runs with a home of its own
  *   ({@link writeXcodeHome}), so what Foundation puts under `~/Library/Caches`
- *   (SwiftPM's manifest cache among it) lands in the workspaces' cache.
+ *   (SwiftPM's manifest cache among it) lands in the workspace's cache home.
  * - `log`, which Seatbelt refuses outright, asks the agent to run `log show`
  *   or `log stream` outside the boundary (`log-relay.ts`).
  *
@@ -85,7 +85,7 @@ const writeScript = async (
  */
 /**
  * The entries of `~/Library` an xcodebuild inside a macOS boundary writes,
- * each its own in the workspaces' cache ({@link writeXcodeHome}): Foundation's
+ * each its own in the workspace's cache home ({@link writeXcodeHome}): Foundation's
  * caches dir, where SwiftPM keeps its shared cache and manifest database
  * (`swiftPMCacheDirectory`, FileManager's caches dir + `org.swift.swiftpm`,
  * Sources/Basics/FileSystem/FileSystem+Extensions.swift), the logs, and
@@ -96,9 +96,9 @@ const XCODE_OWN_LIBRARY = ["Caches", "Logs", "org.swift.swiftpm"];
 /** The home a macOS workspace's xcodebuild runs with (`CFFIXED_USER_HOME`): in the part of its state dir a command reads. */
 const xcodeHomeOf = (id: string): string => join(roOf(id), "xcode-home");
 
-/** Where {@link XCODE_OWN_LIBRARY}'s entries live, in the workspaces' cache. */
-const xcodeLibraryCache = (): string =>
-  join(workspaceCacheDir(), "xcode-library");
+/** Where {@link XCODE_OWN_LIBRARY}'s entries live, in the workspace's cache home (core paths/workspace.ts `workspaceCacheHome`). */
+const xcodeLibraryCache = (id: string): string =>
+  join(workspaceCacheHome(id), "xcode-library");
 
 /**
  * The home xcodebuild runs with inside a macOS boundary. Seatbelt lets it
@@ -112,7 +112,7 @@ const xcodeLibraryCache = (): string =>
  * the account's; this one's `Library` holds a link to each entry of the
  * host's `~/Library`, which Seatbelt judges where it lands (the policy reads
  * `Developer` and `Preferences`: the simulators, Xcode's settings), and, for
- * {@link XCODE_OWN_LIBRARY}, a link into the workspaces' cache, which the
+ * {@link XCODE_OWN_LIBRARY}, a link into the workspace's cache home, which the
  * shim makes inside. Written here, on the host, only in the read-only part
  * of the state dir: nothing the workspace writes is followed. Each link is
  * replaced by a rename, so an xcodebuild running meanwhile never finds one
@@ -127,7 +127,7 @@ const writeXcodeHome = async (id: string): Promise<void> => {
     ...names.map((name): [string, string] => [name, join(hostLibrary, name)]),
     ...XCODE_OWN_LIBRARY.map((name): [string, string] => [
       name,
-      join(xcodeLibraryCache(), name),
+      join(xcodeLibraryCache(id), name),
     ]),
   ]);
   await Promise.all(
@@ -232,14 +232,14 @@ export const writeShims = async (
     "boundary/log.ts"
   );
   const { port, token } = logRelay();
-  const cache = workspaceCacheDir();
+  const cache = workspaceCacheHome(id);
   const swiftpm = shellQuote(join(cache, "swiftpm"));
   await Promise.all([
     writeWhole(
       join(bin, "swift"),
       `#!${systemProgram("bash")}
 # CawCo workspace ${id}: swift, with SwiftPM's own sandbox off inside the boundary's
-# and its caches and build dir in the workspaces' cache.
+# and its caches and build dir in the workspace's cache home.
 swift=$(${systemProgram("xcrun")} --find swift) || exit 1
 case "\${1:-}" in
   build | test | run | package)
@@ -261,7 +261,7 @@ exec "$swift" "$@"
       join(bin, "xcodebuild"),
       `#!${systemProgram("bash")}
 # CawCo workspace ${id}: xcodebuild, with its package and macro sandboxes off inside the boundary's
-# and its DerivedData and package cache in the workspaces' cache.
+# and its DerivedData and package cache in the workspace's cache home.
 xcodebuild=$(${systemProgram("xcrun")} --find xcodebuild) || exit 1
 flags=
 builds=
@@ -291,8 +291,8 @@ done
 [ -n "$flags" ] || args+=('OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox')
 [ -z "$builds" ] || [ -n "$packages" ] || args+=(-packageCachePath ${swiftpm}/xcode)
 [ -z "$builds" ] || args+=(-skipMacroValidation -skipPackagePluginValidation)
-# A home of its own, whose Caches, Logs and org.swift.swiftpm are the workspaces' cache.
-mkdir -p ${XCODE_OWN_LIBRARY.map((name) => shellQuote(join(xcodeLibraryCache(), name))).join(" ")} || exit 1
+# A home of its own, whose Caches, Logs and org.swift.swiftpm are the workspace's cache home.
+mkdir -p ${XCODE_OWN_LIBRARY.map((name) => shellQuote(join(xcodeLibraryCache(id), name))).join(" ")} || exit 1
 export CFFIXED_USER_HOME=${shellQuote(xcodeHomeOf(id))}
 exec "$xcodebuild" -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES -IDECustomDerivedDataLocation=${shellQuote(join(cache, "DerivedData.noindex"))} "\${args[@]}"
 `,

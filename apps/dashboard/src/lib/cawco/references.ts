@@ -45,6 +45,7 @@ import {
   type ElementProps,
   plainReferenceOf,
 } from "./markdown-fleet";
+import { REFERENCE_LOOKS } from "./reference-looks";
 import { openReference, openThing } from "./reference-open.svelte";
 import { type ThingKind, thingNamed } from "./reference-things.svelte";
 import SessionReference from "./SessionReference.svelte";
@@ -82,8 +83,8 @@ const labelled = (mark: ReferenceFace["mark"]): ReferenceFace => ({
 });
 
 /**
- * A task, a to-do, a plan, a step, a routine, a project or a machine
- * (reference-things.svelte.ts): drawn as its chip
+ * A task, a to-do, a plan, a step, a routine, a project, a machine, a
+ * workspace, a commit or a file (reference-things.svelte.ts): drawn as its chip
  * (ThingReference) once the dashboard holds it or the hub named it.
  */
 const thing = (kind: ThingKind): ReferenceElement => ({
@@ -93,7 +94,7 @@ const thing = (kind: ThingKind): ReferenceElement => ({
     return {
       words: named?.label || null,
       state: named?.state ?? null,
-      mark: null,
+      mark: REFERENCE_LOOKS[kind].mark,
       title:
         named?.label && named.state ? `${named.label}, ${named.state}` : null,
     };
@@ -232,6 +233,9 @@ const REFERENCE_ELEMENTS: Record<ReferenceKind, ReferenceElement> = {
   routine: thing("routine"),
   project: thing("project"),
   machine: thing("machine"),
+  workspace: thing("workspace"),
+  commit: thing("commit"),
+  file: thing("file"),
 };
 
 const isKind = (kind: string): kind is ReferenceKind =>

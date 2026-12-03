@@ -44,6 +44,9 @@
  *   conversation reads what the person writes on tasks (task-input.ts), and
  *   whether their comment reaches the task's attempt (jev-tasks.ts), through
  *   the same `configure`.
+ * - `set_outsiders`: what an event from someone an outside service does
+ *   not vouch for does (outsiders.ts): `hold` it for the person, or `start`
+ *   a session on it, through the same `configure`.
  * - `set_account`: the account the project's sessions start on when a start
  *   names none (an account's id, nickname or email; null for the fleet's
  *   routing), checked and written as the person's own edit is
@@ -106,6 +109,7 @@ import {
   type SessionChosenMode,
 } from "@cawco/core/harness/modes";
 import { hubRepoSegment } from "@cawco/core/hub-repo";
+import { OUTSIDER_RULES, type OutsiderRule } from "@cawco/core/outsiders";
 import {
   PROJECT_LANDS,
   PROJECT_SETTING_KINDS,
@@ -153,12 +157,11 @@ import { projectStartingSet } from "./project-starting-set";
 import type { RepoPublish } from "./repo-publish";
 import { runsOnValue } from "./runs-on";
 import { budgetParameter } from "./task-tools";
-import type { TriggerSettings } from "./trigger-settings";
+import type { TriggerSettingsShape } from "./trigger-settings";
 import { budgetOf } from "./work-limits";
 
 const GITHUB_REPO =
   /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/u;
-const REASON_LIMIT = 300;
 
 /** A refusal in one sentence: the call's error. */
 /** A rename, checked as the person's own is (project-edit.ts `projectName`). */
@@ -196,6 +199,7 @@ const ASKED_CHANGE = z.object({
   events: z.boolean().optional(),
   hears_tasks: z.boolean().optional(),
   attempts_hear_comments: z.boolean().optional(),
+  outsiders: z.enum(OUTSIDER_RULES).optional(),
   account: z
     .string()
     .nullable()
@@ -225,17 +229,22 @@ const definition = z.object({
   changes: z
     .array(ASKED_CHANGE)
     .min(1)
-    .max(6)
     .optional()
     .describe(
       "Left out: read only. A starting set can be proposed again at any time."
     ),
-  reason: z.string().optional(),
+  reason: z
+    .string()
+    .optional()
+    .describe("With changes: why, in one sentence the person reads."),
   ask: z
     .boolean()
     .optional()
     .describe("true asks the person first; create_repo always does."),
-  project: z.string().optional(),
+  project: z
+    .string()
+    .optional()
+    .describe("Your own project, by its name or id; default yours."),
 });
 
 const DESCRIPTION =
@@ -292,6 +301,10 @@ const ParkedChange: GenericSchema<unknown, ProjectSettingChange> = variant(
     object({
       attemptsHearComments: boolean(),
       kind: literal("set_attempts_hear_comments"),
+    }),
+    object({
+      kind: literal("set_outsiders"),
+      outsiders: picklist(OUTSIDER_RULES),
     }),
     object({
       account: nullable(string()),
@@ -383,6 +396,8 @@ const askedOf = (change: ProjectSettingChange): AskedChange => {
         kind: change.kind,
         attempts_hear_comments: change.attemptsHearComments,
       };
+    case "set_outsiders":
+      return { kind: change.kind, outsiders: change.outsiders };
     case "set_account":
       return { kind: change.kind, account: change.account };
     case "set_account_at_limit":
@@ -541,6 +556,7 @@ export interface ProjectSettingsDeps {
       | { on: boolean }
       | { hearsTasks: boolean }
       | { attemptsHearComments: boolean }
+      | { outsiders: OutsiderRule }
       | {
           harness?: HarnessKind;
           mode?: SessionChosenMode | null;
@@ -586,7 +602,7 @@ export interface ProjectSettingsDeps {
    * Each kind of trigger's settings in the project, read and written as
    * Caw's settings panel does (trigger-settings.ts).
    */
-  readonly triggers: Pick<TriggerSettings, "project" | "setProject">;
+  readonly triggers: Pick<TriggerSettingsShape, "project" | "setProject">;
   /**
    * Writes the project's `starting-set.md` with `set`, by `author`, or
    * deletes it for null (project-starting-set.ts).
@@ -783,6 +799,27 @@ export const createProjectSettings = ({
     return {
       kind: asked.kind,
       attemptsHearComments: on,
+    } satisfies ProjectSettingChange;
+  };
+
+  /** What an outsider's event does, refused when it does that already. */
+  const outsidersSet = (project: ProjectRow, asked: AskedChange) => {
+    const rule = asked.outsiders;
+    if (rule === null || rule === undefined) {
+      return problem(400, {
+        code: "outsiders",
+        detail: projectSettingsWords.needs.outsiders,
+      });
+    }
+    if (rule === project.outsiders) {
+      return problem(400, {
+        code: "outsiders",
+        detail: projectSettingsWords.already.outsiders(rule),
+      });
+    }
+    return {
+      kind: "set_outsiders",
+      outsiders: rule,
     } satisfies ProjectSettingChange;
   };
 
@@ -1061,6 +1098,8 @@ export const createProjectSettings = ({
       case "set_hears_tasks":
       case "set_attempts_hear_comments":
         return writingSet(project, { ...asked, kind: asked.kind });
+      case "set_outsiders":
+        return outsidersSet(project, asked);
       case "set_account":
         return changesAllowed(project) ?? accountSet(project, asked);
       case "set_account_at_limit":
@@ -1228,6 +1267,9 @@ export const createProjectSettings = ({
       case "set_attempts_hear_comments":
         caw(project.id, { attemptsHearComments: change.attemptsHearComments });
         break;
+      case "set_outsiders":
+        caw(project.id, { outsiders: change.outsiders });
+        break;
       case "set_account": {
         const answered = await edit(project.id, {
           account: change.account,
@@ -1291,12 +1333,6 @@ export const createProjectSettings = ({
       return problem(400, {
         code: "say-why-one-sentence",
         detail: "Say why, in one sentence.",
-      });
-    }
-    if (reason.length > REASON_LIMIT) {
-      return problem(400, {
-        code: "say-why-one-sentence",
-        detail: `Say why in one sentence, under ${REASON_LIMIT} characters.`,
       });
     }
     return reason;
@@ -1430,6 +1466,7 @@ export const createProjectSettings = ({
       events: project.eventsOn,
       hearsTasks: project.hearsTasks,
       attemptsHearComments: project.attemptsHearComments,
+      outsiders: project.outsiders,
       dispatch: now.dispatch,
       maxAttempts: now.maxAttempts,
       reviewLimit: now.reviewLimit,

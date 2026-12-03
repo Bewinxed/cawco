@@ -1003,7 +1003,7 @@ export function highlight(options: HighlightOptions) {
      * scrolled out of sight behind it, nearer by its centre. A row a slide
      * is still carrying is not counted this way: the ghost is aimed at where
      * rows land. Between rows, the nearest of those the pointer can reach: a
-     * row counts only when its box, grown by REACH along the list's axis
+     * row counts only when its box, grown by its reach along the list's axis
      * (enough to bridge the gaps between rows), holds the point, and it is
      * drawn there. Over a header, a seam, the list's own chrome or anything
      * that lies over the list there is none, and the ghost fades rather than

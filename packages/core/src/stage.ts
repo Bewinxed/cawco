@@ -19,7 +19,9 @@ import type {
   PreviewSource,
   PreviewUnavailable,
 } from "./preview/protocol";
+import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
+import type { TuneKeep, TuneWritten } from "./stage-tune";
 import { withoutUndefined } from "./without-undefined";
 import { workspaceIdKindOf } from "./workspace-id";
 
@@ -347,18 +349,12 @@ export interface RenderAsk {
   layout?: boolean;
   /** One move measured on `state`'s story (core stage-measure.ts): the page draws that state alone, reads nothing for the report, and the answer carries `measured`. */
   measure?: MeasureAsk;
+  /** `state`'s parts as Compare matches them (stage-graph.ts `PartRead`), read off it as it stands posed. */
+  parts?: boolean;
   /** A picture: of `state` when it names one, else the stage in view. */
   png?: boolean;
   state?: RenderState;
 }
-
-/**
- * How long a daemon's render of a canvas may take, Chromium's launch to its
- * answer, past the stage's own start. A sweep that runs past it answers
- * what it drew by then ({@link StageRendered} `undrawn`). Ours: a screen's
- * first load transforms its modules.
- */
-export const STAGE_RENDER_MS = 90_000;
 
 /**
  * Which page a canvas page is, by its `by` query: a person's panel (the
@@ -458,6 +454,10 @@ export interface StageRendered {
   layout?: LayoutRead;
   /** The move `measure` asked for, measured. */
   measured?: MeasureRead;
+  /** `state`'s parts, when `parts` was asked. */
+  parts?: PartRead[];
+  /** The size of `state`'s picture in CSS px, when `parts` was asked: what it stands at beside the drawing it is compared with. */
+  pictured?: { h: number; w: number };
   /** True when the page's plan (each states file's first story) could not be read: no section's `first` is known, which is not the same as none having one. */
   plansUnread?: true;
   png?: string;
@@ -1163,16 +1163,6 @@ export const sectionPlansOf = (value: unknown): Record<string, SectionPlan> =>
       )
     : {};
 
-/** The bounds a canvas spec keeps. Ours. */
-export const CANVAS_SPEC_LIMITS = {
-  dials: 24,
-  /** A direction's line, characters: one line. */
-  directionLine: 200,
-  edges: 100,
-  files: 24,
-  label: 80,
-} as const;
-
 /** Where the daemon reads a sheet's stories next to the stage; never through the hub. */
 export const STORIES_PATH = "/__cawco/stories";
 
@@ -1317,9 +1307,6 @@ export interface ServeSpec {
   port: number;
 }
 
-/** The longest command a preview's server takes. Our bound. */
-export const SERVE_COMMAND_LIMIT = 2000;
-
 /** The daemon's control method that starts a preview's server or wakes it ({@link ServeSpec}) in the workspace or place its ref names, answering its state. */
 export const STAGE_SERVE = "stageServe";
 
@@ -1376,7 +1363,12 @@ export const STAGE_CLONE_GIT_MS = 60_000;
  * (2026-11-22); this holds about four times that, and stays near 2% of the
  * 42 GB the hub's disk had free that day.
  */
-export const STAGE_COPY_LIMIT = { bytes: 1024 ** 3, files: 50_000 } as const;
+export const STAGE_COPY_LIMIT = {
+  // @limit measured: the largest place the fleet works in tracks 7,116 files of 238 MiB (cockpit, 2026-11-26)
+  bytes: 1024 ** 3,
+  // @limit measured: the largest place the fleet works in tracks 7,116 files of 238 MiB (cockpit, 2026-11-26)
+  files: 50_000,
+} as const;
 
 /** How long a stage's install of its project inside its boundary may take (agent `stage-install.ts` `installProject`), before it starts. Ours. */
 export const STAGE_INSTALL_MS = 180_000;
@@ -1718,6 +1710,11 @@ export interface SheetRead {
  * `move`): `file:Story` ({@link storyRefOf}) names that file outright, a
  * bare `Story` is the one file exporting it. A story added names its file
  * so, unless the canvas has one states file.
+ *
+ * `tune` is a kept Tune change (core stage-tune.ts `TuneKeep`): the
+ * person's values written into the source lines that set them, on Save's
+ * path. `dir` is the stage's toolchain root, or a folder under it, from the
+ * clone's root (a design graph's stage, a served preview's folder).
  */
 export type SheetWrite =
   | {
@@ -1728,7 +1725,11 @@ export type SheetWrite =
       };
       files: string[];
     }
-  | { files: string[]; story: StoryOp };
+  | { files: string[]; story: StoryOp }
+  | { dir: string; tune: TuneKeep };
+
+/** What a write through the stage did: a story file's write, or a keep's ({@link SheetWrite}'s `tune`). */
+export type StageWritten = SheetWritten | TuneWritten;
 
 /** A story export added, duplicated, removed, or moved before another (`before: null` to the end). */
 export type StoryOp =
@@ -1768,9 +1769,6 @@ export interface DesignQuery {
   limit?: number;
   query?: string;
 }
-
-/** A design map's page bounds. The design's numbers. */
-export const DESIGN_MAP_LIMITS = { limit: 50, max: 200 } as const;
 
 /** Where a component is used, or what it renders: the other component, and the call site when a draw saw it. */
 export interface DesignLink {

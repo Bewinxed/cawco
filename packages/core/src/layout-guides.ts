@@ -129,30 +129,18 @@ export interface SpacingRead extends LayoutPlace {
 /**
  * The layout of a drawing as the guides measure it: its size, the spacing
  * tokens it was matched against (by name, px), every group, every
- * near-miss, and every padding and gap. `leftOut` counts what a cap left
- * out of the read (the drawing past {@link LAYOUT_LIMITS}, or a style
- * sheet whose rules it can't read).
+ * near-miss, and every padding and gap. `leftOut` counts style sheets
+ * whose rules the page couldn't read (cross-origin).
  */
 export interface LayoutRead {
   groups: LayoutGroup[];
   height: number;
   leftOut?: {
-    groups?: number;
-    nearMisses?: number;
     /** Style sheets of another origin, whose rules (and so their tokens) the page can't read. */
     sheets?: number;
-    spacing?: number;
   };
   nearMisses: NearMiss[];
   spacing: SpacingRead[];
   tokens: Record<string, number>;
   width: number;
 }
-
-/** How much one read holds, so a long list stays an answer an agent can read. Ours. */
-export const LAYOUT_LIMITS = {
-  elements: 4000,
-  groups: 120,
-  nearMisses: 120,
-  spacing: 240,
-} as const;

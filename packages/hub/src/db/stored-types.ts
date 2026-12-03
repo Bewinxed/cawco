@@ -48,7 +48,9 @@ import type {
   GithubStatusesAdded,
   GithubStatusStages,
 } from "@cawco/core/trackers";
-import type { ProviderId } from "@cawco/providers/provider";
+import type { HookScheme } from "@cawco/providers/connection/descriptor";
+import type { GitHubStream } from "@cawco/providers/github/ingest";
+import type { ProviderId, WatchSyncMode } from "@cawco/providers/provider";
 
 /** The session being continued, as the header names it. */
 export interface ContinuationSource {
@@ -131,31 +133,6 @@ export interface InstallsRecord {
   })[];
 }
 
-/** `memory/state.json`: where a project's nightly memory run stands. */
-export interface MemoryRunState {
-  /** Messages a run was given and named in no operation: read once more, then dropped. */
-  carried: string[];
-  /** What the last run did, said in its line. */
-  lastRun: {
-    added: number;
-    at: string;
-    dropped: number;
-    read: number;
-    replaced: number;
-    /** Checks filed as tasks; none before it was counted. */
-    checks?: number;
-    /** Lessons put back because the person stated them again; none before it was counted. */
-    restored?: number;
-    retired: number;
-    /** Lessons taken back because the person stated the opposite; none before it was counted. */
-    reverted?: number;
-    /** Lessons staged from one note; none since staging was removed. */
-    staged?: number;
-  } | null;
-  /** The newest of the person's messages a run has read (an ISO time). */
-  through: string;
-}
-
 /** One file a proposal changes (proposal-base.ts). */
 export type ProposalFile = ProposedFile;
 
@@ -168,8 +145,6 @@ export interface Proposal {
   /** Every file it changes, in the order the card draws them. */
   files: ProposalFile[];
   id: string;
-  /** Notes it cites: none for a delegate type; kept by proposals from before the nightly memory run. */
-  notes: string[];
   projectId: string;
   /** The proposing session. */
   session: string;
@@ -771,8 +746,7 @@ export type SessionLineKind =
   | "recap";
 
 /** The resources a project's repository is polled for: issue events are where its labels come from. */
-export type GitHubResource =
-  "pulls" | "issues" | "comments" | "issueEvents" | "discussions";
+export type GitHubResource = GitHubStream;
 
 /**
  * Whose item a mirror row is (schema `external_items.provider`): a
@@ -792,26 +766,33 @@ export type ItemState = ExternalState | "running" | "green" | "red";
  * `watches.sync`): `off` only reads it; `inbound` and `both` are the
  * tracker's directions (core `TrackerDirection`).
  */
-export type WatchSync = "off" | "inbound" | "both";
+export type WatchSync = WatchSyncMode;
 
 /**
  * A watch's own settings (schema `watches.settings`), each provider's part
  * of it. GitHub: the Project its stages show on, and what the hub made sure
  * of there. A connector poll (provider `connection`): the tool it calls,
  * with what, how often, and where its answer's items, ids and versions are.
- * `sync*`: where the tracker sync's own poll stands, beside the event poll
- * the row's columns hold, until the sync reads the event poll's revisions.
+ * GitHub, on a watch that syncs: its board as last read, and the sync's
+ * own problem (`syncProblem`); the one poll's state is the row's columns.
  */
 export interface WatchSettings {
   args?: Record<string, unknown>;
+  /**
+   * GitHub, on a watch that syncs: the binding's Project's items as its
+   * board stream last read them, each issue's Status by its number, and
+   * whether the read reached every item; the sync's own Status writes keep
+   * it current between reads (hub sync.ts).
+   */
+  githubBoard?: GithubBoard | null;
   githubProject?: GithubProject | null;
   /** GitHub's words for why stages do not show on the Project; set, that part of the sync does not run. */
   githubProjectReason?: string | null;
   githubStatusesAdded?: GithubStatusesAdded | null;
   githubStatusesRefused?: string | null;
   githubStatusStages?: GithubStatusStages | null;
-  /** A dot path to each item's id. */
-  idPath?: string;
+  /** A dot path to each item's id; a relay's watch: to its event's id, null for none. */
+  idPath?: string | null;
   /** Seconds between calls, 60 or more. */
   intervalS?: number;
   /** A dot path to the array of items in the answer; empty: the answer is the array. */
@@ -822,29 +803,43 @@ export interface WatchSettings {
    * with again once the binding goes; null or absent when they were one.
    */
   pollerConnection?: string | null;
-  /** When the tracker sync last polled, ms. */
-  syncPolledAt?: number | null;
-  /** Why the tracker sync's last poll stopped short, or null. */
-  syncReason?: string | null;
-  /** The tracker's rate limit holds the sync's polls back until then, ms. */
-  syncResumeAt?: number | null;
+  /**
+   * A relay's watch of provider `connection` (providers connection/webhook.ts):
+   * how its sender signs. A connector poll holds none.
+   */
+  scheme?: HookScheme;
+  /** A relay's watch, `hmac-header`: the header its hex HMAC-SHA256 comes in, lower case. */
+  signatureHeader?: string | null;
+  /** Why the tracker sync's last run stopped short, in words (its own refusal, or a task's problem); null when it all went through. */
+  syncProblem?: string | null;
+  /** A relay's watch, `hmac-header`: a header with the Unix time its signature covers, lower case. */
+  timestampHeader?: string | null;
   tool?: string;
   /** A dot path to each item's version (`updated_at`). */
   versionPath?: string;
+}
+
+/** A GitHub Project's issues as a board read found them (providers github/board.ts), kept on its watch. */
+export interface GithubBoard {
+  /** Every item was read: an issue missing from `items` is not on the Project. */
+  complete: boolean;
+  /** Each of the repository's issues on it, by number: its item and Status option. */
+  items: Record<string, { itemId: string; optionId: string | null }>;
+  /** The Project read. */
+  projectId: string;
 }
 
 /**
  * Where one stream of a watch stands (schema `watch_cursors.cursor`): the
  * newest change it took in, ms, and the service's ETag for its list as it
  * last asked it. A connector poll's one stream keeps none: its row says the
- * poll has looked, and its items are what it saw. `unread`: a tracker
- * cursor migration 0431 kept as stored because it did not read; the next
- * poll that goes through writes the cursor without it.
+ * poll has looked, and its items are what it saw. `refusedAt`: a board's
+ * stream, when the connection was last refused it, ms.
  */
 export interface WatchCursor {
   etag?: string | null;
+  refusedAt?: number;
   since?: number;
-  unread?: string;
 }
 
 /** What a machine's agent says of its Claude sign-in (schema `agents.auth`): a word it may claim, or `unknown` until it said one. */
@@ -885,8 +880,12 @@ export type RelayNameState = "open" | "pointed" | "skipped";
 /** How the stream relay's journey was closed (schema `stream_relay_journey.closed`). */
 export type RelayJourneyClosed = "later" | "done-for-now";
 
-/** Which way an external comment went (schema `external_comments.direction`): taken in, or posted out. */
-export type CommentDirection = "in" | "out";
+/**
+ * What a write CawCo made to an outside service did (schema
+ * `external_writes.kind`, writes.ts): made an issue or a pull request,
+ * posted a comment, changed an issue, or made a repository.
+ */
+export type ExternalWriteKind = "issue" | "pr" | "comment" | "update" | "repo";
 
 /** A task file's blocking edge: what it waits on (`waits_on`). */
 export type TaskEdgeKind = "waits_on";
@@ -896,3 +895,10 @@ export type StartingSetKind = "skill" | "server";
 
 /** How an inbound event reached the hub. */
 export type InboundVia = "poll" | "webhook" | "connector";
+
+/**
+ * Who caused an inbound event (schema `inbound_events.origin`): someone
+ * outside, or one of CawCo's own writes, which the write door records
+ * (provider spec §2.8); null on an event stored before the door read it.
+ */
+export type InboundOrigin = "outside" | "ours";

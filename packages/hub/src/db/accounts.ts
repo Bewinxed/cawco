@@ -20,7 +20,12 @@ import {
   type RefusalReach,
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
+import type {
+  AgyAccountRecord,
+  AgyMethod,
+} from "@cawco/core/harness/agy-account";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
+import type { BuildInfo } from "@cawco/core/protocol";
 import { DAY_MS } from "@cawco/core/time";
 import type { LimitWindow } from "@cawco/core/usage/types";
 import {
@@ -72,6 +77,9 @@ type AccountPatch = Partial<
 >;
 
 type AccountHistoryRow = typeof usageLimitHistory.$inferSelect;
+
+/** The agent build that read a catalog: its version and, when it named one, its commit (core `BuildInfo`). */
+export type CatalogReader = Pick<BuildInfo, "version" | "commit">;
 
 /** A credential moving out of a machine's own store into an account (`login_moves`). */
 export interface LoginMove {
@@ -125,6 +133,8 @@ export interface AccountsDb {
     identity: AccountIdentity,
     except?: string
   ) => Account | undefined;
+  /** The agent build that read the account's catalog; undefined when it has none or none was kept with it. */
+  readonly catalogReader: (accountId: string) => CatalogReader | undefined;
   readonly catalogs: () => AccountCatalog[];
   /**
    * Ends the account's model-access marks: one model's (a turn on it
@@ -156,6 +166,8 @@ export interface AccountsDb {
     provider: AccountProvider;
     /** Made by a setup still under way: the step it stands at. */
     setupStep?: AccountSetupStep;
+    /** An Antigravity account's sign-in method and place, kept for good. */
+    agy?: AgyAccountRecord;
   }) => Account;
   /** Every account a provider refused for want of credit (core `AccountCredit`). */
   readonly credit: () => AccountCredit[];
@@ -194,10 +206,11 @@ export interface AccountsDb {
   /** The credentials moving now. */
   readonly moves: () => LoginMove[];
   readonly patch: (id: string, patch: AccountPatch) => Account | undefined;
-  /** The account's models as its Claude Code just answered; learned efforts stay. */
+  /** The account's models as its harness just answered a probe by the agent build `readBy`; learned efforts stay. */
   readonly putCatalog: (
     accountId: string,
     models: ModelInfo[],
+    readBy: CatalogReader | undefined,
     at?: number
   ) => void;
   /** The effort `model` ran at on the account when a session asked for none. */
@@ -394,8 +407,21 @@ const toAccount = (row: AccountRow): Account => ({
           orgId: row.orgId,
         },
   ...(row.setupStep ? { setupStep: row.setupStep } : {}),
+  ...(row.agyMethod ? { agy: agyRecordOf(row.agyMethod, row) } : {}),
   createdAt: row.createdAt.getTime(),
 });
+
+/** An Antigravity account's record from its row: its method, and its place where both its names are kept. */
+const agyRecordOf = (
+  method: AgyMethod,
+  row: Pick<AccountRow, "agyGcpLocation" | "agyGcpProject">
+): AgyAccountRecord =>
+  row.agyGcpProject !== null && row.agyGcpLocation !== null
+    ? {
+        method,
+        gcp: { project: row.agyGcpProject, location: row.agyGcpLocation },
+      }
+    : { method };
 
 /** One identity as `accounts_identity` keys it: the provider, the email in any case, the organization's id. */
 const sameIdentityAs = (
@@ -590,17 +616,36 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
       return row ? toAccount(row) : undefined;
     },
     catalogs,
-    putCatalog: (accountId, models, at = Date.now()) => {
+    putCatalog: (accountId, models, readBy, at = Date.now()) => {
       if (!get(accountId)) {
         return;
       }
+      const row = {
+        models,
+        readAt: new Date(at),
+        readByVersion: readBy?.version ?? null,
+        readByCommit: readBy?.commit ?? null,
+      };
       db.insert(accountCatalogs)
-        .values({ accountId, models, readAt: new Date(at) })
-        .onConflictDoUpdate({
-          target: accountCatalogs.accountId,
-          set: { models, readAt: new Date(at) },
-        })
+        .values({ accountId, ...row })
+        .onConflictDoUpdate({ target: accountCatalogs.accountId, set: row })
         .run();
+    },
+    catalogReader: (accountId) => {
+      const row = db
+        .select({
+          version: accountCatalogs.readByVersion,
+          commit: accountCatalogs.readByCommit,
+        })
+        .from(accountCatalogs)
+        .where(eq(accountCatalogs.accountId, accountId))
+        .get();
+      if (!row?.version) {
+        return;
+      }
+      return row.commit
+        ? { version: row.version, commit: row.commit }
+        : { version: row.version };
     },
     putDefaultEffort: (accountId, model, effort) => {
       const catalog = db
@@ -619,7 +664,7 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
         })
         .run();
     },
-    create: ({ provider, kind, label, hue, identity, setupStep }) => {
+    create: ({ provider, kind, label, hue, identity, setupStep, agy }) => {
       const taken = list().map((account) => account.hue);
       const order =
         (db
@@ -648,6 +693,9 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
           organization: identity?.organization ?? null,
           orgId: identity?.orgId || null,
           setupStep: setupStep ?? null,
+          agyMethod: agy?.method ?? null,
+          agyGcpProject: agy?.gcp?.project ?? null,
+          agyGcpLocation: agy?.gcp?.location ?? null,
         })
         .returning()
         .get();

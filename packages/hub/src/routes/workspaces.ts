@@ -3,13 +3,13 @@
  */
 
 import { artifactLink } from "@cawco/core/references";
-import { Elysia, ElysiaStatus, t } from "elysia";
+import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { hidden } from "../hidden";
 import { addressOf } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 
 import { type WorkItemCallsDeps, workItemCalls } from "../work-item-calls";
-import { workspaceOut } from "../work-out";
+import { workItemOut, workspaceOut } from "../work-out";
 import { sessionCallerRefusal } from "./session-caller";
 
 export const workspaceRoutes = (
@@ -45,6 +45,35 @@ export const workspaceRoutes = (
       // What a held workspace's clone holds that is nowhere else, as its
       // machine read it once its boundary was closed: what a discard saves
       // to a carry before deleting.
+      // Where a workspace's chip opens (dashboard reference-things.svelte.ts),
+      // for every tree a workspace id names (places.ts `opensOf`): the work
+      // item that worked there newest, a session, an artifact or a machine.
+      .get("/api/workspaces/:id/opens", ({ params }) => {
+        const opens = ctx.places.opensOf(params.id);
+        if (!opens) {
+          return problem(404, {
+            code: "no-workspace",
+            detail: `the hub holds no workspace ${params.id}`,
+          });
+        }
+        if ("item" in opens) {
+          const { item } = opens;
+          return {
+            kind: "item" as const,
+            item: workItemOut(
+              item,
+              ctx.db.workItemOutputs(item.id),
+              ctx.db.workItemWaits(item.id)
+            ),
+          };
+        }
+        if ("session" in opens) {
+          return { kind: "session" as const, instanceId: opens.session.id };
+        }
+        return "artifact" in opens
+          ? { kind: "artifact" as const, artifactId: opens.artifact.id }
+          : { kind: "machine" as const, machineId: opens.machine };
+      })
       .get("/api/workspaces/:id/held", ({ params }) =>
         workItems.held(params.id)
       )
@@ -72,6 +101,10 @@ export const workspaceRoutes = (
         },
         async ({ params, body, request, server }) => {
           const caller = hubAuth.callerOf(request, addressOf(server, request));
+          // Its sessions' stops are waited on while their machines hold
+          // them (server.ts `stopHeard`): the HTTP idle timer must not cut
+          // that wait short.
+          server?.timeout(request, 0);
           const archived = await workItems.archive(params.id, {
             discard: body?.discard === true,
             anyway: body?.anyway === true && caller.kind === "owner",
@@ -111,7 +144,7 @@ export const workspaceRoutes = (
           body: t.Object({
             from: t.String({ minLength: 1 }),
             ask: t.Optional(t.Boolean()),
-            reason: t.Optional(t.String({ maxLength: 300 })),
+            reason: t.Optional(t.String()),
           }),
         },
         async ({ params, body, request }) => {

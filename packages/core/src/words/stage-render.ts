@@ -18,6 +18,9 @@ export const stageRenderWords = {
   /** A layout read whose state stood posed and whose page answered no guides: a stage served by a daemon older than the guides. */
   layoutUnread: (story: string) =>
     `State ${story} was drawn, but its page laid no alignment guides over it: the stage's page predates them. Update the daemon on the workspace's machine, then read again.`,
+  /** A Compare picture whose state stood posed and whose page read no parts off it: a stage served by a daemon older than the read. */
+  partsUnread: (story: string) =>
+    `State ${story} was drawn, but its page read no parts off it to compare: the stage's page predates that read. Update the daemon on the workspace's machine, then compare again.`,
   /** A states file's weight, as a measurement: what its page loaded. */
   weight: (modules: number, bytes: number) =>
     `It loads ${modules} ${modules === 1 ? "module" : "modules"}, ${bytes} bytes.`,
@@ -49,9 +52,9 @@ export const stageRenderWords = {
         return at.step satisfies never;
     }
   },
-  /** The head of a render answer's sections its sweep took and did not draw, `seconds` its limit. */
-  undrawnHead: (seconds: number) =>
-    `Sections this read ran out of its ${seconds} s before drawing (the report above has each as its last draw left it):`,
+  /** The head of a render answer's sections its sweep took and did not draw: its page went quiet, or its read was let go, first. */
+  undrawnHead:
+    "Sections this read stopped before drawing, its page gone quiet or the read let go (the report above has each as its last draw left it):",
   /** One section the sweep took and did not draw, and the read that draws it. */
   undrawn: (one: SectionUndrawn, plansRead: boolean) =>
     `- ${one.file}: ${one.at ? `it was still ${stageRenderWords.step(one.at)}` : "not begun"}${plansRead ? `; ${readAlone(one.first)}` : ""}.`,
@@ -69,11 +72,14 @@ export const stageRenderWords = {
   storyInSeveral: (story: string, files: readonly string[]) =>
     `${story} is a story of ${files.length} states files on this design graph. Name the one to read with its file in state.story: ${files.map((file) => `{ story: "${file}:${story}" }`).join(" or ")}.`,
   /**
-   * A state read whose own section did not draw within the limit: where it
-   * stood, and what to do, as its section alone needs longer than a read has.
+   * A state read whose own section did not finish drawing before its page
+   * went quiet or the read was let go: where it stood, and what to do.
    */
-  stateUndrawn: (state: string, seconds: number, at: SweepAt | null) =>
-    `State ${state}'s section did not finish drawing within ${seconds} s${at ? `: it was still ${stageRenderWords.step(at)} in ${at.file}` : ", and its page never began it"}. That section alone needs longer than one read has: split its states file in two (each a section of the design graph, with its own moves), then read the state again.`,
+  stateUndrawn: (state: string, at: SweepAt | null) =>
+    `State ${state}'s section did not finish drawing${at ? `: its page went quiet while it was still ${stageRenderWords.step(at)} in ${at.file}` : ": its page went quiet before it began it"}. Read the design graph without render to see its stage's errors, or split its states file in two (each a section of the design graph, with its own moves), then read the state again.`,
+  /** A posed state whose fonts or animations were still going as its page went quiet (agent frame-picture.ts `poseState`). */
+  unsettled: (state: string) =>
+    `State ${state} did not settle: its fonts or animations are still going.`,
   /** The sections a browser was drawing as a read answered, past the read's wait for them (hub component.ts `drawingUnseen`). */
   /** States files the stage's own page has not read as they stand and is not reading: the read's reader did not reach them. */
   unopened: (files: readonly string[]) =>
@@ -96,9 +102,20 @@ export const stageRenderWords = {
   andMore: (more: number, what: string) => `and ${more} more ${what}`,
   /** A frame whose body held more elements than a reading walks (agent canvas measure.ts `ELEMENTS_READ`): its parts, its look and its states' deltas are of the first `read` only. */
   elementsRead: (read: number, of: number) => `${read} of ${of} elements read`,
-  /** A read of the stage that waited while it compiled, until nothing on it compiled for `quiet` seconds (agent stage.ts `READ_QUIET_MS`): what it was to do, and how long it waited in all. */
+  /** A read of the stage that waited while it showed life, until it went `quiet` seconds with no answer, no output and no CPU time spent (agent stage.ts `askStage`): what it was to do, and how long it waited in all. */
   stoppedMoving: (what: string, quiet: number, waited: number) =>
-    `The stage did not ${what}: it compiled nothing for ${quiet} s, after ${Math.round(waited)} s of waiting. Its errors, if any, stand in the canvas's stage state; read the canvas again to retry.`,
+    `The stage did not ${what}: it went quiet for ${quiet} s, after ${Math.round(waited)} s of waiting. Its errors, if any, stand in the canvas's stage state; read the canvas again to retry.`,
+  /** A sheet's host that went quiet for `quiet` seconds without answering its health (agent stage.ts `looked`): the crash it is started again for. */
+  healthQuiet: (path: string, quiet: number) =>
+    `it went quiet for ${quiet} s without answering ${path}`,
+  /** A warm-up's canvas page whose stage ended before it answered (agent stage.ts `walkedAsEmbed`). */
+  warmEnded: "its stage ended before its canvas page answered",
+  /** A warm-up's canvas page that went quiet for `quiet` seconds without answering. */
+  warmQuiet: (quiet: number) =>
+    `its canvas page went quiet for ${quiet} s without answering`,
+  /** A read of the stage whose process ended before it answered (agent stage.ts `askStage`): what it was to do. */
+  endedAsked: (what: string) =>
+    `The stage did not ${what}: it ended before it answered. Read the canvas again to start it.`,
   /**
    * A read of the stage whose request got no answer at all, its connection
    * refused or cut (agent stage.ts `askStage`): what it was to do, the
@@ -114,7 +131,7 @@ export const stageRenderWords = {
   /** The daemon's kept page of a canvas closed under a read (its stage slept or started again, or its browser ended): the next read opens another. */
   readerGone:
     "The daemon's page reading this canvas closed while it read (its stage slept or started again, or its browser ended). Read again: the next read opens a new one.",
-  /** The page itself never loaded. */
-  notLoaded: (seconds: number) =>
-    `The stage's page did not load within ${seconds} s: its stage is up but did not serve it. Read the design graph without render to see its stage's state and errors.`,
+  /** The page itself never loaded: it went quiet first. */
+  notLoaded:
+    "The stage's page did not load: its stage is up but stopped serving it. Read the design graph without render to see its stage's state and errors.",
 };

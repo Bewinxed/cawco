@@ -15,7 +15,7 @@
  * runs somewhere this module cannot be imported, not somewhere the registry
  * does not apply — being listed here is what keeps them findable:
  * `packages/hub/drizzle.config.ts` (drizzle-kit bundles it with its own loader
- * and never resolves workspace TypeScript), `apps/dashboard/serve.js` and
+ * and never resolves workspace TypeScript), `apps/dashboard/serve.ts` and
  * `vite.config.ts` (outside the app bundle), and the opencode handoff plugin
  * source in `packages/agent/src/harnesses/opencode.ts` (a string executed in
  * the opencode child process).
@@ -82,14 +82,9 @@ export const CAWCO_ENV = {
   /** The loopback port the hub's relay receiver listens on (default: one the OS picks free). */
   relayPort: "CAWCO_RELAY_PORT",
   /**
-   * Days a project's fact line may go unused (no brief admitted it, no note
-   * corroborated it) before the curator's run proposes moving it to
-   * `knowledge/archive/` (hub memory.ts). Default in hub config.ts.
-   */
-  /**
-   * A knowledge file's budget in characters: what one brief carries of it,
-   * and the size at which the curator's run is asked to fold it (hub
-   * memory.ts). Default in hub config.ts.
+   * A project file's budget in characters: what one brief carries of a
+   * file its task names, and the most AGENTS.md may hold (hub memory.ts).
+   * Default in hub config.ts.
    */
   memoryFileChars: "CAWCO_MEMORY_FILE_CHARS",
   /** Where the hub's SQLite file lives, overriding the default data dir. */
@@ -148,6 +143,24 @@ export const CAWCO_ENV = {
   cloudflareIps: "CAWCO_CLOUDFLARE_IPS",
   relayDns: "CAWCO_RELAY_DNS",
   stunServer: "CAWCO_STUN_SERVER",
+  /**
+   * One agy session's judge, set on its `agy acp` process and read by the
+   * hook agy runs before each tool call, which inherits agy's environment
+   * (agent harnesses/agy-hook.ts `AGY_JUDGE_ENV`). The
+   * hook reads it in perl, so cawco itself never does.
+   */
+  agyJudge: "CAWCO_AGY_JUDGE",
+  /**
+   * One agy session's command environment, set on its `agy acp` process: the
+   * shell lines that turn agy's own environment back into the one every
+   * command of the session runs in (agent harnesses/agy-launch.ts
+   * `withCommandEnv`), which the judge's rewrite of each command line
+   * evaluates first (agent harnesses/agy-judge.ts `COMMAND_ENV`), or, in
+   * agy's own default home, where no judge runs, the file `BASH_ENV` names
+   * (agy-launch.ts `OWN_COMMAND_ENV`). A shell evaluates it, so cawco itself
+   * never reads it.
+   */
+  agyCommandEnv: "CAWCO_AGY_COMMAND_ENV",
 } as const;
 
 /** One of {@link CAWCO_ENV}'s variable names. */

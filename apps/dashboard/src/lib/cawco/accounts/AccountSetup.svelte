@@ -31,17 +31,20 @@
   import {
     type Account,
     type AccountJoined,
+    CHATGPT_PROVIDER,
     CLAUDE_PROVIDER,
+    choiceKey,
     DEFAULT_AT_LIMIT,
     defaultRouting,
-    isChatgptPlan,
     type ProviderChoice,
+    routesOnePlan,
     type StrategyChoice,
   } from "@cawco/core/accounts";
   import type { AccountHue } from "@cawco/core/accounts/kinds";
   import { detach } from "@cawco/core/detach";
   import type { HarnessKind } from "@cawco/core/harness/kinds";
   import { harnessName } from "@cawco/core/harness/kinds";
+  import { signsInApart } from "@cawco/core/harness/traits";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { configureWords } from "@cawco/core/words/configure";
   import { onMount, untrack } from "svelte";
@@ -105,6 +108,7 @@
     heldFlow,
     pasteFlow,
   } from "./flows.svelte";
+  import GcpPlaceFields from "./GcpPlaceFields.svelte";
   import KeyPanel from "./KeyPanel.svelte";
   import {
     type AccountMachine,
@@ -118,7 +122,7 @@
     machineOnline,
     nameOf,
     nextHue,
-    providerLimits,
+    providerAtLimit,
     routingLine,
     signinState,
   } from "./model.svelte";
@@ -132,7 +136,7 @@
 
   // ── Provider ───────────────────────────────────────────────────────────
   const choices = $derived(choicesOf());
-  const keyOf = (one: ProviderChoice) => `${one.provider}:${one.kind}`;
+  const keyOf = (one: ProviderChoice) => choiceKey(one);
   let query = $state("");
   const shownChoices = $derived.by(() => {
     const asked = query.trim().toLowerCase();
@@ -181,7 +185,7 @@
   });
   const picked = untrack(() => {
     const asked = resumed
-      ? `${resumed.provider}:${resumed.kind}`
+      ? choiceKey({ ...resumed, agy: resumed.agy?.method })
       : page.url.searchParams.get("choice");
     return choicesOf().find((one) => keyOf(one) === asked) ?? null;
   });
@@ -190,9 +194,10 @@
   /** The provider's one account, when this is its second: the setup goes on to routing. */
   let existing = $state<Account | null>(null);
   const provider = $derived(choice?.provider ?? null);
-  /** ChatGPT: its sessions run on one plan (core `isChatgptPlan`), and none moves at its limit. */
-  const onePlan = $derived(provider !== null && isChatgptPlan({ provider }));
-  const limits = $derived(provider !== null && providerLimits(provider));
+  /** ChatGPT, Antigravity: its sessions run on one plan (core `routesOnePlan`), and none moves at its limit. */
+  const onePlan = $derived(provider !== null && routesOnePlan(provider));
+  /** Whether its routing has an At the limit step: CawCo carries its sessions at a limit (core `AT_LIMIT_PROVIDERS`). */
+  const atLimitStep = $derived(provider !== null && providerAtLimit(provider));
   /** A second account of its provider: not one whose sign-in joined the first. */
   const full = $derived.by(
     () => existing !== null && existing.id !== accountId
@@ -207,7 +212,7 @@
       ? ([
           "yourSessions",
           "delegates",
-          ...(limits ? (["atLimit"] as const) : []),
+          ...(atLimitStep ? (["atLimit"] as const) : []),
           "done",
         ] as const)
       : []),
@@ -225,6 +230,19 @@
   let creating: Promise<string> | null = null;
   /** The colour the account is made in: the first its provider's accounts don't wear. */
   let hue = $state<AccountHue>(resumed?.hue ?? "orange");
+  /**
+   * An Antigravity method that runs in a Google Cloud project and location
+   * (Gemini Enterprise, Agent Platform): asked before the account is made,
+   * kept with it for good (core `Account.agy`).
+   */
+  const needsPlace = $derived(
+    choice?.agy === "oauth-business" || choice?.agy === "agent-platform"
+  );
+  let gcpProject = $state(resumed?.agy?.gcp?.project ?? "");
+  let gcpLocation = $state(resumed?.agy?.gcp?.location ?? "");
+  const placeGiven = $derived(
+    !needsPlace || (gcpProject.trim() !== "" && gcpLocation.trim() !== "")
+  );
   /** Where the flows of this setup's sign-ins are kept: its account, or the row picked before it. */
   const root = $derived(createdId ?? `new:${choice ? keyOf(choice) : "none"}`);
 
@@ -237,11 +255,17 @@
     if (!row) {
       return Promise.reject(new Error(words.chooseFirst));
     }
+    const place = needsPlace
+      ? { project: gcpProject.trim(), location: gcpLocation.trim() }
+      : undefined;
     creating ??= createAccount({
       provider: row.provider,
       kind: row.kind,
       hue,
       setupStep: "signIn",
+      ...(row.agy
+        ? { agy: { method: row.agy, ...(place ? { gcp: place } : {}) } }
+        : {}),
     }).then(
       (made) => {
         adoptFlows(`new:${keyOf(row)}`, made.id);
@@ -305,15 +329,15 @@
   const chatgpt = $derived(
     choice !== null &&
       choice !== undefined &&
-      isChatgptPlan({ provider: choice.provider, kind: choice.kind })
+      choice.provider === CHATGPT_PROVIDER
   );
   /** What each of a machine's rows signs in for: its own sign-in's harnesses, and Codex's. */
   const rowsOn = (machine: AccountMachine) => {
     const all = choice ? harnessesOn(machine, choice.provider) : [];
-    const codex = chatgpt && all.includes("codex");
+    const codex = chatgpt && all.some(signsInApart);
     return {
       codex,
-      others: codex ? all.filter((one) => one !== "codex") : all,
+      others: codex ? all.filter((one) => !signsInApart(one)) : all,
     };
   };
   const codexOn = (machineId: string): DeviceFlow | undefined => {
@@ -516,6 +540,8 @@
   const canGo = $derived(
     at === "provider" ? false : at !== "signIn" || signedIn > 0
   );
+  /** Gemini Enterprise: Google sends the browser back to the machine, so the address it lands on is pasted, not a code. */
+  const address = $derived(choice?.agy === "oauth-business");
   /** A key not yet on any machine: Send key is the step's one primary, not Continue. */
   const keyFirst = $derived(
     at === "signIn" && choice?.signin === "api-key" && signedIn === 0
@@ -589,7 +615,7 @@
           hue,
         });
       }
-      const lastRouting: Step = limits ? "atLimit" : "delegates";
+      const lastRouting: Step = atLimitStep ? "atLimit" : "delegates";
       if (at === lastRouting && full && provider) {
         await putRouting(provider, {
           yours: $state.snapshot(yours),
@@ -792,7 +818,7 @@
                     {words.setUp(nameOf(pair[0]), nameOf(pair[1]))}
                   </h2>
                   <p data-slot="lead" class="text-pretty text-tx-2">
-                    {limits && atLimit.move && !onePlan
+                    {atLimitStep && atLimit.move && !onePlan
                       ? words.withMoves(line)
                       : line}
                   </p>
@@ -839,7 +865,7 @@
 
 {#snippet pick()}
   <section class="flex min-w-0 flex-col">
-    {#if choices.length > 8}
+    {#if choices.length > /* @limit asked: cawco:decision/4a2d30bd-1d73-4788-b9f1-1834866eeb2f/rows */ 8}
       <Input
         data-search
         aria-label={words.search}
@@ -977,14 +1003,24 @@
         {/if}
       </div>
     {/if}
+    {#if needsPlace}
+      <GcpPlaceFields
+        locked={createdId !== null}
+        bind:project={gcpProject}
+        bind:location={gcpLocation}
+      />
+    {/if}
     {#if choice?.signin === "api-key"}
       <KeyPanel
         account={ensureAccount}
+        connect={choice.agy !== undefined}
+        keyless={choice.agy === "agent-platform"}
         {machines}
         onjoined={(one) => {
           keyJoined = one;
         }}
         primary={keyFirst}
+        ready={placeGiven}
       />
     {:else}
       <ul
@@ -1003,8 +1039,8 @@
           {@const paste = pasteOn(machine.machineId)}
           {@const device = deviceOn(machine.machineId)}
           {@const block =
-            choice?.signin === "paste-code"
-              ? harnessBlockOf(machine, "claude")
+            choice?.signin === "paste-code" && choice.harnesses[0]
+              ? harnessBlockOf(machine, choice.harnesses[0])
               : null}
           {@const rows = rowsOn(machine)}
           {#if choice?.signin === "device-code" && rows.others.length > 0}
@@ -1122,6 +1158,7 @@
                 {:else if !(asked || block)}
                   <Button
                     data-box
+                    disabled={!placeGiven}
                     label={words.signIn}
                     onclick={() => pasteFor(machine.machineId).open()}
                     size="sm"
@@ -1174,7 +1211,9 @@
                   <Input
                     data-account-setup-code
                     aria-invalid={paste.problem ? "true" : undefined}
-                    aria-label={words.codeFor(name)}
+                    aria-label={address
+                      ? words.addressFor(name)
+                      : words.codeFor(name)}
                     autocomplete="off"
                     flex="code"
                     measure="shrink"
@@ -1185,7 +1224,7 @@
                         paste.done();
                       }
                     }}
-                    placeholder={words.pasteCode}
+                    placeholder={address ? words.pasteAddress : words.pasteCode}
                     spellcheck="false"
                     bind:value={paste.code}
                   />

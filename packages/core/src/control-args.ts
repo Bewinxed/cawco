@@ -48,6 +48,7 @@ import type {
   ControlName,
 } from "./control-table";
 import { TRANSCRIPT_AUTHORS, TRANSCRIPT_PLACE_KINDS } from "./find";
+import { AGY_METHODS } from "./harness/agy-account";
 import { HARNESSES, isEffortLevel } from "./harness/kinds";
 import { WIRE_PERMISSION_MODES } from "./harness/modes";
 import { CREDENTIAL_STORE_HARNESSES } from "./harness/traits";
@@ -71,11 +72,8 @@ import {
   type StoredRun,
 } from "./session-messages";
 import { INTERACTIONS } from "./stage";
-import {
-  MEASURE_PRESSES,
-  MEASURE_REPEATS,
-  MEASURE_SPEEDS,
-} from "./stage-measure";
+import { MEASURE_PRESSES, MEASURE_SPEEDS } from "./stage-measure";
+import { TUNE_SCHEMAS } from "./stage-tune";
 import { storedAs } from "./stored-as";
 import {
   BinaryUpdatePolicySchema,
@@ -113,6 +111,10 @@ const LentAccessShape = object({
   expires: count,
   identity: AccountIdentity,
   provider: text,
+});
+const AgyRecord = object({
+  method: picklist(AGY_METHODS),
+  gcp: optional(object({ project: text, location: text })),
 });
 const CredentialStore = picklist(CREDENTIAL_STORE_HARNESSES);
 const AccountKind = picklist(ACCOUNT_KINDS);
@@ -179,6 +181,7 @@ const MoveSnapshotResult = storedAs(
   MoveSnapshotResultShape,
   controlWords.meant.moveSnapshot
 );
+// @limit external: a TCP or UDP port is 16 bits, 65,535 at most (RFC 9293 section 3.1)
 const Port = pipe(count, integer(), minValue(1), maxValue(65_535));
 const ServeSpec = object({
   command: text,
@@ -202,6 +205,7 @@ const SheetWrite = union([
     files: texts,
   }),
   object({ files: texts, story: StoryOp }),
+  object({ dir: text, tune: TUNE_SCHEMAS.keep }),
 ]);
 const MeasureAsk = object({
   key: optional(text),
@@ -215,7 +219,7 @@ const MeasureAsk = object({
   ),
   play: optional(literal(true)),
   press: optional(picklist(MEASURE_PRESSES)),
-  repeats: optional(pipe(count, integer(), minValue(MEASURE_REPEATS))),
+  repeats: optional(pipe(count, integer(), minValue(1))),
   speed: optional(picklist(MEASURE_SPEEDS)),
   text: optional(text),
 });
@@ -286,6 +290,9 @@ const ARGS: {
   beginProviderLogin: tuple([text, text]),
   beginCodexLogin: tuple([text]),
   completeCodexLogin: tuple([text]),
+  beginAgyLogin: tuple([text, AgyRecord]),
+  completeAgyLogin: tuple([text, text]),
+  connectAgy: tuple([text, AgyRecord, nullable(text), maybe(AccountIdentity)]),
   completeProviderLogin: tuple([nullable(text), text, maybe(AccountIdentity)]),
   setProviderKey: tuple([text, text, text, maybe(AccountIdentity)]),
   forgetCodexLogin: tuple([text]),
@@ -365,18 +372,17 @@ const ARGS: {
   readSessionContext: tuple([text, maybe(text)]),
   searchTranscripts: tuple([
     text,
-    maybe(
-      object({
-        author: optional(TranscriptAuthor),
-        before: optional(text),
-        context: optional(boolean()),
-        limit: optional(count),
-        sessions: optional(texts),
-        since: optional(text),
-        submitted: optional(literal(true)),
-        toolOutput: optional(boolean()),
-      })
-    ),
+    object({
+      author: optional(TranscriptAuthor),
+      before: optional(text),
+      call: optional(literal(true)),
+      context: optional(boolean()),
+      limit: count,
+      sessions: optional(texts),
+      since: optional(text),
+      submitted: optional(literal(true)),
+      toolOutput: optional(boolean()),
+    }),
   ]),
   abandon: tuple([text]),
   transcriptTurns: tuple([
@@ -427,8 +433,6 @@ const ARGS: {
     maybe(boolean()),
     maybe(text),
   ]),
-  beginToolSignin: tuple([text]),
-  completeToolSignin: tuple([text, maybe(text)]),
 
   // A session's credential and its CawCo tools.
   forgetCredentials: tuple([texts]),
@@ -712,6 +716,7 @@ const ARGS: {
     ]),
   ]),
   stageRender: tuple([WorkspaceRef, RenderAsk]),
+  stageTune: tuple([WorkspaceRef, text, TUNE_SCHEMAS.ask]),
   stageWrite: tuple([WorkspaceRef, SheetWrite]),
   stageWarm: tuple([
     WorkspaceRef,

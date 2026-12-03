@@ -18,6 +18,7 @@ import {
   GithubStatusesAddedShape,
   GithubStatusStagesShape,
   HarnessKindShape,
+  HookSchemeShape,
   InstallDraftShape,
   InstallShape,
   LandsModeShape,
@@ -38,6 +39,7 @@ import {
   SendAttachmentShape,
   SendPayloadShape,
   SendRefusalShape,
+  WatchSyncModeShape,
 } from "@cawco/core/stored-shapes";
 import { declared } from "@cawco/core/stored-types";
 import type { OAuthDiscoveryState as OAuthDiscoveryStateType } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -64,7 +66,6 @@ import type {
   ArtifactChangeBy as ArtifactChangeByType,
   AttemptAsk as AttemptAskType,
   CacheTtl as CacheTtlType,
-  CommentDirection as CommentDirectionType,
   CompactionMoveBody as CompactionMoveBodyType,
   ContinueRequest as ContinueRequestType,
   DelegateRequestKind as DelegateRequestKindType,
@@ -72,7 +73,9 @@ import type {
   DesignFinding as DesignFindingType,
   DesignOfferAnswer as DesignOfferAnswerType,
   DesignProposalFile as DesignProposalFileType,
+  ExternalWriteKind as ExternalWriteKindType,
   FolderMoveState as FolderMoveStateType,
+  InboundOrigin as InboundOriginType,
   InboundVia as InboundViaType,
   InstallsRecord as InstallsRecordType,
   InstanceKind as InstanceKindType,
@@ -259,15 +262,6 @@ const CacheTtlShape = declared(
 export const CacheTtlSchema: z.ZodType<CacheTtlType> = CacheTtlShape;
 export type CacheTtlOutput = z.output<typeof CacheTtlShape>;
 
-const CommentDirectionShape = declared(
-  z.enum(["in", "out"]),
-  "CommentDirection",
-  "packages/hub/src/db/stored-types.ts"
-);
-export const CommentDirectionSchema: z.ZodType<CommentDirectionType> =
-  CommentDirectionShape;
-export type CommentDirectionOutput = z.output<typeof CommentDirectionShape>;
-
 const CompactionMoveBodyShape = declared(
   AccountMoveSchema.options[0]
     .omit({
@@ -384,6 +378,15 @@ export const DesignProposalFileSchema: z.ZodType<DesignProposalFileType> =
   DesignProposalFileShape;
 export type DesignProposalFileOutput = z.output<typeof DesignProposalFileShape>;
 
+const ExternalWriteKindShape = declared(
+  z.enum(["issue", "pr", "comment", "update", "repo"]),
+  "ExternalWriteKind",
+  "packages/hub/src/db/stored-types.ts"
+);
+export const ExternalWriteKindSchema: z.ZodType<ExternalWriteKindType> =
+  ExternalWriteKindShape;
+export type ExternalWriteKindOutput = z.output<typeof ExternalWriteKindShape>;
+
 const FolderMovePlaceShape = declared(
   z.object({
     from: z.string(),
@@ -452,6 +455,15 @@ const FolderMoveStateShape = declared(
 export const FolderMoveStateSchema: z.ZodType<FolderMoveStateType> =
   FolderMoveStateShape;
 export type FolderMoveStateOutput = z.output<typeof FolderMoveStateShape>;
+
+const InboundOriginShape = declared(
+  z.enum(["outside", "ours"]),
+  "InboundOrigin",
+  "packages/hub/src/db/stored-types.ts"
+);
+export const InboundOriginSchema: z.ZodType<InboundOriginType> =
+  InboundOriginShape;
+export type InboundOriginOutput = z.output<typeof InboundOriginShape>;
 
 const InboundViaShape = declared(
   z.enum(["poll", "webhook", "connector"]),
@@ -780,7 +792,6 @@ const ProposalShape = declared(
     by: z.string(),
     files: z.array(ProposalFileShape),
     id: z.string(),
-    notes: z.array(z.string()),
     projectId: z.string(),
     session: z.string(),
     time: z.string(),
@@ -992,8 +1003,8 @@ export type TrimOfferAnswerOutput = z.output<typeof TrimOfferAnswerShape>;
 const WatchCursorShape = declared(
   z.object({
     etag: z.string().nullable().optional(),
+    refusedAt: z.number().optional(),
     since: z.number().optional(),
-    unread: z.string().optional(),
   }),
   "WatchCursor",
   "packages/hub/src/db/stored-types.ts"
@@ -1001,21 +1012,37 @@ const WatchCursorShape = declared(
 export const WatchCursorSchema: z.ZodType<WatchCursorType> = WatchCursorShape;
 export type WatchCursorOutput = z.output<typeof WatchCursorShape>;
 
+const GithubBoardShape = declared(
+  z.object({
+    complete: z.boolean(),
+    items: z.record(
+      z.string(),
+      z.object({ itemId: z.string(), optionId: z.string().nullable() })
+    ),
+    projectId: z.string(),
+  }),
+  "GithubBoard",
+  "packages/hub/src/db/stored-types.ts"
+);
+export type GithubBoardOutput = z.output<typeof GithubBoardShape>;
+
 const WatchSettingsShape = declared(
   z.object({
     args: z.record(z.string(), z.unknown()).optional(),
+    githubBoard: GithubBoardShape.nullable().optional(),
     githubProject: GithubProjectShape.nullable().optional(),
     githubProjectReason: z.string().nullable().optional(),
     githubStatusesAdded: GithubStatusesAddedShape.nullable().optional(),
     githubStatusesRefused: z.string().nullable().optional(),
     githubStatusStages: GithubStatusStagesShape.nullable().optional(),
-    idPath: z.string().optional(),
+    idPath: z.string().nullable().optional(),
     intervalS: z.number().optional(),
     itemsPath: z.string().optional(),
     pollerConnection: z.string().nullable().optional(),
-    syncPolledAt: z.number().nullable().optional(),
-    syncReason: z.string().nullable().optional(),
-    syncResumeAt: z.number().nullable().optional(),
+    scheme: HookSchemeShape.optional(),
+    signatureHeader: z.string().nullable().optional(),
+    syncProblem: z.string().nullable().optional(),
+    timestampHeader: z.string().nullable().optional(),
     tool: z.string().optional(),
     versionPath: z.string().optional(),
   }),
@@ -1027,7 +1054,7 @@ export const WatchSettingsSchema: z.ZodType<WatchSettingsType> =
 export type WatchSettingsOutput = z.output<typeof WatchSettingsShape>;
 
 const WatchSyncShape = declared(
-  z.enum(["off", "inbound", "both"]),
+  WatchSyncModeShape,
   "WatchSync",
   "packages/hub/src/db/stored-types.ts"
 );

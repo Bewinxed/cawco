@@ -60,7 +60,9 @@ import {
   withWords,
   wordsOf,
 } from "@cawco/core/find-match";
+import { shareOut, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
 import { DAY_MS } from "@cawco/core/time";
 import { searchWords } from "@cawco/core/words/search";
 import { ElysiaStatus, problem } from "elysia";
@@ -83,12 +85,23 @@ import { cursorAt } from "./views/pages";
 
 export const FIND_TOOL = "find";
 
+// @limit measured: a page; the next page's cursor rides the answer. ANSWER_MAX_CHARS (61,250) over MAX_LIMIT (50) is 1,225 characters a hit; 10 hits of that size are 12,250 characters, about 3,000 tokens at 4 a character, under the 10,000 tokens past which Claude Code warns of a tool's answer (https://code.claude.com/docs/en/mcp)
 const DEFAULT_LIMIT = 10;
+// @limit measured: a page; the next page's cursor rides the answer. 50 hits of 1,225 characters fill ANSWER_MAX_CHARS (61,250), and a concise hit is a title of at most 120 characters, an excerpt of at most 200 and its id, place and ref; a longer hit moves to the next page
 const MAX_LIMIT = 50;
-/** An excerpt's most characters: the matched words with their sentence. */
-const EXCERPT_MAX = 200;
+/**
+ * What a concise hit holds, dealt out of its share of an answer: a title, an
+ * excerpt (the matched words with their sentence), and its id, place and ref.
+ */
+const HIT_SHARES = shareOut(Math.floor(TOOL_ANSWER_CHARS / MAX_LIMIT), {
+  title: 120,
+  excerpt: 200,
+  rest: 880,
+});
+/** An excerpt's most characters. */
+const EXCERPT_MAX = HIT_SHARES.excerpt;
 /** A hit's title, cut. */
-const TITLE_MAX = 120;
+const TITLE_MAX = HIT_SHARES.title;
 /** Turns each side of `around`, and each turn's characters, by format. */
 const AROUND = {
   concise: { side: 2, chars: 500 },
@@ -96,20 +109,14 @@ const AROUND = {
 } as const;
 /** A detailed hit's turn either side of its best moment, cut to this. */
 const NEIGHBOUR_CHARS = 300;
-/** Detailed hits whose neighbouring turns are read: each is a read of its machine's index. */
-const NEIGHBOURED_HITS = 10;
 /**
  * How far behind a whole index may be before find says how far it has come:
  * a search brings it up to date first, so past this its sync ran long, or
  * its machine has not finished one since it started.
  */
 const STALE_MS = 5 * 60_000;
-/**
- * The most characters one answer holds: about 15,000 tokens at ~4 a
- * character, well under Claude Code's 25,000-token cap on a tool's answer
- * (designing-skills-and-tools: "Target a 25,000-token response budget").
- */
-const ANSWER_MAX_CHARS = 60_000;
+/** The most characters one answer holds: what Claude Code passes on of a tool's answer. */
+const ANSWER_MAX_CHARS = TOOL_ANSWER_CHARS;
 
 const BY = ["person", "agent", "report"] as const;
 type By = (typeof BY)[number];
@@ -189,7 +196,10 @@ const newerFirst = (a: ListedAt, b: ListedAt): number =>
 
 const INPUT = {
   query: z.string().optional().describe("Plain words."),
-  kinds: z.array(z.enum(FIND_KINDS)).optional(),
+  kinds: z
+    .array(z.enum(FIND_KINDS))
+    .optional()
+    .describe("Only hits of these kinds; default every kind."),
   project: z
     .string()
     .optional()
@@ -220,10 +230,11 @@ const DESCRIPTION =
 
 export interface FindToolDeps {
   find: Find;
-  /** A conversation's turns from its machine's transcript index (`transcriptTurns`), or why its machine gave none. */
+  /** A conversation's turns from its machine's transcript index (`transcriptTurns`), or why its machine gave none; let go on the machine once `signal`, its asker's, aborts. */
   indexedTurns: (
     machineId: string,
-    query: TranscriptTurnsQuery
+    query: TranscriptTurnsQuery,
+    signal: AbortSignal
   ) => Promise<TranscriptTurns | { error: string }>;
   /** A session the hub holds, by id. */
   instance: (id: string) => InstanceRow | undefined;
@@ -877,6 +888,7 @@ export const createFindTool = (deps: FindToolDeps) => {
    * agent reads them ({@link told}).
    */
   const conversationTurns = async (
+    signal: AbortSignal,
     conversation: Conversation,
     centre: { at?: number; docId?: string },
     side: number,
@@ -886,12 +898,16 @@ export const createFindTool = (deps: FindToolDeps) => {
     if (conversation.sessions.length === 0) {
       return { why: `session ${conversation.id} has said nothing yet` };
     }
-    const read = await deps.indexedTurns(conversation.machineId, {
-      sessions: conversation.sessions,
-      side,
-      ...(centre.docId ? { docId: centre.docId } : {}),
-      ...(centre.at ? { at: centre.at } : {}),
-    });
+    const read = await deps.indexedTurns(
+      conversation.machineId,
+      {
+        sessions: conversation.sessions,
+        side,
+        ...(centre.docId ? { docId: centre.docId } : {}),
+        ...(centre.at ? { at: centre.at } : {}),
+      },
+      signal
+    );
     return await told(fromIndex(read, conversation.id), chars, before);
   };
 
@@ -921,7 +937,7 @@ export const createFindTool = (deps: FindToolDeps) => {
    * session it never started (`<machine id>:<harness session id>`, as find
    * names one); undefined for anything else.
    */
-  const targetOf = (id: string) => {
+  const targetOf = (id: string, signal: AbortSignal) => {
     const row = deps.instance(id);
     if (row) {
       const machine = machineName(row.machineId);
@@ -936,6 +952,7 @@ export const createFindTool = (deps: FindToolDeps) => {
         },
         read: (centre: Centre, side: number, chars: number) =>
           conversationTurns(
+            signal,
             { id, machineId: row.machineId, sessions: deps.sessionIds(id) },
             centre,
             side,
@@ -952,11 +969,12 @@ export const createFindTool = (deps: FindToolDeps) => {
       header: {
         kind: "conversation",
         id,
-        title: sessionId.slice(0, 8),
+        title: shortId(sessionId),
         where: machine ? `on ${machine}` : "",
       },
       read: (centre: Centre, side: number, chars: number) =>
         conversationTurns(
+          signal,
           { id, machineId, sessions: [sessionId] },
           centre,
           side,
@@ -988,14 +1006,18 @@ export const createFindTool = (deps: FindToolDeps) => {
    * turns. What has the mark and is no ref (its part before the mark names
    * nothing) is a handle, `cockpit#5a167bde` or a mention chip, read whole.
    */
-  const around = async (ref: string, format: "concise" | "detailed") => {
+  const around = async (
+    ref: string,
+    format: "concise" | "detailed",
+    signal: AbortSignal
+  ) => {
     const { side, chars } = AROUND[format];
     const mark = ref.indexOf(REF_MARK);
     const head = wholeId((mark < 0 ? ref : ref.slice(0, mark)).trim());
-    const asRef = mark >= 0 && targetOf(head) !== undefined;
+    const asRef = mark >= 0 && targetOf(head, signal) !== undefined;
     const id = mark < 0 || asRef ? head : wholeId(ref.trim());
     const centre: Centre = asRef ? centreOf(ref.slice(mark + 1)) : {};
-    const target = targetOf(id);
+    const target = targetOf(id, signal);
     if (!target) {
       return problem(404, {
         code: "find-around-no-session",
@@ -1077,11 +1099,16 @@ export const createFindTool = (deps: FindToolDeps) => {
   };
 
   /** A detailed hit's turn either side of its best moment, when its machine's index answers; with `before`, only those said by then. */
-  const neighboursOf = async (result: FindResult, before?: number) => {
+  const neighboursOf = async (
+    signal: AbortSignal,
+    result: FindResult,
+    before?: number
+  ) => {
     const [best] = momentsOf(result);
     let read: TurnsRead | NoTurns | undefined;
     if (best && result.kind === "conversation") {
       read = await conversationTurns(
+        signal,
         conversationOf(result),
         { docId: best.docId, ...(best.at ? { at: best.at } : {}) },
         1,
@@ -1092,12 +1119,14 @@ export const createFindTool = (deps: FindToolDeps) => {
     return read && !("why" in read) ? read.turns : undefined;
   };
 
-  /** A detailed page's hits, the first {@link NEIGHBOURED_HITS} with their neighbouring turns. */
-  const withNeighbours = async (results: FindResult[], before?: number) => {
+  /** A detailed page's hits with their neighbouring turns. */
+  const withNeighbours = async (
+    signal: AbortSignal,
+    results: FindResult[],
+    before?: number
+  ) => {
     const turns = await Promise.all(
-      results
-        .slice(0, NEIGHBOURED_HITS)
-        .map((result) => neighboursOf(result, before))
+      results.map((result) => neighboursOf(signal, result, before))
     );
     return results.map((result, index) => {
       const beside = turns[index];
@@ -1120,7 +1149,11 @@ export const createFindTool = (deps: FindToolDeps) => {
       : { ...scope, offset };
   };
 
-  const search = async (actor: InstanceRow, input: FindInput) => {
+  const search = async (
+    actor: InstanceRow,
+    input: FindInput,
+    signal: AbortSignal
+  ) => {
     const asked = checked(input);
     if (asked instanceof ElysiaStatus) {
       return asked;
@@ -1128,9 +1161,9 @@ export const createFindTool = (deps: FindToolDeps) => {
     const { query, limit } = asked;
     const { by } = input;
     if (!query && by !== undefined) {
-      return await listed(actor, { ...input, by }, limit);
+      return await listed(actor, { ...input, by }, limit, signal);
     }
-    return await searched(actor, input, query, limit);
+    return await searched(actor, input, query, limit, signal);
   };
 
   /** A search with words: one page of the engine's ranking, read for secrets. */
@@ -1138,7 +1171,8 @@ export const createFindTool = (deps: FindToolDeps) => {
     actor: InstanceRow,
     input: FindInput,
     query: string,
-    limit: number
+    limit: number,
+    signal: AbortSignal
   ) => {
     const paged = pagedScope(actor, input);
     if (paged instanceof ElysiaStatus) {
@@ -1148,7 +1182,11 @@ export const createFindTool = (deps: FindToolDeps) => {
     const page = await deps.find.find({
       q: query,
       caller: `the find tool of session ${actor.id}`,
+      signal,
       limit,
+      // One call, not a keystroke: each machine waited for as long as it
+      // works on the search.
+      asker: "call",
       transcripts: true,
       // Everything: what was said, and what tools returned in any session.
       toolOutput: true,
@@ -1170,7 +1208,7 @@ export const createFindTool = (deps: FindToolDeps) => {
     );
     const hits = bounded(
       input.response_format === "detailed"
-        ? await withNeighbours(results, where.before)
+        ? await withNeighbours(signal, results, where.before)
         : results.map(hitOf)
     );
     const end = offset + hits.length;
@@ -1196,7 +1234,8 @@ export const createFindTool = (deps: FindToolDeps) => {
   const listed = async (
     actor: InstanceRow,
     input: FindInput & { by: By },
-    limit: number
+    limit: number,
+    signal: AbortSignal
   ) => {
     const scope = scopeOf(actor, input);
     if (scope instanceof ElysiaStatus) {
@@ -1216,6 +1255,8 @@ export const createFindTool = (deps: FindToolDeps) => {
     const { atLimit, results, coverage } = await deps.find.listing({
       author: AUTHOR[input.by],
       caller: `the find tool of session ${actor.id}`,
+      signal,
+      asker: "call",
       transcripts: true,
       context: true,
       where: { ...where, ...(before === undefined ? {} : { before }) },
@@ -1241,7 +1282,7 @@ export const createFindTool = (deps: FindToolDeps) => {
     );
     const hits = bounded(
       input.response_format === "detailed"
-        ? await withNeighbours(shown, where.before)
+        ? await withNeighbours(signal, shown, where.before)
         : shown.map(hitOf)
     );
     const last = page[hits.length - 1];
@@ -1262,17 +1303,22 @@ export const createFindTool = (deps: FindToolDeps) => {
     };
   };
 
-  /** One `find` call, its input parsed: a search, or `around` a hit; `format` the form asked. */
+  /** One `find` call, its input parsed: a search, or `around` a hit; `format` the form asked; `signal` its asker's, which lets its machine reads go. */
   const call = async (
     actor: InstanceRow,
     asked: z.infer<typeof SCHEMA>,
-    format: "concise" | "detailed"
+    format: "concise" | "detailed",
+    signal: AbortSignal
   ) => {
     const input: FindInput = { ...asked, response_format: format };
     if (input.around?.trim()) {
-      return await around(input.around, input.response_format ?? "concise");
+      return await around(
+        input.around,
+        input.response_format ?? "concise",
+        signal
+      );
     }
-    return await search(actor, input);
+    return await search(actor, input, signal);
   };
 
   return { call };

@@ -23,7 +23,7 @@
  * It speaks to the daemon in JSON lines on stdout, each `{"cawco": <word>}`:
  * `ready` with its port once it serves, `errors` with every section's
  * problem standing (a states file that isn't written, a compile error)
- * whenever that changes, `moved` as it compiles ({@link moved}), `beat`
+ * whenever that changes, `beat`
  * every {@link BEAT_MS}, and `fatal`
  * with why it could not start (the daemon leaves such a stage in error, never
  * starting it again on its own). Vite's own words go to stderr (its logger at
@@ -51,8 +51,10 @@ import {
 } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { json as streamJson } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { QUIET_MS } from "@cawco/core/bounded";
 import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
@@ -69,7 +71,6 @@ import {
   COMPONENTS_PATH,
   type ComponentDoc,
   canvasOf,
-  DESIGN_MAP_LIMITS,
   type DesignCard,
   type DesignLink,
   type DesignMap,
@@ -103,12 +104,12 @@ import {
   type SheetRead,
   type SheetWeight,
   type SheetWrite,
-  type SheetWritten,
   STORIES_PATH,
   STORY_FILE,
   type StageError,
   type StageFramework,
   type StageToolchain,
+  type StageWritten,
   type StoryOp,
   type StoryThrew,
   sectionName,
@@ -120,6 +121,7 @@ import {
   WRITE_PATH,
 } from "@cawco/core/stage";
 import type { OwnAnswer, OwnCode } from "@cawco/core/stage-own";
+import { TUNE_PATH, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   PostedReportSchema,
   SheetWriteSchema,
@@ -128,6 +130,7 @@ import { lastLines } from "@cawco/core/words/helpers";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { transformCode } from "@code-inspector/core";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
+import { Cache, Duration, Effect, Exit } from "effect";
 import { parse as lex, init as lexerReady } from "es-module-lexer";
 import type {
   Connect,
@@ -136,7 +139,9 @@ import type {
   InferCustomEventPayload,
   ViteDevServer,
 } from "vite";
+import { runPromise, runSync } from "../daemon-runtime";
 import { PACKAGE_TREES } from "../package-trees";
+import { fromPromise, type Rejected } from "../rejected";
 import { propsOf } from "./docgen";
 import {
   codeWordOf,
@@ -147,6 +152,8 @@ import {
   writeArgs,
   writeStoryOp,
 } from "./story-file";
+import { tuneMoved, tuneTraced } from "./tune/host-trace";
+import { tuneWritten } from "./tune/write";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -343,6 +350,9 @@ const kit = process.env.CAWCO_STAGE_KIT === "1";
  * `./node_modules/.astro`" (docs.astro.build/en/reference/
  * configuration-reference/); Nuxt keeps "Explicit `vite.cacheDir` values"
  * (github.com/nuxt/nuxt/pull/35626). Vite's watcher ignores its `cacheDir`.
+ * Vite keys its prebundle (`deps/`) on the lockfile and the `patches`
+ * folder's mtime (its `getLockfileHash`), so a patch edited in place leaves
+ * the prebundle stale: stop the stage and delete `.cawco/stage/cache/deps`.
  */
 const CACHE_DIR = resolve(root, ".cawco/stage/cache");
 /** Nuxt's global CSS (`css` in its config) and source dir, once it has loaded. */
@@ -353,24 +363,6 @@ const say = (word: string, rest: object = {}) => {
 };
 // Nobody reads the stage's words any more: its daemon is gone, and so is it.
 process.stdout.on("error", () => process.exit(0));
-
-/**
- * How often, at most, the stage says it `moved`: each module Vite finishes
- * compiling is a move, and the daemon waits on a read for as long as moves
- * come (agent stage.ts `READ_QUIET_MS`, 15 s). Ours: one word a second is
- * finer than that wait reads, and a cold screen's 1,264 modules say 20-odd
- * words, not 1,264 lines.
- */
-const MOVED_EVERY_MS = 1000;
-let movedSaid = 0;
-/** The stage moved: a module compiled. Said at most once each {@link MOVED_EVERY_MS}. */
-const moved = () => {
-  const now = Date.now();
-  if (now - movedSaid >= MOVED_EVERY_MS) {
-    movedSaid = now;
-    say("moved");
-  }
-};
 
 /** `value` of the environment variable `name`; the stage's `fatal` word, and its end, where it names none. */
 const environed = <T>(value: T | undefined, name: string): T => {
@@ -654,29 +646,31 @@ async function sheetOf(
 }> {
   const abs = resolve(root, file);
   const read = readStoryFile(abs, text ?? readFileSync(abs, "utf8"));
-  const local = new Map<string, Promise<string | null>>();
-  const fileOf = (name: string | null): Promise<string | null> => {
-    const source = name ? read.imports.get(name) : undefined;
-    if (!(name && source)) {
-      return Promise.resolve(null);
-    }
-    let pending = local.get(name);
-    if (!pending) {
-      pending = resolved(source, abs);
-      local.set(name, pending);
-    }
-    return pending;
-  };
-  const metaFile = await fileOf(read.meta.component);
-  const owns = await Promise.all(
-    read.stories.map((story) => fileOf(story.component))
+  // Each name a story or the meta mounts, resolved once however many name it.
+  const named = [
+    ...new Set([
+      read.meta.component,
+      ...read.stories.map((story) => story.component),
+    ]),
+  ];
+  const files = new Map(
+    await Promise.all(
+      named.map(async (name) => {
+        const source = name ? read.imports.get(name) : undefined;
+        return [name, source ? await resolved(source, abs) : null] as const;
+      })
+    )
   );
+  const fileOf = (name: string | null): string | null =>
+    files.get(name) ?? null;
+  const metaFile = fileOf(read.meta.component);
+  const owns = read.stories.map((story) => fileOf(story.component));
   // An Astro component renders on the server only: no mount adapter puts one in a frame.
   const astro = [metaFile, ...owns].find((one) => one && ASTRO_FILE.test(one));
   if (astro) {
-    throw new StoryRefusal(
-      `${relative(root, astro)} is an Astro component, which renders only on the server, so no sheet mounts it; a sheet mounts the project's Svelte, Vue, React, Solid or Preact components. ${AS_PAGE}`
-    );
+    throw new StoryRefusal({
+      message: `${relative(root, astro)} is an Astro component, which renders only on the server, so no sheet mounts it; a sheet mounts the project's Svelte, Vue, React, Solid or Preact components. ${AS_PAGE}`,
+    });
   }
   const stories = read.stories.map((story, at) => {
     const own = owns[at];
@@ -743,8 +737,8 @@ interface Imported {
   url: string;
 }
 
-/** Each served module's imports, by the transform that wrote them: read again once Vite transforms the module again. */
-const importsKept = new WeakMap<object, Promise<Imported[]>>();
+/** Each served module's imports, by the transform that wrote them, read once (`Effect.cached`) and kept while the transform lives: read again once Vite transforms the module again. */
+const importsKept = new WeakMap<object, Effect.Effect<Imported[], Rejected>>();
 
 /**
  * What module `url` (an address of Vite's graph, no base) imports, as Vite
@@ -766,10 +760,11 @@ async function importsOf(url: string): Promise<Imported[]> {
   }
   let kept = importsKept.get(result);
   if (!kept) {
-    kept = importedBy(result.code);
+    const { code } = result;
+    kept = runSync(Effect.cached(fromPromise(() => importedBy(code))));
     importsKept.set(result, kept);
   }
-  return kept;
+  return runPromise(kept);
 }
 
 /** The modules `code` (as Vite serves it) imports, each found in Vite's graph, which its import analysis filled as it wrote them. */
@@ -932,11 +927,15 @@ function releasePage(page: object): void {
       continue;
     }
     heldSections.delete(file);
-    drawnKept.delete(file);
+    runSync(Cache.invalidate(drawnKept, file));
     reports.delete(file);
   }
   pageSections.delete(page);
 }
+
+/** A kept read's time to live in its {@link Cache}: a read that answered is kept until it is let go; a failed one is read again on the next ask. */
+const keptOnceRead = (exit: Exit.Exit<unknown, unknown>): Duration.Duration =>
+  Exit.isSuccess(exit) ? Duration.infinity : Duration.zero;
 
 /**
  * Each held section's files ({@link drawnFrom}), read once and kept until
@@ -948,7 +947,20 @@ function releasePage(page: object): void {
  * with the dashboard's 52 states files loaded spent 2 to 9 s in Vite's
  * resolver. Sorted, as {@link drawnFrom} answers them.
  */
-const drawnKept = new Map<string, Promise<DrawnSet>>();
+const drawnKept = runSync(
+  Cache.makeWith(
+    (sheet: string) =>
+      fromPromise(async () => {
+        const abs = resolve(root, sheet);
+        const { files, reloads } = await drawnFrom(
+          abs,
+          readFileSync(abs, "utf8")
+        );
+        return { files: new Set(files), reloads };
+      }),
+    { capacity: Number.POSITIVE_INFINITY, timeToLive: keptOnceRead }
+  )
+);
 
 /** A held section's {@link Drawn}, its files as a set. */
 interface DrawnSet {
@@ -956,23 +968,9 @@ interface DrawnSet {
   reloads: Set<string>;
 }
 
-/** What held section `sheet` is drawn from, kept ({@link drawnKept}). */
+/** The promise edge of {@link drawnKept}: what held section `sheet` is drawn from, kept. */
 function drawnSet(sheet: string): Promise<DrawnSet> {
-  const kept = drawnKept.get(sheet);
-  if (kept) {
-    return kept;
-  }
-  const abs = resolve(root, sheet);
-  const read = drawnFrom(abs, readFileSync(abs, "utf8")).then(
-    ({ files, reloads }) => ({ files: new Set(files), reloads })
-  );
-  drawnKept.set(sheet, read);
-  read.catch(() => {
-    if (drawnKept.get(sheet) === read) {
-      drawnKept.delete(sheet);
-    }
-  });
-  return read;
+  return runPromise(Cache.get(drawnKept, sheet));
 }
 
 /**
@@ -1029,14 +1027,11 @@ async function heldReached(
       if (!(mod && existsSync(resolve(root, sheet)))) {
         return;
       }
-      const set = drawnSet(sheet);
-      const { files, reloads } = await set;
+      const { files, reloads } = await drawnSet(sheet);
       if (!files.has(file)) {
         return;
       }
-      if (drawnKept.get(sheet) === set) {
-        drawnKept.delete(sheet);
-      }
+      runSync(Cache.invalidate(drawnKept, sheet));
       if (reloads.has(file) || !inGraph) {
         reloaded.push(mod);
       } else {
@@ -1080,6 +1075,7 @@ async function contentOf(
       .update(readFileSync(one))
       .update("\0");
   }
+  // @limit measured: 16 hex characters are 64 bits of SHA-256; the file sets one stage has hashed, so two collide after about 2^32 names
   return { changedAt, hash: hash.digest("hex").slice(0, 16) };
 }
 
@@ -1534,14 +1530,15 @@ const reports = new Map<
 
 /**
  * The states files a page said it is drawing (its sweep had not reached
- * them, or a read of them was under way), each with when it last said so:
- * a report answers them as drawing until that page posts their section, or
- * for {@link DRAWING_HELD_MS} after it last said so (a page closed mid-read
- * says nothing more).
+ * them, or a read of them was under way), each with when it last said so
+ * (`performance.now()`): a report answers them as drawing until that page
+ * posts their section, or for the fleet's quiet spell (core bounded.ts
+ * `QUIET_MS`) after its last post that named them. Every post a page makes
+ * names all it still draws, and it posts again as each section ends, so a
+ * page that draws is heard; one closed mid-read says nothing more. Its
+ * posts come over HTTP, so no socket of its own says it closed.
  */
 const drawingSaid = new Map<string, number>();
-/** How long a page's word that it is drawing a section holds. Ours: past a section's read held aside by the person's acts, which posts again as each section ends. */
-const DRAWING_HELD_MS = 20_000;
 
 /** What a post says of its page's drawing: each section it posts is drawn, each file it names under `drawing` is being drawn now. */
 function keepDrawing(
@@ -1555,7 +1552,7 @@ function keepDrawing(
   }
   for (const file of drawing) {
     if (typeof file === "string" && storyFile(file)) {
-      drawingSaid.set(file, Date.now());
+      drawingSaid.set(file, performance.now());
     }
   }
 }
@@ -1581,7 +1578,7 @@ async function keepReport(body: unknown): Promise<void> {
     }
     const content = await contentOf(drawn.file);
     if (content.changedAt > (report.readFrom[drawn.file] ?? 0)) {
-      drawingSaid.set(drawn.file, Date.now());
+      drawingSaid.set(drawn.file, performance.now());
       continue;
     }
     reports.set(drawn.file, {
@@ -1784,13 +1781,12 @@ async function reportOf(files: string[]): Promise<RenderReport> {
   };
 }
 
-/** The report's `drawing`: those of `files` a page said it is drawing, within {@link DRAWING_HELD_MS}. */
+/** The report's `drawing`: those of `files` a page said it is drawing, its last post that named them within the quiet spell ({@link drawingSaid}). */
 function drawingOf(files: string[]): Pick<RenderReport, "drawing"> {
-  const now = Date.now();
+  const now = performance.now();
   const drawing = files.filter(
     (file) =>
-      now - (drawingSaid.get(file) ?? Number.NEGATIVE_INFINITY) <
-      DRAWING_HELD_MS
+      now - (drawingSaid.get(file) ?? Number.NEGATIVE_INFINITY) < QUIET_MS
   );
   return drawing.length > 0 ? { drawing } : {};
 }
@@ -2494,20 +2490,8 @@ function planOf(files: string[]): Record<string, SectionPlan> {
   );
 }
 
-/** A request's body, read whole as JSON. */
-const bodyOf = (req: IncomingMessage): Promise<unknown> =>
-  new Promise((done, fail) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      try {
-        done(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch (error) {
-        fail(error);
-      }
-    });
-    req.on("error", fail);
-  });
+/** A request's body, read whole as JSON (Node's `stream/consumers`). */
+const bodyOf = (req: IncomingMessage): Promise<unknown> => streamJson(req);
 
 /** Why value `value` does not fit prop `name` of the component, by its schema; null when it fits or the schema can't say. */
 function misfit(
@@ -2568,8 +2552,11 @@ type FileWrite =
   | { args: Extract<SheetWrite, { args: unknown }>["args"]; file: string }
   | { file: string; story: StoryOp };
 
+/** A write to a states file: every `SheetWrite` but a Tune keep. */
+type StoryWrite = Exclude<SheetWrite, { tune: unknown }>;
+
 /** The story a write names (core `SheetWrite`): the one whose args it sets, or the one its op adds, duplicates, removes or moves. */
-const namedStory = (write: SheetWrite): string => {
+const namedStory = (write: StoryWrite): string => {
   if ("args" in write) {
     return write.args.story;
   }
@@ -2585,7 +2572,7 @@ const namedStory = (write: SheetWrite): string => {
 
 /** `write` with the story it names set to `story`. */
 const withStory = (
-  write: SheetWrite,
+  write: StoryWrite,
   story: string,
   file: string
 ): FileWrite => {
@@ -2613,11 +2600,13 @@ const withStory = (
  * file. Refused in words that name the `file:Story` to send where the bare
  * name can't settle it.
  */
-function writeTarget(asked: SheetWrite): { file: string; write: FileWrite } {
+function writeTarget(asked: StoryWrite): { file: string; write: FileWrite } {
   const files = asked.files.map((given) => {
     const file = storyFile(given);
     if (!file) {
-      throw new StoryRefusal(`${given} is no story file in ${root}.`);
+      throw new StoryRefusal({
+        message: `${given} is no story file in ${root}.`,
+      });
     }
     return file;
   });
@@ -2626,18 +2615,18 @@ function writeTarget(asked: SheetWrite): { file: string; write: FileWrite } {
   if (named !== undefined) {
     const file = storyFile(named);
     if (!(file && files.includes(file))) {
-      throw new StoryRefusal(
-        `${named} is no states file of this design graph; its states files are ${files.join(", ")}.`
-      );
+      throw new StoryRefusal({
+        message: `${named} is no states file of this design graph; its states files are ${files.join(", ")}.`,
+      });
     }
     return { file, write: withStory(asked, story, file) };
   }
   if (adding) {
     const [only] = files;
     if (only === undefined || files.length > 1) {
-      throw new StoryRefusal(
-        `This design graph has ${files.length} states files: name the one ${story} is added to as file:Story, one of ${files.map((file) => `${file}:${story}`).join(", ")}.`
-      );
+      throw new StoryRefusal({
+        message: `This design graph has ${files.length} states files: name the one ${story} is added to as file:Story, one of ${files.map((file) => `${file}:${story}`).join(", ")}.`,
+      });
     }
     return { file: only, write: withStory(asked, story, only) };
   }
@@ -2651,27 +2640,68 @@ function writeTarget(asked: SheetWrite): { file: string; write: FileWrite } {
   const holders = stories.filter((one) => one.names.includes(story));
   const [holder] = holders;
   if (holder === undefined) {
-    throw new StoryRefusal(
-      `No states file of this design graph has a story ${story}; its stories are ${stories.map((one) => `${one.names.join(", ") || "none"} (${one.file})`).join("; ")}.`
-    );
+    throw new StoryRefusal({
+      message: `No states file of this design graph has a story ${story}; its stories are ${stories.map((one) => `${one.names.join(", ") || "none"} (${one.file})`).join("; ")}.`,
+    });
   }
   if (holders.length > 1) {
-    throw new StoryRefusal(
-      `${story} is a story of ${holders.length} states files on this design graph: name the one to write as file:Story, one of ${holders.map((one) => `${one.file}:${story}`).join(", ")}.`
-    );
+    throw new StoryRefusal({
+      message: `${story} is a story of ${holders.length} states files on this design graph: name the one to write as file:Story, one of ${holders.map((one) => `${one.file}:${story}`).join(", ")}.`,
+    });
   }
   return { file: holder.file, write: withStory(asked, story, holder.file) };
 }
+
+/** How many times a write is made again on the file's newer text before it is refused. */
+const WRITE_TRIES = 3;
 
 /**
  * Writes a sheet's story file as `write` says (story-file.ts), refused by
  * name when a value doesn't fit its prop's type or the file can't take it.
  * The project's watcher sees the file change and the sheet redraws.
+ *
+ * A write changes only what it names (an args write sets its values, a
+ * story op moves its one statement), so it is made on the file as it stands
+ * when it lands: the text it was made from is read again just before the
+ * write, and when someone else (the session's agent, an editor) wrote the
+ * file meanwhile, the write is made again on their text instead of putting
+ * back the text it read. A file that keeps changing is refused, unwritten.
  */
-async function written(asked: SheetWrite): Promise<SheetWritten> {
+async function written(asked: SheetWrite): Promise<StageWritten> {
+  if ("tune" in asked) {
+    return await tuneWritten(root, asked.tune);
+  }
   const { file, write } = writeTarget(asked);
   const abs = resolve(root, file);
-  const text = readFileSync(abs, "utf8");
+  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+    const text = readFileSync(abs, "utf8");
+    const { by, out } = await rewritten(file, abs, write, text);
+    if (readFileSync(abs, "utf8") !== text) {
+      continue;
+    }
+    writeFileSync(abs, out.text);
+    return {
+      file,
+      lines: out.lines,
+      formatted: by,
+      sheet: await sheetRead(file, out.text),
+    };
+  }
+  throw new StoryRefusal({
+    message: `Save failed. ${file} kept changing.`,
+  });
+}
+
+/** Story file `file`'s `text` with `write` made on it, and the formatter that shaped what it printed (none for a write that only moves text). */
+async function rewritten(
+  file: string,
+  abs: string,
+  write: FileWrite,
+  text: string
+): Promise<{
+  by: string | null;
+  out: { lines: { from: number; to: number }; text: string };
+}> {
   let out: { lines: { from: number; to: number }; text: string };
   if ("args" in write) {
     const before = await sheetRead(file, text);
@@ -2681,7 +2711,7 @@ async function written(asked: SheetWrite): Promise<SheetWritten> {
     for (const [name, value] of Object.entries(write.args.values)) {
       const problem = misfit(doc, name, value);
       if (problem) {
-        throw new StoryRefusal(`${problem} Nothing was written.`);
+        throw new StoryRefusal({ message: `${problem} Nothing was written.` });
       }
     }
     out = writeArgs(
@@ -2701,7 +2731,9 @@ async function written(asked: SheetWrite): Promise<SheetWritten> {
       for (const [name, value] of Object.entries(op.args ?? {})) {
         const problem = misfit(doc, name, value);
         if (problem) {
-          throw new StoryRefusal(`${problem} Nothing was written.`);
+          throw new StoryRefusal({
+            message: `${problem} Nothing was written.`,
+          });
         }
       }
     }
@@ -2712,13 +2744,7 @@ async function written(asked: SheetWrite): Promise<SheetWritten> {
   if (printedInto) {
     ({ by, ...out } = await inProjectStyle(file, abs, out.text, printedInto));
   }
-  writeFileSync(abs, out.text);
-  return {
-    file,
-    lines: out.lines,
-    formatted: by,
-    sheet: await sheetRead(file, out.text),
-  };
+  return { by, out };
 }
 
 /** The story whose statement a write printed values into: an args write's, an added or duplicated one's; none for a removal or a move, which only move text. */
@@ -2834,19 +2860,19 @@ async function formatted(
       encoding: "utf8",
     });
     if (ran.status !== 0) {
-      throw new StoryRefusal(
-        `The project's Biome could not format the story it wrote, so nothing was written: ${lastLines(
+      throw new StoryRefusal({
+        message: `The project's Biome could not format the story it wrote, so nothing was written: ${lastLines(
           (ran.stderr || ran.stdout || `exit ${ran.status}`).trim().split("\n"),
           3,
           " "
-        )}`
-      );
+        )}`,
+      });
     }
     return { by: "biome", code: ran.stdout };
   }
-  throw new StoryRefusal(
-    `Neither Prettier nor Biome resolves from ${root}, so the sheet can't write ${relative(root, abs)} in the project's own style, and nothing was written: add the project's formatter, or edit the story file by hand.`
-  );
+  throw new StoryRefusal({
+    message: `Neither Prettier nor Biome resolves from ${root}, so the sheet can't write ${relative(root, abs)} in the project's own style, and nothing was written: add the project's formatter, or edit the story file by hand.`,
+  });
 }
 
 /** Folders whose components are a framework's routes, never a component a sheet shows (spec §6), and package and build trees; a dot-dir (`.cawco`) is passed over too. */
@@ -2993,9 +3019,9 @@ async function designMap(ask: DesignQuery): Promise<DesignMap> {
   const top = ask.dir ? resolve(root, ask.dir) : sourceTop();
   const inside = relative(root, top);
   if (inside.startsWith("..") || !existsSync(top)) {
-    throw new StoryRefusal(
-      `${ask.dir} is no folder inside ${root}: dir is a folder from the toolchain root, like src/lib.`
-    );
+    throw new StoryRefusal({
+      message: `${ask.dir} is no folder inside ${root}: dir is a folder from the toolchain root, like src/lib.`,
+    });
   }
   const library = await discovered(top);
   let found = library;
@@ -3007,16 +3033,13 @@ async function designMap(ask: DesignQuery): Promise<DesignMap> {
     const wanted = relative(root, resolve(root, ask.component));
     found = found.filter((one) => one.file === wanted);
     if (found.length === 0) {
-      throw new StoryRefusal(
-        `${ask.component} is no component under ${inside || "."}: name its file from the toolchain root, like src/lib/Card.svelte, or call without component for the list.`
-      );
+      throw new StoryRefusal({
+        message: `${ask.component} is no component under ${inside || "."}: name its file from the toolchain root, like src/lib/Card.svelte, or call without component for the list.`,
+      });
     }
   }
   const total = found.length;
-  const limit = Math.min(
-    DESIGN_MAP_LIMITS.max,
-    Math.max(1, ask.limit ?? DESIGN_MAP_LIMITS.limit)
-  );
+  const limit = Math.max(1, ask.limit ?? total);
   const start = Math.max(0, Number(ask.cursor ?? 0) || 0);
   const page = found.slice(start, start + limit);
   const detailed = ask.detailed || !!ask.component;
@@ -3273,6 +3296,7 @@ async function weightOf(file: string): Promise<SheetWeight | null> {
     countUnder.set(up, (countUnder.get(up) ?? 0) + mine);
   }
   /** What `top` imports directly that brings the most: where its weight enters, no half rule. */
+  // @limit external: a sentence names three things and counts the rest, four chunks, what working memory holds (Cowan 2001, https://doi.org/10.1017/S0140525X01003922)
   const bringsOf = (top: ModuleNode) =>
     (children.get(top) ?? [])
       .filter((one) => !PREBUNDLED.test(one.url))
@@ -3283,6 +3307,7 @@ async function weightOf(file: string): Promise<SheetWeight | null> {
         bytes: brought.get(one) ?? 0,
         modules: countUnder.get(one) ?? 1,
       }));
+  // @limit external: a sentence names three things and counts the rest, four chunks, what working memory holds (Cowan 2001, https://doi.org/10.1017/S0140525X01003922)
   const heaviest: SheetImport[] = [...byImport]
     .sort(([, a], [, b]) => b.bytes - a.bytes)
     .slice(0, HEAVIEST)
@@ -3537,6 +3562,26 @@ async function serveStage(
     );
     return;
   }
+  if (path === TUNE_PATH && req.method === "POST") {
+    await bodyOf(req)
+      .then((body) => {
+        const ask = tuneAskOf(body);
+        if (!ask) {
+          throw new StoryRefusal({
+            message: "A trace is a TuneAsk (core stage-tune.ts).",
+          });
+        }
+        return tuneTraced(root, ask, {
+          resolve: resolved,
+          package: projectPackage,
+        });
+      })
+      .then(
+        (done) => json(res, 200, done),
+        (error) => refusedWith(res, error)
+      );
+    return;
+  }
   if (path === WRITE_PATH && req.method === "POST") {
     await bodyOf(req)
       .then((body) => written(SheetWriteSchema.parse(body)))
@@ -3647,7 +3692,9 @@ async function serveStage(
     (error) =>
       refusedWith(
         res,
-        new StoryRefusal(error instanceof Error ? error.message : String(error))
+        new StoryRefusal({
+          message: error instanceof Error ? error.message : String(error),
+        })
       )
   );
 }
@@ -4112,6 +4159,55 @@ const keepSent = (err: ErrorPayload["err"]): string[] => {
   return sheets;
 };
 
+/** The stage's `hotUpdate` ({@link stageHot}): the sections a save reaches, loaded again or told they are swapped in place. */
+async function stageHotUpdate(
+  this: { environment: { name: string } },
+  {
+    type,
+    file,
+    modules,
+    timestamp,
+  }: {
+    type: "create" | "update" | "delete";
+    file: string;
+    modules: ModuleNode[];
+    timestamp: number;
+  }
+) {
+  const graph = server?.environments.client.moduleGraph;
+  if (!graph || this.environment.name !== "client") {
+    return;
+  }
+  if (type !== "update" || isManifest(file)) {
+    runSync(Cache.invalidateAll(drawnKept));
+  }
+  // An edit may add or drop an import a story's private modules run through.
+  runSync(Cache.invalidateAll(ownKept));
+  if (isManifest(file)) {
+    if (type !== "create") {
+      return;
+    }
+    const importers = failedImporters(graph, timestamp);
+    return importers.length > 0 ? [...modules, ...importers] : undefined;
+  }
+  forgetUnheldSheet(graph, file, timestamp);
+  // A file no module of the page's graph holds takes no framework's update:
+  // only its section loading again brings it. Asked of the graph, not of the
+  // update: a framework ahead of this hook drops a module whose compile
+  // didn't change.
+  const { reloaded, swapped } = await heldReached(
+    graph,
+    file,
+    (graph.getModulesByFile(file)?.size ?? 0) > 0
+  );
+  if (swapped.length > 0) {
+    server?.environments.client.hot.send(SECTION_SWAPPED, {
+      files: swapped,
+    });
+  }
+  return reloaded.length > 0 ? [...modules, ...reloaded] : undefined;
+}
+
 /**
  * The plugin: the sheet's page, its virtual module and its stories; every
  * compile error the client is sent, kept until its module compiles again
@@ -4137,92 +4233,10 @@ function cawcoStage() {
       const file = sectionOfId(id);
       return file === null ? null : sectionLoad(file);
     },
-    /**
-     * A save of a file a held section is drawn from ({@link drawnFrom}).
-     *
-     * Its states file, or a private module of its stories: the section's
-     * module is added to the update, so Vite invalidates it hard and sends
-     * it once (`updateModules` skips a module its propagation already
-     * reached), and it loads again with its sheet read anew. Vite's own
-     * propagation from the states file reaches the section's module, but
-     * invalidates an importer through a static import softly (its
-     * `invalidateModule`): the old transform, and the old sheet in it, would
-     * be served again. A private module runs in a runner that takes no hot
-     * update (canvas own.ts): only the section loading again makes it anew.
-     *
-     * A component it mounts, or a file those import: Vite's own propagation
-     * stands. A component that accepts itself (Svelte's, React's, Vue's) is
-     * swapped in place by its framework, and the drawing stays mounted with
-     * its state; a file nothing accepts propagates up to the section's
-     * module, which loads again. Each page is told the sections such a save
-     * reaches ({@link SECTION_SWAPPED}), sent ahead of Vite's update in the
-     * one queue its client handles messages in, and reads them again off
-     * screen once the update has applied.
-     *
-     * A manifest taken as created ({@link relinkOnManifestChange}) may make
-     * an import resolve that failed. Vite's own HMR, on a file created,
-     * updates each module an import of which failed to resolve
-     * (`_hasResolveFailedErrorModules`), but only one whose resolve answered
-     * nothing; the native resolver throws ("is not exported under the
-     * conditions"), and the throw names no module. And Vite propagates no
-     * update from a module whose transform threw ("stop propagation because
-     * not analyzed": its `isSelfAccepting` unset). So each module a page was
-     * handed an import of and that has no code served ({@link failedServe})
-     * is invalidated as Vite's HMR invalidates a changed module (its
-     * `lastHMRTimestamp`: its importers ask for it at `?t=`, past the
-     * browser's record of the failed fetch), and its served importers are
-     * the update: Vite's propagation reaches each failed section's module,
-     * which the page loads again.
-     */
-    async hotUpdate(
-      this: { environment: { name: string } },
-      {
-        type,
-        file,
-        modules,
-        timestamp,
-      }: {
-        type: "create" | "update" | "delete";
-        file: string;
-        modules: ModuleNode[];
-        timestamp: number;
-      }
-    ) {
-      const graph = server?.environments.client.moduleGraph;
-      if (!graph || this.environment.name !== "client") {
-        return;
-      }
-      if (type !== "update" || isManifest(file)) {
-        drawnKept.clear();
-      }
-      // An edit may add or drop an import a story's private modules run through.
-      ownKept.clear();
-      if (isManifest(file)) {
-        if (type !== "create") {
-          return;
-        }
-        const importers = failedImporters(graph, timestamp);
-        return importers.length > 0 ? [...modules, ...importers] : undefined;
-      }
-      forgetUnheldSheet(graph, file, timestamp);
-      // A file no module of the page's graph holds takes no framework's update: only its section loading again brings it.
-      const { reloaded, swapped } = await heldReached(
-        graph,
-        file,
-        modules.length > 0
-      );
-      if (swapped.length > 0) {
-        server?.environments.client.hot.send(SECTION_SWAPPED, {
-          files: swapped,
-        });
-      }
-      return reloaded.length > 0 ? [...modules, ...reloaded] : undefined;
-    },
-    // A good compile of a module clears the error it had, and is a move the daemon's reads wait on ({@link moved}); the sections it broke, and nothing else breaks now, are drawn again ({@link SECTION_MENDED}).
+    // A good compile of a module clears the error it had; the sections it broke, and nothing else breaks now, are drawn again ({@link SECTION_MENDED}).
     transform: {
       order: "post" as const,
       handler(_code: string, id: string) {
-        moved();
         const key = errorKeyOf(id);
         const was = stageErrors.get(key);
         if (stageErrors.delete(key)) {
@@ -4245,6 +4259,10 @@ function cawcoStage() {
       server = dev;
       relinkOnManifestChange(dev);
       nameFailedModules(dev);
+      // A stylesheet or the design manifest changed: Tune's design system is read again.
+      for (const event of ["change", "add", "unlink"] as const) {
+        dev.watcher.on(event, tuneMoved);
+      }
       const { hot } = dev.environments.client;
       const send = hot.send.bind(hot);
       function sendKept(payload: HotPayload): void;
@@ -4316,6 +4334,69 @@ function cawcoStage() {
       dev.middlewares.use((req, res, next) => {
         serveStage(dev, req, res, next).catch(next);
       });
+    },
+  };
+}
+
+/** The stage's hot update, run after every framework's own: see its hook. */
+function stageHot() {
+  return {
+    name: "cawco:stage-hot",
+    enforce: "post" as const,
+    /**
+     * A save of a file a held section is drawn from ({@link drawnFrom}).
+     *
+     * Its states file, or a private module of its stories: the section's
+     * module is added to the update, so Vite invalidates it hard and sends
+     * it once (`updateModules` skips a module its propagation already
+     * reached), and it loads again with its sheet read anew. Vite's own
+     * propagation from the states file reaches the section's module, but
+     * invalidates an importer through a static import softly (its
+     * `invalidateModule`): the old transform, and the old sheet in it, would
+     * be served again. A private module runs in a runner that takes no hot
+     * update (canvas own.ts): only the section loading again makes it anew.
+     *
+     * A component it mounts, or a file those import: Vite's own propagation
+     * stands. A component that accepts itself (Svelte's, React's, Vue's) is
+     * swapped in place by its framework, and the drawing stays mounted with
+     * its state; a file nothing accepts propagates up to the section's
+     * module, which loads again. Each page is told the sections such a save
+     * reaches ({@link SECTION_SWAPPED}), sent ahead of Vite's update in the
+     * one queue its client handles messages in, and reads them again off
+     * screen once the update has applied.
+     *
+     * A manifest taken as created ({@link relinkOnManifestChange}) may make
+     * an import resolve that failed. Vite's own HMR, on a file created,
+     * updates each module an import of which failed to resolve
+     * (`_hasResolveFailedErrorModules`), but only one whose resolve answered
+     * nothing; the native resolver throws ("is not exported under the
+     * conditions"), and the throw names no module. And Vite propagates no
+     * update from a module whose transform threw ("stop propagation because
+     * not analyzed": its `isSelfAccepting` unset). So each module a page was
+     * handed an import of and that has no code served ({@link failedServe})
+     * is invalidated as Vite's HMR invalidates a changed module (its
+     * `lastHMRTimestamp`: its importers ask for it at `?t=`, past the
+     * browser's record of the failed fetch), and its served importers are
+     * the update: Vite's propagation reaches each failed section's module,
+     * which the page loads again.
+     *
+     * A plugin of its own, enforced last and its hook ordered last, so it
+     * runs after every plugin's own (vite-plugin-svelte's is a `post` hook
+     * of a `post` plugin, which a hook of a normal plugin runs ahead of, its
+     * order `post` or not). Finding the sections a save reaches walks a
+     * section's files again where its set was let go ({@link drawnSet}),
+     * and that walk transforms each file,
+     * the saved one among them. A framework's own hook decides whether a
+     * save changed its component by comparing the transform it kept before
+     * the save with one it makes now (vite-plugin-svelte's `hotUpdate`,
+     * "skipping hot update … because result is unchanged"): run first, the
+     * walk's transform stood as the one kept before, the framework saw no
+     * change and dropped the component from the update, and Vite sent the
+     * page only the stylesheet's. Run last, the framework compares first.
+     */
+    hotUpdate: {
+      order: "post" as const,
+      handler: stageHotUpdate,
     },
   };
 }
@@ -4459,23 +4540,16 @@ interface OwnSet {
 }
 
 /** Each states file's own set, kept until a file is edited, created or deleted (the plugin's `hotUpdate`): an edit may add or drop an import. */
-const ownKept = new Map<string, Promise<OwnSet>>();
+const ownKept = runSync(
+  Cache.makeWith((file: string) => fromPromise(() => ownSet(file)), {
+    capacity: Number.POSITIVE_INFINITY,
+    timeToLive: keptOnceRead,
+  })
+);
 
-/** States file `file`'s (from the root) own set, kept ({@link ownKept}). */
+/** The promise edge of {@link ownKept}: states file `file`'s (from the root) own set, kept. A walk that failed (a file gone mid-read) is walked again on the next ask. */
 function ownSetOf(file: string): Promise<OwnSet> {
-  const kept = ownKept.get(file);
-  if (kept) {
-    return kept;
-  }
-  const walk = ownSet(file);
-  ownKept.set(file, walk);
-  // A walk that failed (a file gone mid-read) is walked again on the next ask.
-  walk.catch(() => {
-    if (ownKept.get(file) === walk) {
-      ownKept.delete(file);
-    }
-  });
-  return walk;
+  return runPromise(Cache.get(ownKept, file));
 }
 
 /**
@@ -4561,7 +4635,7 @@ async function ownSet(file: string): Promise<OwnSet> {
 }
 
 /** Each module's code as a runner evaluates it, by the transform it was made from: converted once however many runners ask. */
-const runnerKept = new WeakMap<object, Promise<OwnCode>>();
+const runnerKept = new WeakMap<object, Effect.Effect<OwnCode, Error>>();
 
 /** The line Vite's import analysis gives a module the page's hot context with: in a runner, the runner's own HMR client gives it one. */
 const HOT_CONTEXT = /import\.meta\.hot = __vite__createHotContext\("[^"]*"\);/u;
@@ -4589,7 +4663,7 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
   const served = result;
   let kept = runnerKept.get(served);
   if (!kept) {
-    kept = (async (): Promise<OwnCode> => {
+    const converted = async (): Promise<OwnCode> => {
       // Blanked, never cut: every other place in the code stays where the client's map has it.
       const code = served.code.replace(HOT_CONTEXT, (line) =>
         " ".repeat(line.length)
@@ -4603,10 +4677,11 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
               served.etag ?? createHash("sha256").update(code).digest("hex"),
           }
         : { error: `Vite gave no runner code for ${url}.` };
-    })();
+    };
+    kept = runSync(Effect.cached(fromPromise(converted)));
     runnerKept.set(served, kept);
   }
-  return kept;
+  return runPromise(kept);
 }
 
 /** States file `file`'s own set with every private module's code ({@link runnerCode}): one answer for every runner of its section. */
@@ -4709,6 +4784,7 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
 const plugins = () => [
   readStamps(),
   cawcoStage(),
+  stageHot(),
   linkedRebundle(),
   ...(framework === "svelte" ? [] : [stamp()]),
   cawcoStandIns(),

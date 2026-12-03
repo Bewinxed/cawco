@@ -6,26 +6,32 @@
 import { constants } from "node:fs";
 import { lstat, open as openFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { boundedWhileLive } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import {
   workspaceClaudeTmpDir,
   workspacePolicyFile,
+  workspaceRuntimeDir,
   workspaceTmpDir,
 } from "@cawco/core/paths/workspace";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import { shellQuote } from "@cawco/core/shell-quote";
 import type { Pid } from "@cawco/core/signal";
-import { WORKSPACE_BOUNDARY_START_TIMEOUT_MS } from "@cawco/core/workspace/controls";
+import { secondsOf } from "@cawco/core/time";
+import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { workspaceIdKind } from "@cawco/core/workspace-id";
 import { systemProgram, trustedPath } from "@cawco/core/workspace-needs";
+import { Deferred, Effect, Schema } from "effect";
 import {
   AGENT_SOCKET_ENV,
   hostCaEnv,
-  workspaceCacheEnv,
   workspaceMaestroEnv,
-  workspaceRuntimeDir,
+  workspaceStoreEnv,
   workspaceXdgEnv,
 } from "../boundary-env";
+import { runPromise } from "../daemon-runtime";
 import { gitDoorEnv, gitHelperDirOf } from "../hub-git";
 import type { SessiondClient } from "../sessiond-client";
 import { toolDoorOf } from "../tool-door";
@@ -88,64 +94,94 @@ const stderrReason = (stderr: string | undefined): string | undefined =>
  * ({@link stderrReason}), so an exception thrown past the host's own lines
  * is named too.
  */
+export const readied = (
+  client: SessiondClient,
+  procId: string,
+  line: string,
+  what: string
+): Effect.Effect<number, Unstarted> => {
+  const said: string[] = [];
+  const words = (): string => (said.length ? `: ${said.join(" / ")}` : "");
+  const heard = (alive: () => void) =>
+    Effect.gen(function* () {
+      const outcome = yield* Deferred.make<number, Unstarted>();
+      // Its process tree's CPU time is a sign of life too: a host that starts
+      // its sandbox works before it writes its line.
+      const pid = (yield* Effect.promise(() =>
+        client.list().catch(() => undefined)
+      ))?.procs.find((proc) => proc.procId === procId && proc.alive)?.pid;
+      const working = new AbortController();
+      if (pid !== undefined) {
+        watchTreeCpu(pid, alive, working.signal);
+      }
+      yield* Effect.addFinalizer(() => Effect.sync(() => working.abort()));
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          client.subscribe(
+            procId,
+            {
+              line: (event) => {
+                alive();
+                const text = event.data.trim();
+                if (text === line) {
+                  Deferred.doneUnsafe(outcome, Effect.succeed(event.seq));
+                } else if (text) {
+                  said.push(text);
+                }
+              },
+              exit: (code, signal, _pid, stderr) => {
+                const reason = stderrReason(stderr);
+                if (reason && !said.includes(reason)) {
+                  said.push(reason);
+                }
+                Deferred.doneUnsafe(
+                  outcome,
+                  Effect.fail(
+                    new Unstarted({
+                      message: `${what} exited (${signal ?? `code ${code}`}) as it started${words()}`,
+                    })
+                  )
+                );
+              },
+            },
+            0
+          )
+        ),
+        (stop) => Effect.sync(stop)
+      );
+      return yield* Deferred.await(outcome);
+    }).pipe(Effect.scoped);
+  return boundedWhileLive(heard).pipe(
+    Effect.catchTag("Unanswered", (unanswered) =>
+      Effect.fail(
+        new Unstarted({
+          message: gitWaitWords.startQuiet(
+            what,
+            secondsOf(unanswered.after),
+            words()
+          ),
+        })
+      )
+    )
+  );
+};
+
+/** The promise edge of {@link readied}: a boundary's start (ensure.ts). */
 export const ready = (
   client: SessiondClient,
   procId: string,
   line: string,
   what: string
-): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const said: string[] = [];
-    const words = (): string => (said.length ? `: ${said.join(" / ")}` : "");
-    let stop = (): void => undefined;
-    const finish = (outcome: Error | number): void => {
-      clearTimeout(timer);
-      stop();
-      if (typeof outcome === "number") {
-        resolve(outcome);
-      } else {
-        reject(outcome);
-      }
-    };
-    const timer = setTimeout(
-      () =>
-        finish(
-          new Error(
-            `${what} did not start within ${WORKSPACE_BOUNDARY_START_TIMEOUT_MS / 1000}s${words()}`
-          )
-        ),
-      WORKSPACE_BOUNDARY_START_TIMEOUT_MS
-    );
-    stop = client.subscribe(
-      procId,
-      {
-        line: (event) => {
-          const text = event.data.trim();
-          if (text === line) {
-            finish(event.seq);
-          } else if (text) {
-            said.push(text);
-          }
-        },
-        exit: (code, signal, _pid, stderr) => {
-          const reason = stderrReason(stderr);
-          if (reason && !said.includes(reason)) {
-            said.push(reason);
-          }
-          finish(
-            new Error(
-              `${what} exited (${signal ?? `code ${code}`}) as it started${words()}`
-            )
-          );
-        },
-      },
-      0
-    );
-  });
+): Promise<number> => runPromise(readied(client, procId, line, what));
+
+/** A process that did not say it was ready: it exited first, or went quiet. Its words name it and what it said. */
+export class Unstarted extends Schema.TaggedError<Unstarted>()("Unstarted", {
+  message: Schema.String,
+}) {}
 
 /**
  * What every command runs with besides its caller's environment: the
- * workspaces' own cache (`workspaceCacheEnv`), its own XDG config, data and
+ * host stores it reaches and its own caches (`workspaceStoreEnv`), its own XDG config, data and
  * state homes (`workspaceXdgEnv`), Maestro's home and temp dir in the
  * workspace (`workspaceMaestroEnv`), the host's CA store (`hostCaEnv`: TLS
  * verifies against it whatever binary is first on PATH), node's own clients
@@ -174,7 +210,7 @@ const commandEnv = (id: string, clone: string): string[] => [
   "unset CLAUDE_CODE_TMPDIR",
   `for name in $(compgen -e); do case $name in ${FORGE_TOKEN_ENV.join(" | ")}) unset "$name" ;; esac; done`,
   ...Object.entries({
-    ...workspaceCacheEnv(),
+    ...workspaceStoreEnv(id),
     ...workspaceXdgEnv(id),
     ...workspaceMaestroEnv(id),
     ...hostCaEnv(),
@@ -219,11 +255,13 @@ const FORGE_TOKEN_ENV = [
  * An executor whose boundary ended unasked waits for the one the agent
  * starts again (ensure.ts `restartUnasked`), which writes this executor anew (a
  * new file, so a new inode at `$0`: `ls -di`, the same on Linux and macOS),
- * then runs through it.
+ * then runs through it. It hears nothing of that start but the new
+ * executor, so it looks each tenth of a second for the fleet's one quiet
+ * spell (core bounded.ts `QUIET_MS`).
  */
 const restartWait = `  rm -f "$mark"
   self=$(ls -di "$0" 2>/dev/null)
-  for _ in $(seq ${WORKSPACE_BOUNDARY_START_TIMEOUT_MS / 100}); do
+  for _ in $(seq ${QUIET_MS / 100}); do
     sleep 0.1
     now=$(ls -di "$0" 2>/dev/null)
     if [ -n "$now" ] && [ "$now" != "$self" ]; then PATH=$caller_path exec "$0" "$@"; fi
@@ -232,9 +270,6 @@ const restartWait = `  rm -f "$mark"
 
 const stoppedLine = (id: string): string =>
   `cawco: workspace ${id}'s boundary is not running, so this command did not run. The workspace's next session starts it again.`;
-
-/** How long an executor waits for the srt host to start a sandbox again, in tenths of a second. */
-const RESTART_WAIT_TENTHS = WORKSPACE_BOUNDARY_START_TIMEOUT_MS / 100;
 
 /**
  * Linux: srt protects every clone-side deny path (`cloneDenies`: the clone's
@@ -246,7 +281,9 @@ const RESTART_WAIT_TENTHS = WORKSPACE_BOUNDARY_START_TIMEOUT_MS / 100;
  * look before every command: the running sandbox's mount table must still
  * hold every bind its host guards ({@link guardedOf}). When it does not, it
  * asks the host to start a new sandbox (SIGUSR1), and runs the command
- * through that one (REPORT.md §5d). CawCo never writes a live copy's
+ * through that one (REPORT.md §5d), waiting for as long as its host lives:
+ * the host runs a sandbox or exits ({@link followTaker}), and
+ * its own start was waited on while it wrote or worked. CawCo never writes a live copy's
  * config: it writes it only before the boundary starts (workspace.ts
  * `ownGitConfig`).
  */
@@ -255,10 +292,9 @@ const mountCheck = (id: string, gen: string, pid: string): string =>
 read -r outer inner _ < "$place" 2>/dev/null
 if ! awk 'FILENAME == ARGV[1] { want[$0] = 1; next } ($5 in want) { delete want[$5] } END { for (p in want) exit 1 }' ${shellQuote(guardedOf(id, gen))} "/proc/\${inner:-0}/mountinfo" 2>/dev/null; then
   kill -USR1 ${pid} 2>/dev/null
-  for _ in $(seq ${RESTART_WAIT_TENTHS}); do
+  while kill -0 ${pid} 2>/dev/null; do
     read -r now _ < "$place" 2>/dev/null
     if [ -n "$now" ] && [ "$now" != "\${outer:-}" ]; then PATH=$caller_path exec "$0" "$@"; fi
-    kill -0 ${pid} 2>/dev/null || break
     sleep 0.1
   done
   echo ${shellQuote(stoppedLine(id))} >&2
@@ -492,15 +528,15 @@ exit "$status"
 };
 
 /**
- * The runtime dir every command runs with (agent boundary-env.ts `workspaceRuntimeDir`),
- * mode 0700 whatever the umask: pnpm takes no other for its store locks, and
- * one other users can write to it ignores. Every workspace writes the cache,
- * so it is opened without following a link (a link a workspace planted
- * there is never changed through, and the log says so) and changed through
- * that handle.
+ * The runtime dir every command of workspace `id` runs with (core
+ * paths/workspace.ts `workspaceRuntimeDir`), mode 0700 whatever the umask:
+ * pnpm takes no other for its store locks, and one other users can write to
+ * it ignores. The workspace writes its scratch dir, so it is opened without
+ * following a link (a link a workspace planted there is never changed
+ * through, and the log says so) and changed through that handle.
  */
 export const makeRuntimeDir = async (id: string): Promise<void> => {
-  const dir = workspaceRuntimeDir();
+  const dir = workspaceRuntimeDir(id);
   await makeFolder(dir, { exclusive: true }).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") {

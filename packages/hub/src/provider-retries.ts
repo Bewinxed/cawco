@@ -18,6 +18,7 @@
  * `#retry`); a retry at the limit of an account of CawCo's is the at-limit
  * controller's, whose harness ends the turn on it (server.ts).
  */
+
 import { workWords } from "@cawco/core/words/work";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
@@ -39,6 +40,8 @@ export interface ProviderRetry {
 interface Stretch {
   deadline: number;
   last: ProviderRetry;
+  /** When the provider's retry began. */
+  since: number;
   timer: HubTimer;
 }
 
@@ -119,6 +122,7 @@ export const createProviderRetries = ({
         const deadline = deadlineOf(item, Date.now());
         stretch = {
           deadline,
+          since: Date.now(),
           last: retry,
           timer: lifetime.after(
             "provider retries ended",

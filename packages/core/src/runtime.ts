@@ -10,12 +10,23 @@ import { writeStateFile } from "./state-file";
 
 declare const __CAWCO_VERSION__: string | undefined;
 declare const __CAWCO_COMMIT__: string | undefined;
+declare const __CAWCO_COMMITTED_AT__: number | null | undefined;
 export const standalone =
   typeof Bun !== "undefined" && Bun.isStandaloneExecutable;
 export const runtimeVersion =
   typeof __CAWCO_VERSION__ === "string" ? __CAWCO_VERSION__ : "0.0.0-dev";
 export const runtimeCommit =
   typeof __CAWCO_COMMIT__ === "string" ? __CAWCO_COMMIT__ : undefined;
+/**
+ * When the commit this build is of was committed, ms epoch (scripts
+ * build-binary.ts): how new the code it runs is, as a fix's close is
+ * compared against (hub usability-feedback.ts). Undefined outside a
+ * release build.
+ */
+export const runtimeCommittedAt =
+  typeof __CAWCO_COMMITTED_AT__ === "number"
+    ? __CAWCO_COMMITTED_AT__
+    : undefined;
 /**
  * The hub ↔ agent contract this build speaks, reported by every build at
  * register and in `/health`, and carried by a release's manifest. Epoch 2: a
@@ -54,11 +65,24 @@ export const runtimeCommit =
  * item and a machine's report names no `hub-only` or `marketplace-unlinked`
  * cause (core fleet.ts `FAULT_CAUSES`); an epoch-8 hub sends the item, which
  * an epoch-9 agent does not know and throws on, and an epoch-8 agent may
- * report either cause, which an epoch-9 hub does not keep. A hub sends a
- * launch only to an agent whose range holds its own, and a joined machine
- * installs only a build whose range overlaps its hub's.
+ * report either cause, which an epoch-9 hub does not keep. Epoch 10: a
+ * write a machine makes with its own sign-in (`CONTROL_FORGE_POST`, core
+ * forge-post.ts) takes `{ repo, op }`, a provider's `WriteOp`, and answers
+ * `written` with its provider, host, container and what it made, which the
+ * hub's write door records (hub writes.ts); an epoch-9 agent refuses the op
+ * as no write it knows, and an epoch-9 hub sends a `write` and reads a
+ * `made`, which an epoch-10 agent refuses. Epoch 11: the hub keeps no
+ * bound readings, so it answers no `POST /api/limit-readings/:machine`,
+ * which an epoch-10 agent's verbs call as they end; and a call from the hub
+ * waits while the machine's beat names it (core protocol.ts
+ * `HeartbeatPayload.working`, hub machine-calls.ts `beatNamed`), so an
+ * epoch-10 agent, whose beats name nothing, has every call let go one quiet
+ * spell after it was sent. A hub sends a launch only to an
+ * agent whose range holds its own, and a joined machine installs only a
+ * build whose range overlaps its hub's.
  */
-export const protocolRange = { min: 9, max: 9 } as const;
+// @limit external: the wire protocol's own version
+export const protocolRange = { min: 11, max: 11 } as const;
 /**
  * The folder every build's runtime folder sits in, one per build by its
  * version, beside the binary root's `versions/` (binary-installation.ts

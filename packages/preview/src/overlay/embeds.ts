@@ -36,8 +36,9 @@ import type {
 } from "@cawco/core/comments/anchor";
 import { PAGE_TOUCHED_MESSAGE } from "@cawco/core/preview/routes";
 import { EMBED_ARRIVING, EMBED_DRAWN, EMBEDDED } from "@cawco/core/stage";
-import { cutShort } from "@cawco/core/words/helpers";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { firstNames } from "@cawco/providers/names";
+import { quote } from "@cawco/providers/quote";
 import { thrownBeforeLoad } from "./faults";
 import {
   contentBox,
@@ -784,11 +785,12 @@ export function startEmbeds(deps: EmbedsDeps): Embeds {
     const failed = failures.get(asked);
     failures.delete(asked);
     const told = Array.isArray(errors) ? errors : [];
-    for (const message of told.slice(0, 4)) {
-      failed?.(cutShort(String(message), 300));
+    const { shown, more } = firstNames(told);
+    for (const message of shown) {
+      failed?.(quote(String(message)));
     }
-    if (told.length > 4) {
-      failed?.(stageRenderWords.andMore(told.length - 4, "errors"));
+    if (more > 0) {
+      failed?.(stageRenderWords.andMore(more, "errors"));
     }
     // Base64 PNG, as picture.ts `cropPicture` answers it.
     drawn(typeof png === "string" && png.length > 0 ? png : null);

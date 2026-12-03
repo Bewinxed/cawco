@@ -34,9 +34,9 @@ import {
 } from "@cawco/core/accounts";
 import { ASK_USER_QUESTION, CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { type AskAnswer, FULL_SEND_ANSWER } from "@cawco/core/asks";
-import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import type { RestartHold } from "@cawco/core/binary-updates";
-import { type Bounded, readWithin } from "@cawco/core/bounded";
+import { readWithin } from "@cawco/core/bounded";
 import {
   ANY_TYPE,
   deniedToolsOn,
@@ -45,6 +45,7 @@ import {
   spawningToolAllowed,
 } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import type { SessionInstruction } from "@cawco/core/fleet";
 import {
   byPerson,
@@ -119,7 +120,9 @@ import type {
   SessionMessageInfo,
   V2Event,
 } from "@opencode/client";
+import { Effect } from "effect";
 import { z } from "zod";
+import { later, runPromise } from "../daemon-runtime";
 import { readFleetMemory } from "../fleet-memory";
 import type {
   HarnessContext,
@@ -128,6 +131,7 @@ import type {
 } from "../harness";
 import { cannot } from "../harness";
 import { placedMemoryIn } from "../placed-memory";
+import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
 import { acknowledgeSessionCredential } from "../session-identity";
 import { opencodeCompactsAt } from "./compaction-points";
@@ -140,7 +144,9 @@ import {
   notAnswered,
   type OpencodeClient,
   opencodeSlashCommands,
+  readOpencode,
   SEND_NOW_METADATA,
+  type ServerLife,
   sessionIdOf,
 } from "./opencode-client";
 import {
@@ -159,9 +165,6 @@ import {
 } from "./opencode-transcript";
 import { listedSkillFiles } from "./skill-files";
 
-/** Recovery cancels the actual HTTP operation, never races an abandoned promise. */
-const RECOVERY_TIMEOUT_MS = 10_000;
-
 /** A session's pending gates read back: three reads, from 250 ms apart. */
 const GATE_SNAPSHOTS: BackoffPolicy = {
   firstMs: 250,
@@ -170,20 +173,14 @@ const GATE_SNAPSHOTS: BackoffPolicy = {
 };
 
 /**
- * One OpenCode read given {@link RECOVERY_TIMEOUT_MS} to answer: `read` gets
- * the `{ signal }` a client call takes, and `signal` (a session's lifetime,
- * a caller's own) lets go of it sooner. A few calls that share the time go
- * in one `read`. Answers `unanswered` when the time ran out (Law A).
+ * One OpenCode read, waited on while its answer's bytes arrive
+ * (opencode-client.ts `readOpencode`): `read` gets the `{ signal }` a client
+ * call takes, and `signal` (a session's lifetime, a caller's own) lets go of
+ * it sooner. Recovery cancels the actual HTTP operation, never races an
+ * abandoned promise. A few calls go in one `read`, each answer's bytes a
+ * sign of life. Answers `unanswered` once the server went quiet (Law A).
  */
-export const askOpencode = <T>(
-  read: (options: { signal: AbortSignal }) => Promise<T>,
-  signal?: AbortSignal
-): Promise<Bounded<T>> =>
-  readWithin(
-    RECOVERY_TIMEOUT_MS,
-    (within) => read({ signal: within }),
-    signal ? { signal } : {}
-  );
+export const askOpencode = readOpencode;
 
 /**
  * How long a turn may wait on the provider with no server event at all before
@@ -217,6 +214,7 @@ function messageId(): string {
     idCounter = 0;
   }
   idCounter += 1;
+  // @limit external: OpenCode's ascending id: 12 hex characters of time, then 14 random (packages/schema/src/identifier.ts, anomalyco/opencode@697db192101b)
   const stamp = (BigInt(now) * 0x10_00n + BigInt(idCounter))
     .toString(16)
     .padStart(12, "0")
@@ -556,6 +554,7 @@ const skillAllowlist = (skills: readonly string[]): OpencodeRule[] => [
 const ROLE_ENTRY = "cawco-role.";
 
 /** The most an instruction entry's value may be, in JSON bytes (2.0.28's `Ohe=262144`, settled #11). */
+// @limit external: OpenCode 2.0.28's instruction entry limit, `Ohe=262144` JSON bytes (the comment above names it)
 const INSTRUCTION_ENTRY_MAX = 262_144;
 
 /** What an instruction key may not hold (settled #11: `^[a-z0-9][a-z0-9._-]*$`). */
@@ -952,6 +951,8 @@ export interface OpencodeSessionOptions {
    * which a server being retired does not hold.
    */
   isConfigGateHeld: (joinsTurn?: boolean) => boolean;
+  /** The signs of life of the server `client` answers on, as a wait on it hears them. */
+  lifeOf: (client: OpencodeClient) => ServerLife;
   /** The delegate types it may start (core `MayStart`); absent, any. */
   mayStart?: MayStart;
   model: string | undefined;
@@ -1102,6 +1103,7 @@ export class OpencodeSession implements HarnessSession {
   readonly #onRelease: () => void;
   readonly #isConfigGateHeld: (joinsTurn?: boolean) => boolean;
   readonly #readActivity: () => Promise<boolean>;
+  readonly #lifeOf: (client: OpencodeClient) => ServerLife;
   readonly #serverPid: () => number | undefined;
   readonly #prepareDispatch: () => Promise<void>;
   readonly #lifetime = new AbortController();
@@ -1177,7 +1179,8 @@ export class OpencodeSession implements HarnessSession {
    */
   #limitRefusal: { kind: AccountRefusal; words: string } | undefined;
   /** Armed while a turn waits on the provider without any server event; see STALLED_TURN_MS. */
-  #stallTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Ends the stall notice's wait, while one is armed. */
+  #stallTimer: (() => void) | undefined;
   /** The open turn's asks parked with the person, until each is settled. */
   readonly #parkedAsks = new Set<string>();
   /** The open turn's tool calls running, from `session.tool.called` to their end. */
@@ -1233,6 +1236,7 @@ export class OpencodeSession implements HarnessSession {
     this.#onRelease = options.onRelease;
     this.#isConfigGateHeld = options.isConfigGateHeld;
     this.#readActivity = options.readActivity;
+    this.#lifeOf = options.lifeOf;
     this.#serverPid = options.serverPid;
     /** A start that cannot take work fails the session with why; the send that met it fails with it. */
     const takesNoWork = (error: unknown): never => {
@@ -1958,6 +1962,7 @@ export class OpencodeSession implements HarnessSession {
               sessionID: this.#opencodeSessionId(),
               type: "synthetic",
               order: "desc",
+              // @limit external: OpenCode's page size for session.messages, a list its server pages by a cursor
               limit: 100,
               ...(page ? { cursor: page } : {}),
             },
@@ -2378,48 +2383,63 @@ export class OpencodeSession implements HarnessSession {
         );
       }
     };
-    const tries = new Backoff(GATE_SNAPSHOTS);
-    for (;;) {
-      try {
-        const read = await askOpencode(async (options): Promise<void> => {
-          if (kind === "permission") {
-            for (const ask of await this.#client.permission.list(
-              { sessionID },
-              options
-            )) {
-              this.#asked(ask);
-            }
-          } else {
-            for (const form of await this.#client.session.form.list(
-              { sessionID },
-              options
-            )) {
-              this.#formAsked(form);
-            }
+    const read = fromPromise(() =>
+      askOpencode(async (options): Promise<void> => {
+        if (kind === "permission") {
+          for (const ask of await this.#client.permission.list(
+            { sessionID },
+            options
+          )) {
+            this.#asked(ask);
           }
-        }, this.#lifetime.signal);
-        switch (read.kind) {
+        } else {
+          for (const form of await this.#client.session.form.list(
+            { sessionID },
+            options
+          )) {
+            this.#formAsked(form);
+          }
+        }
+      }, this.#lifetime.signal)
+    ).pipe(
+      Effect.mapError(errorText),
+      Effect.flatMap((answer) => {
+        switch (answer.kind) {
           case "answered":
-            this.#gateFailures.delete(kind);
-            return;
+            return Effect.void;
           case "unanswered":
-            missed(notAnswered(`the session's pending ${kind}s`, read));
-            break;
+            return Effect.fail(
+              notAnswered(`the session's pending ${kind}s`, answer)
+            );
           default:
-            unhandled("read", read);
+            return unhandled("read", answer);
         }
-      } catch (error) {
-        if (this.#lifetime.signal.aborted) {
-          return;
-        }
-        missed(errorText(error));
-      }
-      const step = tries.failed();
-      if (step.kind === "gave-up") {
-        return;
-      }
-      await Bun.sleep(step.ms);
-    }
+      }),
+      // A session ended is no failure to say: its reads stop.
+      Effect.tapError((why) =>
+        Effect.sync(() => {
+          if (!this.#lifetime.signal.aborted) {
+            missed(why);
+          }
+        })
+      )
+    );
+    // The promise edge of the snapshot's tries (GATE_SNAPSHOTS); the last
+    // failure was said by the try that had it.
+    await runPromise(
+      read.pipe(
+        Effect.retry({
+          schedule: backoffSchedule(GATE_SNAPSHOTS),
+          while: () => !this.#lifetime.signal.aborted,
+        }),
+        Effect.match({
+          onSuccess: () => {
+            this.#gateFailures.delete(kind);
+          },
+          onFailure: () => undefined,
+        })
+      )
+    );
   }
 
   /**
@@ -2951,6 +2971,7 @@ export class OpencodeSession implements HarnessSession {
             {
               sessionID: this.#opencodeSessionId(),
               order: "desc",
+              // @limit external: OpenCode's page size for session.messages, a list its server pages by a cursor
               limit: 100,
               ...(page ? { cursor: page } : {}),
             },
@@ -3122,19 +3143,23 @@ export class OpencodeSession implements HarnessSession {
     if (!this.#waitsOnProvider) {
       return;
     }
-    this.#stallTimer = setTimeout(() => {
-      this.#stallTimer = undefined;
-      if (!this.#waitsOnProvider) {
-        return;
-      }
-      this.#ctx.frame({
-        type: "system",
-        subtype: "provider_stalled",
-        session_id: this.sessionId ?? undefined,
-        content:
-          "Still waiting on the provider with no output — the turn is open and may yet complete. If this persists, interrupt and retry.",
-      });
-    }, STALLED_TURN_MS);
+    this.#stallTimer = later(
+      "opencode stall notice",
+      STALLED_TURN_MS,
+      Effect.sync(() => {
+        this.#stallTimer = undefined;
+        if (!this.#waitsOnProvider) {
+          return;
+        }
+        this.#ctx.frame({
+          type: "system",
+          subtype: "provider_stalled",
+          session_id: this.sessionId ?? undefined,
+          content:
+            "Still waiting on the provider with no output — the turn is open and may yet complete. If this persists, interrupt and retry.",
+        });
+      })
+    );
   }
 
   /** The turn waits on `id` (a parked ask, a running tool call): the provider is not the one silent. */
@@ -3152,7 +3177,7 @@ export class OpencodeSession implements HarnessSession {
 
   #clearStallTimer(): void {
     if (this.#stallTimer !== undefined) {
-      clearTimeout(this.#stallTimer);
+      this.#stallTimer();
       this.#stallTimer = undefined;
     }
   }
@@ -3640,7 +3665,11 @@ export class OpencodeSession implements HarnessSession {
 
   /** The slash commands and skills OpenCode offers at this session's directory. */
   supportedCommands(): Promise<SlashCommand[]> {
-    return opencodeSlashCommands(this.#client, this.#directory);
+    return opencodeSlashCommands(
+      this.#client,
+      this.#directory,
+      this.#lifeOf(this.#client)
+    );
   }
 
   /** An MCP change refused while a config reload replaces the server it would reach: the two must not race. */
@@ -3686,6 +3715,7 @@ export class OpencodeSession implements HarnessSession {
       return {
         totalTokens: total,
         maxTokens,
+        // @limit external: a percentage runs from 0 to 100
         percentage: Math.min(100, Math.round((total / maxTokens) * 100)),
         categories: [
           {
@@ -3713,7 +3743,11 @@ export class OpencodeSession implements HarnessSession {
       this.#commands = null;
       return {
         skills: (
-          await opencodeSlashCommands(this.#client, this.#directory)
+          await opencodeSlashCommands(
+            this.#client,
+            this.#directory,
+            this.#lifeOf(this.#client)
+          )
         ).filter((command) => command.kind === "skill"),
       };
     },

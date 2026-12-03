@@ -10,8 +10,9 @@
  *
  * Each kind is read under the rule its own tool reads it by: an artifact and
  * its pins as `artifact_read` and `comment_read` let the caller, a `find`
- * ref as `find` does, a report, assets or another session's attachments
- * when the item or session is of the caller's delegation tree or project.
+ * ref as `find` does, a report, assets, another session's attachments or
+ * files at a place when the caller sees the item, session or place
+ * (reach.ts).
  * One that names nothing, or nothing the caller may read, is refused in
  * words that name it.
  */
@@ -22,8 +23,11 @@ import { pictureName, pictureNamed } from "@cawco/core/attachments";
 import { dataUrlBytes } from "@cawco/core/captures";
 import { readRange } from "@cawco/core/file-range";
 import type { InstanceRow, SessionAttachment } from "@cawco/core/protocol";
+import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
+import { reachWords } from "@cawco/core/words/reach";
 import { workWords } from "@cawco/core/words/work";
+import { firstNames } from "@cawco/providers/names";
 import { ElysiaStatus, problem } from "elysia";
 import type { HandedArtifactFile } from "./artifacts/deps";
 import type { Artifacts } from "./artifacts/service";
@@ -32,7 +36,7 @@ import { type HeldInput, inputFileName } from "./handed-input";
 import { byHandle } from "./handles";
 import { mediaBytes, mediaFilePath, storedFilePath } from "./media";
 import { folderFileRaw, listFolder } from "./project-folder";
-import type { AnyProblem } from "./refusal";
+import { type AnyProblem, isProblem } from "./refusal";
 
 /** A file on the hub's disk a handed input is read from, range by range, as it is sent: an item's asset. */
 export interface HandedOnDisk {
@@ -91,31 +95,52 @@ export interface HandedInputDeps {
   artifacts: Pick<Artifacts, "commentRead" | "handed">;
   /** A session's attachments, newest first (server.ts `sessionAttachments`); throws in words when its transcript can't be read. */
   attachments: (instanceId: string) => Promise<SessionAttachment[]>;
+  /**
+   * The place `at` names, when `caller` reaches it to see (places.ts
+   * `reachedPlace`): how a sentence names it, and its tree's id, whose
+   * files {@link HandedInputDeps.treeFiles} reads.
+   */
+  filesAt: (
+    caller: InstanceRow,
+    at: string
+  ) => { said: string; tree: string } | AnyProblem;
   /** The turns around a `find` hit, as `find` answers them detailed (find-tool.ts): the hub's whole record; or why it gave none, in its words. */
   find: (
     actor: InstanceRow,
     input: { around: string }
   ) => Promise<{ turns: unknown } | { why: string }>;
-  instance: (id: string) => InstanceRow | undefined;
+  /** The work items `asked` names by their id or their session's, newest first: none, one or several. */
+  itemsNamed: (asked: string) => WorkItemRow[];
   /** The folder an item's outputs landed in (workspaces.ts `outputsFolder`). */
   outputsFolder: (item: WorkItemRow) => string;
-  /** The work items the caller reads, newest first: those of its delegation tree and of its project. */
-  reachable: (caller: InstanceRow) => WorkItemRow[];
+  /** Whether `caller` sees work item `item`'s work, or session `session`'s (reach.ts, through places.ts). */
+  sees: (
+    caller: InstanceRow,
+    of: { item: WorkItemRow } | { session: InstanceRow }
+  ) => boolean;
   /**
    * The pictures the hub handed a session, by their media store names
    * (media.ts `<sha256>.<ext>`): its send records', which keep the bytes
    * as sent, whatever copy its harness stored.
    */
   sentPictures: (instanceId: string) => string[];
+  /** The sessions `asked` names by id: none, one or several. */
+  sessionsNamed: (asked: string) => InstanceRow[];
   /** A work item's report and summary, by its id (db `workItemTexts`). */
   texts: (itemId: string) => Pick<WorkItemTexts, "result" | "summary">;
-  /** The sessions of the caller's delegation tree (delegation-tree.ts `treeSessions`). */
-  tree: (caller: InstanceRow) => Set<string>;
-  /** A text file of a workspace, by path from its clone's root, read inside its boundary; throws in the machine's words. */
-  workspaceText: (workspaceId: string, path: string) => Promise<string>;
+  /**
+   * The files a path names in a tree (a clone workspace, a place, a design
+   * folder), by path from its root and inside it: a file, or a folder's at
+   * any depth, as bytes, each by the name it lands under (a file its own, a
+   * folder's `<folder>/<path in it>`), read as a session bound to that root
+   * reads them, a retired workspace brought back first (artifact-events.ts
+   * `placeWhere`); refused in words.
+   */
+  treeFiles: (
+    tree: string,
+    path: string
+  ) => Promise<{ bytes: Buffer; name: string }[] | AnyProblem>;
 }
-
-const short = (id: string) => id.slice(0, 8);
 
 /** Media types an attachment's picture lands with, by extension. */
 const IMAGE_EXTENSIONS: Record<string, string> = {
@@ -174,6 +199,25 @@ const folderFiles = async (projectId: string, dir: string) => {
   );
 };
 
+/**
+ * A file `path` named at a place (`said`) as it lands: a file under its
+ * path, its slashes made dashes; a folder's under that name and its path in
+ * the folder (agent inputs.ts names it `<folder>/<path in it>`).
+ */
+const landed = (
+  path: string,
+  said: string,
+  file: { bytes: Buffer; name: string }
+): HandedFile => {
+  const landing = inputFileName(path, "");
+  const inside = file.name.split("/").slice(1).join("/");
+  return {
+    name: inside ? `${landing}/${inside}` : landing,
+    bytes: file.bytes,
+    from: `${inside ? `${path}/${inside}` : path} in ${said}`,
+  };
+};
+
 export const createHandedInputs = (deps: HandedInputDeps) => {
   /** `read` through the one way a tool reads an id (handles.ts), which throws its refusal: in the input's words. */
   const handled = <T>(entry: string, read: () => T) => {
@@ -185,33 +229,48 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
   };
 
   /**
-   * The item `asked` names among those the caller reads ({@link
-   * HandedInputDeps.reachable}): by its own id or its session's, whole or
-   * by handle (handles.ts); refused when none or several are.
+   * The item `asked` names (handles.ts): by its own id or its session's,
+   * whole or by handle, a session's newest item standing for it; refused
+   * when none or several are, or when the caller does not see its work
+   * (reach.ts).
    */
   const itemOf = (caller: InstanceRow, asked: string, kind: string) => {
-    // Each item by its id and by its session's; a session's newest item stands for it.
+    const entry = `{ ${kind}: "${asked}" }`;
     const named = new Map<string, WorkItemRow>();
-    for (const item of deps.reachable(caller)) {
+    for (const item of deps.itemsNamed(asked)) {
       for (const key of [item.id, item.instanceId]) {
         if (key && !named.has(key)) {
           named.set(key, item);
         }
       }
     }
-    const found = handled(`{ ${kind}: "${asked}" }`, () =>
+    const found = handled(entry, () =>
       byHandle(
         asked,
         [...named],
         {
           id: ([key]) => key,
-          said: ([key, item]) =>
-            `${item.title} (${key === item.id ? "item" : "session"} ${short(key)})`,
+          said: ([key, one]) =>
+            `${one.title} (${key === one.id ? "item" : "session"} ${shortId(key)})`,
         },
         "work item"
       )
     );
-    return found instanceof ElysiaStatus ? found : found[1];
+    if (found instanceof ElysiaStatus) {
+      return found;
+    }
+    const [, item] = found;
+    return deps.sees(caller, { item })
+      ? item
+      : unhanded(
+          403,
+          "handed-item-unreached",
+          entry,
+          reachWords.seeRefused(
+            `${item.title} (${shortId(item.id)})`,
+            shortId(item.id)
+          )
+        );
   };
 
   const report = (caller: InstanceRow, id: string) => {
@@ -229,7 +288,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
         409,
         "handed-report-none",
         `{ report: "${id}" }`,
-        `${item.title} (${short(item.id)}) is ${item.state} and has no report yet; hand it once it has finished`
+        `${item.title} (${shortId(item.id)}) is ${item.state} and has no report yet; hand it once it has finished`
       );
     }
     const text = [
@@ -243,9 +302,9 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     ].join("\n");
     const files: HandedFile[] = [
       {
-        name: `report-${short(item.id)}.md`,
+        name: `report-${shortId(item.id)}.md`,
         bytes: Buffer.from(text),
-        from: `report of ${item.title} (${short(item.id)})`,
+        from: `report of ${item.title} (${shortId(item.id)})`,
       },
     ];
     return files;
@@ -270,23 +329,27 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     const reads = states
       ? await Promise.all(
           states.files.map(async (path) => {
-            try {
-              const source: HandedFile = {
-                name: `artifact-${row.name}-${inputFileName(path)}`,
-                bytes: Buffer.from(
-                  await deps.workspaceText(states.workspace, path)
-                ),
-                from: `${path}, a states file of ${from}`,
-              };
-              return source;
-            } catch (error) {
-              return unhanded(
-                502,
+            const unread = (status: number, why: string) =>
+              unhanded(
+                status,
                 "handed-states-unread",
                 entry,
-                `its states file ${path} can't be read from workspace ${states.workspace}: ${failure(error)}`
+                `its states file ${path} can't be read from workspace ${states.workspace}: ${why}`
               );
+            const read = await deps.treeFiles(states.workspace, path);
+            if (isProblem(read)) {
+              return unread(read.status, read.response.detail);
             }
+            const [file] = read;
+            if (!file || read.length > 1) {
+              return unread(409, "it is no file");
+            }
+            const source: HandedFile = {
+              name: `artifact-${row.name}-${inputFileName(path, `artifact-${row.name}-`)}`,
+              bytes: file.bytes,
+              from: `${path}, a states file of ${from}`,
+            };
+            return source;
           })
         )
       : [];
@@ -314,7 +377,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
       return artifactRefused(`{ pins: "${id}" }`, read);
     }
     const [one] = read.artifacts;
-    const name = one?.name ?? short(id);
+    const name = one?.name ?? shortId(id);
     const files: HandedFile[] = [
       {
         name: `pins-${name}.json`,
@@ -337,7 +400,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     }
     const files: HandedFile[] = [
       {
-        name: `find-${inputFileName(ref)}.json`,
+        name: `find-${inputFileName(ref, "find-.json")}.json`,
         bytes: Buffer.from(`${JSON.stringify(found.turns, null, 2)}\n`),
         from: `the turns around find ref ${ref}`,
       },
@@ -374,7 +437,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
       : "its picture is gone from the hub's media store";
   };
 
-  /** The session whose attachments `entry` reads: the caller's own, or `session` of its tree, whole or by handle (handles.ts). */
+  /** The session whose attachments `entry` reads: the caller's own, or `session`, whole or by handle (handles.ts), one the caller sees (reach.ts). */
   const attachmentHolder = (
     caller: InstanceRow,
     session: string | undefined,
@@ -383,21 +446,32 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     if (!session) {
       return caller;
     }
-    const tree = [caller.id, ...deps.tree(caller)].flatMap(
-      (id) => deps.instance(id) ?? []
-    );
-    return handled(entry, () =>
+    const found = handled(entry, () =>
       byHandle(
         session,
-        [...new Map(tree.map((row) => [row.id, row])).values()],
+        deps.sessionsNamed(session),
         {
           id: (row) => row.id,
           said: (row) =>
-            `${row.title ?? row.derivedTitle ?? "untitled"} (${short(row.id)})`,
+            `${row.title ?? row.derivedTitle ?? "untitled"} (${shortId(row.id)})`,
         },
-        "session of your delegation tree"
+        "session"
       )
     );
+    if (found instanceof ElysiaStatus) {
+      return found;
+    }
+    return found.id === caller.id || deps.sees(caller, { session: found })
+      ? found
+      : unhanded(
+          403,
+          "handed-session-unreached",
+          entry,
+          reachWords.seeRefused(
+            `session ${shortId(found.id)}`,
+            shortId(found.id)
+          )
+        );
   };
 
   /** `holder`'s attachment `named` names, by its id or its name as Files lists it, newest first. */
@@ -423,12 +497,12 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
       all.find((each) => each.id === named) ??
       all.find((each) => each.name.toLowerCase() === wanted);
     if (!one) {
-      const names = all.slice(0, 12).map((each) => `"${each.name}"`);
+      const { shown: names } = firstNames(all.map((each) => `"${each.name}"`));
       const newest =
         all.length > names.length
           ? `its newest ${names.length} of ${all.length} are`
           : "its newest are";
-      const where = own ? "your session" : `session ${short(holder.id)}`;
+      const where = own ? "your session" : `session ${shortId(holder.id)}`;
       return unhanded(
         404,
         "handed-attachment-unknown",
@@ -449,7 +523,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
         extension = ".txt";
       }
     }
-    return `attachment-${inputFileName(one.name)}${extension}`;
+    return `attachment-${inputFileName(one.name, `attachment-${extension}`)}${extension}`;
   };
 
   /**
@@ -468,7 +542,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
         (one) =>
           one.startsWith(picture.hash) && one.endsWith(`.${picture.extension}`)
       );
-    const where = own ? "your session" : `session ${short(holder.id)}`;
+    const where = own ? "your session" : `session ${shortId(holder.id)}`;
     if (!name) {
       return unhanded(
         404,
@@ -491,7 +565,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
         name: `attachment-${pictureName(name)}`,
         bytes: Buffer.from(bytes),
         // Read by the receiver: the caller is its parent.
-        from: `a picture sent to ${own ? "your parent" : `session ${short(holder.id)}`}`,
+        from: `a picture sent to ${own ? "your parent" : `session ${shortId(holder.id)}`}`,
       },
     ];
     return files;
@@ -552,7 +626,7 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
         409,
         "handed-assets-no-project",
         entry,
-        `${item.title} (${short(item.id)}) is in no project, so there is no ${folder}/ to copy from`
+        `${item.title} (${shortId(item.id)}) is in no project, so there is no ${folder}/ to copy from`
       );
     }
     const paths = await folderFiles(item.projectId, folder);
@@ -617,6 +691,43 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
   };
 
   /**
+   * Files at the place `at` names, each by its path from its root
+   * ({@link HandedInputDeps.filesAt}, {@link HandedInputDeps.treeFiles}), as
+   * bytes, whatever they hold: a file lands under its path, its slashes made
+   * dashes; a folder's files under that name and their path in it.
+   */
+  const filesAt = async (
+    caller: InstanceRow,
+    paths: string | string[],
+    at: string
+  ) => {
+    const entry = `{ files, at: "${at}" }`;
+    const place = deps.filesAt(caller, at);
+    if (!("tree" in place)) {
+      return unhanded(
+        place.status,
+        "handed-files-refused",
+        entry,
+        place.response.detail
+      );
+    }
+    const files: HandedFile[] = [];
+    for (const path of typeof paths === "string" ? [paths] : paths) {
+      const read = await deps.treeFiles(place.tree, path);
+      if (isProblem(read)) {
+        return unhanded(
+          read.status,
+          "handed-files-unread",
+          entry,
+          `${path} can't be read in ${place.said}: ${read.response.detail}`
+        );
+      }
+      files.push(...read.map((file) => landed(path, place.said, file)));
+    }
+    return files;
+  };
+
+  /**
    * `input` as the files it lands as, read for `caller`; refused in words
    * naming it when it names nothing the caller may read.
    */
@@ -638,6 +749,9 @@ export const createHandedInputs = (deps: HandedInputDeps) => {
     }
     if ("assets" in input) {
       return assetsOf(caller, input.assets);
+    }
+    if ("files" in input) {
+      return filesAt(caller, input.files, input.at);
     }
     if ("text" in input) {
       const words: HandedFile[] = [

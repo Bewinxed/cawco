@@ -23,10 +23,12 @@
  *   providers) are told apart by provider, else by id.
  */
 
+import { firstNames } from "@cawco/providers/names";
 import type { HarnessReport } from "./harness";
 import type { UnlistedModels } from "./harness/descriptor";
 import {
   descriptorOf,
+  HARNESSES,
   type HarnessKind,
   harnessName,
   harnessNamed,
@@ -277,8 +279,21 @@ const modelListed = (
 /** What splits a model id into words (`deepseek-v4.1-flash`: `deepseek`, …). */
 const MODEL_ID_WORD = /[-.]/u;
 
-/** How many listed models a refused model's refusal names. Ours: enough to choose from, short enough to read. */
-const MODELS_NAMED = 12;
+/**
+ * Whether `harness` lists the models of an account of `provider`: a harness
+ * whose catalog is each account's (descriptor `modelCatalog: "account"`)
+ * lists those of its one provider's accounts alone, Claude Code a Claude
+ * account's, Antigravity an Antigravity account's. Every catalog the hub
+ * keeps is an account's, so a harness reads only its own provider's.
+ */
+export const listsCatalogOf = (harness: string, provider: string): boolean => {
+  const traits = traitsOf(harness);
+  return traits.modelCatalog === "account" && traits.soleProvider === provider;
+};
+
+/** The harness that lists the catalog of an account of `provider` ({@link listsCatalogOf}); none for a provider whose models a machine reports. */
+export const catalogHarnessOf = (provider: string): HarnessKind | undefined =>
+  HARNESSES.find((harness) => listsCatalogOf(harness, provider));
 
 /**
  * What a harness lists on a machine: its rows once it has read them (none
@@ -293,9 +308,10 @@ export type ModelListing =
 
 /**
  * What `harness` lists on one machine, from what the hub and the dashboard
- * both hold of it: Claude Code's rows read once an account signed in there
- * has its catalog read (`catalogs`, the hub's account catalogs of those
- * accounts), else unread with the hub's fault reading one (`faults`);
+ * both hold of it: Claude Code's and Antigravity's rows read once an account
+ * of theirs signed in there has its catalog read (`catalogs`, the hub's
+ * account catalogs of those accounts, {@link listsCatalogOf}), else unread
+ * with the hub's fault reading one (`faults`);
  * OpenCode's and pi's read once the machine's `report` carries its `models`
  * (empty when it read none), else unread with its `modelsUnread`. Unread is
  * what a machine that just installed the harness, or whose read failed,
@@ -342,7 +358,7 @@ export const modelAdmitted = (
  * (its default, Claude Code's aliases and full model names). Any other
  * model on a list not read yet is refused as unread, and one read empty
  * as listing none: a model no list admits never starts to fail at its
- * first send (niftybot.art's fresh OpenCode, `opencode/deepseek-v4.1-flash`,
+ * first send (edge-runner's fresh OpenCode, `opencode/deepseek-v4.1-flash`,
  * 2026-11-06). A model from a provider it lists nothing from says that
  * provider has no sign-in or key there; any other names what it does list,
  * those from the asked id's provider and sharing its first word first. The
@@ -392,7 +408,7 @@ export const unlistedModelRefusal = (
     .map((value, order) => ({ value, order }))
     .sort((a, b) => rank(a.value) - rank(b.value) || a.order - b.order)
     .map((one) => one.value);
-  const shown = listed.slice(0, MODELS_NAMED);
+  const { shown } = firstNames(listed);
   const refusal = spawnWords.unlistedModel.words(
     name,
     machine,

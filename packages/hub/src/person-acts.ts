@@ -9,6 +9,7 @@
  * - approving a harness's permission prompt or answering the person's asks:
  *   the dashboard's socket (relay-control.ts `relayPermissionAnswer`, which
  *   answers only on a person's dashboard) and an approved action's approval;
+ * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
  * - picks on decision cards and pages: their Send, and a write of a page's
  *   picks into its doc (artifacts/gate.ts, `agent` writers);
  * - pairing and the person's devices;
@@ -36,6 +37,8 @@ interface PersonAct {
 
 const PERMISSION =
   "Approving a permission prompt or answering the person's ask is the person's alone.";
+const REACH =
+  "Answering a delegate's reach ask from its card is the person's alone.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
 const PAIRING = "Pairing and the person's devices are the person's alone.";
 const SIGN_IN = "A sign-in, and the keys it keeps, is the person's alone.";
@@ -51,6 +54,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
     method: "*",
     path: /^\/api\/actions\/[^/]+\/(?:approve|deny)$/u,
     words: PERMISSION,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/delegate-asks\/[^/]+\/answer$/u,
+    words: REACH,
   },
   {
     method: "POST",

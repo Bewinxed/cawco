@@ -28,20 +28,27 @@
 import { lstat, mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readWithin } from "@cawco/core/bounded";
+import { readWhileLive } from "@cawco/core/bounded";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { LARGE_FILE_BYTES } from "@cawco/core/move";
+import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { shortSha } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { gitWaitWords } from "@cawco/core/words/git-waits";
 import {
   PLACE_REPO_LIMIT_BYTES,
   type PlaceLargeFile,
   type PlaceLeftOut,
   type PlaceRepo,
-  WORKSPACE_GIT_TIMEOUT_MS,
 } from "@cawco/core/workspace/controls";
+import { namedAndMore } from "@cawco/providers/names";
 import type { Subprocess } from "bun";
+import { Schema } from "effect";
 import { repoTop } from "./repo-top";
 import { credentialIn } from "./secret-text";
 
@@ -63,9 +70,6 @@ const mb = (bytes: number): string => `${(bytes / MB).toFixed(1)} MB`;
 const IGNORE_SPECIAL = /[\\*?[\]!#]/gu;
 const TRAILING_SPACE = / $/u;
 
-/** How many of a place's heaviest folders a refusal names. */
-const HEAVIEST = 3;
-
 /** One `.gitignore` line naming `path` exactly, from the root: git's glob and comment characters escaped. */
 const ignoreLine = (path: string): string =>
   `/${path.replace(IGNORE_SPECIAL, (char) => `\\${char}`).replace(TRAILING_SPACE, "\\ ")}`;
@@ -82,40 +86,61 @@ const ignoreBlock = (leftOut: readonly PlaceLeftOut[]): string =>
         .map((each) => ignoreLine(each.path))
         .join("\n")}\n`;
 
+/** git that went quiet before it finished: its words say which. */
+class GitLate extends Schema.TaggedError<GitLate>()("GitLate", {
+  message: Schema.String,
+}) {}
+
 /**
- * `work` within what is left of `deadline`, named `what` in the error a
- * late or failed run throws.
+ * `work`, one git run of `command`, for as long as git writes or works (core bounded.ts
+ * `readWhileLive`, its run spawned by {@link spawnGit}): named in the
+ * error a quiet or failed run throws; let go once quiet, its signal
+ * aborted.
  */
-const within = async <T>(
-  deadline: number,
-  what: string,
-  work: (signal: AbortSignal) => Promise<T>
+const whileLive = async <T>(
+  command: string,
+  work: (signal: AbortSignal, alive: () => void) => Promise<T>
 ): Promise<T> => {
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) {
-    throw new Error(`git exceeded ${WORKSPACE_GIT_TIMEOUT_MS / 1000}s`);
-  }
-  const ran = await readWithin(remaining, work);
+  const ran = await readWhileLive(work);
   switch (ran.kind) {
     case "answered":
       return ran.value;
     case "unanswered":
-      throw new Error(
-        `${what} did not finish within ${WORKSPACE_GIT_TIMEOUT_MS / 1000}s`
-      );
+      throw new GitLate({
+        message: gitWaitWords.gitQuiet(command, secondsOf(ran.after)),
+      });
     default:
-      unhandled("read", ran);
+      return unhandled("read", ran);
   }
 };
 
-/** git as `safe-git.ts` says, in `cwd`, its pathspecs read literally (a file named `*` is that file). */
+/** `stream` with each chunk told to `alive` as it is read. */
+const heardStream = (
+  stream: ReadableStream<Uint8Array>,
+  alive: () => void
+): ReadableStream<Uint8Array> =>
+  stream.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, into) {
+        alive();
+        into.enqueue(chunk);
+      },
+    })
+  );
+
+/**
+ * git as `safe-git.ts` says, in `cwd`, its pathspecs read literally (a file
+ * named `*` is that file): each chunk it writes, and each beat its process
+ * tree spends CPU time, told to `alive` ({@link whileLive}).
+ */
 const spawnGit = (
   cwd: string,
   args: readonly string[],
   signal: AbortSignal,
+  alive: () => void,
   stdin: "ignore" | Blob = "ignore"
-) =>
-  Bun.spawn(safeGitArgv([...args]), {
+) => {
+  const child = Bun.spawn(safeGitArgv([...args]), {
     cwd,
     env: {
       ...hostEnvironment(),
@@ -128,6 +153,18 @@ const spawnGit = (
     signal,
     killSignal: "SIGKILL",
   });
+  const working = new AbortController();
+  watchTreeCpu(child.pid, alive, working.signal);
+  child.exited.finally(() => working.abort()).catch(() => undefined);
+  return {
+    exited: child.exited,
+    get signalCode() {
+      return child.signalCode;
+    },
+    stdout: heardStream(child.stdout, alive),
+    stderr: heardStream(child.stderr, alive),
+  };
+};
 
 /** Throws git's own words when it did not end well. */
 const failed = (
@@ -152,10 +189,10 @@ const failed = (
  * and pathspecs literal unless `literal` is false. git's stderr is the error.
  */
 const gitIn =
-  (deadline: number) =>
+  () =>
   (cwd: string, ...args: string[]): Promise<string> =>
-    within(deadline, `git ${args[0]}`, async (signal) => {
-      const child = spawnGit(cwd, args, signal);
+    whileLive(String(args[0]), async (signal, alive) => {
+      const child = spawnGit(cwd, args, signal, alive);
       const [stdout, stderr, code] = await Promise.all([
         new Response(child.stdout).text(),
         new Response(child.stderr).text(),
@@ -171,16 +208,10 @@ const nulList = (text: string): string[] => text.split("\0").filter(Boolean);
 
 /** How much of a file the credential scan reads at a time. */
 const SCAN_READ = 1024 * 1024;
-/**
- * How much of what it read last the scan carries into the next read: more
- * than any credential's shape needs to be seen whole (agent secret-text.ts),
- * so one across two reads is found.
- */
-const SCAN_CARRY = 4096;
 
 /**
  * The credential scan of one file's bytes as they arrive, holding no more
- * than one read and {@link SCAN_CARRY} of the last: a file is never held
+ * than one read and {@link OUTPUT_TAIL_KEPT} of the last: a file is never held
  * whole. `found` is what the first credential reads as; a file with a NUL in
  * its first {@link BINARY_PROBE} bytes is binary, and holds none.
  */
@@ -211,7 +242,7 @@ class CredentialScan {
     const text = this.#carry + this.#decoder.decode(bytes, { stream: true });
     this.found = credentialIn(text);
     this.done = this.found !== undefined;
-    this.#carry = text.slice(-SCAN_CARRY);
+    this.#carry = lastOutput(text);
   }
 }
 
@@ -415,15 +446,15 @@ class BatchReader {
 const eachBlob = (
   root: string,
   oids: readonly string[],
-  deadline: number,
   each: (oid: string, found: string | undefined) => void
 ): Promise<void> =>
-  within(deadline, "git cat-file", async (signal) => {
+  whileLive("cat-file", async (signal, alive) => {
     const args = ["cat-file", "--batch"];
     const child = spawnGit(
       root,
       args,
       signal,
+      alive,
       new Blob([oids.map((one) => `${one}\n`).join("")])
     );
     const stderr = new Response(child.stderr).text();
@@ -439,11 +470,7 @@ const eachBlob = (
  * what a publish takes is the whole history, so a key a later commit took
  * out is still in it.
  */
-const historyHits = async (
-  root: string,
-  git: Git,
-  deadline: number
-): Promise<PlaceLeftOut[]> => {
+const historyHits = async (root: string, git: Git): Promise<PlaceLeftOut[]> => {
   const [tree, objects] = await Promise.all([
     git(root, "ls-tree", "-r", "-z", "HEAD"),
     git(root, "rev-list", "--objects", "HEAD"),
@@ -465,7 +492,7 @@ const historyHits = async (
     }
   }
   const hits = new Map<string, PlaceLeftOut>();
-  await eachBlob(root, [...pathOf.keys()], deadline, (oid, found) => {
+  await eachBlob(root, [...pathOf.keys()], (oid, found) => {
     const path = pathOf.get(oid) ?? oid;
     if (found && (inHead.has(oid) || !hits.has(path))) {
       hits.set(path, {
@@ -487,12 +514,11 @@ const historyHits = async (
  * takes.
  */
 export const publishCheck = async (
-  root: string,
-  deadline: number
+  root: string
 ): Promise<{ leftOut: PlaceLeftOut[]; refused: PlaceLeftOut[] }> => {
-  const git = gitIn(deadline);
+  const git = gitIn();
   const { leftOut } = await judge(root, await untracked(root, git));
-  return { leftOut, refused: await historyHits(root, git, deadline) };
+  return { leftOut, refused: await historyHits(root, git) };
 };
 
 /** What a first commit would take, read without writing in the place. */
@@ -541,14 +567,11 @@ const heaviest = (plan: Plan): string => {
     const top = slash === -1 ? path : path.slice(0, slash + 1);
     byTop.set(top, (byTop.get(top) ?? 0) + bytes);
   }
-  const named = [...byTop]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, HEAVIEST)
-    .map(([top, bytes]) => `${top} (${mb(bytes)})`)
-    .join(", ");
-  return byTop.size > HEAVIEST
-    ? `${named}, and ${byTop.size - HEAVIEST} more`
-    : named;
+  return namedAndMore(
+    [...byTop]
+      .sort((a, b) => b[1] - a[1])
+      .map(([top, bytes]) => `${top} (${mb(bytes)})`)
+  );
 };
 
 /** The place's `.gitignore` as the first commit has it: the folder's own, then CawCo's block. */
@@ -666,30 +689,17 @@ const commitPlan = async (
  * way, so no two `git init` one folder at once and each reads the folder
  * the last one left.
  */
-const turns = new Map<string, Promise<unknown>>();
+const turns = makeKeyedLock<string>();
 
 /** Runs `step` on the folder at `root` once every step queued on it before has finished. */
 export const placeTurn = <T>(
   root: string,
   step: () => Promise<T>
-): Promise<T> => {
-  const mine = (turns.get(root) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(step);
-  turns.set(root, mine);
-  const forget = () => {
-    if (turns.get(root) === mine) {
-      turns.delete(root);
-    }
-  };
-  mine.then(forget, forget);
-  return mine;
-};
+): Promise<T> => turns.run(root, step);
 
-/** Resolves once every step queued on the folder at `root` has finished, either way. */
-export const placeSettled = async (root: string): Promise<void> => {
-  await turns.get(root)?.catch(() => undefined);
-};
+/** Resolves once every step queued on the folder at `root` has finished, either way: a turn of its own, empty, behind them. */
+export const placeSettled = (root: string): Promise<void> =>
+  turns.run(root, () => Promise.resolve());
 
 /** {@link CONTROL_PLACE_REPO}. */
 export const placeRepo = (root: string): Promise<PlaceRepo> =>
@@ -745,10 +755,9 @@ const placeRepoNow = async (root: string): Promise<PlaceRepo> => {
       `${root} is not a folder on this machine, so CawCo can't make it a git repository.`
     );
   }
-  const deadline = Date.now() + WORKSPACE_GIT_TIMEOUT_MS;
   // A `.git` git cannot read is someone's, and a failed run would take it
   // back with its own: the reading refuses it, and the place is left alone.
-  const top = await repoTop(root, deadline);
+  const top = await repoTop(root);
   if (top !== undefined) {
     return { state: "checkout", root: top };
   }
@@ -756,7 +765,7 @@ const placeRepoNow = async (root: string): Promise<PlaceRepo> => {
   if (refused) {
     throw new Error(refused);
   }
-  const git = gitIn(deadline);
+  const git = gitIn();
   const plan = await planOf(root, git).catch((error: Error) => {
     throw new Error(
       `CawCo couldn't read ${root} to make it a git repository: ${error.message}`,
@@ -779,7 +788,7 @@ const placeRepoNow = async (root: string): Promise<PlaceRepo> => {
     );
   });
   console.info(
-    `[place-repo] ${root}: a git repository now, first commit ${made.commit.slice(0, 9)} with ${made.plan.staged.length + 1} files; ${made.plan.leftOut.length} paths left out`
+    `[place-repo] ${root}: a git repository now, first commit ${shortSha(made.commit)} with ${made.plan.staged.length + 1} files; ${made.plan.leftOut.length} paths left out`
   );
   return {
     state: "made",

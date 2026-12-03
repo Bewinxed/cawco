@@ -19,9 +19,12 @@ import {
   type AccountReport,
   identityOf,
 } from "@cawco/core/accounts";
-import { type Bounded, Gone, readWithin } from "@cawco/core/bounded";
+import { QUIET_MS } from "@cawco/core/bounded";
+import { boundedWhileLive, Gone, Unanswered } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import type { MachineHarnessReport } from "@cawco/core/harness";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   accountClaudeJson,
   accountConfigDir,
@@ -34,16 +37,27 @@ import {
   USER_LAYER_LEFT_DIRS,
   userLayerPath,
 } from "@cawco/core/paths/claude";
+import { watchTreeCpu } from "@cawco/core/run-captured";
 import { hostEnvironment } from "@cawco/core/session-env";
 import type { AuthState } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
+import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { configurePage } from "@cawco/core/words/configure";
+import type { Subprocess } from "bun";
+import { Effect, Schema, type Scope } from "effect";
 import { z } from "zod";
 import { idle } from "./auth";
 import { retireConfigDir } from "./claude-sessions";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
-import { keychainLocked, loginKeychainPath } from "./login-keychain";
+import { runPromise } from "./daemon-runtime";
+import {
+  keychainLockState,
+  type LockUnread,
+  loginKeychainPath,
+} from "./login-keychain";
 import { probeStarted } from "./probe-count";
+import { fromPromise, type Rejected } from "./rejected";
 
 /**
  * An account's Claude Code on this machine: its config dir, which holds its
@@ -81,20 +95,6 @@ const envFor = (account: string): Record<string, string | undefined> => ({
   ...bareEnv(),
   ...accountEnv(account),
 });
-
-/**
- * How long one dir's sign-in read may take: the keychain looks that come
- * first on a Mac ({@link lockedAway}) and `claude auth status` itself, all of
- * it. Our choice, because:
- * every account dir is read this way each minute and on every report, and a
- * CLI that never answers would hold all of them; a read cut by it is
- * unanswered, never signed out ({@link authStatusIn}). Ending it can cut a
- * token refresh short, which signed accounts out before Claude Code 2.1.301
- * ("Fixed sign-in refresh timeouts and unexpected sign-outs after a short
- * command such as `claude auth status` … exited in the middle of a token
- * refresh"), so it runs on nothing older ({@link claudeToStart}).
- */
-const AUTH_STATUS_TIMEOUT_MS = 20_000;
 
 /**
  * What `claude auth status --json` said for a config dir: its sign-in, or
@@ -170,7 +170,7 @@ const noAuthAnswer = (
   { after, reason }: { after: number; reason: "timeout" | "dead" }
 ): string =>
   reason === "timeout"
-    ? `The sign-in of ${dir} was not read within ${AUTH_STATUS_TIMEOUT_MS / 1000} s (the keychain looks and \`claude auth status\`; let go after ${after} ms).`
+    ? `The sign-in of ${dir} was not read: the keychain looks and \`claude auth status\` said nothing for ${secondsOf(QUIET_MS)} s (let go after ${after} ms).`
     : `The sign-in read of ${dir} ended before it answered (\`claude auth status\` or a keychain look ended by a signal), after ${after} ms. Its sign-in was not read.`;
 
 /**
@@ -214,89 +214,154 @@ const statusIn = (
 /**
  * What `claude auth status --json` says, run in `env` (its config dir is
  * `dir`): signed in, how, and as whom ({@link AuthStatus}). Unanswered when
- * the read ran out of {@link AUTH_STATUS_TIMEOUT_MS} (the keychain looks
- * included, and however the process then took its end), or something else
+ * the read went a quiet spell with no answer (core bounded.ts `QUIET_MS`,
+ * the keychain looks included, and however the process then took its
+ * end), or something else
  * ended it before it answered: `unread`, with {@link noAuthAnswer}'s
  * sentence. Not run, and `locked`, when the dir's login is in the locked
  * login keychain ({@link lockedAway}).
  */
-export const authStatusIn = async (
+export const authStatus = Effect.fn("authStatus")(function* (
   env: Record<string, string | undefined>,
   dir: string
-): Promise<AuthStatus> => {
-  const read = await authStatusRead(env, dir);
-  return read.kind === "answered"
-    ? read.value
-    : { kind: "unread", why: noAuthAnswer(dir, read) };
-};
-
-const authStatusRead = async (
-  env: Record<string, string | undefined>,
-  dir: string
-): Promise<Bounded<AuthStatus>> => {
-  let executable: string;
-  try {
-    executable = await claudeToStart();
-  } catch (error) {
-    if (error instanceof ClaudeRefused) {
-      return {
-        kind: "answered",
-        value: {
-          kind: "unread",
-          why: authStatusNotRun(dir, error.message),
-        },
-      };
-    }
-    throw error;
-  }
-  return readWithin<AuthStatus>(AUTH_STATUS_TIMEOUT_MS, async (signal) => {
-    if (await lockedAway(serviceOf(env.CLAUDE_CONFIG_DIR), signal)) {
-      return {
-        kind: "locked",
-        why: `\`claude auth status\` was not run for ${dir}: its login is in the login keychain, which is locked, and Claude Code reads it only by unlocking it. Its sign-in was not read.`,
-      };
-    }
-    const child = Bun.spawn([executable, "auth", "status", "--json"], {
-      env,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-      signal,
-    });
-    const [output] = await Promise.all([
-      new Response(child.stdout).text(),
-      child.exited,
-    ]);
-    if (child.signalCode !== null) {
-      throw new Gone(`claude auth status for ${dir} (${child.signalCode})`);
-    }
-    const status = statusIn(output);
-    if (!status) {
-      return {
-        kind: "unread",
-        why: `Claude Code answered \`claude auth status\` for ${dir} with no JSON carrying a loggedIn (exit ${child.exitCode}). Its sign-in was not read.`,
-      };
-    }
-    // It "Exits with code 0 if logged in, 1 if not"
-    // (https://code.claude.com/docs/en/cli): an exit that says otherwise
-    // than its JSON leaves neither read.
-    if (status.loggedIn !== (child.exitCode === 0)) {
-      return {
-        kind: "unread",
-        why: `Claude Code answered \`claude auth status\` for ${dir} with loggedIn ${status.loggedIn} but exit ${child.exitCode}, which say opposite things. Its sign-in was not read.`,
-      };
-    }
-    const identity = signedInAs(status, env.CLAUDE_CONFIG_DIR);
+) {
+  const executable = yield* fromPromise(() => claudeToStart()).pipe(
+    Effect.catchIf(
+      (error) => error.cause instanceof ClaudeRefused,
+      (error) => Effect.succeed({ refused: error.message })
+    )
+  );
+  if (typeof executable !== "string") {
     return {
-      kind: "signin",
-      loggedIn: status.loggedIn,
-      ...(typeof status.authMethod === "string"
-        ? { authMethod: status.authMethod }
-        : {}),
-      ...(identity ? { identity } : {}),
+      kind: "unread",
+      why: authStatusNotRun(dir, executable.refused),
+    } satisfies AuthStatus;
+  }
+  return yield* boundedWhileLive((alive) =>
+    statusOfDir(executable, env, dir, alive)
+  ).pipe(
+    Effect.catchTag("Unanswered", (none) =>
+      Effect.succeed<AuthStatus>({
+        kind: "unread",
+        why: noAuthAnswer(dir, none),
+      })
+    )
+  );
+});
+
+/** The promise edge of {@link authStatus}. */
+export const authStatusIn = (
+  env: Record<string, string | undefined>,
+  dir: string
+): Promise<AuthStatus> => runPromise(authStatus(env, dir));
+
+/** `claude auth status --json` that did not start. */
+class AuthStatusFailed extends Schema.TaggedError<AuthStatusFailed>()(
+  "AuthStatusFailed",
+  { message: Schema.String, cause: Schema.Defect() }
+) {}
+
+/**
+ * {@link authStatus}'s read, inside its deadline: the keychain looks first
+ * ({@link lockedAway}), then `executable auth status --json`, held for the
+ * read and ended when the deadline lets it go.
+ */
+const statusOfDir = Effect.fn("statusOfDir")(function* (
+  executable: string,
+  env: Record<string, string | undefined>,
+  dir: string,
+  alive: () => void
+): Effect.fn.Return<
+  AuthStatus,
+  Gone | LockUnread | KeychainLookFailed | AuthStatusFailed,
+  Scope.Scope
+> {
+  if (yield* lockedAway(serviceOf(env.CLAUDE_CONFIG_DIR), alive)) {
+    return {
+      kind: "locked",
+      why: `\`claude auth status\` was not run for ${dir}: its login is in the login keychain, which is locked, and Claude Code reads it only by unlocking it. Its sign-in was not read.`,
     };
-  });
-};
+  }
+  const child = yield* heldChild(
+    () =>
+      Bun.spawn([executable, "auth", "status", "--json"], {
+        env,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+      }),
+    (cause) =>
+      new AuthStatusFailed({
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+    alive
+  );
+  const [output] = yield* Effect.promise(() =>
+    Promise.all([new Response(child.stdout).text(), child.exited])
+  );
+  if (child.signalCode !== null) {
+    return yield* new Gone({
+      what: `claude auth status for ${dir} (${child.signalCode})`,
+    });
+  }
+  const status = statusIn(output);
+  if (!status) {
+    return {
+      kind: "unread",
+      why: `Claude Code answered \`claude auth status\` for ${dir} with no JSON carrying a loggedIn (exit ${child.exitCode}). Its sign-in was not read.`,
+    };
+  }
+  // It "Exits with code 0 if logged in, 1 if not"
+  // (https://code.claude.com/docs/en/cli): an exit that says otherwise
+  // than its JSON leaves neither read.
+  if (status.loggedIn !== (child.exitCode === 0)) {
+    return {
+      kind: "unread",
+      why: `Claude Code answered \`claude auth status\` for ${dir} with loggedIn ${status.loggedIn} but exit ${child.exitCode}, which say opposite things. Its sign-in was not read.`,
+    };
+  }
+  const identity = signedInAs(status, env.CLAUDE_CONFIG_DIR);
+  return {
+    kind: "signin",
+    loggedIn: status.loggedIn,
+    ...(typeof status.authMethod === "string"
+      ? { authMethod: status.authMethod }
+      : {}),
+    ...(identity ? { identity } : {}),
+  };
+}, Effect.scoped);
+
+/**
+ * A child `spawn` starts, held for a read in the caller's scope: ended
+ * when the scope closes while it still runs, as a spawn's `signal` ended
+ * it. A spawn that throws fails with `failed`'s error.
+ */
+export const heldChild = <C extends Subprocess, E>(
+  spawn: () => C,
+  failed: (cause: unknown) => E,
+  alive?: () => void
+): Effect.Effect<C, E, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.try({ try: spawn, catch: failed }).pipe(
+      Effect.map((child) => {
+        // Its process tree's CPU time is its sign of life (core
+        // run-captured.ts `watchTreeCpu`), told to `alive` until it is let go.
+        const working = new AbortController();
+        if (alive) {
+          watchTreeCpu(child.pid, alive, working.signal);
+        }
+        return { child, working };
+      })
+    ),
+    ({ child, working }) =>
+      Effect.sync(() => {
+        working.abort();
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill();
+        }
+      })
+  ).pipe(Effect.map(({ child }) => child));
 
 /** A dir signed in through `claude auth login --console` reports a method other than claude.ai. */
 export const kindOf = (
@@ -460,6 +525,7 @@ export const keychainService = (account: string): string =>
 export const HOME_SERVICE = "Claude Code-credentials";
 
 /** The Keychain service of the dir `CLAUDE_CONFIG_DIR` names, or of the default dir when it names none ({@link keychainService}). */
+// @limit measured: 8 hex characters are 32 bits of SHA-256; the service names of one machine's accounts, so two collide after about 2^16 names
 const serviceOf = (configDir: string | undefined): string =>
   configDir === undefined
     ? HOME_SERVICE
@@ -468,34 +534,55 @@ const serviceOf = (configDir: string | undefined): string =>
         .digest("hex")
         .slice(0, 8)}`;
 
+/** A keychain look that did not start. */
+class KeychainLookFailed extends Schema.TaggedError<KeychainLookFailed>()(
+  "KeychainLookFailed",
+  { message: Schema.String, cause: Schema.Defect() }
+) {}
+
 /**
  * Whether the keychain holds the login item filed under `service`: its
  * attributes only (no `-w`), which read while the keychain is locked and
  * never touch the secret, so no prompt rises. A missing item exits 44.
- * `signal` ends it: the deadline of the read it is part of.
+ * The look is held for the read it is part of, and ended with it.
  */
-const keychainHolds = async (
+const keychainHolds = Effect.fn("keychainHolds")(function* (
   service: string,
-  signal: AbortSignal
-): Promise<boolean> => {
-  const child = Bun.spawn(
-    ["security", "find-generic-password", "-a", keychainUser(), "-s", service],
-    {
-      env: hostEnvironment(),
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-      signal,
-    }
+  alive: () => void
+): Effect.fn.Return<boolean, Gone | KeychainLookFailed, Scope.Scope> {
+  const child = yield* heldChild(
+    () =>
+      Bun.spawn(
+        [
+          "security",
+          "find-generic-password",
+          "-a",
+          keychainUser(),
+          "-s",
+          service,
+        ],
+        {
+          env: hostEnvironment(),
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        }
+      ),
+    (cause) =>
+      new KeychainLookFailed({
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+    alive
   );
-  await child.exited;
+  yield* Effect.promise(() => child.exited);
   if (child.signalCode !== null) {
-    throw new Gone(
-      `security find-generic-password -s ${service} (${child.signalCode})`
-    );
+    return yield* new Gone({
+      what: `security find-generic-password -s ${service} (${child.signalCode})`,
+    });
   }
   return child.exitCode === 0;
-};
+}, Effect.scoped);
 
 /**
  * The login keychain's lock as one read answers it to every account read
@@ -504,27 +591,23 @@ const keychainHolds = async (
  * deadline is the sign-in budget, so it never outlives the reads that wait
  * on it; each of those is bounded by its own as well.
  */
-let lockRead: Promise<Bounded<boolean>> | undefined;
+const lockReads = makeJoin<"login", boolean, Gone | LockUnread>();
 
-const loginLocked = async (): Promise<boolean> => {
-  lockRead ??= readWithin(AUTH_STATUS_TIMEOUT_MS, (signal) =>
-    keychainLocked(loginKeychainPath(), signal)
-  ).finally(() => {
-    lockRead = undefined;
-  });
-  const read = await lockRead;
-  switch (read.kind) {
-    case "answered":
-      return read.value;
-    case "unanswered":
-      // The account read waiting on it ends unanswered with it.
-      throw new Gone(
-        `the login keychain's lock read (${read.reason}, after ${read.after} ms)`
-      );
-    default:
-      unhandled("read", read);
-  }
-};
+const loginLocked: Effect.Effect<boolean, Gone | LockUnread> = lockReads.run(
+  "login",
+  boundedWhileLive((alive) =>
+    keychainLockState(loginKeychainPath(), alive)
+  ).pipe(
+    // The account read waiting on it ends unanswered with it.
+    Effect.catchTag("Unanswered", ({ reason, after }) =>
+      Effect.fail(
+        new Gone({
+          what: `the login keychain's lock read (${reason}, after ${after} ms)`,
+        })
+      )
+    )
+  )
+);
 
 /**
  * Whether the login filed under `service` is in the login keychain while it
@@ -535,15 +618,17 @@ const loginLocked = async (): Promise<boolean> => {
  * session and waits on it, so nothing that runs it in the background is
  * started on such a login. The item is read first: the lock is read only of
  * a keychain that holds one. Both looks run in processes of their own, off
- * the agent's JS thread, inside the deadline `signal` carries.
+ * the agent's JS thread, inside the deadline of the read they are part of.
  */
-const lockedAway = async (
+const lockedAway = Effect.fn("lockedAway")(function* (
   service: string,
-  signal: AbortSignal
-): Promise<boolean> =>
-  platform() === "darwin" &&
-  (await keychainHolds(service, signal)) &&
-  (await loginLocked());
+  alive: () => void
+) {
+  if (platform() !== "darwin") {
+    return false;
+  }
+  return (yield* keychainHolds(service, alive)) && (yield* loginLocked);
+});
 
 /**
  * The machine's word on Claude, from its account dirs alone: authenticated
@@ -603,40 +688,38 @@ export const claudeAuthNote = (state: AuthState): string | undefined => {
     : `No Claude account is signed in on this machine. Add one in ${configurePage("accounts")} and sign it in there.`;
 };
 
-/** How long a probe may take to be answered at initialize. */
-const PROBE_TIMEOUT_MS = 60_000;
+/** Why an account dir's Claude Code is not started, in a sentence. */
+class NotStarted extends Schema.TaggedError<NotStarted>()("NotStarted", {
+  message: Schema.String,
+}) {}
 
 /**
- * Throws the sentence why an account dir's Claude Code is not started
+ * Fails with the sentence why an account dir's Claude Code is not started
  * (`done`: "probed", "checked"): its login is in the locked login keychain
- * ({@link lockedAway}), or the keychain's look gave no answer in time.
+ * ({@link lockedAway}), or the keychain's look gave no answer in time. A
+ * look that failed otherwise fails with its own error.
  */
-export const notLockedAway = async (
+export const startable = Effect.fn("startable")(function* (
   account: string,
   done: string
-): Promise<void> => {
-  const away = await readWithin(AUTH_STATUS_TIMEOUT_MS, (signal) =>
-    lockedAway(keychainService(account), signal)
+) {
+  const away = yield* boundedWhileLive((alive) =>
+    lockedAway(keychainService(account), alive)
+  ).pipe(
+    Effect.catchTag("Unanswered", ({ after }: Unanswered) =>
+      Effect.fail(
+        new NotStarted({
+          message: `${accountConfigDir(account)} was not ${done}: the keychain looks before it said nothing for ${secondsOf(QUIET_MS)} s (let go after ${after} ms).`,
+        })
+      )
+    )
   );
-  switch (away.kind) {
-    case "unanswered":
-      throw new Error(
-        `${accountConfigDir(account)} was not ${done}: the keychain looks before it gave no answer within ${AUTH_STATUS_TIMEOUT_MS / 1000} s (let go after ${away.after} ms).`
-      );
-    case "answered":
-      if (away.value) {
-        throw new Error(
-          `${accountConfigDir(account)} was not ${done}: its login is in the login keychain, which is locked, and Claude Code reads it only by unlocking it.`
-        );
-      }
-      return;
-    default:
-      unhandled("read", away);
+  if (away) {
+    return yield* new NotStarted({
+      message: `${accountConfigDir(account)} was not ${done}: its login is in the login keychain, which is locked, and Claude Code reads it only by unlocking it.`,
+    });
   }
-};
-
-/** How long a check's one turn may take to end. */
-const CHECK_TIMEOUT_MS = 90_000;
+});
 
 /**
  * What the check asks: the shortest prompt that still gets a turn. Its
@@ -655,15 +738,48 @@ const CHECK_PROMPT = "Reply with OK.";
  * own one-line system prompt, one turn. `answered` when the turn ended with
  * an answer; `error` with Claude Code's `SDKAssistantMessageError` and its
  * words when its error stood in for one. Throws when the turn neither
- * answered nor was refused in {@link CHECK_TIMEOUT_MS} (or never started),
+ * answered nor was refused while it gave messages (core bounded.ts
+ * `QUIET_MS` with none lets it go), or never started,
  * which says nothing of the account.
  */
-export const checkAccount = async (account: string): Promise<AccountCheck> => {
-  await notLockedAway(account, "checked");
-  const handle = query({
+export const checkAccount = (account: string): Promise<AccountCheck> =>
+  runPromise(accountCheck(account));
+
+/** Claude Code that gave no answer within a read's time: its words say which read. */
+class ClaudeUnanswered extends Schema.TaggedError<ClaudeUnanswered>()(
+  "ClaudeUnanswered",
+  { message: Schema.String }
+) {}
+
+/** A read's "no answer in time" among its other failures (another module's rejection, a {@link Rejected}). */
+const isUnanswered = (error: unknown): error is Unanswered =>
+  error instanceof Unanswered;
+
+/** A session of the agent SDK held for one read: closed when the read ends, however it ends. */
+const heldQuery = (
+  params: Parameters<typeof query>[0]
+): Effect.Effect<ReturnType<typeof query>, never, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.sync(() => query(params)),
+    (handle) => Effect.sync(() => handle.close())
+  );
+
+/** A held session's initialize response, waited on for a quiet spell (core bounded.ts `QUIET_MS`); past it, `late` is the failure. */
+const initialized = (handle: ReturnType<typeof query>, late: string) =>
+  boundedWhileLive(() => fromPromise(() => handle.initializationResult())).pipe(
+    Effect.catchIf(isUnanswered, () =>
+      Effect.fail(new ClaudeUnanswered({ message: late }))
+    )
+  );
+
+/** {@link checkAccount}'s run, its promise edge. */
+const accountCheck = Effect.fn("accountCheck")(function* (account: string) {
+  yield* startable(account, "checked");
+  const executable = yield* fromPromise(claudeToStart);
+  const handle = yield* heldQuery({
     prompt: CHECK_PROMPT,
     options: {
-      pathToClaudeCodeExecutable: await claudeToStart(),
+      pathToClaudeCodeExecutable: executable,
       env: envFor(account),
       settingSources: [],
       strictMcpConfig: true,
@@ -671,52 +787,50 @@ export const checkAccount = async (account: string): Promise<AccountCheck> => {
       persistSession: false,
       model: "haiku",
       tools: [],
+      // @limit measured: one turn, the answer to a single question with tools off (tools: [] above)
       maxTurns: 1,
       thinking: { type: "disabled" },
       systemPrompt: CHECK_PROMPT,
     },
   });
-  try {
-    const read = await readWithin(CHECK_TIMEOUT_MS, async () => {
+  return yield* boundedWhileLive((alive) =>
+    fromPromise(async (): Promise<AccountCheck> => {
       for await (const message of handle) {
+        // Each message of the turn is a sign of life.
+        alive();
         if (
           message.type === "assistant" &&
           !message.parent_tool_use_id &&
           message.error
         ) {
           return {
-            kind: "error" as const,
+            kind: "error",
             error: message.error,
             text: message.message.content
               .flatMap((block) => (block.type === "text" ? [block.text] : []))
               .join("\n"),
           };
         }
-        if (message.type === "result") {
-          if (message.subtype === "success" && !message.is_error) {
-            return { kind: "answered" as const };
-          }
-          throw new Error(
-            `Claude Code ended the check's turn without an answer (${message.subtype})`
-          );
+        if (
+          message.type === "result" &&
+          message.subtype === "success" &&
+          !message.is_error
+        ) {
+          return { kind: "answered" };
         }
       }
       throw new Error("Claude Code ended before the check's turn did");
-    });
-    switch (read.kind) {
-      case "unanswered":
-        throw new Error(
-          `Claude Code did not end the check's turn within ${CHECK_TIMEOUT_MS / 1000}s`
-        );
-      case "answered":
-        return read.value;
-      default:
-        unhandled("read", read);
-    }
-  } finally {
-    handle.close();
-  }
-};
+    })
+  ).pipe(
+    Effect.catchIf(isUnanswered, () =>
+      Effect.fail(
+        new ClaudeUnanswered({
+          message: `Claude Code said nothing of the check's turn for ${secondsOf(QUIET_MS)} s`,
+        })
+      )
+    )
+  );
+}, Effect.scoped);
 
 /**
  * One dir's initialize response, read by a session that never takes a turn:
@@ -728,12 +842,17 @@ export const checkAccount = async (account: string): Promise<AccountCheck> => {
  * login keychain ({@link lockedAway}): it throws that sentence. Its identity
  * carries the organization id the dir's `auth status` names.
  */
-export const probeAccount = async (account: string): Promise<AccountProbe> => {
-  await notLockedAway(account, "probed");
-  const handle = query({
+export const probeAccount = (account: string): Promise<AccountProbe> =>
+  runPromise(accountProbe(account));
+
+/** {@link probeAccount}'s run, its promise edge. */
+const accountProbe = Effect.fn("accountProbe")(function* (account: string) {
+  yield* startable(account, "probed");
+  const executable = yield* fromPromise(claudeToStart);
+  const handle = yield* heldQuery({
     prompt: idle,
     options: {
-      pathToClaudeCodeExecutable: await claudeToStart(),
+      pathToClaudeCodeExecutable: executable,
       env: envFor(account),
       settingSources: [],
       strictMcpConfig: true,
@@ -741,40 +860,34 @@ export const probeAccount = async (account: string): Promise<AccountProbe> => {
       persistSession: false,
     },
   });
-  try {
-    const read = await readWithin(PROBE_TIMEOUT_MS, () =>
-      handle.initializationResult()
-    );
-    let init: Awaited<ReturnType<typeof handle.initializationResult>>;
-    switch (read.kind) {
-      case "unanswered":
-        throw new Error(
-          `Claude Code did not answer initialize within ${PROBE_TIMEOUT_MS / 1000}s`
-        );
-      case "answered":
-        init = read.value;
-        break;
-      default:
-        unhandled("read", read);
-    }
-    // Who it is, keyed on its organization's id, which only `auth status`
-    // names: read now, so the id is this login's ({@link dirIdentity}).
-    await readAccount(account);
-    const identity = dirIdentity(
-      accountConfigDir(account),
-      identityOf(init.account)
-    );
-    return {
-      models: init.models,
-      ...(identity ? { identity } : {}),
-      ...(init.account.subscriptionType
-        ? { subscriptionType: init.account.subscriptionType }
-        : {}),
-    };
-  } finally {
-    handle.close();
-  }
-};
+  const init = yield* initialized(
+    handle,
+    `Claude Code did not answer initialize in ${secondsOf(QUIET_MS)} s`
+  );
+  // Who it is, keyed on its organization's id, which only `auth status`
+  // names: read now, so the id is this login's ({@link dirIdentity}).
+  yield* fromPromise(() => readAccount(account));
+  const identity = dirIdentity(
+    accountConfigDir(account),
+    identityOf(init.account)
+  );
+  return {
+    models: init.models,
+    ...(identity ? { identity } : {}),
+    ...(init.account.subscriptionType
+      ? { subscriptionType: init.account.subscriptionType }
+      : {}),
+  } satisfies AccountProbe;
+}, Effect.scoped);
+
+/** What decides a session's `/` menu in a folder (claude.ts `folderLaunch`). */
+interface FolderLaunch {
+  additionalDirectories: string[];
+  extraArgs: Record<string, string | null>;
+  model?: string;
+  plugins?: { path: string; type: "local" }[];
+  settings: Record<string, unknown>;
+}
 
 /**
  * The `/` menu a Claude session started in `cwd` on `account` (none: the
@@ -790,25 +903,28 @@ export const probeAccount = async (account: string): Promise<AccountProbe> => {
  * of the folder's or the fleet's; an MCP server's prompts join a session's
  * list as its servers connect (`commands_changed`).
  */
-export const folderCommands = async (
+export const folderCommands = (
   cwd: string,
   account: string | undefined,
-  launch: {
-    additionalDirectories: string[];
-    extraArgs: Record<string, string | null>;
-    model?: string;
-    plugins?: { path: string; type: "local" }[];
-    settings: Record<string, unknown>;
-  }
-): Promise<SlashCommand[]> => {
+  launch: FolderLaunch
+): Promise<SlashCommand[]> =>
+  runPromise(commandsOfFolder(cwd, account, launch));
+
+/** {@link folderCommands}'s run, its promise edge. */
+const commandsOfFolder = Effect.fn("commandsOfFolder")(function* (
+  cwd: string,
+  account: string | undefined,
+  launch: FolderLaunch
+) {
   if (account) {
-    await notLockedAway(account, "read for its commands");
+    yield* startable(account, "read for its commands");
   }
-  const handle = query({
+  const executable = yield* fromPromise(claudeToStart);
+  const handle = yield* heldQuery({
     prompt: idle,
     options: {
       cwd,
-      pathToClaudeCodeExecutable: await claudeToStart(),
+      pathToClaudeCodeExecutable: executable,
       env: account ? envFor(account) : bareEnv(),
       ...launch,
       settings: { ...launch.settings, disableAllHooks: true },
@@ -817,24 +933,12 @@ export const folderCommands = async (
       persistSession: false,
     },
   });
-  try {
-    const read = await readWithin(PROBE_TIMEOUT_MS, () =>
-      handle.initializationResult()
-    );
-    switch (read.kind) {
-      case "unanswered":
-        throw new Error(
-          `Claude Code did not list the commands of ${cwd} within ${PROBE_TIMEOUT_MS / 1000}s`
-        );
-      case "answered":
-        return read.value.commands;
-      default:
-        unhandled("read", read);
-    }
-  } finally {
-    handle.close();
-  }
-};
+  const init = yield* initialized(
+    handle,
+    `Claude Code did not list the commands of ${cwd} in ${secondsOf(QUIET_MS)} s`
+  );
+  return init.commands;
+}, Effect.scoped);
 
 /**
  * Links the fleet's user layer (core paths/claude.ts) into an account's dir: each
@@ -942,25 +1046,14 @@ const sameFile = async (a: string, b: string): Promise<boolean> => {
  * time: a later call waits for the earlier one to end, then looks, finds the
  * link, and returns.
  */
-const linking = new Map<string, Promise<void>>();
+const linking = makeKeyedLock<string>();
 
 const onePathAtATime = (
   path: string,
   link: () => Promise<void>
 ): Promise<void> => {
   const key = resolve(path);
-  const run = (linking.get(key) ?? Promise.resolve()).then(link);
-  const ended = run.then(
-    () => undefined,
-    () => undefined
-  );
-  linking.set(key, ended);
-  ended.then(() => {
-    if (linking.get(key) === ended) {
-      linking.delete(key);
-    }
-  });
-  return run;
+  return linking.run(key, link);
 };
 
 /**
@@ -995,7 +1088,7 @@ const shareDirNow = async (
   }
   await makeFolder(target);
   if (there) {
-    const id8 = account.slice(0, 8);
+    const id8 = shortId(account);
     for (const name of await readdir(path)) {
       const from = join(path, name);
       const into = join(target, name);

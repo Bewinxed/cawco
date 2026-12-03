@@ -51,7 +51,7 @@
   import ExpiryLine from "./ExpiryLine.svelte";
   import NetworkStrip from "./NetworkStrip.svelte";
   import PhoneQr from "./PhoneQr.svelte";
-  import { HEADSCALE_USER, stationMarks } from "./words";
+  import { HEADSCALE_USER, hubMachine, stationMarks } from "./words";
 
   let { tray, form }: { tray: AddressTray; form: Form } = $props();
 
@@ -64,6 +64,7 @@
 {#if tray.step === "found"}
   <NetworkStrip
     domain={tray.facts.domain}
+    hub={hubMachine(tray)}
     taken={tray.nameTaken}
     network={tray.facts.name}
   />

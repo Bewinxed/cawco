@@ -21,6 +21,7 @@ import {
 } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { type HubRepoKey, hubRepoOfUrl } from "@cawco/core/hub-repo";
@@ -40,17 +41,21 @@ import {
   type MoveSnapshotRequest,
   type MoveSnapshotResult,
 } from "@cawco/core/move";
+import { lastOutput } from "@cawco/core/output-tail";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { shortId } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
 import { HOUR_MS } from "@cawco/core/time";
-import { WORKSPACE_GIT_TIMEOUT_MS } from "@cawco/core/workspace/controls";
 import type { Subprocess } from "bun";
+import { Effect, Fiber, Schema } from "effect";
 import type { AgentPorts } from "./agent-ports";
+import { runFork, runPromise } from "./daemon-runtime";
 import { holdingRemote, withoutCredential } from "./git/hub-credential";
 import { hubGitEnv, hubRepo, hubRepoOf } from "./git/hub-remote";
+import { keepBothIn } from "./git/keep-both";
 import { LFS_FILTERS } from "./git/lfs";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
 import { madeStanding, recordMade } from "./made-folders";
@@ -117,9 +122,12 @@ const CAWCO_IDENTITY = (): Record<string, string> => {
 // ── Runs ───────────────────────────────────────────────────────────────────
 
 /** A step that stopped because the job was cancelled. */
-class MoveCancelled extends Error {
+class MoveCancelled extends Schema.TaggedError<MoveCancelled>()(
+  "MoveCancelled",
+  { message: Schema.String }
+) {
   constructor() {
-    super("The move was cancelled.");
+    super({ message: "The move was cancelled." });
   }
 }
 
@@ -127,14 +135,15 @@ class MoveCancelled extends Error {
  * A step's failure as the hub reads it: its own words on the first line, the
  * tool's last line after it.
  */
-class StepFailed extends Error {
-  constructor(message: string, detail?: string, options?: ErrorOptions) {
-    super(
-      withoutCredential(
+class StepFailed extends Schema.TaggedError<StepFailed>()("StepFailed", {
+  message: Schema.String,
+}) {
+  constructor(message: string, detail?: string) {
+    super({
+      message: withoutCredential(
         detail?.trim() ? `${message}\n${detail.trim()}` : message
       ),
-      options
-    );
+    });
   }
 }
 
@@ -152,7 +161,8 @@ interface Run {
  */
 class Step<T> {
   readonly answered = new Map<string, { at: number; result: T }>();
-  readonly flights = new Map<string, Promise<T>>();
+  /** The run in flight per job: whoever asks for the step meanwhile gets its answer. */
+  readonly flights = makeJoin<string, T>();
   readonly stage: string;
 
   constructor(stage: string) {
@@ -175,55 +185,57 @@ const runStep = <T>(
   work: (run: Run) => Promise<T>
 ): Promise<T> => {
   const running = runs.get(jobId);
-  const job = jobId.slice(0, 8);
-  const inFlight = flights.get(jobId);
-  if (inFlight) {
-    console.info(
-      `[move] ${job} ${stage}: asked again, waiting on the run in flight`
-    );
-    return inFlight;
-  }
-  if (running) {
+  const job = shortId(jobId);
+  if (running && running.stage !== stage) {
     return Promise.reject(
       new StepFailed(
         `This machine is still at the move's ${running.stage} step.`
       )
     );
   }
-  const kept = answered.get(jobId);
-  if (kept && Date.now() - kept.at < ANSWER_KEPT_MS) {
-    return Promise.resolve(kept.result);
-  }
-  const run: Run = {
-    stage,
-    cancelled: false,
-    children: new Set(),
-    promise: Promise.resolve(),
-  };
-  const promise = (async () => {
-    console.info(`[move] ${job} ${stage}: started`);
-    try {
-      const result = await work(run);
-      if (run.cancelled) {
-        throw new MoveCancelled();
-      }
-      answered.set(jobId, { at: Date.now(), result });
-      console.info(`[move] ${job} ${stage}: done`);
-      return result;
-    } catch (error) {
-      console.warn(
-        `[move] ${job} ${stage}: ${run.cancelled ? "cancelled" : `failed: ${withoutCredential(error instanceof Error ? error.message : String(error)).replaceAll("\n", " — ")}`}`
-      );
-      throw error;
-    } finally {
-      runs.delete(jobId);
-      flights.delete(jobId);
+  if (running) {
+    console.info(
+      `[move] ${job} ${stage}: asked again, waiting on the run in flight`
+    );
+  } else {
+    const kept = answered.get(jobId);
+    if (kept && Date.now() - kept.at < ANSWER_KEPT_MS) {
+      return Promise.resolve(kept.result);
     }
-  })();
-  run.promise = promise;
-  runs.set(jobId, run);
-  flights.set(jobId, promise);
-  return promise;
+  }
+  /** The step's run, started only when none is in flight; it holds the job's {@link runs} entry until it ends. */
+  const start = async (): Promise<T> => {
+    const run: Run = {
+      stage,
+      cancelled: false,
+      children: new Set(),
+      promise: Promise.resolve(),
+    };
+    runs.set(jobId, run);
+    const promise = (async () => {
+      console.info(`[move] ${job} ${stage}: started`);
+      try {
+        const result = await work(run);
+        if (run.cancelled) {
+          throw new MoveCancelled();
+        }
+        answered.set(jobId, { at: Date.now(), result });
+        console.info(`[move] ${job} ${stage}: done`);
+        return result;
+      } catch (error) {
+        console.warn(
+          `[move] ${job} ${stage}: ${run.cancelled ? "cancelled" : `failed: ${withoutCredential(error instanceof Error ? error.message : String(error)).replaceAll("\n", " — ")}`}`
+        );
+        throw error;
+      } finally {
+        runs.delete(jobId);
+      }
+    })();
+    run.promise = promise;
+    return await promise;
+  };
+  // The promise edge of the step: the run in flight, or this one started.
+  return flights.runPromise(jobId, start);
 };
 
 /** Stops the job's step running here: its processes end, and it answers cancelled. */
@@ -283,27 +295,48 @@ const exec = async (
   if (run?.cancelled) {
     throw new MoveCancelled();
   }
-  const child = Bun.spawn(argv, {
-    cwd: options.cwd,
-    env: options.env ?? plainEnv(),
-    stdin: options.input === undefined ? "ignore" : new Blob([options.input]),
-    stdout: options.discardStdout ? "ignore" : "pipe",
-    stderr: "pipe",
-  });
-  run?.children.add(child);
-  const decoder = new TextDecoder();
-  let stderr = "";
-  const reading = (async () => {
-    for await (const chunk of child.stderr) {
-      const text = decoder.decode(chunk, { stream: true });
-      stderr = (stderr + text).slice(-8000);
-      options.onStderr?.(text);
-    }
-  })();
-  const stdout = child.stdout ? await new Response(child.stdout).text() : "";
-  await reading;
-  const code = await child.exited;
-  run?.children.delete(child);
+  // The process is the run's while it lives (a Cancel kills it), and is
+  // killed if reading it fails before it exits.
+  const { code, stdout, stderr } = await runPromise(
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const child = Bun.spawn(argv, {
+          cwd: options.cwd,
+          env: options.env ?? plainEnv(),
+          stdin:
+            options.input === undefined ? "ignore" : new Blob([options.input]),
+          stdout: options.discardStdout ? "ignore" : "pipe",
+          stderr: "pipe",
+        });
+        run?.children.add(child);
+        return child;
+      }),
+      (child) =>
+        Effect.promise(async () => {
+          const decoder = new TextDecoder();
+          let tail = "";
+          const reading = (async () => {
+            for await (const chunk of child.stderr) {
+              const text = decoder.decode(chunk, { stream: true });
+              tail = lastOutput(tail + text);
+              options.onStderr?.(text);
+            }
+          })();
+          const out = child.stdout
+            ? await new Response(child.stdout).text()
+            : "";
+          await reading;
+          return { code: await child.exited, stdout: out, stderr: tail };
+        }),
+      (child) =>
+        Effect.sync(() => {
+          run?.children.delete(child);
+          if (child.exitCode === null) {
+            child.kill("SIGKILL");
+          }
+        })
+    )
+  );
   if (run?.cancelled) {
     throw new MoveCancelled();
   }
@@ -402,7 +435,8 @@ const entries = (text: string): string[] => text.split("\0").filter(Boolean);
 
 const POINTER =
   /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n(?:.*\n)*?oid sha256:([0-9a-f]{64})\n(?:.*\n)*?size (\d+)\n?/u;
-/** A pointer file is about 130 bytes; nothing past this is one. */
+/** The size an LFS pointer stays under: a blob this large or larger is none. */
+// @limit external: Git LFS pointer files "must be less than 1024 bytes in size, including any pointer extension lines" (https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md#the-pointer)
 const POINTER_MAX = 1024;
 const WHITESPACE = /\s+/u;
 
@@ -466,9 +500,7 @@ const pointersIn = async (
   const small = entries(listed).flatMap((entry) => {
     const [meta, path] = entry.split("\t");
     const [, type, sha, size] = meta.split(WHITESPACE);
-    return type === "blob" && Number(size) <= POINTER_MAX
-      ? [{ sha, path }]
-      : [];
+    return type === "blob" && Number(size) < POINTER_MAX ? [{ sha, path }] : [];
   });
   const found = new Map<string, Pointed>();
   if (small.length === 0) {
@@ -984,10 +1016,7 @@ const snapshotRepo = async (
 ): Promise<HubRepoKey> => {
   const origin = await maybe(path, ["remote", "get-url", "origin"]);
   const named = origin ? hubRepoOfUrl(origin) : undefined;
-  return (
-    named ??
-    (await hubRepoOf(path, projectId, Date.now() + WORKSPACE_GIT_TIMEOUT_MS))
-  );
+  return named ?? (await hubRepoOf(path, projectId));
 };
 
 /** The hub repository a move's commit is on; a move from an outside remote with no snapshot has none. */
@@ -1090,7 +1119,7 @@ const MARKER = "cawco-move";
 
 /** The place the clone is made before it takes its name. */
 const cloneScratch = (path: string, jobId: string): string =>
-  join(dirname(path), `.${basename(path)}.cawco-move-${jobId.slice(0, 8)}`);
+  join(dirname(path), `.${basename(path)}.cawco-move-${shortId(jobId)}`);
 
 /**
  * Leaves the clone as the source stood: on the source's branch at its HEAD,
@@ -1337,6 +1366,8 @@ const cloneStep = (
         // Its origin is the hub: a plain `git pull` there authenticates.
         useHubCredentialHelper(scratch);
       }
+      // The person's checkout from here: both copies kept on a clash.
+      await keepBothIn(scratch, { config: true });
       const lfs = await lfsOf(scratch, snapshot.commit);
       await writeStateFile(join(scratch, ".git", MARKER), `${jobId}\n`);
       const made = await placeClone(scratch, path, info !== undefined);
@@ -1371,6 +1402,7 @@ const fetchedBytes = async (
       "git could not find the LFS store"
     )
   ).trim();
+  // @limit external: git-lfs keeps an object at lfs/objects/<first 2 hex of its oid>/<next 2>/<oid> (git-lfs docs/spec.md, Local Storage)
   const present = await Promise.all(
     [...wanted].map(async ([oid, { size }]) =>
       (await exists(join(lfsDir, oid.slice(0, 2), oid.slice(2, 4), oid)))
@@ -1532,9 +1564,14 @@ const lfsStep = (
         ...(file ? { file } : {}),
       });
     };
-    const ticker = setInterval(() => {
-      tail().catch(() => undefined);
-    }, 250);
+    // The progress read each 250 ms after the last read ended, while the
+    // pull runs; a read that fails is let go, the next one reads again.
+    const ticker = runFork(
+      Effect.promise(() => tail().catch(() => undefined)).pipe(
+        Effect.delay(250),
+        Effect.forever
+      )
+    );
     try {
       // The snapshot's tree, so its new large files are pulled and checked out too.
       await must(
@@ -1551,7 +1588,7 @@ const lfsStep = (
         cwd: path,
         env,
       });
-      clearInterval(ticker);
+      await runPromise(Fiber.interrupt(ticker));
       await tail();
       feed.end();
       if (pulled.code !== 0) {
@@ -1569,7 +1606,7 @@ const lfsStep = (
       });
       return stage;
     } finally {
-      clearInterval(ticker);
+      await runPromise(Fiber.interrupt(ticker));
       await uncommit(undefined, path, snapshot).catch(() => undefined);
       await rm(scratch, { recursive: true, force: true });
     }

@@ -3,10 +3,11 @@
  * the executors' commands running in each, and ending them.
  */
 
-import { readdir, realpath, rm } from "node:fs/promises";
+import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { workspaceCacheDir, workspacesDir } from "@cawco/core/paths/workspace";
+import { BEAT_MS } from "@cawco/core/bounded";
+import { workspacesDir } from "@cawco/core/paths/workspace";
 import {
   commandLine as commandLineOf,
   processLineage,
@@ -15,7 +16,9 @@ import {
 } from "@cawco/core/process-identity";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
+import { Effect, type Fiber, Schedule } from "effect";
 import { MEMBERSHIP_PREFIX, membershipName } from "../boundary-policy";
+import { runFork } from "../daemon-runtime";
 import { workspaceRecords } from "../workspace-records";
 import { commandsOf } from "./exec";
 import { type Seen, snapshot } from "./place-guard";
@@ -129,13 +132,22 @@ const REFUSED_SERVICE = "com.apple.SecurityServer";
  * boundaries started with BEFORE PROFILES CARRIED MEMBERSHIP NAMES
  * ({@link MEMBERSHIP_PREFIX}), which no name of this build's reaches: a
  * boundary's own profile (it refuses {@link REFUSED_SERVICE}, lets its
- * processes write the workspaces' cache `cache`, which every boundary of
- * this install's HOME writes and nothing else is let, and refuses `home`
+ * processes write `cache`, the package cache every boundary of this
+ * install's HOME wrote then ({@link PRE_TAG_CACHE}) and nothing else is let, and refuses `home`
  * itself) that lets the bare prefix be looked up, which every profile since
  * refuses. Measured on the Mac (2026-10-20): of 552 sandboxed processes, 11
  * read so, each a boundary runner (`/bin/bash --norc --noprofile -c
  * fifo=$1 …`), and no other app's process or another HOME's boundary did.
  */
+/**
+ * The package cache every boundary profile of that time let its processes
+ * write, `~/.cawco/workspace-cache`, by which such a profile is told: no
+ * profile of this build names it (each workspace reaches the host's own
+ * stores, host-stores.ts), and the agent takes the folder itself away
+ * (retired-cache.ts). A profile names it whether it is there or not.
+ */
+const PRE_TAG_CACHE = [".cawco", "workspace-cache"];
+
 const preTag = (pid: number, cache: string, home: string): boolean =>
   seatbeltLetsLookUp(pid, REFUSED_SERVICE) === false &&
   seatbeltLetsWrite(pid, cache) === true &&
@@ -157,12 +169,12 @@ const preTag = (pid: number, cache: string, home: string): boolean =>
  * still here; undefined when the records did not read whole.
  */
 const endPreTagLeftovers = async (): Promise<number | undefined> => {
-  const cache = await realpath(workspaceCacheDir()).catch(() => undefined);
-  if (!cache) {
+  if (!(await lstat(workspacesDir()).catch(() => undefined))) {
     // No boundary of this install has started on this machine.
     return 0;
   }
   const home = await realpath(homedir());
+  const cache = join(home, ...PRE_TAG_CACHE);
   const records = await workspaceRecords();
   if (records.unread.length > 0) {
     return;
@@ -191,8 +203,8 @@ const endPreTagLeftovers = async (): Promise<number | undefined> => {
   return left.length;
 };
 
-/** The pre-tag look's timer ({@link lookAtPreTag}), while one is left. */
-let preTagTimer: ReturnType<typeof setInterval> | undefined;
+/** The pre-tag look's fiber ({@link lookAtPreTag}), once started: it ends once none is left. */
+let preTagLooks: Fiber.Fiber<number | undefined> | undefined;
 
 /**
  * macOS: ends pre-tag leftovers ({@link endPreTagLeftovers}) as the agent
@@ -200,37 +212,35 @@ let preTagTimer: ReturnType<typeof setInterval> | undefined;
  * left; once none is, never again.
  */
 export const lookAtPreTag = (): void => {
-  if (process.platform !== "darwin" || preTagTimer) {
+  if (process.platform !== "darwin" || preTagLooks) {
     return;
   }
-  let looking = false;
-  const look = () => {
-    if (looking) {
-      return;
-    }
-    looking = true;
-    endPreTagLeftovers()
-      .then((left) => {
-        if (left === undefined) {
-          console.warn(
-            "[workspace] a workspace's records are damaged, so no boundary started before this build's membership names is ended on this look"
-          );
-        } else if (left === 0 && preTagTimer) {
-          clearInterval(preTagTimer);
-        }
-      })
-      .catch((error: unknown) => {
+  // How many are left, or none known when the look could not tell.
+  const look = Effect.promise(async (): Promise<number | undefined> => {
+    try {
+      const left = await endPreTagLeftovers();
+      if (left === undefined) {
         console.warn(
-          `[workspace] boundaries started before this build's membership names could not be looked at: ${error instanceof Error ? error.message : String(error)}`
+          "[workspace] a workspace's records are damaged, so no boundary started before this build's membership names is ended on this look"
         );
+      }
+      return left;
+    } catch (error) {
+      console.warn(
+        `[workspace] boundaries started before this build's membership names could not be looked at: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  });
+  // Now, then each QUIET_SWEEP_MS after the last look ended, until one
+  // finds none left.
+  preTagLooks = runFork(
+    look.pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(QUIET_SWEEP_MS),
+        until: (left) => left === 0,
       })
-      .finally(() => {
-        looking = false;
-      });
-  };
-  preTagTimer = setInterval(look, QUIET_SWEEP_MS);
-  preTagTimer.unref();
-  look();
+    )
+  );
 };
 
 /**
@@ -486,5 +496,5 @@ export const WORK_GRACE_MS = STOP_TIMEOUT_MS;
 /** How long work.ts `endSessionWork` waits for its SIGKILL to land before it says what is left. */
 export const KILL_WAIT_MS = 2000;
 
-/** How often the boundaries are looked at for quiet ones. Ours: a minute against holding.ts `QUIET_CLOSE_MS`. */
-export const QUIET_SWEEP_MS = 60_000;
+/** How often the boundaries are looked at for quiet ones: each beat (core bounded.ts `BEAT_MS`), so one closes inside a beat of its quiet spell's end (holding.ts `recentlyHeld`). */
+export const QUIET_SWEEP_MS = BEAT_MS;

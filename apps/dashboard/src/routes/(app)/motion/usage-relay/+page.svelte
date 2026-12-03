@@ -6,8 +6,8 @@
    * as the dashboard's own does). `?n=` 6 | 20 the number
    * of Claude accounts, `?view=` desktop | phone where it opens; on a desk
    * the phone view is this page at
-   * 390×844 in a frame. Six: five accounts in Petralab (a group) and one in
-   * Omar Al Matar (ungrouped); twenty adds Northwind's four (a group) and
+   * 390×844 in a frame. Six: five accounts in Heronworks (a group) and one in
+   * Robin Vale (ungrouped); twenty adds Northwind's four (a group) and
    * Acme's two (ungrouped) (`stage.ts`); `?stop=1` stops the relay inside the
    * five hours, `?stop=2` puts every account at its limit. The picker stops its pointerdowns so a press on
    * it never reads as a press outside the popover.

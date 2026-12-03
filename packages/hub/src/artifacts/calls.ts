@@ -6,6 +6,7 @@
 
 import { INTERACTIONS, type StoryOp } from "@cawco/core/stage";
 import type { MeasureAsk } from "@cawco/core/stage-measure";
+import type { TuneKeep } from "@cawco/core/stage-tune";
 import { ElysiaStatus, problem, t } from "elysia";
 import type { Operation } from "rfc6902";
 import type { Static, TSchema } from "typebox";
@@ -75,18 +76,26 @@ const stateOf = (text: string) => {
 export const sheetChangeOf = (body: {
   args?: Extract<SheetChange, { args: unknown }>["args"];
   story?: StoryOp;
+  tune?: TuneKeep;
 }) => {
-  if (body.args !== undefined && body.story === undefined) {
+  const named = [body.args, body.story, body.tune].filter(
+    (one) => one !== undefined
+  ).length;
+  if (named === 1 && body.args !== undefined) {
     const args: SheetChange = { args: body.args };
     return args;
   }
-  if (body.story !== undefined && body.args === undefined) {
+  if (named === 1 && body.story !== undefined) {
     const story: SheetChange = { story: body.story };
     return story;
   }
+  if (named === 1 && body.tune !== undefined) {
+    const tune: SheetChange = { tune: body.tune };
+    return tune;
+  }
   return problem(400, {
     code: "artifact-sheet-change-one",
-    detail: "A sheet takes exactly one of args or story.",
+    detail: "A sheet takes exactly one of args, story or tune.",
   });
 };
 
@@ -170,7 +179,9 @@ export const readAsked = async (
     story?: string;
     verify?: boolean;
     width?: number;
-  }
+  },
+  /** Its asker's: what the read draws on a machine is let go once it aborts. */
+  signal: AbortSignal
 ) => {
   const state = query.state ? stateOf(query.state) : undefined;
   if (state instanceof ElysiaStatus) {
@@ -180,17 +191,24 @@ export const readAsked = async (
   if (measure instanceof ElysiaStatus) {
     return measure;
   }
-  return await artifacts.read(instanceId, id, query.since, query.png === true, {
-    ...(measure ? { measure } : {}),
-    ...(query.detail ? { detail: query.detail } : {}),
-    ...(query.story ? { story: query.story } : {}),
-    ...(state ?? {}),
-    ...(query.save ? { save: query.save } : {}),
-    ...(query.render ? { render: true } : {}),
-    ...(query.layout ? { layout: true } : {}),
-    ...(query.verify ? { verify: true } : {}),
-    ...(query.width === undefined ? {} : { width: query.width }),
-  });
+  return await artifacts.read(
+    instanceId,
+    id,
+    query.since,
+    query.png === true,
+    {
+      ...(measure ? { measure } : {}),
+      ...(query.detail ? { detail: query.detail } : {}),
+      ...(query.story ? { story: query.story } : {}),
+      ...(state ?? {}),
+      ...(query.save ? { save: query.save } : {}),
+      ...(query.render ? { render: true } : {}),
+      ...(query.layout ? { layout: true } : {}),
+      ...(query.verify ? { verify: true } : {}),
+      ...(query.width === undefined ? {} : { width: query.width }),
+    },
+    signal
+  );
 };
 
 /** A create, as `POST /api/instances/:id/artifacts` answers it. */
@@ -299,8 +317,15 @@ export const updateComponent = async (
     });
   }
   const change = sheetChangeOf({ args, story });
-  return change instanceof ElysiaStatus
-    ? change
+  if (change instanceof ElysiaStatus) {
+    return change;
+  }
+  // A Tune keep is the person's alone: this call names none.
+  return "tune" in change
+    ? problem(400, {
+        code: "artifact-sheet-change-one",
+        detail: "A sheet takes exactly one of args or story.",
+      })
     : await artifacts.sheetUpdate(instanceId, artifact, change);
 };
 
@@ -311,7 +336,12 @@ export const updateComponent = async (
  * call is held to the route's bounds whichever door it comes by. A call that
  * does not fit is refused as the route refused it, with the tool's shape.
  */
-export const artifactTools = (artifacts: Artifacts, instanceId: string) => {
+export const artifactTools = (
+  artifacts: Artifacts,
+  instanceId: string,
+  /** Its call's: aborts once its asker lets it go, and what it reads of a machine is let go with it. */
+  signal: AbortSignal
+) => {
   /** `asked` as `schema` takes it, or the refusal with `shape`. */
   const shaped = <S extends TSchema>(
     schema: S,
@@ -343,7 +373,7 @@ export const artifactTools = (artifacts: Artifacts, instanceId: string) => {
       });
       return fits instanceof ElysiaStatus
         ? fits
-        : await readAsked(artifacts, instanceId, id, query);
+        : await readAsked(artifacts, instanceId, id, query, signal);
     },
     update: async (id: string, change: unknown) => {
       const body = shaped(updateBody, SHAPES.update, change);
@@ -411,8 +441,10 @@ export const artifactTools = (artifacts: Artifacts, instanceId: string) => {
           : artifacts.closeQuestion(instanceId, body)
       );
     },
-    designMap: (ask: Parameters<Artifacts["designMap"]>[1]) =>
-      artifacts.designMap(instanceId, ask),
+    designMap: (
+      ask: Parameters<Artifacts["designMap"]>[1],
+      at: string | undefined
+    ) => artifacts.designMap(instanceId, ask, at),
     show: (id: string) =>
       artifacts.show(instanceId, id, "agent", { top: true }),
     browse: (id: string) => artifacts.browse(instanceId, id),

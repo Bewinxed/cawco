@@ -14,6 +14,7 @@
    * A session says what it is doing on its mark (SessionMark: an echo, or a
    * dot on its corner) rather than in a text pill.
    */
+  import { startedByOf } from "@cawco/core/triggers";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { shellWords } from "@cawco/core/words/shell";
   import { sidebarWords } from "@cawco/core/words/sidebar";
@@ -97,14 +98,22 @@
     branchOf,
     delegatesByTop,
     inFront,
+    rowsIn,
   } from "./home/session-branches";
+  import { filterShows, sessionFilter } from "./home/session-filter.svelte";
   import type { BoardRow } from "./links";
   import { rowHref } from "./links";
   import { machinesOnline } from "./MachinesButton.svelte";
   import MachinesList from "./MachinesList.svelte";
   import { markHue } from "./mark";
-  import { olderOut } from "./OlderRows.svelte";
-  import { type Reading, runningIds } from "./older";
+  import OlderRows, { olderOut } from "./OlderRows.svelte";
+  import {
+    DELEGATE_WINDOW,
+    failedIn,
+    listedOf,
+    type Reading,
+    runningIds,
+  } from "./older";
   import { openTrees, type TreeList } from "./open-trees.svelte";
   import PresenceMenu from "./PresenceMenu.svelte";
   import ProjectMark from "./ProjectMark.svelte";
@@ -333,11 +342,51 @@
   });
   const runningIn = $derived(heldRunning());
 
-  /** Each listed top's delegates, at any depth: read only while a project's sessions are out. */
+  /**
+   * Each listed top's delegates, at any depth, as the filter lists them
+   * (session-filter.svelte.ts): read only while a project's sessions are out.
+   */
   const heldDelegates = railHeld(() =>
-    delegatesByTop(boardStore.listedInstances, boardStore.listedById)
+    delegatesByTop(
+      boardStore.listedInstances.filter((row) =>
+        filterShows(row, boardStore.listedById)
+      ),
+      boardStore.listedById
+    )
   );
   const delegatesOf = $derived(heldDelegates());
+
+  /**
+   * Each project's unattended sessions that stand under it: started by the
+   * hub or Caw on their own for a task, an event or a routine (core
+   * `startedByOf`), hanging under no listed session, newest first; none
+   * while the filter's Unattended is off. Listed as a finished delegate
+   * is: running, then the newest, the rest behind "N older".
+   */
+  const heldUnattended = railHeld(() => {
+    const standing = new Map<string, BoardRow[]>();
+    if (!sessionFilter.unattended) {
+      return standing;
+    }
+    for (const row of boardStore.listedInstances) {
+      if (row.projectId && startedByOf(row.parentInstanceId)) {
+        const rows = standing.get(row.projectId);
+        if (rows) {
+          rows.push(row);
+        } else {
+          standing.set(row.projectId, [row]);
+        }
+      }
+    }
+    for (const rows of standing.values()) {
+      rows.sort((a, b) => lastAt(b) - lastAt(a));
+    }
+    return standing;
+  });
+  const unattendedIn = $derived(heldUnattended());
+  /** Whether a project has rows to unfold under it: running sessions, or unattended ones. */
+  const holdsRows = (projectId: string): boolean =>
+    runningIn.has(projectId) || unattendedIn.has(projectId);
 
   /** Projects' unfolded sessions keep their own open delegates (open-trees). */
   const PROJECTS_LIST: TreeList = "rail-projects";
@@ -467,7 +516,8 @@
         row: BoardRow;
         under: BoardRow[];
       }
-    | { kind: "older"; node: Branch };
+    | { kind: "older"; node: Branch }
+    | { kind: "unattended-older"; projectId: string; trees: Branch[] };
   const projectNode = (project: ProjectRow): ProjectNode => ({
     kind: "project",
     project,
@@ -483,18 +533,48 @@
     node,
     under: node.under,
   });
-  /** A project's running sessions, as rows under it. */
-  const runningNodes = (project: ProjectRow): ProjectNode[] =>
-    (runningIn.get(project.id) ?? []).map((row) => {
-      const under = delegatesOf.get(row.id) ?? [];
-      return {
-        kind: "session",
-        row,
-        count: under.length,
-        node: null,
-        under,
-      };
-    });
+  /**
+   * A project's rows under it: its running sessions, then its unattended
+   * ones (`unattendedIn`), the older of those behind their "N older" row.
+   */
+  const runningNodes = (project: ProjectRow): ProjectNode[] => {
+    const running: ProjectNode[] = (runningIn.get(project.id) ?? []).map(
+      (row) => {
+        const under = delegatesOf.get(row.id) ?? [];
+        return {
+          kind: "session",
+          row,
+          count: under.length,
+          node: null,
+          under,
+        };
+      }
+    );
+    const standing = unattendedIn.get(project.id) ?? [];
+    if (standing.length === 0) {
+      return running;
+    }
+    const underOf = (row: BoardRow) => delegatesOf.get(row.id) ?? [];
+    const listed = listedOf(standing, underOf, reading, DELEGATE_WINDOW);
+    const trees = standing.map((row) => branchOf(row, underOf(row), reading));
+    const older = trees.filter((tree) => !listed.has(tree.row.id));
+    return [
+      ...running,
+      ...trees.filter((tree) => listed.has(tree.row.id)).map(branchNode),
+      ...(older.length > 0
+        ? [
+            {
+              kind: "unattended-older" as const,
+              projectId: project.id,
+              trees: older,
+            },
+          ]
+        : []),
+    ];
+  };
+  /** The id a project's older unattended sessions open and fold by. */
+  const unattendedOlderId = (projectId: string): string =>
+    `unattended:${projectId}`;
   /** Whether a row's own rows are out under it. */
   function projectOpen(node: ProjectNode): boolean {
     switch (node.kind) {
@@ -502,7 +582,7 @@
         return !grouping.folded(node.group.path);
       case "project":
         return (
-          runningIn.has(node.project.id) &&
+          holdsRows(node.project.id) &&
           !grouping.folded(runningPath(node.project.id))
         );
       case "session":
@@ -513,12 +593,22 @@
           inFront(node.node.older, activeSession),
           PROJECTS_LIST
         );
+      case "unattended-older":
+        return olderOut(
+          unattendedOlderId(node.projectId),
+          inFront(node.trees, activeSession),
+          PROJECTS_LIST
+        );
       default:
         return node satisfies never;
     }
   }
   const projectKids = (node: ProjectNode): ProjectNode[] => {
-    if (node.kind === "older" || !projectOpen(node)) {
+    if (
+      node.kind === "older" ||
+      node.kind === "unattended-older" ||
+      !projectOpen(node)
+    ) {
       return [];
     }
     if (node.kind === "group") {
@@ -545,6 +635,8 @@
         return `session:${node.row.id}`;
       case "older":
         return `older:${node.node.row.id}`;
+      case "unattended-older":
+        return `older:${unattendedOlderId(node.projectId)}`;
       default:
         return node satisfies never;
     }
@@ -603,6 +695,7 @@
 
 {#snippet projectRow(project: ProjectRow)}
   {@const runningCount = runningIn.get(project.id)?.length ?? 0}
+  {@const unfolds = holdsRows(project.id)}
   {@const href = `/project/${project.id}`}
   {@const here =
     (onWorkspace && workspace.activeTab === projectTab(project.id)) ||
@@ -637,10 +730,11 @@
             count={runningCount}
             hue={markHue(folderOf(project))}
             name={project.name}
-            ontoggle={runningCount > 0
+            holds={unattendedIn.has(project.id) ? "sessions" : "running"}
+            ontoggle={unfolds
               ? () => grouping.toggle(runningPath(project.id))
               : undefined}
-            open={runningCount > 0 && !grouping.folded(runningPath(project.id))}
+            open={unfolds && !grouping.folded(runningPath(project.id))}
           />
           <span
             class="min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap"
@@ -667,12 +761,13 @@
      in the one list, its share of the lines its own (TreeLine). -->
 {#snippet projectTreeRow(item: FlatRow<ProjectNode>)}
   {@const node = item.node}
-  {@const sub = node.kind === "session" || node.kind === "older"}
+  {@const sub = node.kind !== "group" && node.kind !== "project"}
   <li
     class={[
       "kit-tree-row",
       sub ? "group/menu-sub-item" : "group/menu-item",
-      node.kind === "older" && "kit-tree-compact",
+      (node.kind === "older" || node.kind === "unattended-older") &&
+        "kit-tree-compact",
     ]}
     {...lineAttrs(item.line)}
     data-bones-row
@@ -716,6 +811,20 @@
         stale={home.stale}
         title={instanceTitle(row)}
         trail={ageOf(row)}
+      />
+    {:else if node.kind === "unattended-older"}
+      <!-- A project's older unattended sessions, in a box of their own. -->
+      <OlderRows
+        count={rowsIn(node.trees)}
+        failed={failedIn(
+          node.trees.flatMap((held) => [held.row, ...held.under])
+        )}
+        flatten={olderProjectRows}
+        front={inFront(node.trees, activeSession)}
+        id={unattendedOlderId(node.projectId)}
+        list={PROJECTS_LIST}
+        row={projectTreeRow}
+        trees={projectOpen(node) ? node.trees : []}
       />
     {:else}
       <!-- Its older delegates, in a box of their own under the row. -->

@@ -1,5 +1,46 @@
 {
   "tailwind": "apps/dashboard/src/lib/tokens/theme.css",
+  "tune": {
+    "spacing": [
+      "--spacing-space-1",
+      "--spacing-space-2",
+      "--spacing-space-3",
+      "--spacing-space-4",
+      "--spacing-space-5",
+      "--spacing-space-6",
+      "--spacing-space-7",
+      "--spacing-space-8"
+    ],
+    "radius": [
+      "--radius-hair",
+      "--radius-xs",
+      "--radius-well",
+      "--radius-sm",
+      "--radius-md",
+      "--radius-lg",
+      "--radius-modal",
+      "--radius-pill"
+    ],
+    "font-size": [
+      "--type-meta",
+      "--type-label",
+      "--type-body",
+      "--type-row",
+      "--type-prose",
+      "--type-button",
+      "--type-title",
+      "--type-kpi",
+      "--type-code",
+      "--type-caps"
+    ],
+    "color": [
+      "--color-ink-strong",
+      "--color-ink-row",
+      "--color-ink-muted",
+      "--color-ink-subtle",
+      "--color-on-ink"
+    ]
+  },
   "files": {
     "DESIGN.md": "sha256:2a3b956274aa40e311942e608e75e5849fd5b248e2540ad48a51056379387e98",
     "SKILL.md": "sha256:b9e0859d8ab44a1612c3db9e5afd6c718122647a53798a0dc558c0d2fb09586d"

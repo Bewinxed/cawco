@@ -1,8 +1,8 @@
 /**
  * A project's routines page as the hub holds it, read together: its
  * routines with their newest runs (routines.ts `RoutineView`), what fires
- * them (ingress.ts: event routes, connector polls and the repository's
- * GitHub poller; relay.ts: its relays), and the actions its sessions
+ * them (event-routes.ts: event routes and connector polls; clock.ts: the
+ * repository's GitHub poll; relay.ts: its relays), and the actions its sessions
  * proposed (actions.ts). A row's actions are the hub's routine routes; a
  * refusal is thrown in the hub's own sentence.
  */
@@ -27,7 +27,7 @@ type IngressRead = Treaty.Data<
   ReturnType<typeof hub.api.projects>["ingress"]["get"]
 >;
 
-/** A route that sends a service's events to a routine (ingress.ts `EventRouteView`), with the service its source is, as a provider mark names it (lower case). */
+/** A route that sends a service's events to a routine (event-routes.ts `EventRouteView`), with the service its source is, as a provider mark names it (lower case). */
 type EventRoute = IngressRead["routes"][number] & { service: string };
 
 /** A source read on a schedule: a connector poll, or the repository's GitHub poller. */
@@ -109,6 +109,20 @@ export async function readRoutinesPage(
     ).toLowerCase();
   };
   const { github } = ingress;
+  // Each GitLab and Gitea the project polls, after GitHub, as GitHub's line.
+  polls.unshift(
+    ...ingress.forges
+      .filter((forge) => forge.connection !== null)
+      .map((forge) => ({
+        id: `${forge.provider}:${forge.host}`,
+        service: forge.provider,
+        tool: null,
+        what: forge.repos.join(", ") || routinesWords.theRepository,
+        everyS: null,
+        polledAt: forge.polledAt,
+        failure: forge.polled ? null : forge.state,
+      }))
+  );
   if (github.connection !== null) {
     polls.unshift({
       id: "github",
@@ -197,6 +211,8 @@ export interface RoutineDraft {
 export interface SchedulePreview {
   /** Its runs ahead, as the scheduler would start them, epoch ms. */
   nextRuns: number[];
+  /** The runs stop before the week's end: the schedule runs more than they tell. */
+  nextRunsCut: boolean;
   /** The cron in words, in its zone (cronstrue). */
   words: string;
 }

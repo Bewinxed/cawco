@@ -64,6 +64,7 @@ const DROP_STEPS = 12;
  * to 1169ms (probe-kit ios-safari-motion, queued-edit, 2026-10-23 and
  * 2026-10-25), and a morph on the wall's clock was seen only landed. Our call.
  */
+// @limit measured: three frames at 60 Hz; a longer gap is a stalled tab, not motion
 const FRAME_STEP_MS = 50;
 
 /** The composer's sizes, read once before anything is written. */

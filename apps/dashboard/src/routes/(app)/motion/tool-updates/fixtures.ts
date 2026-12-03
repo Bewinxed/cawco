@@ -70,7 +70,7 @@ const EACCES = [
   "npm error If you believe this might be a permissions issue, please double-check the",
   "npm error permissions of the file and its containing directories, or try running",
   "npm error the command again as root/Administrator.",
-  "npm error A complete log of this run can be found in: /home/sam/.npm/_logs/2026-11-14T08_41_02_118Z-debug-0.log",
+  "npm error A complete log of this run can be found in: /home/you/.npm/_logs/2026-11-14T08_41_02_118Z-debug-0.log",
 ].join("\n");
 const failed = (id: string, from: string): ToolStatus => ({
   id,
@@ -111,10 +111,7 @@ const missing = (id: string): ToolStatus => ({
   state: "missing",
   at: ago(1),
 });
-const agy = (signedIn = true): ToolStatus => ({
-  ...ok("antigravity", "1.5.0"),
-  signin: { state: signedIn ? "signed-in" : "signed-out", at: ago(4) },
-});
+const agy = (): ToolStatus => ok("antigravity", "1.5.18");
 
 const machine = (
   machineId: string,
@@ -135,7 +132,7 @@ const machine = (
 });
 
 const eight = (): Machine[] => [
-  machine("m-media", "media-box", "linux-x64", {
+  machine("m-nifty", "edge-runner", "linux-x64", {
     claude: ok("claude", CC, 40),
     opencode: ok("opencode", "2.3.0", 13),
     pi: ok("pi", "1.4.0"),
@@ -147,17 +144,17 @@ const eight = (): Machine[] => [
     pi: ok("pi", "1.4.0"),
     antigravity: agy(),
   }),
-  machine("m-studio", "studio-mac", "darwin-arm64", {
+  machine("m-studio-mac", "studio-mac", "darwin-arm64", {
     claude: ok("claude", CC_BEFORE, undefined, "person"),
     opencode: own("opencode", "2.0.29"),
     pi: ok("pi", "1.4.0"),
     antigravity: agy(),
   }),
-  machine("m-cloud", "cloud-runner", "linux-x64", {
+  machine("m-uwu", "cloud-runner", "linux-x64", {
     claude: ok("claude", CC, 40),
     opencode: failed("opencode", "2.0.29"),
     pi: ok("pi", "1.4.0"),
-    antigravity: agy(false),
+    antigravity: agy(),
   }),
   machine(
     "m-hangar",
@@ -200,18 +197,18 @@ const eight = (): Machine[] => [
 export function fleet(which: string | null): Machine[] {
   const all = eight();
   if (which === "one") {
-    return all.filter((one) => one.machineId === "m-cloud");
+    return all.filter((one) => one.machineId === "m-uwu");
   }
   if (which === "current") {
     return all
       .filter(
         (one) =>
-          !["m-hangar", "m-roost", "m-cloud", "m-build-box"].includes(
+          !["m-hangar", "m-roost", "m-uwu", "m-build-box"].includes(
             one.machineId
           )
       )
       .map((one) =>
-        one.machineId === "m-studio"
+        one.machineId === "m-studio-mac"
           ? {
               ...one,
               tools: { ...one.tools, opencode: ok("opencode", "2.3.0", 3) },

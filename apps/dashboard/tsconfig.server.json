@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  // The production server (serve.ts) and the modules it imports, which Bun
+  // runs as they are: its own project, so the CLI, which imports serve.ts for
+  // its `dashboard` verb, reads their declarations instead of checking them
+  // as its own source.
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["bun"],
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "../../.tsbuild/apps/dashboard/server"
+  },
+  "files": [
+    "serve.ts",
+    "public-origin.ts",
+    "inherited-relay.ts",
+    "socket-activation.ts"
+  ],
+  "references": [{ "path": "../../packages/core" }]
+}

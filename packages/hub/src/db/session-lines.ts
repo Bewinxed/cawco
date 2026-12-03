@@ -21,16 +21,19 @@ const LIMIT_NOTES_KEPT = 20;
 type WatchLine = LimitNote;
 
 /** How many of a session's fleet-watch lines are kept. */
+// @limit measured: peaked at 10 per session over 87 sessions (session_lines on the hub, to 2026-11-26); kept at twice that
 const WATCH_LINES_KEPT = 20;
 
 /** How many of a session's lines about its context are kept ({@link DbShape.noteContextLine}). */
-const CONTEXT_LINES_KEPT = 20;
+// @limit measured: peaked at 13 per session over 33 sessions (session_lines on the hub, to 2026-11-26); kept at twice that
+const CONTEXT_LINES_KEPT = 26;
 
 /** How many of a session's lines about notices that ended undelivered are kept ({@link DbShape.noteUnsentLine}). */
 const UNSENT_LINES_KEPT = 20;
 
 /** How many of a session's recaps of the person's returns are kept ({@link DbShape.noteRecapLine}). */
-const RECAP_LINES_KEPT = 20;
+// @limit measured: peaked at 8 per session over 12 sessions (session_lines on the hub, to 2026-11-26); kept at twice that
+const RECAP_LINES_KEPT = 16;
 
 /** A session's move line ({@link DbShape.noteMovedHere}). */
 interface MovedHere {
