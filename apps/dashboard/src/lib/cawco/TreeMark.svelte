@@ -101,6 +101,16 @@
     echoKey?: string;
   } = $props();
 
+  /**
+   * Each dot's ink, the status role it says (theme.css): the ink must name a
+   * role that exists, or the dot paints nothing while its hole is still cut
+   * (the Flexoki cutover renamed `--color-status-*-glyph` to these).
+   */
+  const DOT_INK = {
+    live: "var(--color-live)",
+    attn: "var(--color-needs)",
+    fail: "var(--color-danger)",
+  } as const;
   const dot = $derived(
     status === "live" || status === "attn" || status === "fail"
       ? status
@@ -157,7 +167,7 @@
   data-open={(parent && open) || undefined}
   data-status-count={countIsStatus ? "" : undefined}
   data-switch={switches || rowToggles ? "" : undefined}
-  style:--dot={dot ? `var(--color-status-${dot}-glyph)` : undefined}
+  style:--dot={dot ? DOT_INK[dot] : undefined}
   style:--fill={fill}
   style:--n={Math.min(
     count,
