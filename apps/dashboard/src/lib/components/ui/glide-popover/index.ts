@@ -1,4 +1,7 @@
-import { rise } from "#lib/components/ui/elevated/surface-level.svelte.js";
+import {
+  type Level,
+  rise,
+} from "#lib/components/ui/elevated/surface-level.svelte.js";
 import { tv } from "#lib/utils.js";
 
 /**
@@ -57,4 +60,4 @@ export const glidePopoverVariants = tv({
  * The glide popover's step on the surface ladder: two above what it opens
  * from (ui/elevated `rise`). Called once in its caller's setup.
  */
-export const glideLevel = (): number => rise();
+export const glideLevel = (): Level => rise();
