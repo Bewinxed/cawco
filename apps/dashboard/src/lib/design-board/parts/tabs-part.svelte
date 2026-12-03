@@ -70,7 +70,8 @@
       {@attach restOnSecond}
     >
       <PaneTabs {leaf} />
-      <div aria-hidden="true" class="h-space-8 bg-bg"></div>
+      <!-- The top of the transcript under the strip, on the pane's own ground. -->
+      <div aria-hidden="true" class="h-space-8 bg-(--ground)"></div>
     </div>
   {/snippet}
 </SchemePair>
