@@ -1,7 +1,7 @@
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { isThingParent } from "@cawco/core/triggers";
+import { isThingParent, ROUTINE_PARENT } from "@cawco/core/triggers";
 import type { WorkItemRow } from "./db/project-work";
 
 /**
@@ -23,9 +23,6 @@ export type Parent = Pick<
   | "sessionId"
   | "title"
 > & { harness: HarnessKind | null };
-
-/** What a routine's runs name as their parent: `routine:<id>`, which no session's row has. */
-const ROUTINE_PARENT = "routine:";
 
 /** The parent id a routine's runs carry, on their item and their session's row. */
 const routineParentId = (routineId: string): string =>

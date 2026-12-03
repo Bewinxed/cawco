@@ -41,6 +41,7 @@
    * failed is read again from its source (the tracker's sync for the record
    * and Linear, the GitHub poll for the rest), and the task with it.
    */
+  import { thingParentId } from "@cawco/core/triggers";
   import { commonWords } from "@cawco/core/words/common";
   import { type Snippet, untrack } from "svelte";
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
@@ -67,7 +68,7 @@
   import { track } from "#lib/platform/track.js";
   import { formatDistanceToNow, formatTimestamp } from "#lib/utils/time.js";
   import { artifactNamed } from "../artifact-names.svelte";
-
+  import { epochOf } from "../board.svelte";
   import { rowHref } from "../links";
   import {
     addComment,
@@ -92,8 +93,10 @@
   import RowFault from "../RowFault.svelte";
   import SessionMark from "../SessionMark.svelte";
   import { sessionPlace, sessionTitle } from "../session-names.svelte";
+  import { sessionStatus } from "../session-status";
   import PageSurface from "../side/PageSurface.svelte";
   import SideSurface from "../side/SideSurface.svelte";
+  import { boardStore } from "../stores/board.svelte";
   import { tickersStore } from "../stores/tickers.svelte";
   import type { MarkStatus } from "../TreeMark.svelte";
   import { openBeside } from "./beside.svelte";
@@ -214,6 +217,24 @@
       )
     )
   );
+  /**
+   * The sessions a trigger on it started (core triggers.ts: a fresh session
+   * whose parent is the task), which are not its attempts, newest first, as
+   * the board lists them.
+   */
+  const triggerRuns = $derived.by(() => {
+    const parent = thingParentId({ kind: "task", id: taskId });
+    return boardStore.listedInstances
+      .filter(
+        (row) => row.parentInstanceId === parent && row.projectId === projectId
+      )
+      .sort((a, b) => epochOf(b, "createdAt") - epochOf(a, "createdAt"));
+  });
+  /** Its attempts and its trigger runs: every session the Sessions list holds. */
+  const sessionCount = $derived(
+    (shown?.attempts.length ?? 0) + triggerRuns.length
+  );
+
   /** Where a comment goes past the file (TaskActivity `reaches`). */
   const reaches = $derived.by(() => {
     const attempts = shown?.attempts ?? [];
@@ -769,16 +790,16 @@
           <RowFault reason={edgeProblem} />
         </div>
 
-        {#if shown.attempts.length > 0 || flags.startProblem}
+        {#if sessionCount > 0 || flags.startProblem}
           <section class="flex flex-col gap-space-2">
             <h3 class={sectionHeadVariants({ inset: "flush" })}>
               Sessions
-              {#if shown.attempts.length > 0}
+              {#if sessionCount > 0}
                 <span
                   data-num
                   data-slot="count"
                   class="num ms-auto type-meta text-ink-subtle"
-                  >{shown.attempts.length}</span
+                  >{sessionCount}</span
                 >
               {/if}
             </h3>
@@ -830,6 +851,38 @@
                         >{attempt.endedHow}</span
                       >
                     {/if}
+                  </a>
+                </li>
+              {/each}
+              {#each triggerRuns as run (run.id)}
+                <li>
+                  <a
+                    data-slot="session"
+                    class="flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 rounded-sm bg-surface-recess text-ink-strong no-underline hover:bg-surface-hover mark-line press-tint focus-inset"
+                    href={rowHref(run.id)}
+                    onclick={(event) => {
+                      event.preventDefault();
+                      openBeside(run.id, projectId, taskId);
+                    }}
+                  >
+                    <SessionMark
+                      id={run.id}
+                      place={sessionPlace(run.id)}
+                      status={sessionStatus(run)}
+                    />
+                    <span
+                      class="flex-initial min-w-0 overflow-clip type-label text-ellipsis whitespace-nowrap"
+                      >{sessionTitle(run.id) ?? commonWords.itsSession}</span
+                    >
+                    <time
+                      class="ms-auto type-meta text-ink-muted"
+                      datetime={new Date(
+                        epochOf(run, "createdAt")
+                      ).toISOString()}
+                      >{formatDistanceToNow(
+                        new Date(epochOf(run, "createdAt"))
+                      )}</time
+                    >
                   </a>
                 </li>
               {/each}
