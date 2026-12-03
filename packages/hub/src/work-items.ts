@@ -88,6 +88,7 @@ import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
+import { sessionThingOf } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pauseClock } from "@cawco/core/words/machine-pause";
@@ -1090,9 +1091,16 @@ const sessionOf = (
   // is; the workspace, not the session, owns the checkout.
   scratch: {},
   parent: { instanceId: parent.id },
+  // A fresh session a trigger on a session woke is about that session.
+  ...aboutOf(parent.id),
   spawnedBy: { instanceId: parent.id },
   mayStart,
 });
+
+const aboutOf = (parentId: string): Pick<SpawnPayload, "about"> => {
+  const about = sessionThingOf(parentId);
+  return about ? { about: { instanceId: about } } : {};
+};
 
 /**
  * Where a workspace is, as a delegate's result names it: its clone, its

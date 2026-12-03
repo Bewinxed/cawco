@@ -7022,6 +7022,17 @@
       "payload": {
         "type": "object",
         "properties": {
+          "about": {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId"
+            ]
+          },
           "account": {
             "type": "string"
           },

@@ -659,6 +659,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       clean: _callerClean,
       startingSet: _callerSet,
       place: _callerPlace,
+      about: _about,
       ...asked
     } = payload;
     const owned = ctx.db.ownedInstance(payload.instanceId);

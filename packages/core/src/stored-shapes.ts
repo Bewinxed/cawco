@@ -3572,6 +3572,7 @@ export type WorkspaceRefOutput = z.output<typeof WorkspaceRefShape>;
 
 const SpawnPayloadShape = declared(
   z.object({
+    about: z.object({ instanceId: z.string() }).optional(),
     account: z.string().optional(),
     accountDir: z.object({ accountId: z.string() }).optional(),
     bootstrap: z.object({ repo: z.string(), baseDir: z.string() }).optional(),

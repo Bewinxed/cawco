@@ -127,6 +127,11 @@ export const OWNED_ROWS = [
     fold: "move",
     drop: "null",
   },
+  {
+    column: instances.aboutInstanceId,
+    fold: "move",
+    drop: "null",
+  },
   { column: instances.continuedInto, fold: "move" },
   { column: workItems.instanceId, fold: "move" },
   { column: workItems.parentInstanceId, fold: "move" },

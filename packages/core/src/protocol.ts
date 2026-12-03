@@ -114,6 +114,15 @@ export interface EnvelopeAddress {
  */
 export interface SpawnPayload {
   /**
+   * The session a run the hub started on its own is about (fleet watch's
+   * triage of a stuck session, a fresh session a trigger on a session
+   * woke): the rails hang it under that session, and it is kept on its row
+   * as {@link InstanceRow.aboutInstanceId}. Unlike {@link parent}, it
+   * routes no report, grants no reach and holds no turn's push, since that
+   * session never started it. Never forwarded to a machine.
+   */
+  about?: { instanceId: string };
+  /**
    * The account the session must run on, picked by whoever started it (the
    * dashboard, `delegate`, `start_session`). The hub refuses a pick the
    * session's machine, project or task does not allow, and never forwards
@@ -1255,6 +1264,13 @@ export const personsOwn = (row: {
   (row.wroteAt !== null && row.wroteAt !== undefined);
 
 export interface InstanceRow {
+  /**
+   * The session a run the hub started on its own is about (core
+   * `SpawnPayload.about`: a triage run's watched session, a fresh session a
+   * trigger on a session woke), which the rails nest it under where it has
+   * no {@link parentInstanceId} of a listed session; null on every other.
+   */
+  aboutInstanceId?: string | null;
   /**
    * The account the session runs on (`instances.account_id`): placed once as
    * it starts and kept for its whole life. Null on a harness without accounts
