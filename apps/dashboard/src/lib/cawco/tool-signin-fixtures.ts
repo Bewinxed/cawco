@@ -1,8 +1,7 @@
 /**
- * A fleet as Configure › Command-line tools draws it, for the tool sign-in
- * bench (`/motion/tool-signin`) and ToolMatrix's stories: every catalog
- * tool installed, and the Antigravity CLI in the state each machine gives
- * it, its sign-in read as the agent reports it (agent tools.ts
+ * A fleet as Configure › Command-line tools draws it, for ToolMatrix's
+ * stories: every catalog tool installed, and the Antigravity CLI in the
+ * state each machine gives it, its sign-in read as the agent reports it (agent tools.ts
  * `toolSignin`), four minutes ago.
  */
 import { MINUTE_MS } from "@cawco/core/time";
@@ -14,7 +13,7 @@ import {
 import { toolWords } from "@cawco/core/words/tools";
 import type { Machine } from "./stores/board.svelte";
 
-export const AGY = "antigravity";
+const AGY = "antigravity";
 
 const VERSIONS: Record<string, string> = {
   claude: "2.1.321",
@@ -65,13 +64,6 @@ export const AGY_UNREAD = toolWords.signinUnread(
     "run `agy` once with a desktop session to unlock the keyring",
   ].join("\n")
 );
-
-/** agy's screen when Google's code didn't take, one line per line as the agent sends it. */
-export const AGY_REFUSED_SCREEN = [
-  "Paste the authorization code:",
-  "Error: invalid_grant: Malformed auth code.",
-  "Login failed.",
-].join("\n");
 
 export const fleetMachine = (
   machineId: string,

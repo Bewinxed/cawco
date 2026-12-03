@@ -87,8 +87,6 @@ const HUB_PATH_USERS: Record<string, string> = {
     "an artifact's thumbnail, an element's src",
   "apps/dashboard/src/lib/platform/hub-file.ts":
     "a file route's address, an element's src or a link, made beside the route's own read",
-  "apps/dashboard/src/routes/dev/artifact-panel/+page.svelte":
-    "the stand-in recognises the requests it answers by their path",
   "apps/dashboard/src/lib/cawco/views/routines-fixture.ts":
     "the stand-in recognises the requests it answers by their path",
   "apps/dashboard/src/lib/cawco/files/files-fixture.ts":
