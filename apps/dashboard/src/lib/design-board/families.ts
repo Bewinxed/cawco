@@ -7,10 +7,21 @@
  */
 import type { Component } from "svelte";
 
+/**
+ * A story's decorator (CSF 3, as the stage reads it): the component it
+ * nests the story in and that component's props (a stand-in hub, hub-stand-in
+ * `hubAs`).
+ */
+type Decorator = () => {
+  Component: Component<Record<string, unknown>>;
+  props?: Record<string, unknown>;
+};
+
 /** A story as a states file writes it (CSF 3): what the board reads of it. */
 interface Story {
   args?: Record<string, unknown>;
   component?: Component<Record<string, unknown>>;
+  decorators?: Decorator[];
 }
 
 /** An export of a states file as the story it is. */
@@ -23,6 +34,7 @@ type StatesFile = Record<string, unknown> & {
   default: {
     args?: Record<string, unknown>;
     component: Component<Record<string, unknown>>;
+    decorators?: Decorator[];
     title: string;
   };
 };
@@ -36,6 +48,9 @@ const MODULES = import.meta.glob<StatesFile>(
     "../cawco/transcript/InlineBlock.stories.ts",
     "../cawco/empty-figures/*.stories.ts",
     "../cawco/Sidebar.stories.ts",
+    "../cawco/transcript/Prompt.stories.ts",
+    "../cawco/workspace/SessionTabs.stories.ts",
+    "../cawco/side/SidePane.stories.ts",
   ],
   { eager: true }
 );
@@ -46,6 +61,9 @@ const SOURCES = import.meta.glob<string>(
     "../cawco/transcript/InlineBlock.stories.ts",
     "../cawco/empty-figures/*.stories.ts",
     "../cawco/Sidebar.stories.ts",
+    "../cawco/transcript/Prompt.stories.ts",
+    "../cawco/workspace/SessionTabs.stories.ts",
+    "../cawco/side/SidePane.stories.ts",
   ],
   { eager: true, import: "default", query: "?raw" }
 );
@@ -63,10 +81,11 @@ export interface Family {
   wide?: boolean;
 }
 
-/** One frame of the board: a story, its component and its args. */
-interface Frame {
+/** One frame of the board: a story, its component, its args and its decorators, outermost first. */
+export interface Frame {
   args: Record<string, unknown>;
   component: Component<Record<string, unknown>>;
+  decorators: Decorator[];
   label: string;
   name: string;
 }
@@ -104,6 +123,8 @@ export function framesOf(family: Family): Frame[] {
         label: wordsOf(name),
         component: story.component ?? meta.component,
         args: { ...meta.args, ...story.args },
+        // The meta's wrap the story's, as the stage nests them.
+        decorators: [...(meta.decorators ?? []), ...(story.decorators ?? [])],
       };
     });
 }
@@ -209,6 +230,31 @@ export const GROUPS: { title: string; families: Family[] }[] = [
   {
     title: "The app's sidebar",
     families: [{ file: "cawco/Sidebar.stories.ts", wide: true }],
+  },
+  {
+    title: "Session tabs",
+    families: [
+      {
+        file: "cawco/workspace/SessionTabs.stories.ts",
+        wide: true,
+        fill: true,
+      },
+    ],
+  },
+  {
+    title: "The side panel",
+    families: [
+      { file: "cawco/side/SidePane.stories.ts", wide: true, fill: true },
+    ],
+  },
+  {
+    title: "The composer's question",
+    families: [
+      {
+        file: "cawco/transcript/Prompt.stories.ts",
+        pick: ["OneAndSeveral"],
+      },
+    ],
   },
   {
     title: "Picks in a reply",

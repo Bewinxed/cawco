@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
-   * The reader's well, one message's part of it (MessageRow's `.turn.you`,
+   * The reader's run, one message's part of it (MessageRow's `.turn.you`,
    * PinCard's person's entries): the reader's own turns are the one thing
-   * that carries a surface, ONE well holding the whole run of them, a step
-   * below the pane, with a hairline between its messages. A list drawn a
+   * that carries a surface, ONE surface holding the whole run of them, a
+   * step above the pane (ui/elevated `run`, on the kit's `lift`), with a
+   * hairline between its messages. A list drawn a
    * row at a time draws it a part at a time: the top edge on the run's
    * first part, the bottom edge on its last, a hairline where the next
    * message follows. Every part has the same box whatever its place, so a
@@ -12,7 +13,7 @@
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
-  import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -34,7 +35,7 @@
     headed?: boolean;
     /** Another message follows: no bottom edge or corners. */
     runsOn?: boolean;
-    /** Its words are away (in the composer): the well folds away with them. */
+    /** Its words are away (in the composer): its surface folds away with them. */
     lifted?: boolean;
     children: Snippet;
   } = $props();
@@ -48,7 +49,7 @@
      the last, repaints and never reflows. A later message opens its top and
      starts its surface on that same pixel row; another message following
      drops the bottom edge and corners; words lifted into the composer fold
-     the well away with them. Chosen (`data-selected`: its strip holds the
+     the surface away with them. Chosen (`data-selected`: its strip holds the
      keyboard's focus, it is being edited, or its sheet is open), its fill
      steps aside for the transcript's selection pill (components/ui/
      highlight), which takes the box's four corners: the part's own shape,
@@ -59,7 +60,7 @@
   data-grouped={grouped || undefined}
   data-headed={headed || undefined}
   data-lifted={lifted || undefined}
-  class={wellVariants({
+  class={elevatedVariants({
     look: "run",
     class: cn(
       "flow-root ms-(--well-x) px-(--pad) py-space-2 data-headed:pt-0 data-lifted:py-0 motion-safe:transition-[padding-block] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",

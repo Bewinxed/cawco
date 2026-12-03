@@ -1591,10 +1591,11 @@
       2
   );
 }
-/* A well's surface easing its edge and radius as it lands, its opacity on
-   the drawer's curve, and its fill stepping aside for the hover ghost or the
-   selection pill under it on the ghost's own clock. */
-@utility transition-well-surface {
+/* A run's part (ui/elevated `run`, the reader's turns) easing its edge and
+   radius as it lands, its opacity on the drawer's curve, and its fill
+   stepping aside for the hover ghost or the selection pill under it on the
+   ghost's own clock. */
+@utility transition-run-surface {
   transition:
     border-color var(--duration-slow) var(--ease-out),
     border-radius var(--duration-slow) var(--ease-out),
@@ -1699,12 +1700,15 @@
     transparent 0
   );
 }
-/* The shelf's hairline as one background layer over the shelf (Shell). */
+/* The shelf hosted session tabs stand on (Shell), its hairline one
+   background layer over it: a level above the page, the ground of the level
+   the hosted strip stands at (tab-strips `HOSTED_STRIP`, `level-1`), so its
+   unchosen tabs read recessed in it. */
 @utility shelf-hairline {
   background:
     linear-gradient(var(--color-ui), var(--color-ui)) bottom / 100% 1px
       no-repeat,
-    var(--color-bg-2);
+    var(--ground-up);
 }
 /* The bar's glass, a step blurrier than the panel material (Shell). */
 @utility glass-backdrop {

@@ -10,12 +10,19 @@
    * via the stage's `cawco-<state>` classes.
    */
   import type { Snippet } from "svelte";
-  import InlineBlockConversation from "#lib/cawco/transcript/inline-block-conversation-frame.svelte";
+  import conversation from "#lib/cawco/transcript/Conversation.stories.js";
+  import ConversationFrame from "#lib/cawco/transcript/conversation-frame.svelte";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import Foundation from "./Foundation.svelte";
-  import { type Family, framesOf, GROUPS, titleOf } from "./families.js";
+  import {
+    type Family,
+    type Frame,
+    framesOf,
+    GROUPS,
+    titleOf,
+  } from "./families.js";
   import { type Foundation as Group, ROLES, SCALES } from "./foundations.js";
   import "./guides.css";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -93,30 +100,12 @@
     wide: group.families.filter((one) => one.wide).map(cardOf),
   }));
 
-  /** A conversation as the transcript draws it: type in use. */
+  /**
+   * A conversation as the transcript draws it: type in use, the reader's
+   * run of turns on its surface, and the inline chips in both speakers'
+   * words.
+   */
   const TRANSCRIPT = "Transcript";
-  const REPLIES = [
-    [
-      "The deploy to **build-box** finished, and all 14 checks passed. Two things changed since the last run:",
-      "",
-      "1. The hub now restarts `cawco-hub` only after its migrations land, so a session no longer sees a half-written database.",
-      "2. The board reads `--font-sans` and `--font-mono` from one place, so a face changes every role at once.",
-      "",
-      "```ts",
-      'const machine = "build-box";',
-      "await deploy(machine, { retries: 3, timeoutMs: 90_000 });",
-      "// 0O 1lI 5S 8B: every glyph apart",
-      "```",
-      "",
-      "| Check | Took | Result |",
-      "| --- | --- | --- |",
-      "| Type check | 41.2s | Passed |",
-      "| Lint | 18.7s | Passed |",
-      "| Migrations | 1.9s | Passed |",
-      "",
-      "Next I'll move the stop tray onto the kit's confirm. Say if you'd rather I start with the focus rings.",
-    ].join("\n"),
-  ];
 
   /**
    * The board's index, in its own order: the foundations, then each group
@@ -193,6 +182,17 @@
   </section>
 {/snippet}
 
+<!-- A story inside its decorators, outermost first (a stand-in hub). -->
+{#snippet mount(frame: Frame, at = 0)}
+  {@const decorator = frame.decorators[at]}
+  {#if decorator}
+    {@const { Component, props } = decorator()}
+    <Component {...props}>{@render mount(frame, at + 1)}</Component>
+  {:else}
+    <frame.component {...frame.args} />
+  {/if}
+{/snippet}
+
 {#snippet frames(one: ReturnType<typeof cardOf>)}
   <div class="flex flex-wrap items-start gap-space-4">
     {#each one.frames as frame (frame.name)}
@@ -208,7 +208,7 @@
         ]}
       >
         <div class={["max-w-full min-w-0", one.family.fill && "self-stretch"]}>
-          <frame.component {...frame.args} />
+          {@render mount(frame)}
         </div>
         <figcaption class="text-tx-2 type-meta">
           {frame.label}
@@ -222,7 +222,7 @@
           class="flex max-w-full min-w-0 flex-col items-start gap-space-2"
         >
           <div class="max-w-full min-w-0" {@attach forced(force.state)}>
-            <first.component {...first.args} />
+            {@render mount(first)}
           </div>
           <figcaption class="text-tx-2 type-meta">
             {first.label}, {force.label}
@@ -312,12 +312,12 @@
       </header>
 
       {#snippet transcript()}
-        <InlineBlockConversation replies={REPLIES} />
+        <ConversationFrame {...conversation.args} />
       {/snippet}
       {@render shell(
         TRANSCRIPT,
         transcript,
-        "A conversation as the transcript draws it: words, code, a list and a table.",
+        "A conversation as the transcript draws it: your messages on their run, the agent's words, code, a list, a table and the inline chips.",
         true
       )}
 
