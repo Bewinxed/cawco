@@ -27,6 +27,3 @@ export const Bar = { args: { look: "bar" } };
 
 /** A picture's ground, clipped to its corner. */
 export const Picture = { args: { look: "picture" } };
-
-/** A run of parts read as one well: the reader's turns. */
-export const Run = { args: { look: "run" } };

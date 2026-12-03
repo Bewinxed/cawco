@@ -1469,7 +1469,7 @@
               place="files:browser-wait"
             />
           </div>
-          <div class="relative px-space-4">
+          <div class="relative px-space-6">
             <CoverState waiting={{ line: shown.line }} />
           </div>
         </div>
