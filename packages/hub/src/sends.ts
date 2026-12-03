@@ -2003,6 +2003,9 @@ export const createSends = (ctx: SendsContext) => {
     if (isKeepAlive(message)) {
       return;
     }
+    if (message.origin.kind === "peer" && message.origin.fromSession) {
+      ctx.watch?.wordFrom(instanceId, message.origin.fromSession);
+    }
     if (message.origin.kind === "human") {
       ctx.watch?.humanSend(instanceId);
       // The person wrote to it: a Stop of theirs is behind them.

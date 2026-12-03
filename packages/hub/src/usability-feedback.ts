@@ -152,9 +152,11 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
   const senders = new Set<string>();
   const on = (): boolean => deps.consent() === true && senders.size > 0;
   /**
-   * The refusals each session was sent while feedback was on, by session
-   * and tool, oldest first: one of each (its code and first clause), the
-   * newest time it came. Held until the session's row goes (`forget`).
+   * The refusals each session was sent, by session and tool, oldest first:
+   * one of each (its code and first clause), the newest time it came. Kept
+   * whether feedback is on or not, since fleet watch names a refusal by the
+   * same identity (fleet-watch.ts). Held until the session's row goes
+   * (`forget`).
    */
   const heardBy = new Map<string, Map<string, HeardRefusal[]>>();
   /**
@@ -309,9 +311,9 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       feedbackDefinition(names).run((asked) => file(actor, names, asked)),
     /**
      * The tool door's hand-back of `actorId`'s call of `name`: a refusal,
-     * while feedback is on, kept for a report of it to be grouped by
-     * (`file`). Answers the result without the refusal's code, as the
-     * harness reads it (mcp-tool.ts `REFUSAL_CODE_META`).
+     * kept for a report of it to be grouped by (`file`, and fleet watch's
+     * identity of an error). Answers the result without the refusal's code,
+     * as the harness reads it (mcp-tool.ts `REFUSAL_CODE_META`).
      */
     heard: (
       actorId: string,
@@ -319,7 +321,7 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       result: CallToolResult
     ): CallToolResult => {
       const sent = withoutRefusalCode(result);
-      if (!(result.isError && on()) || name === USABILITY_FEEDBACK_TOOL) {
+      if (!result.isError || name === USABILITY_FEEDBACK_TOOL) {
         return sent;
       }
       const code = refusalCode(result);
@@ -336,6 +338,9 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       heardBy.set(actorId, tools);
       return sent;
     },
+    /** The refusals `actorId` was sent by CawCo tool `name`, oldest first. */
+    heardOf: (actorId: string, name: string): readonly HeardRefusal[] =>
+      heardBy.get(actorId)?.get(name) ?? [],
     /** A session's row went: its refusals heard go with it. */
     forget: (actorId: string): void => {
       heardBy.delete(actorId);

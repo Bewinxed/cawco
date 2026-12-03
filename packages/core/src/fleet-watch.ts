@@ -7,33 +7,53 @@
  * shares.
  */
 
+import { NO_REPLY_TOOL } from "./no-reply";
+
 /**
- * What fleet watch notices, by kind. Three read the session's transcript as
- * it streams; `stall` reads its process and turn state instead (the second
- * source): a turn running with nothing streamed while its process lives.
+ * What fleet watch notices, by kind, in code (hub fleet-watch.ts):
+ * - `repeat`: the same call answered by the same result, in a row.
+ * - `error`: the same error, by its identity, again in recent turns, a file
+ *   change between them or not.
+ * - `flip`: the same change landing on a file again, other changes between.
+ * - `failure`: the agent's word that a turn failed the same way, again
+ *   (core session-messages.ts `REPEATED_FAILURE`).
+ * - `stall`: from its process and turn state rather than its transcript, a
+ *   turn running with nothing streamed while its process lives.
+ * - `semantic`: Jev's yes that a session working with no progress signal
+ *   moving is looping, asked only after {@link FLEET_WATCH_LIMITS}
+ *   `quietTurns` such turns.
  */
-const FLEET_WATCH_SIGNALS = ["error", "repeat", "quiet", "stall"] as const;
+const FLEET_WATCH_SIGNALS = [
+  "repeat",
+  "error",
+  "flip",
+  "failure",
+  "stall",
+  "semantic",
+] as const;
 export type FleetWatchSignal = (typeof FLEET_WATCH_SIGNALS)[number];
 
 /**
- * The CawCo tools whose job is to wait until something happens, so the same
- * call made again is the wait going on, never a loop: `wait_item` (a
- * declared wait on a command the session started, which the hub ends by
- * waking it), `browser_ask` (waits for the person to hand the browser
- * back) and `connect_ask` (waits for the person to sign in). By the tool's
- * own name, its harness's prefix off.
+ * THE DESIGNED WAITS: the CawCo tools whose call goes on until something
+ * happens, so the same call made again is the wait going on, never a loop:
+ * `wait_item` (a declared wait on a command the session started, which the
+ * hub ends by waking it), `browser_ask` (waits for the person to hand the
+ * browser back), `connect_ask` (waits for the person to sign in),
+ * `finish_item` (waits its landing's turn) and `no_reply_needed` (stands
+ * where a turn's closing words would). By the tool's own name, its
+ * harness's prefix off. Fleet watch never counts one toward `repeat`; a
+ * work item's turn of them alone keeps its wait on (hub work-items.ts
+ * `restsInWait`).
  */
-export const FLEET_WATCH_WAITS: ReadonlySet<string> = new Set([
+export const DESIGNED_WAITS: ReadonlySet<string> = new Set([
   "wait_item",
   "browser_ask",
   "connect_ask",
+  "finish_item",
+  NO_REPLY_TOOL,
 ]);
 
-/**
- * When each signal opens. Fixed in code, shown as facts in Settings.
- * `quietTurns` is our call (no source sets it): six finished turns of a
- * session that changed no file is long past a turn of reading or planning.
- */
+/** When each signal opens. Fixed in code, shown as facts in Settings. */
 export const FLEET_WATCH_LIMITS = {
   /** The same tool error, normalised, this many times in the session's recent turns. */
   // @limit external: three repeats mark a stuck agent, as OpenCode's doom_loop counts them (https://opencode.ai/docs/permissions); the Projects PRD asks for "same error three times"
@@ -43,7 +63,7 @@ export const FLEET_WATCH_LIMITS = {
   /** The same tool call (name and normalised input) this many times in a row. */
   // @limit external: three identical tool calls mark a stuck agent: OpenCode's doom_loop is "triggered when the same tool call repeats 3 times with identical input" (https://opencode.ai/docs/permissions)
   sameCall: 3,
-  /** Finished turns in a row that changed no file. */
+  /** Finished turns in a row that made calls of their own and moved no progress signal: Jev is asked whether it loops. */
   // @limit measured: the longest run of finished turns that changed no file is 7 at the 95th percentile of 1,603 landed sessions (fleet transcripts on build-box, 2026-07-25 to 2026-11-26)
   quietTurns: 8,
   /** Minutes a running turn streams nothing while its process lives. */

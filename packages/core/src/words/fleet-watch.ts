@@ -6,17 +6,23 @@ import {
   type TriageDecision,
 } from "../fleet-watch";
 
-/** The words for an open signal; `detail` is the tool's name (repeat) or the error's first words (error). */
+/** The words for an open signal; `detail` is the tool's name (repeat), the file (flip), or the error's or failure's first words. */
 export const signalLine = (kind: FleetWatchSignal, detail?: string): string => {
   switch (kind) {
+    case "repeat":
+      return `Same ${detail ?? "tool"} call, same result, ${FLEET_WATCH_LIMITS.sameCall} times in a row`;
     case "error":
       return detail
         ? `Same error ${FLEET_WATCH_LIMITS.sameError} times: “${detail}”`
         : `Same error ${FLEET_WATCH_LIMITS.sameError} times`;
-    case "repeat":
-      return `Same ${detail ?? "tool"} call ${FLEET_WATCH_LIMITS.sameCall} times in a row`;
-    case "quiet":
-      return `No file changed in ${FLEET_WATCH_LIMITS.quietTurns} turns`;
+    case "flip":
+      return `${detail ?? "A file"} changed back and forth`;
+    case "failure":
+      return detail
+        ? `Its turn failed the same way again: “${detail}”`
+        : "Its turn failed the same way again";
+    case "semantic":
+      return "Jev sees a loop";
     case "stall":
       break;
   }

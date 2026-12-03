@@ -9789,6 +9789,8 @@ export const createServer = (
           payload: { kind: "fleet_watch.notices", notices },
         }),
       online: (machineId) => Boolean(registry.agent(machineId)),
+      above: (row) => reach.above(row),
+      heard: (instanceId, tool) => usabilityFeedback.heardOf(instanceId, tool),
       push: (notice) => push.watchNotice(notice),
       send: (envelope) => {
         const sent = deliverSend(envelope);

@@ -5,32 +5,30 @@
  * spends nothing. No model or Jev call happens without a code signal.
  *
  * - **Detectors** read each session's stream as it arrives, in code, no
- *   model ({@link FLEET_WATCH_LIMITS}): the same tool error three times in
- *   its recent turns (never CawCo's word that a machine was slow or away,
- *   core `isMachineSilence`); finished turns in a row that changed no file; the same
- *   tool call three times in a row; and, from its process and turn state
- *   rather than its transcript, a turn running with nothing streamed for ten
- *   minutes while its process lives and nothing is asked of you. One open
- *   signal per session per kind. A file change whose result comes back
- *   without an error (matched by its tool_use id; the call alone is not
- *   progress, since a failing edit retried is the loop itself) closes every
- *   transcript signal; a different call closes `repeat`; a turn that ends
- *   cleanly closes `error`; any output or the turn's end closes `stall`.
- *   CawCo's own waits and no_reply_needed never count toward `repeat`, by
- *   every harness's name for them (core `cawcoToolOf`).
- * - **Episodes.** A session's first open signal starts an episode; it ends
- *   only on progress the session made (a file change that landed, or a turn
- *   that ended cleanly) with every signal closed. A signal closed any other
- *   way, as `repeat` by a different call, leaves the episode open, so the
- *   retries of one loop raise no second triage. Each episode gets at most
- *   one triage, and one Jev question per signal kind.
- * - **The gate.** Jev on (it has a route, jev.ts `jevAccess`: a TypeSafe
- *   key the hub holds, else OpenRouter): the first signal of each
- *   kind asks Jev one yes/no question about the fresh transcript slice since
- *   the last question; only a yes starts triage. A no is noted, and asked
- *   again only when a new kind opens. Jev failing says so in the session's
- *   transcript and hands the question to no session (§2). Jev off: triage
- *   starts when a second, different kind is open.
+ *   model ({@link FLEET_WATCH_LIMITS}), each call paired with its result by
+ *   its tool_use id: the same call answered the same way three times in a
+ *   row (`repeat`; calls of one message count once); the same error
+ *   identity three times in recent turns, a file change between or not
+ *   (`error`: a CawCo tool's by the refusal it was sent, core
+ *   `refusalIdentity`, any other's by its first clause, `firstClause`;
+ *   never CawCo's word that a machine was slow or away, core
+ *   `isMachineSilence`); the same change landing on a file a third time
+ *   (`flip`); the agent's word that a turn failed the same way again
+ *   (`failure`, core `REPEATED_FAILURE`); and, from its process and turn
+ *   state, a turn running with nothing streamed for ten minutes while its
+ *   process lives and nothing is asked of you (`stall`). The designed waits
+ *   (core `DESIGNED_WAITS`) never count toward `repeat`.
+ * - **Progress** is a file change that landed new, a to-do done, or a check
+ *   whose answer changed. With every signal closed it, or a turn that ended
+ *   cleanly, ends the episode. A word from the person or a session above
+ *   (reach.ts `above`) starts a fresh window.
+ * - **Jev is the `semantic` detector alone**: after `quietTurns` finished
+ *   turns that made calls of their own and moved no progress signal, it is
+ *   asked once whether the session loops, with its work and what is not a
+ *   loop; a yes at the meaning threshold opens `semantic`. With no Jev
+ *   route it is never asked, and the other signals stand.
+ * - **Episodes.** A session's first open signal starts an episode; it gets
+ *   at most one triage, asked once two kinds are open.
  * - **Triage** is a trigger on the stuck session (triggers.ts `route`, kind
  *   `fleet-watch`, in its records' project): the router starts one overseer
  *   run on it (a fresh session in the `overseer` role, roles.ts), or tells
@@ -61,8 +59,8 @@
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import {
+  DESIGNED_WAITS,
   FLEET_WATCH_LIMITS,
-  FLEET_WATCH_WAITS,
   type FleetWatchNotice,
   type FleetWatchSignal,
   TRIAGE_DECISIONS,
@@ -71,7 +69,6 @@ import {
 import { fleetWatchNudge } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { isMachineSilence } from "@cawco/core/machine-names";
-import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
 import {
   cutToHead,
   cutToTail,
@@ -81,11 +78,19 @@ import {
 } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
-import type { NeutralMessage } from "@cawco/core/session-messages";
+import {
+  type NeutralMessage,
+  REPEATED_FAILURE,
+} from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
-import { FILE_CHANGE_TOOLS } from "@cawco/core/tool-names";
+import { FILE_CHANGE_TOOLS, toolNamesOf } from "@cawco/core/tool-names";
 import { sessionThingOf } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
+import {
+  firstClause,
+  type HeardRefusal,
+  refusalIdentity,
+} from "@cawco/core/usability-feedback";
 import {
   decisionWords,
   signalLine,
@@ -96,13 +101,7 @@ import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import { isBlocked } from "./db/project-work";
 import { FLEET_WATCH_ORIGIN } from "./hub-words";
-import {
-  askJev,
-  type JevAccess,
-  jevAccess,
-  jevCost,
-  jevUnanswered,
-} from "./jev";
+import { askJev, jevAccess, jevCost, jevUnanswered } from "./jev";
 import type { HubLifetimeShape } from "./lifetime";
 import { defineTool, sentence } from "./mcp-tool";
 import { MEANING_THRESHOLD } from "./meaning";
@@ -120,37 +119,28 @@ const JEV_TIMEOUT_MS = 60_000;
  * What Jev and triage read, dealt out of Jev's window, the smaller of the
  * two, in the proportion the cuts had to one another: the slice (as
  * meaning.ts bounds its text, the tail), what one call or error adds to it,
- * what one message adds, an error's normalised text (compared at this
- * length), and a task's brief.
+ * what one message adds, and a task's brief.
  */
 const READS = shareOut(promptBudgetChars(JEV_WINDOW_TOKENS), {
   slice: 60_000,
   entry: 400,
   said: 1600,
-  errorKey: 300,
   brief: 4000,
 });
 const SLICE_LIMIT = READS.slice;
 const ENTRY_LIMIT = READS.entry;
 const SAID_LIMIT = READS.said;
-const ERROR_KEY_LIMIT = READS.errorKey;
 const BRIEF_LIMIT = READS.brief;
 /** The origin of what fleet watch sends: never a person's word. */
 const ORIGIN = { kind: "system", name: FLEET_WATCH_ORIGIN } as const;
+/** What a line quotes of an error: its first words. */
+const LINE_DETAIL = 60;
 
-const DIGITS = /\d+/gu;
-const HEX = /\b[0-9a-f]{8,}\b/gu;
+/** What Jev reads as no loop, whatever repeats (Gemini CLI's judge's list; fleet-watch research §3). */
+const NOT_A_LOOP =
+  "Edits across many files, or to different parts of one file, in a batch the work asks for. Reads of different files, or searches with different terms. A retry with changed arguments. A build, test or check run again after a change. A designed wait: a sleep, a CI watch, a poll whose answer changes, CawCo's wait_item.";
+
 const SPACE = /\s+/gu;
-
-/** An error's words with what changes between runs (numbers, ids, spacing) folded. */
-const errorKey = (text: string): string =>
-  text
-    .toLowerCase()
-    .replace(HEX, "#")
-    .replace(DIGITS, "#")
-    .replace(SPACE, " ")
-    .trim()
-    .slice(0, ERROR_KEY_LIMIT);
 
 /** A JSON value with its keys in order, so one call written twice reads the same. */
 const stable = (value: unknown): string => {
@@ -167,18 +157,8 @@ const stable = (value: unknown): string => {
   return value === undefined ? "" : JSON.stringify(value);
 };
 
-/**
- * Whether a call never counts toward `repeat`: one of CawCo's designed waits
- * (core `FLEET_WATCH_WAITS`), which made again is the wait going on, and
- * no_reply_needed, which stands where a turn's closing words would and takes
- * the same empty input at every silent turn's end.
- */
-const neverRepeats = (name: string): boolean => {
-  const own = cawcoToolOf(name);
-  return (
-    own !== undefined && (FLEET_WATCH_WAITS.has(own) || own === NO_REPLY_TOOL)
-  );
-};
+/** Text folded to a short key: a result, a file's content, an edit. */
+const hashOf = (text: string): string => Bun.hash(text).toString(36);
 
 /** A call's identity: its name and its input, the model's own `description` left out. */
 const callKey = (name: string, input: Record<string, unknown>): string => {
@@ -205,6 +185,55 @@ const resultText = (content: unknown): string => {
 
 const clip = (text: string, limit: number): string => cutToHead(text, limit);
 
+/** A file's path, and an edit's two texts or a write's whole content, as each harness names them. */
+const PATH_FIELDS = ["file_path", "filePath", "path", "Path"] as const;
+const OLD_FIELDS = ["old_string", "oldString", "oldText", "old_str"] as const;
+const NEW_FIELDS = ["new_string", "newString", "newText", "new_str"] as const;
+const CONTENT_FIELDS = ["content", "Content", "file_text"] as const;
+
+const stringField = (
+  input: Record<string, unknown>,
+  fields: readonly string[]
+): string | undefined =>
+  fields
+    .map((field) => input[field])
+    .find((value): value is string => typeof value === "string");
+
+/** The changes a file call makes, each by its file and a key of what it changed; none for a shape not known (a patch). */
+const changesOf = (
+  input: Record<string, unknown>
+): { change: string; file: string }[] => {
+  const file = stringField(input, PATH_FIELDS);
+  if (!file) {
+    return [];
+  }
+  const edits = Array.isArray(input.edits) ? input.edits : [input];
+  return edits.flatMap((edit: unknown) => {
+    if (!isRecord(edit)) {
+      return [];
+    }
+    const old = stringField(edit, OLD_FIELDS);
+    const next = stringField(edit, NEW_FIELDS);
+    if (old !== undefined && next !== undefined) {
+      return [{ file, change: hashOf(`${old}\0${next}`) }];
+    }
+    const content = stringField(edit, CONTENT_FIELDS);
+    return content === undefined ? [] : [{ file, change: hashOf(content) }];
+  });
+};
+
+/** A to-do list's count of items done, as each harness's tool writes the whole list; undefined for one it does not. */
+const todosDone = (input: Record<string, unknown>): number | undefined => {
+  const list = [input.todos, input.steps].find(Array.isArray);
+  return list?.filter(
+    (item: unknown) => isRecord(item) && item.status === "completed"
+  ).length;
+};
+
+/** The tools that write a to-do list: each harness's own, and CawCo's `todo_write`. */
+const TODO_TOOLS = toolNamesOf("todo");
+const TODO_WRITE = "todo_write";
+
 /** Who a watched session's steward is. */
 type Steward =
   | { kind: "session"; id: string; name: string }
@@ -217,42 +246,71 @@ type Steward =
   | { kind: "you"; name: "you" };
 
 interface Episode {
-  /** Kinds Jev was asked about in this episode, or noted after its no. */
-  asked: Set<FleetWatchSignal>;
   id: string;
-  jevInFlight: boolean;
-  /** Triage started, or a notice raised: this episode gets nothing more. */
+  /** Triage asked for, or a notice raised: this episode gets nothing more. */
   settled: boolean;
+}
+
+/** A call waiting for its result, as it was made. */
+interface Pending {
+  /** Whether it is CawCo's own tool. */
+  cawco: boolean;
+  /** Its changes to files, when it changes files. */
+  changes: { change: string; file: string }[];
+  /** Its identity: name and input. */
+  key: string;
+  /** The assistant message it was made in: calls of one message count once toward `repeat`. */
+  message: number;
+  /** How many to-dos its list says are done, when it writes one. */
+  todosDone?: number;
+  /** Its name as fleet watch reads it: a CawCo tool's own, else lowercased. */
+  tool: string;
+  /** A designed wait (core `DESIGNED_WAITS`): never counted toward `repeat`. */
+  wait: boolean;
 }
 
 interface Watch {
   /** Its turn runs now, as its last pulse said. */
   busy: boolean;
-  changedThisTurn: boolean;
-  /** Its file changes whose results have not come back, by tool_use id. */
-  changing: Set<string>;
+  /** Whether this turn made a call of its own. */
+  called: boolean;
   episode?: Episode;
-  /** Normalised tool errors with the turn each came in. */
-  errors: { key: string; turn: number }[];
-  errorThisTurn: boolean;
-  /** The last tool call and how many times in a row it was made. */
-  last?: { count: number; key: string };
+  /** Errors by their identity, each with the turn it came in and the tool that gave it. */
+  errors: { identity: string; tool: string; turn: number }[];
+  /** Each file's changes that landed, by their key, with how many times each did. */
+  files: Map<string, Map<string, number>>;
+  /** Jev's question is out. */
+  jevInFlight: boolean;
+  /** The last call answered and its result, how many times in a row, and its message. */
+  last?: { count: number; key: string; message: number };
   /** ms epoch of the last frame the session streamed. */
   lastOutputAt: number;
   /** How many of the oldest entries were let go of to make room, since it was last taken. */
   leftOut: number;
+  /** Assistant messages so far, numbering each call's. */
+  messages: number;
   /** Open signals, by kind, with their line. */
   open: Map<FleetWatchSignal, string>;
-  /** Finished turns in a row that changed no file. */
+  /** Its calls waiting for their results, by tool_use id. */
+  pending: Map<string, Pending>;
+  /** Whether this turn moved a progress signal. */
+  progress: boolean;
+  /** Finished turns in a row that made calls of their own and moved no progress signal: Jev's cue. */
   quietTurns: number;
+  /** Each call's last result, by its identity: a check whose result changed is progress. */
+  results: Map<string, string>;
   /** What it did since Jev or triage last looked, oldest first. */
   slice: string[];
   sliceLength: number;
+  /** To-dos done, as its list last said. */
+  todosDone: number;
   /** Finished turns, counted here. */
   turn: number;
 }
 
 export interface FleetWatchDeps {
+  /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
+  above: (row: InstanceRow) => ReadonlySet<string>;
   /** Whether the session waits on someone now: on you (core `waitingOnYou`: an ask parked, a card or canvas in Needs you), or on its parent agent (an ask routed there). */
   asking: (instanceId: string) => boolean;
   db: Pick<
@@ -271,6 +329,8 @@ export interface FleetWatchDeps {
   >;
   /** Ends an overseer run's item once it decided (work-items.ts `endForHub`), with its headline. */
   endRun: (itemId: string, headline: string) => void;
+  /** The refusals a session was sent by a CawCo tool (usability-feedback.ts `heardOf`), which name an error's identity. */
+  heard: (instanceId: string, tool: string) => readonly HeardRefusal[];
   /** Cuts a session's turn; it keeps its state. */
   interrupt: (instanceId: string) => void;
   lifetime: HubLifetimeShape;
@@ -325,16 +385,21 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
     const made: Watch = {
       busy: false,
-      changing: new Set(),
-      changedThisTurn: false,
+      called: false,
       errors: [],
-      errorThisTurn: false,
+      files: new Map(),
+      jevInFlight: false,
       lastOutputAt: Date.now(),
+      leftOut: 0,
+      messages: 0,
       open: new Map(),
+      pending: new Map(),
+      progress: false,
       quietTurns: 0,
+      results: new Map(),
       slice: [],
       sliceLength: 0,
-      leftOut: 0,
+      todosDone: 0,
       turn: 0,
     };
     watches.set(id, made);
@@ -476,12 +541,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     watch.open.set(kind, line);
-    watch.episode ??= {
-      id: crypto.randomUUID(),
-      asked: new Set(),
-      jevInFlight: false,
-      settled: false,
-    };
+    watch.episode ??= { id: crypto.randomUUID(), settled: false };
     const row = rowOf(id);
     log(row, id, `signal: ${line}`);
     if (row) {
@@ -496,10 +556,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   };
 
   /**
-   * Progress the session made (a file change that landed, a turn that ended
-   * cleanly): with every signal closed, its episode is over, and a notice
-   * about it with it. A signal closed any other way leaves the episode
-   * open, so the loop it belongs to raises no second triage.
+   * Progress the session made (a file change that landed new, a to-do
+   * done, a check whose result changed), or a turn that ended cleanly:
+   * with every signal closed, its episode is over, and a notice about it
+   * with it. A signal closed any other way leaves the episode open, so the
+   * loop it belongs to raises no second triage.
    */
   const progressed = (id: string, watch: Watch) => {
     if (watch.open.size === 0 && watch.episode) {
@@ -509,109 +570,107 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  /** The next step for an episode, by the project's Caw, Jev and how many kinds are open. */
+  /** A fresh window (a word from the person or a session above): its episode goes, and every count with it. */
+  const fresh = (watch: Watch): void => {
+    watch.episode = undefined;
+    watch.open.clear();
+    watch.last = undefined;
+    watch.errors = [];
+    watch.files.clear();
+    watch.quietTurns = 0;
+  };
+
+  /** A progress signal moved: Jev's cue starts over and `semantic` closes. */
+  const moved = (id: string, watch: Watch) => {
+    watch.progress = true;
+    watch.quietTurns = 0;
+    closeSignals(watch, ["semantic"]);
+    progressed(id, watch);
+  };
+
+  /** The next step for an episode: triage once two kinds are open, or you with the project's events off. */
   const consider = (row: InstanceRow, watch: Watch): void => {
     const { episode } = watch;
-    if (!episode || episode.settled || episode.jevInFlight) {
+    if (!episode || episode.settled || watch.open.size < 2) {
       return;
     }
     const project = row.projectId ? db.project(row.projectId) : undefined;
     if (project && !project.eventsOn) {
-      if (watch.open.size >= 2) {
-        episode.settled = true;
-        const title = together(watch);
-        deps.line(row.id, `${title} · ${decisionWords("tell")}`);
-        raiseNotice(
-          row,
-          title,
-          `Caw is off in ${project.name}, so fleet watch woke no model. Look at the session, or turn Caw on so triage decides next time.`
-        );
-      }
+      episode.settled = true;
+      const title = together(watch);
+      deps.line(row.id, `${title} · ${decisionWords("tell")}`);
+      raiseNotice(
+        row,
+        title,
+        `Caw is off in ${project.name}, so fleet watch woke no model. Look at the session, or turn Caw on so triage decides next time.`
+      );
       return;
     }
-    const access = jevAccess(db);
-    if (!access) {
-      if (watch.open.size >= 2) {
-        startTriage(row, watch, episode, takeSlice(watch));
-      }
-      return;
-    }
-    if ([...watch.open.keys()].some((kind) => !episode.asked.has(kind))) {
-      askGate(row, watch, episode, access);
-    }
+    startTriage(row, watch, episode, takeSlice(watch));
   };
 
-  /** One yes/no question to Jev over the fresh slice; only a yes starts triage. */
-  const askGate = (
-    row: InstanceRow,
-    watch: Watch,
-    episode: Episode,
-    access: JevAccess
-  ): void => {
-    for (const kind of watch.open.keys()) {
-      episode.asked.add(kind);
+  /**
+   * Jev, as the `semantic` detector: `quietTurns` working turns moved no
+   * progress signal, so it is asked once whether the session loops, with
+   * its work and what is not a loop; a yes at the meaning threshold opens
+   * `semantic`, a no starts the count over. With no Jev route, or the
+   * project's events off, nothing is asked.
+   */
+  const askSemantic = (row: InstanceRow, watch: Watch): void => {
+    const access = jevAccess(db);
+    const project = row.projectId ? db.project(row.projectId) : undefined;
+    if (!access || watch.jevInFlight || (project && !project.eventsOn)) {
+      return;
     }
-    episode.jevInFlight = true;
-    const signals = together(watch);
-    const seen = takeSlice(watch);
-    log(row, row.id, `asked Jev about: ${signals}`);
+    watch.jevInFlight = true;
+    log(row, row.id, `asked Jev: ${watch.quietTurns} turns with no progress`);
     askJev(
       access,
       {
-        signals,
         session_work: workOf(row),
-        transcript_slice: seen || "(nothing since the last look)",
+        not_a_loop: NOT_A_LOOP,
+        recent_steps: takeSlice(watch) || "(nothing recorded)",
       },
       {
-        stuck: {
+        looping: {
           type: "boolean",
           instructions:
-            "Is the session in `transcript_slice` stuck, looping or off-task against `session_work`, rather than making progress on it? `signals` is what code noticed.",
+            "Is the session in `recent_steps` in an unproductive loop against `session_work`: repeating the same action, or the same few actions, with no forward progress? Both must hold. What `not_a_loop` names is never a loop.",
         },
       },
       { timeoutMs: JEV_TIMEOUT_MS }
     )
       .then((asking) => {
-        episode.jevInFlight = false;
+        watch.jevInFlight = false;
         switch (asking.kind) {
           case "answered":
             break;
-          case "unanswered": {
-            const words = jevUnanswered(asking.after);
-            log(row, row.id, words);
-            // Not answered is not a no: it says so, and starts no triage (§2).
-            deps.line(row.id, `${signals} · ${words}, so no triage ran`);
+          case "unanswered":
+            // Not answered is not a yes: nothing opens.
+            log(row, row.id, jevUnanswered(asking.after));
             return;
-          }
           default:
             unhandled("read", asking);
         }
         const result = asking.value;
-        const { probability } = result.answers.stuck;
+        const { probability } = result.answers.looping;
         const yes = probability >= MEANING_THRESHOLD;
         log(
           row,
           row.id,
           `Jev answered ${yes ? "yes" : "no"} (probability ${probability}, ${jevCost(result.usage)})`
         );
-        if (watch.episode !== episode || episode.settled) {
-          return;
+        watch.quietTurns = 0;
+        if (yes && watches.get(row.id) === watch) {
+          openSignal(row.id, watch, "semantic", signalLine("semantic"));
         }
-        if (yes) {
-          startTriage(row, watch, episode, seen);
-          return;
-        }
-        // A no is noted; a kind that opened meanwhile is asked about now.
-        consider(row, watch);
       })
       .catch((error: unknown) => {
-        episode.jevInFlight = false;
-        const words = error instanceof Error ? error.message : String(error);
-        log(row, row.id, `Jev failed: ${words}`);
-        // Jev failing says so, and hands the question to no session (§2).
-        deps.line(
+        watch.jevInFlight = false;
+        log(
+          row,
           row.id,
-          `${signals} · Jev couldn't answer, so no triage ran\n${words}`
+          `Jev failed: ${error instanceof Error ? error.message : String(error)}`
         );
       });
   };
@@ -779,11 +838,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   // --- the stream ----------------------------------------------------------------
 
+  /** Calls, each kept until its result comes (observeResults): a call alone is no evidence. */
   const observeCalls = (
-    id: string,
     watch: Watch,
     message: NeutralMessage & { type: "assistant" }
   ) => {
+    watch.messages += 1;
     for (const block of message.message.content) {
       if (block.type === "text" && block.text.trim()) {
         note(watch, clip(block.text.trim(), SAID_LIMIT));
@@ -792,72 +852,127 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         continue;
       }
       note(watch, clip(`→ ${block.name} ${stable(block.input)}`, ENTRY_LIMIT));
-      // A file change is progress once its result comes back clean
-      // (observeResults): a failing edit retried is the loop itself.
-      if (FILE_CHANGE_TOOLS.has(block.name.toLowerCase())) {
-        watch.changing.add(block.id);
-      }
-      countCall(
-        id,
-        watch,
-        block.name,
-        isRecord(block.input) ? block.input : {}
-      );
+      const call = pendingOf(block.name, block.input, watch.messages);
+      watch.called ||= !call.wait;
+      watch.pending.set(block.id, call);
     }
   };
 
-  /** One call toward `repeat`: the same call again counts, a different one closes it (the episode stays: no progress yet), one that {@link neverRepeats} is neither. */
-  const countCall = (
+  /** A call as it waits for its result. */
+  const pendingOf = (name: string, raw: unknown, message: number): Pending => {
+    const input = isRecord(raw) ? raw : {};
+    const own = cawcoToolOf(name);
+    const lower = name.toLowerCase();
+    const done =
+      TODO_TOOLS.has(lower) || own === TODO_WRITE
+        ? todosDone(input)
+        : undefined;
+    return {
+      key: callKey(name, input),
+      tool: own ?? lower,
+      cawco: own !== undefined,
+      message,
+      wait: own !== undefined && DESIGNED_WAITS.has(own),
+      changes: FILE_CHANGE_TOOLS.has(lower) ? changesOf(input) : [],
+      ...(done === undefined ? {} : { todosDone: done }),
+    };
+  };
+
+  /** `repeat`: the same call answered the same way, in a row; calls of one message count once. */
+  const countRepeat = (
     id: string,
     watch: Watch,
-    name: string,
-    input: Record<string, unknown>
+    call: Pending,
+    answer: string
   ): void => {
-    if (neverRepeats(name)) {
+    const key = `${call.key}\0${answer}`;
+    if (watch.last?.key !== key) {
+      watch.last = { key, count: 1, message: call.message };
+      closeSignals(watch, ["repeat"]);
       return;
     }
-    const key = callKey(name, input);
-    if (watch.last?.key === key) {
-      watch.last.count += 1;
-    } else {
-      watch.last = { key, count: 1 };
-      closeSignals(watch, ["repeat"]);
+    if (watch.last.message === call.message) {
+      return;
     }
+    watch.last = { key, count: watch.last.count + 1, message: call.message };
     if (watch.last.count >= FLEET_WATCH_LIMITS.sameCall) {
-      openSignal(id, watch, "repeat", signalLine("repeat", name));
+      openSignal(id, watch, "repeat", signalLine("repeat", call.tool));
     }
   };
 
-  /** A tool's error, toward `error`: the same one three times in its recent turns opens it. */
-  const countError = (id: string, watch: Watch, text: string): void => {
-    note(watch, clip(`✗ ${text}`, ENTRY_LIMIT));
-    // CawCo's word that a machine was slow or away is the machine's
-    // state, not the session's loop: never counted here. A machine lost
-    // for good is said once, by its contact rule (machine-contact.ts).
-    // 2026-10-20, build-box: one 10 s read of the hub's own machine, missed
-    // three times, reached the owner as "Same error 3 times".
-    if (isMachineSilence(text)) {
-      return;
-    }
-    watch.errorThisTurn = true;
-    const key = errorKey(text);
+  /**
+   * `error`: the same error identity again in recent turns, a file change
+   * between or not: a CawCo tool's by the refusal it was sent (core
+   * `refusalIdentity`, as usability feedback names it), any other's by its
+   * first clause (core `firstClause`).
+   */
+  const countError = (
+    id: string,
+    watch: Watch,
+    call: Pending,
+    text: string
+  ): void => {
+    const identity = call.cawco
+      ? refusalIdentity(text, deps.heard(id, call.tool))
+      : `clause ${firstClause(text)}`;
     const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
     watch.errors = [
       ...watch.errors.filter((each) => each.turn > since),
-      { key, turn: watch.turn },
+      { identity, tool: call.tool, turn: watch.turn },
     ];
-    const same = watch.errors.filter((each) => each.key === key).length;
-    if (same >= FLEET_WATCH_LIMITS.sameError) {
+    const same = watch.errors.filter((each) => each.identity === identity);
+    if (same.length >= FLEET_WATCH_LIMITS.sameError) {
       openSignal(
         id,
         watch,
         "error",
-        signalLine("error", clip(text.split("\n")[0] ?? text, 60))
+        signalLine("error", clip(text.split("\n")[0] ?? text, LINE_DETAIL))
       );
     }
   };
 
-  /** Tool results: a file change's clean one is progress, an error counts toward `error`. */
+  /** `error` while its errors stand at the limit in the window: a tool that answered clean, or turns gone by, close it. */
+  const settleErrors = (watch: Watch): void => {
+    const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
+    watch.errors = watch.errors.filter((each) => each.turn > since);
+    const counts = new Map<string, number>();
+    for (const each of watch.errors) {
+      counts.set(each.identity, (counts.get(each.identity) ?? 0) + 1);
+    }
+    if (
+      ![...counts.values()].some(
+        (count) => count >= FLEET_WATCH_LIMITS.sameError
+      )
+    ) {
+      closeSignals(watch, ["error"]);
+    }
+  };
+
+  /**
+   * A file change that landed: `flip` when one of its changes lands on its
+   * file for the {@link FLEET_WATCH_LIMITS} `sameCall`th time, other changes
+   * between; a change that file never had before closes it and is progress.
+   */
+  const landed = (id: string, watch: Watch, call: Pending): boolean => {
+    let isNew = false;
+    for (const { file, change } of call.changes) {
+      const changes = watch.files.get(file) ?? new Map<string, number>();
+      watch.files.set(file, changes);
+      const times = (changes.get(change) ?? 0) + 1;
+      changes.set(change, times);
+      if (times >= FLEET_WATCH_LIMITS.sameCall) {
+        openSignal(id, watch, "flip", signalLine("flip", file));
+      } else if (times === 1) {
+        isNew = true;
+      }
+    }
+    if (isNew) {
+      closeSignals(watch, ["flip"]);
+    }
+    return isNew;
+  };
+
+  /** Tool results, each paired with its call by its tool_use id. */
   const observeResults = (
     id: string,
     watch: Watch,
@@ -871,16 +986,59 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       if (block.type !== "tool_result") {
         continue;
       }
-      const changing = watch.changing.delete(block.tool_use_id);
-      if (block.is_error) {
-        countError(id, watch, resultText(block.content).trim());
-      } else if (changing) {
-        watch.changedThisTurn = true;
-        watch.quietTurns = 0;
-        closeSignals(watch, ["error", "repeat", "quiet"]);
-        progressed(id, watch);
+      const call = watch.pending.get(block.tool_use_id);
+      watch.pending.delete(block.tool_use_id);
+      const text = resultText(block.content).trim();
+      const error = block.is_error === true;
+      note(watch, clip(`${error ? "✗" : "←"} ${text}`, ENTRY_LIMIT));
+      // CawCo's word that a machine was slow or away is the machine's
+      // state, not the session's loop: never counted. A machine lost for
+      // good is said once, by its contact rule (machine-contact.ts).
+      // 2026-10-20, build-box: one 10 s read of the hub's own machine,
+      // missed three times, reached the owner as "Same error 3 times".
+      if (call && !call.wait && !(error && isMachineSilence(text))) {
+        answered(id, watch, call, { error, text });
       }
     }
+  };
+
+  /** One call's result: toward `repeat` and `error`, and progress when a check's answer changed, a to-do was done or a file took a new change. */
+  const answered = (
+    id: string,
+    watch: Watch,
+    call: Pending,
+    { error, text }: { error: boolean; text: string }
+  ): void => {
+    const answer = `${error ? "!" : ""}${hashOf(text.replace(SPACE, " "))}`;
+    countRepeat(id, watch, call, answer);
+    const before = watch.results.get(call.key);
+    watch.results.set(call.key, answer);
+    if (error) {
+      countError(id, watch, call, text);
+      return;
+    }
+    watch.errors = watch.errors.filter((each) => each.tool !== call.tool);
+    settleErrors(watch);
+    const changed = before !== undefined && before !== answer;
+    const done = (call.todosDone ?? 0) > watch.todosDone;
+    if (call.todosDone !== undefined) {
+      watch.todosDone = call.todosDone;
+    }
+    const landedNew = call.changes.length > 0 && landed(id, watch, call);
+    if (changed || done || landedNew) {
+      moved(id, watch);
+    }
+  };
+
+  /** The agent stopped a turn that failed the same way again (core `REPEATED_FAILURE`): `failure`. */
+  const observeFailure = (id: string, watch: Watch, words: string) => {
+    note(watch, clip(`✗ ${words}`, ENTRY_LIMIT));
+    openSignal(
+      id,
+      watch,
+      "failure",
+      signalLine("failure", clip(words.split("\n")[0] ?? words, LINE_DETAIL))
+    );
   };
 
   const observe = (id: string, message: NeutralMessage) => {
@@ -892,20 +1050,40 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         closeSignals(known, ["stall"]);
       }
     }
+    if (on) {
+      read(id, known, message);
+    }
+  };
+
+  /** A frame read for what it says: a call, a result, the agent's word of a repeated failure. */
+  const read = (
+    id: string,
+    known: Watch | undefined,
+    message: NeutralMessage
+  ): void => {
+    if (message.type === "system") {
+      const watch =
+        message.subtype === REPEATED_FAILURE
+          ? (known ?? watchOf(id))
+          : undefined;
+      if (watch) {
+        observeFailure(id, watch, message.content ?? "");
+      }
+      return;
+    }
+    // A subagent's frames are its parent's tool call, not the session's own steps.
     if (
-      !on ||
       (message.type !== "assistant" && message.type !== "user") ||
       message.parent_tool_use_id
     ) {
       return;
     }
-    // A subagent's frames (above) are its parent's tool call, not the session's own steps.
     const watch = known ?? watchOf(id);
     if (!watch) {
       return;
     }
     if (message.type === "assistant") {
-      observeCalls(id, watch, message);
+      observeCalls(watch, message);
     } else {
       observeResults(id, watch, message);
     }
@@ -916,27 +1094,31 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (!watch) {
       return;
     }
-    const changed = watch.changedThisTurn;
-    const errored = watch.errorThisTurn;
-    watch.changedThisTurn = false;
-    watch.errorThisTurn = false;
-    watch.changing.clear();
+    const { called, progress } = watch;
+    watch.called = false;
+    watch.progress = false;
+    watch.pending.clear();
     closeSignals(watch, ["stall"]);
     // An interrupted turn is a person's or a steward's hand, not the session's work.
     if (result.subtype === "aborted") {
       return;
     }
     watch.turn += 1;
-    if (!(result.is_error || errored)) {
-      closeSignals(watch, ["error"]);
+    settleErrors(watch);
+    if (!result.is_error) {
+      closeSignals(watch, ["failure"]);
       progressed(id, watch);
     }
-    if (changed) {
+    // Jev's cue counts the turns that worked and moved nothing; a turn
+    // that made no call of its own is a work item's own count
+    // (work-items.ts `quietTurn`).
+    if (!called || progress) {
       return;
     }
     watch.quietTurns += 1;
-    if (watch.quietTurns >= FLEET_WATCH_LIMITS.quietTurns) {
-      openSignal(id, watch, "quiet", signalLine("quiet"));
+    const row = rowOf(id);
+    if (watch.quietTurns >= FLEET_WATCH_LIMITS.quietTurns && row) {
+      askSemantic(row, watch);
     }
   };
 
@@ -996,12 +1178,17 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       guarded(id, () => pulse(id, busy)),
 
     /**
-     * You sent to the session: its notice is yours now, and goes; but for a
+     * You sent to the session: a fresh window, its episode and every count
+     * gone ({@link fresh}). Its notice is yours now, and goes; but for a
      * blocked work item's (work-items.ts `blockIfMissing`), which stands
      * until the block clears ({@link untell}): your words start nothing
      * while what its session needs is missing.
      */
     humanSend(id: string): void {
+      const watch = watches.get(id);
+      if (watch) {
+        fresh(watch);
+      }
       const [row] = deps.db.getInstancesByIds([id]);
       const item = row?.workItemId
         ? deps.db.workItem(row.workItemId)
@@ -1010,6 +1197,15 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         return;
       }
       dropNotice(id);
+    },
+
+    /** A session sent to it: from a session above it (reach.ts `above`), a fresh window, as the person's word is. */
+    wordFrom(id: string, from: string): void {
+      const watch = watches.get(id);
+      const row = watch ? rowOf(id) : undefined;
+      if (watch && row && deps.above(row).has(from)) {
+        fresh(watch);
+      }
     },
 
     /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. */
