@@ -94,7 +94,7 @@
 <SchemePair>
   {#snippet children()}
     <dl
-      class="level-pane m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-space-4 gap-y-space-3 bg-(--ground) p-space-6"
+      class="level-pane m-0 grid min-w-0 grid-cols-auto-fluid items-baseline gap-x-space-4 gap-y-space-3 bg-(--ground) p-space-6"
     >
       {#each LINES as line (line.kind)}
         <dt class="type-meta text-tx-2">{line.kind}</dt>

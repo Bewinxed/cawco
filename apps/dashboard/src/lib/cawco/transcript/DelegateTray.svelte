@@ -37,15 +37,15 @@
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap } from "svelte/reactivity";
   import type { TransitionConfig } from "svelte/transition";
+  import {
+    AgentMark,
+    type AgentMarkState,
+  } from "#lib/components/ui/agent-mark/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { rise } from "#lib/components/ui/elevated/index.js";
-  import {
-    AgentMark,
-    type AgentMarkState,
-  } from "#lib/components/ui/agent-mark/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -1312,7 +1312,7 @@
   <span
     data-slot="mark"
     aria-hidden="true"
-    class="mark-icon grid size-4.5 flex-none place-items-center [--mark-size:calc(var(--spacing)*4.5)]"
+    class="mark-icon grid size-4.5 flex-none place-items-center mark-size-4.5"
     data-box
     {@attach land(() => (flies ? flightKey(item.instanceId) : undefined))}
   >
