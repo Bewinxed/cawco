@@ -35,10 +35,11 @@
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
-  import { IconError, IconMonitor, IconSuccess } from "#lib/icons.js";
+  import { IconMonitor } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { unfold } from "#lib/platform/motion/fold.svelte.js";
 
@@ -326,25 +327,31 @@
   const portDown = $derived(
     summary?.state === "live" && summary.ports.some((port) => !port.up)
   );
-  /** The summary's badge: its state in words, and its tint. */
-  const badge = $derived.by((): { said: string; tint: BadgeVariant } => {
-    switch (summary?.state) {
-      case "live":
-        return portDown
-          ? { said: words.portDown, tint: "attn" }
-          : { said: words.live, tint: "done" };
-      case "pulling":
-        return { said: summary.progress ?? words.starting, tint: "live" };
-      case "starting":
-        return { said: words.starting, tint: "live" };
-      case "failed":
-        return { said: words.failed, tint: "fail" };
-      case "stopped":
-      case undefined:
-        break;
+  /** The summary's badge: its state in words, its glyph, and its tint. */
+  const badge = $derived.by(
+    (): { said: string; status: GlyphStatus; tint: BadgeVariant } => {
+      switch (summary?.state) {
+        case "live":
+          return portDown
+            ? { said: words.portDown, status: "needs", tint: "attn" }
+            : { said: words.live, status: "done", tint: "done" };
+        case "pulling":
+          return {
+            said: summary.progress ?? words.starting,
+            status: "loading",
+            tint: "live",
+          };
+        case "starting":
+          return { said: words.starting, status: "loading", tint: "live" };
+        case "failed":
+          return { said: words.failed, status: "failed", tint: "fail" };
+        case "stopped":
+        case undefined:
+          break;
+      }
+      return { said: words.stopped, status: "idle", tint: "secondary" };
     }
-    return { said: words.stopped, tint: "secondary" };
-  });
+  );
   /** The relay is pulling or starting: Stop waits, said under the buttons. */
   const busy = $derived(
     summary?.state === "pulling" || summary?.state === "starting"
@@ -372,12 +379,8 @@
       class="grid size-icon-md place-items-center text-tx-2"
       data-slot="step-mark"
     >
-      {#if mark === "done"}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
-      {:else if mark === "failed"}
-        <IconError aria-hidden="true" class="size-icon-md text-red" />
-      {:else if mark === "working"}
-        <Spinner aria-hidden="true" role="none" />
+      {#if mark === "done" || mark === "failed" || mark === "working"}
+        <LiveDot size="md" status={mark} />
       {:else}
         <!-- A step's number, no fill: in the muted ink on the control edge
              while it waits, in the strong ink on the outline button's edge
@@ -455,7 +458,7 @@
       data-box
     >
       {#if done}
-        <IconSuccess aria-hidden="true" class="size-icon-md text-green" />
+        <LiveDot size="md" status="done" />
       {:else}
         <IconMonitor aria-hidden="true" class="size-icon-md" />
       {/if}
@@ -967,7 +970,7 @@
             class="min-w-0 type-label text-tx wrap-anywhere"
             data-relay-machine>{summary.machine.name}</span
           >
-          <Badge data-relay-state variant={badge.tint}
+          <Badge data-relay-state status={badge.status} variant={badge.tint}
             ><span>{badge.said}</span></Badge
           >
         </div>
@@ -1035,6 +1038,7 @@
             <li>
               <Badge
                 data-relay-port={port.name}
+                status={port.up ? "done" : "failed"}
                 variant={port.up ? "done" : "fail"}
                 ><span>{port.name} {port.up ? "up" : "down"}</span></Badge
               >

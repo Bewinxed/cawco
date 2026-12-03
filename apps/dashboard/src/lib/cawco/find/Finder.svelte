@@ -28,6 +28,7 @@
   import { findSecretWords } from "@cawco/core/words/find-secrets";
   import { searchWords } from "@cawco/core/words/search";
   import { tick, untrack } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -326,7 +327,15 @@
     | { t: "goto"; key: string; result: FindResult }
     | { t: "acts"; key: string; result: FindResult }
     | { t: "fold"; key: string; entry: Fold }
-    | { t: "skeleton"; key: string; rows: number; tall: boolean }
+    | {
+        t: "rows";
+        key: string;
+        loading: boolean;
+        typical: number;
+        tall: boolean;
+        count: number;
+        items: Item[];
+      }
     | { t: "more"; key: string; source: "names" | "said" }
     | { t: "nothing"; key: string };
   /** A section: what stands at its head, then its units (a row and what hangs from it). */
@@ -359,10 +368,37 @@
       ? [[{ t: "more", key: `more:${source}`, source }]]
       : [];
   };
-  /** A section's wait: one place drawing `rows` rows' bones. */
-  const skeletons = (section: string, rows: number, tall = false): Item[][] => [
-    [{ t: "skeleton", key: `skeleton:${section}`, rows, tall }],
-  ];
+  /**
+   * A list that waits on an ask: its rows, standing as `typical` rows' bones
+   * while it waits with nothing drawn, which hand over to the rows in place
+   * as they land. None where it neither waits nor holds anything.
+   */
+  const rowsUnit = (
+    section: string,
+    loading: boolean,
+    count: number,
+    units: Item[][],
+    typical: number,
+    tall = false
+  ): Item[][] =>
+    loading || units.length > 0
+      ? [
+          [
+            {
+              t: "rows",
+              key: `rows:${section}`,
+              loading,
+              typical,
+              tall,
+              count,
+              items: unitsInOrder(units),
+            },
+          ],
+        ]
+      : [];
+  /** A section's units in drawn order: from the foot up on a phone. */
+  const unitsInOrder = (units: Item[][]): Item[] =>
+    (phone ? [...units].reverse() : units).flat();
 
   function doorway(): Section[] {
     const recent = (label: string, rows: Spoken[]): Section => ({
@@ -370,12 +406,9 @@
       lead: rows.length > 0 ? [{ t: "head", key: `head:${label}`, label }] : [],
       units: rows.map((r) => rowUnit(r, "names")),
     });
-    return [
-      {
-        key: "waiting",
-        lead: [],
-        units: waitingCount > 0 ? [[{ t: "waiting", key: "waiting" }]] : [],
-      },
+    // Today's and the earlier sessions, with the next page's row, stand as
+    // one list's bones while the names are asked.
+    const named = inOrder([
       recent(
         "Today",
         nameRows.filter((r) => (r.lastActivity ?? 0) >= today)
@@ -384,13 +417,24 @@
         "Earlier",
         nameRows.filter((r) => (r.lastActivity ?? 0) < today)
       ),
+      { key: "more", lead: [], units: moreUnit("names") },
+    ]);
+    return [
       {
-        key: "loading",
+        key: "waiting",
         lead: [],
-        units:
-          namesWaiting && nameRows.length === 0
-            ? skeletons("names", 3)
-            : moreUnit("names"),
+        units: waitingCount > 0 ? [[{ t: "waiting", key: "waiting" }]] : [],
+      },
+      {
+        key: "names",
+        lead: [],
+        units: rowsUnit(
+          "names",
+          namesWaiting && nameRows.length === 0,
+          nameRows.length,
+          named.length > 0 ? [named] : [],
+          3
+        ),
       },
     ];
   }
@@ -428,10 +472,7 @@
           : [fold];
       }),
     };
-    let nameUnits = nameRows.map((r) => rowUnit(r, "names"));
-    if (nameUnits.length === 0 && namesWaiting) {
-      nameUnits = skeletons("names", 2);
-    }
+    const nameUnits = nameRows.map((r) => rowUnit(r, "names"));
     const said: Section = { key: "said", lead: [], units: [] };
     if (saidShown) {
       said.lead.push(
@@ -445,18 +486,47 @@
       if (short) {
         said.lead.push({ t: "coverage", key: "coverage" });
       }
-      said.units = saidRows.map((r) => rowUnit(r, "said"));
-      if (said.units.length === 0 && everyWaiting) {
-        said.units = skeletons("said", 2, true);
+      const saidUnits = saidRows.map((r) => rowUnit(r, "said"));
+      if (saidUnits.length > 0) {
+        saidUnits.push(...moreUnit("said"));
       }
+      said.units = rowsUnit(
+        "said",
+        saidUnits.length === 0 && everyWaiting,
+        saidRows.length,
+        saidUnits,
+        2,
+        true
+      );
     }
     if (nameUnits.length > 0) {
       nameUnits.push(...moreUnit("names"));
     }
-    if (said.units.length > 0) {
-      said.units.push(...moreUnit("said"));
-    }
-    return [goTo, { key: "names", lead: leftOut, units: nameUnits }, said];
+    return [
+      goTo,
+      {
+        key: "names",
+        lead: leftOut,
+        units: rowsUnit(
+          "names",
+          nameUnits.length === 0 && namesWaiting,
+          nameRows.length,
+          nameUnits,
+          2
+        ),
+      },
+      said,
+    ];
+  }
+
+  /** Sections in drawn order, a hairline between those that hold something. */
+  function inOrder(all: Section[]): Item[] {
+    const sections = all.filter((s) => s.lead.length + s.units.length > 0);
+    const ordered = phone ? [...sections].reverse() : sections;
+    return ordered.flatMap((s, i): Item[] => {
+      const rule: Item[] = i > 0 ? [{ t: "rule", key: `rule:${s.key}` }] : [];
+      return [...rule, ...s.lead, ...unitsInOrder(s.units)];
+    });
   }
 
   /** The list, in drawn order: a hairline between sections that hold something. */
@@ -466,18 +536,7 @@
       // line stays, with Try again.
       return [...leftOut, { t: "nothing", key: "nothing" }];
     }
-    const sections = (finder.typed ? typed() : doorway()).filter(
-      (s) => s.lead.length + s.units.length > 0
-    );
-    const ordered = phone ? [...sections].reverse() : sections;
-    return ordered.flatMap((s, i): Item[] => {
-      const rule: Item[] = i > 0 ? [{ t: "rule", key: `rule:${s.key}` }] : [];
-      return [
-        ...rule,
-        ...s.lead,
-        ...(phone ? [...s.units].reverse() : s.units).flat(),
-      ];
-    });
+    return inOrder(finder.typed ? typed() : doorway());
   });
 
   /** What the footer says ↵ does on the active row. */
@@ -586,28 +645,31 @@
     {/each}
     {#each finder.projectChips as word (word)}
       <span
-        class="mark-line inline-flex items-center gap-space-1 h-space-6 ps-space-3 pe-space-1 border border-transparent rounded-pill bg-ui type-label text-accent transition-property-[background-color,color,box-shadow] motion-safe:transition-property-[background-color,color,box-shadow,scale] hover:bg-ui motion-safe:active:scale-(--press-scale) group-data-phone/finder:h-space-8"
+        class={chipVariants({ class: "gap-space-1 pe-space-1" })}
+        data-chosen
         data-flip="pop"
-        ><span>{word}</span><button
+        ><span>{word}</span><Button
           data-box
-          class="select-none grid place-items-center size-icon-lg border-none border-current rounded-pill bg-transparent"
+          size="icon-xs"
+          variant="ghost"
           aria-label={`Stop narrowing to ${word}`}
-          onclick={() => finder.removeWords([word])}
-          type="button"><IconClose class="size-icon-sm" /></button
+          onclick={() => finder.removeWords([word])}><IconClose /></Button
         ></span
       >
     {/each}
     {#if finder.parsed.time}
       {@const time = finder.parsed.time}
       <span
-        class="mark-line inline-flex items-center gap-space-1 h-space-6 ps-space-3 pe-space-1 border border-transparent rounded-pill bg-ui type-label text-accent transition-property-[background-color,color,box-shadow] motion-safe:transition-property-[background-color,color,box-shadow,scale] hover:bg-ui motion-safe:active:scale-(--press-scale) group-data-phone/finder:h-space-8"
+        class={chipVariants({ class: "gap-space-1 pe-space-1" })}
+        data-chosen
         data-flip="pop"
-        ><span>{time}</span><button
+        ><span>{time}</span><Button
           data-box
-          class="select-none grid place-items-center size-icon-lg border-none border-current rounded-pill bg-transparent"
+          size="icon-xs"
+          variant="ghost"
           aria-label={`Stop narrowing to ${time}`}
           onclick={() => finder.removeWords(time.split(" "))}
-          type="button"><IconClose class="size-icon-sm" /></button
+          ><IconClose /></Button
         ></span
       >
     {/if}
@@ -697,7 +759,7 @@
         {@const k = `${row}#${act}`}
         <button
           id={idOf(k)}
-          class="mark-line select-none flex items-center gap-space-2 w-full h-space-8 px-space-2 border-none border-current rounded-sm bg-transparent text-start type-label text-tx cursor-default active:bg-ui"
+          class="mark-line select-none flex items-center gap-space-2 w-full h-space-8 px-space-2 rounded-sm text-start type-label text-tx cursor-default press-tint"
           aria-selected={activeKey === k}
           data-active={activeKey === k ? "" : undefined}
           data-find-row
@@ -723,7 +785,7 @@
     <button
       data-slot="fold-row"
       id={idOf(item.key)}
-      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 border-none border-current rounded-sm bg-transparent text-start type-label text-tx cursor-default active:bg-ui group-data-phone/finder:h-13"
+      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
       aria-label={`${count} ${kindNoun(first, count)} match “${finder.asked}”, ${open ? "shown" : "folded"}`}
       aria-selected={activeKey === item.key}
       data-active={activeKey === item.key ? "" : undefined}
@@ -750,7 +812,7 @@
   {:else if item.t === "waiting"}
     <button
       id={idOf("waiting")}
-      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 border-none border-current rounded-sm bg-transparent text-start type-label text-tx cursor-default active:bg-ui group-data-phone/finder:h-13"
+      class="mark-line select-none flex items-center gap-space-2 flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-tx cursor-default press-tint group-data-phone/finder:h-13"
       aria-selected={activeKey === "waiting"}
       data-active={activeKey === "waiting" ? "" : undefined}
       data-find-row
@@ -819,10 +881,12 @@
           >·</span
         >
       {/if}
-      <button
-        class="select-none border-none border-current p-0 bg-transparent text-accent active:opacity-72"
+      <Button
+        pad="none"
+        size="xs"
+        variant="link"
         onclick={() => finder.retry()}
-        type="button">Retry</button
+        type="button">Retry</Button
       >
     </div>
   {:else if item.t === "leftout"}
@@ -838,29 +902,28 @@
   {:else if item.t === "rule"}
     <hr
       data-slot="rule"
-      class="flex-none my-space-1 -mx-space-1 border-t border-t-ui border-r-none border-b-none border-l-none"
+      class="flex-none my-space-1 -mx-space-1 border-ui"
       data-flip
     />
-  {:else if item.t === "skeleton"}
-    <div
-      data-slot="skeleton-slot"
+  {:else if item.t === "rows"}
+    <FindRowsBones
       class="flex-none"
-      aria-hidden="true"
-      data-flip
-      data-flip-skeleton
+      count={item.count}
+      loading={item.loading}
+      {phone}
+      place={`find:${item.key}`}
+      reason={item.tall}
+      typical={item.typical}
     >
-      <FindRowsBones
-        count={item.rows}
-        {phone}
-        reason={item.tall}
-        place={`find:${item.key}`}
-      />
-    </div>
+      {#each item.items as each (each.key)}
+        {@render item_(each)}
+      {/each}
+    </FindRowsBones>
   {:else if item.t === "more"}
     {@const page = finder.morePage[item.source]}
     <button
       data-slot="more-row"
-      class="mark-line select-none flex items-center flex-none w-full h-10 px-space-3 border-none border-current rounded-sm bg-transparent text-start type-label text-accent active:bg-ui disabled:text-tx-2 group-data-phone/finder:h-13"
+      class="mark-line select-none flex items-center flex-none w-full h-10 px-space-3 rounded-sm text-start type-label text-accent press-tint disabled:text-tx-2 group-data-phone/finder:h-13"
       data-flip
       disabled={page === "asking"}
       onclick={() => finder.loadMore(item.source)}
@@ -875,10 +938,8 @@
       <p data-slot="nothing-line" class="m-0 text-tx">
         No sessions for “{finder.text.trim()}”
       </p>
-      <button
-        class="select-none border-none border-current p-0 bg-transparent text-accent active:opacity-72"
-        onclick={clear}
-        type="button">Open today's sessions</button
+      <Button pad="none" size="xs" variant="link" onclick={clear} type="button"
+        >Open today's sessions</Button
       >
     </div>
   {/if}
@@ -905,12 +966,14 @@
   <div
     class="flex items-center gap-space-2 flex-none h-control-lg ps-space-1 pe-space-2 border-b border-b-ui"
   >
-    <button
-      class="select-none grid place-items-center size-control-md border-none border-current rounded-sm bg-transparent text-tx-2 active:bg-ui group-data-phone/finder:size-control-lg"
+    <Button
       aria-label="Back to find"
+      icon={ChevronLeft}
       onclick={() => finder.showFind()}
-      type="button"><ChevronLeft class="size-icon-md" /></button
-    >
+      size={phone ? "icon-lg" : "icon"}
+      tone="muted"
+      variant="ghost"
+    />
     <!-- The back control and the sort are boxes of their own; the title
          stands between them on .mark-text, its x-height on their middle. -->
     <span class="mark-text flex-1 type-label text-tx"
@@ -958,35 +1021,37 @@
         <p data-slot="nothing-line" class="m-0 text-tx">
           Nothing waits for you
         </p>
-        <button
-          class="select-none border-none border-current p-0 bg-transparent text-accent active:opacity-72"
+        <Button
+          pad="none"
+          size="xs"
+          variant="link"
           onclick={() => finder.showFind()}
-          type="button">Open today's sessions</button
+          type="button">Open today's sessions</Button
         >
       </div>
-    {:else if finder.waiting.state === "asking" || finder.waiting.state === "idle"}
-      <div
-        data-slot="skeleton-slot"
-        class="flex-none"
-        aria-hidden="true"
-        data-flip
-        data-flip-skeleton
-      >
-        <FindRowsBones count={2} {phone} place="find:waiting" />
-      </div>
     {:else}
-      {#each finder.waitingItems as item (`${item.kind}:${item.id}`)}
-        {@const key = `wait:${item.kind}:${item.id}`}
-        <FindRow
-          id={idOf(key)}
-          active={activeKey === key}
-          now={finder.now}
-          onhover={() => hover(key)}
-          onpick={() => pick(key)}
-          {phone}
-          row={waitingRow(item, finder.now)}
-        />
-      {/each}
+      <FindRowsBones
+        class="flex-none"
+        count={waitingCount}
+        loading={finder.waiting.state === "asking" ||
+          finder.waiting.state === "idle"}
+        {phone}
+        place="find:waiting"
+        typical={2}
+      >
+        {#each finder.waitingItems as item (`${item.kind}:${item.id}`)}
+          {@const key = `wait:${item.kind}:${item.id}`}
+          <FindRow
+            id={idOf(key)}
+            active={activeKey === key}
+            now={finder.now}
+            onhover={() => hover(key)}
+            onpick={() => pick(key)}
+            {phone}
+            row={waitingRow(item, finder.now)}
+          />
+        {/each}
+      </FindRowsBones>
     {/if}
   </div>
 {/snippet}
@@ -1020,10 +1085,12 @@
               {finder.refused}.
             {/if}
           </p>
-          <button
-            class="select-none border-none border-current p-0 bg-transparent text-accent active:opacity-72"
+          <Button
+            pad="none"
+            size="xs"
+            variant="link"
             onclick={() => finder.retry()}
-            type="button">Retry</button
+            type="button">Retry</Button
           >
         </div>
       </div>

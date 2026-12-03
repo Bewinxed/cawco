@@ -81,7 +81,7 @@
   aria-label={findInWords.places}
   class={dockShellVariants({
     class:
-      "absolute start-0 end-0 bottom-full z-1 flex flex-col max-h-(--find-room) p-0 overflow-clip rounded-b-none border-b-0 pointer-events-auto",
+      "absolute start-0 end-0 bottom-full z-1 flex flex-col max-h-(--find-room) p-0 overflow-clip rounded-b-none edge-open-bottom pointer-events-auto",
   })}
   {@attach room}
   {@attach measured}

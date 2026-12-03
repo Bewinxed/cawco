@@ -5,14 +5,7 @@ import {
 } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
-import {
-  dur,
-  ease,
-  glide,
-  motionOk,
-  popScale,
-  revealOn,
-} from "./curves.svelte";
+import { dur, ease, glide, motionOk, popScale } from "./curves.svelte";
 import { movesNothing, sizingChanges } from "./sizing";
 
 /** The `data-*` names the page's styles select on, and the sheets they were read from. */
@@ -147,11 +140,10 @@ function anonymous(copy: HTMLElement): void {
  * - `data-flip-enter="own"` beside any of these: it arrives with an entrance
  *   of its own, so it is not popped or uncovered here; it still slides, and
  *   still leaves the way its mark says.
- * - `data-flip-skeleton` beside `data-flip` (a skeleton row): it leaves in
- *   the skeleton's reveal (motion/curves `revealOn`), its copy fading out
- *   into the reveal's blur where it stood rather than closing, and what
- *   arrives in the batch it leaves in is unveiled out of that blur on the
- *   same clock rather than uncovered or popped; the rest still slides.
+ * - Under a skeleton (the kit's SkeletonOf) whose bones still stand, a
+ *   row that arrives takes the skeleton's hand-over, its bones fading as it
+ *   sharpens where they stood, so it is not uncovered or popped here; the
+ *   rest still slides.
  *
  * Layout changes once, in the update that changes the DOM, and everything
  * marked that moved starts, in that same update, on a transform that holds
@@ -443,6 +435,18 @@ function heldWithClip(fade: Animation, clip: Animation, distance: number) {
   });
 }
 
+/**
+ * It stands in a skeleton's content while the skeleton's bones are still
+ * drawn: the skeleton hands its place over to it (SkeletonOf).
+ */
+const handedOver = (element: HTMLElement): boolean => {
+  const skeleton = element.closest('[data-slot="skeleton-of"]');
+  return (
+    skeleton !== null &&
+    skeleton.querySelector(":scope > [data-bones-box]") !== null
+  );
+};
+
 /** It pops (scales in and out) rather than being uncovered like a row. */
 const pops = (element: HTMLElement) =>
   (element.dataset.flip ?? "").includes("pop");
@@ -681,18 +685,12 @@ function arrival(
   element: HTMLElement,
   still: boolean,
   height: number,
-  room: () => number,
-  revealing: boolean
+  room: () => number
 ) {
   // It brings its own entrance (a delegate chip whose mark flew in, or one
-  // that was simply there when the page loaded); its neighbours still slide.
-  if (element.dataset.flipEnter === "own") {
-    return;
-  }
-  // What a skeleton row stood for: unveiled out of the reveal's blur, at
-  // once with reduced motion (`revealOn`).
-  if (revealing) {
-    revealOn(element, "in");
+  // that was simply there when the page loaded, or what a skeleton's bones
+  // hand over to); its neighbours still slide.
+  if (element.dataset.flipEnter === "own" || handedOver(element)) {
     return;
   }
   if (still) {
@@ -902,17 +900,6 @@ function departure(
   });
   node.append(copy);
   const done = () => copy.remove();
-  // A skeleton row goes in the skeleton's reveal where it stood; at once
-  // with reduced motion (`revealOn` runs nothing).
-  if (element.hasAttribute("data-flip-skeleton")) {
-    const away = revealOn(copy, "out", { fill: "forwards" });
-    if (away) {
-      away.finished.then(done, done);
-    } else {
-      done();
-    }
-    return;
-  }
   let last: Animation;
   let travels: number | undefined;
   if (still) {
@@ -1637,12 +1624,8 @@ class Reflow {
       moving.push(animation);
       trackAnimation(this.#spans, span.element, animation);
     });
-    // A skeleton row leaving: what arrives with it is what it stood for.
-    const revealing = departures.some(([element]) =>
-      element.hasAttribute("data-flip-skeleton")
-    );
     for (const [element, height] of arrivals) {
-      arrival(element, still, height, room, revealing);
+      arrival(element, still, height, room);
     }
     for (const [element, was, at] of departures) {
       departure(this.#node, element, was, at, still, columns.get(element));

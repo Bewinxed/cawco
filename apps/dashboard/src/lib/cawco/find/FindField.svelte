@@ -11,6 +11,7 @@
    * nothing is drawn round it (DESIGN.md, The Caret Rule).
    */
   import type { HTMLInputAttributes } from "svelte/elements";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { IconClose, IconSearch as SearchIcon } from "#lib/icons.js";
 
   let {
@@ -47,14 +48,14 @@
     {...rest}
   />
   {#if value}
-    <button
-      data-slot="clear"
-      class="select-none grid place-items-center flex-none size-control-md border-none border-current rounded-sm bg-transparent text-tx-2 hover:not-active:bg-ui active:bg-ui group-data-phone/field:size-control-lg"
+    <Button
       aria-label="Clear the words"
+      data-slot="clear"
+      icon={IconClose}
       onclick={onclear}
-      type="button"
-    >
-      <IconClose class="size-icon-md" />
-    </button>
+      size={phone ? "icon-lg" : "icon"}
+      tone="muted"
+      variant="ghost"
+    />
   {/if}
 </div>

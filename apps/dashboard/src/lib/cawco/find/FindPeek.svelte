@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * A row unfolded in place (→, or ⌄ on a phone): what tells it apart from a
    * sibling with the same title before he commits. Purpose, the last report,
@@ -102,7 +103,7 @@
         {@const key = keyOf(i)}
         <button
           id={idOf(key)}
-          class="group/moment relative flex select-none items-center gap-space-2 w-(--moment-w) min-w-0 mx-(--moment-mx) px-space-1 border-none border-current rounded-xs bg-transparent text-start text-tx cursor-default active:bg-ui group-data-phone/peek:min-h-control-lg"
+          class="group/moment relative flex select-none items-center gap-space-2 w-(--moment-w) min-w-0 mx-(--moment-mx) px-space-1 rounded-xs text-start text-tx cursor-default press-tint group-data-phone/peek:min-h-control-lg"
           style:--moment-w="calc(100% + 2 * var(--spacing-space-1))"
           style:--moment-mx="calc(-1 * var(--spacing-space-1))"
           aria-selected={activeKey === key}
@@ -152,10 +153,12 @@
     <span data-slot="find-peek-label" class="text-tx-2">said</span>
     <span data-slot="value" class="min-w-0 text-tx-2"
       >{momentsState.machine} didn't answer<span class="px-space-1">·</span
-      ><button
-        class="select-none border-none border-current p-0 bg-transparent text-accent"
+      ><Button
+        pad="none"
+        size="xs"
+        variant="link"
         onclick={onretry}
-        type="button">Retry</button
+        type="button">Retry</Button
       ></span
     >
   {/if}

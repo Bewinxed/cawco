@@ -32,6 +32,7 @@
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Virtualizer } from "virtua/svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
@@ -263,7 +264,7 @@
         {@const count = find.counts[one.value]}
         <button
           class={chipVariants({
-            class: "group/chip select-none gap-space-2 disabled:opacity-50",
+            class: "group/chip select-none gap-space-2",
           })}
           aria-pressed={find.whose === one.value}
           disabled={count === 0 && one.value !== "all"}
@@ -284,10 +285,12 @@
       >
         <span>{fault.words}</span>
         {#if fault.retries}
-          <button
-            class="select-none border-none p-0 bg-transparent text-accent active:opacity-72"
+          <Button
+            pad="none"
+            size="xs"
+            variant="link"
             onclick={() => find.retry()}
-            type="button">{findInWords.retry}</button
+            type="button">{findInWords.retry}</Button
           >
         {/if}
       </p>
@@ -295,7 +298,7 @@
     {#if waiting}
       <div class="p-space-1 pt-0" aria-busy="true">
         <FindRowsBones
-          count={3}
+          typical={3}
           phone={compact}
           reason
           place="find:places-wait"
@@ -352,7 +355,7 @@
                 tabindex="-1"
               >
                 <FindRowsBones
-                  count={1}
+                  typical={1}
                   phone={compact}
                   reason
                   place="find:places-row"
