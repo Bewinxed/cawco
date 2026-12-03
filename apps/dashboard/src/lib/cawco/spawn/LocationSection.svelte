@@ -511,8 +511,10 @@
             value={dir}
           />
           {#if locked}
-            <Badge class="ns-in" size="cell" variant="live"
-              >{spawnWords.location.fromProject}</Badge
+            <span class="flex flex-none ns-in"
+              ><Badge size="cell" variant="live"
+                >{spawnWords.location.fromProject}</Badge
+              ></span
             >
             <span class="flex flex-none ns-in" style:--delay={staggered(1)}>
               <Button
@@ -575,7 +577,8 @@
                         {#each crumbs.slice(0, -1) as crumb (crumb.to)}
                           <Button
                             data-slot="crumb"
-                            class="min-w-control-lg font-(family-name:--font-mono)"
+                            class="min-w-control-lg"
+                            face="path"
                             onclick={() => list(crumb.to)}
                             size="lg"
                             tone="muted"
@@ -591,7 +594,8 @@
                   <Button
                     data-slot="crumb"
                     aria-current="location"
-                    class="max-w-full min-w-control-lg font-(family-name:--font-mono)"
+                    class="max-w-full min-w-control-lg"
+                    face="path"
                     onclick={() => list(path)}
                     size="lg"
                     width="shrink"
@@ -606,7 +610,7 @@
                 {#if canGoUp}
                   <Button
                     align="row"
-                    class="font-(family-name:--font-mono) font-normal max-phone:h-control-lg"
+                    face="path"
                     onclick={goUp}
                     tone="muted"
                     variant="ghost"
@@ -635,7 +639,7 @@
                   {#each folders as folder (`${path}/${folder.name}`)}
                     <Button
                       align="row"
-                      class="font-(family-name:--font-mono) font-normal max-phone:h-control-lg"
+                      face="path"
                       onclick={() => enter(folder.name)}
                       title={folder.name}
                       variant="ghost"

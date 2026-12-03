@@ -328,10 +328,8 @@
   <Table.Root layout="ledger">
     <Table.Header>
       <Table.Row>
-        <Table.Head class="text-tx-2"
-          >{byHour ? "Hour" : "Day"}</Table.Head
-        >
-        <Table.Head data-slot="num" class="num text-tx-2" edge="end">
+        <Table.Head>{byHour ? "Hour" : "Day"}</Table.Head>
+        <Table.Head data-slot="num" edge="end">
           {traitsOf(chart.harness).costMeaning === "estimated"
             ? "API price"
             : "Spend"}
@@ -341,14 +339,10 @@
     <Table.Body>
       {#each chart.points as point (point.at)}
         <Table.Row>
-          <Table.Cell class="text-tx" variant="ledger-stacks"
+          <Table.Cell variant="ledger-stacks"
             >{periodLabel(point.at)}</Table.Cell
           >
-          <Table.Cell
-            data-slot="num"
-            class="text-tx"
-            edge="end"
-            variant="ledger-stacks"
+          <Table.Cell data-slot="num" edge="end" variant="ledger-stacks"
             >{chart.approx}{money(point.cost)}</Table.Cell
           >
         </Table.Row>
