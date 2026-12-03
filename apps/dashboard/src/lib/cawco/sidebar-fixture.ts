@@ -117,8 +117,12 @@ const project = (
   };
 };
 
-/** A session's id: a uuid with `n` at its end. */
-const idOf = (n: number) =>
+/** The fleet's four projects as `/api/projects` answers them (the parts page's home with no machines reads them too). */
+export const projectRows = (now: number): ProjectRow[] =>
+  PROJECTS.map((one) => project(one, now));
+
+/** A session's id: a uuid with `n` at its end (the design board's parts name the fleet's sessions by it). */
+export const idOf = (n: number) =>
   `51deb0a2-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 /** The conversation open in front: its row takes the selection. */
@@ -386,7 +390,7 @@ export function seedSidebar(): void {
     machine(BUILD, "build-box", "linux", "online", now),
     machine(NIMBUS, "nimbus-build-02", "linux", "offline", now),
   ]);
-  projectsState.projects = PROJECTS.map((one) => project(one, now));
+  projectsState.projects = projectRows(now);
   projectsState.projectsRead = true;
   // The areas, through the bench's own seam (areas.svelte `startAreas`).
   startAreas();
