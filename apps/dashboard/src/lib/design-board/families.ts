@@ -220,6 +220,8 @@ export const GROUPS: { title: string; families: Family[] }[] = [
           "PickBetweenDesigns",
           "PickBetweenPictures",
           "PickBetweenPicturesAnswered",
+          "PickOfFourPictures",
+          "PickOfFourPicturesAnswered",
           "DesignDirectionsPicked",
           "PickSeveral",
           "PickAnsweredHere",

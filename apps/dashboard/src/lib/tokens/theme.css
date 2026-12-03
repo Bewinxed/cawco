@@ -154,7 +154,7 @@
   --*: initial;
 
   /* =========================================================================
-     Layout — 2 breakpoints, 4 containers, 4 z-layers
+     Layout — 2 breakpoints, 5 containers, 4 z-layers
      ========================================================================= */
 
   --breakpoint-phone: 640px;
@@ -164,6 +164,11 @@
   --container-sm: 448px;
   --container-phone: 640px;
   --container-desk: 900px;
+  /* The room two pictures need side by side at `--spacing-tile-picture`
+     (256) with the space-2 between them; an option card narrower than this
+     draws its options compact (OptionCard). Written out, as a container
+     query reads no variable. */
+  --container-tiles-pair: 520px;
 
   --layer-bar: 50;
   --layer-sheet: 80;
@@ -254,6 +259,14 @@
   --spacing-tile-px: calc(var(--spacing) * 2);
   --spacing-tile-gap: calc(var(--spacing) * 1);
   --spacing-tile-picture-gap: calc(var(--spacing) * 3);
+  /* A picture an option shows (OptionShown, a Pick's or a design's
+     directions): the least width it is read at side by side with the
+     others (`tile-picture`); and, where the room holds no two of those
+     (`--container-tiles-pair`), a compact option's least width
+     (`tile-picture-compact`): a thumbnail beside its neighbours, read large
+     from its open act. */
+  --spacing-tile-picture: calc(var(--spacing) * 64);
+  --spacing-tile-picture-compact: calc(var(--spacing) * 24);
   /* A bare option's room under a drawing (OptionGroupItem tile "bare"), the
      owner's pick on the preview pick (2026-12-01: 4 at its sides, none
      above and below, the mark box's own rest). */

@@ -14,7 +14,9 @@
    * `onpick`, which writes the graph's `picked` as the graph head's Pick
    * does; `picked` marks the one picked wherever it was. The open act over
    * each drawing (OptionShown `open`) hands the direction to `onopen`,
-   * which opens its design in the panel. `still`: a
+   * which opens its design in the panel. Drawn compact where the room is
+   * narrow, a pick still asked opens the same way from Open to decide: the
+   * design's graph holds every direction with its own Pick. `still`: a
    * replaced block's, its tiles a record at rest, unmarked, taking no
    * press; with no `onpick`, a record of the pick as it stands.
    */
@@ -58,15 +60,22 @@
 
   const uid = $props.id();
   const id = $derived(`${uid}-${artifact.id}`);
-  /** As many across as there are, each at least the narrowest drawing worth comparing (tiles.ts). */
-  const tracks = $derived(
-    tileTracks(Math.max(directions.length, 1), "calc(var(--spacing) * 64)")
+  /** As many across as there are, each at least the narrowest drawing worth comparing (tiles.ts), or a compact one's where the card's room holds no two of those (OptionCard). */
+  const across = $derived(Math.max(directions.length, 1));
+  const tracks = $derived(tileTracks(across, "var(--spacing-tile-picture)"));
+  const compact = $derived(
+    tileTracks(across, "var(--spacing-tile-picture-compact)")
   );
+  const first = $derived(directions[0]);
 </script>
 
 <OptionCard
+  {compact}
   data-slot="direction-pick"
   {foot}
+  ondecide={onopen && onpick && !still && first
+    ? () => onopen(first)
+    : undefined}
   {question}
   readonly={still || !onpick}
   {tracks}
@@ -96,8 +105,9 @@
       <span class="min-w-0 text-pretty wrap-anywhere type-label"
         >{direction.name}</span
       >
-      <span class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
-        >{direction.line}</span
+      <span
+        class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
+        data-slot="option-line">{direction.line}</span
       >
     </OptionShown>
   {/each}
