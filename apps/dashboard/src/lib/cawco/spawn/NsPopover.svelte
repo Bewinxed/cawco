@@ -31,8 +31,6 @@
     glideLevel,
     glidePopoverVariants,
   } from "#lib/components/ui/glide-popover/index.js";
-  import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
-  import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import PopoverRoot from "#lib/components/ui/popover/popover.svelte";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
@@ -41,6 +39,7 @@
     type PopoverMember,
     type PopoverWidth,
     popoverGroup,
+    popoverRows,
     popoverWidth,
     screenInset,
   } from "./popover-group.svelte";
@@ -305,8 +304,7 @@
                 id={`${id}-popover`}
                 role="presentation"
                 style:pointer-events={pressable(open)}
-                {@attach rows ? highlight({ rows, hovered, selected }) : undefined}
-                {@attach markMenuEnds}
+                {@attach popoverRows(rows, { hovered, selected })}
                 {@attach morph({ followUnfolds: true })}
               >
                 {@render children()}

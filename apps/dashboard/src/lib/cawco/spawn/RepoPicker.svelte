@@ -1218,43 +1218,32 @@
      leaving in a swap, named nothing and answering nothing. -->
 {#snippet face(row: Row, live: boolean, index: number)}
   {@const picked = identityOf(row) === pickedId}
-  {#if "url" in row}
-    <RepoRow
-      active={live && active?.key === row.key}
-      id={live ? optionId(index) : undefined}
-      {live}
-      onhover={() => {
-        activeKey = row.key;
-      }}
-      onpick={() => take(row)}
-      selected={picked}
-    >
+  <RepoRow
+    active={live && active?.key === row.key}
+    id={live ? optionId(index) : undefined}
+    {live}
+    onhover={() => {
+      activeKey = row.key;
+    }}
+    onpick={() => take(row)}
+    selected={picked}
+  >
+    {#if "url" in row}
       {#if urlLook}
         {@render urlFields(urlLook)}
       {/if}
-    </RepoRow>
-  {:else}
-    <!-- Its avatar folds away with its `owner/` while one owner is
-         chosen: the chip above names that owner (the lead's track and its
-         ink, on the prefix's clock). -->
-    <RepoRow
-      active={live && active?.key === row.key}
-      id={live ? optionId(index) : undefined}
-      {live}
-      onhover={() => {
-        activeKey = row.key;
-      }}
-      onpick={() => take(row)}
-      selected={picked}
-    >
+    {:else}
+      <!-- Its avatar folds away with its `owner/` while one owner is
+           chosen: the chip above names that owner (the lead's track and its
+           ink, on the prefix's clock). -->
       <RepoFields
         {owner}
         query={q}
         repo={row.repo}
         worn={mark?.(row.repo) ?? ""}
       />
-    </RepoRow>
-  {/if}
+    {/if}
+  </RepoRow>
 {/snippet}
 
 <!-- The URL row's fields on the list's columns, as a listed row's: its
