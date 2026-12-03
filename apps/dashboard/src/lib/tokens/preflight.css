@@ -191,9 +191,9 @@
 :where(.before\:inset-y-0)::before,
 :where(.before\:inset-y-px)::before,
 :where(.before\:left-\(--gap-from\))::before,
+:where(.before\:lift)::before,
 :where(.before\:opacity-0)::before,
 :where(.before\:pointer-events-none)::before,
-:where(.before\:recess)::before,
 :where(.before\:rounded-inherit)::before,
 :where(.before\:rounded-lg)::before,
 :where(.before\:rounded-pill)::before,
@@ -329,7 +329,7 @@
 :where(.milkdown .ProseMirror blockquote)::before,
 :where(.milkdown .ProseMirror hr.ProseMirror-selectednode)::before,
 :where(.motion-reduce\:before\:transition-off)::before,
-:where(.motion-safe\:before\:transition-well-surface)::before,
+:where(.motion-safe\:before\:transition-run-surface)::before,
 :where(
   .motion-safe\:data-fly\:not-data-finished\:before\:anim-delay-fast[data-fly]:not(
       [data-finished]
