@@ -8,6 +8,7 @@
    */
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import { highlight } from "#lib/components/ui/highlight/highlight.svelte.js";
   import {
@@ -105,17 +106,16 @@
         <span>Customize</span>
       </ContextMenu.SubTrigger>
       <ContextMenu.SubContent pad="card" width="wide">
-        <div class="flex items-center justify-between pb-2 pl-space-1">
+        <div class="flex items-center justify-between pb-space-2 ps-space-1">
           <span class="type-label text-tx-2">Colour</span>
           {#if pickedHue !== undefined}
-            <button
-              class="select-none rounded-full px-2 py-0.5 type-label text-tx-2
-                     transition-colors duration-(--duration-fast) hover:bg-ui hover:text-tx"
+            <Button
+              label="Auto"
               onclick={() => folderPrefs.setHue(cwd, undefined)}
-              type="button"
-            >
-              Auto
-            </button>
+              size="xs"
+              tone="quiet"
+              variant="ghost"
+            />
           {/if}
         </div>
         <div

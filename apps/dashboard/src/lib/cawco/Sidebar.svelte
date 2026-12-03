@@ -293,15 +293,6 @@
     selected: `[data-active="true"], ${ROW_PILL.selected}`,
     ghost: false,
   };
-  /**
-   * The lead column, 18px, on EVERY row in the rail — nav, machines, projects,
-   * sessions, the brand icon and the footer avatar alike. What sits in it
-   * varies; the column does not, which is the only reason every label in the
-   * rail starts at the same x (10px of row padding + 18 + 10 of gap = 38px).
-   */
-  const SLOT = "inline-flex size-space-4 shrink-0 items-center justify-center";
-  /** A line glyph in the slot: 16px, 1px of air. */
-  const SLOT_GLYPH = "size-icon-md";
 
   /* ---- projects ------------------------------------------------------- */
 
@@ -637,7 +628,7 @@
           id={railLinkId(project.id)}
           aria-current={here ? "page" : undefined}
           onclick={(event) => openProjectPress(event, project.id, sheet)}
-          class="{props.class} mark-line coarse:h-control-lg"
+          class="{props.class} mark-line"
           style:--mark-hit-gap="var(--spacing-space-2)"
           data-regroup="regroup:project:{project.id}"
           {@attach landRegroup(() => `regroup:project:${project.id}`)}
@@ -798,20 +789,27 @@
       </Sidebar.Menu>
       <Tip keys="⇧⌘N" label="Start session">
         {#snippet children(tip)}
-          <!-- The header's corner action: an icon button on the nav row's
-               height. -->
-          <!-- The form hangs from it, and from it too when its opener had
-               no trigger of its own (`data-start-session`, NewSessionPopover). -->
-          <button
+          <!-- The header's corner action: the kit's glyph button, as tall as
+               the nav row it ends (`icon-row`). The form hangs from it, and
+               from it too when its opener had no trigger of its own
+               (`data-start-session`, NewSessionPopover). -->
+          <Button
             {...tip}
             aria-label="Start session"
-            class="select-none focus-inset touch-hit inline-grid flex-none place-items-center size-row border-none border-current rounded-sm bg-transparent text-tx-2 transition-control hover:bg-ui hover:text-tx"
+            class="flex-none"
             data-start-session
-            onclick={(event) => newSession(undefined, event.currentTarget)}
-            type="button"
-          >
-            <IconPlus class="size-space-4" />
-          </button>
+            icon={IconPlus}
+            onclick={(event: MouseEvent) =>
+              newSession(
+                undefined,
+                event.currentTarget instanceof HTMLElement
+                  ? event.currentTarget
+                  : null
+              )}
+            size="icon-row"
+            tone="quiet"
+            variant="ghost"
+          />
         {/snippet}
       </Tip>
       {#if sheet}
@@ -881,9 +879,8 @@
                     onclick={() => onfiles()}
                     type="button"
                   >
-                    <span class={SLOT} data-box
-                      ><IconFiles class={SLOT_GLYPH} /></span
-                    ><span>Files</span>
+                    <IconFiles class="size-icon-md" data-box /><span>Files</span
+                    >
                   </button>
                 {/snippet}
               </Sidebar.MenuButton>
@@ -915,9 +912,7 @@
               >
                 {#snippet child({ props })}
                   <a href="/session" {...props} class="{props.class} mark-line">
-                    <span class={SLOT} data-box
-                      ><IconBox class={SLOT_GLYPH} /></span
-                    >
+                    <IconBox class="size-icon-md" data-box />
                     <span>Fleet</span>
                   </a>
                 {/snippet}
