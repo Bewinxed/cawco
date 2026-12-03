@@ -116,7 +116,7 @@
       />
       {#if problems.name}
         <p
-          class="m-0 type-meta text-red text-pretty"
+          class="m-0 type-meta text-danger text-pretty"
           id="{uid}-name-problem"
           role="alert"
         >
@@ -138,7 +138,7 @@
       />
       {#if problems.example}
         <p
-          class="m-0 type-meta text-red text-pretty"
+          class="m-0 type-meta text-danger text-pretty"
           id="{uid}-example-problem"
           role="alert"
         >

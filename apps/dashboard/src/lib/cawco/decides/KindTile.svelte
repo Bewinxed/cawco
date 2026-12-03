@@ -224,16 +224,19 @@
     </Popover.Root>
   </div>
   {#if own && !brief}
-    <button
-      class="self-center text-accent underline underline-offset-2 type-meta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid aria-disabled:text-tx-2 can-hover:hover:not-aria-disabled:text-accent"
+    <Button
       aria-disabled={asking !== null || undefined}
+      class="self-center"
+      label={said.giveBack}
       onclick={() => {
         if (asking === null) {
           onputback();
         }
       }}
-      type="button">{said.giveBack}</button
-    >
+      pad="none"
+      size="xs"
+      variant="link"
+    />
   {/if}
   <RowFault
     again={fault?.again}

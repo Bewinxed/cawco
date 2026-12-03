@@ -125,7 +125,7 @@
           </Alert>
         {/if}
         {#if who.problems.length > 0}
-          <p class="type-meta text-red text-pretty" role="alert">
+          <p class="type-meta text-danger text-pretty" role="alert">
             {decidesWords.fileProblems(who.problems.join(" "))}
           </p>
         {/if}

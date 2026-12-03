@@ -30,6 +30,7 @@
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
@@ -48,7 +49,6 @@
     sendDecision,
   } from "./decisions-api";
   import PageFrame from "./PageFrame.svelte";
-  import StatePill from "./StatePill.svelte";
   import RecordGrid from "./views/RecordGrid.svelte";
   import { decidedMeta, isDecided, pillOf, progressWords } from "./words";
 
@@ -292,12 +292,18 @@
           <span data-slot="num" class="type-meta num text-tx-2">{figure}</span>
         </span>
         {#if pill}
-          <StatePill
-            tone={pill.tone}
+          <!-- Its state as a row's is: the kit's badge, its glyph and word in the state's ink. -->
+          <Badge
+            class="max-w-full"
+            data-slot="state-pill"
+            status={pill.tone === "live" ? "working" : "done"}
             title={pill.title}
-            who={pill.who}
-            word={pill.word}
-          />
+            variant={pill.tone}
+            ><span>{pill.word}</span>{#if pill.who}<span
+                class="ms-space-1 min-w-0 truncate"
+                data-slot="who">· {pill.who}</span
+              >{/if}</Badge
+          >
         {/if}
         {#each [{ label: words.after, to: summary?.after ?? [], kind: "after" }, { label: words.unlocks, to: summary?.unlocks ?? [], kind: "unlocks" }] as group (group.kind)}
           {#if group.to.length > 0}
@@ -386,7 +392,7 @@
     {#if refusal}
       <p
         data-slot="feedback"
-        class="type-meta m-0 px-space-3 text-red"
+        class="type-meta m-0 px-space-3 text-danger"
         role="alert"
         in:appear
       >

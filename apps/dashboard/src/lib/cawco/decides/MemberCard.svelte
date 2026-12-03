@@ -10,7 +10,9 @@
   import { decidesWords } from "@cawco/core/words/decides";
   import type { Snippet } from "svelte";
   import { elevatedVariants, rise } from "#lib/components/ui/elevated/index.js";
+  import { EmptyState } from "#lib/components/ui/empty/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
+  import { IconTransfer } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { cn } from "#lib/utils.js";
   import type { Facts } from "./decides.svelte";
@@ -119,7 +121,7 @@
   <p
     class={[
       "ps-(--stand-in) text-pretty wrap-anywhere type-meta",
-      facts?.attention ? "text-orange" : "text-tx-2",
+      facts?.attention ? "text-caution" : "text-tx-2",
     ]}
   >
     {#if parked && facts?.text}
@@ -135,13 +137,13 @@
     {#if tiles}
       {@render tiles()}
     {:else}
-      <p
-        class="rounded-sm border border-dashed border-ui-2 px-space-3 py-space-4 text-center text-pretty text-tx-2 type-meta"
-      >
-        {project === null
+      <EmptyState
+        icon={IconTransfer}
+        inline
+        title={project === null
           ? decidesWords.holdsNothingFleet
           : said.holdsNothing(project)}
-      </p>
+      />
     {/if}
   </div>
 </article>

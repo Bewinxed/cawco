@@ -270,7 +270,7 @@
   {@const problem = problemOf(row)}
   {#if problem}
     <p
-      class="m-0 type-meta text-red text-pretty"
+      class="m-0 type-meta text-danger text-pretty"
       data-problem
       role="alert"
       transition:unfold
@@ -716,7 +716,7 @@
         <p class="m-0 me-auto min-w-0 type-meta text-tx-2 text-pretty">
           {decidesWords.fromNowOn}
           {#if setup.tried && count > 0}
-            <span class="text-red"> {decidesWords.toFix(count)}</span>
+            <span class="text-danger"> {decidesWords.toFix(count)}</span>
           {/if}
         </p>
         <div class="flex flex-none items-center gap-space-2">
@@ -761,12 +761,16 @@
         </div>
       </div>
       {#if member !== null && isAgent && member.delegateType}
-        <a
-          class="self-end type-meta text-accent underline-offset-2 can-hover:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid rounded-xs"
+        <Button
+          class="self-end"
           href="/config/delegate-types/{encodeURIComponent(
             member.delegateType
-          )}">{decidesWords.openType}</a
-        >
+          )}"
+          label={decidesWords.openType}
+          pad="none"
+          size="xs"
+          variant="link"
+        />
       {/if}
       {#if member !== null && !member.builtIn && !BUILT_IN_MEMBERS.some((builtIn) => builtIn === member.id)}
         <div class="border-t border-ui pt-space-2">
