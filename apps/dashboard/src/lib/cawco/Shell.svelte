@@ -1592,9 +1592,9 @@
            past the screen); with a conversation in front the bar
            floats over the group's own tab row and takes only its two
            controls' touches. Hosting the tabs, the bar is the shelf they
-           stand on: two steps below the transcript and one below an
-           unchosen tab, so the chosen tab (a sheet in the transcript's own
-           surface) reads as the page it opens. The hairline sits in the
+           stand on: a level above the page, an unchosen tab recessed a
+           step below it and the chosen tab in the transcript's own ground
+           (tab-strips), so it reads as the page it opens. The hairline sits in the
            bar's bottom pixel, where the sheet ends and covers it. The shelf
            is the wide bar's alone (`desk:` with `not-coarse:` or
            `not-portrait:`); anywhere else the bar draws no ground of its
