@@ -62,6 +62,7 @@
     BarMenu,
   } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconArchive,
@@ -276,15 +277,14 @@
           bind:value={draft}
         />
       {:else}
-        <button
+        <EditTrigger
           data-slot="name"
-          class="block max-w-full cursor-text overflow-hidden rounded-xs border border-transparent press-tint bg-transparent px-space-1 text-start text-ellipsis text-inherit transition-[background-color] duration-(--duration-fast) ease-out font-inherit select-none hover:bg-ui focus-visible:-outline-offset-2"
+          look="heading"
           onclick={editName}
           title="Rename {project.name}"
-          type="button"
         >
           {project.name}
-        </button>
+        </EditTrigger>
       {/if}
     </h1>
     <!-- The place, a bare BarItem outside the glass: its machine's mark in its linear face, or

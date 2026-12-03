@@ -27,6 +27,7 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { folderRawFile } from "../project-tasks";
 
   let {
@@ -102,11 +103,10 @@
           data-slot="who"
           class="mark-line flex min-w-0 items-center gap-space-2"
         >
-          <span
-            data-slot="mark"
-            aria-hidden="true"
-            class="grid size-6.5 flex-none place-items-center rounded-xs bg-ui type-meta font-medium text-tx"
-            data-box>{handle.slice(0, 1).toUpperCase()}</span
+          <IconTile data-slot="mark" aria-hidden="true" data-box
+            ><span class="type-meta font-medium text-tx"
+              >{handle.slice(0, 1).toUpperCase()}</span
+            ></IconTile
           >
           <span
             class="min-w-0 overflow-clip type-label text-ellipsis whitespace-nowrap text-tx"

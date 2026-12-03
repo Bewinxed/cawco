@@ -45,6 +45,7 @@
   import { readDecision } from "#lib/cawco/decisions/decisions-api.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import {
     TabItem,
     Tabs,
@@ -474,18 +475,16 @@
         </form>
       {:else}
         <h2 data-slot="title" class="m-0 type-title">
-          <button
-            class="select-none block w-(--title-w) -mx-space-1 p-space-1 rounded-sm type-title text-tx text-start text-balance hover:enabled:bg-ui press-tint focus-inset"
+          <EditTrigger
             disabled={!shown}
+            look="title"
             onclick={() => {
               titleDraft = shown?.title ?? "";
             }}
-            style:--title-w="calc(100% + var(--spacing-space-1) * 2)"
             title="Edit the title"
-            type="button"
           >
             {shown?.title ?? summary?.title ?? ""}
-          </button>
+          </EditTrigger>
         </h2>
       {/if}
       <RowFault again={saveTitle} reason={titleProblem} />

@@ -459,7 +459,6 @@
 :where(.after\:bg-tx-2)::after,
 :where(.after\:bg-ui)::after,
 :where(.after\:border)::after,
-:where(.after\:border-ui)::after,
 :where(.after\:border-ui-2)::after,
 :where(.after\:content-rest)::after,
 :where(.after\:duration-\(--duration-base\))::after,

@@ -45,7 +45,7 @@
         />
         <bdi
           data-slot="path"
-          class="min-w-0 overflow-clip font-(family-name:--font-mono) text-sm text-ellipsis whitespace-nowrap"
+          class="min-w-0 overflow-clip type-code text-ellipsis whitespace-nowrap"
           >{path}</bdi
         >
       </a>

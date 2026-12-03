@@ -11,6 +11,10 @@
   import { commonWords } from "@cawco/core/words/common";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Badge, type BadgeVariant } from "#lib/components/ui/badge/index.js";
+  import {
+    above,
+    elevatedVariants,
+  } from "#lib/components/ui/elevated/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconError } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -125,6 +129,9 @@
     Done: "done",
     Failed: "fail",
   };
+
+  /** A session's card, a panel on the ladder (ui/elevated). */
+  const sessionLevel = above("panel");
 </script>
 
 <div
@@ -237,7 +244,13 @@
           <li>
             <a
               data-slot="session"
-              class="flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 rounded-sm bg-bg-2 text-tx no-underline hover:bg-ui mark-line press-tint focus-inset"
+              data-level={sessionLevel}
+              class={elevatedVariants({
+                look: "inset",
+                press: true,
+                class:
+                  "flex flex-wrap items-center gap-space-2 py-space-2 px-space-3 text-tx no-underline mark-line focus-inset",
+              })}
               href={rowHref(attempt.instanceId)}
               onclick={(event) => {
                 event.preventDefault();
