@@ -16,25 +16,34 @@
  */
 
 import type {
+  Account,
+  AccountForecast,
+  ProviderForecast,
+  WindowForecast,
+} from "@cawco/core/accounts";
+import type {
   FindAnswer,
   FindConversation,
   FindResult,
 } from "@cawco/core/find";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import type { InstanceRow, WorkItemSummary } from "@cawco/core/protocol";
-import { MINUTE_MS } from "@cawco/core/time";
+import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import type { ClaudeLimits } from "@cawco/core/usage/types";
 import { hubPath } from "@cawco/hub/client";
 import { idOf, seedSidebar } from "#lib/cawco/sidebar-fixture.js";
 import {
   holdActivities,
   takePermissionRequest,
 } from "#lib/cawco/stores/asks.svelte.js";
+import { accountsState } from "#lib/cawco/stores/accounts.svelte.js";
 import { patchBoardRows } from "#lib/cawco/stores/board.svelte.js";
 import {
   session,
   sessionsState,
   takePulseFrame,
 } from "#lib/cawco/stores/sessions.svelte.js";
+import { adoptUsageLimits } from "#lib/cawco/stores/usage.svelte.js";
 import { takeWorkItem } from "#lib/cawco/stores/work-items.svelte.js";
 import { admit, left } from "#lib/cawco/transcript/tray.svelte.js";
 import type { Message } from "#lib/cawco/types.js";
@@ -59,7 +68,7 @@ export const SESSIONS = {
 } as const;
 
 /** The asking session's delegates. */
-const DELEGATES = {
+export const DELEGATES = {
   /** At work: its card stands in the conversation. */
   working: idOf(30),
   /** Asking me to run a command on nimbus-build-02. */
@@ -511,8 +520,153 @@ const CHIP_PLAN = {
   ],
 };
 
+
+/**
+ * The fleet's two Claude accounts and where their limits stand, as the
+ * hub's accounts read, its forecast and its usage frame would say them:
+ * Studio (a Max plan) carries your new sessions for the next 2h 10m, its
+ * 5-hour window 64% used and its week 41%; then Work takes over, its
+ * 5-hour window 18% used and its week 73%. The usage strip reads these
+ * (UsageMeter), so it shows real rings rather than "Reading limits…".
+ */
+const ACCOUNTS = {
+  studio: "acc-studio",
+  work: "acc-work",
+} as const;
+
+const account = (
+  id: string,
+  label: string,
+  email: string,
+  hue: Account["hue"],
+  order: number
+): Account => ({
+  atPlanLimit: "move",
+  createdAt: Date.now() - 90 * 24 * HOUR_MS,
+  email,
+  hue,
+  id,
+  identity: { email, organization: label, orgId: `org-${id}` },
+  kind: "subscription",
+  label,
+  neverBackup: false,
+  order,
+  provider: "anthropic",
+  reservePct: 90,
+  sessionReservePct: 80,
+});
+
+/** One of an account's windows, `used` percent, resetting `inMs` from now. */
+const windowOf = (
+  kind: "session" | "weekly_all",
+  used: number,
+  inMs: number
+): WindowForecast => ({
+  group: kind === "session" ? "session" : "weekly",
+  kind,
+  pace: null,
+  resetsAt: new Date(Date.now() + inMs).toISOString(),
+  scopeLabel: null,
+  utilization: used,
+});
+
+const accountForecast = (
+  accountId: string,
+  session: number,
+  week: number,
+  resetIn: number
+): AccountForecast => ({
+  accountId,
+  bindingWindow: { kind: "session", scopeLabel: null },
+  lastSeenAt: Date.now() - 2 * MINUTE_MS,
+  windows: [
+    windowOf("session", session, resetIn),
+    windowOf("weekly_all", week, 3 * 24 * HOUR_MS),
+  ],
+});
+
+const forecast = (): ProviderForecast => {
+  const now = Date.now();
+  const handover = now + 2 * HOUR_MS + 10 * MINUTE_MS;
+  return {
+    provider: "anthropic",
+    accounts: [
+      accountForecast(ACCOUNTS.studio, 64, 41, 2 * HOUR_MS + 40 * MINUTE_MS),
+      accountForecast(ACCOUNTS.work, 18, 73, 4 * HOUR_MS),
+    ],
+    yours: [
+      { accountId: ACCOUNTS.studio, from: now, to: handover },
+      { accountId: ACCOUNTS.work, from: handover, to: now + 5 * HOUR_MS },
+    ],
+    delegates: [
+      { accountId: ACCOUNTS.work, from: now, to: now + 5 * HOUR_MS },
+    ],
+  };
+};
+
+/** An account's limits as the usage frame brings them. */
+const limits = (session: number, week: number): ClaudeLimits => ({
+  error: null,
+  errorKind: null,
+  extraUsage: null,
+  fetchedAt: Date.now() - 2 * MINUTE_MS,
+  stale: false,
+  subscription: "max",
+  windows: [
+    {
+      group: "session",
+      isActive: true,
+      kind: "session",
+      percent: session,
+      resetsAt: new Date(Date.now() + 2 * HOUR_MS).toISOString(),
+      scopeLabel: null,
+      severity: "normal",
+    },
+    {
+      group: "weekly",
+      isActive: true,
+      kind: "weekly_all",
+      percent: week,
+      resetsAt: new Date(Date.now() + 3 * 24 * HOUR_MS).toISOString(),
+      scopeLabel: null,
+      severity: "normal",
+    },
+  ],
+});
+
+/** Writes the accounts and their limits into the stores the usage strip reads. */
+function seedUsage(): void {
+  accountsState.accounts = {
+    access: [],
+    accounts: [
+      account(ACCOUNTS.studio, "Studio", "studio@northwind.dev", "amber", 0),
+      account(ACCOUNTS.work, "Work", "work@northwind.dev", "blue", 1),
+    ],
+    bench: [],
+    catalogFaults: [],
+    catalogs: [],
+    codexLeaving: [],
+    codexSignins: [],
+    credit: [],
+    pending: [],
+    readings: [],
+    rebalances: [],
+    routing: [],
+    signins: [],
+  };
+  adoptUsageLimits({
+    claude: [
+      { accountId: ACCOUNTS.studio, limits: limits(64, 41) },
+      { accountId: ACCOUNTS.work, limits: limits(18, 73) },
+    ],
+    openCodeGo: [],
+    antigravity: [],
+  });
+}
+
 /** What the stand-in hub answers, by path. */
 const ANSWERS: Record<string, () => unknown> = {
+  [hubPath(hub.api.accounts.forecast)]: forecast,
   [hubPath(hub.api.find)]: () => FIND,
   [hubPath(hub.api["work-items"]({ id: CHANGED_IN }))]: () => WORK[0],
   [hubPath(
@@ -588,6 +742,7 @@ export function seedParts(): void {
   seeded = true;
   standInHub();
   seedSidebar();
+  seedUsage();
 
   const asking = session(SESSIONS.asking);
   asking.machineId = BUILD;
