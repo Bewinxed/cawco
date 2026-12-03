@@ -26,30 +26,23 @@ import { sentByReader } from "./recall";
 interface DeckPlace {
   card: HTMLElement;
   o: number;
-  s: number;
   x: number;
 }
 
 /**
  * Where each of the pill's buttons stands in the deck they fold into
- * while the wheel is up, read before anything is written: Send in front,
- * where it is; each one behind it slid toward it until it peeks out by
- * `--spacing-space-1`, a step smaller (`--c-deck-scale`), whole, so its edge
- * reads behind the one in front and nothing behind it shows through. With
- * reduced motion nothing slides: the ones behind fade out, and the deck is
- * Send alone. Returns each button's place, and where the deck starts
- * (`deck`) and where its first button stands now (`start`), from the
- * shell's inline start.
+ * while the wheel is up, read before anything is written: Send where it
+ * is, the one glyph the slot shows; each one before it slides under Send
+ * as it fades out, so nothing of it shows behind Send once folded. With
+ * reduced motion nothing slides: the ones behind fade out where they
+ * stand. Returns each button's place, and where the deck starts (`deck`,
+ * Send's leading edge) and where its first button stands now (`start`),
+ * from the shell's inline start.
  */
-const DECK_SCALE = 0.94;
-
 function foldDeck(
   row: HTMLElement,
   from: number
 ): { deck: number; start: number; places: DeckPlace[] } {
-  const style = getComputedStyle(row);
-  const peek = Number.parseFloat(style.getPropertyValue("--spacing-space-1"));
-  const scale = DECK_SCALE;
   const cards = [...row.children]
     .filter((card): card is HTMLElement => card instanceof HTMLElement)
     .map((card) => ({ card, box: card.getBoundingClientRect() }))
@@ -61,24 +54,15 @@ function foldDeck(
     return { deck: none, start: none, places: [] };
   }
   const slide = motionOk.current;
-  let { left } = front.box;
-  // On the device's pixel grid, so each peeking edge is drawn whole, not
-  // smeared across two pixels at a fraction of its contrast.
-  const grid = window.devicePixelRatio || 1;
-  const places = cards.map(({ card, box }, i) => {
-    const s = slide ? scale ** i : 1;
-    // Its leading edge one peek past the edge of the one in front.
-    const edge = Math.round((front.box.left - i * peek) * grid) / grid;
-    const x = slide
-      ? edge + (box.width * s) / 2 - (box.left + box.width / 2)
-      : 0;
-    if (slide) {
-      left = Math.min(left, edge);
-    }
-    return { card, x, s, o: slide ? 1 : Number(i === 0) };
-  });
-  const first = (cards.at(-1)?.box.left ?? left) - from;
-  return { deck: left - from, start: slide ? first : left - from, places };
+  const centre = front.box.left + front.box.width / 2;
+  const places = cards.map(({ card, box }, i) => ({
+    card,
+    x: slide ? centre - (box.left + box.width / 2) : 0,
+    o: Number(i === 0),
+  }));
+  const deck = front.box.left - from;
+  const first = (cards.at(-1)?.box.left ?? front.box.left) - from;
+  return { deck, start: slide ? first : deck, places };
 }
 
 /** What the session being written to holds, as the sessions store reads it. */
@@ -290,8 +274,8 @@ export class ComposerRecall {
   };
 
   /**
-   * The buttons slide together into the deck on the wheel's own growth:
-   * its --duration-slow on the drawer curve. Transform and opacity only, by the
+   * The buttons slide under Send on the wheel's own growth, fading as they
+   * go: its --duration-slow on the drawer curve. Translate and opacity only, by the
    * Web Animations API, so the buttons' own transitions stay theirs.
    */
   #deckIn(places: DeckPlace[], from: number, to: number): void {
@@ -301,38 +285,17 @@ export class ComposerRecall {
       easing: CURVE.drawer,
       fill: "forwards",
     } as const;
-    const runs = places.map(({ card, x, s, o }) =>
+    const runs = places.map(({ card, x, o }) =>
       card.animate(
         [
-          { translate: "0 0", scale: "1", opacity: 1 },
-          { translate: `${x.toFixed(2)}px 0`, scale: String(s), opacity: o },
+          { translate: "0 0", opacity: 1 },
+          { translate: `${x.toFixed(2)}px 0`, opacity: o },
         ],
         timing
       )
     );
-    const stack = { places, runs, start: from };
-    this.#decked = stack;
+    this.#decked = { places, runs, start: from };
     this.#deckSlide = { from, to, run: runs.at(-1) ?? null };
-    // Landed, each card stands where it is as its own style, not held by a
-    // motion: a held motion's layer is drawn at full size and scaled, which
-    // smears each card's 1px edge across two pixels; standing, it is drawn
-    // at its size, its edge whole.
-    runs[0]?.finished.then(
-      () => {
-        if (this.#decked !== stack) {
-          return;
-        }
-        // Its own end, written out (WebKit's commitStyles() has written a
-        // finished motion's start).
-        for (const [i, { card, x, s, o }] of places.entries()) {
-          card.style.translate = `${x.toFixed(2)}px 0`;
-          card.style.scale = String(s);
-          card.style.opacity = String(o);
-          runs[i]?.cancel();
-        }
-      },
-      () => undefined
-    );
   }
 
   /**
@@ -353,7 +316,6 @@ export class ComposerRecall {
       const style = getComputedStyle(card);
       return {
         translate: style.translate,
-        scale: style.scale,
         opacity: Number(style.opacity),
       };
     });
@@ -361,7 +323,7 @@ export class ComposerRecall {
       run.cancel();
     }
     for (const { card } of was.places) {
-      for (const property of ["translate", "scale", "opacity"]) {
+      for (const property of ["translate", "opacity"]) {
         card.style.removeProperty(property);
       }
     }
@@ -369,7 +331,7 @@ export class ComposerRecall {
       return;
     }
     const runs = was.places.map(({ card }, i) =>
-      card.animate([from[i], { translate: "0 0", scale: "1", opacity: 1 }], {
+      card.animate([from[i], { translate: "0 0", opacity: 1 }], {
         duration: ms,
         easing: CURVE.drawer,
       })
