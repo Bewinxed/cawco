@@ -1,0 +1,448 @@
+/**
+ * A fleet shaped like the product's, written into the stores the sidebar
+ * reads as the hub's first read and its frames would write them (the
+ * client's `adoptInstances`, `takePulse`, `takePermissionRequest`), for
+ * the sidebar's states file (sidebar-live.svelte) and the design board's
+ * Sidebar section, which draws that file's frames.
+ *
+ * Four projects across three areas, one with a long name; three machines,
+ * nimbus-build-02 away; sessions in every state the rail draws (working,
+ * thinking, needs you, your turn unread and read, failed, on a machine
+ * that is away), one with delegates under it (working, thinking, done,
+ * failed, and two older ones folded into its "older" row), older sessions
+ * in Recent's Older and behind the board (the hub's stored rows), and one
+ * conversation open in front.
+ */
+
+import type { PermissionRequestFrame } from "@cawco/core/frames";
+import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { page } from "$app/state";
+import { startAreas } from "./home/areas.svelte";
+import { grouping, runningPath } from "./home/grouping.svelte";
+import { standSocket } from "./hub/socket.svelte";
+import type { ProjectRow } from "./projects";
+import { holdActivities, takePermissionRequest } from "./stores/asks.svelte";
+import {
+  adoptRows,
+  boardState,
+  holdMachines,
+  holdOlderRows,
+  type Machine,
+  takePulse,
+} from "./stores/board.svelte";
+import { projectsState } from "./stores/projects.svelte";
+import { workspace } from "./workspace/workspace.svelte";
+
+const STUDIO = "m-studio-mac";
+const BUILD = "m-build-box";
+const NIMBUS = "m-nimbus-build-02";
+
+/** A machine as the hub lists it, its fleet in sync. */
+const machine = (
+  machineId: string,
+  hostname: string,
+  os: string,
+  status: "online" | "offline",
+  now: number
+): Machine => ({
+  auth: "authenticated",
+  fleetSync: { state: "acked", generation: 41, sentAt: now, at: now },
+  hostname,
+  joinedAt: now - 60 * DAY_MS,
+  machineId,
+  os,
+  pausedUntil: null,
+  pauseStopped: null,
+  status,
+});
+
+const AREAS = [
+  { id: "area-cawco", name: "CawCo", position: 0 },
+  { id: "area-clients", name: "Clients", position: 1 },
+  { id: "area-research", name: "Research", position: 2 },
+];
+
+const PROJECTS: [id: string, name: string, area: string, machine: string][] = [
+  ["p-cockpit", "cockpit", "area-cawco", BUILD],
+  ["p-landing", "caw-landing", "area-cawco", STUDIO],
+  [
+    "p-northwind",
+    "Northwind onboarding and billing migration",
+    "area-clients",
+    BUILD,
+  ],
+  ["p-evals", "agent-evals", "area-research", NIMBUS],
+];
+
+/** A project as `/api/projects` answers it, its one checkout on `machineId`. */
+const project = (
+  [id, name, areaId, machineId]: (typeof PROJECTS)[number],
+  now: number
+): ProjectRow => {
+  const createdAt = new Date(now - 40 * DAY_MS).toISOString();
+  return {
+    account: null,
+    accountAtLimit: "wait",
+    areaId,
+    cawHarness: "claude",
+    cawModel: null,
+    conversationInstanceId: null,
+    createdAt,
+    eventsOn: true,
+    id,
+    lands: "main",
+    lfsConnection: null,
+    lfsUrl: null,
+    links: [],
+    name,
+    places: [
+      {
+        createdAt,
+        found: true,
+        id: `${id}-place`,
+        isPrimary: true,
+        kind: "checkout",
+        locateTo: null,
+        machineId,
+        made: false,
+        missing: false,
+        path: `/srv/${id.slice(2)}`,
+        projectId: id,
+        within: [],
+      },
+    ],
+    primaryPlaceId: `${id}-place`,
+  };
+};
+
+/** A session's id: a uuid with `n` at its end. */
+const idOf = (n: number) =>
+  `51deb0a2-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+/** The conversation open in front: its row takes the selection. */
+const OPEN_SESSION = idOf(1);
+
+/** What a session is doing, as its rows and frames say it. */
+type Doing =
+  | "working"
+  | "thinking"
+  | "needs"
+  | "yours"
+  | "read"
+  | "failed"
+  | "away"
+  | "stopped";
+
+interface Seed {
+  /** How long ago the person last wrote to it. */
+  ago: number;
+  doing: Doing;
+  n: number;
+  project: string;
+  title: string;
+}
+
+const SESSIONS: Seed[] = [
+  {
+    n: 1,
+    title: "Move the sidebar onto the kit's row grid and glyphs",
+    project: "p-cockpit",
+    doing: "working",
+    ago: 6 * MINUTE_MS,
+  },
+  {
+    n: 2,
+    title: "Why does the hub's migration check refuse a nightly branch",
+    project: "p-cockpit",
+    doing: "needs",
+    ago: 3 * MINUTE_MS,
+  },
+  {
+    n: 3,
+    title: "Cut the hero video to six seconds and caption it in four languages",
+    project: "p-landing",
+    doing: "thinking",
+    ago: 14 * MINUTE_MS,
+  },
+  {
+    n: 4,
+    title: "Checkout returns 404 after payment",
+    project: "p-northwind",
+    doing: "yours",
+    ago: 38 * MINUTE_MS,
+  },
+  {
+    n: 5,
+    title: "Reconcile the ledger export",
+    project: "p-northwind",
+    doing: "failed",
+    ago: 2 * HOUR_MS,
+  },
+  {
+    n: 6,
+    title: "Nightly eval run on the long-context suite",
+    project: "p-evals",
+    doing: "away",
+    ago: 5 * HOUR_MS,
+  },
+  {
+    n: 7,
+    title: "Usage tracker cleanup",
+    project: "p-cockpit",
+    doing: "read",
+    ago: DAY_MS + 2 * HOUR_MS,
+  },
+  {
+    n: 8,
+    title: "Pricing page copy pass",
+    project: "p-landing",
+    doing: "read",
+    ago: DAY_MS + 5 * HOUR_MS,
+  },
+  {
+    n: 9,
+    title: "Pi sign-in flow",
+    project: "p-cockpit",
+    doing: "stopped",
+    ago: 8 * DAY_MS,
+  },
+];
+
+/** A session's row as the hub files it. */
+function rowOf(seed: Seed, now: number): InstanceRow {
+  const [, name, , machineId] =
+    PROJECTS.find(([key]) => key === seed.project) ?? PROJECTS[0];
+  const live = ["working", "thinking", "needs"].includes(seed.doing);
+  const ended = live ? null : now - seed.ago + 4 * MINUTE_MS;
+  const id = idOf(seed.n);
+  const status = ((): InstanceRow["status"] => {
+    switch (seed.doing) {
+      case "failed":
+        return "error";
+      case "away":
+        return "unknown";
+      case "read":
+      case "stopped":
+        return "sleeping";
+      case "working":
+      case "thinking":
+      case "needs":
+      case "yours":
+        return "running";
+      default:
+        return seed.doing satisfies never;
+    }
+  })();
+  return {
+    id,
+    cwd: `/srv/${name}`,
+    harness: "claude",
+    kind: "mainline",
+    mayStart: ["any"],
+    startingSet: null,
+    launchDir: "known",
+    machineId,
+    sessionId: id,
+    status,
+    origin: "person",
+    projectId: seed.project,
+    title: seed.title,
+    createdAt: now - seed.ago - HOUR_MS,
+    wroteAt: now - seed.ago,
+    updatedAt: now - seed.ago + 4 * MINUTE_MS,
+    turnEndedAt: ended,
+    // Your turn on an unread row: it ended a turn the person has not opened.
+    seenAt: seed.doing === "yours" || ended === null ? null : ended + MINUTE_MS,
+    lastError:
+      seed.doing === "failed"
+        ? "The export ran out of memory at 2.1 GB, on row 418,204"
+        : null,
+  };
+}
+
+/** The open session's delegates (working, thinking, done, failed, and two older), each with what it is doing. */
+function delegatesOf(
+  parent: InstanceRow,
+  now: number
+): { doing: Doing; row: InstanceRow }[] {
+  const under: [n: number, title: string, doing: Doing, ago: number][] = [
+    [20, "Find every hand-rolled row recipe in the rail", "working", 4],
+    [21, "Read the kit's lead grid and its tokens", "thinking", 5],
+    [22, "Check the rail at 390 in both schemes", "read", 9],
+    [23, "Rebuild the session row on the lead grid", "failed", 12],
+    [24, "Map the stores the rail reads", "stopped", 3 * 24 * 60],
+    [25, "List what the sidebar draws by hand", "stopped", 3 * 24 * 60 + 5],
+  ];
+  return under.map(([n, title, doing, minutes]) => ({
+    doing,
+    row: {
+      ...rowOf(
+        { n, title, doing, project: parent.projectId ?? "", ago: 0 },
+        now
+      ),
+      origin: "delegate",
+      parentInstanceId: parent.id,
+      wroteAt: null,
+      createdAt: now - minutes * MINUTE_MS,
+      updatedAt: now - minutes * MINUTE_MS,
+      turnEndedAt:
+        doing === "working" || doing === "thinking"
+          ? null
+          : now - minutes * MINUTE_MS,
+      lastError:
+        doing === "failed"
+          ? "The type check failed in SessionRow.svelte"
+          : null,
+    },
+  }));
+}
+
+/** Sessions the board no longer lists, as the hub holds them behind its stored transcripts. */
+function olderOf(now: number): InstanceRow[] {
+  const top = rowOf(
+    {
+      n: 40,
+      title: "Move invoices to the new ledger",
+      project: "p-northwind",
+      doing: "stopped",
+      ago: 4 * DAY_MS,
+    },
+    now
+  );
+  return [
+    { ...top, status: "stopped" },
+    ...["Port the invoice schema", "Check totals against last quarter"].map(
+      (title, k): InstanceRow => ({
+        ...rowOf(
+          {
+            n: 41 + k,
+            title,
+            project: "p-northwind",
+            doing: "stopped",
+            ago: 4 * DAY_MS,
+          },
+          now
+        ),
+        origin: "delegate",
+        parentInstanceId: top.id,
+        wroteAt: null,
+      })
+    ),
+  ];
+}
+
+/** The daemon's word on a session this page follows no stream of, its last move at `at`. */
+const pulse = (instanceId: string, doing: Doing, at: number): SessionPulse => ({
+  activity: doing === "working" || doing === "thinking" ? "working" : "idle",
+  at,
+  busy: doing === "working" || doing === "thinking",
+  // Thinking: in its turn, inside no tool.
+  currentTool:
+    doing === "working"
+      ? { name: "Edit", glance: "SessionRow.svelte", toolId: "toolu_rail_01" }
+      : null,
+  instanceId,
+  runningSubagents: 0,
+});
+
+/** The ask the session that needs you waits on. */
+const ask = (instanceId: string, now: number): PermissionRequestFrame => ({
+  kind: "permission_request",
+  instanceId,
+  requestId: "sidebar-ask-1",
+  harness: "claude",
+  input: { command: "bun run check:migrations --branch nightly" },
+  toolName: "Bash",
+  raisedAt: now - 2 * MINUTE_MS,
+  presentation: {
+    asker: "cockpit",
+    changes: [],
+    fields: [],
+    summary: "Run the migration check against the nightly branch",
+  },
+});
+
+let seeded = false;
+
+/**
+ * Writes the fleet into the stores, once a page: the hub reached, the
+ * machines, projects and areas read, the board's rows and the older ones,
+ * each session's pulse and the one ask, and the open conversation.
+ */
+export function seedSidebar(): void {
+  if (seeded) {
+    return;
+  }
+  seeded = true;
+  const now = Date.now();
+  // No hub stands behind a states file: the page stands on a bench whose
+  // hub takes every command and answers none, so the rail reads the hub as
+  // reached and its rows as live.
+  standSocket({ control: () => null, hub: () => undefined, spawn: null });
+  holdMachines([
+    machine(STUDIO, "studio-mac", "darwin", "online", now),
+    machine(BUILD, "build-box", "linux", "online", now),
+    machine(NIMBUS, "nimbus-build-02", "linux", "offline", now),
+  ]);
+  projectsState.projects = PROJECTS.map((one) => project(one, now));
+  projectsState.projectsRead = true;
+  // The areas, through the bench's own seam (areas.svelte `startAreas`).
+  startAreas();
+  const areas = window.__cawcoDebug?.areas;
+  if (areas) {
+    areas.areas = AREAS;
+    areas.read = true;
+  }
+
+  const tops = SESSIONS.map((seed) => rowOf(seed, now));
+  const open = tops.find((row) => row.id === OPEN_SESSION);
+  const delegates = open ? delegatesOf(open, now) : [];
+  const rows = [
+    ...tops.map((row) =>
+      row.id === OPEN_SESSION ? { ...row, runningDelegates: 2 } : row
+    ),
+    ...delegates.map((one) => one.row),
+  ];
+  const moved = adoptRows(rows);
+  if (moved) {
+    holdActivities(moved);
+  }
+  const older = holdOlderRows(olderOf(now));
+  if (older) {
+    holdActivities(older);
+  }
+  boardState.fleetRead = true;
+  boardState.liveRead = true;
+
+  // A machine pulses the sessions it runs: when each last moved.
+  for (const row of rows) {
+    const seed = SESSIONS.find((one) => idOf(one.n) === row.id);
+    const doing =
+      seed?.doing ?? delegates.find((one) => one.row.id === row.id)?.doing;
+    if (row.status === "running" && doing) {
+      const at =
+        doing === "working" || doing === "thinking"
+          ? now - MINUTE_MS
+          : Number(row.turnEndedAt ?? row.wroteAt ?? now);
+      takePulse(row.id, pulse(row.id, doing, at));
+    }
+  }
+  const needs = SESSIONS.find((seed) => seed.doing === "needs");
+  if (needs) {
+    takePermissionRequest(ask(idOf(needs.n), now));
+  }
+
+  // The open conversation, in front: the rail marks its row.
+  Object.assign(page, {
+    url: new URL(
+      `/session/${OPEN_SESSION}`,
+      globalThis.location?.origin ?? "http://localhost/"
+    ),
+  });
+  workspace.reveal(OPEN_SESSION);
+  // cockpit's running sessions out under its row in Projects.
+  if (grouping.folded(runningPath("p-cockpit"))) {
+    grouping.toggle(runningPath("p-cockpit"));
+  }
+}

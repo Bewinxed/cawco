@@ -35,6 +35,7 @@ const MODULES = import.meta.glob<StatesFile>(
     "../components/ui/**/*.stories.ts",
     "../cawco/transcript/InlineBlock.stories.ts",
     "../cawco/empty-figures/*.stories.ts",
+    "../cawco/Sidebar.stories.ts",
   ],
   { eager: true }
 );
@@ -44,6 +45,7 @@ const SOURCES = import.meta.glob<string>(
     "../components/ui/**/*.stories.ts",
     "../cawco/transcript/InlineBlock.stories.ts",
     "../cawco/empty-figures/*.stories.ts",
+    "../cawco/Sidebar.stories.ts",
   ],
   { eager: true, import: "default", query: "?raw" }
 );
@@ -203,6 +205,10 @@ export const GROUPS: { title: string; families: Family[] }[] = [
       { file: "components/ui/row/row.stories.ts", fill: true },
       { file: "components/ui/kbd/kbd.stories.ts" },
     ],
+  },
+  {
+    title: "The app's sidebar",
+    families: [{ file: "cawco/Sidebar.stories.ts", wide: true }],
   },
   {
     title: "Picks in a reply",
