@@ -22,5 +22,5 @@
 {:else}
   <pre
     data-slot="text"
-    class="m-0 font-mono text-sm wrap-anywhere whitespace-pre-wrap text-tx">{content}</pre>
+    class="m-0 type-code wrap-anywhere whitespace-pre-wrap text-tx">{content}</pre>
 {/if}

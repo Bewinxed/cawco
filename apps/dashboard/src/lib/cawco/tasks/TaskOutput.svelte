@@ -27,6 +27,7 @@
    * file row out where the surface already heads it with the path (the file
    * card, FolderFile); a plain file keeps its row, Open being all it has.
    */
+  import { Button } from "#lib/components/ui/button/index.js";
   import tasksOutputMarkdownBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown.bones.json";
   import tasksOutputMarkdownCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown-compact.bones.json";
   import tasksOutputPostBones from "#lib/components/ui/skeleton/bones/tasks-output-post.bones.json";
@@ -190,16 +191,18 @@
         title={path}>{compact ? name : path}</bdi
       >
       {#if kind === "file"}
-        <a
-          class="inline-flex flex-none items-center gap-space-1 h-space-6 px-space-2 rounded-sm type-label text-tx no-underline hover:bg-ui mark-line press-tint focus-inset"
+        <Button
+          class="flex-none"
           data-box
           {href}
           rel="noopener"
+          size="xs"
           target="_blank"
+          variant="ghost"
         >
           <span>{madeWords.open}</span>
-          <IconArrowUpRight data-task-output-glyph class="size-icon-sm" />
-        </a>
+          <IconArrowUpRight data-icon="inline-end" />
+        </Button>
       {/if}
     </figcaption>
   {/if}

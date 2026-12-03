@@ -323,22 +323,22 @@
 
 {#snippet attachment(one: ResultArtifact)}
   {@const Icon = GLYPH[one.kind]}
-  <a
+  <Button
     data-slot="attachment"
-    class="inline-flex items-center gap-space-1 max-w-(--attach-max-w) min-h-space-6 px-space-1 -mx-space-1 my-(--attach-my) rounded-sm type-label text-tx-2 no-underline hover:bg-ui hover:text-tx coarse:min-h-control-lg coarse:my-(--attach-my-coarse) press-tint focus-inset"
     href={hrefOf(one)}
     rel="noopener"
-    style:--attach-my="calc((1lh - var(--spacing-space-6)) / 2)"
-    style:--attach-my-coarse="calc((1lh - var(--spacing-control-lg)) / 2)"
-    style:--attach-max-w="calc(100% + var(--spacing-space-1) * 2)"
+    size="xs"
     target="_blank"
     title={titleOf(one)}
+    tone="quiet"
+    variant="ghost"
+    width="shrink"
   >
     <Icon class="flex-none size-icon-sm" />
     <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
       >{nameOf(one)}</span
     >
-  </a>
+  </Button>
 {/snippet}
 
 {#snippet checkList()}
@@ -397,19 +397,21 @@
             <Badge data-box variant="secondary"><span>Stopped</span></Badge>
           {/if}
         {/if}
-        <a
+        <Button
           aria-label="Open its session beside this task"
-          class="inline-flex flex-none items-center gap-space-1 ms-auto h-space-6 px-space-2 rounded-sm type-label text-tx no-underline hover:bg-ui hover:text-tx mark-line press-tint focus-inset"
+          class="ms-auto"
           data-box
           href={rowHref(from.instanceId)}
-          onclick={(event) => {
+          onclick={(event: MouseEvent) => {
             event.preventDefault();
             openBeside(from.instanceId, projectId, task.id);
           }}
+          size="xs"
+          variant="ghost"
         >
           <span>Open</span>
-          <IconArrowUpRight class="size-icon-sm" />
-        </a>
+          <IconArrowUpRight data-icon="inline-end" />
+        </Button>
       </div>
       {#if ended && newest?.endedHow}
         <p
@@ -481,17 +483,17 @@
             </p>
           {/if}
           {#if clipped || more}
-            <button
+            <Button
               data-slot="more"
               aria-expanded={more}
-              class="select-none flex-none ms-auto px-space-2 py-0 rounded-sm type-label text-tx underline underline-offset-2 hover:bg-ui hover:text-tx press-tint focus-inset"
+              class="ms-auto"
+              label={more ? "Less" : "More"}
               onclick={() => {
                 more = !more;
               }}
-              type="button"
-            >
-              {more ? "Less" : "More"}
-            </button>
+              size="xs"
+              variant="link"
+            />
           {/if}
         </div>
       </div>

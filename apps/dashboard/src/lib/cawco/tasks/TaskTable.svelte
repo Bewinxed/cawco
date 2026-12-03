@@ -12,6 +12,7 @@
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
@@ -260,24 +261,25 @@
                   }}
                 />
               {:else if column.getCanSort()}
-                <button
-                  class="select-none inline-flex items-center gap-space-1 -me-space-1 p-space-1 rounded-sm type-label tracking-caps uppercase text-tx-2 mark-line press-tint focus-inset"
+                <Button
+                  class="-me-space-1"
                   onclick={column.getToggleSortingHandler()}
-                  type="button"
+                  size="xs"
+                  tone="muted"
+                  variant="ghost"
                 >
-                  <span>{column.columnDef.header}</span>
+                  <span class="tracking-caps uppercase"
+                    >{column.columnDef.header}</span
+                  >
                   {#if sorted === "desc"}
                     <IconChevronDown
                       aria-hidden="true"
-                      class="size-icon-sm flex-none"
+                      data-icon="inline-end"
                     />
                   {:else if sorted === "asc"}
-                    <IconChevronUp
-                      aria-hidden="true"
-                      class="size-icon-sm flex-none"
-                    />
+                    <IconChevronUp aria-hidden="true" data-icon="inline-end" />
                   {/if}
-                </button>
+                </Button>
               {:else}
                 {column.columnDef.header}
               {/if}

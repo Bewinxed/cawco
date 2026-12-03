@@ -201,8 +201,7 @@
           class={[
             "absolute start-(--at) w-space-1 translate-x-(--keep) rounded-xs",
             nextRun && "-inset-y-space-1 bg-tx",
-            !nextRun && "inset-y-0",
-            !nextRun && (paused ? "bg-tx-2" : "bg-tx-2"),
+            !nextRun && "inset-y-0 bg-tx-2",
           ]}
           data-at={at / schedule.span}
           data-next={nextRun ? "" : undefined}

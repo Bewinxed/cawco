@@ -29,6 +29,7 @@
     stageLabel,
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArchive } from "#lib/icons.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
@@ -83,7 +84,7 @@
   let railOpen = $state(false);
   const railed = $derived(archived.length > 0);
   let railButton = $state<HTMLButtonElement | null>(null);
-  let foldButton = $state<HTMLButtonElement | null>(null);
+  let foldButton = $state<HTMLElement | null>(null);
   /** Opening or folding the rail swaps its control: the focus follows it. */
   async function setRail(opening: boolean) {
     railOpen = opening;
@@ -246,15 +247,15 @@
           label="Archived"
           {onopen}
         />
-        <button
+        <Button
           data-slot="rail-close"
-          bind:this={foldButton}
-          class="select-none press-tint min-h-control-sm rounded-sm border-none border-current bg-transparent p-space-1 type-meta text-tx-2 coarse:min-h-control-lg"
+          bind:ref={foldButton}
+          label="Fold the archive"
           onclick={() => setRail(false)}
-          type="button"
-        >
-          Fold the archive
-        </button>
+          size="sm"
+          tone="muted"
+          variant="ghost"
+        />
       </div>
     {:else}
       <!-- mark-line: the rail stacks its glyph above its word, set vertically; they share no line -->

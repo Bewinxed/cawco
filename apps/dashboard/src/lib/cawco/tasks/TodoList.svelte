@@ -15,6 +15,7 @@
   import type { Todo } from "#lib/cawco/project-tasks.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconPlus } from "#lib/icons.js";
@@ -193,16 +194,15 @@
         />
       </form>
     {:else}
-      <button
+      <EditTrigger
         data-slot="text"
-        class="select-none flex flex-auto items-baseline gap-space-2 min-w-0 p-space-1 rounded-xs type-body text-tx text-start hover:bg-ui data-done:text-tx-2 data-done:line-through data-done:decoration-ui-2 press-tint focus-inset"
+        look="todo"
         data-done={checked ? "" : undefined}
         onclick={() => {
           editing = ref;
           editText = todo.text;
         }}
         title="Edit this to-do"
-        type="button"
       >
         <span>{todo.text}</span>
         {#if todo.promoted}
@@ -210,7 +210,7 @@
             >→ {todo.promoted}</span
           >
         {/if}
-      </button>
+      </EditTrigger>
       <Button
         aria-label="Add a to-do under “{todo.text}”"
         class="flex-none"

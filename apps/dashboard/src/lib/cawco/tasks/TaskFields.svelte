@@ -1,6 +1,7 @@
 <script lang="ts">
   import RowFault from "#lib/cawco/RowFault.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { IconClose, IconPlus } from "#lib/icons.js";
@@ -104,15 +105,13 @@
               {@attach (node) => node.focus()}
             />
           {:else}
-            <button
+            <EditTrigger
               data-slot="shown"
-              class="select-none press-tint focus-inset min-w-0 flex-auto cursor-text rounded-sm border-none border-current bg-transparent px-space-2 py-space-1 type-body wrap-anywhere text-start text-tx hover:bg-ui"
               onclick={() => {
                 editing = key;
                 draft = said(value);
               }}
-              title="Edit {key}"
-              type="button">{said(value)}</button
+              title="Edit {key}">{said(value)}</EditTrigger
             >
             <Button
               data-drop
