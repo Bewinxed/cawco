@@ -33,7 +33,9 @@
     TWO_DIRECTIONS,
   } from "#lib/cawco/transcript/parked-fixtures.js";
   import { standOnPane } from "#lib/components/ui/elevated/index.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { hubThrough } from "#lib/platform/hub.js";
+  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import {
     AGENT,
     type AskMade,
@@ -122,16 +124,63 @@
     return () => cancelAnimationFrame(frameId);
   };
 
-  /** How tall the conversation's ground stands: room over the pill for what the ask holds. */
-  const TALL: Partial<Record<AskPartKind, string>> = {
-    edit: "h-150",
-    fleetMemory: "h-150",
-    plan: "h-150",
-    startingSet: "h-180",
-    twoInOne: "h-150",
-    directions: "h-180",
-    decision: "h-150",
-    minimized: "h-44",
+  /** What stands highest in the dock: the ask grown over the pill, or, with none up (a question folded to its bar), the tray row's bar. */
+  const HIGHEST = ['[data-slot="ask"]', '[data-slot="lift"]'];
+
+  /** Its top in `box`'s layout px, through its offset parents: a transform (the composer's rise, the shape's scale) moves none of it. */
+  function topIn(node: HTMLElement, box: HTMLElement): number | null {
+    let y = 0;
+    let at: Element | null = node;
+    while (at instanceof HTMLElement && at !== box) {
+      y += at.offsetTop;
+      at = at.offsetParent;
+    }
+    return at === box ? y : null;
+  }
+
+  /**
+   * The pane stands as tall as its card, with the composer's own room over
+   * it (the space-8 step the grown ask keeps under the dock's top,
+   * grown-ask.svelte.ts `#askRoom`). The composer lays out in a stage
+   * taller than any card, docked at the pane's foot, so the room it gives
+   * the card never shrinks with the pane; the pane shows the stage's foot
+   * and clips the empty room above it.
+   */
+  const fitCard = (pane: HTMLElement) => {
+    const stage = pane.querySelector<HTMLElement>('[data-slot="ask-stage"]');
+    if (!stage) {
+      return;
+    }
+    const room = numberOf("--spacing-space-8");
+    const highest = () =>
+      HIGHEST.map((slot) => stage.querySelector<HTMLElement>(slot)).find(
+        (node) => node !== null
+      ) ?? null;
+    const fit = () => {
+      const node = highest();
+      const top = node ? topIn(node, stage) : null;
+      if (top !== null) {
+        pane.style.blockSize = `${stage.offsetHeight - top + room}px`;
+      }
+    };
+    // Read and written in the frame after a resize (frameObserver).
+    const sizes = frameObserver(fit);
+    let watched: HTMLElement | null = null;
+    const watch = () => {
+      const node = highest();
+      if (node && node !== watched) {
+        sizes.observe(node);
+        watched = node;
+      }
+    };
+    // The ask mounts once the composer has grown into it.
+    const mounts = new MutationObserver(watch);
+    mounts.observe(stage, { childList: true, subtree: true });
+    watch();
+    return () => {
+      mounts.disconnect();
+      sizes.disconnect();
+    };
   };
 
   // The pane the part stands in is the session pane (PaneLeaf).
@@ -146,22 +195,22 @@
 <SchemePair>
   {#snippet children(scheme)}
     <div
-      class={[
-        "level-pane relative min-w-0 overflow-clip bg-(--ground) contain-layout",
-        TALL[kind] ?? "h-120",
-      ]}
+      class="level-pane relative h-120 min-w-0 overflow-clip bg-(--ground) contain-layout"
+      {@attach fitCard}
       {@attach kind === "other" ? typeOther : undefined}
     >
-      <div class="pointer-events-none absolute inset-0 z-1">
-        <Composer
-          agentName={AGENT}
-          ask={asks[scheme]}
-          draft={drafts[scheme]}
-          fleet={composerFleet}
-          onstop={() => undefined}
-          onsubmit={() => undefined}
-          showing={`parts-ask-${frame}-${scheme}`}
-        />
+      <div data-slot="ask-stage" class="absolute inset-x-0 bottom-0 h-240">
+        <div class="pointer-events-none absolute inset-0 z-1">
+          <Composer
+            agentName={AGENT}
+            ask={asks[scheme]}
+            draft={drafts[scheme]}
+            fleet={composerFleet}
+            onstop={() => undefined}
+            onsubmit={() => undefined}
+            showing={`parts-ask-${frame}-${scheme}`}
+          />
+        </div>
       </div>
     </div>
   {/snippet}

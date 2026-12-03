@@ -786,6 +786,9 @@
    * `bg-2`, tab-strips `--sheet`): the tab's menu is that sheet whole
    * (`surface: recess`), the session card's head is (SessionDetails), and
    * the card under its head floats.
+   *
+   * Taken here alone: the kit surface it is drawn as stands at this level
+   * (kitSurfaceLevel), so what opens inside the card climbs from it.
    */
   const surfaceLevel = rise(untrack(() => tab) ? "float" : "panel");
 </script>
@@ -796,7 +799,8 @@
      surface's, or its own for bits-ui's bare static part) is marked a
      hanging card's (`data-hang`, `rises` for one that rises), the cut
      design.css draws on it, at the card's top or its foot. A kit surface
-     is told it hangs, so it keeps only the fade of its own motion. The box
+     is told it hangs, so it keeps only the fade of its own motion and
+     stands at the card's level without rising again (kitSurfaceLevel). The box
      is fixed on the floating layer itself (DESIGN.md, Stacking), the
      stacking context the card's own z-index is held inside, or the card
      stood under the page's dock. -->

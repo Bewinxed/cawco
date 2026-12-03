@@ -64,6 +64,18 @@ export function rise(by: keyof typeof RISE = "float"): Level {
 }
 
 /**
+ * A kit surface's level (the popover's, the dropdown menu's, the context
+ * menu's): it rises above the surface it opens in, unless it hangs. A
+ * hanging card (HangCard) rises once for the kit surface it is drawn as and
+ * makes that the level its contents climb from, so the kit surface it
+ * renders stands in that level rather than climbing a second time. Call it
+ * in the kit surface's setup.
+ */
+export function kitSurfaceLevel(hangs: boolean): Level {
+  return hangs ? surfaceLevel() : rise();
+}
+
+/**
  * The level a surface would stand at here (a panel one level up, a float
  * two), without making it the level of what opens inside: for a surface
  * drawn by a recipe on an element that is a surface only some of the time

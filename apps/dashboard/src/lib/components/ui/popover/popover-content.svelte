@@ -110,7 +110,7 @@
     type LayerPlacement,
     layerProps,
   } from "#lib/components/ui/anchored.svelte.js";
-  import { rise } from "#lib/components/ui/elevated/index.js";
+  import { kitSurfaceLevel } from "#lib/components/ui/elevated/index.js";
   import FloatingBody from "#lib/components/ui/floating-body.svelte";
   import { pressedAway } from "#lib/components/ui/floating-presence.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
@@ -263,8 +263,11 @@
     }
   });
 
-  /** One step above the surface it opens in (theme.css `surface`). */
-  const surfaceLevel = rise();
+  /**
+   * One step above the surface it opens in (theme.css `surface`), or the
+   * level its hanging card rose to (`kitSurfaceLevel`).
+   */
+  const surfaceLevel = kitSurfaceLevel(untrack(() => motion) === "hang");
 
   /* Its end rows follow its curve, the rows between join (menu-item/ends.ts). */
   $effect(() => {

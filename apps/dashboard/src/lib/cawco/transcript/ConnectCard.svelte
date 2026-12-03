@@ -34,15 +34,10 @@
    */
   import { accessLabel } from "@cawco/core/words/connect-lines";
   import { shellWords } from "@cawco/core/words/shell";
-  import {
-    LogoFigma,
-    LogoGithub,
-    LogoGmail,
-    LogoGoogleDrive,
-    LogoLinear,
-    LogoSlack,
-  } from "@cawco/icons/marks";
   import { untrack } from "svelte";
+  import ProviderLogo, {
+    type MarkedProvider,
+  } from "#lib/components/features/ProviderLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
     above,
@@ -276,17 +271,21 @@
     return connect.access === "read" ? askWords.readReach : askWords.writeReach;
   });
 
-  /** The service's own mark, where one is drawn here; else the key glyph. */
-  const MARKS = [
-    ["figma", LogoFigma],
-    ["github", LogoGithub],
-    ["gmail", LogoGmail],
-    ["drive", LogoGoogleDrive],
-    ["linear", LogoLinear],
-    ["slack", LogoSlack],
-  ] as const;
-  const Mark = $derived(
-    MARKS.find(([name]) => connect?.server.toLowerCase().includes(name))?.[1] ??
+  /**
+   * The service's own mark (ProviderLogo, which inks a one-colour mark from
+   * the theme so it reads in both schemes), by the provider its server's
+   * name holds; else the key glyph.
+   */
+  const SERVICES: readonly MarkedProvider[] = [
+    "figma",
+    "github",
+    "gmail",
+    "drive",
+    "linear",
+    "slack",
+  ];
+  const service = $derived(
+    SERVICES.find((name) => connect?.server.toLowerCase().includes(name)) ??
       null
   );
 
@@ -354,8 +353,8 @@
         >
           <CawFace size={20} status="idle" />
           <IconTransfer class="size-icon-md flex-none text-tx-2" />
-          {#if Mark}
-            <Mark class="size-icon-lg flex-none" />
+          {#if service}
+            <ProviderLogo provider={service} size="nav" class="flex-none" />
           {:else}
             <IconKey class="size-icon-lg flex-none text-orange" />
           {/if}
